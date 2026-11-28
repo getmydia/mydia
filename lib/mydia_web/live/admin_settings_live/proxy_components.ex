@@ -72,8 +72,8 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
               >
                 <.icon name="hero-pause-circle" class="w-4 h-4 align-text-bottom" />
                 {gettext(
-                  "Requests that use the built-in VPN are paused until it reconnects. %{reason}",
-                  reason: Mydia.Vpn.Status.describe(settings.vpn_paused)
+                  "Requests that use the built-in VPN are paused until it reconnects: %{reason}.",
+                  reason: paused_reason(settings.vpn_paused)
                 )}
               </span>
               <span id="proxy-categories-value" class="block">
@@ -114,6 +114,12 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
       </.admin_list>
     </.admin_section>
     """
+  end
+
+  # Request-oriented and torrent-free, unlike the VPN row's copy.
+  defp paused_reason(reason) do
+    Mydia.Net.Proxy.VpnUnavailableError.describe_reason(reason) ||
+      gettext("the built-in VPN is not ready")
   end
 
   defp categories_label(categories) do

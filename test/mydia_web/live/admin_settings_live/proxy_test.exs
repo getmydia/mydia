@@ -493,7 +493,8 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyTest do
       _ = render(view)
 
       assert text(view, "#proxy-vpn-paused") =~ "paused until it reconnects"
-      assert text(view, "#proxy-vpn-paused") =~ "The VPN tunnel is down"
+      assert text(view, "#proxy-vpn-paused") =~ "the VPN tunnel is down"
+      refute text(view, "#proxy-vpn-paused") =~ ~r/torrent/i
 
       Mydia.Vpn.Status.merge(%{
         vpn: {:up, %{provider: "mullvad", public_ip: "203.0.113.7", tunnel_ip: "10.0.0.2"}}
@@ -506,7 +507,8 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyTest do
     test "a failed proxy leak check shows the paused line with its reason", %{conn: conn} do
       {:ok, view, _html} = vpn_target_ready_page(conn, {:error, :proxy_leak_detected})
 
-      assert text(view, "#proxy-vpn-paused") =~ "Proxy leak check failed"
+      assert text(view, "#proxy-vpn-paused") =~ "the proxy leak check failed"
+      refute text(view, "#proxy-vpn-paused") =~ ~r/torrent/i
     end
   end
 end
