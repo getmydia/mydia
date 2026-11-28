@@ -340,5 +340,18 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
       active_download()
       assert Settings.disruptive_change(%{"enabled" => "true"}, @running, @auto_off) == nil
     end
+
+    test "turning torrent routing through the VPN off asks while tunneled" do
+      tunneled = %Config{enabled?: true, tunnel?: true}
+      on = [{:vpn_on?, true} | @auto_off]
+      off = [{:vpn_on?, false} | @auto_off]
+
+      assert Settings.disruptive_change(%{"through_vpn" => "false"}, tunneled, on) ==
+               :through_vpn_off
+
+      assert Settings.disruptive_change(%{"through_vpn" => "true"}, tunneled, on) == nil
+      assert Settings.disruptive_change(%{"through_vpn" => "false"}, tunneled, off) == nil
+      assert Settings.disruptive_change(%{"through_vpn" => "false"}, @running, on) == nil
+    end
   end
 end

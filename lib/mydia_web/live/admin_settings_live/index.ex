@@ -320,7 +320,10 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
     {:noreply,
      socket
      |> VpnSettings.put_status(status)
-     |> assign(:proxy_settings, ProxySettings.current())}
+     |> assign(
+       :proxy_settings,
+       ProxySettings.put_vpn_status(socket.assigns.proxy_settings, status)
+     )}
   end
 
   @impl true

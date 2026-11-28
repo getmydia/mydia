@@ -207,12 +207,17 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
       resolved with `Config.from_runtime/4`'s rule against the running
       section, the configured clients and the environment.
 
-  Options (tests): `:clients` (`{types, name_taken?}` or `:unknown`, default
+    * `:through_vpn_off` when `through_vpn` is `"false"` while the running
+      engine's torrents are tunneled and the VPN is on: torrents then connect
+      from the server's own address, and the VPN and the engine restart.
+
+  Options (tests): `:vpn_on?` (default: whether `Mydia.Vpn.config/0` is
+  enabled), `:clients` (`{types, name_taken?}` or `:unknown`, default
   `Manager.configured_clients/0`), `:env` (default `System.get_env/0`) and
   `:find_executable` / `:file_exists?`, passed to `Config.from_runtime/4`.
   """
   @spec disruptive_change(map(), Config.t() | nil, keyword()) ::
-          nil | {:disable, pos_integer()}
+          nil | {:disable, pos_integer()} | :through_vpn_off
   def disruptive_change(params, running, opts \\ [])
 
   def disruptive_change(_params, nil, _opts), do: nil
@@ -227,9 +232,18 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
           count -> {:disable, count}
         end
 
+      params["through_vpn"] == "false" and running.tunnel? and vpn_on?(opts) ->
+        :through_vpn_off
+
       true ->
         nil
     end
+  end
+
+  defp vpn_on?(opts) do
+    Keyword.get_lazy(opts, :vpn_on?, fn ->
+      match?(%Mydia.Vpn.Config{enabled?: true}, Mydia.Vpn.config())
+    end)
   end
 
   defp turns_off?("false", _running, _opts), do: true

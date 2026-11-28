@@ -150,6 +150,28 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
                Mydia.Settings.get_config_setting_by_key("built_in_torrent.through_vpn")
     end
 
+    test "stopping torrent routing through a running VPN asks first", %{conn: conn} do
+      start_supervised!({FakeManager, %VpnConfig{enabled?: true, provider: "mullvad"}})
+      run_built_in(%Config{enabled?: true, tunnel?: true, vpn_interface: "tun0"})
+      view = open_settings(conn)
+
+      # `enabled` explicit: "automatic" depends on rqbit being on the PATH.
+      params = %{"built_in" => %{"enabled" => "true", "through_vpn" => "false"}}
+      render_submit(element(view, "#built-in-settings-form"), params)
+
+      assert has_element?(view, "#built-in-confirm-through-vpn-off")
+      refute has_element?(view, "#built-in-confirm-disable")
+      assert has_element?(view, "#built-in-settings-modal")
+      assert Mydia.Settings.get_config_setting_by_key("built_in_torrent.through_vpn") == nil
+
+      render_submit(element(view, "#built-in-settings-form"), params)
+
+      refute has_element?(view, "#built-in-settings-modal")
+
+      assert %{value: "false"} =
+               Mydia.Settings.get_config_setting_by_key("built_in_torrent.through_vpn")
+    end
+
     test "turning the client off with active downloads asks first", %{conn: conn} do
       run_built_in(%Config{enabled?: true})
       insert(:download, download_client: BuiltIn.name())

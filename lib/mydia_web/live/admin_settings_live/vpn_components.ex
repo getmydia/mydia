@@ -4,17 +4,17 @@ defmodule MydiaWeb.AdminSettingsLive.VpnComponents do
   live in `Mydia.Vpn.Settings`; events are handled by
   `MydiaWeb.AdminSettingsLive.VpnSettings`.
 
-  The field rows, with their source badges, are the ones the built-in client's
-  modal uses (`MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents`), with
-  the `vpn` namespace. Secret inputs are never bound to a value.
+  The field rows, with their source badges, are the shared
+  `MydiaWeb.SettingsFieldComponents`, with the `vpn` namespace. Secret inputs are never bound to a value.
   """
   use MydiaWeb, :html
 
-  import MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents
+  import MydiaWeb.SettingsFieldComponents
 
   alias Mydia.Vpn.Preflight
   alias Mydia.Vpn.Providers
   alias Mydia.Vpn.Status, as: VpnStatus
+  alias MydiaWeb.VpnStatusComponents
 
   @ns "vpn"
 
@@ -66,7 +66,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnComponents do
   end
 
   defp state_text(false, _status), do: gettext("Not configured")
-  defp state_text(true, status), do: status |> vpn_tile() |> tile_text()
+  defp state_text(true, status), do: status |> VpnStatusComponents.vpn_tile() |> tile_text()
 
   defp tile_text({value, nil}), do: value
   defp tile_text({value, desc}), do: "#{value}: #{desc}"
@@ -75,52 +75,6 @@ defmodule MydiaWeb.AdminSettingsLive.VpnComponents do
   defp leak_text(:skipped), do: gettext("not tunneled")
   defp leak_text(:pending), do: gettext("being checked")
   defp leak_text({:error, reason}), do: gettext("failed. %{why}", why: VpnStatus.describe(reason))
-
-  ## Status tiles, shared with the built-in client's panel
-
-  @doc "The status as `{value, description or nil}`."
-  def vpn_tile(nil), do: {gettext("Unknown"), nil}
-
-  # Up with a failed leak check side reads as down, with that side's reason.
-  def vpn_tile(%VpnStatus{vpn: {:up, _} = up} = status) do
-    case VpnStatus.blocking_reason(status) do
-      nil -> vpn_tile(up)
-      reason -> {gettext("Down"), VpnStatus.describe(reason)}
-    end
-  end
-
-  def vpn_tile(%VpnStatus{vpn: vpn}), do: vpn_tile(vpn)
-  def vpn_tile(:off), do: {gettext("Off"), nil}
-  def vpn_tile(:connecting), do: {gettext("Connecting"), nil}
-
-  def vpn_tile({:up, %{provider: provider, public_ip: ip}}),
-    do:
-      {gettext("Connected"),
-       gettext("via %{provider}, public IP %{ip}",
-         provider: provider_label(provider),
-         ip: ip || "?"
-       )}
-
-  def vpn_tile({:down, reason}), do: {gettext("Down"), VpnStatus.describe(reason)}
-
-  @doc "The status as a tone: `:success`, `:warning`, `:error` or `:neutral`."
-  def vpn_tone(nil), do: :warning
-
-  def vpn_tone(%VpnStatus{vpn: {:up, _}} = status),
-    do: if(VpnStatus.blocking_reason(status), do: :error, else: :success)
-
-  def vpn_tone(%VpnStatus{vpn: vpn}), do: vpn_tone(vpn)
-  def vpn_tone({:up, _}), do: :success
-  def vpn_tone(:connecting), do: :warning
-  def vpn_tone(:off), do: :neutral
-  def vpn_tone({:down, _}), do: :error
-
-  defp provider_label(name) do
-    case Providers.get(name) do
-      %{label: label} -> label
-      nil -> name || "?"
-    end
-  end
 
   ## Modal
 

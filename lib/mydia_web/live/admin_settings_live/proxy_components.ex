@@ -65,6 +65,17 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
                   reason: elem(settings.config_error, 1)
                 )}
               </span>
+              <span
+                :if={settings.target == :vpn && settings.vpn_paused}
+                id="proxy-vpn-paused"
+                class="block text-warning"
+              >
+                <.icon name="hero-pause-circle" class="w-4 h-4 align-text-bottom" />
+                {gettext(
+                  "Requests that use the built-in VPN are paused until it reconnects. %{reason}",
+                  reason: Mydia.Vpn.Status.describe(settings.vpn_paused)
+                )}
+              </span>
               <span id="proxy-categories-value" class="block">
                 {gettext("Used for: %{categories}", categories: categories_label(settings.categories))}
               </span>

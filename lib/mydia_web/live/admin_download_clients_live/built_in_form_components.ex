@@ -10,13 +10,14 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
   use MydiaWeb, :html
 
   import MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents
+  import MydiaWeb.SettingsFieldComponents
   import MydiaWeb.AdminDownloadClientsLive.BuiltInSeedingComponents
 
   @form_id "built-in-settings-form"
 
   attr :form, Phoenix.HTML.Form, required: true
   attr :sources, :map, required: true, doc: "Settings.sources/1; a missing field reads :default"
-  attr :confirm, :any, required: true, doc: "nil or {:disable, count}"
+  attr :confirm, :any, required: true, doc: "nil, {:disable, count} or :through_vpn_off"
   attr :vpn?, :boolean, required: true, doc: "the built-in VPN is configured"
 
   def built_in_settings_modal(assigns) do
@@ -238,6 +239,19 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
     """
   end
 
+  defp confirmation(%{confirm: :through_vpn_off} = assigns) do
+    ~H"""
+    <div id="built-in-confirm-through-vpn-off" role="alert" class="alert alert-warning items-start">
+      <.icon name="hero-exclamation-triangle" class="size-5 shrink-0" />
+      <p class="text-sm">
+        {gettext(
+          "Torrents will connect without the VPN, from this server's own address, and the VPN and the torrent client restart. Save again to stop routing torrents through the VPN."
+        )}
+      </p>
+    </div>
+    """
+  end
+
   defp confirmation(assigns), do: ~H""
 
   ## Helpers
@@ -249,5 +263,6 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
   end
 
   defp save_label({:disable, _}), do: gettext("Turn off and save")
+  defp save_label(:through_vpn_off), do: gettext("Stop routing through the VPN and save")
   defp save_label(_), do: gettext("Save")
 end

@@ -54,6 +54,7 @@ defmodule MydiaWeb.AdminSettingsLive.ProxySettings do
             categories: %{indexers: true, metadata: true, other: true},
             category_sources: %{indexers: :default, metadata: :default, other: :default},
             vpn_configured?: false,
+            vpn_paused: nil,
             configured?: false,
             config_error: nil
 
@@ -68,6 +69,7 @@ defmodule MydiaWeb.AdminSettingsLive.ProxySettings do
           categories: %{indexers: boolean(), metadata: boolean(), other: boolean()},
           category_sources: %{indexers: source(), metadata: source(), other: source()},
           vpn_configured?: boolean(),
+          vpn_paused: term() | nil,
           configured?: boolean(),
           config_error: {String.t(), String.t()} | nil
         }
@@ -81,7 +83,7 @@ defmodule MydiaWeb.AdminSettingsLive.ProxySettings do
     url_proxy = url_proxy(proxy, getenv)
     config = layered_config()
 
-    %__MODULE__{
+    settings = %__MODULE__{
       url: url_proxy && url_proxy.display_url,
       bypass: bypass_string(proxy, getenv),
       url_source: source(@url_env, @url_key, db, getenv, url_from(url_proxy, config_error)),
@@ -98,7 +100,29 @@ defmodule MydiaWeb.AdminSettingsLive.ProxySettings do
       configured?: not is_nil(proxy),
       config_error: config_error
     }
+
+    put_vpn_status(settings, Mydia.Vpn.status())
   end
+
+  @doc """
+  Records why requests that use the built-in VPN are paused, from a VPN status
+  (or nil when none can be read): set only while the target is the VPN and the
+  VPN is configured, and nil once the proxy may carry requests.
+  """
+  @spec put_vpn_status(t(), VpnStatus.t() | nil) :: t()
+  def put_vpn_status(%__MODULE__{target: :vpn, vpn_configured?: true} = settings, status) do
+    paused =
+      case status do
+        nil -> :vpn_down
+        %VpnStatus{} = status -> if VpnStatus.proxy_ready?(status), do: nil, else: reason(status)
+      end
+
+    %{settings | vpn_paused: paused}
+  end
+
+  def put_vpn_status(%__MODULE__{} = settings, _status), do: %{settings | vpn_paused: nil}
+
+  defp reason(status), do: VpnStatus.proxy_blocking_reason(status) || :vpn_down
 
   # The proxy the `:url` target resolves to, so the modal can show the URL
   # while the target is the VPN.

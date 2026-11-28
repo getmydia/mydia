@@ -465,5 +465,48 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyTest do
 
       assert text(view, "#proxy-test-result") =~ "not configured"
     end
+
+    defp vpn_target_ready_page(conn, leak_proxy) do
+      vpn_runtime(true)
+
+      {:ok, _} =
+        Settings.upsert_config_setting(%{key: "proxy.target", value: "vpn", category: :proxy})
+
+      {:ok, _} = Mydia.Config.Loader.reload()
+      vpn_runtime(true)
+      start_supervised!({Mydia.Test.FakeManager, %Mydia.Vpn.Config{enabled?: true}})
+      start_supervised!({Mydia.Vpn.Status, name: Mydia.Vpn.Status})
+
+      Mydia.Vpn.Status.merge(%{
+        vpn: {:up, %{provider: "mullvad", public_ip: "203.0.113.7", tunnel_ip: "10.0.0.2"}},
+        leak: %{torrent: :ok, proxy: leak_proxy}
+      })
+
+      live(conn, ~p"/admin/settings")
+    end
+
+    test "the VPN target shows the paused line while the tunnel is down, live", %{conn: conn} do
+      {:ok, view, _html} = vpn_target_ready_page(conn, :ok)
+      refute has_element?(view, "#proxy-vpn-paused")
+
+      Mydia.Vpn.Status.merge(%{vpn: {:down, :vpn_down}})
+      _ = render(view)
+
+      assert text(view, "#proxy-vpn-paused") =~ "paused until it reconnects"
+      assert text(view, "#proxy-vpn-paused") =~ "The VPN tunnel is down"
+
+      Mydia.Vpn.Status.merge(%{
+        vpn: {:up, %{provider: "mullvad", public_ip: "203.0.113.7", tunnel_ip: "10.0.0.2"}}
+      })
+
+      _ = render(view)
+      refute has_element?(view, "#proxy-vpn-paused")
+    end
+
+    test "a failed proxy leak check shows the paused line with its reason", %{conn: conn} do
+      {:ok, view, _html} = vpn_target_ready_page(conn, {:error, :proxy_leak_detected})
+
+      assert text(view, "#proxy-vpn-paused") =~ "Proxy leak check failed"
+    end
   end
 end

@@ -4,7 +4,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
 
   alias Mydia.Downloads.BuiltIn.Status
   alias Mydia.Vpn.Status, as: VpnStatus
-  alias MydiaWeb.AdminSettingsLive.VpnComponents
+  alias MydiaWeb.VpnStatusComponents
 
   # The panel renders whether or not the client runs, so a user who runs an
   # external client can still find and turn on the built-in one.
@@ -191,8 +191,8 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
         id="built-in-vpn-state"
         icon="hero-shield-check"
         label={gettext("VPN")}
-        tone={VpnComponents.vpn_tone(@vpn_status)}
-        tile={VpnComponents.vpn_tile(@vpn_status)}
+        tone={VpnStatusComponents.vpn_tone(@vpn_status)}
+        tile={VpnStatusComponents.vpn_tile(@vpn_status)}
       />
       <.stat_tile
         id="built-in-port-state"
