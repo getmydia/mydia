@@ -52,4 +52,32 @@ defmodule Mydia.Subtitles.Provider.VpnRefusalTest do
     assert {:error, {:transport, %VpnUnavailableError{reason: :vpn_down}}} =
              Gestdown.download(config, %{file_id: "bf58c008-464e-4082-9293-8b9fd0894859"})
   end
+
+  test "Gestdown passes on a VPN refusal from a language search instead of no results" do
+    bypass = Bypass.open()
+    {:ok, proxy} = Mydia.Test.ConnectProxy.start(respond: :forward)
+    # The VPN target goes through the recording proxy to Bypass while ready.
+    Proxy.put_config(%{Proxy.current() | proxy: {:http, "127.0.0.1", proxy.port, []}})
+    Mydia.Vpn.put_proxy_ready(true)
+    on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
+
+    # The tunnel drops right after the show lookup.
+    Bypass.expect_once(bypass, "GET", "/shows/external/tvdb/81189", fn conn ->
+      Mydia.Vpn.put_proxy_ready(false)
+
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.resp(200, ~s({"shows": [{"id": "show-1"}]}))
+    end)
+
+    config = %{
+      name: "Gestdown",
+      type: :gestdown,
+      base_url: "http://subs.example.test:#{bypass.port}"
+    }
+
+    params = %{languages: "en", tvdb_id: "81189", season_number: 1, episode_number: 1}
+
+    assert {:error, {:transport, %VpnUnavailableError{}}} = Gestdown.search(config, params)
+  end
 end

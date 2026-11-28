@@ -32,12 +32,9 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
     with {:ok, tvdb_id} <- fetch_tvdb_id(params),
          {:ok, season, episode} <- fetch_episode(params),
          {:ok, show_id} <- find_show(config, tvdb_id) do
-      results =
-        params
-        |> requested_languages()
-        |> Enum.flat_map(&search_language(config, show_id, season, episode, &1))
-
-      {:ok, results}
+      params
+      |> requested_languages()
+      |> search_languages(config, show_id, season, episode)
     else
       {:error, :show_not_found} -> {:ok, []}
       {:error, reason} -> {:error, reason}
@@ -119,6 +116,17 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
     end
   end
 
+  # A failed language search is logged and skipped, except a VPN refusal,
+  # which stops the search so the chain reports it instead of "no results".
+  defp search_languages(languages, config, show_id, season, episode) do
+    Enum.reduce_while(languages, {:ok, []}, fn language, {:ok, acc} ->
+      case search_language(config, show_id, season, episode, language) do
+        {:error, _vpn_refusal} = error -> {:halt, error}
+        results -> {:cont, {:ok, acc ++ results}}
+      end
+    end)
+  end
+
   defp search_language(config, show_id, season, episode, {code, name}) do
     path = "/subtitles/get/#{show_id}/#{season}/#{episode}/#{URI.encode(name)}"
 
@@ -133,6 +141,9 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
 
       {:error, :not_found} ->
         []
+
+      {:error, {:transport, %VpnUnavailableError{}}} = error ->
+        error
 
       {:error, reason} ->
         Logger.warning("Gestdown language search failed",
