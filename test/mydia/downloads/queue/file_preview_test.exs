@@ -190,6 +190,27 @@ defmodule Mydia.Downloads.Queue.FilePreviewTest do
       assert reloaded.error_message =~ "no_importable_file"
     end
 
+    test "a preview without an episode context rebuilds it on confirm", ctx do
+      expect_rqbit(ctx.bypass, listing: :ok)
+      result = pack_result(ctx.eps)
+      opts = [media_item_id: ctx.show.id, manual: true]
+
+      {:ok, preview} = FilePreview.build(result, opts)
+      # What a preview holds when building the context raised.
+      preview = %{preview | context: nil, auto: nil}
+      download = grabbing_row(result, ctx.show.id)
+
+      assert :ok =
+               Grabber.run_grab(
+                 download,
+                 result,
+                 opts ++ [file_preview: preview, only_files: [1]]
+               )
+
+      reloaded = Repo.get!(Download, download.id)
+      assert reloaded.metadata["file_episodes"]["1"] == Enum.at(ctx.eps, 1).id
+    end
+
     test "a manual selection that raises fails the grab instead of crashing it", ctx do
       expect_rqbit(ctx.bypass, listing: :ok)
       result = pack_result(ctx.eps)

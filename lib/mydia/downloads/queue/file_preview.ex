@@ -142,7 +142,8 @@ defmodule Mydia.Downloads.Queue.FilePreview do
   # (an episode query failing) becomes an error the grab records as failed,
   # instead of crashing the grab task and leaving its row "grabbing".
   defp manual_selection(preview, indexes) do
-    WantedFiles.manual(preview.context, preview.listed, indexes)
+    context = preview.context || WantedFiles.context_for(preview.search_result, preview.opts)
+    WantedFiles.manual(context, preview.listed, indexes)
   rescue
     error ->
       Logger.warning("Manual file selection failed",
@@ -172,10 +173,17 @@ defmodule Mydia.Downloads.Queue.FilePreview do
   end
 
   # Like the grab path's own selection: a failure only loses the automatic
-  # picks (and the episode context), and the preview ticks every file instead.
+  # picks, and the preview ticks every file instead. A context that was built
+  # is kept either way, so the confirm can still map chosen episodes; one that
+  # could not be built is nil and the confirm rebuilds it.
   defp auto_select(search_result, opts, listed) do
-    context = WantedFiles.context_for(search_result, opts)
-    {context, WantedFiles.select(context, listed)}
+    context = safely(search_result, fn -> WantedFiles.context_for(search_result, opts) end)
+    auto = context && safely(search_result, fn -> WantedFiles.select(context, listed) end)
+    {context, auto}
+  end
+
+  defp safely(search_result, fun) do
+    fun.()
   rescue
     error ->
       Logger.warning("File selection failed; ticking every file",
@@ -183,6 +191,6 @@ defmodule Mydia.Downloads.Queue.FilePreview do
         error: Exception.message(error)
       )
 
-      {nil, nil}
+      nil
   end
 end
