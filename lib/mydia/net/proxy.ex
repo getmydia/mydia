@@ -387,8 +387,10 @@ defmodule Mydia.Net.Proxy do
       config.unavailable ->
         {:error, %VpnUnavailable{reason: config.unavailable}}
 
+      # The readiness check stays a persistent_term read; only a refusal asks
+      # the VPN's status why.
       config.target == :vpn and Mydia.Vpn.proxy_ready?() != true ->
-        {:error, %VpnUnavailable{reason: :vpn_down}}
+        {:error, %VpnUnavailable{reason: Mydia.Vpn.proxy_blocking_reason()}}
 
       true ->
         {:proxy, proxy_opts(config)}

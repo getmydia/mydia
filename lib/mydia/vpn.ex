@@ -46,6 +46,21 @@ defmodule Mydia.Vpn do
     :ok
   end
 
+  @doc """
+  Why gluetun's proxy may not carry requests right now, for a refusal:
+  the tunnel's state or the proxy side's leak check failure from the running
+  VPN's status, and `:vpn_down` when no VPN status can be read (or the status
+  already reads ready while readiness is not yet written). Reads the status
+  process, so routing calls it only after `proxy_ready?/0` said no.
+  """
+  @spec proxy_blocking_reason() :: term()
+  def proxy_blocking_reason do
+    case status() do
+      %Status{} = status -> Status.proxy_blocking_reason(status) || :vpn_down
+      nil -> :vpn_down
+    end
+  end
+
   @doc "The default readiness key, for the gate."
   def ready_key, do: @ready_key
 

@@ -5,8 +5,12 @@ defmodule Mydia.Net.Proxy.VpnUnavailable do
 
   `Mydia.Net.Proxy.route/3` produces it and `Mydia.Net.ProxyAdapter` hands it
   back to Req without opening any connection, so a proxy target of `:vpn` never
-  falls back to direct. `reason` is `:vpn_down` (the VPN is configured but not
-  ready) or `:vpn_target_without_vpn` (the VPN is not configured at all).
+  falls back to direct. `reason` is `:vpn_target_without_vpn` (the VPN is not
+  configured at all), `:vpn_down` (no VPN status to say more), or the VPN's
+  own reason from `Mydia.Vpn.proxy_blocking_reason/0`: `:vpn_connecting`, a
+  tunnel failure, or a failed proxy-side leak check such as
+  `:proxy_leak_detected`. VPN reasons take their copy from
+  `Mydia.Vpn.Status.describe_known/1`.
   """
 
   defexception [:reason]
@@ -19,5 +23,13 @@ defmodule Mydia.Net.Proxy.VpnUnavailable do
   def message(%__MODULE__{reason: :vpn_target_without_vpn}),
     do: "Proxy target is the built-in VPN but the VPN is not configured"
 
-  def message(%__MODULE__{reason: reason}), do: "Built-in VPN is not ready: #{inspect(reason)}"
+  def message(%__MODULE__{reason: :vpn_connecting}), do: "Built-in VPN is connecting"
+
+  def message(%__MODULE__{reason: reason}) do
+    case Mydia.Vpn.Status.describe_known(reason) do
+      nil -> "Built-in VPN is not ready: #{inspect(reason)}"
+      # Status copy ends sentences; this message is embedded in other errors.
+      copy -> String.trim_trailing(copy, ".")
+    end
+  end
 end

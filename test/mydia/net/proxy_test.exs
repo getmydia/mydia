@@ -416,6 +416,66 @@ defmodule Mydia.Net.ProxyTest do
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 
+    # A refusal carries the VPN's own reason, read from its status.
+    defp vpn_status(parts) do
+      start_supervised!(
+        {Mydia.Vpn.Status,
+         name: Mydia.Vpn.Status, topic: "vpn:status:test:#{System.unique_integer([:positive])}"}
+      )
+
+      Mydia.Vpn.Status.merge(parts)
+    end
+
+    @up {:up, %{provider: "p", public_ip: "203.0.113.9", tunnel_ip: "10.2.0.2"}}
+
+    test "a failed proxy leak check refuses with that reason" do
+      vpn_ready(false)
+      vpn_status(%{vpn: @up, leak: %{torrent: :ok, proxy: {:error, :proxy_leak_detected}}})
+
+      assert {:error, %Proxy.VpnUnavailable{reason: :proxy_leak_detected} = e} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+
+      copy = "Proxy leak check failed; requests that use the built-in VPN are refused"
+      assert Exception.message(e) == copy
+      assert Proxy.describe_error(e, "idx.example") == copy
+    end
+
+    test "a tunnel still connecting refuses as connecting" do
+      vpn_ready(false)
+      vpn_status(%{vpn: :connecting})
+
+      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_connecting} = e} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+
+      assert Exception.message(e) == "Built-in VPN is connecting"
+    end
+
+    test "an up tunnel whose proxy side is still being checked refuses as connecting" do
+      vpn_ready(false)
+      vpn_status(%{vpn: @up, leak: %{torrent: :pending, proxy: :pending}})
+
+      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_connecting}} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+    end
+
+    test "a down tunnel refuses with the tunnel's reason" do
+      vpn_ready(false)
+      vpn_status(%{vpn: {:down, :missing_tun}})
+
+      assert {:error, %Proxy.VpnUnavailable{reason: :missing_tun} = e} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+
+      assert Exception.message(e) =~ "/dev/net/tun"
+    end
+
+    test "no VPN status at all refuses as down" do
+      vpn_ready(false)
+      refute Process.whereis(Mydia.Vpn.Status)
+
+      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+    end
+
     test "the VPN target proxies through gluetun once ready" do
       vpn_ready(true)
 
@@ -434,7 +494,7 @@ defmodule Mydia.Net.ProxyTest do
   end
 
   describe "VpnUnavailable" do
-    test "message/1 explains each reason" do
+    test "message/1 explains each reason, VPN reasons with the VPN's copy" do
       assert Exception.message(%Proxy.VpnUnavailable{reason: :vpn_down}) ==
                "Built-in VPN is not connected"
 
@@ -443,6 +503,16 @@ defmodule Mydia.Net.ProxyTest do
 
       assert Exception.message(%Proxy.VpnUnavailable{reason: :leak_check}) ==
                "Built-in VPN is not ready: :leak_check"
+
+      assert Exception.message(%Proxy.VpnUnavailable{reason: :vpn_connecting}) ==
+               "Built-in VPN is connecting"
+
+      assert Exception.message(%Proxy.VpnUnavailable{reason: :proxy_leak_detected}) ==
+               "Proxy leak check failed; requests that use the built-in VPN are refused"
+
+      assert Exception.message(%Proxy.VpnUnavailable{
+               reason: {:proxy_leak_check_unreachable, "econnrefused"}
+             }) =~ "econnrefused"
     end
 
     test "describe_error/3 uses the same copy, whatever the config" do
