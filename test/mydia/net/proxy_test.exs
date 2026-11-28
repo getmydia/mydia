@@ -82,21 +82,23 @@ defmodule Mydia.Net.ProxyTest do
       assert config.bypass != []
     end
 
-    test "target vpn without the vpn section is an error" do
-      assert {:error, msg} =
+    test "target vpn without the vpn section is marked unavailable, not dropped" do
+      assert {:ok, config} =
                Proxy.effective(full(%ProxyConfig{target: :vpn}, false), getenv(%{}))
 
-      assert msg =~ "not configured"
+      assert config.unavailable == :vpn_target_without_vpn
+      assert config.target == :vpn
+      assert config.endpoint == "127.0.0.1:8888"
     end
 
-    test "refresh records the vpn_target_without_vpn error and caches nil" do
+    test "refresh caches the unavailable struct and records the error" do
       import ExUnit.CaptureLog
 
       capture_log(fn ->
         assert :ok = Proxy.refresh(full(%ProxyConfig{target: :vpn}, false), getenv(%{}))
       end)
 
-      assert Proxy.current() == nil
+      assert %Proxy{unavailable: :vpn_target_without_vpn} = Proxy.current()
       assert {"proxy.target", reason} = Proxy.config_error()
       assert reason =~ "not configured"
     end

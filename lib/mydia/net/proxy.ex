@@ -26,6 +26,7 @@ defmodule Mydia.Net.Proxy do
             url_from: :config,
             bypass_from: :none,
             target: :url,
+            unavailable: nil,
             categories: MapSet.new([:indexers, :metadata, :other])
 
   @type headers :: [{String.t(), String.t()}]
@@ -38,6 +39,7 @@ defmodule Mydia.Net.Proxy do
           url_from: :config | :standard_env,
           bypass_from: :config | :standard_env | :none,
           target: :url | :vpn,
+          unavailable: nil | :vpn_target_without_vpn,
           categories: MapSet.t(:indexers | :metadata | :other)
         }
 
@@ -60,8 +62,9 @@ defmodule Mydia.Net.Proxy do
   treated as having no VPN.
 
   Returns `{:ok, nil}` when no proxy is configured. With `target: :vpn` the
-  result is the built-in VPN's proxy, or an error when the VPN is not
-  configured; it never falls back to direct.
+  result is the built-in VPN's proxy; when the VPN is not configured it is
+  marked `unavailable: :vpn_target_without_vpn` so routing can fail closed.
+  It never falls back to direct.
   """
   @spec effective(
           Mydia.Config.Schema.t() | ProxyConfig.t() | nil,
@@ -85,10 +88,7 @@ defmodule Mydia.Net.Proxy do
   defp vpn_enabled?(%{enabled: true}), do: true
   defp vpn_enabled?(_), do: false
 
-  defp resolve(%ProxyConfig{target: :vpn}, false, _getenv),
-    do: {:error, "proxy.target", :vpn_target_without_vpn}
-
-  defp resolve(%ProxyConfig{target: :vpn} = proxy_config, true, getenv) do
+  defp resolve(%ProxyConfig{target: :vpn} = proxy_config, vpn_enabled, getenv) do
     {_url, config_bypass} = layered(proxy_config)
     {bypass_string, bypass_from} = pick_bypass(config_bypass, getenv)
 
@@ -99,6 +99,7 @@ defmodule Mydia.Net.Proxy do
        endpoint: "127.0.0.1:8888",
        url_from: :config,
        target: :vpn,
+       unavailable: if(vpn_enabled, do: nil, else: :vpn_target_without_vpn),
        categories: categories(proxy_config),
        bypass: Bypass.parse(bypass_string),
        bypass_from: bypass_from
@@ -336,6 +337,14 @@ defmodule Mydia.Net.Proxy do
     case resolve(config, getenv) do
       {:ok, proxy} ->
         put_config(proxy)
+        # The VPN target without a VPN fails closed: the struct is cached (never
+        # nil, which would send requests direct) and the problem is reported.
+        if proxy && proxy.unavailable do
+          Logger.warning("Outbound proxy unavailable: #{error_message(nil, proxy.unavailable)}")
+          put_error({"proxy.target", error_reason(proxy.unavailable)})
+        end
+
+        :ok
 
       {:error, label, reason} ->
         Logger.warning("Ignoring outbound proxy: #{error_message(label, reason)}")
