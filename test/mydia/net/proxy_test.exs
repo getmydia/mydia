@@ -299,7 +299,7 @@ defmodule Mydia.Net.ProxyTest do
     end
   end
 
-  describe "route/2" do
+  describe "route/3" do
     setup do
       {:ok, config: build("http://prizrak:7890", @bypass)}
     end
@@ -312,7 +312,7 @@ defmodule Mydia.Net.ProxyTest do
             "198.51.101.1",
             "93.184.216.34"
           ] do
-        assert {:proxy, opts} = Proxy.route(host, c), host
+        assert {:proxy, opts} = Proxy.route(host, :other, c), host
         assert opts[:proxy] == {:http, "prizrak", 7890, []}
       end
     end
@@ -336,25 +336,134 @@ defmodule Mydia.Net.ProxyTest do
             "198.51.100.42",
             nil
           ] do
-        assert Proxy.route(host, c) == :direct, inspect(host)
+        assert Proxy.route(host, :other, c) == :direct, inspect(host)
       end
     end
 
     test "nil config is always direct" do
-      assert Proxy.route("tracker.example.com", nil) == :direct
+      assert Proxy.route("tracker.example.com", :other, nil) == :direct
     end
 
     test "wildcard bypass is always direct" do
       c = build("http://prizrak:7890", "*")
-      assert Proxy.route("tracker.example.com", c) == :direct
+      assert Proxy.route("tracker.example.com", :other, c) == :direct
     end
 
     test "proxy_headers included only when present" do
-      {:proxy, opts} = Proxy.route("tracker.example.com", build("http://u:p@h:1"))
+      {:proxy, opts} = Proxy.route("tracker.example.com", :other, build("http://u:p@h:1"))
       assert [{"proxy-authorization", _}] = opts[:proxy_headers]
 
-      {:proxy, opts} = Proxy.route("tracker.example.com", build("http://h:1"))
+      {:proxy, opts} = Proxy.route("tracker.example.com", :other, build("http://h:1"))
       refute Keyword.has_key?(opts, :proxy_headers)
+    end
+  end
+
+  describe "route/3 by category" do
+    setup do
+      previous = Application.fetch_env(:mydia, :vpn_proxy_ready_fun)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, fun} -> Application.put_env(:mydia, :vpn_proxy_ready_fun, fun)
+          :error -> Application.delete_env(:mydia, :vpn_proxy_ready_fun)
+        end
+      end)
+    end
+
+    defp vpn_ready(ready?),
+      do: Application.put_env(:mydia, :vpn_proxy_ready_fun, fn -> ready? end)
+
+    defp vpn_config(attrs \\ %{}, vpn_enabled \\ true) do
+      schema = %Mydia.Config.Schema{
+        proxy: struct(%ProxyConfig{target: :vpn}, attrs),
+        vpn: %Mydia.Config.Schema.Vpn{enabled: vpn_enabled}
+      }
+
+      {:ok, config} = Proxy.effective(schema, getenv(%{}))
+      config
+    end
+
+    test ":direct is always direct, even for the VPN target when it is down" do
+      vpn_ready(false)
+      assert Proxy.route("idx.example", :direct, build("http://h:1")) == :direct
+      assert Proxy.route("idx.example", :direct, vpn_config()) == :direct
+    end
+
+    test "a category that is switched off goes direct" do
+      {:ok, c} =
+        Proxy.effective(%ProxyConfig{url: "http://h:1", indexers: false}, getenv(%{}))
+
+      assert Proxy.route("idx.example", :indexers, c) == :direct
+      assert {:proxy, _} = Proxy.route("idx.example", :metadata, c)
+      assert {:proxy, _} = Proxy.route("idx.example", :other, c)
+
+      vpn_ready(false)
+      assert Proxy.route("idx.example", :indexers, vpn_config(%{indexers: false})) == :direct
+    end
+
+    test "a bypassed host goes direct, even for the VPN target when it is down" do
+      vpn_ready(false)
+      c = vpn_config(%{bypass: ".corp.test"})
+
+      for host <- ["a.corp.test", "localhost", "192.168.1.5", nil] do
+        assert Proxy.route(host, :indexers, c) == :direct, inspect(host)
+      end
+    end
+
+    test "the VPN target fails closed while the VPN is down" do
+      vpn_ready(false)
+
+      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+    end
+
+    test "the VPN target is not ready unless the readiness function says so" do
+      Application.delete_env(:mydia, :vpn_proxy_ready_fun)
+
+      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+    end
+
+    test "the VPN target proxies through gluetun once ready" do
+      vpn_ready(true)
+
+      assert {:proxy, [proxy: {:http, "127.0.0.1", 8888, []}]} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+    end
+
+    test "the VPN target without a VPN fails closed whatever the readiness" do
+      for ready? <- [true, false] do
+        vpn_ready(ready?)
+
+        assert {:error, %Proxy.VpnUnavailable{reason: :vpn_target_without_vpn}} =
+                 Proxy.route("idx.example", :metadata, vpn_config(%{}, false))
+      end
+    end
+  end
+
+  describe "VpnUnavailable" do
+    test "message/1 explains each reason" do
+      assert Exception.message(%Proxy.VpnUnavailable{reason: :vpn_down}) ==
+               "Built-in VPN is not connected"
+
+      assert Exception.message(%Proxy.VpnUnavailable{reason: :vpn_target_without_vpn}) ==
+               "Proxy target is the built-in VPN but the VPN is not configured"
+
+      assert Exception.message(%Proxy.VpnUnavailable{reason: :leak_check}) ==
+               "Built-in VPN is not ready: :leak_check"
+    end
+
+    test "describe_error/3 uses the same copy, whatever the config" do
+      e = %Proxy.VpnUnavailable{reason: :vpn_down}
+
+      assert Proxy.describe_error(e, "idx.example") =~ "Built-in VPN is not connected"
+      assert Proxy.describe_error(e, "idx.example", nil) == "Built-in VPN is not connected"
+
+      assert Proxy.describe_error(
+               %Proxy.VpnUnavailable{reason: :vpn_target_without_vpn},
+               "idx.example",
+               build("http://h:1")
+             ) == "Proxy target is the built-in VPN but the VPN is not configured"
     end
   end
 

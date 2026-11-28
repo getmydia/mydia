@@ -4,7 +4,9 @@ defmodule Mydia.Net.Proxy do
 
   `effective/2` resolves the layered `proxy` config section plus the standard
   `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` variables into a `%Mydia.Net.Proxy{}`.
-  `route/2` decides per host whether a request goes direct or through the proxy.
+  `route/3` decides per host and egress category (`Mydia.Net.Egress`) whether a
+  request goes direct, through the proxy, or fails closed with
+  `Mydia.Net.Proxy.VpnUnavailable` when the VPN target cannot carry it.
   Routing never performs DNS lookups. Credentials in the proxy URL become a
   `proxy-authorization` header and are masked in `display_url`; they never
   appear in error messages.
@@ -15,6 +17,7 @@ defmodule Mydia.Net.Proxy do
   alias Mydia.Config.Schema.Proxy, as: ProxyConfig
   alias Mydia.Net.Proxy.Bypass
   alias Mydia.Net.Proxy.TestResult
+  alias Mydia.Net.Proxy.VpnUnavailable
   alias Mydia.Plugins.Net.Gate
 
   @enforce_keys [:proxy, :endpoint, :display_url, :url_from]
@@ -356,26 +359,41 @@ defmodule Mydia.Net.Proxy do
   # -- routing ---------------------------------------------------------------
 
   @doc """
-  Decides how a request to `host` is sent.
+  Decides how a request to `host`, tagged with egress `category`
+  (`Mydia.Net.Egress`), is sent.
 
-  Returns `:direct` or `{:proxy, [proxy: tuple, proxy_headers: headers]}`
+  In order: no config, the `:direct` category, a category the config does not
+  proxy, a nil host and a bypassed host (including loopback, private IPs and
+  single-label names) all go `:direct`. Past that the request must use the
+  proxy: a config marked `unavailable`, or the VPN target while the VPN is not
+  ready, gives `{:error, %VpnUnavailable{}}` rather than falling back to direct.
+  Otherwise it returns `{:proxy, [proxy: tuple, proxy_headers: headers]}`
   (`proxy_headers` omitted when empty).
   """
-  @spec route(String.t() | nil, t() | nil) :: :direct | {:proxy, keyword()}
-  def route(_host, nil), do: :direct
-  def route(nil, %__MODULE__{}), do: :direct
+  @spec route(String.t() | nil, Mydia.Net.Egress.category(), t() | nil) ::
+          :direct | {:proxy, keyword()} | {:error, Exception.t()}
+  def route(_host, _category, nil), do: :direct
+  def route(_host, :direct, %__MODULE__{}), do: :direct
+  def route(nil, _category, %__MODULE__{}), do: :direct
 
-  def route(host, %__MODULE__{} = config) when is_binary(host) do
-    host = Bypass.normalize_host(host)
-
-    if direct?(host, config) do
-      :direct
-    else
-      opts = [proxy: config.proxy]
-      opts = if config.headers == [], do: opts, else: opts ++ [proxy_headers: config.headers]
-      {:proxy, opts}
+  def route(host, category, %__MODULE__{} = config) when is_binary(host) do
+    cond do
+      category not in config.categories -> :direct
+      direct?(Bypass.normalize_host(host), config) -> :direct
+      config.unavailable -> {:error, %VpnUnavailable{reason: config.unavailable}}
+      config.target == :vpn and not vpn_ready?() -> {:error, %VpnUnavailable{reason: :vpn_down}}
+      true -> {:proxy, proxy_opts(config)}
     end
   end
+
+  defp proxy_opts(%__MODULE__{proxy: proxy, headers: []}), do: [proxy: proxy]
+
+  defp proxy_opts(%__MODULE__{proxy: proxy, headers: headers}),
+    do: [proxy: proxy, proxy_headers: headers]
+
+  # Until Mydia.Vpn exposes its readiness, it is read through an injectable
+  # function, and the VPN counts as down when none is set.
+  defp vpn_ready?, do: Application.get_env(:mydia, :vpn_proxy_ready_fun, fn -> false end).()
 
   defp direct?("", _config), do: true
   defp direct?("localhost", _config), do: true
@@ -444,14 +462,25 @@ defmodule Mydia.Net.Proxy do
   @doc """
   Describes a request failure in terms of the proxy, or nil when the host was
   not sent through one (or the exception is unrelated to the proxy path).
+
+  A `VpnUnavailable` is always described, whatever the config. Other errors
+  are described when the host would be proxied for at least one enabled
+  category, since callers do not know the request's category.
   """
   @spec describe_error(Exception.t(), String.t() | nil, t() | nil) :: String.t() | nil
-  def describe_error(exception, host, config \\ current()) do
-    case route(host, config) do
-      :direct -> nil
-      {:proxy, _} -> describe(exception, config.endpoint)
-    end
+  def describe_error(exception, host, config \\ current())
+
+  def describe_error(%VpnUnavailable{} = exception, _host, _config),
+    do: Exception.message(exception)
+
+  def describe_error(exception, host, config) do
+    if proxied_host?(host, config), do: describe(exception, config.endpoint)
   end
+
+  defp proxied_host?(host, %__MODULE__{} = config) when is_binary(host),
+    do: MapSet.size(config.categories) > 0 and not direct?(Bypass.normalize_host(host), config)
+
+  defp proxied_host?(_host, _config), do: false
 
   defp describe(%{reason: {:proxy, {:unexpected_status, 407}}}, endpoint),
     do: "proxy #{endpoint} requires authentication"
