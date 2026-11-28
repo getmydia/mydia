@@ -4565,6 +4565,11 @@ blank value counts as unset.</p>
 <td>Maximum upload speed in KiB/s, a whole number from 16 to 4194303 (rqbit cannot move a 16 KiB block under a lower limit). Any other value is ignored with a warning in the admin UI.</td>
 </tr>
 <tr>
+<td><code>MYDIA_TORRENT_THROUGH_VPN</code></td>
+<td><code>true</code></td>
+<td>With the VPN up, <code>true</code> sends the built-in client's traffic through it. <code>false</code> keeps torrents on the direct connection while the VPN stays up for the proxy target below.</td>
+</tr>
+<tr>
 <td><code>MYDIA_VPN_SERVICE_PROVIDER</code></td>
 <td>unset</td>
 <td>Sets the provider, for example <code>protonvpn</code> or <code>pia</code>, and turns the experimental VPN on. It reaches gluetun as <code>VPN_SERVICE_PROVIDER</code>.</td>
@@ -4601,8 +4606,11 @@ blank value counts as unset.</p>
 </tr>
 </tbody>
 </table>
-<p>The VPN is <strong>experimental</strong>. It runs a patched gluetun that tunnels only the
-built-in client, so the rest of Mydia keeps its normal network. If the VPN is
+<p>The VPN is <strong>experimental</strong>. It runs a patched gluetun that tunnels the
+built-in client (unless <code>MYDIA_TORRENT_THROUGH_VPN=false</code>) and, if you choose
+it as the proxy target, selected outbound requests. The rest of Mydia keeps its
+normal network. The VPN has its own section in Admin, Settings (the <strong>VPN</strong>
+row) and needs no built-in client. The <code>MYDIA_VPN_*</code> variables are unchanged. If the VPN is
 configured and not verified, the engine stays stopped rather than download
 outside the tunnel. Provider settings are in gluetun's wiki, under
 <a href="https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers">Providers</a>.</p>
@@ -4620,16 +4628,20 @@ outside the tunnel. Provider settings are in gluetun's wiki, under
 <li>The built-in engine is a setgid binary, so the container must not run with
   <code>no-new-privileges</code>. Files the engine writes belong to group
   <code>mydia-torrent</code>, with or without the VPN.</li>
-<li>That group has the fixed GID 65530. <code>PGID=65530</code> is refused (the entrypoint
-  ignores it and says so). If the group is missing or shares the <code>mydia</code> GID,
+<li>That group has the fixed GID 65530, and a second group, <code>mydia-vpn</code>, has
+  65531 (the VPN tunnels it instead when torrents go direct). <code>PGID=65530</code>
+  and <code>PGID=65531</code> are refused (the entrypoint ignores them and says so). If
+  either group is missing, they share a GID, or one shares the <code>mydia</code> GID,
   the VPN stays off and the admin panel says so; recreate the container or
   pick another <code>PGID</code>.</li>
 </ul>
 <p>Mydia sets <code>SPLIT_TUNNEL_GID</code>, <code>HTTP_CONTROL_SERVER_ADDRESS</code>,
 <code>HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE</code>, <code>HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH</code>,
-<code>DNS_ADDRESS</code> and <code>DNS_SERVER</code> itself.
+<code>DNS_ADDRESS</code>, <code>DNS_SERVER</code>, <code>HTTPPROXY</code>, <code>HTTPPROXY_LISTENING_ADDRESS</code> and
+<code>HTTPPROXY_STEALTH</code> itself.
 Setting them with the <code>MYDIA_VPN_</code> prefix is ignored and shown as a warning in
-the admin UI. With <code>MYDIA_TORRENT_ENABLED=false</code>, the VPN is not started.
+the admin UI. The VPN runs whether or not the built-in torrent client is
+enabled.
 Mydia also limits gluetun's control server to the three read-only calls it
 needs, so nothing in the Mydia process can change the VPN's settings through
 it.</p>
@@ -5292,6 +5304,26 @@ before raising it. Also settable under <strong>Admin &gt; System &gt; Settings &
 <td><code>MYDIA_PROXY_BYPASS</code></td>
 <td>Comma-separated hosts that always connect directly, such as <code>nas.local,.example.com,192.168.50.0/24</code></td>
 <td>-</td>
+</tr>
+<tr>
+<td><code>MYDIA_PROXY_TARGET</code></td>
+<td>Where proxied requests go: <code>url</code> (the proxy above) or <code>vpn</code> (Mydia's built-in VPN). See <a href="../configuration/#send-indexer-traffic-through-the-vpn">Send indexer traffic through the VPN</a>.</td>
+<td><code>url</code></td>
+</tr>
+<tr>
+<td><code>MYDIA_PROXY_INDEXERS</code></td>
+<td><code>true</code> or <code>false</code>: send indexer requests (searches, definition sync, <code>.torrent</code> and NZB fetches, FlareSolverr) through the target.</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>MYDIA_PROXY_METADATA</code></td>
+<td><code>true</code> or <code>false</code>: send metadata, image and subtitle requests through the target.</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>MYDIA_PROXY_OTHER</code></td>
+<td><code>true</code> or <code>false</code>: send all other outbound requests through the target.</td>
+<td><code>true</code></td>
 </tr>
 </tbody>
 </table>

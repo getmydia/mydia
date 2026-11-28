@@ -1730,6 +1730,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#send-indexer-traffic-through-the-vpn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send indexer traffic through the VPN
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-is-not-proxied" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3528,6 +3539,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#send-indexer-traffic-through-the-vpn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Send indexer traffic through the VPN
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#what-is-not-proxied" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3656,6 +3678,36 @@ adapter is fixed at build time and cannot change at runtime at all; see
 </tr>
 </tbody>
 </table>
+<h3 id="send-indexer-traffic-through-the-vpn">Send indexer traffic through the VPN</h3>
+<p>Instead of your own proxy, you can send requests through Mydia's built-in VPN (see <a href="../environment-variables/#built-in-torrent-client">the VPN settings</a>). Set the proxy target to <strong>Built-in VPN</strong> (<code>proxy.target: vpn</code>, or <code>MYDIA_PROXY_TARGET=vpn</code>) and choose which kinds of request use it:</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Setting</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Indexers</td>
+<td><code>proxy.indexers</code></td>
+<td>searches (both Cardigann engines, Torznab and Newznab, Prowlarr and Jackett), definition sync, <code>.torrent</code> and NZB fetches, FlareSolverr</td>
+</tr>
+<tr>
+<td>Metadata</td>
+<td><code>proxy.metadata</code></td>
+<td>metadata, images and subtitles</td>
+</tr>
+<tr>
+<td>Other</td>
+<td><code>proxy.other</code></td>
+<td>every other outbound request</td>
+</tr>
+</tbody>
+</table>
+<p>Each defaults to on. Download clients on your network (qBittorrent, Transmission, NZBGet, ...), media servers, S3 storage and remote access (P2P) always connect directly. Debrid services follow the <strong>Other</strong> toggle, while the <code>.torrent</code> files Mydia fetches for them follow <strong>Indexers</strong>.</p>
+<p>With the VPN as target, a request routed to it is never sent directly. While the VPN is down or has not passed its leak check, requests are refused with the reason shown. Names are looked up through the tunnel too. Private addresses and single-word host names, such as <code>prowlarr</code>, connect directly. A LAN indexer with a dotted name, such as <code>prowlarr.lan</code>, must be added to <code>bypass</code>.</p>
 <h3 id="what-is-not-proxied">What is not proxied</h3>
 <ul>
 <li>The built-in torrent client. It has its own network settings.</li>
