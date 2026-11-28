@@ -121,6 +121,15 @@ defmodule Mydia.Vpn.SettingsTest do
       assert cs.valid?
     end
 
+    test "a secret the effective config already has (YAML) satisfies the requirement" do
+      secret = "yaml-only-secret"
+      current = %Vpn{openvpn_password: secret}
+      cs = changeset(vpn(%{"openvpn_user" => "u", "openvpn_password" => ""}), current)
+
+      assert cs.valid?
+      refute inspect(cs) =~ secret
+    end
+
     test "wireguard needs a private key and addresses" do
       cs = changeset(vpn(%{"type" => "wireguard"}))
       assert Keyword.has_key?(cs.errors, :wireguard_private_key)

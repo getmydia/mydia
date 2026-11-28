@@ -457,7 +457,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnFormComponents do
       <.icon name="hero-exclamation-triangle" class="size-5 shrink-0" />
       <p class="text-sm">
         {gettext(
-          "Whatever goes through the VPN will connect without it, from this server's own address. Save again to turn the VPN off."
+          "Torrents will connect from this server's own address. Requests that use the built-in VPN as their proxy will be refused until you change the proxy target. Save again to turn the VPN off."
         )}
       </p>
     </div>

@@ -223,6 +223,30 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyTest do
       assert {"enter the password for the new user", _} = changeset.errors[:url]
     end
 
+    test "under the VPN target, the mask restores the password of the URL the modal shows" do
+      # The VPN target's proxy says :config, but the URL the modal shows comes
+      # from HTTPS_PROXY, so that is where the masked password lives.
+      env = %{"HTTPS_PROXY" => "http://u:secret@old.test:1"}
+
+      {:ok, config} =
+        Proxy.effective(
+          %Mydia.Config.Schema{
+            proxy: %ProxyConfig{target: :vpn},
+            vpn: %Mydia.Config.Schema.Vpn{enabled: true}
+          },
+          getenv(env)
+        )
+
+      Proxy.put_config(config)
+      assert ProxySettings.current(getenv(env)).url == "http://u:****@old.test:1"
+
+      assert {:ok, ["proxy.url"]} =
+               ProxySettings.save(%{"url" => "http://u:****@new.test:2"}, nil, getenv(env))
+
+      assert Settings.get_config_setting_by_key("proxy.url").value ==
+               "http://u:secret@new.test:2"
+    end
+
     test "a password-less URL round-trips through the modal", %{conn: conn} do
       store_url("http://u@old.test:1")
       {:ok, view, _html} = live(conn, ~p"/admin/settings")

@@ -29,6 +29,9 @@ defmodule Mydia.Subtitles.ProviderChainTest do
 
     def search(%{name: "relay-down"}, _params), do: {:error, :service_unavailable}
 
+    def search(%{name: "vpn-down"}, _params),
+      do: {:error, {:transport, %Mydia.Net.Proxy.VpnUnavailableError{reason: :vpn_down}}}
+
     def search(%{name: "slow"}, _params) do
       Process.sleep(5_000)
       {:ok, []}
@@ -226,6 +229,15 @@ defmodule Mydia.Subtitles.ProviderChainTest do
 
     assert provider.error =~ "not configured"
     refute provider.error =~ "metadata_relay_not_configured"
+  end
+
+  test "names the VPN refusal instead of a generic transport failure" do
+    SubtitleProviderFixtures.config_fixture(%{name: "vpn-down", adapter: StubAdapter})
+
+    assert {:ok, %{providers: [provider]}} =
+             ProviderChain.search(%{languages: "en", media_type: "movie"})
+
+    assert provider.error == "Built-in VPN is not connected"
   end
 
   test "humanizes a service-unavailable error instead of leaking the raw atom" do

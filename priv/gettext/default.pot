@@ -23492,11 +23492,6 @@ msgstr ""
 msgid "VPN settings saved. Applying them now."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:459
-#, elixir-autogen, elixir-format
-msgid "Whatever goes through the VPN will connect without it, from this server's own address. Save again to turn the VPN off."
-msgstr ""
-
 #: lib/mydia_web/live/admin_settings_live/vpn_components.ex:84
 #, elixir-autogen, elixir-format
 msgid "being checked"
@@ -23530,4 +23525,9 @@ msgstr ""
 #: lib/mydia_web/live/admin_settings_live/vpn_components.ex:79
 #, elixir-autogen, elixir-format
 msgid "verified against the VPN's public address only (Mydia could not reach the relay directly)"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:459
+#, elixir-autogen, elixir-format
+msgid "Torrents will connect from this server's own address. Requests that use the built-in VPN as their proxy will be refused until you change the proxy target. Save again to turn the VPN off."
 msgstr ""

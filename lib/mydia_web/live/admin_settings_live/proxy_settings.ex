@@ -355,8 +355,10 @@ defmodule MydiaWeb.AdminSettingsLive.ProxySettings do
     end
   end
 
+  # Resolved like the URL the modal shows (`url_proxy/2`), so under the VPN
+  # target a URL from HTTPS_PROXY and friends still restores its password.
   defp raw_url(getenv) do
-    case Proxy.current() do
+    case url_proxy(Proxy.current(), getenv) do
       %Proxy{url_from: :standard_env} -> first_present(@standard_url_vars, getenv)
       %Proxy{} -> layered_config().url
       nil -> nil

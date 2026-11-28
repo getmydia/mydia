@@ -88,7 +88,7 @@ defmodule Mydia.Vpn.Settings do
     |> update_change_each(@identifier_fields, &normalize_identifier/1)
     |> FormSupport.validate_single_line(@text_fields -- locked)
     |> validate_lengths(@text_fields -- locked)
-    |> validate_vpn(locked)
+    |> validate_vpn(locked, kept_secrets(current))
     |> Map.put(:action, :validate)
   end
 
@@ -151,10 +151,18 @@ defmodule Mydia.Vpn.Settings do
 
   defp current_section, do: Mydia.Settings.get_runtime_config().vpn
 
-  # Stored secrets stay out of the changeset data; `require_value/3` asks
-  # `secret_saved?/1` instead.
+  # Stored secrets stay out of the changeset data; `require_value/4` asks
+  # `kept_secrets/1` and `secret_saved?/1` instead.
   defp current_data(current) do
     current |> Map.take(@fields) |> Map.merge(Map.new(@secret_fields, &{&1, nil}))
+  end
+
+  # The secret fields the effective section already has a value for, from
+  # whichever layer (YAML, database or environment). A blank secret keeps
+  # that value, so it satisfies the requirement without entering the
+  # changeset.
+  defp kept_secrets(current) do
+    for field <- @secret_fields, FormSupport.present?(Map.get(current, field)), do: field
   end
 
   defp update_change_each(changeset, fields, fun) do
@@ -172,7 +180,7 @@ defmodule Mydia.Vpn.Settings do
     end)
   end
 
-  defp validate_vpn(changeset, locked) do
+  defp validate_vpn(changeset, locked, kept) do
     provider = get_field(changeset, :provider)
     vpn? = get_field(changeset, :enabled) == true
 
@@ -183,7 +191,7 @@ defmodule Mydia.Vpn.Settings do
       |> validate_provider(info, provider, locked)
       |> validate_type(info, locked)
       |> validate_port_forwarding(info, locked)
-      |> validate_credentials(info, vpn?, locked)
+      |> validate_credentials(info, vpn?, locked, kept)
     else
       changeset
     end
@@ -230,30 +238,30 @@ defmodule Mydia.Vpn.Settings do
     end
   end
 
-  defp validate_credentials(changeset, _info, false, _locked), do: changeset
-  defp validate_credentials(changeset, nil, _vpn?, _locked), do: changeset
+  defp validate_credentials(changeset, _info, false, _locked, _kept), do: changeset
+  defp validate_credentials(changeset, nil, _vpn?, _locked, _kept), do: changeset
 
-  defp validate_credentials(changeset, info, true, locked) do
+  defp validate_credentials(changeset, info, true, locked, kept) do
     type = get_field(changeset, :type)
 
     cond do
       type == "wireguard" ->
         changeset
-        |> require_value(:wireguard_private_key, locked)
-        |> require_value(:wireguard_addresses, locked)
+        |> require_value(:wireguard_private_key, locked, kept)
+        |> require_value(:wireguard_addresses, locked, kept)
 
       info.name in @no_login_providers ->
         changeset
 
       true ->
         changeset
-        |> require_value(:openvpn_user, locked)
-        |> require_value(:openvpn_password, locked)
+        |> require_value(:openvpn_user, locked, kept)
+        |> require_value(:openvpn_password, locked, kept)
     end
   end
 
-  defp require_value(changeset, field, locked) do
-    if FormSupport.present?(get_field(changeset, field)) or
+  defp require_value(changeset, field, locked, kept) do
+    if FormSupport.present?(get_field(changeset, field)) or field in kept or
          (field in @secret_fields and secret_saved?(field)) do
       changeset
     else

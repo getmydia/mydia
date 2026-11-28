@@ -18,6 +18,7 @@ defmodule Mydia.Subtitles.ProviderChain do
 
   require Logger
 
+  alias Mydia.Net.Proxy.VpnUnavailableError
   alias Mydia.Settings.ServiceConfigs
   alias Mydia.Subtitles.Health
   alias Mydia.Subtitles.ProviderRegistry
@@ -207,6 +208,7 @@ defmodule Mydia.Subtitles.ProviderChain do
   defp describe(:invalid_credentials), do: "Credentials rejected"
   defp describe(:timeout), do: "The provider did not respond in time"
   defp describe({:crashed, _reason}), do: "The provider failed unexpectedly"
+  defp describe({:transport, %VpnUnavailableError{} = error}), do: Exception.message(error)
   defp describe({:transport, _reason}), do: "Could not reach the provider"
 
   defp describe(:metadata_relay_not_configured),

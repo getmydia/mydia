@@ -19,6 +19,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
   @behaviour Mydia.Subtitles.Provider
 
   alias Mydia.Net.Egress
+  alias Mydia.Net.Proxy.VpnUnavailableError
   alias Mydia.Subtitles.Archive
   alias Mydia.Subtitles.Provider.QuotaInfo
   alias Mydia.Subtitles.Provider.SearchResult
@@ -75,6 +76,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
       {:ok, %{status: 200, body: body}} when is_binary(body) -> {:ok, body}
       {:ok, %{status: 404}} -> {:error, :not_found}
       {:ok, %{status: status}} -> {:error, {:http_error, status}}
+      {:error, %VpnUnavailableError{} = error} -> {:error, {:transport, error}}
       {:error, %{reason: reason}} -> {:error, {:transport, reason}}
       {:error, reason} -> {:error, {:transport, reason}}
     end
@@ -230,6 +232,9 @@ defmodule Mydia.Subtitles.Provider.SubDL do
 
       {:ok, %{status: status}} ->
         {:error, {:http_error, status}}
+
+      {:error, %VpnUnavailableError{} = error} ->
+        {:error, {:transport, error}}
 
       {:error, %{reason: reason}} ->
         {:error, {:transport, reason}}
