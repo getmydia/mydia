@@ -312,11 +312,32 @@ defmodule Mydia.Vpn.LeakCheckTest do
                %{torrent: :ok, proxy: {:error, :proxy_leak_detected}}
     end
 
-    test "Mydia's own request unanswered leaves both sides unreachable" do
-      assert %{
+    # An ISP that blocks the relay is who routes requests through the VPN.
+    test "Mydia's own request unanswered passes the proxy side on the VPN address alone" do
+      assert both(@vpn, @vpn, {:unreachable, "nxdomain"}) == %{
                torrent: {:error, {:leak_check_unreachable, "nxdomain"}},
-               proxy: {:error, {:proxy_leak_check_unreachable, "nxdomain"}}
-             } = both(@vpn, @vpn, {:unreachable, "nxdomain"})
+               proxy: {:ok, :direct_unreachable}
+             }
+    end
+
+    test "Mydia's own request unanswered still fails a proxied address that is not the VPN's" do
+      assert %{proxy: {:error, {:proxy_leak_check_failed, _}}} =
+               both(:unused, {:ok, "203.0.113.5"}, {:unreachable, "nxdomain"}, [:proxy])
+    end
+
+    test "Mydia's own request unanswered is unreachable when gluetun reports no VPN address" do
+      assert both(:unused, @vpn, {:unreachable, "nxdomain"}, [:proxy], nil) ==
+               %{torrent: :skipped, proxy: {:error, {:proxy_leak_check_unreachable, "nxdomain"}}}
+    end
+
+    test "Mydia's own answer that does not parse still fails the proxy side" do
+      assert %{proxy: {:error, {:proxy_leak_check_failed, _}}} =
+               both(:unused, @vpn, {:ok, "not an address"}, [:proxy])
+    end
+
+    test "a proxied request unanswered is unreachable whatever Mydia's own request did" do
+      assert %{proxy: {:error, {:proxy_leak_check_unreachable, "econnrefused"}}} =
+               both(:unused, {:unreachable, "econnrefused"}, {:unreachable, "nxdomain"}, [:proxy])
     end
 
     # The proxy side's request goes through gluetun's proxy, which the routing

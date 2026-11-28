@@ -102,6 +102,20 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
       assert text(view, "#vpn-leak-proxy") =~ "Proxy leak check failed"
     end
 
+    test "says when the proxy was verified against the VPN address only", %{conn: conn} do
+      start_supervised!({FakeManager, %VpnConfig{enabled?: true, provider: "mullvad"}})
+      start_supervised!({VpnStatus, name: VpnStatus})
+
+      VpnStatus.merge(VpnStatus, %{
+        vpn: {:up, %{provider: "mullvad", public_ip: "203.0.113.7", tunnel_ip: "10.0.0.2"}},
+        leak: %{torrent: :skipped, proxy: {:ok, :direct_unreachable}}
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      assert text(view, "#vpn-leak-proxy") =~ "verified against the VPN's public address only"
+    end
+
     test "shows a VPN key moved in the YAML file, even with the VPN off", %{conn: conn} do
       warning = {:moved_config_key, "vpn_provider", "provider"}
       start_supervised!({FakeManager, %VpnConfig{enabled?: false, warnings: [warning]}})

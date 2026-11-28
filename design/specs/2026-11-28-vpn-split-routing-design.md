@@ -192,7 +192,10 @@ Run once per tunnel start, after gluetun reports `running`:
 - **Proxy side** (always when the VPN is up): Mydia requests the
   metadata-relay IP echo endpoint through `127.0.0.1:8888` (tagged so it
   bypasses category routing) and directly. The proxied IP must equal
-  gluetun's public IP and differ from the direct IP.
+  gluetun's public IP and differ from the direct IP. When the direct request
+  gets no answer (an ISP blocking the relay), a proxied IP equal to gluetun's
+  public IP still passes, recorded as `{:ok, :direct_unreachable}` and logged
+  as a warning; a proxied request with no answer stays unreachable.
 
 Each side has its own result in `Mydia.Vpn.Status`. A failed torrent side
 keeps the engine stopped, as today. A failed proxy side keeps `target: vpn`

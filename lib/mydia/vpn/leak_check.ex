@@ -11,7 +11,10 @@ defmodule Mydia.Vpn.LeakCheck do
       (`127.0.0.1:8888`), the target of `Mydia.Net.Proxy`'s `:vpn` routing.
 
   `run/1` returns `%{torrent: result, proxy: result}`; a side left out of
-  `:sides` is `:skipped`. Each side is judged on its own, so one failing never
+  `:sides` is `:skipped`. The proxy side alone passes as
+  `{:ok, :direct_unreachable}` when its answer is the VPN's public address but
+  Mydia's own request got no answer: it was verified against the VPN's
+  address only. Each side is judged on its own, so one failing never
   marks the other failed. A request that never got an answer is
   `{:leak_check_unreachable, message}` (`{:proxy_leak_check_unreachable, _}`
   on the proxy side), kept apart from a failed verdict: an unanswered request
@@ -27,7 +30,7 @@ defmodule Mydia.Vpn.LeakCheck do
   @retry_delay_ms 250
   @proxy {:http, "127.0.0.1", 8888, []}
 
-  @type side :: :ok | :skipped | {:error, term()}
+  @type side :: :ok | {:ok, :direct_unreachable} | :skipped | {:error, term()}
 
   @doc """
   Runs the requested sides. Options: `:relay_url` (required), `:expected_ip`,
@@ -59,7 +62,7 @@ defmodule Mydia.Vpn.LeakCheck do
     mydia_ip = Keyword.get(opts, :mydia_ip_fun, &mydia_ip(&1, mydia_req_options(opts)))
     mydia = if Enum.any?(judged, &match?({_, {:addr, _}}, &1)), do: direct(mydia_ip.(url))
 
-    Map.new(judged, fn {side, result} -> {side, verdict(side, result, mydia)} end)
+    Map.new(judged, fn {side, result} -> {side, verdict(side, result, mydia, expected_ip)} end)
   end
 
   defp side_ip(:torrent, url, opts) do
@@ -89,10 +92,21 @@ defmodule Mydia.Vpn.LeakCheck do
   defp direct({:ok, ip}), do: parse_address(ip)
   defp direct(other), do: other
 
-  defp verdict(_side, :skipped, _mydia), do: :skipped
-  defp verdict(side, {:addr, addr}, {:ok, mydia_addr}), do: differs(side, addr, mydia_addr)
-  defp verdict(side, {:addr, _addr}, failure), do: failure(side, failure)
-  defp verdict(side, failure, _mydia), do: failure(side, failure)
+  defp verdict(_side, :skipped, _mydia, _expected_ip), do: :skipped
+
+  defp verdict(side, {:addr, addr}, {:ok, mydia_addr}, _expected_ip),
+    do: differs(side, addr, mydia_addr)
+
+  # The proxied answer already equals gluetun's public address, so a direct
+  # request that got no answer (an ISP blocking the relay, the very users who
+  # route requests through the VPN) does not lock the proxy out. Without a VPN
+  # address to compare with, nothing was verified.
+  defp verdict(:proxy, {:addr, _addr}, {:unreachable, _message}, expected_ip)
+       when is_binary(expected_ip),
+       do: {:ok, :direct_unreachable}
+
+  defp verdict(side, {:addr, _addr}, failure, _expected_ip), do: failure(side, failure)
+  defp verdict(side, failure, _mydia, _expected_ip), do: failure(side, failure)
 
   defp failure(:torrent, :off_vpn),
     do: {:error, {:leak_check_failed, "torrent traffic is not using the VPN address"}}

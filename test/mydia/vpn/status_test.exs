@@ -65,6 +65,16 @@ defmodule Mydia.Vpn.StatusTest do
       refute Status.proxy_ready?(status)
     end
 
+    test "a proxy side verified against the VPN address alone is ready; nothing else is" do
+      status = %Status{vpn: @up, leak: %{torrent: :skipped, proxy: {:ok, :direct_unreachable}}}
+      assert Status.proxy_ready?(status)
+      assert Status.proxy_blocking_reason(status) == nil
+      assert Status.blocking_reason(status) == nil
+
+      refute Status.proxy_ready?(%{status | leak: %{torrent: :skipped, proxy: {:ok, :other}}})
+      refute Status.proxy_ready?(%{status | leak: %{torrent: :skipped, proxy: :skipped}})
+    end
+
     test "an off VPN blocks nothing overall" do
       assert Status.blocking_reason(%Status{}) == nil
     end

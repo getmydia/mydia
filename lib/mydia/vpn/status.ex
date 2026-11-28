@@ -11,7 +11,9 @@ defmodule Mydia.Vpn.Status do
     * `leak`: one result per side of the leak check (`Mydia.Vpn.LeakCheck`),
       `%{torrent: _, proxy: _}`, each `:pending` (not checked on this tunnel
       yet), `:ok`, `:skipped` (the torrent side, while torrents are not
-      tunneled) or `{:error, reason}`.
+      tunneled) or `{:error, reason}`. The proxy side may also be
+      `{:ok, :direct_unreachable}`: passed, verified against the VPN's public
+      address only because Mydia's own request to the relay got no answer.
     * `warnings`: config warnings, shown on the admin panel.
 
   Every change is broadcast on `topic/0` as `{:vpn_status, %Mydia.Vpn.Status{}}`.
@@ -24,7 +26,7 @@ defmodule Mydia.Vpn.Status do
 
   defstruct vpn: :off, port: nil, leak: @pending, warnings: [], topic: @topic
 
-  @type side :: :pending | :ok | :skipped | {:error, term()}
+  @type side :: :pending | :ok | {:ok, :direct_unreachable} | :skipped | {:error, term()}
   @type t :: %__MODULE__{
           vpn: :off | :connecting | {:up, map()} | {:down, term()},
           port: nil | tuple(),
@@ -98,8 +100,17 @@ defmodule Mydia.Vpn.Status do
 
   @doc "Whether the proxy may carry requests: the tunnel up and its leak check passed."
   @spec proxy_ready?(t()) :: boolean()
-  def proxy_ready?(%__MODULE__{vpn: {:up, _}, leak: %{proxy: :ok}}), do: true
+  def proxy_ready?(%__MODULE__{vpn: {:up, _}, leak: %{proxy: side}}), do: passed?(side)
   def proxy_ready?(%__MODULE__{}), do: false
+
+  @doc """
+  Whether a leak check side passed. Only an explicit success counts: `:ok`,
+  or the proxy side's `{:ok, :direct_unreachable}`.
+  """
+  @spec passed?(side()) :: boolean()
+  def passed?(:ok), do: true
+  def passed?({:ok, :direct_unreachable}), do: true
+  def passed?(_side), do: false
 
   defp tunnel_reason(%__MODULE__{vpn: {:down, reason}}), do: reason
   defp tunnel_reason(%__MODULE__{vpn: :connecting}), do: :vpn_connecting

@@ -237,7 +237,7 @@ defmodule Mydia.Vpn.Gate do
       tolerated?(ip, tunnel_ip, leak, state) ->
         unreachable(req, ip, tunnel_ip, leak, state)
 
-      Enum.all?(Map.values(leak), &(&1 in [:ok, :skipped])) ->
+      Enum.all?(Map.values(leak), &passed_or_skipped?/1) ->
         state = %{state | verified: {ip, tunnel_ip, now}, unreachable: 0}
         tunnel_up(req, ip, tunnel_ip, leak, state)
 
@@ -260,12 +260,14 @@ defmodule Mydia.Vpn.Gate do
     unanswered != [] and state.unreachable + 1 < @unreachable_limit and
       Enum.all?(leak, fn {side, result} ->
         if side in unanswered,
-          do: Map.fetch!(state.last_leak, side) == :ok,
-          else: result in [:ok, :skipped]
+          do: Status.passed?(Map.fetch!(state.last_leak, side)),
+          else: passed_or_skipped?(result)
       end)
   end
 
   defp tolerated?(_ip, _tunnel_ip, _leak, _state), do: false
+
+  defp passed_or_skipped?(side), do: side == :skipped or Status.passed?(side)
 
   # `verified` keeps its old timestamp, so the next poll checks again.
   defp unreachable(req, ip, tunnel_ip, leak, state) do
@@ -377,6 +379,13 @@ defmodule Mydia.Vpn.Gate do
 
     for {side, {:error, reason} = result} <- leak, Map.fetch!(old_leak, side) != result do
       Logger.error("VPN leak check failed: #{Status.describe(reason)}")
+    end
+
+    if leak.proxy == {:ok, :direct_unreachable} and old_leak.proxy != leak.proxy do
+      Logger.warning(
+        "VPN leak check: direct request to the relay failed; " <>
+          "proxy verified against the VPN's public address only"
+      )
     end
 
     :ok

@@ -279,6 +279,26 @@ defmodule Mydia.Vpn.GateTest do
       refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
     end
 
+    test "a proxy side verified without Mydia's own answer is ready, with a warning", ctx do
+      gluetun(ctx.bypass, "running", 0)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          start_vpn(ctx, %{torrent: :skipped, proxy: {:ok, :direct_unreachable}})
+
+          assert_receive {:vpn_status,
+                          %Status{vpn: {:up, _}, leak: %{proxy: {:ok, :direct_unreachable}}}},
+                         1_000
+
+          assert_receive {:torrents_ready, nil}, 1_000
+        end)
+
+      assert Mydia.Vpn.proxy_ready?(ctx.ready_key)
+
+      assert log =~
+               "direct request to the relay failed; proxy verified against the VPN's public address only"
+    end
+
     test "a failed torrent side leaves the proxy ready", ctx do
       gluetun(ctx.bypass, "running", 0)
       start_vpn(ctx, %{torrent: {:error, :leak_detected}, proxy: :ok})

@@ -73,6 +73,13 @@ defmodule MydiaWeb.AdminSettingsLive.VpnComponents do
   defp tile_text({value, desc}), do: "#{value}: #{desc}"
 
   defp leak_text(:ok), do: gettext("verified")
+
+  defp leak_text({:ok, :direct_unreachable}),
+    do:
+      gettext(
+        "verified against the VPN's public address only (Mydia could not reach the relay directly)"
+      )
+
   defp leak_text(:skipped), do: gettext("not tunneled")
   defp leak_text(:pending), do: gettext("being checked")
   defp leak_text({:error, reason}), do: gettext("failed. %{why}", why: VpnStatus.describe(reason))
