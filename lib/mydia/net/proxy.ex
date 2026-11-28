@@ -384,18 +384,25 @@ defmodule Mydia.Net.Proxy do
       direct?(Bypass.normalize_host(host), config) ->
         :direct
 
-      config.unavailable ->
-        {:error, %VpnUnavailableError{reason: config.unavailable}}
-
-      # The readiness check stays a persistent_term read; only a refusal asks
-      # the VPN's status why.
-      config.target == :vpn and Mydia.Vpn.proxy_ready?() != true ->
-        {:error, %VpnUnavailableError{reason: Mydia.Vpn.proxy_blocking_reason()}}
+      error = vpn_refusal(config) ->
+        {:error, error}
 
       true ->
         {:proxy, proxy_opts(config)}
     end
   end
+
+  # Why `config` cannot carry a request now, or nil. The readiness check stays
+  # a persistent_term read; only a refusal asks the VPN's status why.
+  defp vpn_refusal(%__MODULE__{unavailable: reason}) when not is_nil(reason),
+    do: %VpnUnavailableError{reason: reason}
+
+  defp vpn_refusal(%__MODULE__{target: :vpn}) do
+    if Mydia.Vpn.proxy_ready?() != true,
+      do: %VpnUnavailableError{reason: Mydia.Vpn.proxy_blocking_reason()}
+  end
+
+  defp vpn_refusal(%__MODULE__{}), do: nil
 
   defp proxy_opts(%__MODULE__{proxy: proxy, headers: []}), do: [proxy: proxy]
 
@@ -421,14 +428,19 @@ defmodule Mydia.Net.Proxy do
   The proxy is forced: bypass rules and automatic direct routing are skipped,
   so the test always exercises the proxy hop. Returns the status and latency,
   or an error message that names the proxy endpoint but never its
-  credentials.
+  credentials. The VPN target is checked on the same config the request
+  would use, and refused with `VpnUnavailableError`'s message while it cannot
+  carry requests: never sent through an unready tunnel.
   """
   @spec test_connection(String.t()) ::
           {:ok, TestResult.t()} | {:error, String.t()}
   def test_connection(url) when is_binary(url) do
-    case current() do
+    with config when not is_nil(config) <- current(),
+         nil <- vpn_refusal(config) do
+      forced_get(url, config)
+    else
       nil -> {:error, "No proxy is configured"}
-      config -> forced_get(url, config)
+      %VpnUnavailableError{} = error -> {:error, Exception.message(error)}
     end
   end
 

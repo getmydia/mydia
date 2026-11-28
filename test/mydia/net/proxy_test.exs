@@ -604,6 +604,26 @@ defmodule Mydia.Net.ProxyTest do
                {:error, "No proxy is configured"}
     end
 
+    test "the VPN target is checked on the config it would send through, never sent unready" do
+      {:ok, proxy} = ConnectProxy.start(respond: :forward)
+      vpn_ready(false)
+      # Points the VPN target at the recording proxy, so a request that got
+      # through would show up in its log.
+      Proxy.put_config(%{vpn_config() | proxy: {:http, "127.0.0.1", proxy.port, []}})
+
+      assert Proxy.test_connection("http://tracker.example.test/health") ==
+               {:error, "Built-in VPN is not connected"}
+
+      assert ConnectProxy.requests(proxy.log) == []
+    end
+
+    test "the VPN target without a VPN is refused with the request-side message" do
+      Proxy.put_config(vpn_config(%{}, false))
+
+      assert Proxy.test_connection("http://tracker.example.test/health") ==
+               {:error, "Proxy target is the built-in VPN but the VPN is not configured"}
+    end
+
     test "reports the status and latency through the proxy" do
       bypass = Bypass.open()
       Bypass.expect_once(bypass, "GET", "/health", &Plug.Conn.resp(&1, 200, "ok"))

@@ -199,20 +199,7 @@ defmodule MydiaWeb.AdminSettingsLive.ProxySettings do
   direct.
   """
   @spec run_test(String.t()) :: {:ok, Mydia.Net.Proxy.TestResult.t()} | {:error, String.t()}
-  def run_test(url \\ test_target()) do
-    case Proxy.current() do
-      %Proxy{target: :vpn, unavailable: reason} when not is_nil(reason) ->
-        {:error, VpnStatus.describe(reason)}
-
-      %Proxy{target: :vpn} ->
-        if Mydia.Vpn.proxy_ready?(),
-          do: Proxy.test_connection(url),
-          else: {:error, VpnStatus.describe(Mydia.Vpn.proxy_blocking_reason())}
-
-      _ ->
-        Proxy.test_connection(url)
-    end
-  end
+  def run_test(url \\ test_target()), do: Proxy.test_connection(url)
 
   @doc "Where the Test proxy button sends its request."
   @spec test_target() :: String.t()
