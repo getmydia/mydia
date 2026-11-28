@@ -6,7 +6,7 @@ defmodule Mydia.Net.Proxy do
   `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` variables into a `%Mydia.Net.Proxy{}`.
   `route/3` decides per host and egress category (`Mydia.Net.Egress`) whether a
   request goes direct, through the proxy, or fails closed with
-  `Mydia.Net.Proxy.VpnUnavailable` when the VPN target cannot carry it.
+  `Mydia.Net.Proxy.VpnUnavailableError` when the VPN target cannot carry it.
   Routing never performs DNS lookups. Credentials in the proxy URL become a
   `proxy-authorization` header and are masked in `display_url`; they never
   appear in error messages.
@@ -17,7 +17,7 @@ defmodule Mydia.Net.Proxy do
   alias Mydia.Config.Schema.Proxy, as: ProxyConfig
   alias Mydia.Net.Proxy.Bypass
   alias Mydia.Net.Proxy.TestResult
-  alias Mydia.Net.Proxy.VpnUnavailable
+  alias Mydia.Net.Proxy.VpnUnavailableError
   alias Mydia.Plugins.Net.Gate
 
   @enforce_keys [:proxy, :endpoint, :display_url, :url_from]
@@ -366,7 +366,7 @@ defmodule Mydia.Net.Proxy do
   proxy, a nil host and a bypassed host (including loopback, private IPs and
   single-label names) all go `:direct`. Past that the request must use the
   proxy: a config marked `unavailable`, or the VPN target while the VPN is not
-  ready, gives `{:error, %VpnUnavailable{}}` rather than falling back to direct.
+  ready, gives `{:error, %VpnUnavailableError{}}` rather than falling back to direct.
   Otherwise it returns `{:proxy, [proxy: tuple, proxy_headers: headers]}`
   (`proxy_headers` omitted when empty).
   """
@@ -385,12 +385,12 @@ defmodule Mydia.Net.Proxy do
         :direct
 
       config.unavailable ->
-        {:error, %VpnUnavailable{reason: config.unavailable}}
+        {:error, %VpnUnavailableError{reason: config.unavailable}}
 
       # The readiness check stays a persistent_term read; only a refusal asks
       # the VPN's status why.
       config.target == :vpn and Mydia.Vpn.proxy_ready?() != true ->
-        {:error, %VpnUnavailable{reason: Mydia.Vpn.proxy_blocking_reason()}}
+        {:error, %VpnUnavailableError{reason: Mydia.Vpn.proxy_blocking_reason()}}
 
       true ->
         {:proxy, proxy_opts(config)}
@@ -470,14 +470,14 @@ defmodule Mydia.Net.Proxy do
   Describes a request failure in terms of the proxy, or nil when the host was
   not sent through one (or the exception is unrelated to the proxy path).
 
-  A `VpnUnavailable` is always described, whatever the config. Other errors
+  A `VpnUnavailableError` is always described, whatever the config. Other errors
   are described when the host would be proxied for at least one enabled
   category, since callers do not know the request's category.
   """
   @spec describe_error(Exception.t(), String.t() | nil, t() | nil) :: String.t() | nil
   def describe_error(exception, host, config \\ current())
 
-  def describe_error(%VpnUnavailable{} = exception, _host, _config),
+  def describe_error(%VpnUnavailableError{} = exception, _host, _config),
     do: Exception.message(exception)
 
   def describe_error(exception, host, config) do

@@ -157,7 +157,7 @@ request's category.
 
 With `target: vpn`, the target resolves to `http://127.0.0.1:8888` only while
 `Vpn.Status` reports the tunnel up and the proxy leak check passed. Otherwise
-`ProxyAdapter` returns an `%Mydia.Net.Proxy.VpnUnavailable{reason: reason}`
+`ProxyAdapter` returns an `%Mydia.Net.Proxy.VpnUnavailableError{reason: reason}`
 exception without opening a connection. `Mydia.Net.Proxy.describe_error/2`
 renders it ("Built-in VPN is not connected: ..."), so indexer health, search
 errors and the Cardigann health check show the cause through their existing
@@ -259,7 +259,7 @@ Existing VPN reasons (`:missing_net_admin`, `:missing_tun`, `:vpn_down`,
 - `Mydia.Net.Proxy.route/3`: category, toggle, bypass and target order;
   `:direct` always direct; untagged is `:other`; the VPN target refused
   while down or before the proxy leak check passes.
-- `ProxyAdapter`: category carried across redirects; `VpnUnavailable`
+- `ProxyAdapter`: category carried across redirects; `VpnUnavailableError`
   returned without a connection attempt; existing #1437 tests unchanged.
 - The call-site classification test.
 - Config: the `vpn` section, `through_vpn`, the new `proxy` fields and env

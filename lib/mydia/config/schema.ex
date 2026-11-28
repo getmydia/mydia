@@ -839,31 +839,22 @@ defmodule Mydia.Config.Schema do
     |> validate_required([:slug])
   end
 
-  defp validate_configuration(changeset) do
-    # At least one auth method must be enabled
-    if changeset.valid? do
-      auth = get_embed(changeset, :auth)
-
-      if auth do
-        local_enabled = Ecto.Changeset.get_field(auth, :local_enabled, false)
-        oidc_enabled = Ecto.Changeset.get_field(auth, :oidc_enabled, false)
-
-        if not local_enabled and not oidc_enabled do
-          add_error(
-            changeset,
-            :auth,
-            "at least one authentication method (local or OIDC) must be enabled"
-          )
-        else
-          changeset
-        end
-      else
-        changeset
-      end
+  # At least one auth method must be enabled
+  defp validate_configuration(%{valid?: true} = changeset) do
+    with %Ecto.Changeset{} = auth <- get_embed(changeset, :auth),
+         false <- Ecto.Changeset.get_field(auth, :local_enabled, false),
+         false <- Ecto.Changeset.get_field(auth, :oidc_enabled, false) do
+      add_error(
+        changeset,
+        :auth,
+        "at least one authentication method (local or OIDC) must be enabled"
+      )
     else
-      changeset
+      _ -> changeset
     end
   end
+
+  defp validate_configuration(changeset), do: changeset
 
   @doc """
   Returns the default configuration as a map.

@@ -8,8 +8,7 @@ defmodule Mydia.RemoteAccess do
 
   require Logger
 
-  alias Mydia.Net.Egress
-  alias Mydia.Repo
+  alias Mydia.{Net.Egress, Repo}
 
   alias Mydia.RemoteAccess.{
     ClaimRateLimiter,

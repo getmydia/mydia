@@ -195,14 +195,14 @@ defmodule Mydia.Net.ProxyAdapterTest do
       # request that reaches the target directly.
       Proxy.put_config(%{config | proxy: {:http, "127.0.0.1", proxy.port, []}})
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down} = err} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_down} = err} =
                Egress.new(:indexers,
                  url: "http://tracker.example.test:#{bypass.port}/x",
                  retry: false
                )
                |> Req.get()
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_down}} =
                Req.get("http://tracker.example.test:#{bypass.port}/x")
 
       assert ConnectProxy.requests(proxy.log) == []

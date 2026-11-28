@@ -73,11 +73,13 @@ defmodule Mydia.Config.FormSupport do
 
     params
     |> Map.take(allowed)
-    |> then(fn params ->
-      Enum.reduce(form.secret_fields, params, fn field, acc ->
-        key = Atom.to_string(field)
-        if blank?(Map.get(acc, key)), do: Map.delete(acc, key), else: acc
-      end)
+    |> drop_blank_secrets(form.secret_fields)
+  end
+
+  defp drop_blank_secrets(params, secret_fields) do
+    Enum.reduce(secret_fields, params, fn field, acc ->
+      key = Atom.to_string(field)
+      if blank?(Map.get(acc, key)), do: Map.delete(acc, key), else: acc
     end)
   end
 

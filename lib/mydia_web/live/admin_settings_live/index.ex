@@ -7,6 +7,7 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   alias MydiaWeb.AdminSettingsLive.LanguageSettings
   alias MydiaWeb.AdminSettingsLive.SmartSpaceSettings
   alias MydiaWeb.AdminSettingsLive.ProxyComponents
+  alias MydiaWeb.AdminSettingsLive.ProxyEvents
   alias MydiaWeb.AdminSettingsLive.ProxySettings
   alias MydiaWeb.AdminSettingsLive.VpnFormComponents
   alias MydiaWeb.AdminSettingsLive.VpnSettings
@@ -15,6 +16,7 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   alias MydiaWeb.OperationErrors
 
   @vpn_events VpnSettings.events()
+  @proxy_events ProxyEvents.events()
 
   @impl true
   def mount(_params, _session, socket) do
@@ -221,72 +223,8 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   ## Outbound proxy (row + edit modal + test)
 
   @impl true
-  def handle_event("edit_proxy", _params, socket) do
-    settings = ProxySettings.current()
-    form = settings |> ProxySettings.form_params() |> ProxySettings.changeset()
-
-    {:noreply,
-     socket
-     |> assign(:proxy_settings, settings)
-     |> assign(:proxy_form, to_form(form, as: :proxy))
-     |> assign(:show_proxy_modal, true)}
-  end
-
-  @impl true
-  def handle_event("validate_proxy", %{"proxy" => params}, socket) do
-    changeset = params |> ProxySettings.changeset() |> Map.put(:action, :validate)
-    {:noreply, assign(socket, :proxy_form, to_form(changeset, as: :proxy))}
-  end
-
-  @impl true
-  def handle_event("save_proxy", params, socket) do
-    case ProxySettings.save(Map.get(params, "proxy", %{}), socket.assigns.current_user.id) do
-      {:ok, []} ->
-        {:noreply, assign(socket, :show_proxy_modal, false)}
-
-      {:ok, _written} ->
-        # A test still running was started against the previous proxy; its
-        # answer would describe a proxy that is no longer configured.
-        {:noreply,
-         socket
-         |> cancel_async(:proxy_test)
-         |> assign(:show_proxy_modal, false)
-         |> assign(:proxy_test_result, nil)
-         |> after_config_write(gettext("Proxy settings saved"))}
-
-      {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, assign(socket, :proxy_form, to_form(changeset, as: :proxy))}
-
-      {:error, key, reason} ->
-        MydiaLogger.log_error(:liveview, "Failed to save proxy settings",
-          error: reason,
-          operation: :update_setting,
-          setting_key: key,
-          user_id: socket.assigns.current_user.id
-        )
-
-        {:noreply,
-         put_flash(socket, :error, OperationErrors.user_error_message(:update_setting, reason))}
-    end
-  end
-
-  @impl true
-  def handle_event("close_proxy_modal", _params, socket) do
-    {:noreply, assign(socket, :show_proxy_modal, false)}
-  end
-
-  @impl true
-  def handle_event("test_proxy", _params, socket) do
-    if socket.assigns.proxy_settings.configured? do
-      target = ProxySettings.test_target()
-
-      {:noreply,
-       socket
-       |> assign(:proxy_test_result, :running)
-       |> start_async(:proxy_test, fn -> ProxySettings.run_test(target) end)}
-    else
-      {:noreply, socket}
-    end
+  def handle_event(event, params, socket) when event in @proxy_events do
+    {:noreply, ProxyEvents.handle_event(event, params, socket, &after_config_write/2)}
   end
 
   @impl true
@@ -327,16 +265,8 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   end
 
   @impl true
-  def handle_async(:proxy_test, {:ok, result}, socket) do
-    {:noreply, assign(socket, :proxy_test_result, result)}
-  end
-
-  # Cancelled by a save: the result was already cleared.
-  def handle_async(:proxy_test, {:exit, {:shutdown, :cancel}}, socket), do: {:noreply, socket}
-
-  def handle_async(:proxy_test, {:exit, _reason}, socket) do
-    {:noreply,
-     assign(socket, :proxy_test_result, {:error, gettext("the test stopped unexpectedly")})}
+  def handle_async(:proxy_test, result, socket) do
+    {:noreply, ProxyEvents.handle_async(result, socket)}
   end
 
   ## Private Helpers

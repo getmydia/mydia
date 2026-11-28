@@ -1,4 +1,4 @@
-defmodule Mydia.Net.Proxy.VpnUnavailable do
+defmodule Mydia.Net.Proxy.VpnUnavailableError do
   @moduledoc """
   Returned instead of a response when a request would use the built-in VPN's
   proxy but the VPN cannot carry it.

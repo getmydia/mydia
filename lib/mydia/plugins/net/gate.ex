@@ -469,7 +469,7 @@ defmodule Mydia.Plugins.Net.Gate do
       when s in [Req.TransportError, Req.HTTPError, Mint.TransportError, Mint.HTTPError] ->
         {:error, classify_transport_error(err, host, ip)}
 
-      {:error, %Mydia.Net.Proxy.VpnUnavailable{} = exception} ->
+      {:error, %Mydia.Net.Proxy.VpnUnavailableError{} = exception} ->
         {:error, Error.new(:network_error, Exception.message(exception))}
 
       {:error, reason} ->

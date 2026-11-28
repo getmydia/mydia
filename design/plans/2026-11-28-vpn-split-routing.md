@@ -87,17 +87,17 @@
   - `Mydia.Net.Egress.category(Req.Request.t()) :: category` (defaults to `:other`)
   - with `@type category :: :indexers | :metadata | :other | :direct`, stored under the private key `:mydia_egress`.
   - `Mydia.Net.Proxy.route(host, category, config) :: :direct | {:proxy, keyword()} | {:error, Exception.t()}`.
-  - `%Mydia.Net.Proxy.VpnUnavailable{reason: term()}`, an exception.
+  - `%Mydia.Net.Proxy.VpnUnavailableError{reason: term()}`, an exception.
   - The VPN target is usable only when `Mydia.Vpn.proxy_ready?/0` (Task 5) is true. Until Task 5 lands, read it through `Application.get_env(:mydia, :vpn_proxy_ready_fun, fn -> false end)` so tests can inject it. Task 5 replaces that with the real call.
 
 - [ ] **Step 1: Write failing tests.**
   - `route("idx.example", :direct, cfg)` → `:direct`.
   - `:indexers` with `indexers` off → `:direct`.
   - A bypassed host → `:direct`.
-  - `target: :vpn` with ready false → `{:error, %VpnUnavailable{reason: :vpn_down}}`; with ready true → `{:proxy, proxy: {:http, "127.0.0.1", 8888, []}, ...}`.
+  - `target: :vpn` with ready false → `{:error, %VpnUnavailableError{reason: :vpn_down}}`; with ready true → `{:proxy, proxy: {:http, "127.0.0.1", 8888, []}, ...}`.
   - Adapter: a request tagged `:indexers` that 302s to another host is proxied on both hops (Bypass as the proxy, recording CONNECT targets).
-  - Adapter: with the VPN not ready, `Req.get` returns `{:error, %VpnUnavailable{}}`, and the Bypass proxy sees zero connections.
-  - `describe_error(%VpnUnavailable{reason: :vpn_down}, "idx.example")` =~ `"Built-in VPN is not connected"`.
+  - Adapter: with the VPN not ready, `Req.get` returns `{:error, %VpnUnavailableError{}}`, and the Bypass proxy sees zero connections.
+  - `describe_error(%VpnUnavailableError{reason: :vpn_down}, "idx.example")` =~ `"Built-in VPN is not connected"`.
   - All existing proxy tests keep passing.
 - [ ] **Step 2: Run** `./dev mix test test/mydia/net`. Expected: FAIL.
 - [ ] **Step 3: Implement.** In `ProxyAdapter.run/1`, an `{:error, exc}` route returns `{request, exc}` without calling `Req.Finch.run/1`. Redirect hops keep the category because private data survives on the request Req rebuilds for the redirect. Assert that in the test rather than assuming it.

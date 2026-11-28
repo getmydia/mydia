@@ -405,14 +405,14 @@ defmodule Mydia.Net.ProxyTest do
     test "the VPN target fails closed while the VPN is down" do
       vpn_ready(false)
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_down}} =
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 
     test "the VPN target is not ready until the gate says so" do
       Mydia.Vpn.put_proxy_ready(false)
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_down}} =
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 
@@ -432,7 +432,7 @@ defmodule Mydia.Net.ProxyTest do
       vpn_ready(false)
       vpn_status(%{vpn: @up, leak: %{torrent: :ok, proxy: {:error, :proxy_leak_detected}}})
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :proxy_leak_detected} = e} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :proxy_leak_detected} = e} =
                Proxy.route("idx.example", :indexers, vpn_config())
 
       copy = "Proxy leak check failed; requests that use the built-in VPN are refused"
@@ -444,7 +444,7 @@ defmodule Mydia.Net.ProxyTest do
       vpn_ready(false)
       vpn_status(%{vpn: :connecting})
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_connecting} = e} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_connecting} = e} =
                Proxy.route("idx.example", :indexers, vpn_config())
 
       assert Exception.message(e) == "Built-in VPN is connecting"
@@ -454,7 +454,7 @@ defmodule Mydia.Net.ProxyTest do
       vpn_ready(false)
       vpn_status(%{vpn: @up, leak: %{torrent: :pending, proxy: :pending}})
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_connecting}} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_connecting}} =
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 
@@ -462,7 +462,7 @@ defmodule Mydia.Net.ProxyTest do
       vpn_ready(false)
       vpn_status(%{vpn: {:down, :missing_tun}})
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :missing_tun} = e} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :missing_tun} = e} =
                Proxy.route("idx.example", :indexers, vpn_config())
 
       assert Exception.message(e) =~ "/dev/net/tun"
@@ -472,7 +472,7 @@ defmodule Mydia.Net.ProxyTest do
       vpn_ready(false)
       refute Process.whereis(Mydia.Vpn.Status)
 
-      assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_down}} =
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 
@@ -487,42 +487,42 @@ defmodule Mydia.Net.ProxyTest do
       for ready? <- [true, false] do
         vpn_ready(ready?)
 
-        assert {:error, %Proxy.VpnUnavailable{reason: :vpn_target_without_vpn}} =
+        assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_target_without_vpn}} =
                  Proxy.route("idx.example", :metadata, vpn_config(%{}, false))
       end
     end
   end
 
-  describe "VpnUnavailable" do
+  describe "VpnUnavailableError" do
     test "message/1 explains each reason, VPN reasons with the VPN's copy" do
-      assert Exception.message(%Proxy.VpnUnavailable{reason: :vpn_down}) ==
+      assert Exception.message(%Proxy.VpnUnavailableError{reason: :vpn_down}) ==
                "Built-in VPN is not connected"
 
-      assert Exception.message(%Proxy.VpnUnavailable{reason: :vpn_target_without_vpn}) ==
+      assert Exception.message(%Proxy.VpnUnavailableError{reason: :vpn_target_without_vpn}) ==
                "Proxy target is the built-in VPN but the VPN is not configured"
 
-      assert Exception.message(%Proxy.VpnUnavailable{reason: :leak_check}) ==
+      assert Exception.message(%Proxy.VpnUnavailableError{reason: :leak_check}) ==
                "Built-in VPN is not ready: :leak_check"
 
-      assert Exception.message(%Proxy.VpnUnavailable{reason: :vpn_connecting}) ==
+      assert Exception.message(%Proxy.VpnUnavailableError{reason: :vpn_connecting}) ==
                "Built-in VPN is connecting"
 
-      assert Exception.message(%Proxy.VpnUnavailable{reason: :proxy_leak_detected}) ==
+      assert Exception.message(%Proxy.VpnUnavailableError{reason: :proxy_leak_detected}) ==
                "Proxy leak check failed; requests that use the built-in VPN are refused"
 
-      assert Exception.message(%Proxy.VpnUnavailable{
+      assert Exception.message(%Proxy.VpnUnavailableError{
                reason: {:proxy_leak_check_unreachable, "econnrefused"}
              }) =~ "econnrefused"
     end
 
     test "describe_error/3 uses the same copy, whatever the config" do
-      e = %Proxy.VpnUnavailable{reason: :vpn_down}
+      e = %Proxy.VpnUnavailableError{reason: :vpn_down}
 
       assert Proxy.describe_error(e, "idx.example") =~ "Built-in VPN is not connected"
       assert Proxy.describe_error(e, "idx.example", nil) == "Built-in VPN is not connected"
 
       assert Proxy.describe_error(
-               %Proxy.VpnUnavailable{reason: :vpn_target_without_vpn},
+               %Proxy.VpnUnavailableError{reason: :vpn_target_without_vpn},
                "idx.example",
                build("http://h:1")
              ) == "Proxy target is the built-in VPN but the VPN is not configured"

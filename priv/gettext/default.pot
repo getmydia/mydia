@@ -205,7 +205,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_requests_live/components.ex:343
 #: lib/mydia_web/live/admin_requests_live/components.ex:413
 #: lib/mydia_web/live/admin_settings_live/proxy_components.ex:205
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:298
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:239
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:163
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:243
 #: lib/mydia_web/live/admin_trash_live/components.ex:387
@@ -1244,7 +1244,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_remote_access_live/components.ex:259
 #: lib/mydia_web/live/admin_settings_live/proxy_components.ex:207
 #: lib/mydia_web/live/admin_settings_live/smart_space_components.ex:147
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:306
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:247
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:166
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:349
 #: lib/mydia_web/live/discover_live/regional_components.ex:222
@@ -4702,7 +4702,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_path_mappings_live/components.ex:63
 #: lib/mydia_web/live/admin_quality_profiles_live/components.ex:91
 #: lib/mydia_web/live/admin_settings_live/proxy_components.ex:106
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:55
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:47
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:64
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:94
 #: lib/mydia_web/live/media_live/index.html.heex:957
@@ -7504,7 +7504,7 @@ msgid "Protocol"
 msgstr ""
 
 #: lib/mydia_web/live/admin_download_clients_live/connection_fields_components.ex:29
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:153
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:94
 #: lib/mydia_web/live/import_media_live/labels.ex:61
 #, elixir-autogen, elixir-format
 msgid "Provider"
@@ -13844,7 +13844,7 @@ msgstr ""
 msgid "Configuration - Remote Access"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:23
+#: lib/mydia_web/live/admin_settings_live/index.ex:25
 #, elixir-autogen, elixir-format
 msgid "Configuration - Settings"
 msgstr ""
@@ -14180,7 +14180,7 @@ msgstr ""
 msgid "Crash Reports"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:299
+#: lib/mydia_web/live/admin_settings_live/index.ex:237
 #, elixir-autogen, elixir-format
 msgid "Crash report queue cleared"
 msgstr ""
@@ -14970,7 +14970,7 @@ msgid "Exists"
 msgstr ""
 
 #: lib/mydia_web/live/admin_indexers_live/cardigann_engine_components.ex:319
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:36
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:28
 #, elixir-autogen, elixir-format
 msgid "Experimental"
 msgstr ""
@@ -15125,7 +15125,7 @@ msgstr ""
 msgid "Failed to reject request: %{reason}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:399
+#: lib/mydia_web/live/admin_settings_live/index.ex:329
 #, elixir-autogen, elixir-format
 msgid "Failed to remove %{key}"
 msgstr ""
@@ -15740,13 +15740,13 @@ msgstr ""
 msgid "Invalid or expired authentication token"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:172
-#: lib/mydia_web/live/admin_settings_live/index.ex:434
+#: lib/mydia_web/live/admin_settings_live/index.ex:174
+#: lib/mydia_web/live/admin_settings_live/index.ex:364
 #, elixir-autogen, elixir-format
 msgid "Invalid setting value"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:186
+#: lib/mydia_web/live/admin_settings_live/index.ex:188
 #: lib/mydia_web/live/admin_settings_live/smart_space_settings.ex:182
 #, elixir-autogen, elixir-format
 msgid "Invalid value for %{key}"
@@ -16806,7 +16806,7 @@ msgid "Not analyzed"
 msgstr ""
 
 #: lib/mydia_web/live/admin_indexers_live/flaresolverr_components.ex:224
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:68
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:60
 #, elixir-autogen, elixir-format
 msgid "Not configured"
 msgstr ""
@@ -17723,8 +17723,8 @@ msgstr ""
 msgid "Remove this source? Plugins installed from it keep running but stop receiving updates."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:388
-#: lib/mydia_web/live/admin_settings_live/index.ex:404
+#: lib/mydia_web/live/admin_settings_live/index.ex:318
+#: lib/mydia_web/live/admin_settings_live/index.ex:334
 #, elixir-autogen, elixir-format
 msgid "Removed %{key}"
 msgstr ""
@@ -17777,7 +17777,7 @@ msgid "Reorganizing..."
 msgstr ""
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:409
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:453
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:394
 #, elixir-autogen, elixir-format
 msgid "Replace"
 msgstr ""
@@ -18054,7 +18054,7 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_download_clients_live/built_in_form_components.ex:61
 #: lib/mydia_web/live/admin_media_servers_live/account_mapping_components.ex:109
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:304
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:245
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:165
 #, elixir-autogen, elixir-format
 msgid "Saving..."
@@ -18317,20 +18317,20 @@ msgstr ""
 msgid "Setting any limit also hides titles with no rating. %{count} of your library items currently have none."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:366
+#: lib/mydia_web/live/admin_settings_live/index.ex:296
 #, elixir-autogen, elixir-format
 msgid "Setting saved, but the runtime config could not be reloaded because the merged configuration is invalid. The change will take effect once the configuration is valid. Check the logs for the validation error."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:150
-#: lib/mydia_web/live/admin_settings_live/index.ex:183
-#: lib/mydia_web/live/admin_settings_live/index.ex:206
-#: lib/mydia_web/live/admin_settings_live/index.ex:465
+#: lib/mydia_web/live/admin_settings_live/index.ex:152
+#: lib/mydia_web/live/admin_settings_live/index.ex:185
+#: lib/mydia_web/live/admin_settings_live/index.ex:208
+#: lib/mydia_web/live/admin_settings_live/index.ex:395
 #, elixir-autogen, elixir-format
 msgid "Setting updated successfully"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:84
+#: lib/mydia_web/live/admin_settings_live/index.ex:86
 #, elixir-autogen, elixir-format
 msgid "Settings updated successfully"
 msgstr ""
@@ -21845,7 +21845,7 @@ msgstr ""
 msgid "VPN experimental"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:496
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:437
 #, elixir-autogen, elixir-format
 msgid "%{provider} also needs these variables, which must be set in the container environment:"
 msgstr ""
@@ -21855,17 +21855,17 @@ msgstr ""
 msgid "API port"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:327
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:268
 #, elixir-autogen, elixir-format
 msgid "Add these lines to the Mydia service in your compose file, then recreate the container. The VPN can be switched on once they are in place."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:286
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:227
 #, elixir-autogen, elixir-format
 msgid "Also set from environment"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:269
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:210
 #, elixir-autogen, elixir-format
 msgid "Ask the provider for a forwarded port"
 msgstr ""
@@ -21880,17 +21880,17 @@ msgstr ""
 msgid "Built-in torrent client settings saved. Applying them now."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:159
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:100
 #, elixir-autogen, elixir-format
 msgid "Choose a provider"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:212
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:153
 #, elixir-autogen, elixir-format
 msgid "Choose a provider to see its sign-in fields."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:252
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:193
 #, elixir-autogen, elixir-format
 msgid "Comma-separated. Leave blank to let the provider choose."
 msgstr ""
@@ -21910,17 +21910,17 @@ msgstr ""
 msgid "Listen port"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:332
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:273
 #, elixir-autogen, elixir-format
 msgid "Missing: NET_ADMIN capability"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:333
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:274
 #, elixir-autogen, elixir-format
 msgid "Missing: TUN device"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:335
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:276
 #, elixir-autogen, elixir-format
 msgid "Missing: src_valid_mark sysctl"
 msgstr ""
@@ -21945,17 +21945,17 @@ msgstr ""
 msgid "Off: turned off in these settings."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:394
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:335
 #, elixir-autogen, elixir-format
 msgid "OpenVPN password"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:388
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:329
 #, elixir-autogen, elixir-format
 msgid "OpenVPN username"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:259
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:200
 #, elixir-autogen, elixir-format
 msgid "Port forwarding"
 msgstr ""
@@ -21966,27 +21966,27 @@ msgstr ""
 msgid "Run the built-in client"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:444
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:385
 #, elixir-autogen, elixir-format
 msgid "Saved"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:241
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:182
 #, elixir-autogen, elixir-format
 msgid "Server cities"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:227
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:168
 #, elixir-autogen, elixir-format
 msgid "Server countries"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:248
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:189
 #, elixir-autogen, elixir-format
 msgid "Server hostnames"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:234
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:175
 #, elixir-autogen, elixir-format
 msgid "Server regions"
 msgstr ""
@@ -21996,7 +21996,7 @@ msgstr ""
 msgid "Set by %{variable}; change it in the container environment."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:440
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:381
 #, elixir-autogen, elixir-format
 msgid "Set in the environment"
 msgstr ""
@@ -22011,12 +22011,12 @@ msgstr ""
 msgid "The built-in torrent client could not be turned on. Open Configure to check its settings."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:325
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:266
 #, elixir-autogen, elixir-format
 msgid "The container needs a few settings first"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:306
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:247
 #, elixir-autogen, elixir-format
 msgid "Turn VPN off and save"
 msgstr ""
@@ -22038,23 +22038,23 @@ msgid_plural "Turning the built-in client off stops %{count} downloads that are 
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:133
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:74
 #, elixir-autogen, elixir-format
 msgid "Use the VPN"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:170
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:182
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:111
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:123
 #, elixir-autogen, elixir-format
 msgid "VPN type"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:378
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:319
 #, elixir-autogen, elixir-format
 msgid "WireGuard addresses"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:367
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:308
 #, elixir-autogen, elixir-format
 msgid "WireGuard private key"
 msgstr ""
@@ -22079,7 +22079,7 @@ msgstr ""
 msgid "Off: %{why}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:220
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:161
 #, elixir-autogen, elixir-format
 msgid "Server location"
 msgstr ""
@@ -22365,7 +22365,7 @@ msgstr ""
 msgid "Proxy settings are unavailable."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:255
+#: lib/mydia_web/live/admin_settings_live/proxy_events.ex:52
 #, elixir-autogen, elixir-format
 msgid "Proxy settings saved"
 msgstr ""
@@ -22400,7 +22400,7 @@ msgstr ""
 msgid "none (local and private addresses always go direct)"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:339
+#: lib/mydia_web/live/admin_settings_live/proxy_events.ex:92
 #, elixir-autogen, elixir-format
 msgid "the test stopped unexpectedly"
 msgstr ""
@@ -23284,9 +23284,9 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_settings_live/proxy_components.ex:29
 #: lib/mydia_web/live/admin_settings_live/proxy_components.ex:223
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:29
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:34
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:110
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:21
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:26
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:51
 #, elixir-autogen, elixir-format
 msgid "Built-in VPN"
 msgstr ""
@@ -23301,7 +23301,7 @@ msgstr ""
 msgid "Local and private addresses always go direct, whatever is selected."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:338
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:279
 #, elixir-autogen, elixir-format
 msgid "Missing: the mydia-torrent and mydia-vpn groups (pick another PGID if it collides with them)"
 msgstr ""
@@ -23316,12 +23316,12 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:111
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:52
 #, elixir-autogen, elixir-format
 msgid "Provider and sign-in for the VPN Mydia can route traffic through"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:47
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:39
 #, elixir-autogen, elixir-format
 msgid "Proxy: %{state}"
 msgstr ""
@@ -23331,7 +23331,7 @@ msgstr ""
 msgid "Route torrent traffic through the VPN"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:143
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:84
 #, elixir-autogen, elixir-format
 msgid "Run the built-in VPN"
 msgstr ""
@@ -23361,12 +23361,12 @@ msgstr ""
 msgid "Torrent engine settings"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:44
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:36
 #, elixir-autogen, elixir-format
 msgid "Torrent traffic: %{state}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:147
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:88
 #, elixir-autogen, elixir-format
 msgid "Torrents and the outbound proxy can then go through it. Choose what uses it in the built-in client's settings and the outbound proxy row."
 msgstr ""
@@ -23381,7 +23381,7 @@ msgstr ""
 msgid "Used for: %{categories}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:62
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:54
 #, elixir-autogen, elixir-format
 msgid "VPN settings are unavailable."
 msgstr ""
@@ -23391,22 +23391,22 @@ msgstr ""
 msgid "VPN settings saved. Applying them now."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:518
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:459
 #, elixir-autogen, elixir-format
 msgid "Whatever goes through the VPN will connect without it, from this server's own address. Save again to turn the VPN off."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:76
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:68
 #, elixir-autogen, elixir-format
 msgid "being checked"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:77
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:69
 #, elixir-autogen, elixir-format
 msgid "failed. %{why}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:75
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:67
 #, elixir-autogen, elixir-format
 msgid "not tunneled"
 msgstr ""
@@ -23416,7 +23416,7 @@ msgstr ""
 msgid "nothing"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:74
+#: lib/mydia_web/live/admin_settings_live/vpn_components.ex:66
 #, elixir-autogen, elixir-format
 msgid "verified"
 msgstr ""
