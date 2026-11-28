@@ -156,9 +156,10 @@ indexers are blocked.
 
 With `SPLIT_TUNNEL_GID` set, the patch gives the CONNECT dialer and a clone
 of the default transport (used for plain HTTP) a `net.Resolver` with
-`PreferGo: true` whose `Dial` always opens UDP to `127.0.0.1:53`, gluetun's
-DNS server, whose upstream is tunneled. `/etc/hosts` is still consulted
-first, as Go's resolver does. The split-mode dialer also takes the default
+`PreferGo: true` whose `Dial` always connects to `127.0.0.1:53`, gluetun's
+DNS server, whose upstream is tunneled. It keeps the network Go asks for:
+UDP, then TCP when an answer comes back truncated (the server listens on
+both). `/etc/hosts` is still consulted first, as Go's resolver does. The split-mode dialer also takes the default
 transport's 30 second connect timeout and keep-alive. Unset, the proxy
 behaves exactly as upstream. `internal/httpproxy/resolver_test.go` asserts
 the wiring in both modes.

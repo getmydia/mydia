@@ -12,14 +12,14 @@ transport resolve through 127.0.0.1:53 instead. Unset, behaviour is
 upstream's.
 ---
  cmd/gluetun/main.go                 |  2 +-
- internal/httpproxy/handler.go       | 11 +++++--
- internal/httpproxy/https.go         |  4 +--
- internal/httpproxy/loop.go          |  8 ++++-
- internal/httpproxy/resolver.go      | 51 +++++++++++++++++++++++++++++
- internal/httpproxy/resolver_test.go | 49 +++++++++++++++++++++++++++
+ internal/httpproxy/handler.go       | 11 +++--
+ internal/httpproxy/https.go         |  4 +-
+ internal/httpproxy/loop.go          |  8 +++-
+ internal/httpproxy/resolver.go      | 54 +++++++++++++++++++++++++
+ internal/httpproxy/resolver_test.go | 63 +++++++++++++++++++++++++++++
  internal/httpproxy/run.go           |  3 +-
  internal/httpproxy/server.go        |  7 ++--
- 8 files changed, 123 insertions(+), 12 deletions(-)
+ 8 files changed, 140 insertions(+), 12 deletions(-)
  create mode 100644 internal/httpproxy/resolver.go
  create mode 100644 internal/httpproxy/resolver_test.go
 
@@ -128,10 +128,10 @@ index 2dec548..377c4bc 100644
  
 diff --git a/internal/httpproxy/resolver.go b/internal/httpproxy/resolver.go
 new file mode 100644
-index 0000000..f46eeab
+index 0000000..656dbfe
 --- /dev/null
 +++ b/internal/httpproxy/resolver.go
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,54 @@
 +package httpproxy
 +
 +import (
@@ -168,8 +168,11 @@ index 0000000..f46eeab
 +	}
 +}
 +
-+func dialTunneledDNS(ctx context.Context, _, _ string) (net.Conn, error) {
-+	return (&net.Dialer{}).DialContext(ctx, "udp", tunneledDNSAddress)
++// dialTunneledDNS keeps the network the resolver asks for: UDP first, and
++// TCP when a UDP answer comes back truncated. Gluetun's DNS server listens
++// on both.
++func dialTunneledDNS(ctx context.Context, network, _ string) (net.Conn, error) {
++	return (&net.Dialer{}).DialContext(ctx, network, tunneledDNSAddress)
 +}
 +
 +// newTransport returns the transport for plain HTTP requests: nil, meaning
@@ -185,10 +188,10 @@ index 0000000..f46eeab
 +}
 diff --git a/internal/httpproxy/resolver_test.go b/internal/httpproxy/resolver_test.go
 new file mode 100644
-index 0000000..6bb26f5
+index 0000000..fa10e19
 --- /dev/null
 +++ b/internal/httpproxy/resolver_test.go
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,63 @@
 +package httpproxy
 +
 +import (
@@ -215,13 +218,27 @@ index 0000000..6bb26f5
 +	require.NotNil(t, resolver.Dial)
 +
 +	// Whatever server the system configuration names, lookups go to
-+	// gluetun's DNS server over UDP. A UDP dial sends nothing, so no server
-+	// needs to listen.
-+	conn, err := resolver.Dial(ctx, "tcp", "192.0.2.1:53")
++	// gluetun's DNS server. A UDP dial sends nothing, so no server needs to
++	// listen.
++	conn, err := resolver.Dial(ctx, "udp", "192.0.2.1:53")
 +	require.NoError(t, err)
 +	t.Cleanup(func() { _ = conn.Close() })
 +	assert.Equal(t, "udp", conn.RemoteAddr().Network())
 +	assert.Equal(t, "127.0.0.1:53", conn.RemoteAddr().String())
++
++	// The TCP retry after a truncated answer stays TCP. Nothing need listen
++	// here: a refused dial still names the network and address it tried.
++	tcpConn, err := resolver.Dial(ctx, "tcp", "192.0.2.1:53")
++	if err == nil {
++		t.Cleanup(func() { _ = tcpConn.Close() })
++		assert.Equal(t, "tcp", tcpConn.RemoteAddr().Network())
++		assert.Equal(t, "127.0.0.1:53", tcpConn.RemoteAddr().String())
++	} else {
++		var opErr *net.OpError
++		require.ErrorAs(t, err, &opErr)
++		assert.Equal(t, "tcp", opErr.Net)
++		assert.Equal(t, "127.0.0.1:53", opErr.Addr.String())
++	}
 +
 +	transport, ok := h.client.Transport.(*http.Transport)
 +	require.True(t, ok)
