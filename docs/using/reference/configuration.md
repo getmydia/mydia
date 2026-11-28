@@ -95,7 +95,7 @@ Instead of your own proxy, you can send requests through Mydia's built-in VPN (s
 | Metadata | `proxy.metadata` | metadata, images and subtitles |
 | Other | `proxy.other` | every other outbound request |
 
-Each defaults to on. Download clients, media servers, S3 storage and remote access (P2P) always connect directly.
+Each defaults to on. Download clients on your network (qBittorrent, Transmission, NZBGet, ...), media servers, S3 storage and remote access (P2P) always connect directly. Debrid services follow the **Other** toggle, while the `.torrent` files Mydia fetches for them follow **Indexers**.
 
 With the VPN as target, a request is never sent directly. While the VPN is down or has not passed its leak check, requests are refused with the reason shown. Names are looked up through the tunnel too. Private addresses and single-word host names, such as `prowlarr`, connect directly. A LAN indexer with a dotted name, such as `prowlarr.lan`, must be added to `bypass`.
 

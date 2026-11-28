@@ -359,12 +359,7 @@ When reporting Cardigann issues:
 3. Include relevant log entries
 4. Specify if it works with Prowlarr/Jackett
 
-## Next Steps
-
-- [Indexers](connect-indexer.md) - Prowlarr, Jackett, and Newznab setup
-- [How a Title Becomes a File](../explanation/media-pipeline.md#why-mydia-ships-its-own-indexer-implementation) - Why Mydia has a native Cardigann engine at all, and what it trades away
-
-### Blocked Indexers
+## Blocked Indexers
 
 If your internet provider blocks an indexer site, you can reach it through a VPN while your torrents keep their direct connection:
 
@@ -373,4 +368,9 @@ If your internet provider blocks an indexer site, you can reach it through a VPN
 3. If torrents should not use the VPN, turn off the torrents-through-VPN option (`MYDIA_TORRENT_THROUGH_VPN=false`).
 4. Save, wait for the VPN to show as running, and search again.
 
-If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list. See [Outbound proxy](../reference/configuration.md#send-indexer-traffic-through-the-vpn).
+If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list. See [Send indexer traffic through the VPN](../reference/configuration.md#send-indexer-traffic-through-the-vpn).
+
+## Next Steps
+
+- [Indexers](connect-indexer.md) - Prowlarr, Jackett, and Newznab setup
+- [How a Title Becomes a File](../explanation/media-pipeline.md#why-mydia-ships-its-own-indexer-implementation) - Why Mydia has a native Cardigann engine at all, and what it trades away
