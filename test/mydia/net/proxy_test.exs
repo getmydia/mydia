@@ -57,6 +57,64 @@ defmodule Mydia.Net.ProxyTest do
     end
   end
 
+  describe "effective/2 target and categories" do
+    alias Mydia.Config.Schema, as: AppSchema
+    alias Mydia.Config.Schema.Vpn
+
+    defp full(proxy, vpn_enabled), do: %AppSchema{proxy: proxy, vpn: %Vpn{enabled: vpn_enabled}}
+
+    test "target vpn resolves to the built-in proxy without a url" do
+      assert {:ok, config} =
+               Proxy.effective(full(%ProxyConfig{target: :vpn}, true), getenv(%{}))
+
+      assert config.target == :vpn
+      assert config.endpoint == "127.0.0.1:8888"
+      assert config.proxy == {:http, "127.0.0.1", 8888, []}
+      assert config.display_url == "Built-in VPN"
+    end
+
+    test "target vpn ignores proxy.url and the standard variables but keeps bypass" do
+      proxy = %ProxyConfig{target: :vpn, url: "http://cfg:1"}
+      env = %{"HTTPS_PROXY" => "http://env:2", "NO_PROXY" => "example.org"}
+      assert {:ok, config} = Proxy.effective(full(proxy, true), getenv(env))
+      assert config.endpoint == "127.0.0.1:8888"
+      assert config.bypass_from == :standard_env
+      assert config.bypass != []
+    end
+
+    test "target vpn without the vpn section is an error" do
+      assert {:error, msg} =
+               Proxy.effective(full(%ProxyConfig{target: :vpn}, false), getenv(%{}))
+
+      assert msg =~ "not configured"
+    end
+
+    test "refresh records the vpn_target_without_vpn error and caches nil" do
+      import ExUnit.CaptureLog
+
+      capture_log(fn ->
+        assert :ok = Proxy.refresh(full(%ProxyConfig{target: :vpn}, false), getenv(%{}))
+      end)
+
+      assert Proxy.current() == nil
+      assert {"proxy.target", reason} = Proxy.config_error()
+      assert reason =~ "not configured"
+    end
+
+    test "categories default to all three, and a toggle removes one" do
+      assert build("http://p:1").categories == MapSet.new([:indexers, :metadata, :other])
+
+      assert {:ok, config} =
+               Proxy.effective(
+                 %ProxyConfig{url: "http://p:1", indexers: false},
+                 getenv(%{})
+               )
+
+      assert config.categories == MapSet.new([:metadata, :other])
+      assert config.target == :url
+    end
+  end
+
   describe "effective/2 bypass precedence" do
     test "layered beats NO_PROXY beats no_proxy" do
       env = %{"NO_PROXY" => "env.test", "no_proxy" => "lower.test"}

@@ -34,4 +34,16 @@ defmodule Mydia.Config.Schema.ProxyTest do
     assert %{valid?: true} = Proxy.changeset(%Proxy{}, %{url: nil})
     assert %{valid?: true} = Proxy.changeset(%Proxy{}, %{url: ""})
   end
+
+  test "defaults to the url target with every category on" do
+    assert %Proxy{target: :url, indexers: true, metadata: true, other: true} = %Proxy{}
+  end
+
+  test "casts the target and the toggles" do
+    cs = Proxy.changeset(%Proxy{}, %{target: "vpn", indexers: false})
+    assert cs.valid?
+    assert Ecto.Changeset.get_field(cs, :target) == :vpn
+    assert Ecto.Changeset.get_field(cs, :indexers) == false
+    refute Proxy.changeset(%Proxy{}, %{target: "socks"}).valid?
+  end
 end

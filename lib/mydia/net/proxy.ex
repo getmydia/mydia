@@ -24,7 +24,9 @@ defmodule Mydia.Net.Proxy do
             display_url: nil,
             endpoint: nil,
             url_from: :config,
-            bypass_from: :none
+            bypass_from: :none,
+            target: :url,
+            categories: MapSet.new([:indexers, :metadata, :other])
 
   @type headers :: [{String.t(), String.t()}]
   @type t :: %__MODULE__{
@@ -34,8 +36,13 @@ defmodule Mydia.Net.Proxy do
           display_url: String.t(),
           endpoint: String.t(),
           url_from: :config | :standard_env,
-          bypass_from: :config | :standard_env | :none
+          bypass_from: :config | :standard_env | :none,
+          target: :url | :vpn,
+          categories: MapSet.t(:indexers | :metadata | :other)
         }
+
+  @vpn_proxy {:http, "127.0.0.1", 8888, []}
+  @categories [:indexers, :metadata, :other]
 
   @url_vars ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
   @bypass_vars ["NO_PROXY", "no_proxy"]
@@ -48,12 +55,21 @@ defmodule Mydia.Net.Proxy do
   @doc """
   Resolves the effective proxy from the layered config and standard env vars.
 
-  Returns `{:ok, nil}` when no proxy is configured.
+  Takes the whole `%Mydia.Config.Schema{}`, because `target: :vpn` depends on
+  the `vpn` section. A bare `proxy` section (or nil) is also accepted and
+  treated as having no VPN.
+
+  Returns `{:ok, nil}` when no proxy is configured. With `target: :vpn` the
+  result is the built-in VPN's proxy, or an error when the VPN is not
+  configured; it never falls back to direct.
   """
-  @spec effective(ProxyConfig.t() | nil, (String.t() -> String.t() | nil)) ::
+  @spec effective(
+          Mydia.Config.Schema.t() | ProxyConfig.t() | nil,
+          (String.t() -> String.t() | nil)
+        ) ::
           {:ok, t() | nil} | {:error, String.t()}
-  def effective(proxy_config, getenv) when is_function(getenv, 1) do
-    case resolve(proxy_config, getenv) do
+  def effective(config, getenv) when is_function(getenv, 1) do
+    case resolve(config, getenv) do
       {:error, label, reason} -> {:error, error_message(label, reason)}
       ok -> ok
     end
@@ -61,7 +77,35 @@ defmodule Mydia.Net.Proxy do
 
   # effective/2 with the failure kept apart: the variable (or "proxy.url")
   # and the reason, so refresh/2 can report both.
-  defp resolve(proxy_config, getenv) do
+  defp resolve(%Mydia.Config.Schema{proxy: proxy, vpn: vpn}, getenv),
+    do: resolve(proxy, vpn_enabled?(vpn), getenv)
+
+  defp resolve(proxy_config, getenv), do: resolve(proxy_config, false, getenv)
+
+  defp vpn_enabled?(%{enabled: true}), do: true
+  defp vpn_enabled?(_), do: false
+
+  defp resolve(%ProxyConfig{target: :vpn}, false, _getenv),
+    do: {:error, "proxy.target", :vpn_target_without_vpn}
+
+  defp resolve(%ProxyConfig{target: :vpn} = proxy_config, true, getenv) do
+    {_url, config_bypass} = layered(proxy_config)
+    {bypass_string, bypass_from} = pick_bypass(config_bypass, getenv)
+
+    {:ok,
+     %__MODULE__{
+       proxy: @vpn_proxy,
+       display_url: "Built-in VPN",
+       endpoint: "127.0.0.1:8888",
+       url_from: :config,
+       target: :vpn,
+       categories: categories(proxy_config),
+       bypass: Bypass.parse(bypass_string),
+       bypass_from: bypass_from
+     }}
+  end
+
+  defp resolve(proxy_config, _vpn_enabled, getenv) do
     {config_url, config_bypass} = layered(proxy_config)
 
     case pick_url(config_url, getenv) do
@@ -71,10 +115,22 @@ defmodule Mydia.Net.Proxy do
       {url, source, label} ->
         with {:ok, struct} <- build(url, source, label) do
           {bypass_string, bypass_from} = pick_bypass(config_bypass, getenv)
-          {:ok, %{struct | bypass: Bypass.parse(bypass_string), bypass_from: bypass_from}}
+
+          {:ok,
+           %{
+             struct
+             | bypass: Bypass.parse(bypass_string),
+               bypass_from: bypass_from,
+               categories: categories(proxy_config)
+           }}
         end
     end
   end
+
+  defp categories(%ProxyConfig{} = config),
+    do: @categories |> Enum.filter(&(Map.fetch!(config, &1) != false)) |> MapSet.new()
+
+  defp categories(nil), do: MapSet.new(@categories)
 
   defp layered(%ProxyConfig{url: url, bypass: bypass}), do: {present(url), present(bypass)}
   defp layered(nil), do: {nil, nil}
@@ -177,9 +233,15 @@ defmodule Mydia.Net.Proxy do
     end
   end
 
+  defp error_reason(:vpn_target_without_vpn),
+    do: "the built-in VPN is not configured"
+
   defp error_reason(:invalid), do: "expected http://host:port or https://host:port"
   defp error_reason(:invalid_port), do: "the port must be a number from 1 to 65535"
   defp error_reason({:unsupported_scheme, scheme}), do: "#{scheme} is not supported"
+
+  defp error_message(_label, :vpn_target_without_vpn),
+    do: "proxy target is the built-in VPN but the VPN is not configured"
 
   defp error_message(label, {:unsupported_scheme, _} = reason),
     do: "unsupported proxy URL in #{label}: #{error_reason(reason)}"
@@ -271,7 +333,7 @@ defmodule Mydia.Net.Proxy do
   """
   @spec refresh(Mydia.Config.Schema.t(), (String.t() -> String.t() | nil)) :: :ok
   def refresh(%Mydia.Config.Schema{} = config, getenv \\ getenv()) do
-    case resolve(config.proxy, getenv) do
+    case resolve(config, getenv) do
       {:ok, proxy} ->
         put_config(proxy)
 
