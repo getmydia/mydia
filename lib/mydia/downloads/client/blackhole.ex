@@ -238,7 +238,7 @@ defmodule Mydia.Downloads.Client.Blackhole do
       {:ok, hash} ->
         # Re-download to get the file contents (TorrentHash already downloaded once)
         # This is slightly inefficient but keeps the code simple
-        case Egress.get(:direct, url, receive_timeout: 30_000) do
+        case Egress.get(:indexers, url, receive_timeout: 30_000) do
           {:ok, %{status: 200, body: body}} when is_binary(body) ->
             {:ok, body, hash}
 

@@ -128,4 +128,91 @@ defmodule Mydia.Plugins.Net.GateProxyTest do
 
     assert message == "proxy 127.0.0.1:#{proxy.port} requires authentication"
   end
+
+  describe "resolver choice by route" do
+    defp use_vpn_target(port, ready?) do
+      {:ok, config} =
+        Proxy.effective(%ProxyConfig{url: "http://127.0.0.1:#{port}"}, fn _ -> nil end)
+
+      Proxy.put_config(%{config | target: :vpn})
+      previous = Application.get_env(:mydia, :vpn_proxy_ready_fun)
+      Application.put_env(:mydia, :vpn_proxy_ready_fun, fn -> ready? end)
+
+      on_exit(fn ->
+        if previous,
+          do: Application.put_env(:mydia, :vpn_proxy_ready_fun, previous),
+          else: Application.delete_env(:mydia, :vpn_proxy_ready_fun)
+      end)
+    end
+
+    defp tracking_resolver(label) do
+      test = self()
+
+      fn _host ->
+        send(test, {:resolved_by, label})
+        {:ok, [{203, 0, 113, 10}]}
+      end
+    end
+
+    test "VPN target ready: the tunneled resolver answers, the system one is not called" do
+      {:ok, proxy} = ConnectProxy.start(respond: {:status, 403})
+      use_vpn_target(proxy.port, true)
+
+      Gate.request("https://tracker.example.test/",
+        allowed_hosts: ["tracker.example.test"],
+        egress: :indexers,
+        resolver: tracking_resolver(:system),
+        tunneled_resolver: tracking_resolver(:tunneled)
+      )
+
+      assert_received {:resolved_by, :tunneled}
+      refute_received {:resolved_by, :system}
+    end
+
+    test "VPN target not ready: fails with the VPN message and resolves nothing" do
+      {:ok, proxy} = ConnectProxy.start(respond: {:status, 403})
+      use_vpn_target(proxy.port, false)
+
+      assert {:error, %Error{type: :network_error, message: message}} =
+               Gate.request("https://tracker.example.test/",
+                 allowed_hosts: ["tracker.example.test"],
+                 egress: :indexers,
+                 resolver: tracking_resolver(:system),
+                 tunneled_resolver: tracking_resolver(:tunneled)
+               )
+
+      assert message == "Built-in VPN is not connected"
+      refute_received {:resolved_by, _}
+      assert ConnectProxy.requests(proxy.log) == []
+    end
+
+    test "URL proxy target: the system resolver, as before" do
+      {:ok, proxy} = ConnectProxy.start(respond: {:status, 403})
+      use_proxy(proxy.port)
+
+      Gate.request("https://tracker.example.test/",
+        allowed_hosts: ["tracker.example.test"],
+        egress: :indexers,
+        resolver: tracking_resolver(:system),
+        tunneled_resolver: tracking_resolver(:tunneled)
+      )
+
+      assert_received {:resolved_by, :system}
+      refute_received {:resolved_by, :tunneled}
+    end
+
+    test "no proxy configured: the system resolver" do
+      Proxy.put_config(nil)
+
+      Gate.request("https://tracker.example.test/",
+        allowed_hosts: ["tracker.example.test"],
+        egress: :indexers,
+        resolver: tracking_resolver(:system),
+        tunneled_resolver: tracking_resolver(:tunneled)
+      )
+
+      assert_received {:resolved_by, :system}
+      refute_received {:resolved_by, :tunneled}
+    end
+  end
 end

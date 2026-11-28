@@ -527,7 +527,7 @@ defmodule Mydia.Downloads.Client.Nzbget do
 
     # Configure Req with reasonable timeouts and no retries
     # to avoid test timeouts when connecting to unreachable hosts
-    case Egress.get(:direct, url,
+    case Egress.get(:indexers, url,
            connect_options: [timeout: 5000],
            receive_timeout: 10_000,
            max_retries: 0
