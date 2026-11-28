@@ -333,4 +333,137 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyTest do
       assert text(view, "#proxy-test-result") =~ "requires authentication"
     end
   end
+
+  describe "target and categories" do
+    defp vpn_runtime(enabled?) do
+      config = Mydia.Settings.get_runtime_config()
+
+      Application.put_env(:mydia, :runtime_config, %{
+        config
+        | vpn: %{config.vpn | enabled: enabled?}
+      })
+    end
+
+    defp target_options(view) do
+      view
+      |> element("#proxy-target-select")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("option")
+      |> Enum.map(&(&1 |> LazyHTML.attribute("value") |> hd()))
+    end
+
+    test "the Built-in VPN option appears only when the VPN is configured", %{conn: conn} do
+      vpn_runtime(false)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+      assert target_options(view) == ["url"]
+
+      vpn_runtime(true)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+      assert target_options(view) == ["url", "vpn"]
+    end
+
+    test "saving the VPN target and the categories stores the rows", %{conn: conn} do
+      vpn_runtime(true)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+
+      assert has_element?(view, "#proxy-category-indexers[checked]")
+
+      view
+      |> form("#proxy-form",
+        proxy: %{target: "vpn", indexers: "false", metadata: "true", other: "false"}
+      )
+      |> render_submit()
+
+      refute has_element?(view, "#proxy-modal")
+      assert Settings.get_config_setting_by_key("proxy.target").value == "vpn"
+      assert Settings.get_config_setting_by_key("proxy.indexers").value == "false"
+      assert Settings.get_config_setting_by_key("proxy.metadata") == nil
+      assert Settings.get_config_setting_by_key("proxy.other").value == "false"
+      assert Settings.get_config_setting_by_key("proxy.target").category == :proxy
+    end
+
+    test "a saved VPN target without a VPN stays selected and shows the error", %{conn: conn} do
+      vpn_runtime(false)
+
+      {:ok, _} =
+        Settings.upsert_config_setting(%{key: "proxy.target", value: "vpn", category: :proxy})
+
+      {:ok, _} = Mydia.Config.Loader.reload()
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      assert text(view, "#proxy-url-value") =~ "Built-in VPN"
+      assert text(view, "#proxy-target-error") =~ "the built-in VPN is not configured"
+
+      view |> element("#proxy-edit") |> render_click()
+      assert target_options(view) == ["url", "vpn"]
+      assert has_element?(view, ~s(#proxy-target-select option[value="vpn"][selected]))
+
+      view |> form("#proxy-form", proxy: %{target: "url"}) |> render_submit()
+      assert Settings.get_config_setting_by_key("proxy.target").value == "url"
+    end
+
+    test "the modal keeps the URL while the target is the VPN", %{conn: conn} do
+      {:ok, _} =
+        Settings.upsert_config_setting(%{
+          key: "proxy.url",
+          value: "http://p:3128",
+          category: :proxy
+        })
+
+      {:ok, _} =
+        Settings.upsert_config_setting(%{key: "proxy.target", value: "vpn", category: :proxy})
+
+      {:ok, _} = Mydia.Config.Loader.reload()
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+
+      assert has_element?(view, ~s(#proxy-form input[name="proxy[url]"][value="http://p:3128"]))
+    end
+
+    test "an env-set target and category are read-only" do
+      settings =
+        ProxySettings.current(
+          getenv(%{"MYDIA_PROXY_TARGET" => "url", "MYDIA_PROXY_METADATA" => "false"})
+        )
+
+      assert settings.target_source == :env
+      assert settings.category_sources.metadata == :env
+
+      html =
+        render_component(&ProxyComponents.proxy_modal/1,
+          form: Phoenix.Component.to_form(ProxySettings.changeset(%{}), as: :proxy),
+          settings: settings
+        )
+
+      doc = LazyHTML.from_fragment(html)
+      assert LazyHTML.query(doc, "#proxy-target-select[disabled]") |> Enum.any?()
+      assert LazyHTML.query(doc, "#proxy-category-metadata[disabled]") |> Enum.any?()
+      refute LazyHTML.query(doc, "#proxy-category-indexers[disabled]") |> Enum.any?()
+    end
+
+    test "Test proxy refuses the VPN target without a VPN instead of going direct", %{conn: conn} do
+      vpn_runtime(false)
+
+      {:ok, config} =
+        Proxy.effective(
+          %Mydia.Config.Schema{
+            proxy: %ProxyConfig{target: :vpn},
+            vpn: %Mydia.Config.Schema.Vpn{}
+          },
+          getenv(%{})
+        )
+
+      Proxy.put_config(config)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      view |> element("#proxy-test") |> render_click()
+      render_async(view)
+
+      assert text(view, "#proxy-test-result") =~ "not configured"
+    end
+  end
 end

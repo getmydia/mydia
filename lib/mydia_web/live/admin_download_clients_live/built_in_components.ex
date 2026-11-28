@@ -3,8 +3,8 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   use MydiaWeb, :html
 
   alias Mydia.Downloads.BuiltIn.Status
-  alias Mydia.Vpn.Providers
   alias Mydia.Vpn.Status, as: VpnStatus
+  alias MydiaWeb.AdminSettingsLive.VpnComponents
 
   # The panel renders whether or not the client runs, so a user who runs an
   # external client can still find and turn on the built-in one.
@@ -191,8 +191,8 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
         id="built-in-vpn-state"
         icon="hero-shield-check"
         label={gettext("VPN")}
-        tone={vpn_tone(@vpn_status)}
-        tile={vpn_tile(@vpn_status)}
+        tone={VpnComponents.vpn_tone(@vpn_status)}
+        tile={VpnComponents.vpn_tile(@vpn_status)}
       />
       <.stat_tile
         id="built-in-port-state"
@@ -238,44 +238,6 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
     """
   end
 
-  @doc """
-  What the container still has to grant the VPN, with the compose lines that
-  grant it. These need the container recreated, so the form cannot fix them.
-  """
-  attr :preflight, :map, required: true, doc: "the map from Preflight.read/1"
-
-  def vpn_setup_card(assigns) do
-    ~H"""
-    <div id="built-in-vpn-setup-card" role="alert" class="alert alert-warning items-start">
-      <.icon name="hero-wrench-screwdriver" class="size-5 shrink-0 mt-0.5" />
-      <div class="min-w-0 space-y-2">
-        <p class="font-semibold">{gettext("The container needs a few settings first")}</p>
-        <p class="text-sm">
-          {gettext(
-            "Add these lines to the Mydia service in your compose file, then recreate the container. The VPN can be switched on once they are in place."
-          )}
-        </p>
-        <ul class="text-sm list-disc ms-5">
-          <li :if={@preflight[:net_admin] == :missing}>{gettext("Missing: NET_ADMIN capability")}</li>
-          <li :if={@preflight[:tun] == :missing}>{gettext("Missing: TUN device")}</li>
-          <li :if={@preflight[:src_valid_mark] == :missing}>
-            {gettext("Missing: src_valid_mark sysctl")}
-          </li>
-          <li :if={@preflight[:split_group] == :missing}>
-            {gettext("Missing: the mydia-torrent group (pick another PGID)")}
-          </li>
-        </ul>
-        <pre
-          class="text-xs bg-base-100 text-base-content rounded-box p-3 whitespace-pre-wrap break-all"
-          phx-no-curly-interpolation
-        >cap_add: [NET_ADMIN]
-    devices: [/dev/net/tun]
-    sysctls: [net.ipv4.conf.all.src_valid_mark=1]</pre>
-      </div>
-    </div>
-    """
-  end
-
   defp off_reason_label(:automatic), do: gettext("Off: another download client is configured.")
 
   defp off_reason_label(:rqbit_missing),
@@ -305,37 +267,6 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   defp engine_short({:crashed, _, _}), do: gettext("Crashed")
   defp engine_short(engine), do: engine |> engine_tile() |> elem(0)
 
-  defp vpn_tile(nil), do: {gettext("Unknown"), nil}
-
-  # Up with a failed leak check side reads as down, with that side's reason.
-  defp vpn_tile(%VpnStatus{vpn: {:up, _} = up} = status) do
-    case VpnStatus.blocking_reason(status) do
-      nil -> vpn_tile(up)
-      reason -> {gettext("Down"), VpnStatus.describe(reason)}
-    end
-  end
-
-  defp vpn_tile(%VpnStatus{vpn: vpn}), do: vpn_tile(vpn)
-  defp vpn_tile(:off), do: {gettext("Off"), nil}
-  defp vpn_tile(:connecting), do: {gettext("Connecting"), nil}
-
-  defp vpn_tile({:up, %{provider: provider, public_ip: ip}}),
-    do:
-      {gettext("Connected"),
-       gettext("via %{provider}, public IP %{ip}",
-         provider: provider_label(provider),
-         ip: ip || "?"
-       )}
-
-  defp vpn_tile({:down, reason}), do: {gettext("Down"), VpnStatus.describe(reason)}
-
-  defp provider_label(name) do
-    case Providers.get(name) do
-      %{label: label} -> label
-      nil -> name || "?"
-    end
-  end
-
   defp port_tile(nil, _display), do: {gettext("Not set yet"), nil}
   defp port_tile({:static, n}, _display), do: {to_string(n), gettext("Fixed")}
 
@@ -355,17 +286,6 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   defp engine_tone(:starting), do: :warning
   defp engine_tone(:disabled), do: :neutral
   defp engine_tone(_stopped_or_crashed), do: :error
-
-  defp vpn_tone(nil), do: :warning
-
-  defp vpn_tone(%VpnStatus{vpn: {:up, _}} = status),
-    do: if(VpnStatus.blocking_reason(status), do: :error, else: :success)
-
-  defp vpn_tone(%VpnStatus{vpn: vpn}), do: vpn_tone(vpn)
-  defp vpn_tone({:up, _}), do: :success
-  defp vpn_tone(:connecting), do: :warning
-  defp vpn_tone(:off), do: :neutral
-  defp vpn_tone({:down, _}), do: :error
 
   defp port_tone(nil), do: :neutral
   defp port_tone({:failed, _, _}), do: :error

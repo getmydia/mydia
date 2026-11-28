@@ -32,14 +32,9 @@
     <%= if assigns[:show_built_in_settings] do %>
       <MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents.built_in_settings_modal
         form={@built_in_form}
-        section={@built_in_section}
         sources={@built_in_sources}
-        saved_secrets={@built_in_saved_secrets}
-        replacing={@built_in_replacing}
-        typed_secrets={@built_in_typed_secrets}
         confirm={@built_in_confirm}
-        preflight={@built_in_preflight}
-        env_vpn_names={@built_in_env_vpn_names}
+        vpn?={@built_in_vpn?}
       />
     <% end %>
 

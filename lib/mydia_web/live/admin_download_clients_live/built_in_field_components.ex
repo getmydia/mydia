@@ -1,19 +1,23 @@
 defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents do
   @moduledoc """
   Field rows for the built-in client's settings modal
-  (`MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents`). Each row shows
-  where its value comes from. An environment-sourced field is disabled, so the
-  browser leaves it out of the submit and `BuiltIn.Settings` treats it as
+  (`MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents`) and the VPN's
+  (`MydiaWeb.AdminSettingsLive.VpnComponents`), told apart by `ns`
+  (`"built-in"` or `"vpn"`), which prefixes every DOM id. Each row shows where
+  its value comes from. An environment-sourced field is disabled, so the
+  browser leaves it out of the submit and the settings module treats it as
   unchanged.
   """
   use MydiaWeb, :html
 
   alias Mydia.Downloads.BuiltIn.Settings
+  alias Mydia.Vpn.Settings, as: VpnSettings
 
   attr :field, :atom, required: true
   attr :label, :string, required: true
   attr :sources, :map, required: true
   attr :for, :string, default: nil
+  attr :ns, :string, default: "built-in", values: ["built-in", "vpn"]
   slot :inner_block, required: true
   slot :hint
 
@@ -21,14 +25,14 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents do
     assigns =
       assigns
       |> assign(:source, source(assigns.sources, assigns.field))
-      |> assign(:env_var, env_var(assigns.field))
+      |> assign(:env_var, env_var(assigns.ns, assigns.field))
 
     ~H"""
     <fieldset class="fieldset">
       <legend class="fieldset-legend flex-wrap gap-2">
         <label for={@for}>{@label}</label>
         <span
-          id={"built-in-source-#{@field}"}
+          id={"#{@ns}-source-#{@field}"}
           title={
             if(@source == :env,
               do:
@@ -45,7 +49,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents do
         </span>
       </legend>
       {render_slot(@inner_block)}
-      <p :if={@hint != []} id={"built-in-hint-#{@field}"} class="label whitespace-normal">
+      <p :if={@hint != []} id={"#{@ns}-hint-#{@field}"} class="label whitespace-normal">
         {render_slot(@hint)}
       </p>
     </fieldset>
@@ -57,14 +61,15 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents do
   attr :label, :string, required: true
   attr :sources, :map, required: true
   attr :type, :string, default: "text"
+  attr :ns, :string, default: "built-in", values: ["built-in", "vpn"]
   attr :rest, :global, include: ~w(placeholder autocomplete min)
   slot :hint, doc: "help text under the field"
 
   def text_field(assigns) do
-    assigns = assign(assigns, :id, field_id(assigns.field))
+    assigns = assign(assigns, :id, field_id(assigns.ns, assigns.field))
 
     ~H"""
-    <.field_row field={@field} label={@label} sources={@sources} for={@id}>
+    <.field_row field={@field} label={@label} sources={@sources} for={@id} ns={@ns}>
       <.input
         field={@form[@field]}
         id={@id}
@@ -114,100 +119,18 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents do
     """
   end
 
-  @doc """
-  A secret input that is never bound to a value. A saved secret shows "Saved"
-  and a Replace button; a typed one stays in the browser
-  (`phx-update="ignore"`) until the form is submitted.
-  """
-  attr :form, Phoenix.HTML.Form, required: true
-  attr :field, :atom, required: true
-  attr :label, :string, required: true
-  attr :sources, :map, required: true
-  attr :saved_secrets, :map, required: true
-  attr :replacing, :list, required: true
-  attr :typed_secrets, :list, required: true
-
-  def secret_field(assigns) do
-    field = assigns.field
-    saved? = Map.get(assigns.saved_secrets, field, false)
-
-    assigns =
-      assigns
-      |> assign(:id, field_id(field))
-      |> assign(:locked?, locked?(assigns.sources, field))
-      |> assign(:show_saved?, saved? and field not in assigns.replacing)
-      |> assign(:errors, secret_errors(assigns.form, field, assigns.typed_secrets))
-
-    ~H"""
-    <%!-- The label points at the input only when one is rendered. --%>
-    <.field_row
-      field={@field}
-      label={@label}
-      sources={@sources}
-      for={if(@locked? or @show_saved?, do: nil, else: @id)}
-    >
-      <%= cond do %>
-        <% @locked? -> %>
-          <p class="text-sm text-base-content/70">{gettext("Set in the environment")}</p>
-        <% @show_saved? -> %>
-          <div class="flex items-center gap-2">
-            <span class="badge badge-success badge-soft gap-1">
-              <.icon name="hero-lock-closed" class="size-3" /> {gettext("Saved")}
-            </span>
-            <button
-              id={"built-in-secret-replace-#{@field}"}
-              type="button"
-              class="btn btn-sm border-base-content/20"
-              phx-click="replace_built_in_secret"
-              phx-value-field={@field}
-            >
-              {gettext("Replace")}
-            </button>
-          </div>
-        <% true -> %>
-          <%!-- Never bound to a value: the typed secret stays in the browser across re-renders. --%>
-          <div id={"#{@id}-wrapper"} phx-update="ignore">
-            <input
-              type="password"
-              id={@id}
-              name={@form[@field].name}
-              value=""
-              autocomplete="new-password"
-              class={[
-                "w-full input bg-base-200/50 transition-colors duration-150 focus:bg-base-100",
-                @errors != [] && "input-error"
-              ]}
-            />
-          </div>
-          <p :for={msg <- @errors} class="label text-error">
-            <.icon name="hero-exclamation-circle" class="size-4" /> {msg}
-          </p>
-      <% end %>
-    </.field_row>
-    """
-  end
-
   @doc "Whether the field's value comes from the environment, which makes it read-only."
   def locked?(sources, field), do: source(sources, field) == :env
 
-  defp field_id(field), do: "built-in-field-#{field}"
+  @doc "The DOM id of a field's input."
+  def field_id(ns \\ "built-in", field), do: "#{ns}-field-#{field}"
 
   defp source(sources, field), do: Map.get(sources, field, :default)
 
-  defp env_var(field), do: Settings.env_var(field)
+  defp env_var("vpn", field), do: VpnSettings.env_var(field)
+  defp env_var(_ns, field), do: Settings.env_var(field)
 
   defp choice_label(options, value) do
     Enum.find_value(options, value, fn {v, label} -> if v == value, do: label end)
-  end
-
-  # Secret params are stripped from the changeset, so `used_input?/1` never
-  # sees them. Show the error only once the form has been edited and the user
-  # has not typed a value the server cannot see on this event.
-  defp secret_errors(form, field, typed_secrets) do
-    if form.params != %{} and field not in typed_secrets do
-      for {^field, error} <- form.errors, do: translate_error(error)
-    else
-      []
-    end
   end
 end

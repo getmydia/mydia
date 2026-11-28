@@ -8,12 +8,27 @@
       language_settings={@language_settings}
       proxy_settings={@proxy_settings}
       proxy_test_result={@proxy_test_result}
+      vpn_on?={@vpn_on?}
+      vpn_status={@vpn_status}
       player_enabled?={@player_enabled?}
       smart_space_settings={@smart_space_settings}
       smart_space_usernames={@smart_space_usernames}
       smart_space_error={@smart_space_error}
     />
   </.admin_page>
+
+  <%= if @show_vpn_modal do %>
+    <VpnComponents.vpn_modal
+      form={@vpn_form}
+      sources={@vpn_sources}
+      saved_secrets={@vpn_saved_secrets}
+      replacing={@vpn_replacing}
+      typed_secrets={@vpn_typed_secrets}
+      confirm={@vpn_confirm}
+      preflight={@vpn_preflight}
+      env_vpn_names={@vpn_env_names}
+    />
+  <% end %>
 
   <%= if @show_proxy_modal do %>
     <ProxyComponents.proxy_modal form={@proxy_form} settings={@proxy_settings} />

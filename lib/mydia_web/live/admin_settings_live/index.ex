@@ -8,9 +8,13 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   alias MydiaWeb.AdminSettingsLive.SmartSpaceSettings
   alias MydiaWeb.AdminSettingsLive.ProxyComponents
   alias MydiaWeb.AdminSettingsLive.ProxySettings
+  alias MydiaWeb.AdminSettingsLive.VpnComponents
+  alias MydiaWeb.AdminSettingsLive.VpnSettings
 
   alias Mydia.Logger, as: MydiaLogger
   alias MydiaWeb.OperationErrors
+
+  @vpn_events VpnSettings.events()
 
   @impl true
   def mount(_params, _session, socket) do
@@ -20,6 +24,7 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
      |> assign(:show_proxy_modal, false)
      |> assign(:proxy_form, nil)
      |> assign(:proxy_test_result, nil)
+     |> VpnSettings.mount()
      |> load_data()}
   end
 
@@ -202,6 +207,17 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
      end)}
   end
 
+  ## Built-in VPN (row + edit modal)
+
+  @impl true
+  def handle_event(event, params, socket) when event in @vpn_events do
+    socket = VpnSettings.handle_event(event, params, socket)
+
+    # The proxy row reports a VPN target without a VPN, and the target choice
+    # is offered only while the VPN is configured.
+    {:noreply, assign(socket, :proxy_settings, ProxySettings.current())}
+  end
+
   ## Outbound proxy (row + edit modal + test)
 
   @impl true
@@ -267,7 +283,7 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
       {:noreply,
        socket
        |> assign(:proxy_test_result, :running)
-       |> start_async(:proxy_test, fn -> Mydia.Net.Proxy.test_connection(target) end)}
+       |> start_async(:proxy_test, fn -> ProxySettings.run_test(target) end)}
     else
       {:noreply, socket}
     end
@@ -297,6 +313,14 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
       %{setting: setting} ->
         delete_invalid_config_setting(socket, setting)
     end
+  end
+
+  @impl true
+  def handle_info({:vpn_status, status}, socket) do
+    {:noreply,
+     socket
+     |> VpnSettings.put_status(status)
+     |> assign(:proxy_settings, ProxySettings.current())}
   end
 
   @impl true

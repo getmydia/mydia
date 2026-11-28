@@ -4,7 +4,6 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
   import Mydia.DownloadsFixtures
 
   alias Mydia.Config.Schema.BuiltInTorrent
-  alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.Config
   alias Mydia.Downloads.BuiltIn.Settings
@@ -16,12 +15,7 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
   def no_env(_name), do: nil
   def ok_reload, do: {:ok, :reloaded}
 
-  # The VPN form fields (`vpn_provider`) are saved as `vpn.provider`.
-  defp key("vpn_" <> field), do: "vpn.#{field}"
   defp key(field), do: "built_in_torrent.#{field}"
-
-  defp category("vpn_" <> _), do: :vpn
-  defp category(_field), do: :built_in_torrent
 
   defp row(field), do: AppSettings.get_config_setting_by_key(key(field))
 
@@ -30,26 +24,17 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
       AppSettings.upsert_config_setting(%{
         key: key(field),
         value: value,
-        category: category(field)
+        category: :built_in_torrent
       })
   end
 
-  defp changeset(params, current \\ %BuiltInTorrent{}, vpn \\ %Vpn{}) do
-    Settings.form_changeset(params, current, getenv: @no_env, vpn: vpn)
+  defp changeset(params, current \\ %BuiltInTorrent{}) do
+    Settings.form_changeset(params, current, getenv: @no_env)
   end
-
-  defp vpn(extra) do
-    Map.merge(
-      %{"vpn_enabled" => "true", "vpn_provider" => "mullvad", "vpn_type" => "openvpn"},
-      extra
-    )
-  end
-
-  defp creds, do: %{"vpn_openvpn_user" => "u", "vpn_openvpn_password" => "p"}
 
   describe "form_changeset/3" do
-    test "accepts a provider with a supported type" do
-      cs = changeset(vpn(creds()))
+    test "accepts the through_vpn toggle" do
+      cs = changeset(%{"through_vpn" => "false"})
       assert cs.valid?
       assert cs.action == :validate
     end
@@ -63,136 +48,6 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
     test "rejects a negative seed time" do
       cs = changeset(%{"seed_time" => "-1"})
       assert Keyword.has_key?(cs.errors, :seed_time)
-    end
-
-    test "rejects a type the provider lacks" do
-      cs =
-        changeset(
-          vpn(%{
-            "vpn_provider" => "private internet access",
-            "vpn_type" => "wireguard",
-            "vpn_wireguard_private_key" => "k",
-            "vpn_wireguard_addresses" => "10.0.0.2/32"
-          })
-        )
-
-      assert Keyword.has_key?(cs.errors, :vpn_type)
-    end
-
-    test "rejects an unknown provider" do
-      cs = changeset(vpn(%{"vpn_provider" => "nopevpn"}))
-      assert Keyword.has_key?(cs.errors, :vpn_provider)
-    end
-
-    test "rejects port forwarding on a provider without it" do
-      cs = changeset(vpn(Map.put(creds(), "vpn_port_forwarding", "true")))
-      assert Keyword.has_key?(cs.errors, :vpn_port_forwarding)
-    end
-
-    test "allows port forwarding where supported" do
-      cs =
-        changeset(
-          vpn(
-            Map.merge(creds(), %{
-              "vpn_provider" => "protonvpn",
-              "vpn_port_forwarding" => "true"
-            })
-          )
-        )
-
-      assert cs.valid?
-    end
-
-    test "rejects a newline in any value" do
-      cs = changeset(vpn(%{"vpn_openvpn_user" => "u", "vpn_openvpn_password" => "a\nb"}))
-      assert Keyword.has_key?(cs.errors, :vpn_openvpn_password)
-
-      cs = changeset(%{"vpn_server_cities" => "Oslo\rBerlin"})
-      assert Keyword.has_key?(cs.errors, :vpn_server_cities)
-    end
-
-    test "caps every VPN text field at 4096 bytes, secrets included" do
-      long = String.duplicate("é", 2049)
-
-      for field <- ~w(vpn_openvpn_user vpn_openvpn_password vpn_wireguard_private_key
-                      vpn_wireguard_addresses vpn_server_countries vpn_server_regions
-                      vpn_server_cities vpn_server_hostnames vpn_provider vpn_type) do
-        cs = changeset(%{field => long})
-        assert Keyword.has_key?(cs.errors, String.to_existing_atom(field)), field
-      end
-
-      cs = changeset(%{"vpn_server_countries" => String.duplicate("a", 4096)})
-      refute Keyword.has_key?(cs.errors, :vpn_server_countries)
-    end
-
-    test "the pia alias is validated as private internet access" do
-      cs = changeset(vpn(%{"vpn_provider" => "pia", "vpn_port_forwarding" => "true"}))
-      refute Keyword.has_key?(cs.errors, :vpn_provider)
-      refute Keyword.has_key?(cs.errors, :vpn_port_forwarding)
-      assert Keyword.has_key?(cs.errors, :vpn_openvpn_user)
-      assert Keyword.has_key?(cs.errors, :vpn_openvpn_password)
-
-      cs = changeset(vpn(%{"vpn_provider" => "pia", "vpn_type" => "wireguard"}))
-      assert Keyword.has_key?(cs.errors, :vpn_type)
-    end
-
-    test "openvpn needs a user and password when the VPN is on" do
-      cs = changeset(vpn(%{}))
-      assert Keyword.has_key?(cs.errors, :vpn_openvpn_user)
-      assert Keyword.has_key?(cs.errors, :vpn_openvpn_password)
-    end
-
-    test "a saved password satisfies the password requirement" do
-      put_row("vpn_openvpn_password", "saved")
-      cs = changeset(vpn(%{"vpn_openvpn_user" => "u", "vpn_openvpn_password" => ""}))
-      assert cs.valid?
-    end
-
-    test "wireguard needs a private key and addresses" do
-      cs = changeset(vpn(%{"vpn_type" => "wireguard"}))
-      assert Keyword.has_key?(cs.errors, :vpn_wireguard_private_key)
-      assert Keyword.has_key?(cs.errors, :vpn_wireguard_addresses)
-
-      cs =
-        changeset(
-          vpn(%{
-            "vpn_type" => "wireguard",
-            "vpn_wireguard_private_key" => "k",
-            "vpn_wireguard_addresses" => "10.0.0.2/32"
-          })
-        )
-
-      assert cs.valid?
-    end
-
-    test "providers that take no username skip the credential check" do
-      cs = changeset(vpn(%{"vpn_provider" => "airvpn"}))
-      refute Keyword.has_key?(cs.errors, :vpn_openvpn_user)
-    end
-
-    test "nothing is required while the VPN is off" do
-      assert changeset(%{"vpn_enabled" => "false"}).valid?
-    end
-
-    test "env-sourced fields are not validated" do
-      getenv = fn
-        "MYDIA_VPN_SERVICE_PROVIDER" -> "mullvad"
-        _ -> nil
-      end
-
-      cs =
-        Settings.form_changeset(
-          %{
-            "vpn_provider" => "garbage",
-            "vpn_openvpn_user" => "u",
-            "vpn_openvpn_password" => "p"
-          },
-          %BuiltInTorrent{},
-          getenv: getenv,
-          vpn: %Vpn{enabled: true, provider: "mullvad", type: "openvpn"}
-        )
-
-      assert cs.valid?
     end
 
     test "rejects out-of-range ports" do
@@ -237,27 +92,17 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
     end
 
     test "writes encoded values" do
-      assert :ok =
-               save(
-                 vpn(
-                   Map.merge(creds(), %{"listen_port" => "6881", "vpn_server_cities" => "Oslo"})
-                 )
-               )
+      assert :ok = save(%{"listen_port" => "6881", "through_vpn" => "false"})
 
-      assert row("vpn_enabled").value == "true"
-      assert row("vpn_provider").value == "mullvad"
       assert row("listen_port").value == "6881"
-      assert row("vpn_server_cities").value == "Oslo"
-      assert row("vpn_openvpn_password").value == "p"
-      assert row("vpn_provider").key == "vpn.provider"
-      assert row("vpn_provider").category == :vpn
+      assert row("through_vpn").value == "false"
       assert row("listen_port").category == :built_in_torrent
-
-      assert {:ok, [:vpn, :provider], "mullvad"} =
-               Mydia.Config.Schema.Paths.cast_overlay("vpn.provider", "mullvad")
 
       assert {:ok, [:built_in_torrent, :listen_port], 6881} =
                Mydia.Config.Schema.Paths.cast_overlay("built_in_torrent.listen_port", "6881")
+
+      assert {:ok, [:built_in_torrent, :through_vpn], false} =
+               Mydia.Config.Schema.Paths.cast_overlay("built_in_torrent.through_vpn", "false")
     end
 
     test "saves and casts back seeding fields" do
@@ -303,12 +148,6 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
       assert row("listen_port").updated_by_id == user.id
     end
 
-    test "a blank secret keeps the stored value" do
-      put_row("vpn_openvpn_password", "keepme")
-      assert :ok = save(vpn(%{"vpn_openvpn_user" => "u", "vpn_openvpn_password" => ""}))
-      assert row("vpn_openvpn_password").value == "keepme"
-    end
-
     test "an env-locked field gets no row" do
       getenv = fn
         "MYDIA_TORRENT_PORT" -> "7000"
@@ -329,14 +168,14 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
     end
 
     test "a blank text field deletes its row" do
-      put_row("vpn_server_cities", "Oslo")
-      assert :ok = save(%{"vpn_server_cities" => ""})
-      assert row("vpn_server_cities") == nil
+      put_row("download_path", "/tmp/x")
+      assert :ok = save(%{"download_path" => ""})
+      assert row("download_path") == nil
     end
 
     test "an invalid form returns the changeset and writes nothing" do
-      assert {:error, %Ecto.Changeset{}} = save(vpn(%{"vpn_provider" => "nopevpn"}))
-      assert row("vpn_provider") == nil
+      assert {:error, %Ecto.Changeset{}} = save(%{"seed_ratio" => "-1"})
+      assert row("seed_ratio") == nil
     end
 
     test "a failing reload rolls back every row" do
@@ -349,56 +188,18 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
       assert row("api_port") == nil
     end
 
-    test "ignores params that are not form fields and env-locked secrets" do
-      getenv = fn
-        "MYDIA_VPN_OPENVPN_PASSWORD" -> "from-env"
-        _ -> nil
-      end
-
+    test "ignores params that are not form fields" do
       assert :ok =
-               save(
-                 %{
-                   "listen_port" => "6881",
-                   "updated_by_id" => "999",
-                   "category" => "server",
-                   "bogus" => "x",
-                   "vpn_openvpn_password" => "typed-secret"
-                 },
-                 getenv: getenv
-               )
+               save(%{
+                 "listen_port" => "6881",
+                 "updated_by_id" => "999",
+                 "category" => "server",
+                 "bogus" => "x"
+               })
 
       rows = AppSettings.list_config_settings()
       assert Enum.map(rows, & &1.key) == ["built_in_torrent.listen_port"]
       assert [%{category: :built_in_torrent, updated_by_id: nil}] = rows
-    end
-
-    test "whitespace-only text deletes the row" do
-      put_row("vpn_server_cities", "Oslo")
-      assert :ok = save(%{"vpn_server_cities" => "   "})
-      assert row("vpn_server_cities") == nil
-    end
-
-    test "error changesets never expose secrets" do
-      put_row("vpn_wireguard_private_key", "stored-wg-secret")
-      secret = "typed-ovpn-secret"
-      params = vpn(%{"vpn_openvpn_user" => "u", "vpn_openvpn_password" => secret})
-
-      # failing validation
-      assert {:error, cs} = save(Map.put(params, "vpn_provider", "nopevpn"))
-      refute inspect(cs) =~ secret
-      refute inspect(cs) =~ "stored-wg-secret"
-
-      # failing reload, whose reason holds the secret
-      assert {:error, cs} = save(params, reload: fn -> {:error, {:leaked, secret}} end)
-      refute inspect(cs) =~ secret
-      refute inspect(cs) =~ "stored-wg-secret"
-      {message, _} = Keyword.fetch!(cs.errors, :base)
-      refute message =~ secret
-      assert row("vpn_openvpn_password") == nil
-
-      # the form changeset is clean too
-      refute inspect(changeset(params, %BuiltInTorrent{}, %Vpn{openvpn_password: secret})) =~
-               secret
     end
 
     test "reload runs once after the writes" do
@@ -428,14 +229,6 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
       assert sources.listen_port == :env
       assert sources.api_port == :database
       assert sources.download_path == :default
-    end
-  end
-
-  describe "secret_saved?/1" do
-    test "is true only for a non-blank stored value" do
-      refute Settings.secret_saved?(:vpn_openvpn_password)
-      put_row("vpn_openvpn_password", "x")
-      assert Settings.secret_saved?(:vpn_openvpn_password)
     end
   end
 
@@ -546,17 +339,6 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
     test "on keeps it running" do
       active_download()
       assert Settings.disruptive_change(%{"enabled" => "true"}, @running, @auto_off) == nil
-    end
-
-    test "turning the VPN off while it runs asks" do
-      vpn_on = [{:vpn_on?, true} | @auto_off]
-      vpn_off = [{:vpn_on?, false} | @auto_off]
-
-      assert Settings.disruptive_change(%{"vpn_enabled" => "false"}, @running, vpn_on) ==
-               :vpn_off
-
-      assert Settings.disruptive_change(%{"vpn_enabled" => "true"}, @running, vpn_on) == nil
-      assert Settings.disruptive_change(%{"vpn_enabled" => "false"}, @running, vpn_off) == nil
     end
   end
 end

@@ -5,8 +5,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   file readable. Validation and saving live in `Mydia.Downloads.BuiltIn.Settings`;
   this module only moves params and results between it and the socket.
 
-  Secret values never land in an assign: the form keeps a typed secret in the
-  browser, and only the submit carries it to `Settings.save/2`.
+  The VPN's own form is on Admin, Settings; the panel only shows its status.
   """
   use Gettext, backend: MydiaWeb.Gettext
 
@@ -16,29 +15,15 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.{Manager, Settings, Status}
   alias Mydia.Vpn.Config, as: VpnConfig
-  alias Mydia.Vpn.Preflight
   alias Mydia.Vpn.Status, as: VpnStatus
 
-  @events ~w(open_built_in_settings close_built_in_settings built_in_section validate_built_in
-             save_built_in replace_built_in_secret enable_built_in)
+  @events ~w(open_built_in_settings close_built_in_settings validate_built_in
+             save_built_in enable_built_in)
 
-  @secret_fields Settings.secret_fields()
-  @secret_keys Enum.map(@secret_fields, &Atom.to_string/1)
-  @sections %{"torrent" => :torrent, "vpn" => :vpn}
-  @torrent_fields [
-    :enabled,
-    :download_path,
-    :min_free_space_gb,
-    :priority,
-    :listen_port,
-    :state_path,
-    :api_port
-  ]
   # Values a segmented control sends as a click rather than a form change.
-  # Every non-secret field is accepted: a hand-kept list of the controls
-  # silently dropped `seed_goal_action` (issue #1422).
-  @choice_keys (Settings.fields() -- @secret_fields)
-               |> Enum.map(&Atom.to_string/1)
+  # Every field is accepted: a hand-kept list of the controls silently dropped
+  # `seed_goal_action` (issue #1422).
+  @choice_keys Enum.map(Settings.fields(), &Atom.to_string/1)
 
   @doc "The events `handle_event/3` answers."
   def events, do: @events
@@ -112,19 +97,11 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   end
 
   def handle_event("open_built_in_settings", _params, socket) do
-    vpn_config = Mydia.Vpn.config() || %VpnConfig{}
-
     socket
     |> assign(:show_built_in_settings, true)
-    |> assign(:built_in_section, :torrent)
     |> assign(:built_in_params, %{})
     |> assign(:built_in_sources, Settings.sources(&System.get_env/1))
-    |> assign(:built_in_saved_secrets, Map.new(@secret_fields, &{&1, Settings.secret_saved?(&1)}))
-    |> assign(:built_in_replacing, [])
-    |> assign(:built_in_typed_secrets, [])
     |> assign(:built_in_confirm, nil)
-    |> assign(:built_in_preflight, Preflight.read(vpn_config.gluetun_dir))
-    |> assign(:built_in_env_vpn_names, vpn_config.env_vpn_names)
     |> assign_form(%{})
   end
 
@@ -134,19 +111,11 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
     |> assign(:built_in_confirm, nil)
   end
 
-  def handle_event("built_in_section", %{"section" => section}, socket) do
-    case Map.fetch(@sections, section) do
-      {:ok, section} -> assign(socket, :built_in_section, section)
-      :error -> socket
-    end
-  end
-
   # A form change carries every rendered input, typed secrets included.
   def handle_event("validate_built_in", %{"built_in" => params}, socket) do
     params = Map.merge(socket.assigns.built_in_params, params)
 
     socket
-    |> assign(:built_in_typed_secrets, typed_secrets(params))
     |> assign(:built_in_confirm, nil)
     |> assign_form(params)
   end
@@ -168,13 +137,6 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
       assign(socket, :built_in_confirm, confirm)
     else
       save(socket, params)
-    end
-  end
-
-  def handle_event("replace_built_in_secret", %{"field" => field}, socket) do
-    case Enum.find(@secret_fields, &(Atom.to_string(&1) == field)) do
-      nil -> socket
-      field -> assign(socket, :built_in_replacing, [field | socket.assigns.built_in_replacing])
     end
   end
 
@@ -210,44 +172,25 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
       {:error, changeset} ->
         socket
         |> assign(:built_in_confirm, nil)
-        |> assign(:built_in_section, error_section(changeset, socket.assigns.built_in_section))
-        |> assign(:built_in_typed_secrets, typed_secrets(params))
-        |> assign(:built_in_params, Map.drop(params, @secret_keys))
+        |> assign(:built_in_params, params)
         |> assign(:built_in_form, to_form(changeset, as: :built_in))
     end
   end
 
-  # The form keeps the merged params without secrets, so a later click on a
-  # segmented control can re-validate everything else.
+  # The form keeps the merged params, so a later click on a segmented control
+  # can re-validate everything else.
   defp assign_form(socket, params) do
-    changeset = Settings.form_changeset(params, current_section(), vpn: current_vpn())
+    changeset = Settings.form_changeset(params, current_section())
 
     socket
-    |> assign(:built_in_params, Map.drop(params, @secret_keys))
+    |> assign(:built_in_params, params)
     |> assign(:built_in_form, to_form(changeset, as: :built_in))
   end
 
-  # Asks before stopping work in progress or exposing the server's address.
+  # Asks before stopping work in progress.
   defp confirmation(params) do
     running = with %{config: config} <- BuiltIn.runtime(), do: config
     Settings.disruptive_change(params, running)
-  end
-
-  # Shows the section holding the first field error, so a failed save never
-  # leaves its message in the hidden section.
-  defp error_section(changeset, section) do
-    case Enum.find(changeset.errors, fn {field, _} -> field != :base end) do
-      nil -> section
-      {field, _} when field in @torrent_fields -> :torrent
-      _ -> :vpn
-    end
-  end
-
-  defp typed_secrets(params) do
-    Enum.filter(@secret_fields, fn field ->
-      value = params[Atom.to_string(field)]
-      is_binary(value) and String.trim(value) != ""
-    end)
   end
 
   # The manager handles the reload before this call, so the reply comes after
@@ -259,7 +202,6 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   defp off_reason(sources), do: Settings.off_reason(safe_current(), sources)
 
   defp current_section, do: Mydia.Settings.get_runtime_config().built_in_torrent
-  defp current_vpn, do: Mydia.Settings.get_runtime_config().vpn
 
   defp user_id(socket), do: socket.assigns.current_user.id
 
