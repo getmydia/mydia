@@ -54,6 +54,7 @@ defmodule Mydia.Downloads.Client.HTTP do
   """
 
   alias Mydia.Downloads.Client.Error
+  alias Mydia.Net.Egress
 
   @type request :: Req.Request.t()
   @type response :: Req.Response.t()
@@ -79,7 +80,8 @@ defmodule Mydia.Downloads.Client.HTTP do
     connect_timeout = get_in(config, [:options, :connect_timeout]) || @default_connect_timeout
 
     req =
-      Req.new(
+      Egress.new(
+        :direct,
         base_url: base_url,
         receive_timeout: timeout,
         connect_options: [timeout: connect_timeout],

@@ -33,4 +33,22 @@ defmodule Mydia.Net.Egress do
   @doc "The category `request` was tagged with, `:other` when untagged."
   @spec category(Req.Request.t()) :: category()
   def category(%Req.Request{} = request), do: Req.Request.get_private(request, @key, :other)
+
+  @doc """
+  One-shot request helpers: build the request with `new/2` (so it is tagged) and
+  send it. `get(:indexers, url, opts)` replaces `Req.get(url, opts)`.
+  """
+  @spec request(category(), atom(), String.t() | URI.t(), keyword()) ::
+          {:ok, Req.Response.t()} | {:error, Exception.t()}
+  def request(category, method, url, opts \\ []) when is_atom(method) do
+    category |> new(Keyword.merge(opts, method: method, url: url)) |> Req.request()
+  end
+
+  for method <- [:get, :post, :put, :delete, :head] do
+    @doc "`Req.#{method}(url, opts)` on a request tagged with `category`."
+    @spec unquote(method)(category(), String.t() | URI.t(), keyword()) ::
+            {:ok, Req.Response.t()} | {:error, Exception.t()}
+    def unquote(method)(category, url, opts \\ []),
+      do: request(category, unquote(method), url, opts)
+  end
 end

@@ -254,6 +254,8 @@ defmodule Mydia.Indexers.Cardigann.Wasm.HostHttp do
       [
         allowed_hosts: if(host, do: [host], else: []),
         slug: "cardigann",
+        # Tracker traffic, so the indexers proxy setting applies (see Mydia.Net.Egress).
+        egress: :indexers,
         # High volume, and query strings carry tracker apikeys and passkeys.
         audit: false,
         method: req.method,

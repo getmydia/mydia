@@ -4,6 +4,7 @@ defmodule Mydia.Storage.S3.Request do
 
   import SweetXml, only: [sigil_x: 2, xpath: 2, xpath: 3]
 
+  alias Mydia.Net.Egress
   alias Mydia.Settings.StorageBackend
   alias Mydia.Storage.Error
 
@@ -33,7 +34,7 @@ defmodule Mydia.Storage.S3.Request do
       decode_body: false
     ]
     |> Keyword.merge(opts)
-    |> Req.new()
+    |> then(&Egress.new(:direct, &1))
   end
 
   @doc """

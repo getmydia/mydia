@@ -6,6 +6,7 @@ defmodule Mydia.Downloads.TorrentFetch do
   FlareSolverr and scoped cookies. Holds no queue state.
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Downloads.ContentType
   alias Mydia.Downloads.Blacklists
   alias Mydia.Downloads.ReleaseBlacklist
@@ -218,7 +219,7 @@ defmodule Mydia.Downloads.TorrentFetch do
             do: [headers: [{"cookie", scoped_cookie_header}], redirect: false],
             else: []
 
-        case Req.get(final_url, req_opts) do
+        case Egress.get(:indexers, final_url, req_opts) do
           {:ok, %{status: 200, body: body}} when is_binary(body) ->
             # No body preview: a private torrent's announce URL holds the passkey.
             Logger.info("Successfully downloaded file (#{byte_size(body)} bytes)")
@@ -335,7 +336,7 @@ defmodule Mydia.Downloads.TorrentFetch do
 
     # Try HEAD request first - use redirect: false to get redirect responses directly
     # instead of following them, which avoids exception handling
-    case Req.head(url, req_opts) do
+    case Egress.head(:indexers, url, req_opts) do
       {:ok, %{status: status} = response} when status in 301..308 ->
         # This is a redirect response
         case get_location_header(response.headers) do
@@ -394,7 +395,7 @@ defmodule Mydia.Downloads.TorrentFetch do
       [redirect: false] ++
         cookie_header_opt(scoped_cookie_header(url, indexer_name, cookie_header))
 
-    case Req.get(url, req_opts) do
+    case Egress.get(:indexers, url, req_opts) do
       {:ok, %{status: status} = response} when status in 301..308 ->
         # This is a redirect response
         case get_location_header(response.headers) do

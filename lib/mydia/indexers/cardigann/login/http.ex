@@ -9,6 +9,7 @@ defmodule Mydia.Indexers.Cardigann.Login.Http do
   never left to Req.
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.Adapter.Error
   alias Mydia.Indexers.Cardigann.CredentialScope
   alias Mydia.Indexers.Cardigann.Login.Inputs
@@ -87,7 +88,7 @@ defmodule Mydia.Indexers.Cardigann.Login.Http do
 
     # A login runs in the searching process (SessionManager is not a server),
     # so its requests count with the search's.
-    response = Req.request(Network.count_dispatches(req_opts))
+    response = :indexers |> Egress.new(Network.count_dispatches(req_opts)) |> Req.request()
 
     case response do
       {:ok, %Req.Response{} = resp} ->

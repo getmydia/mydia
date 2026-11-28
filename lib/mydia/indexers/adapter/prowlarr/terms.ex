@@ -19,6 +19,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr.Terms do
 
   require Logger
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.Adapter.{Prowlarr, ProwlarrPrivacy}
   alias Mydia.Indexers.Structs.TrackerTerms
 
@@ -48,7 +49,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr.Terms do
   end
 
   defp fetch_privacy(config) do
-    case Req.get(Prowlarr.build_url(config, "/api/v1/indexer"),
+    case Egress.get(:indexers, Prowlarr.build_url(config, "/api/v1/indexer"),
            headers: Prowlarr.build_headers(config),
            receive_timeout: 5_000,
            connect_options: [timeout: @connect_timeout],

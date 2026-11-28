@@ -6,6 +6,7 @@ defmodule Mydia.Indexers.DefinitionSync do
   """
 
   require Logger
+  alias Mydia.Net.Egress
   alias Mydia.Repo
   alias Mydia.Indexers.CardigannDefinition
 
@@ -61,7 +62,7 @@ defmodule Mydia.Indexers.DefinitionSync do
 
     Logger.debug("[DefinitionSync] Fetching file list from #{url}")
 
-    case Req.get(url, headers: headers, receive_timeout: 30_000) do
+    case Egress.get(:indexers, url, headers: headers, receive_timeout: 30_000) do
       {:ok, %{status: 200, body: files}} when is_list(files) ->
         yaml_files =
           files
@@ -98,7 +99,7 @@ defmodule Mydia.Indexers.DefinitionSync do
       {"user-agent", @user_agent}
     ]
 
-    case Req.get(download_url, headers: headers, receive_timeout: 30_000) do
+    case Egress.get(:indexers, download_url, headers: headers, receive_timeout: 30_000) do
       {:ok, %{status: 200, body: content}} when is_binary(content) ->
         {:ok, content}
 

@@ -18,6 +18,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
 
   @behaviour Mydia.Subtitles.Provider
 
+  alias Mydia.Net.Egress
   alias Mydia.Subtitles.Archive
   alias Mydia.Subtitles.Provider.QuotaInfo
   alias Mydia.Subtitles.Provider.SearchResult
@@ -65,7 +66,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
   end
 
   defp fetch_body(url) do
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            decode_body: false,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout,
@@ -206,7 +207,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
   defp get(config, path, query) do
     url = base_url(config) <> path
 
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            params: query,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout,

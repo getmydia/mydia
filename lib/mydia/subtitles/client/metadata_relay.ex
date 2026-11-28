@@ -50,6 +50,8 @@ defmodule Mydia.Subtitles.Client.MetadataRelay do
 
   """
 
+  alias Mydia.Net.Egress
+
   require Logger
 
   @timeout 10_000
@@ -170,7 +172,7 @@ defmodule Mydia.Subtitles.Client.MetadataRelay do
 
     json_body = Jason.encode!(body)
 
-    case Req.post(url, headers: headers, body: json_body, receive_timeout: timeout) do
+    case Egress.post(:metadata, url, headers: headers, body: json_body, receive_timeout: timeout) do
       {:ok, %{status: 200, body: response}} ->
         {:ok, response}
 
@@ -218,7 +220,7 @@ defmodule Mydia.Subtitles.Client.MetadataRelay do
   defp perform_get_request(url, timeout, retry_count \\ 0) do
     headers = [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}]
 
-    case Req.get(url, headers: headers, receive_timeout: timeout) do
+    case Egress.get(:metadata, url, headers: headers, receive_timeout: timeout) do
       {:ok, %{status: 200, body: response}} ->
         {:ok, response}
 

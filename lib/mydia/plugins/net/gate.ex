@@ -66,6 +66,7 @@ defmodule Mydia.Plugins.Net.Gate do
   require Logger
 
   alias Mydia.Events
+  alias Mydia.Net.Egress
   alias Mydia.Plugins.Error
 
   @default_timeout_ms 5_000
@@ -91,6 +92,8 @@ defmodule Mydia.Plugins.Net.Gate do
     * `:resolver` — `(host -> {:ok, [ip_tuple]} | {:error, term})`, injected in tests
     * `:allow_private` — test seam (see moduledoc)
     * `:approved_endpoints` - exact `%{"scheme", "host", "port"}` entries the operator approved
+    * `:egress` - the `Mydia.Net.Egress` category the request is tagged with
+      (default `:other`), which decides whether the configured proxy applies
     * `:audit` - `:full` (default, the whole URL), `:redacted` (URL without query
       string, fragment or userinfo; the path is kept, so secrets in path segments
       are NOT stripped) or `false` (no event). For high-volume callers whose URLs
@@ -356,6 +359,7 @@ defmodule Mydia.Plugins.Net.Gate do
 
   defp perform(uri, ip, opts) do
     timeout = Keyword.get(opts, :timeout, @default_timeout_ms)
+    egress = Keyword.get(opts, :egress, :other)
     max_bytes = Keyword.get(opts, :max_bytes, @default_max_bytes)
     headers = Keyword.get(opts, :headers, %{})
     body = Keyword.get(opts, :body)
@@ -388,7 +392,7 @@ defmodule Mydia.Plugins.Net.Gate do
       # authoritative timeout.
       task =
         Task.Supervisor.async_nolink(Mydia.TaskSupervisor, fn ->
-          do_request(req_opts, uri.host, ip)
+          do_request(egress, req_opts, uri.host, ip)
         end)
 
       case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
@@ -399,8 +403,8 @@ defmodule Mydia.Plugins.Net.Gate do
     end
   end
 
-  defp do_request(req_opts, host, ip) do
-    case Req.request(req_opts) do
+  defp do_request(egress, req_opts, host, ip) do
+    case egress |> Egress.new(req_opts) |> Req.request() do
       {:ok, %Req.Response{body: {:too_large, cap}}} ->
         {:error, Error.new(:too_large, "response exceeded #{cap} bytes")}
 

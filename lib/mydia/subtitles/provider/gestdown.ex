@@ -18,6 +18,7 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
 
   require Logger
 
+  alias Mydia.Net.Egress
   alias Mydia.Subtitles.Provider.Gestdown.Languages
   alias Mydia.Subtitles.Provider.QuotaInfo
   alias Mydia.Subtitles.Provider.SearchResult
@@ -166,7 +167,7 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
   # Raw bytes, not JSON. `decode_body: false` matters because Req would
   # otherwise try to interpret a subtitle body by content type.
   defp fetch_body(url) do
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            decode_body: false,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout
@@ -182,7 +183,7 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
   defp get(config, path) do
     url = base_url(config) <> path
 
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout
          ) do

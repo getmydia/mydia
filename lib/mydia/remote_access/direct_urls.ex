@@ -14,6 +14,8 @@ defmodule Mydia.RemoteAccess.DirectUrls do
   NAT/Docker where the relay can't see the real public IP.
   """
 
+  alias Mydia.Net.Egress
+
   require Logger
 
   # HTTP services for public IP detection
@@ -370,7 +372,7 @@ defmodule Mydia.RemoteAccess.DirectUrls do
   end
 
   defp fetch_public_ip_http(service_url) do
-    case Req.get(service_url, receive_timeout: @http_timeout_ms, retry: false) do
+    case Egress.get(:direct, service_url, receive_timeout: @http_timeout_ms, retry: false) do
       {:ok, %Req.Response{status: 200, body: body}} when is_binary(body) ->
         ip = String.trim(body)
 

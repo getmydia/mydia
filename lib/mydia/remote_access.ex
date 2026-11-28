@@ -8,6 +8,7 @@ defmodule Mydia.RemoteAccess do
 
   require Logger
 
+  alias Mydia.Net.Egress
   alias Mydia.Repo
 
   alias Mydia.RemoteAccess.{
@@ -533,7 +534,7 @@ defmodule Mydia.RemoteAccess do
   defp register_sealed_claim(lookup_key, sealed, opts) do
     url = "#{get_relay_url(opts)}/pairing/v2/claim"
 
-    case Req.post(url, json: %{lookup_key: lookup_key, sealed: sealed}, retry: false) do
+    case Egress.post(:direct, url, json: %{lookup_key: lookup_key, sealed: sealed}, retry: false) do
       {:ok, %Req.Response{status: 204}} ->
         :ok
 
@@ -805,7 +806,7 @@ defmodule Mydia.RemoteAccess do
   defp delete_sealed_claim(lookup_key, opts) do
     url = "#{get_relay_url(opts)}/pairing/v2/claim/#{lookup_key}"
 
-    case Req.delete(url, retry: false) do
+    case Egress.delete(:direct, url, retry: false) do
       {:ok, %Req.Response{status: status}} when status in [204, 404] ->
         :ok
 

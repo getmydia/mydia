@@ -55,6 +55,7 @@ defmodule Mydia.Downloads.Client.Blackhole do
   @impl true
   def supported_protocols, do: [:torrent]
 
+  alias Mydia.Net.Egress
   alias Mydia.Downloads.Client.Error
   alias Mydia.Downloads.Client.Helpers
   alias Mydia.Downloads.Structs.{ClientInfo, DownloadStatus}
@@ -237,7 +238,7 @@ defmodule Mydia.Downloads.Client.Blackhole do
       {:ok, hash} ->
         # Re-download to get the file contents (TorrentHash already downloaded once)
         # This is slightly inefficient but keeps the code simple
-        case Req.get(url, receive_timeout: 30_000) do
+        case Egress.get(:direct, url, receive_timeout: 30_000) do
           {:ok, %{status: 200, body: body}} when is_binary(body) ->
             {:ok, body, hash}
 

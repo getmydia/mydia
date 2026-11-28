@@ -41,6 +41,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
 
   @behaviour Mydia.Indexers.Adapter
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.{SearchResult, QualityParser}
   alias Mydia.Indexers.Adapter.Error
   alias Mydia.Indexers.SearchStats.Network
@@ -64,7 +65,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
     query_string = URI.encode_query(params)
     full_url = "#{url}?#{query_string}"
 
-    case Req.get(full_url, receive_timeout: 10_000, retry: false) do
+    case Egress.get(:indexers, full_url, receive_timeout: 10_000, retry: false) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         parse_caps_response(body)
 
@@ -90,7 +91,8 @@ defmodule Mydia.Indexers.Adapter.Jackett do
     Logger.debug("Jackett search: #{Helpers.redact_url(url)}")
 
     response =
-      Req.get(
+      Egress.get(
+        :indexers,
         url,
         Network.count_dispatches(
           receive_timeout: timeout,
@@ -203,7 +205,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
     query_string = URI.encode_query(params)
     full_url = "#{url}?#{query_string}"
 
-    case Req.get(full_url, receive_timeout: 10_000) do
+    case Egress.get(:indexers, full_url, receive_timeout: 10_000) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         parse_capabilities_xml(body)
 

@@ -12,6 +12,7 @@ defmodule Mydia.Downloads.BuiltIn.LeakCheck do
   failures first, since the check runs every minute over the internet.
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Downloads.BuiltIn.Config
 
   @retries 2
@@ -131,7 +132,7 @@ defmodule Mydia.Downloads.BuiltIn.LeakCheck do
         req_options
       )
 
-    case Req.get(url, options) do
+    case Egress.get(:direct, url, options) do
       {:ok, %Req.Response{status: 200, body: %{"ip" => ip}}} -> {:ok, ip}
       {:ok, %Req.Response{status: 200}} -> {:error, "unexpected relay response"}
       {:ok, %Req.Response{status: status}} -> {:unreachable, "relay answered #{status}"}

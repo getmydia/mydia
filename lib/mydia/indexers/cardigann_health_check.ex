@@ -22,6 +22,7 @@ defmodule Mydia.Indexers.CardigannHealthCheck do
       rate_limited_result: 3
     ]
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers
   alias Mydia.Indexers.Adapter.Error
   alias Mydia.Indexers.Adapter.Registry
@@ -643,7 +644,13 @@ defmodule Mydia.Indexers.CardigannHealthCheck do
   defp test_homepage(nil, _user_config), do: {:error, "No base URL configured"}
 
   defp test_homepage(base_url, user_config) do
-    response = Req.get(base_url, Network.count_dispatches(homepage_request_opts(user_config)))
+    response =
+      Egress.get(
+        :indexers,
+        base_url,
+        Network.count_dispatches(homepage_request_opts(user_config))
+      )
+
     classify_homepage(response, base_url)
   end
 

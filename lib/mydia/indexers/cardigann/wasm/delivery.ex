@@ -28,6 +28,7 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Delivery do
 
   require Logger
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.Cardigann.Wasm.Artifact
 
   @type reason ::
@@ -118,7 +119,7 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Delivery do
   # The body is collected in the response's private map so progress can be
   # reported per chunk. The 39 MB guest is compiled from memory anyway.
   defp get(url, progress) do
-    case Req.get(url,
+    case Egress.get(:indexers, url,
            retry: false,
            decode_body: false,
            receive_timeout: 300_000,
@@ -260,7 +261,7 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Delivery do
   end
 
   defp request_gunzip(url, state) do
-    case Req.get(url,
+    case Egress.get(:indexers, url,
            retry: false,
            decode_body: false,
            receive_timeout: 300_000,
