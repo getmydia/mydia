@@ -27,7 +27,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.Config
-  alias Mydia.Downloads.BuiltIn.VpnProviders
+  alias Mydia.Vpn.Providers
   alias Mydia.Downloads.Download
   alias Mydia.Repo
   alias Mydia.Settings
@@ -56,7 +56,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   @text_fields @fields -- (@booleans ++ @integers ++ @floats ++ [:enabled, :seed_goal_action])
   @identifier_fields [:vpn_provider, :vpn_type]
   # Written to the VPN settings file, which the root-side loop reads only up
-  # to 64 KiB (`VpnSettings.render/2`): eleven fields of 4096 bytes fit.
+  # to 64 KiB (`SettingsFile.render/2`): eleven fields of 4096 bytes fit.
   @vpn_text_fields Enum.filter(@text_fields, &(&1 in @vpn_fields))
   @max_vpn_value_bytes 4096
 
@@ -472,7 +472,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
     vpn? = get_field(changeset, :vpn_enabled) == true
 
     if vpn? or present?(provider) do
-      info = VpnProviders.get(provider)
+      info = Providers.get(provider)
 
       changeset
       |> validate_provider(info, provider, locked)

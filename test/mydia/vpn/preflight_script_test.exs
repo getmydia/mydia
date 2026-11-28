@@ -1,4 +1,4 @@
-defmodule Mydia.Downloads.BuiltIn.VpnPreflightScriptTest do
+defmodule Mydia.Vpn.PreflightScriptTest do
   # Runs docker/vpn-preflight.sh under sh. The environment is passed to the
   # child process only, so nothing here touches this VM's environment.
   use ExUnit.Case, async: true

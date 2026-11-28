@@ -7,7 +7,8 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
 
   alias Mydia.Config.Schema.BuiltInTorrent
   alias Mydia.Downloads.BuiltIn
-  alias Mydia.Downloads.BuiltIn.{Config, Manager, Settings, Status, Vpn, VpnSettings}
+  alias Mydia.Downloads.BuiltIn.{Config, Manager, Settings, Status}
+  alias Mydia.Vpn.{Gate, SettingsFile}
 
   @fake Path.expand("../../../support/fixtures/fake_rqbit.sh", __DIR__)
 
@@ -307,13 +308,13 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       assert content =~ "VPN_ENABLED=true\n"
       assert content =~ "VPN_SERVICE_PROVIDER=mullvad\n"
       assert %Config{vpn?: true} = Manager.await_applied(manager)
-      assert :sys.get_state(Vpn).expected_hash == VpnSettings.hash(content)
+      assert :sys.get_state(Gate).expected_hash == SettingsFile.hash(content)
     end
 
     test "turning the VPN on replaces the tree with a gated one", ctx do
       manager = start_manager(ctx)
       [pid] = instance_pids(ctx)
-      refute Process.whereis(Vpn)
+      refute Process.whereis(Gate)
 
       set(ctx, vpn_enabled: true, vpn_provider: "mullvad")
       reload(manager)
@@ -321,7 +322,7 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       assert [new_pid] = instance_pids(ctx)
       refute new_pid == pid
       content = File.read!(settings_file(ctx))
-      assert :sys.get_state(Vpn).expected_hash == VpnSettings.hash(content)
+      assert :sys.get_state(Gate).expected_hash == SettingsFile.hash(content)
     end
 
     test "changing a VPN field replaces the tree with the new settings hash", ctx do
@@ -329,8 +330,8 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       manager = start_manager(ctx)
 
       old_content = File.read!(settings_file(ctx))
-      old_hash = :sys.get_state(Vpn).expected_hash
-      assert old_hash == VpnSettings.hash(old_content)
+      old_hash = :sys.get_state(Gate).expected_hash
+      assert old_hash == SettingsFile.hash(old_content)
       [old_pid] = instance_pids(ctx)
 
       set(ctx, vpn_provider: "protonvpn")
@@ -340,8 +341,8 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       refute new_pid == old_pid
       new_content = File.read!(settings_file(ctx))
       assert new_content =~ "VPN_SERVICE_PROVIDER=protonvpn\n"
-      new_hash = :sys.get_state(Vpn).expected_hash
-      assert new_hash == VpnSettings.hash(new_content)
+      new_hash = :sys.get_state(Gate).expected_hash
+      assert new_hash == SettingsFile.hash(new_content)
       refute new_hash == old_hash
     end
 
@@ -353,8 +354,8 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
 
       config = Manager.await_applied(manager)
       assert {:vpn_settings_write_failed, :enotdir} in Status.get().warnings
-      expected = VpnSettings.hash(VpnSettings.render(config, %{}))
-      assert :sys.get_state(Vpn).expected_hash == expected
+      expected = SettingsFile.hash(SettingsFile.render(config, %{}))
+      assert :sys.get_state(Gate).expected_hash == expected
     end
 
     test "a tree that fails to start is reported and retried until it starts", ctx do

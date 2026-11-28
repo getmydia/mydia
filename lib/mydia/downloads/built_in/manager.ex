@@ -31,7 +31,8 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
 
   alias Mydia.Config.Broadcast
   alias Mydia.Downloads.BuiltIn
-  alias Mydia.Downloads.BuiltIn.{Config, Runtime, Status, VpnSettings}
+  alias Mydia.Downloads.BuiltIn.{Config, Runtime, Status}
+  alias Mydia.Vpn.SettingsFile
 
   @instances Mydia.Downloads.BuiltIn.Instances
   # Stopping a tree waits for rqbit to exit (up to 15s), and a call may queue
@@ -144,7 +145,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
 
     # From render, not from the write: a failed write still gates the engine,
     # which then reports :vpn_apply_timeout instead of running unverified.
-    expected_hash = VpnSettings.hash(VpnSettings.render(config, env))
+    expected_hash = SettingsFile.hash(SettingsFile.render(config, env))
     config = %{config | warnings: config.warnings ++ write_settings(config, env)}
     :persistent_term.put({__MODULE__, state.name}, config)
 
@@ -187,7 +188,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
   # nothing that runs, and installs without /config (bare releases, the NixOS
   # module) would log it on every save.
   defp write_settings(config, env) do
-    case VpnSettings.write(config, env) do
+    case SettingsFile.write(config, env) do
       {:ok, _hash} ->
         []
 

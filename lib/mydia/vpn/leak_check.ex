@@ -1,4 +1,4 @@
-defmodule Mydia.Downloads.BuiltIn.LeakCheck do
+defmodule Mydia.Vpn.LeakCheck do
   @moduledoc """
   Proves torrent traffic leaves through the VPN: the address the relay sees
   from the torrent group (`torrent-curl`, setgid `mydia-torrent`) must differ

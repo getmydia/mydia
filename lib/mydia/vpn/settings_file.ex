@@ -1,4 +1,4 @@
-defmodule Mydia.Downloads.BuiltIn.VpnSettings do
+defmodule Mydia.Vpn.SettingsFile do
   @moduledoc """
   Renders and writes `settings.env`, the file the root-side gluetun loop
   reads (one `KEY=value` per line, no quoting, no shell evaluation).

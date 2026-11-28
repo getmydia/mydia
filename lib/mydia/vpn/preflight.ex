@@ -1,4 +1,4 @@
-defmodule Mydia.Downloads.BuiltIn.Preflight do
+defmodule Mydia.Vpn.Preflight do
   @moduledoc """
   Reads the entrypoint's `preflight` file: `key=ok|missing` lines describing
   what the container grants the VPN. A key that is absent reads as `:ok`;

@@ -1,7 +1,7 @@
-defmodule Mydia.Downloads.BuiltIn.GluetunClientTest do
+defmodule Mydia.Vpn.GluetunClientTest do
   use ExUnit.Case, async: true
 
-  alias Mydia.Downloads.BuiltIn.GluetunClient
+  alias Mydia.Vpn.GluetunClient
 
   setup do
     bypass = Bypass.open()

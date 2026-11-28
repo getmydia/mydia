@@ -1,4 +1,4 @@
-defmodule Mydia.Downloads.BuiltIn.GluetunClient do
+defmodule Mydia.Vpn.GluetunClient do
   @moduledoc "Reads gluetun's control server (`/v1/...`, `X-API-Key` auth)."
 
   alias Mydia.Net.Egress

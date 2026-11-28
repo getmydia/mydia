@@ -1,7 +1,7 @@
-defmodule Mydia.Downloads.BuiltIn.LeakCheckTest do
+defmodule Mydia.Vpn.LeakCheckTest do
   use ExUnit.Case, async: true
 
-  alias Mydia.Downloads.BuiltIn.LeakCheck
+  alias Mydia.Vpn.LeakCheck
 
   defp run(torrent, mydia) do
     LeakCheck.run(

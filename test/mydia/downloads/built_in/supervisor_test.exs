@@ -1,7 +1,8 @@
 defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
   use ExUnit.Case, async: true
 
-  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status, Vpn}
+  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status}
+  alias Mydia.Vpn.Gate
   alias Mydia.Downloads.BuiltIn.Supervisor, as: BuiltInSupervisor
 
   defp ids(children), do: Enum.map(children, &Supervisor.child_spec(&1, []).id)
@@ -39,7 +40,7 @@ defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
     children =
       BuiltInSupervisor.children(%Config{enabled?: true, vpn?: true}, credentials: {"u", "p"})
 
-    assert ids(children) == [Status, Engine, Vpn, SpaceGuard]
+    assert ids(children) == [Status, Engine, Gate, SpaceGuard]
     assert engine_opts(children)[:autostart] == false
   end
 
@@ -56,8 +57,8 @@ defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
   end
 
   defp vpn_opts(children) do
-    spec = Enum.find(children, &(Supervisor.child_spec(&1, []).id == Vpn))
-    {Vpn, :start_link, [opts]} = Supervisor.child_spec(spec, []).start
+    spec = Enum.find(children, &(Supervisor.child_spec(&1, []).id == Gate))
+    {Gate, :start_link, [opts]} = Supervisor.child_spec(spec, []).start
     opts
   end
 

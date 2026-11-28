@@ -1,9 +1,10 @@
-defmodule Mydia.Downloads.BuiltIn.VpnTest do
+defmodule Mydia.Vpn.GateTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
 
-  alias Mydia.Downloads.BuiltIn.{Config, Status, Vpn}
+  alias Mydia.Downloads.BuiltIn.{Config, Status}
+  alias Mydia.Vpn.Gate
 
   @moduletag :tmp_dir
   # Every transition into a down state logs an error.
@@ -43,7 +44,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnTest do
     end
 
     start_supervised!(
-      {Vpn,
+      {Gate,
        Keyword.merge(
          [
            name: :"vpn_#{System.unique_integer([:positive])}",
@@ -178,8 +179,8 @@ defmodule Mydia.Downloads.BuiltIn.VpnTest do
     assert {:forwarded, 40_123, ^since} = Status.get(ctx.status).port
   end
 
-  # State shared with the Vpn poll. Supervised, and started before Vpn, so
-  # ExUnit stops Vpn first (reverse start order): a poll still in flight at
+  # State shared with the Gate poll. Supervised, and started before Gate, so
+  # ExUnit stops Gate first (reverse start order): a poll still in flight at
   # teardown never finds the state process gone.
   defp start_state(initial) do
     start_supervised!(%{
@@ -472,9 +473,9 @@ defmodule Mydia.Downloads.BuiltIn.VpnTest do
 
   test "the tunnel address is parsed from ip output" do
     line = "7: tun0    inet 10.2.0.2/32 scope global tun0\\       valid_lft forever\\n"
-    assert {:ok, "10.2.0.2"} = Vpn.parse_tunnel_ip(line)
-    assert {:error, _} = Vpn.parse_tunnel_ip("")
-    assert {:error, _} = Vpn.parse_tunnel_ip("7: tun0    inet 999.1.1.1/32 scope global tun0\n")
+    assert {:ok, "10.2.0.2"} = Gate.parse_tunnel_ip(line)
+    assert {:error, _} = Gate.parse_tunnel_ip("")
+    assert {:error, _} = Gate.parse_tunnel_ip("7: tun0    inet 999.1.1.1/32 scope global tun0\n")
   end
 
   test "up then stopped stops the engine, and running again re-runs the leak check", ctx do

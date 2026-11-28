@@ -1,7 +1,7 @@
 defmodule Mydia.Downloads.BuiltIn.Supervisor do
   @moduledoc """
   One running instance of the built-in torrent client: `Status`, `Engine`,
-  with the VPN on the `Vpn` gate, and last the `SpaceGuard`.
+  with the VPN on the `Gate` gate, and last the `SpaceGuard`.
 
   `Mydia.Downloads.BuiltIn.Manager` decides what runs and starts this tree
   under a `DynamicSupervisor`, replacing the whole tree whenever the effective
@@ -13,12 +13,13 @@ defmodule Mydia.Downloads.BuiltIn.Supervisor do
 
   Options: `:config` (a `Config`, required), `:credentials` (required),
   `:api_port` (default `config.api_port`), `:expected_hash` (the settings file
-  hash the `Vpn` gate waits for) and `:rqbit_path` (default `"rqbit"`).
+  hash the `Gate` gate waits for) and `:rqbit_path` (default `"rqbit"`).
   """
 
   use Supervisor
 
-  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status, Vpn}
+  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status}
+  alias Mydia.Vpn.Gate
 
   # The engine's terminate waits up to 10s for rqbit to exit.
   @engine_shutdown_ms 15_000
@@ -45,12 +46,12 @@ defmodule Mydia.Downloads.BuiltIn.Supervisor do
         shutdown: @engine_shutdown_ms
       )
 
-    # Engine and Vpn write the default-named Status too.
+    # Engine and Gate write the default-named Status too.
     base = [{Status, warnings: config.warnings}, engine]
 
     vpn =
       if config.vpn?,
-        do: [{Vpn, config: config, expected_hash: Keyword.get(opts, :expected_hash)}],
+        do: [{Gate, config: config, expected_hash: Keyword.get(opts, :expected_hash)}],
         else: []
 
     # Last, so under rest_for_one a guard crash restarts only the guard and

@@ -11,8 +11,8 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
   import MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents
   import MydiaWeb.AdminDownloadClientsLive.BuiltInSeedingComponents
 
-  alias Mydia.Downloads.BuiltIn.Preflight
-  alias Mydia.Downloads.BuiltIn.VpnProviders
+  alias Mydia.Vpn.Preflight
+  alias Mydia.Vpn.Providers
   alias MydiaWeb.AdminDownloadClientsLive.BuiltInComponents
 
   @form_id "built-in-settings-form"
@@ -273,7 +273,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
   attr :env_vpn_names, :list, required: true
 
   defp vpn_section(assigns) do
-    provider = VpnProviders.get(assigns.form[:vpn_provider].value)
+    provider = Providers.get(assigns.form[:vpn_provider].value)
     preflight = preflight_map(assigns.preflight)
 
     assigns =
@@ -323,7 +323,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
           type="select"
           container_class=""
           prompt={gettext("Choose a provider")}
-          options={Enum.map(VpnProviders.all(), &{&1.label, &1.name})}
+          options={Enum.map(Providers.all(), &{&1.label, &1.name})}
           value={if(@provider, do: @provider.name, else: @form[:vpn_provider].value)}
           disabled={locked?(@sources, :vpn_provider)}
         />
@@ -508,7 +508,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
 
   defp extra_env_note(assigns) do
     assigns =
-      assign(assigns, :names, VpnProviders.extra_env(assigns.provider.name, assigns.vpn_type))
+      assign(assigns, :names, Providers.extra_env(assigns.provider.name, assigns.vpn_type))
 
     ~H"""
     <div

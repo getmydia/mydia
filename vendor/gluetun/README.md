@@ -195,7 +195,7 @@ What matters when changing gluetun or the script:
   (5 second timeout, 64 KiB cap) into a snapshot in `/run/mydia-vpn` (root,
   mode 700), and root parses only the snapshot. `auth.toml` lives there too.
   Keep any new file access to that rule.
-- **Bump together.** `Mydia.Downloads.BuiltIn.VpnProviders` is built from the
+- **Bump together.** `Mydia.Vpn.Providers` is built from the
   gluetun release in `VERSION`; refresh it (including `extra_env`) when the
   version changes.
 

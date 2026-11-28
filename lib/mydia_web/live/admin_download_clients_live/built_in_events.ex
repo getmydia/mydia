@@ -14,7 +14,8 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   import Phoenix.LiveView, only: [connected?: 1, put_flash: 3, start_async: 3]
 
   alias Mydia.Downloads.BuiltIn
-  alias Mydia.Downloads.BuiltIn.{Config, Manager, Preflight, Settings, Status}
+  alias Mydia.Downloads.BuiltIn.{Config, Manager, Settings, Status}
+  alias Mydia.Vpn.Preflight
 
   @events ~w(open_built_in_settings close_built_in_settings built_in_section validate_built_in
              save_built_in replace_built_in_secret enable_built_in)

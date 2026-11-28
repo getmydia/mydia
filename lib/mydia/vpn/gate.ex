@@ -1,4 +1,4 @@
-defmodule Mydia.Downloads.BuiltIn.Vpn do
+defmodule Mydia.Vpn.Gate do
   @moduledoc """
   Gates the built-in engine on the VPN.
 
@@ -14,7 +14,8 @@ defmodule Mydia.Downloads.BuiltIn.Vpn do
   use GenServer
   require Logger
 
-  alias Mydia.Downloads.BuiltIn.{Engine, GluetunClient, LeakCheck, Preflight, Status}
+  alias Mydia.Downloads.BuiltIn.{Engine, Status}
+  alias Mydia.Vpn.{GluetunClient, LeakCheck, Preflight}
 
   # A gluetun restart between two polls can come back on the same public and
   # tunnel addresses, so a passed leak check also expires with time. This

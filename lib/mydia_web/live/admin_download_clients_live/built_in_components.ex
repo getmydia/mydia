@@ -3,7 +3,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   use MydiaWeb, :html
 
   alias Mydia.Downloads.BuiltIn.Status
-  alias Mydia.Downloads.BuiltIn.VpnProviders
+  alias Mydia.Vpn.Providers
 
   # The panel renders whether or not the client runs, so a user who runs an
   # external client can still find and turn on the built-in one.
@@ -292,7 +292,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   defp vpn_tile({:down, reason}), do: {gettext("Down"), Status.describe(reason)}
 
   defp provider_label(name) do
-    case VpnProviders.get(name) do
+    case Providers.get(name) do
       %{label: label} -> label
       nil -> name || "?"
     end

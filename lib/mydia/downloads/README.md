@@ -276,7 +276,7 @@ panel.
 
 ### The VPN settings file and the root loop
 
-Mydia never talks to gluetun's settings API. `BuiltIn.VpnSettings` renders
+Mydia never talks to gluetun's settings API. `Mydia.Vpn.SettingsFile` renders
 `/config/gluetun/settings/settings.env` (the `settings/` subdirectory is
 mydia's own; see the trust boundary below): `VPN_ENABLED` plus the allowlisted
 gluetun keys, one `KEY=value` per line, mode 600, written atomically (temp
@@ -314,7 +314,7 @@ gluetun in a loop, every 2 seconds:
    are not `KEY=value` with an upper-case key. Invalid lines are counted and
    never echoed, so their text never reaches a file mydia can read.
 
-`BuiltIn.Vpn` learns the hash `Manager` expects and stays `connecting`, with the
+`Mydia.Vpn.Gate` learns the hash `Manager` expects and stays `connecting`, with the
 engine stopped, until `loop-status` reports that hash. This keeps a gluetun still
 running the previous settings from passing the leak check. It then waits for
 gluetun to report `running`, runs `LeakCheck`, and opens the engine gate.
@@ -323,7 +323,7 @@ gluetun to report `running`, runs `LeakCheck`, and opens the engine gate.
 `:vpn_apply_timeout`; a write that failed is `{:vpn_settings_write_failed,
 posix}`. `Vpn` keeps polling after a timeout.
 
-`BuiltIn.VpnProviders` is the table behind the form: every provider in the
+`Mydia.Vpn.Providers` is the table behind the form: every provider in the
 pinned gluetun release, its VPN types, whether it forwards ports and its
 `extra_env` (gluetun variables it requires that the form cannot take, such as
 client certificates; the form tells the user to set them as `MYDIA_VPN_<NAME>`).
@@ -351,7 +351,7 @@ OpenVPN options that run as root.
 **Preflight file.** The script writes `/config/gluetun/preflight` on every boot
 unless `MYDIA_TORRENT_ENABLED` turns the client off in env. It records
 `net_admin`, `tun`, `split_group` and `src_valid_mark`, and only the first
-three fail the VPN (`BuiltIn.Preflight`). `src_valid_mark` is informational and
+three fail the VPN (`Mydia.Vpn.Preflight`). `src_valid_mark` is informational and
 Mydia does not read it yet.
 
 In VPN mode the engine is started with `--listen-ip <tunnel IPv4>`, read from

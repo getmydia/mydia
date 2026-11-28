@@ -1,4 +1,4 @@
-defmodule Mydia.Downloads.BuiltIn.VpnProviders do
+defmodule Mydia.Vpn.Providers do
   @moduledoc """
   The VPN providers the bundled gluetun can use, for the settings form.
 
