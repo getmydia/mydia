@@ -101,6 +101,22 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
       assert text(view, "#vpn-leak-torrent") =~ "not tunneled"
       assert text(view, "#vpn-leak-proxy") =~ "Proxy leak check failed"
     end
+
+    test "shows a VPN key moved in the YAML file, even with the VPN off", %{conn: conn} do
+      warning = {:moved_config_key, "vpn_provider", "provider"}
+      start_supervised!({FakeManager, %VpnConfig{enabled?: false, warnings: [warning]}})
+
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      assert text(view, "#vpn-warnings") =~
+               "built_in_torrent.vpn_provider moved to vpn.provider in the YAML file"
+    end
+
+    test "shows no warnings block without warnings", %{conn: conn} do
+      start_supervised!({FakeManager, %VpnConfig{enabled?: false}})
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      refute has_element?(view, "#vpn-warnings")
+    end
   end
 
   describe "form" do

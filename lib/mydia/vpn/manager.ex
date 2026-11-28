@@ -22,7 +22,8 @@ defmodule Mydia.Vpn.Manager do
 
   Options (tests override all of them): `:name`, `:instances` (the
   `DynamicSupervisor`), `:runtime_fun` (returns the runtime config),
-  `:env_fun` (returns the environment map), `:gluetun_dir` and
+  `:env_fun` (returns the environment map), `:moved_keys_fun` (returns the
+  moved YAML keys, `YamlMigrations.moved_vpn_keys/0`), `:gluetun_dir` and
   `:retry_delays` (the start retry schedule in ms; the last one repeats).
   """
 
@@ -68,6 +69,8 @@ defmodule Mydia.Vpn.Manager do
       runtime_fun: Keyword.get(opts, :runtime_fun, &Mydia.Settings.get_runtime_config/0),
       env_fun: Keyword.get(opts, :env_fun, &System.get_env/0),
       gluetun_dir: Keyword.get(opts, :gluetun_dir),
+      moved_keys_fun:
+        Keyword.get(opts, :moved_keys_fun, &Mydia.Config.Loader.YamlMigrations.moved_vpn_keys/0),
       retry_delays: Keyword.get(opts, :retry_delays, @start_retry_delays),
       instances_ref: nil,
       current: nil,
@@ -140,7 +143,10 @@ defmodule Mydia.Vpn.Manager do
     torrent = runtime.built_in_torrent
 
     config =
-      Config.from_runtime(runtime.vpn, torrent.through_vpn, env, port: torrent.listen_port)
+      Config.from_runtime(runtime.vpn, torrent.through_vpn, env,
+        port: torrent.listen_port,
+        moved_keys: state.moved_keys_fun.()
+      )
 
     if state.gluetun_dir, do: %{config | gluetun_dir: state.gluetun_dir}, else: config
   end

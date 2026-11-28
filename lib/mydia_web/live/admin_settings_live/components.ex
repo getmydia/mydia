@@ -17,6 +17,7 @@ defmodule MydiaWeb.AdminSettingsLive.Components do
   attr :proxy_test_result, :any, default: nil
   attr :vpn_on?, :boolean, required: true
   attr :vpn_status, Mydia.Vpn.Status, default: nil
+  attr :vpn_warnings, :list, default: []
   attr :player_enabled?, :boolean, required: true
   attr :smart_space_settings, :map, required: true
   attr :smart_space_usernames, :list, required: true
@@ -64,7 +65,7 @@ defmodule MydiaWeb.AdminSettingsLive.Components do
 
     <ProxyComponents.proxy_section settings={@proxy_settings} test_result={@proxy_test_result} />
 
-    <VpnComponents.vpn_section on?={@vpn_on?} status={@vpn_status} />
+    <VpnComponents.vpn_section on?={@vpn_on?} status={@vpn_status} warnings={@vpn_warnings} />
 
     <%!-- Settings Categories --%>
     <%= for {category, settings} <- @config_settings_with_sources do %>

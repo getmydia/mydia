@@ -149,6 +149,22 @@ defmodule MydiaWeb.HealthAlertsTest do
     assert HealthAlertText.title(root_alert()) == "A library folder is missing"
 
     assert HealthAlertText.title(%Alert{
+             key: :vpn_down,
+             title: "x",
+             fix_path: "/",
+             since: hours_ago(1)
+           }) ==
+             "The built-in VPN is not working"
+
+    assert HealthAlertText.title(%Alert{
+             key: :vpn_config_moved,
+             title: "x",
+             fix_path: "/",
+             since: hours_ago(1)
+           }) ==
+             "VPN settings in the YAML file are ignored"
+
+    assert HealthAlertText.title(%Alert{
              key: :new_kind,
              title: "Raw",
              fix_path: "/",

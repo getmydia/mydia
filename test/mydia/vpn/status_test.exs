@@ -95,7 +95,8 @@ defmodule Mydia.Vpn.StatusTest do
         :vpn_apply_timeout,
         :vpn_applying,
         {:preflight_unreadable, :eacces},
-        {:start_failed, :boom}
+        {:start_failed, :boom},
+        {:moved_config_key, "vpn_provider", "provider"}
       ]
 
       for reason <- reasons do
@@ -109,6 +110,9 @@ defmodule Mydia.Vpn.StatusTest do
 
       assert Status.describe(:vpn_target_without_vpn) ==
                "Proxy target is the built-in VPN but the VPN is not configured."
+
+      assert Status.describe({:moved_config_key, "vpn_provider", "provider"}) ==
+               "built_in_torrent.vpn_provider moved to vpn.provider in the YAML file."
     end
 
     test "an unknown reason is nil from describe_known/1 and generic from describe/1" do

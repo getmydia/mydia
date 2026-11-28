@@ -2,8 +2,8 @@ defmodule Mydia.Config.Loader.YamlMigrations do
   @moduledoc """
   Shims that rewrite a YAML config written for an older release, so an operator
   who has not edited their file keeps working. They run on the already
-  normalized (atom keyed) map, in `apply/1`, and each one logs a warning when it
-  changes something.
+  normalized (atom keyed) map, in `apply/1`, and each one logs when it changes
+  something.
   """
 
   @doc "Runs every shim over a normalized YAML map."
@@ -52,36 +52,66 @@ defmodule Mydia.Config.Loader.YamlMigrations do
 
   defp migrate_legacy_subtitle_language(other), do: other
 
+  @moved_vpn_keys_key {__MODULE__, :moved_vpn_keys}
+
+  @doc """
+  The `built_in_torrent.vpn_<field>` keys the last YAML load ignored, as
+  `{old, new}` pairs (`{"vpn_provider", "provider"}`), sorted. `Mydia.Vpn.Manager`
+  hands them to `Mydia.Vpn.Config`, whose warnings the VPN row and the health
+  alerts show. Empty before any YAML load.
+  """
+  @spec moved_vpn_keys() :: [{String.t(), String.t()}]
+  def moved_vpn_keys, do: :persistent_term.get(@moved_vpn_keys_key, [])
+
+  @doc false
+  # Written by every YAML load; tests reset it. Only a change is written, since
+  # every write costs a global GC scan, and only a change is logged, since the
+  # config is reloaded after every settings save.
+  @spec put_moved_vpn_keys([{String.t(), String.t()}]) :: :ok
+  def put_moved_vpn_keys(pairs) do
+    if moved_vpn_keys() != pairs, do: :persistent_term.put(@moved_vpn_keys_key, pairs)
+    :ok
+  end
+
   # The VPN settings moved from built_in_torrent.vpn_<field> to vpn.<field>.
-  # The old YAML keys are ignored, once per load with one warning that names
-  # each of them, rather than silently reconfiguring (or failing) a VPN setup.
+  # The old YAML keys are ignored rather than silently reconfiguring (or
+  # failing) a VPN setup: logged at error when the set changes, and recorded
+  # for `moved_vpn_keys/0`.
   defp drop_moved_vpn_keys(%{built_in_torrent: section} = yaml) when is_map(section) do
-    moved =
+    keys =
       section
       |> Map.keys()
       |> Enum.filter(&String.starts_with?(to_string(&1), "vpn_"))
       |> Enum.sort()
 
-    case moved do
-      [] ->
-        yaml
-
-      keys ->
-        require Logger
-
-        renames =
-          Enum.map_join(keys, ", ", fn key ->
-            "built_in_torrent.#{key} -> vpn.#{String.replace_prefix(to_string(key), "vpn_", "")}"
-          end)
-
-        Logger.warning(
-          "config: the VPN settings moved to their own section and these YAML keys " <>
-            "are ignored: #{renames}. Rename them in your YAML."
-        )
-
-        Map.put(yaml, :built_in_torrent, Map.drop(section, keys))
-    end
+    record_moved_vpn_keys(keys)
+    Map.put(yaml, :built_in_torrent, Map.drop(section, keys))
   end
 
-  defp drop_moved_vpn_keys(other), do: other
+  defp drop_moved_vpn_keys(other) do
+    record_moved_vpn_keys([])
+    other
+  end
+
+  defp record_moved_vpn_keys(keys) do
+    pairs =
+      Enum.map(keys, fn key ->
+        old = to_string(key)
+        {old, String.replace_prefix(old, "vpn_", "")}
+      end)
+
+    if pairs != [] and pairs != moved_vpn_keys() do
+      require Logger
+
+      renames =
+        Enum.map_join(pairs, ", ", fn {old, new} -> "built_in_torrent.#{old} -> vpn.#{new}" end)
+
+      Logger.error(
+        "config: the VPN settings moved to their own section and these YAML keys " <>
+          "are ignored: #{renames}. Rename them in your YAML."
+      )
+    end
+
+    put_moved_vpn_keys(pairs)
+  end
 end

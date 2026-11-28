@@ -49,7 +49,8 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
           :vpn_down,
           :built_in_low_disk,
           :all_download_clients_down,
-          :all_indexers_down
+          :all_indexers_down,
+          :vpn_config_moved
         ] do
       assert Map.has_key?(obs, key)
     end
@@ -72,7 +73,7 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
     obs = gather(tunneled({:down, :vpn_down}, false))
 
     assert obs.built_in_blocked == nil
-    assert %{detail: detail} = obs.vpn_down
+    assert %{detail: detail, fix_path: "/admin/settings#vpn-settings-row"} = obs.vpn_down
     assert detail == VpnStatus.describe(:vpn_down)
   end
 
@@ -93,6 +94,21 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
     assert obs.built_in_blocked == nil
     assert %{detail: detail} = obs.vpn_down
     assert detail =~ "Proxy leak check failed"
+  end
+
+  test "VPN keys moved out of built_in_torrent in the YAML file are an alert" do
+    config = %VpnConfig{warnings: [{:moved_config_key, "vpn_provider", "provider"}]}
+    obs = gather(vpn_config: fn -> config end)
+
+    assert %{detail: detail, fix_path: "/admin/settings#vpn-settings-row"} =
+             obs.vpn_config_moved
+
+    assert detail == VpnStatus.describe({:moved_config_key, "vpn_provider", "provider"})
+  end
+
+  test "other VPN config warnings raise no moved-key alert" do
+    config = %VpnConfig{warnings: [{:reserved_variable, "DNS_SERVER"}]}
+    assert gather(vpn_config: fn -> config end).vpn_config_moved == nil
   end
 
   test "the VPN up and verified is clear" do

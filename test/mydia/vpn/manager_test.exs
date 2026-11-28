@@ -99,6 +99,14 @@ defmodule Mydia.Vpn.ManagerTest do
     refute Mydia.Vpn.proxy_ready?()
   end
 
+  test "YAML keys moved out of built_in_torrent are warnings on the config", ctx do
+    set(ctx, :vpn, enabled: false)
+    manager = start_manager(ctx, moved_keys_fun: fn -> [{"vpn_provider", "provider"}] end)
+
+    assert %Config{warnings: warnings} = Manager.current(manager)
+    assert {:moved_config_key, "vpn_provider", "provider"} in warnings
+  end
+
   test "a reload changing only the provider replaces the tree", ctx do
     manager = start_manager(ctx)
     [pid] = instance_pids(ctx)

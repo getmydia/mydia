@@ -15,6 +15,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnComponents do
   attr :on?, :boolean, required: true, doc: "the VPN is configured and enabled"
   # nil when no VPN runs or its status could not be read.
   attr :status, VpnStatus, default: nil
+  attr :warnings, :list, default: [], doc: "`Mydia.Vpn.Config` warnings, shown even while off"
 
   def vpn_section(assigns) do
     ~H"""
@@ -31,13 +32,21 @@ defmodule MydiaWeb.AdminSettingsLive.VpnComponents do
             <:descriptor>
               <span id="vpn-state-value">{state_text(@on?, @status)}</span>
             </:descriptor>
-            <:details :if={@on? and @status != nil}>
-              <span id="vpn-leak-torrent" class="block">
-                {gettext("Torrent traffic: %{state}", state: leak_text(@status.leak.torrent))}
-              </span>
-              <span id="vpn-leak-proxy" class="block">
-                {gettext("Proxy: %{state}", state: leak_text(@status.leak.proxy))}
-              </span>
+            <:details :if={(@on? and @status != nil) or @warnings != []}>
+              <%= if @on? and @status != nil do %>
+                <span id="vpn-leak-torrent" class="block">
+                  {gettext("Torrent traffic: %{state}", state: leak_text(@status.leak.torrent))}
+                </span>
+                <span id="vpn-leak-proxy" class="block">
+                  {gettext("Proxy: %{state}", state: leak_text(@status.leak.proxy))}
+                </span>
+              <% end %>
+              <ul :if={@warnings != []} id="vpn-warnings" class="text-warning space-y-1">
+                <li :for={warning <- @warnings} class="flex items-start gap-1">
+                  <.icon name="hero-exclamation-triangle" class="size-4 shrink-0 mt-0.5" />
+                  <span>{VpnStatus.describe(warning)}</span>
+                </li>
+              </ul>
             </:details>
             <:actions>
               <.row_actions>

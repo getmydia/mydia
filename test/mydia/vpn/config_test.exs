@@ -9,7 +9,7 @@ defmodule Mydia.Vpn.ConfigTest do
       struct!(Vpn, fields),
       Keyword.get(opts, :through_vpn, true),
       Keyword.get(opts, :env, %{}),
-      Keyword.take(opts, [:port])
+      Keyword.take(opts, [:port, :moved_keys])
     )
   end
 
@@ -90,6 +90,13 @@ defmodule Mydia.Vpn.ConfigTest do
           ~w(SPLIT_TUNNEL_GID DNS_SERVER HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH) do
       assert {:reserved_variable, name} in warnings
     end
+  end
+
+  test "YAML keys moved out of built_in_torrent are warnings" do
+    config = load([], moved_keys: [{"vpn_provider", "provider"}, {"vpn_type", "type"}])
+
+    assert {:moved_config_key, "vpn_provider", "provider"} in config.warnings
+    assert {:moved_config_key, "vpn_type", "type"} in config.warnings
   end
 
   describe "restart_key/1" do

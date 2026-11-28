@@ -16,6 +16,11 @@ defmodule MydiaWeb.HealthAlertText do
   def title(%Alert{key: :built_in_blocked}),
     do: gettext("Downloads stopped: the built-in client is blocked")
 
+  def title(%Alert{key: :vpn_down}), do: gettext("The built-in VPN is not working")
+
+  def title(%Alert{key: :vpn_config_moved}),
+    do: gettext("VPN settings in the YAML file are ignored")
+
   def title(%Alert{key: :built_in_low_disk}), do: gettext("Downloads paused: low disk space")
 
   def title(%Alert{key: :all_download_clients_down}),

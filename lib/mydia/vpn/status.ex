@@ -202,5 +202,8 @@ defmodule Mydia.Vpn.Status do
     do:
       "The built-in VPN failed to start (#{inspect(reason)}). Mydia retries automatically; saving its settings again retries at once."
 
+  def describe_known({:moved_config_key, old, new}),
+    do: "built_in_torrent.#{old} moved to vpn.#{new} in the YAML file."
+
   def describe_known(_other), do: nil
 end

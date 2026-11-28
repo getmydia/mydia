@@ -52,7 +52,10 @@ defmodule Mydia.Vpn.Config do
 
   Options: `:port`, the built-in client's static listen port
   (`built_in_torrent.listen_port`, default 51413), which the gate falls back to
-  when no port is forwarded.
+  when no port is forwarded; `:moved_keys`, the `{old, new}` pairs of
+  `built_in_torrent.vpn_*` YAML keys the loader ignored
+  (`Mydia.Config.Loader.YamlMigrations.moved_vpn_keys/0`), each a
+  `{:moved_config_key, old, new}` warning.
   """
   @spec from_runtime(Vpn.t(), boolean() | nil, %{String.t() => String.t()}, keyword()) :: t()
   def from_runtime(%Vpn{} = section, through_vpn, env, opts \\ []) do
@@ -65,7 +68,7 @@ defmodule Mydia.Vpn.Config do
       env_vpn_names: env_vpn_names(env),
       tunnel_torrents?: through_vpn != false,
       port: Keyword.get(opts, :port) || @default_port,
-      warnings: reserved_warnings(env)
+      warnings: reserved_warnings(env) ++ moved_warnings(Keyword.get(opts, :moved_keys, []))
     }
   end
 
@@ -118,6 +121,8 @@ defmodule Mydia.Vpn.Config do
   defp reserved_warnings(env) do
     for name <- @reserved, Map.has_key?(env, "MYDIA_VPN_" <> name), do: {:reserved_variable, name}
   end
+
+  defp moved_warnings(pairs), do: for({old, new} <- pairs, do: {:moved_config_key, old, new})
 
   defp blank_to_nil(nil), do: nil
   defp blank_to_nil(value), do: if(String.trim(value) == "", do: nil, else: value)

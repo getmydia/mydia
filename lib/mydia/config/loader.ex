@@ -120,6 +120,7 @@ defmodule Mydia.Config.Loader do
       case YamlElixir.read_from_file(path) do
         {:ok, nil} ->
           # Empty YAML file
+          YamlMigrations.put_moved_vpn_keys([])
           {:ok, %{}}
 
         {:ok, data} when is_map(data) ->
@@ -136,6 +137,7 @@ defmodule Mydia.Config.Loader do
       end
     else
       # No config file is OK, just use defaults
+      YamlMigrations.put_moved_vpn_keys([])
       {:ok, %{}}
     end
   end

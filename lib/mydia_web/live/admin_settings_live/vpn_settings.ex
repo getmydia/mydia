@@ -46,6 +46,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettings do
     socket
     |> assign(:vpn_on?, on?)
     |> assign(:vpn_status, if(on?, do: status))
+    |> assign(:vpn_warnings, (config && config.warnings) || [])
   end
 
   @doc "Applies a status broadcast."
