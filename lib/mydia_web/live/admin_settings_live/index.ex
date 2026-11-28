@@ -8,7 +8,7 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   alias MydiaWeb.AdminSettingsLive.SmartSpaceSettings
   alias MydiaWeb.AdminSettingsLive.ProxyComponents
   alias MydiaWeb.AdminSettingsLive.ProxySettings
-  alias MydiaWeb.AdminSettingsLive.VpnComponents
+  alias MydiaWeb.AdminSettingsLive.VpnFormComponents
   alias MydiaWeb.AdminSettingsLive.VpnSettings
 
   alias Mydia.Logger, as: MydiaLogger

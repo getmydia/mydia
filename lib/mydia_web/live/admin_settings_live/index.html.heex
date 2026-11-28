@@ -18,7 +18,7 @@
   </.admin_page>
 
   <%= if @show_vpn_modal do %>
-    <VpnComponents.vpn_modal
+    <VpnFormComponents.vpn_modal
       form={@vpn_form}
       sources={@vpn_sources}
       saved_secrets={@vpn_saved_secrets}

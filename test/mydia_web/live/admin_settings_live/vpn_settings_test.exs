@@ -11,7 +11,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
   alias Mydia.Test.FakeManager
   alias Mydia.Vpn.Config, as: VpnConfig
   alias Mydia.Vpn.Status, as: VpnStatus
-  alias MydiaWeb.AdminSettingsLive.VpnComponents
+  alias MydiaWeb.AdminSettingsLive.VpnFormComponents
 
   @moduletag :capture_log
 
@@ -309,7 +309,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
     test "an env-sourced field is read-only with an ENV badge" do
       html =
         render_component(
-          &VpnComponents.vpn_modal/1,
+          &VpnFormComponents.vpn_modal/1,
           modal_assigns(%{sources: %{server_countries: :env}})
         )
 
@@ -324,7 +324,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
     test "lists environment-only VPN variable names, never values" do
       html =
         render_component(
-          &VpnComponents.vpn_modal/1,
+          &VpnFormComponents.vpn_modal/1,
           modal_assigns(%{env_vpn_names: ["MYDIA_VPN_SERVER_NAMES"]})
         )
 

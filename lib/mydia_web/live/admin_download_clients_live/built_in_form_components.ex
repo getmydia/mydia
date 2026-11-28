@@ -1,7 +1,7 @@
 defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents do
   @moduledoc """
   The built-in torrent client's settings modal. The VPN has its own row and
-  form on Admin, Settings (`MydiaWeb.AdminSettingsLive.VpnComponents`); here
+  form on Admin, Settings (`MydiaWeb.AdminSettingsLive.VpnFormComponents`); here
   only the choice of whether torrent traffic uses it.
 
   The field rows, with their source badges and secret handling, are in
