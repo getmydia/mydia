@@ -1,9 +1,10 @@
 defmodule Mydia.Downloads.BuiltIn.Supervisor do
   @moduledoc """
-  One running instance of the built-in torrent client: `Status`, `Engine`,
-  and last the `SpaceGuard`. The VPN runs in its own tree
-  (`Mydia.Vpn.Supervisor`); with torrents tunneled (`Config.tunnel?`) the
-  engine does not start on its own.
+  One running instance of the built-in torrent client: `Status`, `Engine`, the
+  `VpnGate` (only when torrents are tunneled) and last the `SpaceGuard`. The
+  VPN runs in its own tree (`Mydia.Vpn.Supervisor`); with torrents tunneled
+  (`Config.tunnel?`) the engine does not start on its own and `VpnGate`
+  starts it from the VPN's status.
 
   `Mydia.Downloads.BuiltIn.Manager` decides what runs and starts this tree
   under a `DynamicSupervisor`, replacing the whole tree whenever the effective
@@ -20,7 +21,7 @@ defmodule Mydia.Downloads.BuiltIn.Supervisor do
 
   use Supervisor
 
-  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status}
+  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status, VpnGate}
 
   # The engine's terminate waits up to 10s for rqbit to exit.
   @engine_shutdown_ms 15_000
@@ -47,8 +48,13 @@ defmodule Mydia.Downloads.BuiltIn.Supervisor do
         shutdown: @engine_shutdown_ms
       )
 
-    # The engine writes the default-named Status too. The guard is last, so
+    # The engine writes the default-named Status too. The gate sits after the
+    # engine, so a restarted engine is gated again. The guard is last, so
     # under rest_for_one a guard crash restarts only the guard.
-    [{Status, warnings: config.warnings}, engine, {SpaceGuard, config: config, status: Status}]
+    [{Status, warnings: config.warnings}, engine] ++
+      gate(config) ++ [{SpaceGuard, config: config, status: Status}]
   end
+
+  defp gate(%Config{tunnel?: true} = config), do: [{VpnGate, config: config}]
+  defp gate(%Config{}), do: []
 end

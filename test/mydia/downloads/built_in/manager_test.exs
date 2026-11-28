@@ -8,6 +8,7 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
   alias Mydia.Config.Schema.BuiltInTorrent
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.{Config, Manager, Settings, Status}
+  alias Mydia.Vpn.Status, as: VpnStatus
 
   @fake Path.expand("../../../support/fixtures/fake_rqbit.sh", __DIR__)
 
@@ -168,6 +169,9 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       blocker
     end
 
+    defp broadcast_vpn(status),
+      do: Phoenix.PubSub.broadcast(Mydia.PubSub, VpnStatus.topic(), {:vpn_status, status})
+
     defp wait_until(fun, tries \\ 100) do
       cond do
         fun.() -> true
@@ -294,8 +298,8 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       assert %Config{port: 7001} = Manager.await_applied(manager)
     end
 
-    # The VPN runs in its own tree (`Mydia.Vpn.Manager`). Until the engine is
-    # gated on it, a tunneled engine does not start on its own.
+    # The VPN runs in its own tree (`Mydia.Vpn.Manager`); a tunneled engine
+    # follows its status through `VpnGate`.
     test "turning the VPN on replaces the tree with a tunneled one", ctx do
       manager = start_manager(ctx)
       [pid] = instance_pids(ctx)
@@ -306,6 +310,30 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       assert [new_pid] = instance_pids(ctx)
       refute new_pid == pid
       assert %Config{tunnel?: true, vpn_interface: "tun0"} = Manager.await_applied(manager)
+    end
+
+    test "a tunneled engine starts when the VPN is verified and stops when it goes down", ctx do
+      set(ctx, vpn_enabled: true, vpn_provider: "mullvad")
+      start_manager(ctx)
+      assert Process.whereis(Mydia.Downloads.BuiltIn.VpnGate)
+
+      up = {:up, %{provider: "mullvad", public_ip: "203.0.113.5", tunnel_ip: "10.2.0.2"}}
+      broadcast_vpn(%VpnStatus{vpn: up, leak: %{torrent: :ok, proxy: :ok}, port: {:static, 6881}})
+      assert wait_until(fn -> Status.get().engine == :running end)
+
+      broadcast_vpn(%VpnStatus{vpn: {:down, :vpn_down}})
+      assert wait_until(fn -> Status.get().engine == {:stopped, :vpn_down} end)
+    end
+
+    test "with torrents off the tunnel, a VPN going down leaves the engine running", ctx do
+      set(ctx, vpn_enabled: true, vpn_provider: "mullvad", through_vpn: false)
+      start_manager(ctx)
+      refute Process.whereis(Mydia.Downloads.BuiltIn.VpnGate)
+      assert wait_until(fn -> Status.get().engine == :running end)
+
+      broadcast_vpn(%VpnStatus{vpn: {:down, :vpn_down}})
+      Process.sleep(100)
+      assert Status.get().engine == :running
     end
 
     test "with torrents kept off the tunnel, turning the VPN on changes nothing", ctx do
