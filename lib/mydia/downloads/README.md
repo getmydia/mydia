@@ -158,8 +158,11 @@ seeding), so it needs no warning.
 
 ## Built-in client
 
-`Mydia.Downloads.BuiltIn` runs rqbit and, optionally, the VPN that tunnels it.
-The design is `design/specs/2026-11-12-ui-builtin-torrent-vpn-design.md`.
+`Mydia.Downloads.BuiltIn` runs rqbit. The VPN that can tunnel it is
+`Mydia.Vpn`, which runs on its own, whether or not the client is enabled, since
+Mydia's own requests can use its proxy too. The designs are
+`design/specs/2026-11-12-ui-builtin-torrent-vpn-design.md` and
+`design/specs/2026-11-28-vpn-split-routing-design.md`.
 
 **Configuration.** The `built_in_torrent` section of `Mydia.Config.Schema`
 (`Config.Schema.BuiltInTorrent`) and the `vpn` section (`Config.Schema.Vpn`) are
@@ -168,7 +171,7 @@ layered like any other: yaml, then `config_settings` rows keyed
 `MYDIA_TORRENT_*` and `MYDIA_VPN_*` are the env side. The VPN used to be
 `built_in_torrent.vpn_*`; a migration moved the rows, and old YAML keys are
 ignored with a warning. `vpn.provider` and `vpn.type` are trimmed, downcased
-strings, never atoms, and the schema does not check them against `VpnProviders`
+strings, never atoms, and the schema does not check them against `Mydia.Vpn.Providers`
 (an env value newer than the table must not fail the config load);
 `Settings.save/2` does. The two secrets are
 `redact: true`. `BuiltIn.Settings` is the form's API: it skips fields whose env
@@ -178,14 +181,19 @@ on `Mydia.Config.Broadcast.topic/0` after every save, and skips the broadcast wh
 `Mydia.PubSub` is not running (boot).
 
 **Manager.** `BuiltIn.Manager` builds `BuiltIn.Config` from that section
-(`Config` is pure: the environment is passed in and read only for warnings,
-reserved names and `MYDIA_VPN_VPN_INTERFACE`), decides auto-enable, writes the
-VPN settings file, and runs one `BuiltIn.Supervisor` tree under the
+(`Config` is pure: the environment is passed in and read only for warnings),
+decides auto-enable, and runs one `BuiltIn.Supervisor` tree under the
 `BuiltIn.Instances` `DynamicSupervisor`. It subscribes to the reload topic and
 restarts the tree only when `Config.restart_key/1` changes, so a save that
 leaves the effective config alone restarts nothing, and rqbit resumes its
-session after one that does. While the VPN is off its fields are not part of
-the key, so editing them never interrupts a running client. A failure while applying is logged and keeps what
+session after one that does. Of the VPN, `BuiltIn.Config` holds only whether
+torrents go through it (`tunnel?`, the VPN on and `through_vpn`) and the
+interface rqbit binds to, so editing a VPN setting never interrupts a running
+client. `Mydia.Vpn.Manager` is the same pattern for the VPN: it builds
+`Mydia.Vpn.Config`, writes the settings file below and runs one
+`Mydia.Vpn.Supervisor` tree (`Mydia.Vpn.Status`, `Mydia.Vpn.Gate`) under
+`Mydia.Vpn.Instances` while the VPN is enabled, replacing it when
+`Mydia.Vpn.Config.restart_key/1` changes. A failure while applying is logged and keeps what
 already runs. A new tree that fails to start cannot keep the old one (both
 need the API port), so the client stays off with a `{:start_failed, reason}`
 warning the panel shows, and the manager retries after 5s, 30s, then every
@@ -252,34 +260,51 @@ built-in client is a synthetic `rqbit` row that exists only at runtime. Its
 connection settings carry `"managed" => true`.
 
 **Managed guard.** `Mydia.Downloads.Client.Rqbit` wraps every call in
-`BuiltIn.guard/1` when the config is managed. A stopped engine, a VPN that is
-down or a failed leak check returns `{:error, reason}` with a named reason
+`BuiltIn.guard/1` when the config is managed. A stopped engine, or, while
+torrents are tunneled, a VPN that is down or a failed torrent leak check
+(`Mydia.Vpn.torrent_blocking_reason/0`) returns `{:error, reason}` with a named reason
 instead of a connection error to loopback, so a grab fails with the cause and
 `ClientHealth` shows it. Unmanaged rqbit configs skip the guard.
 
-**Unanswered leak checks.** `Vpn` re-runs `LeakCheck` every 60 seconds, which
-is roughly 1,440 pairs of requests to the relay a day, so ordinary network
-noise has to be tolerated. Each request retries transient failures (Req for
-Mydia's side, `curl --retry-all-errors` for the torrent side). A request that
-still gets no answer is `{:leak_check_unreachable, _}`, which is different from
-`{:leak_check_failed, _}` and `:leak_detected`, the results where an answer
-came back and failed the check. On a reverify (gluetun running, same public
-and tunnel addresses as the last pass) the engine keeps running through two
-unreachable checks in a row and stops on the third. A first check, a changed
+**Leak check sides.** `Mydia.Vpn.LeakCheck` has a torrent side (`torrent-curl`,
+run only while torrents are tunneled, otherwise `:skipped`) and a proxy side
+(the relay asked through gluetun's proxy on `127.0.0.1:8888`, tagged
+`:direct` so routing leaves it alone). Each must see the VPN's public address
+and differ from Mydia's direct one, and each has its own result in
+`Mydia.Vpn.Status`'s `leak` part: a failed torrent side blocks torrents, a
+failed proxy side (`:proxy_leak_detected`) keeps `Mydia.Vpn.proxy_ready?/0`
+false, so `target: :vpn` requests are refused. Neither marks the other failed.
+
+**Unanswered leak checks.** `Mydia.Vpn.Gate` re-runs `LeakCheck` every 60
+seconds, which is a few thousand requests to the relay a day, so ordinary
+network noise has to be tolerated. Each request retries transient failures
+(Req for Mydia's side and the proxy side, `curl --retry-all-errors` for the
+torrent side). A request that still gets no answer is
+`{:leak_check_unreachable, _}` (`{:proxy_leak_check_unreachable, _}` on the
+proxy side), which is different from `{:leak_check_failed, _}` and
+`:leak_detected`, the results where an answer came back and failed the check.
+On a reverify (gluetun running, same public and tunnel addresses as the last
+pass) a side that passed keeps passing through two unreachable checks in a row
+and fails on the third. A first check, a changed
 address or a failed answer stops it at once. Before this rule, one
 `socket closed` from a pooled connection the relay's CDN had dropped stopped
 rqbit, and production logged 161 such stops in a day.
 
-**State.** The engine's and the VPN's state, the listen port and the config
-warnings live in `BuiltIn.Status`, which broadcasts every change for the admin
-panel.
+**State.** The engine's state, the static port it started on, the disk and
+the config warnings live in `BuiltIn.Status` (topic `built_in_torrent:status`).
+The VPN's tunnel state, the port it chose, the leak check sides and its
+warnings live in `Mydia.Vpn.Status` (topic `vpn:status`). Both broadcast every
+change for the admin panel and the health alerts. The gate writes proxy
+readiness to a `:persistent_term` on every change and clears it when it stops,
+so routing never calls a process per request.
 
 ### The VPN settings file and the root loop
 
 Mydia never talks to gluetun's settings API. `Mydia.Vpn.SettingsFile` renders
 `/config/gluetun/settings/settings.env` (the `settings/` subdirectory is
 mydia's own; see the trust boundary below): `VPN_ENABLED` plus the allowlisted
-gluetun keys, one `KEY=value` per line, mode 600, written atomically (temp
+gluetun keys and `TUNNEL_TORRENTS` (`1` or `0`, from
+`built_in_torrent.through_vpn`), one `KEY=value` per line, mode 600, written atomically (temp
 file, rename) and only when the bytes changed. Fields whose env var is set are
 left out, since env reaches gluetun from the root loop's own environment and is
 never copied to disk. A value with a newline is rejected at save.
@@ -314,14 +339,15 @@ gluetun in a loop, every 2 seconds:
    are not `KEY=value` with an upper-case key. Invalid lines are counted and
    never echoed, so their text never reaches a file mydia can read.
 
-`Mydia.Vpn.Gate` learns the hash `Manager` expects and stays `connecting`, with the
-engine stopped, until `loop-status` reports that hash. This keeps a gluetun still
+`Mydia.Vpn.Gate` learns the hash `Mydia.Vpn.Manager` expects and stays
+`connecting` until `loop-status` reports that hash. This keeps a gluetun still
 running the previous settings from passing the leak check. It then waits for
-gluetun to report `running`, runs `LeakCheck`, and opens the engine gate.
+gluetun to report `running`, runs `LeakCheck`, and reports the tunnel up with
+each side's result.
 `dropped` or `invalid` entries surface as `{:vpn_settings_rejected, keys}`
 (`2 invalid lines` for the count); no match within 30 seconds is
 `:vpn_apply_timeout`; a write that failed is `{:vpn_settings_write_failed,
-posix}`. `Vpn` keeps polling after a timeout.
+posix}`. The gate keeps polling after a timeout.
 
 `Mydia.Vpn.Providers` is the table behind the form: every provider in the
 pinned gluetun release, its VPN types, whether it forwards ports and its

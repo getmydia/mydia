@@ -3,7 +3,8 @@ defmodule Mydia.Vpn.SettingsFile do
   Renders and writes `settings.env`, the file the root-side gluetun loop
   reads (one `KEY=value` per line, no quoting, no shell evaluation).
 
-  Keys are written in the loop's allowlist order, `VPN_ENABLED` first.
+  Keys are written in the loop's allowlist order, `VPN_ENABLED` first and
+  `TUNNEL_TORRENTS` (`1` or `0`, from `built_in_torrent.through_vpn`) last.
   Fields whose environment variable is set are left out: those values reach
   gluetun from the root's own environment and are never copied to disk. Nil
   and blank fields are left out too. The file is written atomically (temp
@@ -12,7 +13,7 @@ defmodule Mydia.Vpn.SettingsFile do
   """
 
   alias Mydia.Config.Schema.Vpn
-  alias Mydia.Downloads.BuiltIn.Config
+  alias Mydia.Vpn.Config
 
   # In a subdirectory of its own: the root-side loop never opens anything
   # under /config itself; it reads this file as mydia.
@@ -53,7 +54,7 @@ defmodule Mydia.Vpn.SettingsFile do
   root-side loop reads; the message never includes a value.
   """
   @spec render(Config.t(), %{String.t() => String.t()}) :: String.t()
-  def render(%Config{enabled?: true, vpn?: true, vpn_section: section}, env) do
+  def render(%Config{enabled?: true, section: section} = config, env) do
     env_vars = Vpn.env_vars()
 
     lines =
@@ -68,7 +69,8 @@ defmodule Mydia.Vpn.SettingsFile do
         "#{key}=#{value}\n"
       end
 
-    content = IO.iodata_to_binary(["VPN_ENABLED=true\n" | lines])
+    tunnel = if config.tunnel_torrents?, do: "TUNNEL_TORRENTS=1\n", else: "TUNNEL_TORRENTS=0\n"
+    content = IO.iodata_to_binary(["VPN_ENABLED=true\n", lines, tunnel])
 
     if byte_size(content) > @max_bytes do
       raise ArgumentError,

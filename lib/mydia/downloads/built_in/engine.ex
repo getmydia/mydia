@@ -57,7 +57,7 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   # the source port.
   @spec args(Config.t(), pos_integer(), pos_integer(), String.t() | nil) :: [String.t()]
   def args(%Config{} = config, api_port, listen_port, listen_ip \\ nil) do
-    bind = if config.vpn?, do: ["--bind-device", config.vpn_interface], else: []
+    bind = if config.tunnel?, do: ["--bind-device", config.vpn_interface], else: []
     listen = if is_binary(listen_ip), do: ["--listen-ip", listen_ip], else: []
 
     ["--http-api-listen-addr", "127.0.0.1:#{api_port}", "--listen-port", "#{listen_port}"] ++

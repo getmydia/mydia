@@ -14,8 +14,10 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   import Phoenix.LiveView, only: [connected?: 1, put_flash: 3, start_async: 3]
 
   alias Mydia.Downloads.BuiltIn
-  alias Mydia.Downloads.BuiltIn.{Config, Manager, Settings, Status}
+  alias Mydia.Downloads.BuiltIn.{Manager, Settings, Status}
+  alias Mydia.Vpn.Config, as: VpnConfig
   alias Mydia.Vpn.Preflight
+  alias Mydia.Vpn.Status, as: VpnStatus
 
   @events ~w(open_built_in_settings close_built_in_settings built_in_section validate_built_in
              save_built_in replace_built_in_secret enable_built_in)
@@ -47,6 +49,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
     # progress live.
     if connected?(socket) do
       Phoenix.PubSub.subscribe(Mydia.PubSub, Status.topic())
+      Phoenix.PubSub.subscribe(Mydia.PubSub, VpnStatus.topic())
     end
 
     socket
@@ -69,6 +72,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
 
     socket
     |> assign_runtime(runtime, status)
+    |> assign_vpn(Mydia.Vpn.status())
     |> assign(:built_in_enable_locked?, sources.enabled == :env)
     |> assign(:built_in_off_reason, if(runtime, do: nil, else: off_reason(sources)))
   end
@@ -87,17 +91,28 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
     end
   end
 
+  @doc "Applies a VPN status broadcast."
+  def put_vpn_status(socket, vpn_status), do: assign_vpn(socket, vpn_status)
+
   defp assign_runtime(socket, runtime, status) do
     socket
     |> assign(:built_in?, runtime != nil)
-    |> assign(:built_in_vpn?, runtime != nil and runtime.config.vpn?)
+    |> assign(:built_in_tunnel?, runtime != nil and runtime.config.tunnel?)
     |> assign(:built_in_priority, runtime && runtime.config.priority)
     |> assign(:built_in_status, status)
   end
 
+  # The VPN runs on its own; the panel shows it while it is enabled.
+  defp assign_vpn(socket, vpn_status) do
+    vpn? = match?(%VpnConfig{enabled?: true}, Mydia.Vpn.config())
+
+    socket
+    |> assign(:built_in_vpn?, vpn?)
+    |> assign(:built_in_vpn_status, if(vpn?, do: vpn_status))
+  end
+
   def handle_event("open_built_in_settings", _params, socket) do
-    manager_config = safe_current()
-    gluetun_dir = (manager_config && manager_config.gluetun_dir) || %Config{}.gluetun_dir
+    vpn_config = Mydia.Vpn.config() || %VpnConfig{}
 
     socket
     |> assign(:show_built_in_settings, true)
@@ -108,8 +123,8 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
     |> assign(:built_in_replacing, [])
     |> assign(:built_in_typed_secrets, [])
     |> assign(:built_in_confirm, nil)
-    |> assign(:built_in_preflight, Preflight.read(gluetun_dir))
-    |> assign(:built_in_env_vpn_names, (manager_config && manager_config.env_vpn_names) || [])
+    |> assign(:built_in_preflight, Preflight.read(vpn_config.gluetun_dir))
+    |> assign(:built_in_env_vpn_names, vpn_config.env_vpn_names)
     |> assign_form(%{})
   end
 

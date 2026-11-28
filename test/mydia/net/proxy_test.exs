@@ -360,18 +360,10 @@ defmodule Mydia.Net.ProxyTest do
 
   describe "route/3 by category" do
     setup do
-      previous = Application.fetch_env(:mydia, :vpn_proxy_ready_fun)
-
-      on_exit(fn ->
-        case previous do
-          {:ok, fun} -> Application.put_env(:mydia, :vpn_proxy_ready_fun, fun)
-          :error -> Application.delete_env(:mydia, :vpn_proxy_ready_fun)
-        end
-      end)
+      on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
     end
 
-    defp vpn_ready(ready?),
-      do: Application.put_env(:mydia, :vpn_proxy_ready_fun, fn -> ready? end)
+    defp vpn_ready(ready?), do: Mydia.Vpn.put_proxy_ready(ready?)
 
     defp vpn_config(attrs \\ %{}, vpn_enabled \\ true) do
       schema = %Mydia.Config.Schema{
@@ -417,8 +409,8 @@ defmodule Mydia.Net.ProxyTest do
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 
-    test "the VPN target is not ready unless the readiness function says so" do
-      Application.delete_env(:mydia, :vpn_proxy_ready_fun)
+    test "the VPN target is not ready until the gate says so" do
+      Mydia.Vpn.put_proxy_ready(false)
 
       assert {:error, %Proxy.VpnUnavailable{reason: :vpn_down}} =
                Proxy.route("idx.example", :indexers, vpn_config())

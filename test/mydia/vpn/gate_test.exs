@@ -3,8 +3,7 @@ defmodule Mydia.Vpn.GateTest do
 
   import ExUnit.CaptureLog
 
-  alias Mydia.Downloads.BuiltIn.{Config, Status}
-  alias Mydia.Vpn.Gate
+  alias Mydia.Vpn.{Config, Gate, Status}
 
   @moduletag :tmp_dir
   # Every transition into a down state logs an error.
@@ -13,14 +12,16 @@ defmodule Mydia.Vpn.GateTest do
   setup %{tmp_dir: dir} do
     bypass = Bypass.open()
     status = :"status_#{System.unique_integer([:positive])}"
-    topic = "built_in_status:test:#{System.unique_integer([:positive])}"
+    topic = "vpn:status:test:#{System.unique_integer([:positive])}"
     start_supervised!({Status, name: status, topic: topic})
     Phoenix.PubSub.subscribe(Mydia.PubSub, topic)
     File.write!(Path.join(dir, "apikey"), "k3y")
     File.write!(Path.join(dir, "preflight"), "net_admin=ok\ntun=ok\n")
 
-    config = %Config{vpn?: true, vpn_provider: "protonvpn", port: 51413, gluetun_dir: dir}
-    %{bypass: bypass, status: status, config: config, dir: dir}
+    config = %Config{enabled?: true, provider: "protonvpn", port: 51413, gluetun_dir: dir}
+    # Each gate writes its own readiness key, so async tests never share one.
+    ready_key = {__MODULE__, System.unique_integer([:positive])}
+    %{bypass: bypass, status: status, config: config, dir: dir, ready_key: ready_key}
   end
 
   defp start_vpn(ctx, leak_result) when not is_function(leak_result),
@@ -32,15 +33,15 @@ defmodule Mydia.Vpn.GateTest do
   defp start_vpn(ctx, leak_fun) do
     test_pid = self()
 
-    engine_fun = fn
-      {:start, port, listen_ip} ->
-        send(test_pid, {:engine_start, port})
-        send(test_pid, {:engine_listen, port, listen_ip})
-        :ok
+    # What torrents may do after each poll; the built-in engine's gate acts on
+    # the same verdict through `Mydia.Vpn.Status`.
+    verdict_fun = fn
+      {:ready, port, listen_ip} ->
+        send(test_pid, {:torrents_ready, port})
+        send(test_pid, {:torrents_listen, port, listen_ip})
 
-      {:stop, reason} ->
-        send(test_pid, {:engine_stop, reason})
-        :ok
+      {:blocked, reason} ->
+        send(test_pid, {:torrents_blocked, reason})
     end
 
     start_supervised!(
@@ -50,17 +51,23 @@ defmodule Mydia.Vpn.GateTest do
            name: :"vpn_#{System.unique_integer([:positive])}",
            config: ctx.config,
            status: ctx.status,
-           engine_fun: Map.get(ctx, :engine_fun, engine_fun),
+           ready_key: ctx.ready_key,
+           verdict_fun: verdict_fun,
            tunnel_ip_fun: Map.get(ctx, :tunnel_ip_fun, fn _interface -> {:ok, "10.2.0.2"} end),
            reverify_ms: Map.get(ctx, :reverify_ms, 60_000),
            base_url: "http://localhost:#{ctx.bypass.port}",
            interval_ms: 50,
-           leak_check: leak_fun
+           leak_check: fn public_ip -> torrent_side(leak_fun.(public_ip)) end
          ],
          Map.get(ctx, :vpn_opts, [])
        )}
     )
   end
+
+  # A bare result is the torrent side's, with the proxy side passing; a map
+  # is both sides as `LeakCheck.run/1` returns them.
+  defp torrent_side(%{} = sides), do: sides
+  defp torrent_side(result), do: %{torrent: result, proxy: :ok}
 
   defp gluetun(bypass, status, port) do
     Bypass.stub(bypass, "GET", "/v1/vpn/status", fn conn ->
@@ -76,11 +83,11 @@ defmodule Mydia.Vpn.GateTest do
     end)
   end
 
-  test "running VPN with a passed leak check starts the engine on the forwarded port", ctx do
+  test "running VPN with a passed leak check clears torrents on the forwarded port", ctx do
     gluetun(ctx.bypass, "running", 40_123)
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_start, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
 
     assert %Status{vpn: {:up, %{provider: "protonvpn", public_ip: "203.0.113.9"}}} =
              Status.get(ctx.status)
@@ -91,24 +98,26 @@ defmodule Mydia.Vpn.GateTest do
   test "no forwarded port uses the configured port", ctx do
     gluetun(ctx.bypass, "running", 0)
     start_vpn(ctx, :ok)
-    assert_receive {:engine_start, 51413}, 1_000
+    assert_receive {:torrents_ready, 51413}, 1_000
   end
 
-  test "a failed leak check never starts the engine", ctx do
+  test "a failed leak check never clears torrents", ctx do
     gluetun(ctx.bypass, "running", 0)
     start_vpn(ctx, {:error, :leak_detected})
 
-    assert_receive {:engine_stop, :leak_detected}, 1_000
-    refute_received {:engine_start, _}
-    assert %Status{vpn: {:down, :leak_detected}} = Status.get(ctx.status)
+    assert_receive {:torrents_blocked, :leak_detected}, 1_000
+    refute_received {:torrents_ready, _}
+
+    assert %Status{vpn: {:up, _}, leak: %{torrent: {:error, :leak_detected}}} =
+             Status.get(ctx.status)
   end
 
-  test "a stopped VPN stops the engine and shows the last log line", ctx do
+  test "a stopped VPN blocks torrents and shows the last log line", ctx do
     File.write!(Path.join(ctx.dir, "gluetun.log"), "INFO ok\nERROR [vpn] auth failed\n")
     gluetun(ctx.bypass, "stopped", 0)
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_stop, {:vpn_down, "ERROR [vpn] auth failed"}}, 1_000
+    assert_receive {:torrents_blocked, {:vpn_down, "ERROR [vpn] auth failed"}}, 1_000
   end
 
   test "a failing OpenVPN handshake is shown, though gluetun logs it as a warning", ctx do
@@ -121,7 +130,7 @@ defmodule Mydia.Vpn.GateTest do
     gluetun(ctx.bypass, "stopped", 0)
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_stop,
+    assert_receive {:torrents_blocked,
                     {:vpn_down,
                      "WARN [openvpn] TLS Error: TLS key negotiation failed to occur within 60 seconds (check your network connectivity)"}},
                    1_000
@@ -131,7 +140,7 @@ defmodule Mydia.Vpn.GateTest do
     File.write!(Path.join(ctx.dir, "preflight"), "net_admin=missing\ntun=ok\n")
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_stop, :missing_net_admin}, 1_000
+    assert_receive {:torrents_blocked, :missing_net_admin}, 1_000
     assert %Status{vpn: {:down, :missing_net_admin}} = Status.get(ctx.status)
   end
 
@@ -139,7 +148,7 @@ defmodule Mydia.Vpn.GateTest do
     File.write!(Path.join(ctx.dir, "preflight"), "net_admin=ok\ntun=ok\nsplit_group=missing\n")
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_stop, :split_group_missing}, 1_000
+    assert_receive {:torrents_blocked, :split_group_missing}, 1_000
     assert %Status{vpn: {:down, :split_group_missing}} = Status.get(ctx.status)
   end
 
@@ -149,14 +158,14 @@ defmodule Mydia.Vpn.GateTest do
     gluetun(ctx.bypass, "running", 0)
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_stop, {:preflight_unreadable, :eisdir}}, 1_000
+    assert_receive {:torrents_blocked, {:preflight_unreadable, :eisdir}}, 1_000
     assert %Status{vpn: {:down, {:preflight_unreadable, :eisdir}}} = Status.get(ctx.status)
   end
 
   test "an unreachable gluetun is reported", ctx do
     Bypass.down(ctx.bypass)
     start_vpn(ctx, :ok)
-    assert_receive {:engine_stop, :vpn_unreachable}, 1_000
+    assert_receive {:torrents_blocked, :vpn_unreachable}, 1_000
   end
 
   test "a steady running VPN does not re-broadcast the same status on every poll", ctx do
@@ -164,9 +173,9 @@ defmodule Mydia.Vpn.GateTest do
     start_vpn(ctx, :ok)
 
     # Several polls: the engine is called each time, Status is written once.
-    assert_receive {:engine_start, 40_123}, 1_000
-    assert_receive {:engine_start, 40_123}, 1_000
-    assert_receive {:engine_start, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
 
     {:forwarded, 40_123, since} = Status.get(ctx.status).port
 
@@ -237,28 +246,82 @@ defmodule Mydia.Vpn.GateTest do
 
   # The reason matches the VPN's :connecting, so the panel does not say the
   # tunnel is down while it says it is connecting.
-  test "a fresh gate stops an engine it did not start, as connecting", ctx do
+  test "a fresh gate blocks torrents as connecting", ctx do
     gluetun(ctx.bypass, "stopped", 0)
     start_vpn(ctx, :ok)
-    assert_receive {:engine_stop, :vpn_connecting}, 1_000
+    assert_receive {:torrents_blocked, :vpn_connecting}, 1_000
   end
 
-  test "an engine call that exits does not crash the gate", ctx do
-    gluetun(ctx.bypass, "running", 0)
-    test_pid = self()
+  describe "proxy readiness" do
+    test "is true while running with the proxy side passed, false once stopped", ctx do
+      agent = mutable_gluetun(ctx.bypass, %{status: "running", ip: "203.0.113.1", port: 0})
+      refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
 
-    ctx =
-      Map.put(ctx, :engine_fun, fn message ->
-        send(test_pid, {:engine_call, message})
-        exit({:timeout, {GenServer, :call, [:engine, message, 20_000]}})
-      end)
+      start_vpn(ctx, %{torrent: :skipped, proxy: :ok})
 
-    pid = start_vpn(ctx, :ok)
+      assert_receive {:vpn_status, %Status{vpn: {:up, _}, leak: %{proxy: :ok}}}, 1_000
+      assert Mydia.Vpn.proxy_ready?(ctx.ready_key)
 
-    assert_receive {:engine_call, {:stop, :vpn_connecting}}, 1_000
-    assert_receive {:engine_call, {:start, 51413, "10.2.0.2"}}, 1_000
-    assert_receive {:engine_call, {:start, 51413, "10.2.0.2"}}, 1_000
-    assert Process.alive?(pid)
+      Agent.update(agent, &%{&1 | status: "stopped"})
+      assert_receive {:vpn_status, %Status{vpn: {:down, :vpn_down}}}, 1_000
+      refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
+    end
+
+    test "stays false while the proxy side fails, whatever the torrent side", ctx do
+      gluetun(ctx.bypass, "running", 0)
+      start_vpn(ctx, %{torrent: :ok, proxy: {:error, :proxy_leak_detected}})
+
+      assert_receive {:vpn_status,
+                      %Status{vpn: {:up, _}, leak: %{proxy: {:error, :proxy_leak_detected}}}},
+                     1_000
+
+      assert_receive {:torrents_ready, 51413}, 1_000
+      refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
+    end
+
+    test "a failed torrent side leaves the proxy ready", ctx do
+      gluetun(ctx.bypass, "running", 0)
+      start_vpn(ctx, %{torrent: {:error, :leak_detected}, proxy: :ok})
+
+      assert_receive {:torrents_blocked, :leak_detected}, 1_000
+      assert Mydia.Vpn.proxy_ready?(ctx.ready_key)
+    end
+
+    test "is cleared when the gate stops", ctx do
+      gluetun(ctx.bypass, "running", 0)
+      pid = start_vpn(ctx, %{torrent: :skipped, proxy: :ok})
+      assert_receive {:vpn_status, %Status{leak: %{proxy: :ok}}}, 1_000
+      assert Mydia.Vpn.proxy_ready?(ctx.ready_key)
+
+      GenServer.stop(pid)
+      refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
+    end
+
+    test "carries the tunnel address on the up status", ctx do
+      gluetun(ctx.bypass, "running", 0)
+      start_vpn(ctx, :ok)
+
+      assert_receive {:vpn_status,
+                      %Status{
+                        vpn:
+                          {:up,
+                           %{
+                             provider: "protonvpn",
+                             public_ip: "203.0.113.9",
+                             tunnel_ip: "10.2.0.2"
+                           }}
+                      }},
+                     1_000
+    end
+  end
+
+  test "with torrents not tunneled, no port is chosen", ctx do
+    gluetun(ctx.bypass, "running", 40_123)
+    ctx = %{ctx | config: %{ctx.config | tunnel_torrents?: false}}
+    start_vpn(ctx, %{torrent: :skipped, proxy: :ok})
+
+    assert_receive {:torrents_ready, nil}, 1_000
+    assert %Status{port: nil, vpn: {:up, _}} = Status.get(ctx.status)
   end
 
   test "a passed leak check is not repeated while it is fresh", ctx do
@@ -266,7 +329,7 @@ defmodule Mydia.Vpn.GateTest do
     start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
 
     assert_receive {:leak_check, 1}, 1_000
-    for _ <- 1..3, do: assert_receive({:engine_start, 51413}, 1_000)
+    for _ <- 1..3, do: assert_receive({:torrents_ready, 51413}, 1_000)
     refute_received {:leak_check, 2}
   end
 
@@ -287,25 +350,25 @@ defmodule Mydia.Vpn.GateTest do
     start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
 
     assert_receive {:leak_check, 1}, 1_000
-    assert_receive {:engine_listen, 51413, "10.2.0.2"}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
     Agent.update(agent, fn _ -> "10.2.0.9" end)
     assert_receive {:leak_check, 2}, 1_000
-    assert_receive {:engine_listen, 51413, "10.2.0.9"}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.9"}, 1_000
   end
 
   @tag :capture_log
-  test "a leak check that raises stops the engine and the gate survives", ctx do
+  test "a leak check that raises blocks torrents and the gate survives", ctx do
     gluetun(ctx.bypass, "running", 0)
     pid = start_vpn(ctx, fn -> raise "boom" end)
 
-    assert_receive {:engine_stop, {:leak_check_failed, "boom"}}, 1_000
-    refute_received {:engine_start, _}
+    assert_receive {:torrents_blocked, {:leak_check_failed, "boom"}}, 1_000
+    refute_received {:torrents_ready, _}
     Process.sleep(150)
     assert Process.alive?(pid)
     assert %Status{vpn: {:down, {:leak_check_failed, "boom"}}} = Status.get(ctx.status)
   end
 
-  test "a changed public address re-runs the leak check before the engine continues", ctx do
+  test "a changed public address re-runs the leak check before torrents continue", ctx do
     agent = mutable_gluetun(ctx.bypass, %{status: "running", ip: "203.0.113.1", port: 0})
 
     start_vpn(
@@ -317,13 +380,15 @@ defmodule Mydia.Vpn.GateTest do
     )
 
     assert_receive {:leak_check, 1}, 1_000
-    assert_receive {:engine_start, 51413}, 1_000
+    assert_receive {:torrents_ready, 51413}, 1_000
 
     Agent.update(agent, &%{&1 | ip: "203.0.113.2"})
 
     assert_receive {:leak_check, 2}, 1_000
-    assert_receive {:engine_stop, :leak_detected}, 1_000
-    assert %Status{vpn: {:down, :leak_detected}} = Status.get(ctx.status)
+    assert_receive {:torrents_blocked, :leak_detected}, 1_000
+
+    assert %Status{vpn: {:up, _}, leak: %{torrent: {:error, :leak_detected}}} =
+             Status.get(ctx.status)
   end
 
   describe "a reverify that cannot reach the relay" do
@@ -334,7 +399,7 @@ defmodule Mydia.Vpn.GateTest do
       Map.put(ctx, :reverify_ms, 0)
     end
 
-    test "keeps the engine running below the limit and recovers on the next pass", ctx do
+    test "keeps torrents running below the limit and recovers on the next pass", ctx do
       start_vpn(
         ctx,
         counting_leak_check(fn
@@ -344,11 +409,11 @@ defmodule Mydia.Vpn.GateTest do
       )
 
       assert_receive {:leak_check, 5}, 1_000
-      refute_received {:engine_stop, {:leak_check_unreachable, _}}
+      refute_received {:torrents_blocked, {:leak_check_unreachable, _}}
       assert %Status{vpn: {:up, _}} = Status.get(ctx.status)
     end
 
-    test "stops the engine on the third in a row", ctx do
+    test "blocks torrents on the third in a row", ctx do
       test_pid = self()
 
       start_vpn(
@@ -373,19 +438,21 @@ defmodule Mydia.Vpn.GateTest do
       )
 
       assert_receive {:check_4_waiting, gate}, 1_000
-      refute_received {:engine_stop, {:leak_check_unreachable, _}}
+      refute_received {:torrents_blocked, {:leak_check_unreachable, _}}
       send(gate, :go)
 
-      assert_receive {:engine_stop, {:leak_check_unreachable, "socket closed"}}, 1_000
-      assert %Status{vpn: {:down, {:leak_check_unreachable, _}}} = Status.get(ctx.status)
+      assert_receive {:torrents_blocked, {:leak_check_unreachable, "socket closed"}}, 1_000
+
+      assert %Status{vpn: {:up, _}, leak: %{torrent: {:error, {:leak_check_unreachable, _}}}} =
+               Status.get(ctx.status)
     end
 
     test "is not tolerated on the first check", ctx do
       start_vpn(ctx, counting_leak_check(fn _ -> @unreachable end))
 
       assert_receive {:leak_check, 1}, 1_000
-      assert_receive {:engine_stop, {:leak_check_unreachable, _}}, 1_000
-      refute_received {:engine_start, _}
+      assert_receive {:torrents_blocked, {:leak_check_unreachable, _}}, 1_000
+      refute_received {:torrents_ready, _}
     end
 
     test "is not tolerated once the tunnel address changed", ctx do
@@ -405,7 +472,7 @@ defmodule Mydia.Vpn.GateTest do
       )
 
       assert_receive {:leak_check, 2}, 1_000
-      assert_receive {:engine_stop, {:leak_check_unreachable, _}}, 1_000
+      assert_receive {:torrents_blocked, {:leak_check_unreachable, _}}, 1_000
     end
 
     test "does not soften a leak found on reverify", ctx do
@@ -419,12 +486,12 @@ defmodule Mydia.Vpn.GateTest do
       )
 
       assert_receive {:leak_check, 3}, 1_000
-      assert_receive {:engine_stop, :leak_detected}, 1_000
-      refute_received {:engine_stop, {:leak_check_unreachable, _}}
+      assert_receive {:torrents_blocked, :leak_detected}, 1_000
+      refute_received {:torrents_blocked, {:leak_check_unreachable, _}}
     end
   end
 
-  test "an unreadable public address stops the engine without a leak check", ctx do
+  test "an unreadable public address blocks torrents without a leak check", ctx do
     Bypass.stub(ctx.bypass, "GET", "/v1/vpn/status", fn conn ->
       Plug.Conn.resp(conn, 200, ~s({"status":"running"}))
     end)
@@ -435,40 +502,40 @@ defmodule Mydia.Vpn.GateTest do
 
     start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
 
-    assert_receive {:engine_stop, :vpn_connecting}, 1_000
+    assert_receive {:torrents_blocked, :vpn_connecting}, 1_000
     Process.sleep(150)
-    refute_received {:engine_start, _}
+    refute_received {:torrents_ready, _}
     refute_received {:leak_check, _}
     assert %Status{vpn: :connecting} = Status.get(ctx.status)
   end
 
-  test "the engine is started on the tunnel address", ctx do
+  test "torrents are cleared on the tunnel address", ctx do
     gluetun(ctx.bypass, "running", 40_123)
     start_vpn(ctx, :ok)
-    assert_receive {:engine_listen, 40_123, "10.2.0.2"}, 1_000
+    assert_receive {:torrents_listen, 40_123, "10.2.0.2"}, 1_000
   end
 
-  test "an unreadable tunnel address stops the engine and leaves the VPN connecting", ctx do
+  test "an unreadable tunnel address blocks torrents and leaves the VPN connecting", ctx do
     gluetun(ctx.bypass, "running", 40_123)
     ctx = Map.put(ctx, :tunnel_ip_fun, fn _interface -> {:error, :no_tunnel_address} end)
     start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
 
-    assert_receive {:engine_stop, :vpn_connecting}, 1_000
+    assert_receive {:torrents_blocked, :vpn_connecting}, 1_000
     refute_received {:leak_check, _}
     Process.sleep(150)
-    refute_received {:engine_start, _}
+    refute_received {:torrents_ready, _}
     assert %Status{vpn: :connecting} = Status.get(ctx.status)
   end
 
-  test "a changed tunnel address restarts the engine on the new one", ctx do
+  test "a changed tunnel address reclears torrents on the new one", ctx do
     gluetun(ctx.bypass, "running", 40_123)
     agent = start_state("10.2.0.2")
     ctx = Map.put(ctx, :tunnel_ip_fun, fn _interface -> {:ok, Agent.get(agent, & &1)} end)
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_listen, 40_123, "10.2.0.2"}, 1_000
+    assert_receive {:torrents_listen, 40_123, "10.2.0.2"}, 1_000
     Agent.update(agent, fn _ -> "10.2.0.9" end)
-    assert_receive {:engine_listen, 40_123, "10.2.0.9"}, 1_000
+    assert_receive {:torrents_listen, 40_123, "10.2.0.9"}, 1_000
   end
 
   test "the tunnel address is parsed from ip output" do
@@ -478,47 +545,47 @@ defmodule Mydia.Vpn.GateTest do
     assert {:error, _} = Gate.parse_tunnel_ip("7: tun0    inet 999.1.1.1/32 scope global tun0\n")
   end
 
-  test "up then stopped stops the engine, and running again re-runs the leak check", ctx do
+  test "up then stopped blocks torrents, and running again re-runs the leak check", ctx do
     agent = mutable_gluetun(ctx.bypass, %{status: "running", ip: "203.0.113.1", port: 0})
     start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
 
     assert_receive {:leak_check, 1}, 1_000
-    assert_receive {:engine_start, 51413}, 1_000
-    flush_engine_messages()
+    assert_receive {:torrents_ready, 51413}, 1_000
+    flush_verdicts()
 
     Agent.update(agent, &%{&1 | status: "stopped"})
-    assert_receive {:engine_stop, :vpn_down}, 1_000
+    assert_receive {:torrents_blocked, :vpn_down}, 1_000
     assert %Status{vpn: {:down, :vpn_down}} = Status.get(ctx.status)
-    flush_engine_messages()
+    flush_verdicts()
 
     Agent.update(agent, &%{&1 | status: "running"})
     assert_receive {:leak_check, 2}, 1_000
-    assert_receive {:engine_start, 51413}, 1_000
+    assert_receive {:torrents_ready, 51413}, 1_000
     assert %Status{vpn: {:up, _}} = Status.get(ctx.status)
   end
 
-  test "gluetun going unreachable after up stops the engine", ctx do
+  test "gluetun going unreachable after up blocks torrents", ctx do
     gluetun(ctx.bypass, "running", 0)
     start_vpn(ctx, :ok)
-    assert_receive {:engine_start, 51413}, 1_000
+    assert_receive {:torrents_ready, 51413}, 1_000
 
     Bypass.down(ctx.bypass)
-    assert_receive {:engine_stop, :vpn_unreachable}, 1_000
+    assert_receive {:torrents_blocked, :vpn_unreachable}, 1_000
     assert %Status{vpn: {:down, :vpn_unreachable}} = Status.get(ctx.status)
   end
 
   test "a recovered tunnel re-puts its forwarded port with a fresh since", ctx do
     agent = mutable_gluetun(ctx.bypass, %{status: "running", ip: "203.0.113.1", port: 40_123})
     start_vpn(ctx, :ok)
-    assert_receive {:engine_start, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
     {:forwarded, 40_123, first} = Status.get(ctx.status).port
-    flush_engine_messages()
+    flush_verdicts()
 
     Agent.update(agent, &%{&1 | status: "stopped"})
-    assert_receive {:engine_stop, _}, 1_000
-    flush_engine_messages()
+    assert_receive {:torrents_blocked, _}, 1_000
+    flush_verdicts()
     Agent.update(agent, &%{&1 | status: "running"})
-    assert_receive {:engine_start, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
 
     assert {:forwarded, 40_123, second} = Status.get(ctx.status).port
     assert DateTime.compare(second, first) == :gt
@@ -539,11 +606,11 @@ defmodule Mydia.Vpn.GateTest do
   test "a failed port forward read keeps the forwarded port and reports it", ctx do
     agent = mutable_gluetun(ctx.bypass, %{status: "running", ip: "203.0.113.1", port: 40_123})
     start_vpn(ctx, :ok)
-    assert_receive {:engine_start, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
 
     Agent.update(agent, &%{&1 | port: :error})
-    flush_engine_messages()
-    refute_receive {:engine_start, 51413}, 300
+    flush_verdicts()
+    refute_receive {:torrents_ready, 51413}, 300
 
     assert %Status{port: {:failed, {:port_forward_failed, message}, 40_123}} =
              Status.get(ctx.status)
@@ -554,24 +621,24 @@ defmodule Mydia.Vpn.GateTest do
   test "a forwarded port that reads back as 0 is a failure, not the static port", ctx do
     agent = mutable_gluetun(ctx.bypass, %{status: "running", ip: "203.0.113.1", port: 40_123})
     start_vpn(ctx, :ok)
-    assert_receive {:engine_start, 40_123}, 1_000
+    assert_receive {:torrents_ready, 40_123}, 1_000
 
     Agent.update(agent, &%{&1 | port: 0})
-    flush_engine_messages()
-    assert_receive {:engine_start, 40_123}, 1_000
-    refute_receive {:engine_start, 51413}, 200
+    flush_verdicts()
+    assert_receive {:torrents_ready, 40_123}, 1_000
+    refute_receive {:torrents_ready, 51413}, 200
     assert %Status{port: {:failed, {:port_forward_failed, _}, 40_123}} = Status.get(ctx.status)
 
     # Forwarding comes back on a new port.
     Agent.update(agent, &%{&1 | port: 40_200})
-    assert_receive {:engine_start, 40_200}, 1_000
+    assert_receive {:torrents_ready, 40_200}, 1_000
     assert %Status{port: {:forwarded, 40_200, _}} = Status.get(ctx.status)
   end
 
   test "a failed port forward read without an earlier forward uses the static port", ctx do
     mutable_gluetun(ctx.bypass, %{status: "running", ip: "203.0.113.1", port: :error})
     start_vpn(ctx, :ok)
-    assert_receive {:engine_start, 51413}, 1_000
+    assert_receive {:torrents_ready, 51413}, 1_000
     assert %Status{port: {:static, 51413}} = Status.get(ctx.status)
   end
 
@@ -581,13 +648,12 @@ defmodule Mydia.Vpn.GateTest do
     gluetun(ctx.bypass, "stopped", 0)
     start_vpn(ctx, :ok)
 
-    assert_receive {:built_in_status,
-                    %Status{vpn: {:down, {:vpn_down, "ERROR [vpn] auth failed"}}}},
+    assert_receive {:vpn_status, %Status{vpn: {:down, {:vpn_down, "ERROR [vpn] auth failed"}}}},
                    1_000
 
     File.write!(log, "2026-11-04T19:52:42Z ERROR [vpn] auth failed\n")
     # Several polls (50ms apart) read the new timestamp.
-    refute_receive {:built_in_status, %Status{vpn: {:down, _}}}, 400
+    refute_receive {:vpn_status, %Status{vpn: {:down, _}}}, 400
   end
 
   test "an unreachable gluetun shows the last error from its log", ctx do
@@ -599,7 +665,7 @@ defmodule Mydia.Vpn.GateTest do
     Bypass.down(ctx.bypass)
     start_vpn(ctx, :ok)
 
-    assert_receive {:engine_stop,
+    assert_receive {:torrents_blocked,
                     {:vpn_down, "ERROR VPN settings: wireguard private key is missing"}},
                    1_000
   end
@@ -611,7 +677,7 @@ defmodule Mydia.Vpn.GateTest do
 
     Bypass.down(ctx.bypass)
     start_vpn(ctx, :ok)
-    assert_receive {:engine_stop, :vpn_unreachable}, 1_000
+    assert_receive {:torrents_blocked, :vpn_unreachable}, 1_000
   end
 
   test "a transition into a down state is logged once, not on every poll", ctx do
@@ -632,14 +698,14 @@ defmodule Mydia.Vpn.GateTest do
     defp loop(hash, dropped \\ [], invalid \\ 0),
       do: fn -> {:ok, %{hash: hash, dropped: dropped, invalid: invalid}} end
 
-    test "a stale loop-status hash keeps the engine stopped and reports connecting", ctx do
+    test "a stale loop-status hash keeps torrents blocked and reports connecting", ctx do
       gluetun(ctx.bypass, "running", 40_123)
       ctx = Map.put(ctx, :vpn_opts, expected_hash: "new", loop_status_fun: loop("old"))
       start_vpn(ctx, :ok)
 
-      assert_receive {:engine_stop, _}, 1_000
+      assert_receive {:torrents_blocked, _}, 1_000
       Process.sleep(300)
-      refute_received {:engine_start, _}
+      refute_received {:torrents_ready, _}
       assert %Status{vpn: :connecting} = Status.get(ctx.status)
     end
 
@@ -649,7 +715,7 @@ defmodule Mydia.Vpn.GateTest do
       start_vpn(ctx, :ok)
 
       Process.sleep(300)
-      refute_received {:engine_start, _}
+      refute_received {:torrents_ready, _}
       assert %Status{vpn: :connecting} = Status.get(ctx.status)
     end
 
@@ -665,8 +731,8 @@ defmodule Mydia.Vpn.GateTest do
 
       start_vpn(ctx, :ok)
 
-      assert_receive {:engine_stop, :vpn_apply_timeout}, 1_000
-      refute_received {:engine_start, _}
+      assert_receive {:torrents_blocked, :vpn_apply_timeout}, 1_000
+      refute_received {:torrents_ready, _}
       assert %Status{vpn: {:down, :vpn_apply_timeout}} = Status.get(ctx.status)
     end
 
@@ -684,9 +750,9 @@ defmodule Mydia.Vpn.GateTest do
         )
 
       start_vpn(ctx, :ok)
-      assert_receive {:engine_stop, :vpn_apply_timeout}, 1_000
+      assert_receive {:torrents_blocked, :vpn_apply_timeout}, 1_000
       Agent.update(agent, fn _ -> "new" end)
-      assert_receive {:engine_start, 40_123}, 1_000
+      assert_receive {:torrents_ready, 40_123}, 1_000
       assert %Status{vpn: {:up, _}} = Status.get(ctx.status)
     end
 
@@ -695,8 +761,8 @@ defmodule Mydia.Vpn.GateTest do
       ctx = Map.put(ctx, :vpn_opts, expected_hash: "new", loop_status_fun: loop("new", ["X"]))
       start_vpn(ctx, :ok)
 
-      assert_receive {:engine_stop, {:vpn_settings_rejected, ["X"]}}, 1_000
-      refute_received {:engine_start, _}
+      assert_receive {:torrents_blocked, {:vpn_settings_rejected, ["X"]}}, 1_000
+      refute_received {:torrents_ready, _}
       assert %Status{vpn: {:down, {:vpn_settings_rejected, ["X"]}}} = Status.get(ctx.status)
     end
 
@@ -705,7 +771,8 @@ defmodule Mydia.Vpn.GateTest do
       ctx = Map.put(ctx, :vpn_opts, expected_hash: "new", loop_status_fun: loop("new", ["X"], 2))
       start_vpn(ctx, :ok)
 
-      assert_receive {:engine_stop, {:vpn_settings_rejected, ["X", "2 invalid lines"]}}, 1_000
+      assert_receive {:torrents_blocked, {:vpn_settings_rejected, ["X", "2 invalid lines"]}},
+                     1_000
     end
 
     test "a matching hash with nothing dropped takes the normal up path", ctx do
@@ -713,7 +780,7 @@ defmodule Mydia.Vpn.GateTest do
       ctx = Map.put(ctx, :vpn_opts, expected_hash: "new", loop_status_fun: loop("new"))
       start_vpn(ctx, :ok)
 
-      assert_receive {:engine_start, 40_123}, 1_000
+      assert_receive {:torrents_ready, 40_123}, 1_000
     end
 
     test "the default loop-status reader parses hash, dropped and invalid", ctx do
@@ -727,18 +794,18 @@ defmodule Mydia.Vpn.GateTest do
       ctx = Map.put(ctx, :vpn_opts, expected_hash: "abc")
       start_vpn(ctx, :ok)
 
-      assert_receive {:engine_stop, {:vpn_settings_rejected, ["A", "B", "1 invalid lines"]}},
+      assert_receive {:torrents_blocked, {:vpn_settings_rejected, ["A", "B", "1 invalid lines"]}},
                      1_000
     end
   end
 
   # Drops queued engine messages: the gate also stops the engine on boot and
   # calls it on every poll, so earlier messages must not satisfy later asserts.
-  defp flush_engine_messages do
+  defp flush_verdicts do
     receive do
-      {:engine_start, _} -> flush_engine_messages()
-      {:engine_listen, _, _} -> flush_engine_messages()
-      {:engine_stop, _} -> flush_engine_messages()
+      {:torrents_ready, _} -> flush_verdicts()
+      {:torrents_listen, _, _} -> flush_verdicts()
+      {:torrents_blocked, _} -> flush_verdicts()
     after
       0 -> :ok
     end
@@ -746,7 +813,7 @@ defmodule Mydia.Vpn.GateTest do
 
   defp drain_broadcasts(acc) do
     receive do
-      {:built_in_status, status} -> drain_broadcasts([status | acc])
+      {:vpn_status, status} -> drain_broadcasts([status | acc])
     after
       0 -> Enum.reverse(acc)
     end

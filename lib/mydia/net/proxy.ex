@@ -378,11 +378,20 @@ defmodule Mydia.Net.Proxy do
 
   def route(host, category, %__MODULE__{} = config) when is_binary(host) do
     cond do
-      category not in config.categories -> :direct
-      direct?(Bypass.normalize_host(host), config) -> :direct
-      config.unavailable -> {:error, %VpnUnavailable{reason: config.unavailable}}
-      config.target == :vpn and not vpn_ready?() -> {:error, %VpnUnavailable{reason: :vpn_down}}
-      true -> {:proxy, proxy_opts(config)}
+      category not in config.categories ->
+        :direct
+
+      direct?(Bypass.normalize_host(host), config) ->
+        :direct
+
+      config.unavailable ->
+        {:error, %VpnUnavailable{reason: config.unavailable}}
+
+      config.target == :vpn and Mydia.Vpn.proxy_ready?() != true ->
+        {:error, %VpnUnavailable{reason: :vpn_down}}
+
+      true ->
+        {:proxy, proxy_opts(config)}
     end
   end
 
@@ -390,10 +399,6 @@ defmodule Mydia.Net.Proxy do
 
   defp proxy_opts(%__MODULE__{proxy: proxy, headers: headers}),
     do: [proxy: proxy, proxy_headers: headers]
-
-  # Until Mydia.Vpn exposes its readiness, it is read through an injectable
-  # function, and the VPN counts as down when none is set.
-  defp vpn_ready?, do: Application.get_env(:mydia, :vpn_proxy_ready_fun, fn -> false end).()
 
   defp direct?("", _config), do: true
   defp direct?("localhost", _config), do: true

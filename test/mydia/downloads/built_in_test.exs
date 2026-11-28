@@ -90,13 +90,35 @@ defmodule Mydia.Downloads.BuiltInTest do
   test "guard/2 returns the blocking reason for a managed config" do
     name = :"status_#{System.unique_integer([:positive])}"
     start_supervised!({Status, name: name})
-    Status.put(name, :vpn, {:down, :missing_net_admin})
+    managed = %{options: %{"managed" => true}}
+    no_vpn = fn -> nil end
 
-    assert {:error, %{message: message}} = BuiltIn.guard(%{options: %{"managed" => true}}, name)
+    assert {:error, %{message: message}} = BuiltIn.guard(managed, name, no_vpn)
+    assert message =~ "starting"
+
+    Status.put(name, :engine, :running)
+    assert BuiltIn.guard(managed, name, no_vpn) == :ok
+  end
+
+  # While torrents are tunneled, the VPN's reason comes first, even before the
+  # engine has been stopped.
+  test "guard/3 returns the VPN's reason first" do
+    name = :"status_#{System.unique_integer([:positive])}"
+    start_supervised!({Status, name: name})
+    Status.put(name, :engine, :running)
+
+    vpn_down = %Mydia.Vpn.Status{vpn: {:down, :missing_net_admin}}
+    config = %Mydia.Vpn.Config{enabled?: true, tunnel_torrents?: true}
+    vpn_reason = fn -> Mydia.Vpn.torrent_blocking_reason(config, vpn_down) end
+
+    assert {:error, %{message: message}} =
+             BuiltIn.guard(%{options: %{"managed" => true}}, name, vpn_reason)
+
     assert message =~ "cap_add"
 
-    Status.put(name, :vpn, {:up, %{provider: "protonvpn", public_ip: "203.0.113.9"}})
-    Status.put(name, :engine, :running)
-    assert BuiltIn.guard(%{options: %{"managed" => true}}, name) == :ok
+    # Torrents kept off the tunnel ignore the VPN.
+    direct = %{config | tunnel_torrents?: false}
+    vpn_reason = fn -> Mydia.Vpn.torrent_blocking_reason(direct, vpn_down) end
+    assert BuiltIn.guard(%{options: %{"managed" => true}}, name, vpn_reason) == :ok
   end
 end

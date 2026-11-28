@@ -103,10 +103,17 @@ defmodule Mydia.Downloads.BuiltIn do
     Map.get(options, "managed") == true or Map.get(options, :managed) == true
   end
 
-  @spec guard(map(), GenServer.server()) :: :ok | {:error, Error.t()}
-  def guard(config, status_server \\ Status) do
+  @doc """
+  Refuses a managed config while the client cannot work, with the reason. The
+  VPN's reason comes first while torrents are tunneled: the engine may still
+  read as running in the moment between the tunnel failing and the engine
+  being stopped. `vpn_reason` (tests) returns that reason, default
+  `Mydia.Vpn.torrent_blocking_reason/0`.
+  """
+  @spec guard(map(), GenServer.server(), (-> term())) :: :ok | {:error, Error.t()}
+  def guard(config, status_server \\ Status, vpn_reason \\ &Mydia.Vpn.torrent_blocking_reason/0) do
     with true <- managed?(config),
-         reason when not is_nil(reason) <- Status.blocking_reason(Status.get(status_server)) do
+         reason when not is_nil(reason) <- blocking_reason(status_server, vpn_reason) do
       {:error, Error.connection_failed(Status.describe(reason), %{built_in: reason})}
     else
       _ -> :ok
@@ -114,4 +121,7 @@ defmodule Mydia.Downloads.BuiltIn do
   catch
     :exit, _ -> {:error, Error.connection_failed(Status.describe(:engine_starting))}
   end
+
+  defp blocking_reason(status_server, vpn_reason),
+    do: vpn_reason.() || Status.blocking_reason(Status.get(status_server))
 end

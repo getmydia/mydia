@@ -1,0 +1,124 @@
+defmodule Mydia.Vpn.Config do
+  @moduledoc """
+  Builds the built-in VPN's settings from the layered runtime config: the
+  `vpn` section (`Mydia.Config.Schema.Vpn`) and
+  `built_in_torrent.through_vpn`.
+
+  Pure: callers pass the sections and the environment, so tests never touch
+  global env. Values come from the section; the environment is read only for
+  the reserved-variable warnings, `MYDIA_VPN_VPN_INTERFACE` and
+  `env_vpn_names`.
+
+  The VPN runs whether or not the built-in torrent client does. `through_vpn`
+  only decides whether torrents use it (`tunnel_torrents?`); gluetun's proxy is
+  tunneled either way.
+  """
+
+  alias Mydia.Config.Schema.Vpn
+
+  # Gluetun variables Mydia sets itself, so a `MYDIA_VPN_` copy of one in the
+  # container environment would fight it.
+  @reserved ~w(SPLIT_TUNNEL_GID HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH)
+  @default_port 51413
+  @default_gluetun_dir "/config/gluetun"
+
+  @type t :: %__MODULE__{
+          enabled?: boolean(),
+          provider: String.t() | nil,
+          type: String.t() | nil,
+          section: Vpn.t(),
+          interface: String.t(),
+          env_vpn_names: [String.t()],
+          gluetun_dir: String.t(),
+          tunnel_torrents?: boolean(),
+          port: pos_integer(),
+          warnings: [term()]
+        }
+
+  defstruct enabled?: false,
+            provider: nil,
+            type: nil,
+            section: %Vpn{},
+            interface: "tun0",
+            env_vpn_names: [],
+            gluetun_dir: @default_gluetun_dir,
+            tunnel_torrents?: true,
+            port: @default_port,
+            warnings: []
+
+  @doc """
+  The VPN's config. `through_vpn` is `built_in_torrent.through_vpn`; only an
+  explicit `false` keeps torrents off the tunnel.
+
+  Options: `:port`, the built-in client's static listen port
+  (`built_in_torrent.listen_port`, default 51413), which the gate falls back to
+  when no port is forwarded.
+  """
+  @spec from_runtime(Vpn.t(), boolean() | nil, %{String.t() => String.t()}, keyword()) :: t()
+  def from_runtime(%Vpn{} = section, through_vpn, env, opts \\ []) do
+    %__MODULE__{
+      enabled?: section.enabled == true,
+      provider: blank_to_nil(section.provider),
+      type: blank_to_nil(section.type),
+      section: section,
+      interface: interface(section, env),
+      env_vpn_names: env_vpn_names(env),
+      tunnel_torrents?: through_vpn != false,
+      port: Keyword.get(opts, :port) || @default_port,
+      warnings: reserved_warnings(env)
+    }
+  end
+
+  @doc """
+  What `Mydia.Vpn.Manager` compares to decide whether a reload replaces the
+  VPN tree: the config minus `warnings`. With the VPN off nothing runs, so
+  every off config has the same key, and the static port only matters while
+  torrents are tunneled.
+  """
+  @spec restart_key(t()) :: map()
+  def restart_key(%__MODULE__{enabled?: false}), do: %{enabled?: false}
+
+  def restart_key(%__MODULE__{} = config) do
+    key =
+      config
+      |> Map.from_struct()
+      |> Map.delete(:warnings)
+      |> Map.update!(:section, &Map.from_struct/1)
+
+    if config.tunnel_torrents?, do: key, else: Map.delete(key, :port)
+  end
+
+  @doc "The gluetun variables Mydia reserves, without the `MYDIA_VPN_` prefix."
+  @spec reserved() :: [String.t()]
+  def reserved, do: @reserved
+
+  # Gluetun names the tunnel wg0 for WireGuard and tun0 for OpenVPN.
+  defp interface(section, env) do
+    case blank_to_nil(env["MYDIA_VPN_VPN_INTERFACE"]) do
+      nil -> if section.type == "wireguard", do: "wg0", else: "tun0"
+      interface -> interface
+    end
+  end
+
+  # MYDIA_VPN_* names set in the environment that the section has no field
+  # for: handed to gluetun as they are and invisible to the settings form.
+  defp env_vpn_names(env) do
+    covered = for {_field, name} <- Vpn.env_vars(), do: name
+
+    names =
+      for {name, value} <- env,
+          String.starts_with?(name, "MYDIA_VPN_"),
+          name not in covered,
+          blank_to_nil(value) != nil,
+          do: name
+
+    Enum.sort(names)
+  end
+
+  defp reserved_warnings(env) do
+    for name <- @reserved, Map.has_key?(env, "MYDIA_VPN_" <> name), do: {:reserved_variable, name}
+  end
+
+  defp blank_to_nil(nil), do: nil
+  defp blank_to_nil(value), do: if(String.trim(value) == "", do: nil, else: value)
+end

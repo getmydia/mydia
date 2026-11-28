@@ -118,14 +118,7 @@ defmodule Mydia.Net.ProxyAdapterTest do
 
   describe "egress categories" do
     setup do
-      previous = Application.fetch_env(:mydia, :vpn_proxy_ready_fun)
-
-      on_exit(fn ->
-        case previous do
-          {:ok, fun} -> Application.put_env(:mydia, :vpn_proxy_ready_fun, fun)
-          :error -> Application.delete_env(:mydia, :vpn_proxy_ready_fun)
-        end
-      end)
+      on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
     end
 
     test "an :indexers request keeps its category across a redirect to another host",
@@ -186,7 +179,7 @@ defmodule Mydia.Net.ProxyAdapterTest do
     test "the VPN target fails closed while the VPN is down, opening no connection",
          %{bypass: bypass} do
       {:ok, proxy} = ConnectProxy.start(respond: :forward)
-      Application.put_env(:mydia, :vpn_proxy_ready_fun, fn -> false end)
+      Mydia.Vpn.put_proxy_ready(false)
 
       {:ok, config} =
         Proxy.effective(

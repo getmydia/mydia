@@ -2,16 +2,15 @@ defmodule Mydia.Vpn.SettingsFileTest do
   use ExUnit.Case, async: true
 
   alias Mydia.Config.Schema.Vpn
-  alias Mydia.Downloads.BuiltIn.Config
-  alias Mydia.Vpn.SettingsFile
+  alias Mydia.Vpn.{Config, SettingsFile}
 
   @key "a=b$c 'd\""
 
   defp config(fields, opts \\ []) do
     %Config{
       enabled?: Keyword.get(opts, :enabled?, true),
-      vpn?: Keyword.get(opts, :vpn?, true),
-      vpn_section: struct!(Vpn, fields),
+      section: struct!(Vpn, fields),
+      tunnel_torrents?: Keyword.get(opts, :tunnel_torrents?, true),
       gluetun_dir: Keyword.get(opts, :dir, "/config/gluetun")
     }
   end
@@ -27,7 +26,15 @@ defmodule Mydia.Vpn.SettingsFileTest do
   test "render/2 writes the allowlisted keys in order" do
     assert SettingsFile.render(config(mullvad()), %{}) ==
              "VPN_ENABLED=true\nVPN_SERVICE_PROVIDER=mullvad\nVPN_TYPE=wireguard\n" <>
-               "WIREGUARD_PRIVATE_KEY=#{@key}\n"
+               "WIREGUARD_PRIVATE_KEY=#{@key}\nTUNNEL_TORRENTS=1\n"
+  end
+
+  test "TUNNEL_TORRENTS follows whether torrents go through the VPN" do
+    assert SettingsFile.render(config(mullvad(), tunnel_torrents?: true), %{}) =~
+             "TUNNEL_TORRENTS=1\n"
+
+    assert SettingsFile.render(config(mullvad(), tunnel_torrents?: false), %{}) =~
+             "TUNNEL_TORRENTS=0\n"
   end
 
   test "render/2 omits fields whose env var is set" do
@@ -41,9 +48,11 @@ defmodule Mydia.Vpn.SettingsFileTest do
     assert out =~ "WIREGUARD_PRIVATE_KEY="
   end
 
-  test "render/2 is exactly VPN_ENABLED=false when the VPN or client is off" do
-    assert SettingsFile.render(config(mullvad(), vpn?: false), %{}) == "VPN_ENABLED=false\n"
+  test "render/2 is exactly VPN_ENABLED=false when the VPN is off" do
     assert SettingsFile.render(config(mullvad(), enabled?: false), %{}) == "VPN_ENABLED=false\n"
+
+    assert SettingsFile.render(config(mullvad(), enabled?: false, tunnel_torrents?: false), %{}) ==
+             "VPN_ENABLED=false\n"
   end
 
   test "port forwarding is on only when true" do
@@ -74,7 +83,7 @@ defmodule Mydia.Vpn.SettingsFileTest do
     assert out ==
              "VPN_ENABLED=true\nVPN_SERVICE_PROVIDER=protonvpn\nVPN_TYPE=openvpn\n" <>
                "OPENVPN_USER=u\nOPENVPN_PASSWORD=p\nSERVER_COUNTRIES=Sweden\n" <>
-               "SERVER_CITIES=Oslo\nSERVER_HOSTNAMES=h1\n"
+               "SERVER_CITIES=Oslo\nSERVER_HOSTNAMES=h1\nTUNNEL_TORRENTS=1\n"
   end
 
   test "render/2 raises on a newline without leaking the value" do

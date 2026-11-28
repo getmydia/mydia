@@ -248,7 +248,8 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
     * `:vpn_off` when `vpn_enabled` is `"false"` and the VPN is on.
 
   Options (tests): `:clients` (`{types, name_taken?}` or `:unknown`, default
-  `Manager.configured_clients/0`), `:env` (default `System.get_env/0`), and
+  `Manager.configured_clients/0`), `:env` (default `System.get_env/0`),
+  `:vpn_on?` (default: whether `Mydia.Vpn.config/0` is enabled) and
   `:find_executable` / `:file_exists?`, passed to `Config.from_runtime/4`.
   """
   @spec disruptive_change(map(), Config.t() | nil, keyword()) ::
@@ -267,12 +268,18 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
           count -> {:disable, count}
         end
 
-      params["vpn_enabled"] == "false" and running.vpn? ->
+      params["vpn_enabled"] == "false" and vpn_on?(opts) ->
         :vpn_off
 
       true ->
         nil
     end
+  end
+
+  defp vpn_on?(opts) do
+    Keyword.get_lazy(opts, :vpn_on?, fn ->
+      match?(%Mydia.Vpn.Config{enabled?: true}, Mydia.Vpn.config())
+    end)
   end
 
   defp turns_off?("false", _running, _opts), do: true

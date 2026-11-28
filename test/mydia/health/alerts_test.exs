@@ -13,6 +13,7 @@ defmodule Mydia.Health.AlertsTest do
     name = :"alerts_#{System.unique_integer([:positive])}"
     topic = "health:alerts:#{name}"
     built_in_topic = "built_in:#{name}"
+    vpn_topic = "vpn:#{name}"
 
     start = fn interval_ms ->
       start_supervised!(
@@ -20,6 +21,7 @@ defmodule Mydia.Health.AlertsTest do
          name: name,
          topic: topic,
          built_in_topic: built_in_topic,
+         vpn_topic: vpn_topic,
          interval_ms: interval_ms,
          gather: fn -> Agent.get(clock, & &1.obs) end,
          now: fn -> Agent.get(clock, & &1.now) end}
@@ -29,7 +31,7 @@ defmodule Mydia.Health.AlertsTest do
     set = fn key, value -> Agent.update(clock, &Map.put(&1, key, value)) end
     Phoenix.PubSub.subscribe(Mydia.PubSub, topic)
 
-    %{name: name, start: start, set: set, built_in_topic: built_in_topic}
+    %{name: name, start: start, set: set, built_in_topic: built_in_topic, vpn_topic: vpn_topic}
   end
 
   defp minutes(n), do: DateTime.add(@t0, n * 60, :second)
@@ -161,6 +163,16 @@ defmodule Mydia.Health.AlertsTest do
       ctx.built_in_topic,
       {:built_in_status, %Status{}}
     )
+
+    assert_receive {:health_alerts, [%Alert{key: :vpn}]}
+  end
+
+  test "re-evaluates on VPN status broadcast", ctx do
+    ctx.start.(:timer.hours(1))
+    :ok = Alerts.refresh(ctx.name)
+    ctx.set.(:now, minutes(10))
+
+    Phoenix.PubSub.broadcast(Mydia.PubSub, ctx.vpn_topic, {:vpn_status, %Mydia.Vpn.Status{}})
 
     assert_receive {:health_alerts, [%Alert{key: :vpn}]}
   end

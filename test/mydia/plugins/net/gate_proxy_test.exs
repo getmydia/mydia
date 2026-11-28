@@ -135,14 +135,8 @@ defmodule Mydia.Plugins.Net.GateProxyTest do
         Proxy.effective(%ProxyConfig{url: "http://127.0.0.1:#{port}"}, fn _ -> nil end)
 
       Proxy.put_config(%{config | target: :vpn})
-      previous = Application.get_env(:mydia, :vpn_proxy_ready_fun)
-      Application.put_env(:mydia, :vpn_proxy_ready_fun, fn -> ready? end)
-
-      on_exit(fn ->
-        if previous,
-          do: Application.put_env(:mydia, :vpn_proxy_ready_fun, previous),
-          else: Application.delete_env(:mydia, :vpn_proxy_ready_fun)
-      end)
+      Mydia.Vpn.put_proxy_ready(ready?)
+      on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
     end
 
     defp tracking_resolver(label) do

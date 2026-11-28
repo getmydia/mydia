@@ -3,12 +3,15 @@ defmodule Mydia.Vpn.LeakCheckTest do
 
   alias Mydia.Vpn.LeakCheck
 
+  # The torrent side alone, as before the proxy side existed.
   defp run(torrent, mydia) do
     LeakCheck.run(
+      sides: [:torrent],
       relay_url: "https://relay.invalid",
       torrent_ip_fun: fn "https://relay.invalid/ip" -> torrent end,
       mydia_ip_fun: fn "https://relay.invalid/ip" -> mydia end
     )
+    |> Map.fetch!(:torrent)
   end
 
   test "different addresses pass" do
@@ -67,11 +70,13 @@ defmodule Mydia.Vpn.LeakCheckTest do
 
   defp run_expecting(torrent, mydia, expected_ip) do
     LeakCheck.run(
+      sides: [:torrent],
       relay_url: "https://relay.invalid",
       expected_ip: expected_ip,
       torrent_ip_fun: fn _url -> torrent end,
       mydia_ip_fun: fn _url -> mydia end
     )
+    |> Map.fetch!(:torrent)
   end
 
   test "the torrent side must use the VPN's public address when gluetun reports one" do
@@ -125,10 +130,12 @@ defmodule Mydia.Vpn.LeakCheckTest do
 
     defp torrent_side(relay_url) do
       LeakCheck.run(
+        sides: [:torrent],
         relay_url: relay_url,
         torrent_curl: "curl",
         mydia_ip_fun: fn _url -> {:ok, "198.51.100.7"} end
       )
+      |> Map.fetch!(:torrent)
     end
 
     # curl cannot take back a partial body written to a pipe, and its
@@ -166,19 +173,22 @@ defmodule Mydia.Vpn.LeakCheckTest do
   test "a trailing slash on the relay URL is not doubled" do
     # The fns only match the single-slash URL, so a doubled slash raises.
     assert LeakCheck.run(
+             sides: [:torrent],
              relay_url: "https://relay.invalid/",
              torrent_ip_fun: fn "https://relay.invalid/ip" -> {:ok, "203.0.113.9"} end,
              mydia_ip_fun: fn "https://relay.invalid/ip" -> {:ok, "198.51.100.7"} end
-           ) == :ok
+           ).torrent == :ok
   end
 
   describe "the Mydia-side request" do
     defp mydia_side(plug) do
       LeakCheck.run(
+        sides: [:torrent],
         relay_url: "https://relay.invalid",
         torrent_ip_fun: fn _url -> {:ok, "203.0.113.9"} end,
         mydia_req_options: [plug: plug, retry_log_level: false]
       )
+      |> Map.fetch!(:torrent)
     end
 
     defp counting_plug(responses) do
@@ -234,6 +244,105 @@ defmodule Mydia.Vpn.LeakCheckTest do
 
       assert {:error, {:leak_check_unreachable, "socket closed"}} = mydia_side(plug)
       assert :counters.get(counter, 1) == 3
+    end
+  end
+
+  describe "the proxy side" do
+    defp both(torrent, proxy, mydia, sides \\ [:torrent, :proxy], expected \\ "203.0.113.9") do
+      LeakCheck.run(
+        sides: sides,
+        relay_url: "https://relay.invalid",
+        expected_ip: expected,
+        torrent_ip_fun: fn "https://relay.invalid/ip" -> torrent end,
+        proxy_ip_fun: fn "https://relay.invalid/ip" -> proxy end,
+        mydia_ip_fun: fn "https://relay.invalid/ip" -> mydia end
+      )
+    end
+
+    @vpn {:ok, "203.0.113.9"}
+    @direct {:ok, "198.51.100.7"}
+
+    test "passes when the proxied address is the VPN's and not Mydia's own" do
+      assert both(@vpn, @vpn, @direct) == %{torrent: :ok, proxy: :ok}
+    end
+
+    test "alone, the torrent side is skipped and torrent-curl never runs" do
+      assert LeakCheck.run(
+               sides: [:proxy],
+               relay_url: "https://relay.invalid",
+               expected_ip: "203.0.113.9",
+               torrent_ip_fun: fn _url -> flunk("torrent-curl ran") end,
+               proxy_ip_fun: fn _url -> @vpn end,
+               mydia_ip_fun: fn _url -> @direct end
+             ) == %{torrent: :skipped, proxy: :ok}
+    end
+
+    test "the proxied address equal to Mydia's own is a proxy leak" do
+      assert both(:unused, @direct, @direct, [:proxy], nil) ==
+               %{torrent: :skipped, proxy: {:error, :proxy_leak_detected}}
+
+      # Mydia itself behind the same VPN: the proxy proves nothing.
+      assert both(:unused, @vpn, @vpn, [:proxy]) ==
+               %{torrent: :skipped, proxy: {:error, :proxy_leak_detected}}
+    end
+
+    test "a proxied address other than the VPN's fails the proxy side" do
+      assert %{proxy: {:error, {:proxy_leak_check_failed, _}}} =
+               both(:unused, {:ok, "203.0.113.5"}, @direct, [:proxy])
+    end
+
+    test "a proxy that does not answer is unreachable" do
+      assert %{proxy: {:error, {:proxy_leak_check_unreachable, "econnrefused"}}} =
+               both(:unused, {:unreachable, "econnrefused"}, @direct, [:proxy])
+    end
+
+    test "a failed torrent side does not mark the proxy side failed" do
+      assert both({:ok, "203.0.113.5"}, @vpn, @direct) == %{
+               torrent:
+                 {:error, {:leak_check_failed, "torrent traffic is not using the VPN address"}},
+               proxy: :ok
+             }
+
+      assert both(@direct, @vpn, @direct, [:torrent, :proxy], nil) ==
+               %{torrent: {:error, :leak_detected}, proxy: :ok}
+    end
+
+    test "a failed proxy side does not mark the torrent side failed" do
+      assert both(@vpn, @direct, @direct, [:torrent, :proxy], nil) ==
+               %{torrent: :ok, proxy: {:error, :proxy_leak_detected}}
+    end
+
+    test "Mydia's own request unanswered leaves both sides unreachable" do
+      assert %{
+               torrent: {:error, {:leak_check_unreachable, "nxdomain"}},
+               proxy: {:error, {:proxy_leak_check_unreachable, "nxdomain"}}
+             } = both(@vpn, @vpn, {:unreachable, "nxdomain"})
+    end
+
+    # The proxy side's request goes through gluetun's proxy, which the routing
+    # adapter must leave alone: it is tagged :direct and names its own proxy.
+    test "the proxied request names gluetun's proxy and is tagged :direct" do
+      test_pid = self()
+
+      plug = fn conn ->
+        send(test_pid, {:proxied, conn.private})
+        Req.Test.json(conn, %{"ip" => "203.0.113.9"})
+      end
+
+      assert %{proxy: :ok} =
+               LeakCheck.run(
+                 sides: [:proxy],
+                 relay_url: "https://relay.invalid",
+                 expected_ip: "203.0.113.9",
+                 proxy_req_options: [plug: plug],
+                 mydia_ip_fun: fn _url -> @direct end
+               )
+
+      assert_received {:proxied, _private}
+
+      request = LeakCheck.proxy_request()
+      assert Mydia.Net.Egress.category(request) == :direct
+      assert request.options.connect_options[:proxy] == {:http, "127.0.0.1", 8888, []}
     end
   end
 end

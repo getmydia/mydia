@@ -8,36 +8,39 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
   alias Mydia.Config.Schema.BuiltInTorrent
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.{Config, Settings, Status}
+  alias Mydia.Vpn.Config, as: VpnConfig
   alias MydiaWeb.AdminDownloadClientsLive.BuiltInFormComponents
 
   @moduletag :capture_log
 
-  # Publishes a fixed config where BuiltIn.Manager.current/0 reads it, so the page reads
-  # the preflight file from a temp dir instead of /config/gluetun.
+  # Publishes a fixed config where a manager's current/0 reads it: the
+  # built-in client's (`BuiltIn.Manager`) for a `Config`, the VPN's
+  # (`Mydia.Vpn.Manager`) for a `Mydia.Vpn.Config`, so the page reads the
+  # preflight file from a temp dir instead of /config/gluetun.
   defmodule FakeManager do
     use GenServer
 
     def start_link(config),
-      do: GenServer.start_link(__MODULE__, config, name: Mydia.Downloads.BuiltIn.Manager)
+      do: GenServer.start_link(__MODULE__, config, name: manager(config))
+
+    def child_spec(config),
+      do: %{id: {__MODULE__, manager(config)}, start: {__MODULE__, :start_link, [config]}}
+
+    defp manager(%Mydia.Vpn.Config{}), do: Mydia.Vpn.Manager
+    defp manager(_built_in), do: Mydia.Downloads.BuiltIn.Manager
 
     @impl true
     def init(config) do
       # So terminate/2 runs on the test supervisor's shutdown and the next
       # test does not read this config.
       Process.flag(:trap_exit, true)
-
-      :persistent_term.put(
-        {Mydia.Downloads.BuiltIn.Manager, Mydia.Downloads.BuiltIn.Manager},
-        config
-      )
-
+      :persistent_term.put({manager(config), manager(config)}, config)
       {:ok, config}
     end
 
     @impl true
-    def terminate(_reason, _config),
-      do:
-        :persistent_term.erase({Mydia.Downloads.BuiltIn.Manager, Mydia.Downloads.BuiltIn.Manager})
+    def terminate(_reason, config),
+      do: :persistent_term.erase({manager(config), manager(config)})
 
     @impl true
     def handle_call(:current, _from, config), do: {:reply, config, config}
@@ -364,7 +367,8 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
     end
 
     test "turning the VPN off while the engine runs asks first", %{conn: conn} do
-      run_built_in(%Config{enabled?: true, vpn?: true, vpn_provider: "mullvad"})
+      start_supervised!({FakeManager, %VpnConfig{enabled?: true, provider: "mullvad"}})
+      run_built_in(%Config{enabled?: true, tunnel?: true, vpn_interface: "tun0"})
       view = open_settings(conn)
 
       # `enabled` stays on explicitly. Left at "automatic", it resolves
@@ -439,7 +443,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       tmp_dir: tmp_dir
     } do
       File.write!(Path.join(tmp_dir, "preflight"), "net_admin=missing\ntun=ok\n")
-      start_supervised!({FakeManager, %Config{enabled?: true, gluetun_dir: tmp_dir}})
+      start_supervised!({FakeManager, %VpnConfig{gluetun_dir: tmp_dir}})
       view = open_settings(conn)
 
       card = element(view, "#built-in-vpn-setup-card")
@@ -457,14 +461,13 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       File.write!(Path.join(tmp_dir, "preflight"), "net_admin=missing\ntun=ok\n")
 
       start_supervised!(
-        {FakeManager,
-         %Config{enabled?: true, vpn?: true, vpn_provider: "mullvad", gluetun_dir: tmp_dir}}
+        {FakeManager, %VpnConfig{enabled?: true, provider: "mullvad", gluetun_dir: tmp_dir}}
       )
 
       put_row(:vpn_enabled, "true")
       put_row(:vpn_provider, "mullvad")
       {:ok, _} = Mydia.Config.Loader.reload()
-      run_built_in(%Config{enabled?: true, vpn?: true, vpn_provider: "mullvad"})
+      run_built_in(%Config{enabled?: true, tunnel?: true, vpn_interface: "tun0"})
       view = open_settings(conn)
 
       assert has_element?(view, "#built-in-vpn-setup-card")
@@ -563,7 +566,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       tmp_dir: tmp_dir
     } do
       File.write!(Path.join(tmp_dir, "preflight"), "src_valid_mark=missing\n")
-      start_supervised!({FakeManager, %Config{enabled?: true, gluetun_dir: tmp_dir}})
+      start_supervised!({FakeManager, %VpnConfig{gluetun_dir: tmp_dir}})
       view = open_settings(conn)
 
       assert has_element?(view, "#built-in-vpn-setup-card")

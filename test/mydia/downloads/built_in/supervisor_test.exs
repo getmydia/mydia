@@ -2,7 +2,6 @@ defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
   use ExUnit.Case, async: true
 
   alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status}
-  alias Mydia.Vpn.Gate
   alias Mydia.Downloads.BuiltIn.Supervisor, as: BuiltInSupervisor
 
   defp ids(children), do: Enum.map(children, &Supervisor.child_spec(&1, []).id)
@@ -36,11 +35,15 @@ defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
     assert opts[:status] == Status
   end
 
-  test "with a VPN the gate starts it" do
+  # The VPN runs in its own tree. Until the engine is gated on it, a tunneled
+  # engine waits to be started on the tunnel.
+  test "with torrents tunneled the engine does not autostart" do
     children =
-      BuiltInSupervisor.children(%Config{enabled?: true, vpn?: true}, credentials: {"u", "p"})
+      BuiltInSupervisor.children(%Config{enabled?: true, tunnel?: true, vpn_interface: "tun0"},
+        credentials: {"u", "p"}
+      )
 
-    assert ids(children) == [Status, Engine, Gate, SpaceGuard]
+    assert ids(children) == [Status, Engine, SpaceGuard]
     assert engine_opts(children)[:autostart] == false
   end
 
@@ -56,32 +59,16 @@ defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
     assert engine_spec(children).shutdown == 15_000
   end
 
-  defp vpn_opts(children) do
-    spec = Enum.find(children, &(Supervisor.child_spec(&1, []).id == Gate))
-    {Gate, :start_link, [opts]} = Supervisor.child_spec(spec, []).start
-    opts
-  end
-
-  test "the gate gets the hash of the settings file it waits for" do
-    children =
-      BuiltInSupervisor.children(%Config{enabled?: true, vpn?: true},
-        credentials: {"u", "p"},
-        expected_hash: "abc123"
-      )
-
-    assert vpn_opts(children)[:expected_hash] == "abc123"
-  end
-
   test "Status starts with the config's warnings" do
     children =
       BuiltInSupervisor.children(
-        %Config{enabled?: true, warnings: [{:vpn_settings_write_failed, :eacces}]},
+        %Config{enabled?: true, warnings: [{:invalid_port, "x"}]},
         credentials: {"u", "p"}
       )
 
     spec = Enum.find(children, &(Supervisor.child_spec(&1, []).id == Status))
     {Status, :start_link, [opts]} = Supervisor.child_spec(spec, []).start
-    assert opts[:warnings] == [{:vpn_settings_write_failed, :eacces}]
+    assert opts[:warnings] == [{:invalid_port, "x"}]
   end
 
   test "start_link builds its children from :config and registers no name" do

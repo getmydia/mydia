@@ -5,6 +5,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInTest do
 
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.{Config, Engine, Status}
+  alias Mydia.Vpn.Status, as: VpnStatus
 
   @fake_rqbit Path.expand("../../../support/fixtures/fake_rqbit.sh", __DIR__)
 
@@ -32,14 +33,23 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInTest do
 
     start_supervised!(Mydia.Indexers.Health)
     start_supervised!({Status, name: Status})
+    start_supervised!({VpnStatus, name: VpnStatus})
+
+    # The VPN's config, where Mydia.Vpn.Manager.current/0 reads it.
+    vpn_key = {Mydia.Vpn.Manager, Mydia.Vpn.Manager}
+    :persistent_term.put(vpn_key, %Mydia.Vpn.Config{enabled?: true, provider: "protonvpn"})
 
     BuiltIn.put_runtime(%BuiltIn.Runtime{
       api_port: 3030,
       credentials: {"mydia", "x"},
-      config: %Config{enabled?: true, vpn?: true, vpn_provider: "protonvpn"}
+      config: %Config{enabled?: true, tunnel?: true, vpn_interface: "tun0"}
     })
 
-    on_exit(&BuiltIn.clear_runtime/0)
+    on_exit(fn ->
+      BuiltIn.clear_runtime()
+      :persistent_term.erase(vpn_key)
+    end)
+
     %{conn: conn}
   end
 
@@ -49,11 +59,15 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInTest do
     assert has_element?(view, "#built-in-torrent")
     assert has_element?(view, "#built-in-vpn-experimental")
 
-    Status.put(:vpn, {:down, :missing_net_admin})
+    VpnStatus.put(:vpn, {:down, :missing_net_admin})
     assert render(element(view, "#built-in-vpn-state")) =~ "cap_add"
 
-    Status.put(:vpn, {:up, %{provider: "protonvpn", public_ip: "203.0.113.9"}})
-    Status.put(:port, {:forwarded, 40_123, DateTime.utc_now()})
+    VpnStatus.merge(%{
+      vpn: {:up, %{provider: "protonvpn", public_ip: "203.0.113.9", tunnel_ip: "10.2.0.2"}},
+      leak: %{torrent: :ok, proxy: :ok}
+    })
+
+    VpnStatus.put(:port, {:forwarded, 40_123, DateTime.utc_now()})
     Status.put(:engine, :running)
 
     assert render(element(view, "#built-in-vpn-state")) =~ "203.0.113.9"

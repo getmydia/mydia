@@ -1,36 +1,46 @@
 defmodule Mydia.Vpn.Gate do
   @moduledoc """
-  Gates the built-in engine on the VPN.
+  Watches the built-in VPN and reports it on `Mydia.Vpn.Status`.
 
   Gluetun is started by the container entrypoint as root, so this process only
-  observes it: the entrypoint's preflight file, then gluetun's control server.
-  The engine starts only while gluetun reports `running` and the leak check
-  passed for the current tunnel; anything else stops it with a named reason.
+  observes it: the entrypoint's preflight file, the root loop's applied
+  settings hash, then gluetun's control server. While gluetun reports
+  `running` with readable public and tunnel addresses the tunnel is up, and the
+  leak check (`Mydia.Vpn.LeakCheck`) runs for the current tunnel: the proxy
+  side always, the torrent side while torrents are tunneled. Each side's
+  result goes to `Status`'s `leak` part; anything short of up is
+  `{:down, reason}` or `:connecting` with named reasons.
 
+  Proxy readiness (`Mydia.Vpn.proxy_ready?/0`) follows the tunnel being up
+  with the proxy side passed. It is written on every change and cleared when
+  the gate stops, so it is never left true without a gate watching.
+
+  The gate never calls the built-in engine; the engine follows `Status`.
   `Status` is only written when a value changes, so a steady tunnel does not
-  re-broadcast on every poll. Engine calls are idempotent and repeat each poll.
+  re-broadcast on every poll.
   """
 
   use GenServer
   require Logger
 
-  alias Mydia.Downloads.BuiltIn.{Engine, Status}
-  alias Mydia.Vpn.{GluetunClient, LeakCheck, Preflight}
+  alias Mydia.Vpn.{GluetunClient, LeakCheck, Preflight, Status}
 
   # A gluetun restart between two polls can come back on the same public and
   # tunnel addresses, so a passed leak check also expires with time. This
-  # bounds how long such a restart goes unverified, at two relay requests per
-  # check.
+  # bounds how long such a restart goes unverified, at a few relay requests
+  # per check.
   @reverify_ms 60_000
 
-  # A reverify that cannot reach the relay proves nothing either way, so the
-  # engine keeps running until this many in a row fail to reach it (about 30s
-  # at the 10s poll). See `unreachable/5`.
+  # A reverify that cannot reach the relay proves nothing either way, so a
+  # side that passed keeps passing until this many in a row fail to reach it
+  # (about 30s at the 10s poll). See `unreachable/5`.
   @unreachable_limit 3
 
-  # How long a fresh Vpn waits for the root loop to apply the settings file
+  # How long a fresh gate waits for the root loop to apply the settings file
   # before reporting `:vpn_apply_timeout`. It keeps polling afterwards.
   @apply_timeout_ms 30_000
+
+  @unreachable_tags [:leak_check_unreachable, :proxy_leak_check_unreachable]
 
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
@@ -40,17 +50,24 @@ defmodule Mydia.Vpn.Gate do
 
   @impl true
   def init(opts) do
-    engine = Keyword.get(opts, :engine, Engine)
+    # terminate/2 clears proxy readiness when the tree is stopped.
+    Process.flag(:trap_exit, true)
+    config = Keyword.fetch!(opts, :config)
 
     state = %{
-      config: Keyword.fetch!(opts, :config),
+      config: config,
       status: Keyword.get(opts, :status, Status),
+      ready_key: Keyword.get(opts, :ready_key, Mydia.Vpn.ready_key()),
       base_url: Keyword.get(opts, :base_url, "http://127.0.0.1:8000"),
       interval_ms: Keyword.get(opts, :interval_ms, 10_000),
-      engine_fun: Keyword.get(opts, :engine_fun, default_engine_fun(engine)),
+      verdict_fun: Keyword.get(opts, :verdict_fun, fn _verdict -> :ok end),
       leak_check:
         Keyword.get(opts, :leak_check, fn public_ip ->
-          LeakCheck.run(relay_url: Mydia.Metadata.metadata_relay_url(), expected_ip: public_ip)
+          LeakCheck.run(
+            relay_url: Mydia.Metadata.metadata_relay_url(),
+            expected_ip: public_ip,
+            sides: if(config.tunnel_torrents?, do: [:torrent, :proxy], else: [:proxy])
+          )
         end),
       tunnel_ip_fun: Keyword.get(opts, :tunnel_ip_fun, &read_tunnel_ip/1),
       reverify_ms: Keyword.get(opts, :reverify_ms, @reverify_ms),
@@ -59,25 +76,24 @@ defmodule Mydia.Vpn.Gate do
       started_at: System.monotonic_time(:millisecond),
       loop_status_fun:
         Keyword.get_lazy(opts, :loop_status_fun, fn ->
-          dir = Keyword.fetch!(opts, :config).gluetun_dir
+          dir = config.gluetun_dir
           fn -> read_loop_status(dir) end
         end),
       verified: nil,
       unreachable: 0,
       last_vpn: :connecting,
+      last_leak: Status.pending_leak(),
       last_port: nil
     }
 
-    Status.put(state.status, :vpn, :connecting)
-    {:ok, state, {:continue, :stop_engine}}
+    Mydia.Vpn.put_proxy_ready(false, state.ready_key)
+    Status.merge(state.status, %{vpn: :connecting, leak: state.last_leak})
+    {:ok, state, {:continue, :start}}
   end
 
-  # Vpn can restart without Engine restarting (rest_for_one only restarts
-  # later siblings), so a fresh Vpn must not inherit a running, ungated engine.
-  # Done after init: stopping rqbit can take longer than start_link waits.
   @impl true
-  def handle_continue(:stop_engine, state) do
-    call_engine(state, {:stop, :vpn_connecting})
+  def handle_continue(:start, state) do
+    verdict(state, {:blocked, :vpn_connecting})
     send(self(), :poll)
     {:noreply, state}
   end
@@ -87,6 +103,13 @@ defmodule Mydia.Vpn.Gate do
     state = safe_poll(state)
     Process.send_after(self(), :poll, state.interval_ms)
     {:noreply, state}
+  end
+
+  def handle_info(_message, state), do: {:noreply, state}
+
+  @impl true
+  def terminate(_reason, state) do
+    Mydia.Vpn.put_proxy_ready(false, state.ready_key)
   end
 
   # Any failure while observing the tunnel fails closed instead of crashing.
@@ -116,8 +139,8 @@ defmodule Mydia.Vpn.Gate do
 
   # Gluetun keeps running across a settings change, so its status says nothing
   # about the new settings. The root loop reports the hash of the settings file
-  # it last applied; until that equals the one Mydia wrote, the engine stays
-  # stopped. No expected hash means no gate. A missing or unreadable file is a
+  # it last applied; until that equals the one Mydia wrote, the tunnel counts
+  # as connecting. No expected hash means no gate. A missing or unreadable file is a
   # mismatch, so this fails closed.
   defp loop_status(%{expected_hash: nil}), do: :ok
 
@@ -174,13 +197,13 @@ defmodule Mydia.Vpn.Gate do
     end
   end
 
-  # The engine listens on the tunnel address, so an unreadable one gets the
-  # same treatment as an unreadable public address. Both are read every poll,
-  # so a changed address restarts the engine through `Engine.start_engine/3`.
+  # Torrents listen on the tunnel address, so an unreadable one gets the same
+  # treatment as an unreadable public address. Both are read every poll, so a
+  # changed address shows on the status and re-runs the leak check.
   defp up(req, state) do
     with {:ok, ip} when is_binary(ip) and ip != "" <- GluetunClient.public_ip(req),
-         {:ok, tunnel_ip} <- state.tunnel_ip_fun.(state.config.vpn_interface) do
-      verify_and_start(req, ip, tunnel_ip, state)
+         {:ok, tunnel_ip} <- state.tunnel_ip_fun.(state.config.interface) do
+      verify(req, ip, tunnel_ip, state)
     else
       _ -> connecting(state)
     end
@@ -188,68 +211,103 @@ defmodule Mydia.Vpn.Gate do
 
   # The tunnel is up but an address is unreadable, so it cannot be verified.
   defp connecting(state) do
-    state = put_vpn(state, :connecting)
-    call_engine(state, {:stop, :vpn_connecting})
+    state = put_tunnel(state, :connecting, Status.pending_leak())
+    verdict(state, {:blocked, :vpn_connecting})
     %{state | verified: nil}
   end
 
   # A new public or tunnel address means the tunnel restarted since the last
   # leak check; so may an old check, see @reverify_ms.
-  defp verify_and_start(req, ip, tunnel_ip, state) do
+  defp verify(req, ip, tunnel_ip, state) do
     now = System.monotonic_time(:millisecond)
 
     case state.verified do
       {^ip, ^tunnel_ip, at} when now - at < state.reverify_ms ->
-        start_engine(req, ip, tunnel_ip, state)
+        tunnel_up(req, ip, tunnel_ip, state.last_leak, state)
 
       _ ->
-        case state.leak_check.(ip) do
-          :ok ->
-            start_engine(req, ip, tunnel_ip, %{
-              state
-              | verified: {ip, tunnel_ip, now},
-                unreachable: 0
-            })
-
-          {:error, {:leak_check_unreachable, _} = reason} ->
-            unreachable(req, ip, tunnel_ip, reason, state)
-
-          {:error, reason} ->
-            down(state, reason)
-        end
+        judge(req, ip, tunnel_ip, state.leak_check.(ip), now, state)
     end
   end
 
-  # Only a reverify is tolerated: gluetun reports running, and the public and
-  # tunnel addresses are the ones the last passed check saw. The engine is bound
-  # to the tunnel and gluetun's firewall drops its traffic if the tunnel goes,
-  # so a relay that does not answer is not evidence of a leak. `verified` keeps
-  # its old timestamp, so the next poll checks again. A first check, a changed
-  # address, or the limit reached fails closed.
-  defp unreachable(req, ip, tunnel_ip, {_, message}, %{verified: {ip, tunnel_ip, _}} = state)
-       when state.unreachable + 1 < @unreachable_limit do
+  defp judge(req, ip, tunnel_ip, leak, now, state) do
+    leak = Map.merge(Status.pending_leak(), leak)
+
+    cond do
+      tolerated?(ip, tunnel_ip, leak, state) ->
+        unreachable(req, ip, tunnel_ip, leak, state)
+
+      Enum.all?(Map.values(leak), &(&1 in [:ok, :skipped])) ->
+        state = %{state | verified: {ip, tunnel_ip, now}, unreachable: 0}
+        tunnel_up(req, ip, tunnel_ip, leak, state)
+
+      # A failed side is checked again on the next poll.
+      true ->
+        tunnel_up(req, ip, tunnel_ip, leak, %{state | verified: nil, unreachable: 0})
+    end
+  end
+
+  # Only a reverify is tolerated: gluetun reports running, the public and
+  # tunnel addresses are the ones the last passed check saw, and every side
+  # that went unanswered had passed. Torrents are bound to the tunnel and the
+  # proxy runs inside it, so gluetun's firewall drops their traffic if the
+  # tunnel goes; a relay that does not answer is not evidence of a leak. A
+  # first check, a changed address, a side that answered wrong, or the limit
+  # reached fails closed.
+  defp tolerated?(ip, tunnel_ip, leak, %{verified: {ip, tunnel_ip, _}} = state) do
+    unanswered = for {side, {:error, {tag, _}}} <- leak, tag in @unreachable_tags, do: side
+
+    unanswered != [] and state.unreachable + 1 < @unreachable_limit and
+      Enum.all?(leak, fn {side, result} ->
+        if side in unanswered,
+          do: Map.fetch!(state.last_leak, side) == :ok,
+          else: result in [:ok, :skipped]
+      end)
+  end
+
+  defp tolerated?(_ip, _tunnel_ip, _leak, _state), do: false
+
+  # `verified` keeps its old timestamp, so the next poll checks again.
+  defp unreachable(req, ip, tunnel_ip, leak, state) do
     count = state.unreachable + 1
+
+    messages =
+      for {_side, {:error, {tag, message}}} <- leak, tag in @unreachable_tags, do: message
 
     Logger.warning(
       "VPN leak check could not reach the relay (#{count} of #{@unreachable_limit}), " <>
-        "torrents keep running: #{message}"
+        "the VPN stays in use: #{Enum.join(messages, "; ")}"
     )
 
-    start_engine(req, ip, tunnel_ip, %{state | unreachable: count})
+    tunnel_up(req, ip, tunnel_ip, state.last_leak, %{state | unreachable: count})
   end
 
-  defp unreachable(_req, _ip, _tunnel_ip, reason, state), do: down(state, reason)
+  defp tunnel_up(req, ip, tunnel_ip, leak, state) do
+    vpn = {:up, %{provider: state.config.provider, public_ip: ip, tunnel_ip: tunnel_ip}}
+    state = put_tunnel(state, vpn, leak)
 
-  defp start_engine(req, ip, tunnel_ip, state) do
-    state = put_vpn(state, {:up, %{provider: state.config.vpn_provider, public_ip: ip}})
+    case leak.torrent do
+      :ok ->
+        {state, port} = listen_port(GluetunClient.forwarded_port(req), state)
+        verdict(state, {:ready, port, tunnel_ip})
+        state
 
-    {state, port} = listen_port(GluetunClient.forwarded_port(req), state)
-    call_engine(state, {:start, port, tunnel_ip})
-    state
+      :skipped ->
+        verdict(state, {:ready, nil, tunnel_ip})
+        state
+
+      {:error, reason} ->
+        verdict(state, {:blocked, reason})
+        %{state | last_port: nil}
+
+      :pending ->
+        verdict(state, {:blocked, :vpn_connecting})
+        state
+    end
   end
 
   # Once a port was forwarded on this tunnel, a failed or empty read keeps the
-  # engine on that port and reports the failure, instead of restarting rqbit
+  # torrents on that port and reports the failure, instead of restarting rqbit
   # on the static port and back. The static port is only for a tunnel that
   # never had one forwarded.
   defp listen_port({:ok, n}, state) when is_integer(n) and n > 0,
@@ -292,33 +350,36 @@ defmodule Mydia.Vpn.Gate do
   end
 
   defp down(state, reason) do
-    state = put_vpn(state, {:down, reason})
-    call_engine(state, {:stop, reason})
+    state = put_tunnel(state, {:down, reason}, Status.pending_leak())
+    verdict(state, {:blocked, reason})
     %{state | verified: nil, unreachable: 0, last_port: nil}
   end
 
-  # An engine that does not answer must not crash the gate: the next poll
-  # repeats the call, since engine calls are idempotent.
-  defp call_engine(state, message) do
-    case state.engine_fun.(message) do
-      :ok -> :ok
-      other -> Logger.warning("Engine #{inspect(message)} returned #{inspect(other)}")
-    end
-  catch
-    :exit, reason ->
-      Logger.error("Engine #{inspect(message)} failed: #{inspect(reason)}")
-      :error
+  # A test seam: what torrents may do after this poll.
+  defp verdict(state, verdict), do: state.verdict_fun.(verdict)
+
+  defp put_tunnel(%{last_vpn: vpn, last_leak: leak} = state, vpn, leak), do: state
+
+  defp put_tunnel(state, vpn, leak) do
+    log_transition(state.last_vpn, vpn, state.last_leak, leak)
+    # Readiness first: routing reads it, and it must already be false by the
+    # time anyone hears the tunnel went down.
+    ready? = Status.proxy_ready?(%Status{vpn: vpn, leak: leak})
+    Mydia.Vpn.put_proxy_ready(ready?, state.ready_key)
+    Status.merge(state.status, %{vpn: vpn, leak: leak})
+    %{state | last_vpn: vpn, last_leak: leak}
   end
 
-  defp put_vpn(%{last_vpn: value} = state, value), do: state
-
-  defp put_vpn(state, value) do
-    with {:down, reason} <- value do
-      Logger.error("VPN down, torrents stopped: #{Status.describe(reason)}")
+  defp log_transition(old_vpn, vpn, old_leak, leak) do
+    with {:down, reason} <- vpn, false <- old_vpn == vpn do
+      Logger.error("VPN down: #{Status.describe(reason)}")
     end
 
-    Status.put(state.status, :vpn, value)
-    %{state | last_vpn: value}
+    for {side, {:error, reason} = result} <- leak, Map.fetch!(old_leak, side) != result do
+      Logger.error("VPN leak check failed: #{Status.describe(reason)}")
+    end
+
+    :ok
   end
 
   # A forwarded port is identified by its number alone; `since` records when
@@ -406,13 +467,6 @@ defmodule Mydia.Vpn.Gate do
       {:ok, data}
     else
       _ -> :error
-    end
-  end
-
-  defp default_engine_fun(engine) do
-    fn
-      {:start, port, listen_ip} -> Engine.start_engine(engine, port, listen_ip)
-      {:stop, reason} -> Engine.stop_engine(engine, reason)
     end
   end
 end

@@ -18,6 +18,7 @@ defmodule Mydia.Health.Alerts do
   require Logger
 
   alias Mydia.Downloads.BuiltIn.Status
+  alias Mydia.Vpn.Status, as: VpnStatus
   alias Mydia.Health.Alert
   alias Mydia.Health.Alerts.{Evaluator, Observations}
 
@@ -74,6 +75,7 @@ defmodule Mydia.Health.Alerts do
     :persistent_term.put({__MODULE__, name}, [])
     create_probe_table(name)
     Phoenix.PubSub.subscribe(Mydia.PubSub, Keyword.get(opts, :built_in_topic, Status.topic()))
+    Phoenix.PubSub.subscribe(Mydia.PubSub, Keyword.get(opts, :vpn_topic, VpnStatus.topic()))
     # The first gather waits one interval: nothing can alert before 10 minutes
     # anyway, and boot is when the health caches are still filling.
     Process.send_after(self(), :tick, state.interval_ms)
@@ -91,6 +93,7 @@ defmodule Mydia.Health.Alerts do
   end
 
   def handle_info({:built_in_status, _status}, state), do: {:noreply, start_gather(state)}
+  def handle_info({:vpn_status, _status}, state), do: {:noreply, start_gather(state)}
 
   def handle_info({ref, observations}, %{task: ref} = state) do
     Process.demonitor(ref, [:flush])

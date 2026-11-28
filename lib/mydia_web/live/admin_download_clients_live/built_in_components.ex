@@ -4,13 +4,17 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
 
   alias Mydia.Downloads.BuiltIn.Status
   alias Mydia.Vpn.Providers
+  alias Mydia.Vpn.Status, as: VpnStatus
 
   # The panel renders whether or not the client runs, so a user who runs an
   # external client can still find and turn on the built-in one.
   attr :running?, :boolean, required: true
   # nil when the status could not be read.
   attr :status, Status, default: nil
-  attr :vpn?, :boolean, required: true
+  attr :vpn?, :boolean, required: true, doc: "the built-in VPN is enabled"
+  attr :tunnel?, :boolean, default: false, doc: "torrents go through the VPN"
+  # nil when no VPN runs or its status could not be read.
+  attr :vpn_status, VpnStatus, default: nil
   attr :priority, :integer, default: nil, doc: "the running client's priority; nil when off"
   attr :display, Mydia.TimeDisplay, required: true
   attr :off_reason, :any, default: nil, doc: "Settings.off_reason/2 when the client is off"
@@ -72,7 +76,13 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
           </div>
         </div>
         <%= if @running? do %>
-          <.running_state status={@status} vpn?={@vpn?} display={@display} />
+          <.running_state
+            status={@status}
+            vpn?={@vpn?}
+            tunnel?={@tunnel?}
+            vpn_status={@vpn_status}
+            display={@display}
+          />
         <% else %>
           <div id="built-in-off-reason" role="status" class="alert alert-soft">
             <.icon name="hero-information-circle" class="size-5 shrink-0" />
@@ -131,9 +141,26 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
 
   attr :status, Status, default: nil
   attr :vpn?, :boolean, required: true
+  attr :tunnel?, :boolean, required: true
+  attr :vpn_status, VpnStatus, default: nil
   attr :display, Mydia.TimeDisplay, required: true
 
   defp running_state(assigns) do
+    # The VPN chooses the port while torrents go through it; otherwise the
+    # engine started on its static one.
+    port =
+      cond do
+        assigns.tunnel? -> assigns.vpn_status && assigns.vpn_status.port
+        assigns.status -> assigns.status.port
+        true -> nil
+      end
+
+    warnings =
+      ((assigns.status && assigns.status.warnings) || []) ++
+        ((assigns.vpn_status && assigns.vpn_status.warnings) || [])
+
+    assigns = assign(assigns, port: port, warnings: warnings)
+
     ~H"""
     <.low_disk_alert :if={@status} id="built-in-low-disk" disk={@status.disk} />
     <div
@@ -164,26 +191,26 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
         id="built-in-vpn-state"
         icon="hero-shield-check"
         label={gettext("VPN")}
-        tone={vpn_tone(@status.vpn)}
-        tile={vpn_tile(@status.vpn)}
+        tone={vpn_tone(@vpn_status)}
+        tile={vpn_tile(@vpn_status)}
       />
       <.stat_tile
         id="built-in-port-state"
         icon="hero-arrows-right-left"
         label={gettext("Port")}
-        tone={port_tone(@status.port)}
-        tile={port_tile(@status.port, @display)}
+        tone={port_tone(@port)}
+        tile={port_tile(@port, @display)}
       />
     </div>
     <div
-      :if={@status && @status.warnings != []}
+      :if={@status && @warnings != []}
       id="built-in-warnings"
       role="alert"
       class="alert alert-warning alert-soft items-start"
     >
       <.icon name="hero-exclamation-triangle" class="size-5 shrink-0" />
       <ul class="text-sm space-y-1">
-        <li :for={warning <- @status.warnings}>{Status.describe(warning)}</li>
+        <li :for={warning <- @warnings}>{Status.describe(warning)}</li>
       </ul>
     </div>
     """
@@ -278,6 +305,17 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   defp engine_short({:crashed, _, _}), do: gettext("Crashed")
   defp engine_short(engine), do: engine |> engine_tile() |> elem(0)
 
+  defp vpn_tile(nil), do: {gettext("Unknown"), nil}
+
+  # Up with a failed leak check side reads as down, with that side's reason.
+  defp vpn_tile(%VpnStatus{vpn: {:up, _} = up} = status) do
+    case VpnStatus.blocking_reason(status) do
+      nil -> vpn_tile(up)
+      reason -> {gettext("Down"), VpnStatus.describe(reason)}
+    end
+  end
+
+  defp vpn_tile(%VpnStatus{vpn: vpn}), do: vpn_tile(vpn)
   defp vpn_tile(:off), do: {gettext("Off"), nil}
   defp vpn_tile(:connecting), do: {gettext("Connecting"), nil}
 
@@ -289,7 +327,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
          ip: ip || "?"
        )}
 
-  defp vpn_tile({:down, reason}), do: {gettext("Down"), Status.describe(reason)}
+  defp vpn_tile({:down, reason}), do: {gettext("Down"), VpnStatus.describe(reason)}
 
   defp provider_label(name) do
     case Providers.get(name) do
@@ -318,6 +356,12 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   defp engine_tone(:disabled), do: :neutral
   defp engine_tone(_stopped_or_crashed), do: :error
 
+  defp vpn_tone(nil), do: :warning
+
+  defp vpn_tone(%VpnStatus{vpn: {:up, _}} = status),
+    do: if(VpnStatus.blocking_reason(status), do: :error, else: :success)
+
+  defp vpn_tone(%VpnStatus{vpn: vpn}), do: vpn_tone(vpn)
   defp vpn_tone({:up, _}), do: :success
   defp vpn_tone(:connecting), do: :warning
   defp vpn_tone(:off), do: :neutral

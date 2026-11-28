@@ -549,10 +549,14 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
     end
 
     test "turning the VPN off while it runs asks" do
-      vpn = %{@running | vpn?: true}
-      assert Settings.disruptive_change(%{"vpn_enabled" => "false"}, vpn, @auto_off) == :vpn_off
-      assert Settings.disruptive_change(%{"vpn_enabled" => "true"}, vpn, @auto_off) == nil
-      assert Settings.disruptive_change(%{"vpn_enabled" => "false"}, @running, @auto_off) == nil
+      vpn_on = [{:vpn_on?, true} | @auto_off]
+      vpn_off = [{:vpn_on?, false} | @auto_off]
+
+      assert Settings.disruptive_change(%{"vpn_enabled" => "false"}, @running, vpn_on) ==
+               :vpn_off
+
+      assert Settings.disruptive_change(%{"vpn_enabled" => "true"}, @running, vpn_on) == nil
+      assert Settings.disruptive_change(%{"vpn_enabled" => "false"}, @running, vpn_off) == nil
     end
   end
 end

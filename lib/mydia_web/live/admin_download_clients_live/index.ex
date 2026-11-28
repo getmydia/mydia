@@ -32,6 +32,9 @@ defmodule MydiaWeb.AdminDownloadClientsLive.Index do
   def handle_info({:built_in_status, status}, socket),
     do: {:noreply, BuiltInEvents.put_status(socket, status)}
 
+  def handle_info({:vpn_status, vpn_status}, socket),
+    do: {:noreply, BuiltInEvents.put_vpn_status(socket, vpn_status)}
+
   @impl true
   def handle_async(:built_in_applied, _result, socket),
     do: {:noreply, BuiltInEvents.refresh(socket)}
