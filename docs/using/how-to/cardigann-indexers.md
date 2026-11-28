@@ -363,3 +363,14 @@ When reporting Cardigann issues:
 
 - [Indexers](connect-indexer.md) - Prowlarr, Jackett, and Newznab setup
 - [How a Title Becomes a File](../explanation/media-pipeline.md#why-mydia-ships-its-own-indexer-implementation) - Why Mydia has a native Cardigann engine at all, and what it trades away
+
+### Blocked Indexers
+
+If your internet provider blocks an indexer site, you can reach it through a VPN while your torrents keep their direct connection:
+
+1. In Admin, Settings, open the **VPN** row, turn the VPN on, and enter your provider and credentials. It does not need the built-in torrent client.
+2. In the **Proxy** section, set the target to **Built-in VPN**. Leave **Indexers** on; turn off **Metadata** and **Other** if you only want indexer traffic tunneled.
+3. If torrents should not use the VPN, turn off the torrents-through-VPN option (`MYDIA_TORRENT_THROUGH_VPN=false`).
+4. Save, wait for the VPN to show as running, and search again.
+
+If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list. See [Outbound proxy](../reference/configuration.md#send-indexer-traffic-through-the-vpn).

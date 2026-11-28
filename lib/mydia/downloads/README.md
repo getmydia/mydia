@@ -159,7 +159,7 @@ seeding), so it needs no warning.
 ## Built-in client
 
 `Mydia.Downloads.BuiltIn` runs rqbit. The VPN that can tunnel it is
-`Mydia.Vpn`, which runs on its own, whether or not the client is enabled, since
+`Mydia.Vpn` (`lib/mydia/vpn/`), which runs on its own, whether or not the client is enabled, since
 Mydia's own requests can use its proxy too. The designs are
 `design/specs/2026-11-12-ui-builtin-torrent-vpn-design.md` and
 `design/specs/2026-11-28-vpn-split-routing-design.md`.
