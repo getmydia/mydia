@@ -29,6 +29,11 @@ defmodule Mydia.Config.Env.ProxyEnvTest do
              %{target: "vpn", indexers: false, metadata: false, other: true}
   end
 
+  test "trims and downcases the target" do
+    assert ProxyEnv.load(&Map.get(%{"MYDIA_PROXY_TARGET" => "VPN "}, &1)) == %{target: "vpn"}
+    assert ProxyEnv.load(&Map.get(%{"MYDIA_PROXY_TARGET" => "  "}, &1)) == %{}
+  end
+
   test "drops an unparseable toggle" do
     assert ProxyEnv.load(&Map.get(%{"MYDIA_PROXY_INDEXERS" => "maybe"}, &1)) == %{}
   end

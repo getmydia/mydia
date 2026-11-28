@@ -79,7 +79,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
         {:error, Error.connection_failed("Connection failed: #{inspect(reason)}")}
 
       {:error, reason} ->
-        {:error, Error.connection_failed("Request failed: #{inspect(reason)}")}
+        {:error, Error.connection_failed("Request failed: #{error_text(reason)}")}
     end
   end
 
@@ -122,7 +122,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
         {:error, Error.connection_failed("Request timeout")}
 
       {:error, reason} ->
-        {:error, Error.search_failed("Request failed: #{inspect(reason)}")}
+        {:error, Error.search_failed("Request failed: #{error_text(reason)}")}
     end
   end
 
@@ -141,6 +141,11 @@ defmodule Mydia.Indexers.Adapter.Jackett do
   end
 
   ## Private Functions
+
+  # A refusal such as `Mydia.Net.Proxy.VpnUnavailableError` reads as its
+  # message, not as an inspected struct.
+  defp error_text(exception) when is_exception(exception), do: Exception.message(exception)
+  defp error_text(other), do: inspect(other)
 
   defp build_url(config, path) do
     scheme = if Map.get(config, :use_ssl, false), do: "https", else: "http"
@@ -213,7 +218,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
         {:error, Error.connection_failed("HTTP #{status}")}
 
       {:error, reason} ->
-        {:error, Error.connection_failed("Request failed: #{inspect(reason)}")}
+        {:error, Error.connection_failed("Request failed: #{error_text(reason)}")}
     end
   end
 

@@ -17,7 +17,6 @@ defmodule Mydia.Net.EgressCoverageTest do
     "lib/mydia/feedback/sender.ex",
     "lib/mydia/update_check.ex",
     "lib/mydia/import_lists/provider/custom_url.ex",
-    "lib/mydia/downloads/client/debrid.ex",
     "lib/mydia/downloads/client/debrid/",
     "lib/mydia/settings/quality_profiles.ex",
     "lib/mydia/net/proxy.ex",

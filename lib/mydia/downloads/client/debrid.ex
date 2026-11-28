@@ -45,6 +45,7 @@ defmodule Mydia.Downloads.Client.Debrid do
   alias Mydia.Downloads.Client.Error
   alias Mydia.Downloads.Structs.ClientInfo
   alias Mydia.Downloads.{Download, History}
+  alias Mydia.Net.Egress
   alias Mydia.Repo
   import Ecto.Query, only: [from: 2]
 
@@ -393,8 +394,10 @@ defmodule Mydia.Downloads.Client.Debrid do
     end
   end
 
+  # A release's .torrent link is indexer traffic, so it follows the Indexers
+  # proxy toggle; the debrid service's own API calls stay :other.
   defp fetch_torrent_bytes(url) do
-    case Req.get(url) do
+    case Egress.get(:indexers, url) do
       {:ok, %Req.Response{status: status, body: body}} when status in 200..299 ->
         {:ok, IO.iodata_to_binary([body])}
 
@@ -403,6 +406,10 @@ defmodule Mydia.Downloads.Client.Debrid do
 
       {:error, %Req.TransportError{} = err} ->
         {:error, Error.from_req_error(err)}
+
+      # A refusal such as `Mydia.Net.Proxy.VpnUnavailableError`.
+      {:error, exception} when is_exception(exception) ->
+        {:error, Error.connection_failed(Exception.message(exception))}
     end
   end
 

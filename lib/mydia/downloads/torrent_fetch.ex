@@ -241,8 +241,8 @@ defmodule Mydia.Downloads.TorrentFetch do
             {:error, {:download_failed, "HTTP #{status}: #{body_preview}"}}
 
           {:error, exception} ->
-            Logger.error("Failed to download torrent file: #{inspect(exception)}")
-            {:error, {:download_failed, "Connection error: #{inspect(exception)}"}}
+            Logger.error("Failed to download torrent file: #{error_text(exception)}")
+            {:error, {:download_failed, "Connection error: #{error_text(exception)}"}}
         end
 
       {:error, :too_many_redirects} ->
@@ -254,8 +254,11 @@ defmodule Mydia.Downloads.TorrentFetch do
         {:error, {:download_failed, "Redirect error: #{message}"}}
 
       {:error, {:http_error, exception}} ->
-        Logger.error("HTTP error when downloading from #{log_origin(url)}: #{inspect(exception)}")
-        {:error, {:download_failed, "Connection failed: #{inspect(exception)}"}}
+        Logger.error(
+          "HTTP error when downloading from #{log_origin(url)}: #{error_text(exception)}"
+        )
+
+        {:error, {:download_failed, "Connection failed: #{error_text(exception)}"}}
 
       {:error, {:unexpected_status, status}} ->
         Logger.error("Unexpected HTTP status #{status} when downloading from: #{log_origin(url)}")
@@ -475,6 +478,11 @@ defmodule Mydia.Downloads.TorrentFetch do
       _ -> nil
     end)
   end
+
+  # A refusal such as `Mydia.Net.Proxy.VpnUnavailableError` reads as its
+  # message, not as an inspected struct.
+  defp error_text(exception) when is_exception(exception), do: Exception.message(exception)
+  defp error_text(other), do: inspect(other)
 
   @doc false
   def maybe_add_opt(opts, _key, nil), do: opts
