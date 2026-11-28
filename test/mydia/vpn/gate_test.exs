@@ -313,7 +313,11 @@ defmodule Mydia.Vpn.GateTest do
       assert_receive {:vpn_status, %Status{leak: %{proxy: :ok}}}, 1_000
       assert Mydia.Vpn.proxy_ready?(ctx.ready_key)
 
-      GenServer.stop(pid)
+      # Through the test supervisor: a plain stop is a normal exit, which
+      # restarts this permanent child, and the new gate could mark the proxy
+      # ready again before the check below. The child id is its name.
+      {:registered_name, name} = Process.info(pid, :registered_name)
+      stop_supervised!(name)
       refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
     end
 

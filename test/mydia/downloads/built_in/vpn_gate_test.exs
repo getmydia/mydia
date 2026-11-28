@@ -91,6 +91,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
 
   test "a failed torrent leak check never starts the engine", ctx do
     start_gate(ctx)
+    assert_receive {:engine, {:stop, :vpn_connecting}}, 1_000
     broadcast(ctx, status(vpn: @up, leak: %{torrent: {:error, :leak_detected}, proxy: :ok}))
     assert_receive {:engine, {:stop, :leak_detected}}, 1_000
     refute_received {:engine, {:start, _, _}}
@@ -112,6 +113,8 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
 
   test "an up tunnel without a tunnel address stops the engine", ctx do
     start_gate(ctx)
+    # The stop from init first, so the one below answers the broadcast.
+    assert_receive {:engine, {:stop, :vpn_connecting}}, 1_000
     vpn = {:up, %{provider: "mullvad", public_ip: "203.0.113.5", tunnel_ip: ""}}
     broadcast(ctx, status(vpn: vpn, leak: ok_leak()))
     assert_receive {:engine, {:stop, :vpn_connecting}}, 1_000
@@ -141,6 +144,9 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
     pid = start_gate(%{ctx | engine_fun: engine_fun})
     broadcast(ctx, status(vpn: @up, leak: ok_leak()))
     assert_receive {:engine, {:start, 51413, "10.2.0.2"}}, 1_000
+    # The callback sends before it exits; a synchronous call returns only
+    # once the gate has handled that exit.
+    :sys.get_state(pid)
     assert Process.alive?(pid)
   end
 end

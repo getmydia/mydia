@@ -139,12 +139,12 @@ defmodule Mydia.Plugins.Net.GateProxyTest do
       on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
     end
 
-    defp tracking_resolver(label) do
+    defp tracking_resolver(label, answer \\ {:ok, [{203, 0, 113, 10}]}) do
       test = self()
 
       fn _host ->
         send(test, {:resolved_by, label})
-        {:ok, [{203, 0, 113, 10}]}
+        answer
       end
     end
 
@@ -198,12 +198,15 @@ defmodule Mydia.Plugins.Net.GateProxyTest do
     test "no proxy configured: the system resolver" do
       Proxy.put_config(nil)
 
-      Gate.request("https://tracker.example.test/",
-        allowed_hosts: ["tracker.example.test"],
-        egress: :indexers,
-        resolver: tracking_resolver(:system),
-        tunneled_resolver: tracking_resolver(:tunneled)
-      )
+      # A direct route would connect to whatever the resolver answers, so it
+      # answers nothing: the request stops before any connection.
+      assert {:error, %Error{details: %{dispatched: false}}} =
+               Gate.request("https://tracker.example.test/",
+                 allowed_hosts: ["tracker.example.test"],
+                 egress: :indexers,
+                 resolver: tracking_resolver(:system, {:error, :nxdomain}),
+                 tunneled_resolver: tracking_resolver(:tunneled)
+               )
 
       assert_received {:resolved_by, :system}
       refute_received {:resolved_by, :tunneled}
