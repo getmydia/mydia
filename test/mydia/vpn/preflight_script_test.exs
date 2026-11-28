@@ -593,6 +593,63 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     end
   end
 
+  describe "drop_stale_split_mark" do
+    @describetag :tmp_dir
+
+    @iptables_bins ~w(iptables iptables-nft iptables-legacy ip6tables ip6tables-nft ip6tables-legacy)
+
+    # Stand-ins for every iptables variant: each logs its arguments and
+    # succeeds `copies` times (one stale rule removed per call), then fails as
+    # iptables does for a missing rule. They shadow any real binary on PATH.
+    defp drop_stale(dir, gid, copies) do
+      log = Path.join(dir, "iptables.log")
+
+      for bin <- @iptables_bins do
+        path = Path.join(dir, bin)
+        count = Path.join(dir, bin <> ".count")
+
+        File.write!(path, """
+        #!/bin/sh
+        echo "#{bin} $*" >> "#{log}"
+        n=$(cat "#{count}" 2>/dev/null || echo 0)
+        [ "$n" -lt #{copies} ] || exit 1
+        echo $((n + 1)) > "#{count}"
+        """)
+
+        File.chmod!(path, 0o755)
+      end
+
+      {_, 0} =
+        sh(~s(torrent_gid=65530; vpn_gid=65531; drop_stale_split_mark "$2"), [gid], [
+          {"PATH", dir <> ":" <> System.get_env("PATH")}
+        ])
+
+      log |> File.read!() |> String.split("\n", trim: true)
+    end
+
+    test "torrents going direct removes mydia-torrent's marking rule", %{tmp_dir: dir} do
+      calls = drop_stale(dir, "65531", 2)
+
+      for bin <- @iptables_bins do
+        rule = "#{bin} -t mangle -D OUTPUT -m owner --gid-owner 65530 -j MARK --set-mark 0x5154"
+        # Two stale copies removed, then the third delete finds none.
+        assert Enum.count(calls, &(&1 == rule)) == 3, bin
+      end
+
+      refute Enum.any?(calls, &String.contains?(&1, "65531"))
+    end
+
+    test "torrents through the VPN, or an unchanged group, keep the current rule", %{
+      tmp_dir: dir
+    } do
+      calls = drop_stale(dir, "65530", 0)
+
+      assert length(calls) == length(@iptables_bins)
+      assert Enum.all?(calls, &String.contains?(&1, "--gid-owner 65531 "))
+      refute Enum.any?(calls, &String.contains?(&1, "65530"))
+    end
+  end
+
   describe "bad_split_groups" do
     defp bad_groups(torrent, vpn, mydia) do
       {out, 0} = sh(~s(bad_split_groups "$2" "$3" "$4"), [torrent, vpn, mydia])

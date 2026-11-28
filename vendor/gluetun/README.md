@@ -100,7 +100,10 @@ the previous run that the new connection does not share stay in place: in
 practice the endpoint `RETURN` of a server the previous run used, or tunnel
 rules for an interface name that changed. A stale `RETURN` exempts traffic to
 that old server's address and port from the tunnel. Recreating the container
-clears them.
+clears them. The one stale rule that would change routing on its own, the
+previous split group's `--gid-owner` marking after the torrent toggle flips,
+is removed by `docker/vpn-preflight.sh` (`drop_stale_split_mark`) before each
+start, so torrents switched to direct stop being tunneled.
 
 ## Requirements and limits
 

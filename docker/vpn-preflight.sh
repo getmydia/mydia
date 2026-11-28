@@ -150,6 +150,33 @@ split_gid() {
     fi
 }
 
+# Removes the marking rule (patch 0001's `--gid-owner` MARK) of the split
+# group that $1 is not. The namespace keeps a stopped gluetun's rules, and a
+# restarted gluetun only replaces the rules it is about to add, so after the
+# torrent toggle flips the previous group's sockets would stay marked:
+# torrents meant to go direct would stay tunneled. Only the other group's
+# rule goes, so the current group's marking and the kill switch (which
+# matches the mark, not the group) never lapse. Gluetun picks whichever
+# iptables backend works, so every installed variant is tried; -D removes
+# one copy per call, and a missing rule or binary is not an error.
+drop_stale_split_mark() {
+    if [ "$1" = "$torrent_gid" ]; then
+        stale=$vpn_gid
+    else
+        stale=$torrent_gid
+    fi
+    [ -n "$stale" ] || return 0
+    for bin in iptables iptables-nft iptables-legacy ip6tables ip6tables-nft ip6tables-legacy; do
+        command -v "$bin" > /dev/null 2>&1 || continue
+        i=0
+        while [ "$i" -lt 16 ] &&
+            "$bin" -t mangle -D OUTPUT -m owner --gid-owner "$stale" -j MARK --set-mark 0x5154 > /dev/null 2>&1; do
+            i=$((i + 1))
+        done
+    done
+    return 0
+}
+
 # Prints the split groups that are unusable, space-separated, or nothing.
 # $1 is mydia-torrent's gid, $2 mydia-vpn's and $3 mydia's own. Each must
 # exist and differ from mydia's gid, or the setgid binaries (or gluetun
@@ -444,7 +471,9 @@ start_gluetun() {
     # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
     $as_mydia sh -c 'exec cat >> "$1"' sh "$log" < "$fifo" &
     writer=$!
-    run_with_gluetun_env "$gluetun_bin" "$(split_gid "$snapshot")" "$snapshot" > "$fifo" 2>&1 &
+    gid=$(split_gid "$snapshot")
+    drop_stale_split_mark "$gid"
+    run_with_gluetun_env "$gluetun_bin" "$gid" "$snapshot" > "$fifo" 2>&1 &
     pid=$!
 }
 
