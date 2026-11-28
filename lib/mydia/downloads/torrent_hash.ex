@@ -19,6 +19,7 @@ defmodule Mydia.Downloads.TorrentHash do
 
   require Logger
 
+  alias Mydia.Net.Egress
   alias Mydia.Downloads.Client.Error
 
   @type torrent_input :: {:magnet, String.t()} | {:file, binary()} | {:url, String.t()}
@@ -291,7 +292,7 @@ defmodule Mydia.Downloads.TorrentHash do
   end
 
   defp download_torrent(url) do
-    case Req.get(url, receive_timeout: 30_000) do
+    case Egress.get(:indexers, url, receive_timeout: 30_000) do
       {:ok, %{status: 200, body: body}} when is_binary(body) ->
         {:ok, body}
 

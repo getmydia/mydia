@@ -2,11 +2,14 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
   use ExUnit.Case, async: true
 
   alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn.Config
+  alias Mydia.Vpn.Config, as: VpnConfig
 
-  # `fields` are the section's values (what the layered config resolved);
-  # `:env` in opts is the raw environment, read only for warnings, reserved
-  # names and the interface override.
+  # `fields` are the section's values (what the layered config resolved); a
+  # `vpn_`-prefixed field belongs to the `vpn` section, under its bare name,
+  # and reaches the client as the VPN's `Mydia.Vpn.Config`. `:env` in opts is
+  # the raw environment, read only for warnings and the interface override.
   #
   # rqbit is "installed" and nothing is recorded in the state directory unless
   # a test says otherwise, so the auto-enable rule does not depend on the
@@ -19,7 +22,19 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       |> Keyword.put_new(:find_executable, fn "rqbit" -> "/bin/rqbit" end)
       |> Keyword.put_new(:file_exists?, fn _path -> false end)
 
-    Config.from_runtime(struct!(BuiltInTorrent, fields), env, types, opts)
+    {vpn, torrent} =
+      Enum.split_with(fields, fn {key, _} -> String.starts_with?(Atom.to_string(key), "vpn_") end)
+
+    vpn =
+      for {key, value} <- vpn,
+          do:
+            {key |> Atom.to_string() |> String.replace_prefix("vpn_", "") |> String.to_atom(),
+             value}
+
+    section = struct!(BuiltInTorrent, torrent)
+    vpn = VpnConfig.from_runtime(struct!(Vpn, vpn), section.through_vpn, env)
+
+    Config.from_runtime(section, env, types, Keyword.put(opts, :vpn, vpn))
   end
 
   defp no_rqbit, do: [find_executable: fn "rqbit" -> nil end]
@@ -134,16 +149,12 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       assert config.state_dir == "/config/rqbit"
       assert config.port == 51413
       assert config.api_port == 3030
-      assert config.vpn? == false
-      assert config.vpn_provider == nil
-      assert config.vpn_type == nil
-      assert config.vpn_interface == "tun0"
-      assert config.gluetun_dir == "/config/gluetun"
-      assert config.env_vpn_names == []
+      assert config.tunnel? == false
+      assert config.vpn_interface == nil
       assert config.warnings == []
     end
 
-    test "reads paths, ports and VPN settings from the section" do
+    test "reads paths and ports from the section, and tunnels with the VPN on" do
       section = [
         download_path: "/downloads",
         state_path: "/state/rqbit",
@@ -160,10 +171,8 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       assert config.state_dir == "/state/rqbit"
       assert config.port == 6881
       assert config.api_port == 4036
-      assert config.vpn?
-      assert config.vpn_provider == "protonvpn"
-      assert config.vpn_type == "openvpn"
-      assert %BuiltInTorrent{vpn_provider: "protonvpn"} = config.vpn_section
+      assert config.tunnel?
+      assert config.vpn_interface == "tun0"
     end
 
     test "min_free_space_bytes is decimal gigabytes, 5 GB by default" do
@@ -172,33 +181,17 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       assert load([min_free_space_gb: 0], []).min_free_space_bytes == 0
     end
 
-    test "vpn? follows vpn_enabled, not the provider" do
-      refute load([vpn_provider: "pia"], []).vpn?
-      assert load([vpn_enabled: true], []).vpn?
+    test "tunnel? follows the VPN being on and through_vpn, not the provider" do
+      refute load([vpn_provider: "pia"], []).tunnel?
+      assert load([vpn_enabled: true], []).tunnel?
+      refute load([vpn_enabled: true, through_vpn: false], []).tunnel?
+      assert load([vpn_enabled: true, through_vpn: false], []).vpn_interface == nil
     end
 
-    test "the VPN interface follows the VPN type unless the env overrides it" do
-      assert load([vpn_type: "wireguard"], []).vpn_interface == "wg0"
-      assert load([vpn_type: "openvpn"], []).vpn_interface == "tun0"
-      assert load([vpn_type: nil], []).vpn_interface == "tun0"
-
+    test "a tunneled client binds to the VPN's interface" do
+      assert load([vpn_enabled: true, vpn_type: "wireguard"], []).vpn_interface == "wg0"
       env = %{"MYDIA_VPN_VPN_INTERFACE" => "tun5"}
-      assert load([vpn_type: "wireguard"], [], env: env).vpn_interface == "tun5"
-      assert load([vpn_type: "openvpn"], [], env: env).vpn_interface == "tun5"
-      assert load([], [], env: %{"MYDIA_VPN_VPN_INTERFACE" => " "}).vpn_interface == "tun0"
-    end
-
-    test "env_vpn_names lists MYDIA_VPN_* variables the section does not cover" do
-      env = %{
-        "MYDIA_VPN_SERVER_NAMES" => "x",
-        "MYDIA_VPN_OPENVPN_USER" => "u",
-        "MYDIA_VPN_BLANK_ONE" => " "
-      }
-
-      assert load([], [], env: env).env_vpn_names == ["MYDIA_VPN_SERVER_NAMES"]
-
-      env = %{"MYDIA_VPN_B" => "1", "MYDIA_VPN_A" => "1", "MYDIA_TORRENT_PORT" => "1"}
-      assert load([], [], env: env).env_vpn_names == ["MYDIA_VPN_A", "MYDIA_VPN_B"]
+      assert load([vpn_enabled: true], [], env: env).vpn_interface == "tun5"
     end
 
     test "a bad port in the environment warns" do
@@ -260,19 +253,6 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       assert %Config{warnings: []} =
                load([], [], env: %{"MYDIA_TORRENT_DOWNLOAD_LIMIT" => " 100 "})
     end
-
-    test "reserved gluetun variables are reported" do
-      env = %{
-        "MYDIA_VPN_SPLIT_TUNNEL_GID" => "5",
-        "MYDIA_VPN_DNS_SERVER" => "off",
-        "MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH" => "/x"
-      }
-
-      config = load([], [], env: env)
-      assert {:reserved_variable, "SPLIT_TUNNEL_GID"} in config.warnings
-      assert {:reserved_variable, "DNS_SERVER"} in config.warnings
-      assert {:reserved_variable, "HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH"} in config.warnings
-    end
   end
 
   describe "restart_key/1" do
@@ -309,9 +289,10 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       refute Config.restart_key(load([listen_port: 1], [])) == Config.restart_key(b)
       refute Config.restart_key(load([upload_limit_kib: 100], [])) == Config.restart_key(b)
 
+      # The VPN's own settings are `Mydia.Vpn.Manager`'s to apply.
       vpn_on = load([vpn_enabled: true, vpn_provider: "mullvad"], [])
 
-      refute Config.restart_key(load([vpn_enabled: true, vpn_provider: "pia"], [])) ==
+      assert Config.restart_key(load([vpn_enabled: true, vpn_provider: "pia"], [])) ==
                Config.restart_key(vpn_on)
     end
 
@@ -346,6 +327,10 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
                Config.restart_key(off)
 
       refute Config.restart_key(load([vpn_enabled: true], [])) == Config.restart_key(off)
+
+      # Torrents kept off the tunnel run as they do with the VPN off.
+      assert Config.restart_key(load([vpn_enabled: true, through_vpn: false], [])) ==
+               Config.restart_key(load([through_vpn: false], []))
 
       refute Config.restart_key(load([download_path: "/elsewhere"], [])) ==
                Config.restart_key(off)

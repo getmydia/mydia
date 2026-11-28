@@ -6,14 +6,18 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
   alias Mydia.Downloads.BuiltIn.Status
   alias Mydia.Health.Alerts.Observations
   alias Mydia.Settings.LibraryPath
+  alias Mydia.Vpn.Config, as: VpnConfig
+  alias Mydia.Vpn.Status, as: VpnStatus
 
-  @running %Status{engine: :running, vpn: :off, disk: :ok}
+  @running %Status{engine: :running, disk: :ok}
   @built_in_id Mydia.Settings.RuntimeConfig.build_runtime_id(:download_client, "Built-in")
 
   defp sources(overrides) do
     Keyword.merge(
       [
         built_in_status: fn -> nil end,
+        vpn_status: fn -> nil end,
+        vpn_config: fn -> nil end,
         client_status: fn -> %{"c1" => %{status: :healthy}} end,
         indexer_status: fn -> %{"i1" => %{status: :healthy}} end,
         library_paths: fn -> [] end,
@@ -25,6 +29,15 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
 
   defp gather(overrides), do: Observations.gather(sources(overrides))
 
+  # The built-in client running with torrents through a VPN in state `vpn`.
+  defp tunneled(vpn, tunnel_torrents? \\ true) do
+    [
+      built_in_status: fn -> @running end,
+      vpn_status: fn -> %VpnStatus{vpn: vpn, leak: %{torrent: :ok, proxy: :ok}} end,
+      vpn_config: fn -> %VpnConfig{enabled?: true, tunnel_torrents?: tunnel_torrents?} end
+    ]
+  end
+
   defp failing_keys(obs), do: for({k, v} <- obs, v != nil, do: k)
 
   test "all clear yields no failing keys" do
@@ -33,24 +46,83 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
 
     for key <- [
           :built_in_blocked,
+          :vpn_down,
           :built_in_low_disk,
           :all_download_clients_down,
-          :all_indexers_down
+          :all_indexers_down,
+          :vpn_config_moved
         ] do
       assert Map.has_key?(obs, key)
     end
   end
 
-  test "built-in VPN down is blocked with the Status description" do
-    obs = gather(built_in_status: fn -> %{@running | vpn: {:down, :vpn_down}} end)
+  test "built-in VPN down is blocked with the VPN's description, and alerts once" do
+    obs = gather(tunneled({:down, :vpn_down}))
 
     assert %{detail: detail, fix_path: "/admin/clients"} = obs.built_in_blocked
-    assert detail == Status.describe(:vpn_down)
+    assert detail == VpnStatus.describe(:vpn_down)
+    assert obs.vpn_down == nil
   end
 
   test "built-in connecting counts as blocked" do
-    obs = gather(built_in_status: fn -> %{@running | vpn: :connecting} end)
+    obs = gather(tunneled(:connecting))
     assert obs.built_in_blocked
+  end
+
+  test "a VPN down while torrents are not tunneled is its own alert" do
+    obs = gather(tunneled({:down, :vpn_down}, false))
+
+    assert obs.built_in_blocked == nil
+    assert %{detail: detail, fix_path: "/admin/settings#vpn-settings-row"} = obs.vpn_down
+    assert detail == VpnStatus.describe(:vpn_down)
+  end
+
+  test "a failed proxy leak check is a VPN alert, not a built-in one" do
+    obs =
+      gather(
+        Keyword.merge(
+          tunneled(:connecting),
+          vpn_status: fn ->
+            %VpnStatus{
+              vpn: {:up, %{provider: "p", public_ip: "203.0.113.9", tunnel_ip: "10.2.0.2"}},
+              leak: %{torrent: :ok, proxy: {:error, :proxy_leak_detected}}
+            }
+          end
+        )
+      )
+
+    assert obs.built_in_blocked == nil
+    assert %{detail: detail} = obs.vpn_down
+    assert detail =~ "Proxy leak check failed"
+  end
+
+  test "VPN keys moved out of built_in_torrent in the YAML file are an alert" do
+    config = %VpnConfig{warnings: [{:moved_config_key, "vpn_provider", "provider"}]}
+    obs = gather(vpn_config: fn -> config end)
+
+    assert %{detail: detail, fix_path: "/admin/settings#vpn-settings-row"} =
+             obs.vpn_config_moved
+
+    assert detail == VpnStatus.describe({:moved_config_key, "vpn_provider", "provider"})
+  end
+
+  test "other VPN config warnings raise no moved-key alert" do
+    config = %VpnConfig{warnings: [{:reserved_variable, "DNS_SERVER"}]}
+    assert gather(vpn_config: fn -> config end).vpn_config_moved == nil
+  end
+
+  test "the VPN up and verified is clear" do
+    obs =
+      gather(
+        vpn_status: fn ->
+          %VpnStatus{
+            vpn: {:up, %{provider: "p", public_ip: "203.0.113.9", tunnel_ip: "10.2.0.2"}},
+            leak: %{torrent: :skipped, proxy: :ok}
+          }
+        end
+      )
+
+    assert obs.vpn_down == nil
   end
 
   test "built-in running is clear" do
@@ -104,14 +176,16 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
   end
 
   test "built-in as the only client is reported once" do
-    blocked = fn -> %{@running | vpn: {:down, :vpn_down}} end
+    blocked = tunneled({:down, :vpn_down})
 
     obs =
       gather(
-        built_in_status: blocked,
-        client_status: fn ->
-          %{@built_in_id => %{status: :unhealthy}, "off" => %{status: :disabled}}
-        end
+        blocked ++
+          [
+            client_status: fn ->
+              %{@built_in_id => %{status: :unhealthy}, "off" => %{status: :disabled}}
+            end
+          ]
       )
 
     assert obs.built_in_blocked
@@ -119,8 +193,12 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
 
     obs =
       gather(
-        built_in_status: blocked,
-        client_status: fn -> %{"a" => %{status: :unhealthy}, "b" => %{status: :unhealthy}} end
+        blocked ++
+          [
+            client_status: fn ->
+              %{"a" => %{status: :unhealthy}, "b" => %{status: :unhealthy}}
+            end
+          ]
       )
 
     assert obs.built_in_blocked
@@ -130,8 +208,8 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
   test "a blocked built-in does not hide a single unhealthy external client" do
     obs =
       gather(
-        built_in_status: fn -> %{@running | vpn: {:down, :vpn_down}} end,
-        client_status: fn -> %{"external" => %{status: :unhealthy}} end
+        tunneled({:down, :vpn_down}) ++
+          [client_status: fn -> %{"external" => %{status: :unhealthy}} end]
       )
 
     assert obs.built_in_blocked

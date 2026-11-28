@@ -51,6 +51,7 @@ defmodule Mydia.Indexers.FlareSolverr do
   - `sessions.destroy` - Destroy a session
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Downloads.Client.Helpers
   alias Mydia.Indexers.FlareSolverr.Gate
   alias Mydia.Indexers.FlareSolverr.Response
@@ -251,7 +252,11 @@ defmodule Mydia.Indexers.FlareSolverr do
     url = endpoint(base_url)
     body = %{cmd: "sessions.list"}
 
-    case Req.post(url, json: body, connect_options: [timeout: 5_000], receive_timeout: 10_000) do
+    case Egress.post(:indexers, url,
+           json: body,
+           connect_options: [timeout: 5_000],
+           receive_timeout: 10_000
+         ) do
       {:ok, %Req.Response{status: 200, body: body}} when is_map(body) ->
         {:ok,
          %{
@@ -376,7 +381,9 @@ defmodule Mydia.Indexers.FlareSolverr do
   end
 
   defp post_to_flaresolverr(flaresolverr_url, body, timeout, url) do
-    response = Req.post(flaresolverr_url, json: body, receive_timeout: timeout, retry: false)
+    response =
+      Egress.post(:indexers, flaresolverr_url, json: body, receive_timeout: timeout, retry: false)
+
     count_tracker_request(response)
 
     case response do

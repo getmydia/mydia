@@ -85,6 +85,20 @@ Everything else goes through the proxy. A name that contains a dot, such as `nas
 | `192.168.50.0/24` | every address in the range |
 | `*` | everything, which turns the proxy off |
 
+### Send indexer traffic through the VPN
+
+Instead of your own proxy, you can send requests through Mydia's built-in VPN (see [the VPN settings](environment-variables.md#built-in-torrent-client)). Set the proxy target to **Built-in VPN** (`proxy.target: vpn`, or `MYDIA_PROXY_TARGET=vpn`) and choose which kinds of request use it:
+
+| Category | Setting | Covers |
+|----------|---------|--------|
+| Indexers | `proxy.indexers` | searches (both Cardigann engines, Torznab and Newznab, Prowlarr and Jackett), definition sync, `.torrent` and NZB fetches, FlareSolverr |
+| Metadata | `proxy.metadata` | metadata, images and subtitles |
+| Other | `proxy.other` | every other outbound request |
+
+Each defaults to on. Download clients on your network (qBittorrent, Transmission, NZBGet, ...), media servers, S3 storage and remote access (P2P) always connect directly. Debrid services follow the **Other** toggle, while the `.torrent` files Mydia fetches for them follow **Indexers**.
+
+With the VPN as target, a request routed to it is never sent directly. While the VPN is down or has not passed its leak check, requests are refused with the reason shown. Names are looked up through the tunnel too. Private addresses and single-word host names, such as `prowlarr`, connect directly. A LAN indexer with a dotted name, such as `prowlarr.lan`, must be added to `bypass`.
+
 ### What is not proxied
 
 - The built-in torrent client. It has its own network settings.

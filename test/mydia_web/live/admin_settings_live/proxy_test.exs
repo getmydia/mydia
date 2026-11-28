@@ -223,6 +223,30 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyTest do
       assert {"enter the password for the new user", _} = changeset.errors[:url]
     end
 
+    test "under the VPN target, the mask restores the password of the URL the modal shows" do
+      # The VPN target's proxy says :config, but the URL the modal shows comes
+      # from HTTPS_PROXY, so that is where the masked password lives.
+      env = %{"HTTPS_PROXY" => "http://u:secret@old.test:1"}
+
+      {:ok, config} =
+        Proxy.effective(
+          %Mydia.Config.Schema{
+            proxy: %ProxyConfig{target: :vpn},
+            vpn: %Mydia.Config.Schema.Vpn{enabled: true}
+          },
+          getenv(env)
+        )
+
+      Proxy.put_config(config)
+      assert ProxySettings.current(getenv(env)).url == "http://u:****@old.test:1"
+
+      assert {:ok, ["proxy.url"]} =
+               ProxySettings.save(%{"url" => "http://u:****@new.test:2"}, nil, getenv(env))
+
+      assert Settings.get_config_setting_by_key("proxy.url").value ==
+               "http://u:secret@new.test:2"
+    end
+
     test "a password-less URL round-trips through the modal", %{conn: conn} do
       store_url("http://u@old.test:1")
       {:ok, view, _html} = live(conn, ~p"/admin/settings")
@@ -331,6 +355,184 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyTest do
       render_async(view)
 
       assert text(view, "#proxy-test-result") =~ "requires authentication"
+    end
+  end
+
+  describe "target and categories" do
+    defp vpn_runtime(enabled?) do
+      config = Mydia.Settings.get_runtime_config()
+
+      Application.put_env(:mydia, :runtime_config, %{
+        config
+        | vpn: %{config.vpn | enabled: enabled?}
+      })
+    end
+
+    defp target_options(view) do
+      view
+      |> element("#proxy-target-select")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("option")
+      |> Enum.map(&(&1 |> LazyHTML.attribute("value") |> hd()))
+    end
+
+    test "the Built-in VPN option appears only when the VPN is configured", %{conn: conn} do
+      vpn_runtime(false)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+      assert target_options(view) == ["url"]
+
+      vpn_runtime(true)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+      assert target_options(view) == ["url", "vpn"]
+    end
+
+    test "saving the VPN target and the categories stores the rows", %{conn: conn} do
+      vpn_runtime(true)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+
+      assert has_element?(view, "#proxy-category-indexers[checked]")
+
+      view
+      |> form("#proxy-form",
+        proxy: %{target: "vpn", indexers: "false", metadata: "true", other: "false"}
+      )
+      |> render_submit()
+
+      refute has_element?(view, "#proxy-modal")
+      assert Settings.get_config_setting_by_key("proxy.target").value == "vpn"
+      assert Settings.get_config_setting_by_key("proxy.indexers").value == "false"
+      assert Settings.get_config_setting_by_key("proxy.metadata") == nil
+      assert Settings.get_config_setting_by_key("proxy.other").value == "false"
+      assert Settings.get_config_setting_by_key("proxy.target").category == :proxy
+    end
+
+    test "a saved VPN target without a VPN stays selected and shows the error", %{conn: conn} do
+      vpn_runtime(false)
+
+      {:ok, _} =
+        Settings.upsert_config_setting(%{key: "proxy.target", value: "vpn", category: :proxy})
+
+      {:ok, _} = Mydia.Config.Loader.reload()
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      assert text(view, "#proxy-url-value") =~ "Built-in VPN"
+      assert text(view, "#proxy-target-error") =~ "the built-in VPN is not configured"
+
+      view |> element("#proxy-edit") |> render_click()
+      assert target_options(view) == ["url", "vpn"]
+      assert has_element?(view, ~s(#proxy-target-select option[value="vpn"][selected]))
+
+      view |> form("#proxy-form", proxy: %{target: "url"}) |> render_submit()
+      assert Settings.get_config_setting_by_key("proxy.target").value == "url"
+    end
+
+    test "the modal keeps the URL while the target is the VPN", %{conn: conn} do
+      {:ok, _} =
+        Settings.upsert_config_setting(%{
+          key: "proxy.url",
+          value: "http://p:3128",
+          category: :proxy
+        })
+
+      {:ok, _} =
+        Settings.upsert_config_setting(%{key: "proxy.target", value: "vpn", category: :proxy})
+
+      {:ok, _} = Mydia.Config.Loader.reload()
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+      view |> element("#proxy-edit") |> render_click()
+
+      assert has_element?(view, ~s(#proxy-form input[name="proxy[url]"][value="http://p:3128"]))
+    end
+
+    test "an env-set target and category are read-only" do
+      settings =
+        ProxySettings.current(
+          getenv(%{"MYDIA_PROXY_TARGET" => "url", "MYDIA_PROXY_METADATA" => "false"})
+        )
+
+      assert settings.target_source == :env
+      assert settings.category_sources.metadata == :env
+
+      html =
+        render_component(&ProxyComponents.proxy_modal/1,
+          form: Phoenix.Component.to_form(ProxySettings.changeset(%{}), as: :proxy),
+          settings: settings
+        )
+
+      doc = LazyHTML.from_fragment(html)
+      assert LazyHTML.query(doc, "#proxy-target-select[disabled]") |> Enum.any?()
+      assert LazyHTML.query(doc, "#proxy-category-metadata[disabled]") |> Enum.any?()
+      refute LazyHTML.query(doc, "#proxy-category-indexers[disabled]") |> Enum.any?()
+    end
+
+    test "Test proxy refuses the VPN target without a VPN instead of going direct", %{conn: conn} do
+      vpn_runtime(false)
+
+      {:ok, config} =
+        Proxy.effective(
+          %Mydia.Config.Schema{
+            proxy: %ProxyConfig{target: :vpn},
+            vpn: %Mydia.Config.Schema.Vpn{}
+          },
+          getenv(%{})
+        )
+
+      Proxy.put_config(config)
+      {:ok, view, _html} = live(conn, ~p"/admin/settings")
+
+      view |> element("#proxy-test") |> render_click()
+      render_async(view)
+
+      assert text(view, "#proxy-test-result") =~ "not configured"
+    end
+
+    defp vpn_target_ready_page(conn, leak_proxy) do
+      vpn_runtime(true)
+
+      {:ok, _} =
+        Settings.upsert_config_setting(%{key: "proxy.target", value: "vpn", category: :proxy})
+
+      {:ok, _} = Mydia.Config.Loader.reload()
+      vpn_runtime(true)
+      start_supervised!({Mydia.Test.FakeManager, %Mydia.Vpn.Config{enabled?: true}})
+      start_supervised!({Mydia.Vpn.Status, name: Mydia.Vpn.Status})
+
+      Mydia.Vpn.Status.merge(%{
+        vpn: {:up, %{provider: "mullvad", public_ip: "203.0.113.7", tunnel_ip: "10.0.0.2"}},
+        leak: %{torrent: :ok, proxy: leak_proxy}
+      })
+
+      live(conn, ~p"/admin/settings")
+    end
+
+    test "the VPN target shows the paused line while the tunnel is down, live", %{conn: conn} do
+      {:ok, view, _html} = vpn_target_ready_page(conn, :ok)
+      refute has_element?(view, "#proxy-vpn-paused")
+
+      Mydia.Vpn.Status.merge(%{vpn: {:down, :vpn_down}})
+      _ = render(view)
+
+      assert text(view, "#proxy-vpn-paused") =~ "paused until it reconnects"
+      assert text(view, "#proxy-vpn-paused") =~ "the VPN tunnel is down"
+      refute text(view, "#proxy-vpn-paused") =~ ~r/torrent/i
+
+      Mydia.Vpn.Status.merge(%{
+        vpn: {:up, %{provider: "mullvad", public_ip: "203.0.113.7", tunnel_ip: "10.0.0.2"}}
+      })
+
+      _ = render(view)
+      refute has_element?(view, "#proxy-vpn-paused")
+    end
+
+    test "a failed proxy leak check shows the paused line with its reason", %{conn: conn} do
+      {:ok, view, _html} = vpn_target_ready_page(conn, {:error, :proxy_leak_detected})
+
+      assert text(view, "#proxy-vpn-paused") =~ "the proxy leak check failed"
+      refute text(view, "#proxy-vpn-paused") =~ ~r/torrent/i
     end
   end
 end

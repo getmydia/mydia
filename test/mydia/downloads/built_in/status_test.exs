@@ -11,8 +11,8 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
     %{name: name}
   end
 
-  test "starts with the engine starting and the VPN off", %{name: name} do
-    assert %Status{engine: :starting, vpn: :off, port: nil, warnings: []} = Status.get(name)
+  test "starts with the engine starting", %{name: name} do
+    assert %Status{engine: :starting, port: nil, warnings: []} = Status.get(name)
   end
 
   test "carries config warnings from start" do
@@ -37,9 +37,9 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
   end
 
   test "put/3 stores and broadcasts", %{name: name} do
-    :ok = Status.put(name, :vpn, {:down, :missing_net_admin})
-    assert %Status{vpn: {:down, :missing_net_admin}} = Status.get(name)
-    assert_receive {:built_in_status, %Status{vpn: {:down, :missing_net_admin}}}
+    :ok = Status.put(name, :engine, {:stopped, :vpn_down})
+    assert %Status{engine: {:stopped, :vpn_down}} = Status.get(name)
+    assert_receive {:built_in_status, %Status{engine: {:stopped, :vpn_down}}}
   end
 
   describe "blocking_reason/1" do
@@ -47,23 +47,8 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
       assert Status.blocking_reason(%Status{engine: :running}) == nil
     end
 
-    test "the VPN reason wins over the engine's when the VPN is down" do
-      status = %Status{engine: {:stopped, :vpn_down}, vpn: {:down, :missing_tun}}
-      assert Status.blocking_reason(status) == :missing_tun
-    end
-
-    test "a down VPN blocks before the engine has been stopped" do
-      status = %Status{engine: :running, vpn: {:down, :vpn_unreachable}}
-      assert Status.blocking_reason(status) == :vpn_unreachable
-    end
-
-    test "a connecting VPN blocks before the engine has been stopped" do
-      status = %Status{engine: :running, vpn: :connecting}
-      assert Status.blocking_reason(status) == :vpn_connecting
-    end
-
-    test "an off VPN does not block a running engine" do
-      assert Status.blocking_reason(%Status{engine: :running, vpn: :off}) == nil
+    test "an engine stopped for a VPN reason reports that reason" do
+      assert Status.blocking_reason(%Status{engine: {:stopped, :missing_tun}}) == :missing_tun
     end
 
     test "the engine reason otherwise" do
@@ -91,7 +76,9 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
   end
 
   describe "describe/1" do
-    test "every reason has fix text" do
+    # VPN reasons are `Mydia.Vpn.Status`'s; the engine reports the one it was
+    # stopped for, so they are described here too.
+    test "every reason has fix text, VPN reasons included" do
       reasons = [
         :missing_net_admin,
         :missing_tun,

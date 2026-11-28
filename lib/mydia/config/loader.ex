@@ -12,6 +12,7 @@ defmodule Mydia.Config.Loader do
   Validates the final configuration using the schema.
   """
 
+  alias Mydia.Config.Loader.YamlMigrations
   alias Mydia.Config.Schema
   alias Mydia.Settings
 
@@ -119,13 +120,14 @@ defmodule Mydia.Config.Loader do
       case YamlElixir.read_from_file(path) do
         {:ok, nil} ->
           # Empty YAML file
+          YamlMigrations.put_moved_vpn_keys([])
           {:ok, %{}}
 
         {:ok, data} when is_map(data) ->
           # normalize_yaml_keys/1 runs first: it downcases and atomizes every
           # key, so the shim below reads :streaming and :downloads, matching
           # the atom keys every other YAML consumer sees.
-          {:ok, data |> normalize_yaml_keys() |> migrate_legacy_subtitle_language()}
+          {:ok, data |> normalize_yaml_keys() |> YamlMigrations.apply()}
 
         {:ok, _other} ->
           {:error, "YAML file must contain a map at the root level"}
@@ -135,6 +137,7 @@ defmodule Mydia.Config.Loader do
       end
     else
       # No config file is OK, just use defaults
+      YamlMigrations.put_moved_vpn_keys([])
       {:ok, %{}}
     end
   end
@@ -208,44 +211,6 @@ defmodule Mydia.Config.Loader do
     Map.new(map, fn {key, value} -> {key |> to_string() |> String.downcase(), value} end)
   end
 
-  # A YAML file written before this key moved has streaming.subtitle_language
-  # meaning acquisition, which is the only meaning it has ever had. Move it,
-  # so an operator who has not edited their file keeps the subtitle languages
-  # they asked for instead of silently losing them.
-  #
-  # Presence of downloads.subtitle_language is the signal that the operator
-  # has migrated: from then on streaming.subtitle_language is taken at face
-  # value as the playback setting. Retire this shim one minor release after
-  # the one that introduces downloads.subtitle_language.
-  #
-  # The shape is checked rather than assumed: a `streaming:` entry that is not
-  # a map is left exactly as written, so schema validation reports it as an
-  # invalid embed instead of this shim raising on it, and an absent
-  # `downloads:` section means the move applies.
-  defp migrate_legacy_subtitle_language(%{streaming: streaming} = yaml) when is_map(streaming) do
-    downloads = Map.get(yaml, :downloads, %{})
-    legacy = Map.get(streaming, :subtitle_language)
-
-    if is_map(downloads) and is_list(legacy) and
-         not Map.has_key?(downloads, :subtitle_language) do
-      require Logger
-
-      Logger.warning(
-        "config: streaming.subtitle_language now selects the subtitle that plays. " <>
-          "Your value was read as downloads.subtitle_language, which is what it " <>
-          "meant before. Rename it in your YAML to silence this."
-      )
-
-      yaml
-      |> Map.put(:downloads, Map.put(downloads, :subtitle_language, legacy))
-      |> Map.put(:streaming, Map.delete(streaming, :subtitle_language))
-    else
-      yaml
-    end
-  end
-
-  defp migrate_legacy_subtitle_language(other), do: other
-
   defp load_database_config do
     # Returns {:ok, %{}} if database is unavailable (e.g., during initial setup)
     Settings.load_database_config()
@@ -268,6 +233,7 @@ defmodule Mydia.Config.Loader do
       flaresolverr: Mydia.Config.Env.FlareSolverrEnv.load(),
       proxy: Mydia.Config.Env.ProxyEnv.load(),
       built_in_torrent: Mydia.Config.Env.BuiltInTorrentEnv.load(),
+      vpn: Mydia.Config.Env.VpnEnv.load(),
       cardigann: Mydia.Config.Env.CardigannEnv.load(),
       remote_access: Mydia.Config.Env.RemoteAccessEnv.load(),
       download_clients: Mydia.Config.Loader.DownloadClientEnv.load(),

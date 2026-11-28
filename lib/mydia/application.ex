@@ -323,10 +323,13 @@ defmodule Mydia.Application do
   # The built-in torrent client reads the configured download clients, so it
   # is gated like ClientHealth: the supervisor's own process has no SQL
   # Sandbox connection under mix test. It sits after the migrator and the
-  # config merge, so the read sees a migrated database.
+  # config merge, so the read sees a migrated database. The built-in VPN runs
+  # whether or not the torrent client does, and starts first.
   defp built_in_torrent_children do
     if Application.get_env(:mydia, :start_health_monitors, true) do
       [
+        {DynamicSupervisor, name: Mydia.Vpn.Instances, strategy: :one_for_one},
+        Mydia.Vpn.Manager,
         {DynamicSupervisor, name: Mydia.Downloads.BuiltIn.Instances, strategy: :one_for_one},
         Mydia.Downloads.BuiltIn.Manager
       ]

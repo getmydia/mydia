@@ -7,6 +7,7 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
   use MydiaWeb, :html
 
   alias Mydia.Net.Proxy.TestResult
+  alias MydiaWeb.AdminSettingsLive.ProxySettings
 
   attr :settings, MydiaWeb.AdminSettingsLive.ProxySettings, required: true
   attr :test_result, :any, default: nil, doc: "nil, :running or a test_connection/1 result"
@@ -24,12 +25,24 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
               </span>
             </:title>
             <:descriptor>
-              <span :if={settings.url} id="proxy-url-value" class="font-mono">{settings.url}</span>
-              <span :if={!settings.url && !settings.config_error} id="proxy-url-value">
+              <span :if={settings.target == :vpn} id="proxy-url-value">
+                {gettext("Built-in VPN")}
+              </span>
+              <span
+                :if={settings.target != :vpn && settings.url}
+                id="proxy-url-value"
+                class="font-mono"
+              >
+                {settings.url}
+              </span>
+              <span
+                :if={settings.target != :vpn && !settings.url && !settings.config_error}
+                id="proxy-url-value"
+              >
                 {gettext("Not configured: requests go direct")}
               </span>
               <span
-                :if={!settings.url && settings.config_error}
+                :if={settings.target != :vpn && !settings.url && settings.config_error}
                 id="proxy-url-value"
                 class="text-warning"
               >
@@ -41,6 +54,31 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
               </span>
             </:descriptor>
             <:details>
+              <span
+                :if={settings.target == :vpn && settings.config_error}
+                id="proxy-target-error"
+                class="block text-warning"
+              >
+                <.icon name="hero-exclamation-triangle" class="w-4 h-4 align-text-bottom" />
+                {gettext("%{var}: %{reason}. Requests that use it are refused.",
+                  var: elem(settings.config_error, 0),
+                  reason: elem(settings.config_error, 1)
+                )}
+              </span>
+              <span
+                :if={settings.target == :vpn && settings.vpn_paused}
+                id="proxy-vpn-paused"
+                class="block text-warning"
+              >
+                <.icon name="hero-pause-circle" class="w-4 h-4 align-text-bottom" />
+                {gettext(
+                  "Requests that use the built-in VPN are paused until it reconnects: %{reason}.",
+                  reason: paused_reason(settings.vpn_paused)
+                )}
+              </span>
+              <span id="proxy-categories-value" class="block">
+                {gettext("Used for: %{categories}", categories: categories_label(settings.categories))}
+              </span>
               <span id="proxy-bypass-value">
                 {gettext("Bypass: %{hosts}",
                   hosts:
@@ -78,6 +116,23 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
     """
   end
 
+  # Request-oriented and torrent-free, unlike the VPN row's copy.
+  defp paused_reason(reason) do
+    Mydia.Net.Proxy.VpnUnavailableError.describe_reason(reason) ||
+      gettext("the built-in VPN is not ready")
+  end
+
+  defp categories_label(categories) do
+    labels =
+      for {category, label} <- category_labels(), Map.fetch!(categories, category), do: label
+
+    if labels == [], do: gettext("nothing"), else: Enum.join(labels, ", ")
+  end
+
+  defp category_labels do
+    [indexers: gettext("Indexers"), metadata: gettext("Metadata"), other: gettext("Other")]
+  end
+
   attr :result, :any, required: true
 
   defp test_result(%{result: :running} = assigns) do
@@ -108,8 +163,9 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
   end
 
   @doc """
-  The edit modal: URL and bypass list, each with its source. A field set by a
-  `MYDIA_PROXY_*` variable renders disabled, since the variable wins.
+  The edit modal: target, URL, bypass list and the traffic categories, each
+  with its source. A field set by a `MYDIA_PROXY_*` variable renders disabled,
+  since the variable wins.
   """
   attr :form, Phoenix.HTML.Form, required: true
   attr :settings, MydiaWeb.AdminSettingsLive.ProxySettings, required: true
@@ -129,6 +185,9 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
             "Mydia sends its outgoing HTTP requests through this proxy. Local and private addresses always go direct. Leave the URL empty to fall back to HTTPS_PROXY or HTTP_PROXY when set."
           )}
         </p>
+
+        <.target_field form={@form} settings={@settings} />
+        <.category_fields form={@form} settings={@settings} />
 
         <.proxy_field
           field={@form[:url]}
@@ -155,6 +214,73 @@ defmodule MydiaWeb.AdminSettingsLive.ProxyComponents do
         </.admin_modal_actions>
       </.form>
     </.admin_modal>
+    """
+  end
+
+  attr :form, Phoenix.HTML.Form, required: true
+  attr :settings, MydiaWeb.AdminSettingsLive.ProxySettings, required: true
+
+  defp target_field(assigns) do
+    assigns =
+      assign(assigns,
+        options:
+          [{gettext("External proxy URL"), "url"}] ++
+            if(ProxySettings.vpn_target_offered?(assigns.settings),
+              do: [{gettext("Built-in VPN"), "vpn"}],
+              else: []
+            )
+      )
+
+    ~H"""
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-medium">{gettext("Send requests through")}</span>
+        <.proxy_source_badge source={@settings.target_source} standard_label="" size="xs" />
+        <span :if={@settings.target_source == :env} class="text-xs text-base-content/50">
+          {gettext("read-only (set via environment)")}
+        </span>
+      </div>
+      <.input
+        field={@form[:target]}
+        id="proxy-target-select"
+        type="select"
+        options={@options}
+        disabled={@settings.target_source == :env}
+      />
+      <p class="text-xs text-base-content/60 mb-3">
+        {gettext("The built-in VPN is offered once it is set up in the VPN row below.")}
+      </p>
+    </div>
+    """
+  end
+
+  attr :form, Phoenix.HTML.Form, required: true
+  attr :settings, MydiaWeb.AdminSettingsLive.ProxySettings, required: true
+
+  defp category_fields(assigns) do
+    ~H"""
+    <div class="mb-3">
+      <span class="text-sm font-medium">{gettext("Use the proxy for")}</span>
+      <div id="proxy-categories" class="filter flex flex-wrap gap-2 mt-1">
+        <%= for {category, label} <- category_labels() do %>
+          <% locked? = Map.fetch!(@settings.category_sources, category) == :env %>
+          <input type="hidden" name={@form[category].name} value="false" disabled={locked?} />
+          <input
+            id={"proxy-category-#{category}"}
+            type="checkbox"
+            class="btn btn-sm"
+            name={@form[category].name}
+            value="true"
+            checked={Phoenix.HTML.Form.normalize_value("checkbox", @form[category].value)}
+            disabled={locked?}
+            aria-label={label}
+          />
+        <% end %>
+      </div>
+      <p class="text-xs text-base-content/60">
+        {gettext("Local and private addresses always go direct, whatever is selected.")}
+      </p>
+    </div>
     """
   end
 

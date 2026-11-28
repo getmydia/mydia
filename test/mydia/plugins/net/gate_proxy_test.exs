@@ -128,4 +128,88 @@ defmodule Mydia.Plugins.Net.GateProxyTest do
 
     assert message == "proxy 127.0.0.1:#{proxy.port} requires authentication"
   end
+
+  describe "resolver choice by route" do
+    defp use_vpn_target(port, ready?) do
+      {:ok, config} =
+        Proxy.effective(%ProxyConfig{url: "http://127.0.0.1:#{port}"}, fn _ -> nil end)
+
+      Proxy.put_config(%{config | target: :vpn})
+      Mydia.Vpn.put_proxy_ready(ready?)
+      on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
+    end
+
+    defp tracking_resolver(label, answer \\ {:ok, [{203, 0, 113, 10}]}) do
+      test = self()
+
+      fn _host ->
+        send(test, {:resolved_by, label})
+        answer
+      end
+    end
+
+    test "VPN target ready: the tunneled resolver answers, the system one is not called" do
+      {:ok, proxy} = ConnectProxy.start(respond: {:status, 403})
+      use_vpn_target(proxy.port, true)
+
+      Gate.request("https://tracker.example.test/",
+        allowed_hosts: ["tracker.example.test"],
+        egress: :indexers,
+        resolver: tracking_resolver(:system),
+        tunneled_resolver: tracking_resolver(:tunneled)
+      )
+
+      assert_received {:resolved_by, :tunneled}
+      refute_received {:resolved_by, :system}
+    end
+
+    test "VPN target not ready: fails with the VPN message and resolves nothing" do
+      {:ok, proxy} = ConnectProxy.start(respond: {:status, 403})
+      use_vpn_target(proxy.port, false)
+
+      assert {:error, %Error{type: :network_error, message: message}} =
+               Gate.request("https://tracker.example.test/",
+                 allowed_hosts: ["tracker.example.test"],
+                 egress: :indexers,
+                 resolver: tracking_resolver(:system),
+                 tunneled_resolver: tracking_resolver(:tunneled)
+               )
+
+      assert message == "Built-in VPN is not connected"
+      refute_received {:resolved_by, _}
+      assert ConnectProxy.requests(proxy.log) == []
+    end
+
+    test "URL proxy target: the system resolver, as before" do
+      {:ok, proxy} = ConnectProxy.start(respond: {:status, 403})
+      use_proxy(proxy.port)
+
+      Gate.request("https://tracker.example.test/",
+        allowed_hosts: ["tracker.example.test"],
+        egress: :indexers,
+        resolver: tracking_resolver(:system),
+        tunneled_resolver: tracking_resolver(:tunneled)
+      )
+
+      assert_received {:resolved_by, :system}
+      refute_received {:resolved_by, :tunneled}
+    end
+
+    test "no proxy configured: the system resolver" do
+      Proxy.put_config(nil)
+
+      # A direct route would connect to whatever the resolver answers, so it
+      # answers nothing: the request stops before any connection.
+      assert {:error, %Error{details: %{dispatched: false}}} =
+               Gate.request("https://tracker.example.test/",
+                 allowed_hosts: ["tracker.example.test"],
+                 egress: :indexers,
+                 resolver: tracking_resolver(:system, {:error, :nxdomain}),
+                 tunneled_resolver: tracking_resolver(:tunneled)
+               )
+
+      assert_received {:resolved_by, :system}
+      refute_received {:resolved_by, :tunneled}
+    end
+  end
 end

@@ -3,14 +3,13 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
   Decides whether the built-in torrent client runs, and with which settings,
   and applies changes without restarting Mydia.
 
-  It builds `Config` from the layered runtime config, writes the VPN settings
-  file for the root-side gluetun loop and starts one `BuiltIn.Supervisor` tree
-  under the `Mydia.Downloads.BuiltIn.Instances` `DynamicSupervisor`. It then
-  listens on `Mydia.Config.Broadcast.topic/0`: after every reload it rebuilds the
-  config and, only when `Config.restart_key/1` differs from the running one,
-  stops the whole tree and starts a fresh one with new credentials. A fresh
-  tree means a fresh `Vpn` gate, so a new VPN setting always waits for the
-  root loop to apply it before the engine runs again.
+  It builds `Config` from the layered runtime config and starts one
+  `BuiltIn.Supervisor` tree under the `Mydia.Downloads.BuiltIn.Instances`
+  `DynamicSupervisor`. It then listens on `Mydia.Config.Broadcast.topic/0`:
+  after every reload it rebuilds the config and, only when
+  `Config.restart_key/1` differs from the running one, stops the whole tree and
+  starts a fresh one with new credentials. The VPN is `Mydia.Vpn.Manager`'s;
+  this manager only reads whether torrents go through it.
 
   The built-in client is on by default, so nothing here may take the
   application down: a failure is logged and the manager keeps running. A tree
@@ -19,11 +18,11 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
   until one starts or the config changes.
 
   Options (tests override all of them): `:name`, `:instances` (the
-  `DynamicSupervisor`), `:runtime_fun` (returns the `BuiltInTorrent` section),
-  `:env_fun` (returns the environment map), `:clients_fun` (returns
-  `{types, name_taken?}` or `:unknown`), `:rqbit_path`, `:gluetun_dir`,
-  `:api_port` and `:retry_delays` (the start retry schedule in ms; the last
-  one repeats).
+  `DynamicSupervisor`), `:runtime_fun` (returns the runtime config, of which
+  the `built_in_torrent` and `vpn` sections are read), `:env_fun` (returns the
+  environment map), `:clients_fun` (returns `{types, name_taken?}` or
+  `:unknown`), `:rqbit_path`, `:api_port` and `:retry_delays` (the start retry
+  schedule in ms; the last one repeats).
   """
 
   use GenServer
@@ -31,7 +30,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
 
   alias Mydia.Config.Broadcast
   alias Mydia.Downloads.BuiltIn
-  alias Mydia.Downloads.BuiltIn.{Config, Runtime, Status, VpnSettings}
+  alias Mydia.Downloads.BuiltIn.{Config, Runtime, Status}
 
   @instances Mydia.Downloads.BuiltIn.Instances
   # Stopping a tree waits for rqbit to exit (up to 15s), and a call may queue
@@ -75,14 +74,10 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
     state = %{
       name: Keyword.get(opts, :name, __MODULE__),
       instances: Keyword.get(opts, :instances, @instances),
-      runtime_fun:
-        Keyword.get(opts, :runtime_fun, fn ->
-          Mydia.Settings.get_runtime_config().built_in_torrent
-        end),
+      runtime_fun: Keyword.get(opts, :runtime_fun, &Mydia.Settings.get_runtime_config/0),
       env_fun: Keyword.get(opts, :env_fun, &System.get_env/0),
       clients_fun: Keyword.get(opts, :clients_fun, &configured_clients/0),
       rqbit_path: Keyword.get(opts, :rqbit_path, "rqbit"),
-      gluetun_dir: Keyword.get(opts, :gluetun_dir),
       api_port: Keyword.get(opts, :api_port),
       retry_delays: Keyword.get(opts, :retry_delays, @start_retry_delays),
       instances_ref: nil,
@@ -144,16 +139,11 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
     env = state.env_fun.()
     config = build_config(state, env)
     remember(config)
-
-    # From render, not from the write: a failed write still gates the engine,
-    # which then reports :vpn_apply_timeout instead of running unverified.
-    expected_hash = VpnSettings.hash(VpnSettings.render(config, env))
-    config = %{config | warnings: config.warnings ++ write_settings(config, env)}
     :persistent_term.put({__MODULE__, state.name}, config)
 
     if unchanged?(state, config),
       do: refresh_live_settings(state, config),
-      else: restart(state, config, expected_hash)
+      else: restart(state, config)
   end
 
   # A reload that needs no restart can still carry new seeding targets or a
@@ -175,26 +165,11 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
         summary -> summary
       end
 
-    config = Config.from_runtime(state.runtime_fun.(), env, types, name_taken: name_taken?)
-    if state.gluetun_dir, do: %{config | gluetun_dir: state.gluetun_dir}, else: config
-  end
+    runtime = state.runtime_fun.()
+    torrent = runtime.built_in_torrent
+    vpn = Mydia.Vpn.Config.from_runtime(runtime.vpn, torrent.through_vpn, env)
 
-  # Only the VPN depends on the file. With it off a failed write changes
-  # nothing that runs, and installs without /config (bare releases, the NixOS
-  # module) would log it on every save.
-  defp write_settings(config, env) do
-    case VpnSettings.write(config, env) do
-      {:ok, _hash} ->
-        []
-
-      {:error, reason} when config.vpn? ->
-        Logger.error(Status.describe(reason))
-        [reason]
-
-      {:error, reason} ->
-        Logger.debug(Status.describe(reason))
-        []
-    end
+    Config.from_runtime(torrent, env, types, name_taken: name_taken?, vpn: vpn)
   end
 
   defp unchanged?(%{current: nil}, _config), do: false
@@ -204,7 +179,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
       (not config.enabled? or DynamicSupervisor.which_children(state.instances) != [])
   end
 
-  defp restart(state, config, expected_hash) do
+  defp restart(state, config) do
     stop_instances(state.instances)
 
     # With the client off it is not listed anywhere, so the log is the only
@@ -213,7 +188,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
       Logger.warning(Status.describe({:reserved_name_taken}))
     end
 
-    if config.enabled?, do: start_instance(state, config, expected_hash), else: stopped(state)
+    if config.enabled?, do: start_instance(state, config), else: stopped(state)
   end
 
   defp stopped(state) do
@@ -221,7 +196,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
     %{reset_failures(state) | current: nil}
   end
 
-  defp start_instance(state, config, expected_hash) do
+  defp start_instance(state, config) do
     credentials = {"mydia", Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)}
     api_port = state.api_port || config.api_port
     BuiltIn.put_runtime(%Runtime{api_port: api_port, credentials: credentials, config: config})
@@ -230,7 +205,6 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
       config: config,
       credentials: credentials,
       api_port: api_port,
-      expected_hash: if(config.vpn?, do: expected_hash),
       rqbit_path: state.rqbit_path
     ]
 

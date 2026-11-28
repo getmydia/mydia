@@ -18,6 +18,8 @@ defmodule Mydia.Subtitles.Provider.SubDL do
 
   @behaviour Mydia.Subtitles.Provider
 
+  alias Mydia.Net.Egress
+  alias Mydia.Net.Proxy.VpnUnavailableError
   alias Mydia.Subtitles.Archive
   alias Mydia.Subtitles.Provider.QuotaInfo
   alias Mydia.Subtitles.Provider.SearchResult
@@ -65,7 +67,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
   end
 
   defp fetch_body(url) do
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            decode_body: false,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout,
@@ -74,8 +76,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
       {:ok, %{status: 200, body: body}} when is_binary(body) -> {:ok, body}
       {:ok, %{status: 404}} -> {:error, :not_found}
       {:ok, %{status: status}} -> {:error, {:http_error, status}}
-      {:error, %{reason: reason}} -> {:error, {:transport, reason}}
-      {:error, reason} -> {:error, {:transport, reason}}
+      {:error, error} -> {:error, {:transport, transport_reason(error)}}
     end
   end
 
@@ -206,7 +207,7 @@ defmodule Mydia.Subtitles.Provider.SubDL do
   defp get(config, path, query) do
     url = base_url(config) <> path
 
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            params: query,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout,
@@ -230,11 +231,14 @@ defmodule Mydia.Subtitles.Provider.SubDL do
       {:ok, %{status: status}} ->
         {:error, {:http_error, status}}
 
-      {:error, %{reason: reason}} ->
-        {:error, {:transport, reason}}
-
-      {:error, reason} ->
-        {:error, {:transport, reason}}
+      {:error, error} ->
+        {:error, {:transport, transport_reason(error)}}
     end
   end
+
+  # A VPN refusal stays whole, so callers can name it; any other transport
+  # error is reduced to its reason.
+  defp transport_reason(%VpnUnavailableError{} = error), do: error
+  defp transport_reason(%{reason: reason}), do: reason
+  defp transport_reason(reason), do: reason
 end

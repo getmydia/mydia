@@ -46,6 +46,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr do
 
   @behaviour Mydia.Indexers.Adapter
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.{SearchResult, QualityParser}
   alias Mydia.Indexers.Adapter.{Error, Prowlarr.Terms}
   alias Mydia.Indexers.Structs.PausedIndexer
@@ -65,7 +66,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr do
     url = build_url(config, "/api/v1/system/status")
     headers = build_headers(config)
 
-    case Req.get(url, headers: headers, receive_timeout: 10_000, retry: false) do
+    case Egress.get(:indexers, url, headers: headers, receive_timeout: 10_000, retry: false) do
       {:ok, %Req.Response{status: 200, body: %{} = body}} ->
         {:ok,
          %{
@@ -102,7 +103,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr do
 
     Logger.debug("Prowlarr search: #{Helpers.redact_url(url)}")
 
-    case Req.get(url,
+    case Egress.get(:indexers, url,
            headers: headers,
            receive_timeout: timeout,
            connect_options: [timeout: @connect_timeout],
@@ -564,7 +565,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr do
     url = build_url(config, "/api/v1/indexer")
     headers = build_headers(config)
 
-    case Req.get(url, headers: headers, receive_timeout: 10_000) do
+    case Egress.get(:indexers, url, headers: headers, receive_timeout: 10_000) do
       {:ok, %Req.Response{status: 200, body: body}} when is_list(body) ->
         indexers =
           body
@@ -637,7 +638,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr do
     with {:ok, resource} <- fetch_indexer_resource(config, prowlarr_id) do
       timeout = get_in(config, [:options, :timeout]) || Mydia.Indexers.default_search_timeout_ms()
 
-      case Req.post(build_url(config, "/api/v1/indexer/test"),
+      case Egress.post(:indexers, build_url(config, "/api/v1/indexer/test"),
              headers: build_headers(config),
              params: [forceTest: true],
              json: resource,
@@ -667,7 +668,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr do
   end
 
   defp get_json_list(config, path) do
-    case Req.get(build_url(config, path),
+    case Egress.get(:indexers, build_url(config, path),
            headers: build_headers(config),
            receive_timeout: 10_000,
            connect_options: [timeout: @connect_timeout],
@@ -736,7 +737,7 @@ defmodule Mydia.Indexers.Adapter.Prowlarr do
   end
 
   defp fetch_indexer_resource(config, prowlarr_id) do
-    case Req.get(build_url(config, "/api/v1/indexer/#{prowlarr_id}"),
+    case Egress.get(:indexers, build_url(config, "/api/v1/indexer/#{prowlarr_id}"),
            headers: build_headers(config),
            receive_timeout: 10_000,
            connect_options: [timeout: @connect_timeout],

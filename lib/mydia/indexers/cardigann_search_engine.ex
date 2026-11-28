@@ -54,6 +54,7 @@ defmodule Mydia.Indexers.CardigannSearchEngine do
       {:ok, response} = CardigannSearchEngine.execute_search(definition, opts)
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.Cardigann.BlockPage
   alias Mydia.Downloads.Client.Helpers
   alias Mydia.Indexers.Cardigann.{FlareSolverrFlow, Links}
@@ -601,8 +602,8 @@ defmodule Mydia.Indexers.CardigannSearchEngine do
     end
   end
 
-  defp safe_request(:get, url, req_opts), do: run_req(&Req.get/2, url, req_opts)
-  defp safe_request(:post, url, req_opts), do: run_req(&Req.post/2, url, req_opts)
+  defp safe_request(:get, url, opts), do: run_req(&Egress.get(:indexers, &1, &2), url, opts)
+  defp safe_request(:post, url, opts), do: run_req(&Egress.post(:indexers, &1, &2), url, opts)
 
   # Each dispatch counts, a followed redirect included, response or transport
   # error alike; a parity replay never left Mydia.

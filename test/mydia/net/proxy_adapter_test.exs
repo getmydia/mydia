@@ -4,6 +4,7 @@ defmodule Mydia.Net.ProxyAdapterTest do
   use ExUnit.Case, async: false
 
   alias Mydia.Config.Schema.Proxy, as: ProxyConfig
+  alias Mydia.Net.Egress
   alias Mydia.Net.Proxy
   alias Mydia.Net.ProxyAdapter
   alias Mydia.Test.ConnectProxy
@@ -112,6 +113,100 @@ defmodule Mydia.Net.ProxyAdapterTest do
 
       assert ConnectProxy.requests(configured.log) == []
       assert length(ConnectProxy.requests(callers.log)) == 2
+    end
+  end
+
+  describe "egress categories" do
+    setup do
+      on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
+    end
+
+    test "an :indexers request keeps its category across a redirect to another host",
+         %{bypass: bypass} do
+      {:ok, proxy} = ConnectProxy.start(respond: :forward)
+
+      # Only indexers are proxied, so the second hop reaches the proxy only if
+      # the redirected request still carries the :indexers tag.
+      {:ok, config} =
+        Proxy.effective(
+          %ProxyConfig{url: "http://127.0.0.1:#{proxy.port}", metadata: false, other: false},
+          @no_env
+        )
+
+      Proxy.put_config(config)
+      target = Bypass.open()
+
+      Bypass.expect_once(bypass, "GET", "/x", fn conn ->
+        conn
+        |> Plug.Conn.put_resp_header("location", "http://other.example.test:#{target.port}/y")
+        |> Plug.Conn.resp(302, "")
+      end)
+
+      Bypass.expect_once(target, "GET", "/y", &Plug.Conn.resp(&1, 200, "landed"))
+
+      assert {:ok, %Req.Response{status: 200, body: "landed"}} =
+               Egress.new(:indexers,
+                 url: "http://tracker.example.test:#{bypass.port}/x",
+                 retry: false
+               )
+               |> Req.get()
+
+      assert ConnectProxy.requests(proxy.log) == [
+               "GET http://tracker.example.test:#{bypass.port}/x HTTP/1.1",
+               "GET http://other.example.test:#{target.port}/y HTTP/1.1"
+             ]
+    end
+
+    test "an untagged request goes direct when :other is switched off", %{bypass: bypass} do
+      {:ok, proxy} = ConnectProxy.start(respond: :forward)
+
+      {:ok, config} =
+        Proxy.effective(
+          %ProxyConfig{url: "http://127.0.0.1:#{proxy.port}", other: false},
+          @no_env
+        )
+
+      Proxy.put_config(config)
+      expect_ok(bypass)
+
+      assert {:ok, %Req.Response{status: 200}} =
+               Req.get("http://127.0.0.1:#{bypass.port}/x", retry: false)
+
+      assert {:error, _} = Req.get("http://tracker.example.test:#{bypass.port}/x", retry: false)
+      assert ConnectProxy.requests(proxy.log) == []
+    end
+
+    test "the VPN target fails closed while the VPN is down, opening no connection",
+         %{bypass: bypass} do
+      {:ok, proxy} = ConnectProxy.start(respond: :forward)
+      Mydia.Vpn.put_proxy_ready(false)
+
+      {:ok, config} =
+        Proxy.effective(
+          %Mydia.Config.Schema{
+            proxy: %ProxyConfig{target: :vpn},
+            vpn: %Mydia.Config.Schema.Vpn{enabled: true}
+          },
+          @no_env
+        )
+
+      # Point the VPN target at the recording proxy, so any connection attempt
+      # through it would show up in the log. Bypass fails the test on any
+      # request that reaches the target directly.
+      Proxy.put_config(%{config | proxy: {:http, "127.0.0.1", proxy.port, []}})
+
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_down} = err} =
+               Egress.new(:indexers,
+                 url: "http://tracker.example.test:#{bypass.port}/x",
+                 retry: false
+               )
+               |> Req.get()
+
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_down}} =
+               Req.get("http://tracker.example.test:#{bypass.port}/x")
+
+      assert ConnectProxy.requests(proxy.log) == []
+      assert Proxy.describe_error(err, "tracker.example.test") == "Built-in VPN is not connected"
     end
   end
 

@@ -6,6 +6,7 @@ defmodule Mydia.Downloads.TorrentFetch do
   FlareSolverr and scoped cookies. Holds no queue state.
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Downloads.ContentType
   alias Mydia.Downloads.Blacklists
   alias Mydia.Downloads.ReleaseBlacklist
@@ -218,7 +219,7 @@ defmodule Mydia.Downloads.TorrentFetch do
             do: [headers: [{"cookie", scoped_cookie_header}], redirect: false],
             else: []
 
-        case Req.get(final_url, req_opts) do
+        case Egress.get(:indexers, final_url, req_opts) do
           {:ok, %{status: 200, body: body}} when is_binary(body) ->
             # No body preview: a private torrent's announce URL holds the passkey.
             Logger.info("Successfully downloaded file (#{byte_size(body)} bytes)")
@@ -240,8 +241,8 @@ defmodule Mydia.Downloads.TorrentFetch do
             {:error, {:download_failed, "HTTP #{status}: #{body_preview}"}}
 
           {:error, exception} ->
-            Logger.error("Failed to download torrent file: #{inspect(exception)}")
-            {:error, {:download_failed, "Connection error: #{inspect(exception)}"}}
+            Logger.error("Failed to download torrent file: #{error_text(exception)}")
+            {:error, {:download_failed, "Connection error: #{error_text(exception)}"}}
         end
 
       {:error, :too_many_redirects} ->
@@ -253,8 +254,11 @@ defmodule Mydia.Downloads.TorrentFetch do
         {:error, {:download_failed, "Redirect error: #{message}"}}
 
       {:error, {:http_error, exception}} ->
-        Logger.error("HTTP error when downloading from #{log_origin(url)}: #{inspect(exception)}")
-        {:error, {:download_failed, "Connection failed: #{inspect(exception)}"}}
+        Logger.error(
+          "HTTP error when downloading from #{log_origin(url)}: #{error_text(exception)}"
+        )
+
+        {:error, {:download_failed, "Connection failed: #{error_text(exception)}"}}
 
       {:error, {:unexpected_status, status}} ->
         Logger.error("Unexpected HTTP status #{status} when downloading from: #{log_origin(url)}")
@@ -335,7 +339,7 @@ defmodule Mydia.Downloads.TorrentFetch do
 
     # Try HEAD request first - use redirect: false to get redirect responses directly
     # instead of following them, which avoids exception handling
-    case Req.head(url, req_opts) do
+    case Egress.head(:indexers, url, req_opts) do
       {:ok, %{status: status} = response} when status in 301..308 ->
         # This is a redirect response
         case get_location_header(response.headers) do
@@ -400,7 +404,7 @@ defmodule Mydia.Downloads.TorrentFetch do
       [redirect: false] ++
         cookie_header_opt(scoped_cookie_header(url, indexer_name, cookie_header))
 
-    case Req.get(url, req_opts) do
+    case Egress.get(:indexers, url, req_opts) do
       {:ok, %{status: status} = response} when status in 301..308 ->
         # This is a redirect response
         case get_location_header(response.headers) do
@@ -480,6 +484,11 @@ defmodule Mydia.Downloads.TorrentFetch do
       _ -> nil
     end)
   end
+
+  # A refusal such as `Mydia.Net.Proxy.VpnUnavailableError` reads as its
+  # message, not as an inspected struct.
+  defp error_text(exception) when is_exception(exception), do: Exception.message(exception)
+  defp error_text(other), do: inspect(other)
 
   @doc false
   def maybe_add_opt(opts, _key, nil), do: opts

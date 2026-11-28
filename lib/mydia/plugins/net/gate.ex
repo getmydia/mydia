@@ -50,6 +50,15 @@ defmodule Mydia.Plugins.Net.Gate do
   that the gate still resolves DNS itself: plugins need working DNS inside the
   container even when every connection goes through a proxy.
 
+  Which resolver answers depends on the route `Mydia.Net.Proxy.route/3` gives
+  the request's `:egress` category. With the built-in VPN as the proxy target the
+  name is resolved against gluetun's DNS (`127.0.0.1:53`), never the system
+  resolver, so the hostname does not leak to untunneled DNS; when the VPN is not
+  ready the call fails with the VPN's message before any lookup or connection.
+  A direct route or an external proxy URL keeps the system resolver. The
+  address checks and pinning apply to either answer. Tests inject the tunneled
+  resolver with `:tunneled_resolver`.
+
   Every call emits a `plugin` audit event (slug, URL, status, byte size) so
   egress is queryable and surfaceable in the admin UI (U9).
 
@@ -66,6 +75,7 @@ defmodule Mydia.Plugins.Net.Gate do
   require Logger
 
   alias Mydia.Events
+  alias Mydia.Net.Egress
   alias Mydia.Plugins.Error
 
   @default_timeout_ms 5_000
@@ -91,6 +101,8 @@ defmodule Mydia.Plugins.Net.Gate do
     * `:resolver` — `(host -> {:ok, [ip_tuple]} | {:error, term})`, injected in tests
     * `:allow_private` — test seam (see moduledoc)
     * `:approved_endpoints` - exact `%{"scheme", "host", "port"}` entries the operator approved
+    * `:egress` - the `Mydia.Net.Egress` category the request is tagged with
+      (default `:other`), which decides whether the configured proxy applies
     * `:audit` - `:full` (default, the whole URL), `:redacted` (URL without query
       string, fragment or userinfo; the path is kept, so secrets in path segments
       are NOT stripped) or `false` (no event). For high-volume callers whose URLs
@@ -108,7 +120,9 @@ defmodule Mydia.Plugins.Net.Gate do
       with {:ok, uri} <- parse_url(url),
            approved? = approved_endpoint?(uri, approved_endpoints),
            :ok <- check_allowlist(uri.host, allowed, approved?),
-           {:ok, ip} <- resolve_and_validate(uri.host, private_opts(opts, approved?)) do
+           {:ok, resolver} <- choose_resolver(uri.host, opts),
+           resolve_opts = opts |> private_opts(approved?) |> Keyword.put(:resolver, resolver),
+           {:ok, ip} <- resolve_and_validate(uri.host, resolve_opts) do
         perform(uri, ip, opts)
       end
 
@@ -203,6 +217,49 @@ defmodule Mydia.Plugins.Net.Gate do
   defp endpoint_port(_), do: nil
 
   # ── 3. Resolve & validate ─────────────────────────────────────────────────
+
+  # Picks the resolver by how the request will be routed. A request the proxy
+  # config would refuse (built-in VPN not ready) stops here, before any lookup.
+  # Under the built-in VPN target the name is resolved through gluetun's DNS,
+  # so it never reaches untunneled DNS. Everything else uses the system
+  # resolver (or the injected `:resolver`). Validation and pinning are the same
+  # whichever resolver answered.
+  defp choose_resolver(host, opts) do
+    config = Mydia.Net.Proxy.current()
+
+    case Mydia.Net.Proxy.route(host, Keyword.get(opts, :egress, :other), config) do
+      {:error, exception} ->
+        {:error, Error.new(:network_error, Exception.message(exception), %{dispatched: false})}
+
+      {:proxy, _} when config.target == :vpn ->
+        {:ok, Keyword.get(opts, :tunneled_resolver, &tunneled_resolve/1)}
+
+      _direct_or_url_proxy ->
+        {:ok, Keyword.get(opts, :resolver, &default_resolve/1)}
+    end
+  end
+
+  # gluetun's DNS-over-TLS forwarder, which listens on loopback inside the
+  # shared network namespace.
+  @tunnel_nameservers [{{127, 0, 0, 1}, 53}]
+
+  defp tunneled_resolve(host) do
+    charlist = String.to_charlist(host)
+
+    case :inet.parse_address(charlist) do
+      {:ok, ip} ->
+        {:ok, [ip]}
+
+      {:error, _} ->
+        opts = [nameservers: @tunnel_nameservers]
+
+        case :inet_res.lookup(charlist, :in, :a, opts) ++
+               :inet_res.lookup(charlist, :in, :aaaa, opts) do
+          [] -> {:error, :nxdomain}
+          ips -> {:ok, ips}
+        end
+    end
+  end
 
   defp resolve_and_validate(host, opts) do
     resolver = Keyword.get(opts, :resolver, &default_resolve/1)
@@ -356,6 +413,7 @@ defmodule Mydia.Plugins.Net.Gate do
 
   defp perform(uri, ip, opts) do
     timeout = Keyword.get(opts, :timeout, @default_timeout_ms)
+    egress = Keyword.get(opts, :egress, :other)
     max_bytes = Keyword.get(opts, :max_bytes, @default_max_bytes)
     headers = Keyword.get(opts, :headers, %{})
     body = Keyword.get(opts, :body)
@@ -388,7 +446,7 @@ defmodule Mydia.Plugins.Net.Gate do
       # authoritative timeout.
       task =
         Task.Supervisor.async_nolink(Mydia.TaskSupervisor, fn ->
-          do_request(req_opts, uri.host, ip)
+          do_request(egress, req_opts, uri.host, ip)
         end)
 
       case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
@@ -399,8 +457,8 @@ defmodule Mydia.Plugins.Net.Gate do
     end
   end
 
-  defp do_request(req_opts, host, ip) do
-    case Req.request(req_opts) do
+  defp do_request(egress, req_opts, host, ip) do
+    case egress |> Egress.new(req_opts) |> Req.request() do
       {:ok, %Req.Response{body: {:too_large, cap}}} ->
         {:error, Error.new(:too_large, "response exceeded #{cap} bytes")}
 
@@ -410,6 +468,9 @@ defmodule Mydia.Plugins.Net.Gate do
       {:error, %{__struct__: s} = err}
       when s in [Req.TransportError, Req.HTTPError, Mint.TransportError, Mint.HTTPError] ->
         {:error, classify_transport_error(err, host, ip)}
+
+      {:error, %Mydia.Net.Proxy.VpnUnavailableError{} = exception} ->
+        {:error, Error.new(:network_error, Exception.message(exception))}
 
       {:error, reason} ->
         {:error, Error.new(:network_error, "request failed: #{inspect(reason)}")}

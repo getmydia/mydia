@@ -34,6 +34,7 @@ defmodule Mydia.P2p.RelayList do
   require Logger
 
   alias Mydia.Metadata
+  alias Mydia.Net.Egress
 
   @default_relay_url "https://cae1-1.relay.mydia.dev"
   @timeout_ms 3_000
@@ -103,7 +104,8 @@ defmodule Mydia.P2p.RelayList do
     req_options = Keyword.get(opts, :req_options, [])
 
     req =
-      Req.new(
+      Egress.new(
+        :direct,
         base_url: base_url,
         # receive_timeout only bounds the gap between chunks (Finch default
         # 15s), not the whole response. A relay that trickles bytes with

@@ -57,6 +57,7 @@ defmodule Mydia.Metadata.Provider.HTTP do
   """
 
   alias Mydia.Metadata.Provider.Error
+  alias Mydia.Net.Egress
 
   @type request :: Req.Request.t()
   @type response :: Req.Response.t()
@@ -96,7 +97,8 @@ defmodule Mydia.Metadata.Provider.HTTP do
     max_retries = get_in(config, [:options, :max_retries]) || @default_max_retries
 
     req =
-      Req.new(
+      Egress.new(
+        :metadata,
         base_url: base_url,
         receive_timeout: timeout,
         connect_options: [timeout: connect_timeout],

@@ -6,6 +6,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSeedingComponents do
   use MydiaWeb, :html
 
   import MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents
+  import MydiaWeb.SettingsFieldComponents
 
   attr :form, Phoenix.HTML.Form, required: true
   attr :sources, :map, required: true, doc: "Settings.sources/1; a missing field reads :default"

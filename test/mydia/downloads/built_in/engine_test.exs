@@ -19,8 +19,8 @@ defmodule Mydia.Downloads.BuiltIn.EngineTest do
       enabled?: true,
       download_path: Path.join(tmp_dir, "downloads"),
       state_dir: Path.join(tmp_dir, "rqbit"),
-      vpn?: Map.get(ctx, :vpn, false),
-      vpn_interface: "tun0"
+      tunnel?: Map.get(ctx, :vpn, false),
+      vpn_interface: if(Map.get(ctx, :vpn, false), do: "tun0")
     }
 
     args_file = Path.join(tmp_dir, "args")
@@ -123,7 +123,7 @@ defmodule Mydia.Downloads.BuiltIn.EngineTest do
 
   @tag :tmp_dir
   @tag vpn: true
-  test "args bind to the tunnel when the VPN is on", ctx do
+  test "args bind to the tunnel when torrents go through the VPN", ctx do
     args = Engine.args(ctx.config, 3030, 6881)
     assert ["--bind-device", "tun0"] == Enum.slice(args, 5, 2)
   end

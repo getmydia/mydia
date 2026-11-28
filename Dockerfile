@@ -488,11 +488,15 @@ COPY --from=gluetun /out/gluetun /usr/local/bin/gluetun
 # provides and Alpine's package does not.
 RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
 # The built-in engine and the leak check's curl run as group mydia-torrent:
-# gluetun's split mode tunnels exactly that group. setgid on the binaries is
-# what switches the group, so the BEAM needs no capabilities.
-# GID 65530 is fixed so the entrypoint's PGID remap can tell this group from
-# any other and never delete it. PGID=65530 is refused.
+# gluetun's split mode tunnels exactly the group SPLIT_TUNNEL_GID names.
+# setgid on the binaries is what switches the group, so the BEAM needs no
+# capabilities. With torrents through the VPN that is mydia-torrent; with
+# torrents direct it is mydia-vpn, which no binary is setgid to, so only
+# gluetun (and its HTTP proxy) is tunneled.
+# GIDs 65530 and 65531 are fixed so the entrypoint's PGID remap can tell these
+# groups from any other and never delete them. PGID=65530 or 65531 is refused.
 RUN addgroup -g 65530 mydia-torrent && \
+    addgroup -g 65531 mydia-vpn && \
     cp /usr/bin/curl /usr/local/bin/torrent-curl && \
     chgrp mydia-torrent /usr/local/bin/rqbit /usr/local/bin/torrent-curl && \
     chmod 2755 /usr/local/bin/rqbit /usr/local/bin/torrent-curl

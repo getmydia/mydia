@@ -21,7 +21,7 @@ defmodule Mydia.Test.ConnectProxy do
 
   ## Test topology
 
-  `Mydia.Net.Proxy.route/2` sends loopback and single-label hosts direct, so a
+  `Mydia.Net.Proxy.route/3` sends loopback and single-label hosts direct, so a
   test cannot reach a loopback Bypass server through the proxy by its real
   address. Instead it addresses the target as
   `http://tracker.example.test:<bypass_port>`: that name has a dot and is not

@@ -18,6 +18,8 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
 
   require Logger
 
+  alias Mydia.Net.Egress
+  alias Mydia.Net.Proxy.VpnUnavailableError
   alias Mydia.Subtitles.Provider.Gestdown.Languages
   alias Mydia.Subtitles.Provider.QuotaInfo
   alias Mydia.Subtitles.Provider.SearchResult
@@ -30,12 +32,9 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
     with {:ok, tvdb_id} <- fetch_tvdb_id(params),
          {:ok, season, episode} <- fetch_episode(params),
          {:ok, show_id} <- find_show(config, tvdb_id) do
-      results =
-        params
-        |> requested_languages()
-        |> Enum.flat_map(&search_language(config, show_id, season, episode, &1))
-
-      {:ok, results}
+      params
+      |> requested_languages()
+      |> search_languages(config, show_id, season, episode)
     else
       {:error, :show_not_found} -> {:ok, []}
       {:error, reason} -> {:error, reason}
@@ -117,6 +116,17 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
     end
   end
 
+  # A failed language search is logged and skipped, except a VPN refusal,
+  # which stops the search so the chain reports it instead of "no results".
+  defp search_languages(languages, config, show_id, season, episode) do
+    Enum.reduce_while(languages, {:ok, []}, fn language, {:ok, acc} ->
+      case search_language(config, show_id, season, episode, language) do
+        {:error, _vpn_refusal} = error -> {:halt, error}
+        results -> {:cont, {:ok, acc ++ results}}
+      end
+    end)
+  end
+
   defp search_language(config, show_id, season, episode, {code, name}) do
     path = "/subtitles/get/#{show_id}/#{season}/#{episode}/#{URI.encode(name)}"
 
@@ -131,6 +141,9 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
 
       {:error, :not_found} ->
         []
+
+      {:error, {:transport, %VpnUnavailableError{}}} = error ->
+        error
 
       {:error, reason} ->
         Logger.warning("Gestdown language search failed",
@@ -166,7 +179,7 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
   # Raw bytes, not JSON. `decode_body: false` matters because Req would
   # otherwise try to interpret a subtitle body by content type.
   defp fetch_body(url) do
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            decode_body: false,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout
@@ -174,6 +187,7 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
       {:ok, %{status: 200, body: body}} when is_binary(body) -> {:ok, body}
       {:ok, %{status: 404}} -> {:error, :not_found}
       {:ok, %{status: status}} -> {:error, {:http_error, status}}
+      {:error, %VpnUnavailableError{} = error} -> {:error, {:transport, error}}
       {:error, %{reason: reason}} -> {:error, {:transport, reason}}
       {:error, reason} -> {:error, {:transport, reason}}
     end
@@ -182,7 +196,7 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
   defp get(config, path) do
     url = base_url(config) <> path
 
-    case Req.get(url,
+    case Egress.get(:metadata, url,
            headers: [{"user-agent", Mydia.Metadata.Provider.HTTP.user_agent()}],
            receive_timeout: @timeout
          ) do
@@ -200,6 +214,9 @@ defmodule Mydia.Subtitles.Provider.Gestdown do
 
       {:ok, %{status: status}} ->
         {:error, {:http_error, status}}
+
+      {:error, %VpnUnavailableError{} = error} ->
+        {:error, {:transport, error}}
 
       {:error, %{reason: reason}} ->
         {:error, {:transport, reason}}

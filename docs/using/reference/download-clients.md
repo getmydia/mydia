@@ -22,15 +22,16 @@ managed client named after the built-in engine, with a status panel.
 
 ### Set it up from the UI
 
-Everything about the built-in client, its VPN included, is set from Admin,
-Download Clients. Changes apply without restarting the container.
+The built-in client is set from Admin, Download Clients, and its VPN from the
+**VPN** row in Admin, Settings. Changes apply without restarting the
+container.
 
 1. Open Admin, Download Clients and press **Configure** on the Built-in panel.
    When the client is off the panel still shows, with the reason and an
    **Enable** button.
 2. On the **Torrent** tab, choose Automatic, On or Off, and set the download
    path and listen port. State path and API port are under Advanced.
-3. On the **VPN** tab, turn the VPN on, pick your provider and VPN type, and
+3. In Admin, Settings, open the **VPN** row, turn the VPN on, pick your provider and VPN type, and
    enter your credentials. Add a server country, region, city or hostname if
    you want to choose where you connect, and turn on port forwarding if your
    provider offers it. Lists are comma-separated.
@@ -47,7 +48,7 @@ WireGuard private key) are never shown again; the form shows "Saved" and a
 Replace button.
 
 What the UI cannot do is give the container the permissions the VPN needs
-(`NET_ADMIN`, the tun device and a sysctl). When one is missing, the VPN tab
+(`NET_ADMIN`, the tun device and a sysctl). When one is missing, the VPN row
 is disabled and shows the exact lines to add to your compose file. Recreate the
 container after adding them.
 
@@ -110,10 +111,15 @@ applies to new grabs; torrents already running finish where they started.
 - **No web UI.** The engine has no web interface of its own, so the Downloads
   page shows no "Open" button for it. Mydia's Downloads page is where you
   manage its torrents.
-- **VPN (experimental).** Mydia runs a patched gluetun that tunnels only the
-  built-in client. The engine starts once the VPN is up and a leak check
-  passes, and stops when it drops. Changing any VPN setting runs the same
-  checks again before the engine resumes. The panel shows the VPN state,
+- **VPN (experimental).** Mydia runs a patched gluetun that tunnels the
+  built-in client by default. The VPN has its own row in Admin, Settings and
+  runs without the built-in client. To keep torrents on the direct connection
+  while the VPN stays up, turn off torrents through the VPN
+  (`MYDIA_TORRENT_THROUGH_VPN=false`). With torrents through the VPN, the
+  engine starts once the VPN is up and a leak check passes, and stops when it
+  drops; changing any VPN setting runs the same checks again before the engine
+  resumes. With torrents on the direct connection, the engine starts without
+  waiting for the VPN and keeps running when it drops. The panel shows the VPN state,
   public IP, forwarded port and the reason for any failure.
 
 ### Only the files Mydia needs

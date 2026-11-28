@@ -12,6 +12,7 @@ defmodule Mydia.Indexers.Cardigann.LiveCheck do
   talks to real trackers, so it never runs in CI or on a schedule.
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.Adapter.Error
   alias Mydia.Indexers.Cardigann.LiveCheck.Outcome
   alias Mydia.Indexers.Cardigann.ResponseCheck
@@ -174,7 +175,7 @@ defmodule Mydia.Indexers.Cardigann.LiveCheck do
   end
 
   defp request_torrent(url, hops) do
-    case Req.get(url,
+    case Egress.get(:indexers, url,
            redirect: false,
            retry: false,
            decode_body: false,
@@ -307,7 +308,11 @@ defmodule Mydia.Indexers.Cardigann.LiveCheck do
   defp capture_details_page(dir, %Parsed{id: id, download: download}, %{download_url: url})
        when is_map(download) and is_binary(url) do
     if not String.starts_with?(url, "magnet:") do
-      case Req.get(url, retry: false, decode_body: false, receive_timeout: @grab_timeout) do
+      case Egress.get(:indexers, url,
+             retry: false,
+             decode_body: false,
+             receive_timeout: @grab_timeout
+           ) do
         {:ok, %Req.Response{status: 200, body: body}} when is_binary(body) ->
           File.write!(Path.join([dir, safe_dirname(id), "download_response.html"]), body)
 

@@ -5,7 +5,10 @@ defmodule Mydia.Health.Alerts.Observations do
   Every source is already cached in memory or is a local filesystem check, so
   gathering makes no network calls:
 
-    * the built-in torrent client's `Status` (VPN, engine, disk),
+    * the built-in torrent client's `Status` (engine, disk),
+    * the built-in VPN's `Mydia.Vpn.Status`, with its config (whether
+      torrents go through it, and VPN keys the YAML file still has in their
+      old place),
     * `ClientHealth.status_map/0` for every download client,
     * `Indexers.Health.status_map/0` merged with
       `CardigannSummary.status_map/0`, as the home dashboard does,
@@ -13,7 +16,7 @@ defmodule Mydia.Health.Alerts.Observations do
       enabled, local library root; a root that does not answer is reported
       as not responding.
 
-  Returns `%{key => nil | observation}`. The four fixed keys are always
+  Returns `%{key => nil | observation}`. The six fixed keys are always
   present; `{:library_root_missing, id}` appears only for a failing root.
 
   A source that raises or exits is logged at most once an hour and its
@@ -26,6 +29,8 @@ defmodule Mydia.Health.Alerts.Observations do
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.Status
   alias Mydia.Downloads.ClientHealth
+  alias Mydia.Vpn.Config, as: VpnConfig
+  alias Mydia.Vpn.Status, as: VpnStatus
   alias Mydia.Health.Alerts.{DirProbe, Evaluator}
   alias Mydia.Indexers.CardigannSummary
   alias Mydia.Settings
@@ -33,22 +38,29 @@ defmodule Mydia.Health.Alerts.Observations do
   alias Mydia.Settings.RuntimeConfig
 
   @log_every_seconds 3600
+  # The VPN form lives on its row in Admin, Settings.
+  @vpn_fix_path "/admin/settings#vpn-settings-row"
 
   @spec gather(keyword()) :: Evaluator.observations()
   def gather(sources \\ default_sources()) do
     built_in = read(sources, :built_in_status, nil)
+    vpn = read(sources, :vpn_status, nil)
+    vpn_config = read(sources, :vpn_config, nil)
+    vpn_torrent_reason = Mydia.Vpn.torrent_blocking_reason(vpn_config, vpn)
     clients = read(sources, :client_status, %{})
     indexers = read(sources, :indexer_status, %{})
     paths = read(sources, :library_paths, [])
     dir? = Keyword.fetch!(sources, :dir?)
 
-    built_in_blocked = built_in_blocked(built_in)
+    built_in_blocked = built_in_blocked(built_in, vpn_torrent_reason)
 
     %{
       built_in_blocked: built_in_blocked,
+      vpn_down: vpn_down(vpn, built_in != nil and vpn_torrent_reason != nil),
       built_in_low_disk: built_in_low_disk(built_in),
       all_download_clients_down: all_clients_down(clients, built_in_blocked != nil),
-      all_indexers_down: all_indexers_down(indexers)
+      all_indexers_down: all_indexers_down(indexers),
+      vpn_config_moved: vpn_config_moved(vpn_config)
     }
     |> Map.merge(missing_roots(paths, dir?))
   end
@@ -57,6 +69,8 @@ defmodule Mydia.Health.Alerts.Observations do
   def default_sources do
     [
       built_in_status: fn -> if Process.whereis(Status), do: Status.get() end,
+      vpn_status: &Mydia.Vpn.status/0,
+      vpn_config: &Mydia.Vpn.config/0,
       client_status: &ClientHealth.status_map/0,
       indexer_status: fn ->
         Map.merge(Mydia.Indexers.Health.status_map(), CardigannSummary.status_map())
@@ -66,10 +80,12 @@ defmodule Mydia.Health.Alerts.Observations do
     ]
   end
 
-  defp built_in_blocked(nil), do: nil
+  defp built_in_blocked(nil, _vpn_reason), do: nil
 
-  defp built_in_blocked(%Status{} = status) do
-    case Status.blocking_reason(status) do
+  # While torrents are tunneled the VPN's reason comes first, as in
+  # `BuiltIn.guard/3`.
+  defp built_in_blocked(%Status{} = status, vpn_reason) do
+    case vpn_reason || Status.blocking_reason(status) do
       nil ->
         nil
 
@@ -81,6 +97,43 @@ defmodule Mydia.Health.Alerts.Observations do
         }
     end
   end
+
+  # When the built-in client is already blocked by the VPN, that alert names
+  # the cause; a second banner would be noise.
+  defp vpn_down(nil, _named_by_built_in?), do: nil
+  defp vpn_down(_status, true), do: nil
+
+  defp vpn_down(%VpnStatus{} = status, false) do
+    case VpnStatus.blocking_reason(status) do
+      nil ->
+        nil
+
+      reason ->
+        %{
+          title: "The built-in VPN is not working",
+          detail: VpnStatus.describe(reason),
+          fix_path: @vpn_fix_path
+        }
+    end
+  end
+
+  # VPN keys left under built_in_torrent in the YAML file are ignored, so the
+  # VPN the operator configured there is not running.
+  defp vpn_config_moved(%VpnConfig{warnings: warnings}) do
+    case for({:moved_config_key, _, _} = w <- warnings, do: VpnStatus.describe(w)) do
+      [] ->
+        nil
+
+      details ->
+        %{
+          title: "VPN settings in the YAML file are ignored",
+          detail: Enum.join(details, " "),
+          fix_path: @vpn_fix_path
+        }
+    end
+  end
+
+  defp vpn_config_moved(_config), do: nil
 
   defp built_in_low_disk(%Status{disk: {:low, %{free: free, reserve: reserve}}}) do
     %{
@@ -157,8 +210,9 @@ defmodule Mydia.Health.Alerts.Observations do
   defp all_unhealthy?([]), do: false
   defp all_unhealthy?(statuses), do: Enum.all?(statuses, &(&1 == :unhealthy))
 
+  # A source left out (tests) reads as the fallback.
   defp read(sources, name, fallback) do
-    Keyword.fetch!(sources, name).()
+    Keyword.get(sources, name, fn -> fallback end).()
   rescue
     e ->
       log_failure(name, Exception.message(e))

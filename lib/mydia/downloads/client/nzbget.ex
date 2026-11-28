@@ -82,6 +82,7 @@ defmodule Mydia.Downloads.Client.Nzbget do
   @impl true
   def supported_protocols, do: [:nzb]
 
+  alias Mydia.Net.Egress
   alias Mydia.Downloads.Client.{Error, HTTP}
   alias Mydia.Downloads.Priority
   alias Mydia.Downloads.Client.Helpers
@@ -526,7 +527,7 @@ defmodule Mydia.Downloads.Client.Nzbget do
 
     # Configure Req with reasonable timeouts and no retries
     # to avoid test timeouts when connecting to unreachable hosts
-    case Req.get(url,
+    case Egress.get(:indexers, url,
            connect_options: [timeout: 5000],
            receive_timeout: 10_000,
            max_retries: 0

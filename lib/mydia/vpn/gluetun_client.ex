@@ -1,8 +1,11 @@
-defmodule Mydia.Downloads.BuiltIn.GluetunClient do
+defmodule Mydia.Vpn.GluetunClient do
   @moduledoc "Reads gluetun's control server (`/v1/...`, `X-API-Key` auth)."
 
+  alias Mydia.Net.Egress
+
   def new(base_url, api_key) do
-    Req.new(
+    Egress.new(
+      :direct,
       base_url: base_url,
       headers: [{"x-api-key", api_key}],
       retry: false,

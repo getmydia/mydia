@@ -4,6 +4,7 @@ defmodule Mydia.Config.LoaderBuiltInTorrentTest do
 
   alias Mydia.Config.Env.BuiltInTorrentEnv
   alias Mydia.Config.Loader
+  alias Mydia.Config.Loader.YamlMigrations
 
   defp env(map), do: fn name -> Map.get(map, name) end
 
@@ -92,17 +93,102 @@ defmodule Mydia.Config.LoaderBuiltInTorrentTest do
            )
   end
 
-  test "provider implies vpn_enabled, blank does not" do
-    r = BuiltInTorrentEnv.load(env(%{"MYDIA_VPN_SERVICE_PROVIDER" => " ProtonVPN "}))
-    assert r.vpn_enabled == true
-    assert r.vpn_provider == "protonvpn"
+  test "through_vpn defaults to unset and reads MYDIA_TORRENT_THROUGH_VPN" do
+    refute Map.has_key?(BuiltInTorrentEnv.load(env(%{})), :through_vpn)
 
-    assert BuiltInTorrentEnv.load(env(%{"MYDIA_VPN_SERVICE_PROVIDER" => "  "})) == %{}
+    assert BuiltInTorrentEnv.load(env(%{"MYDIA_TORRENT_THROUGH_VPN" => "false"})).through_vpn ==
+             false
+
+    assert BuiltInTorrentEnv.load(env(%{"MYDIA_TORRENT_THROUGH_VPN" => "1"})).through_vpn == true
+
+    refute Map.has_key?(
+             BuiltInTorrentEnv.load(env(%{"MYDIA_TORRENT_THROUGH_VPN" => "maybe"})),
+             :through_vpn
+           )
+
+    assert %Mydia.Config.Schema.BuiltInTorrent{}.through_vpn == true
   end
 
-  test "port forwarding accepts on" do
-    r = BuiltInTorrentEnv.load(env(%{"MYDIA_VPN_VPN_PORT_FORWARDING" => "on"}))
-    assert r.vpn_port_forwarding == true
+  describe "moved VPN keys in YAML" do
+    @yaml_path "test/fixtures/loader_moved_vpn_keys.yml"
+
+    setup do
+      File.mkdir_p!(Path.dirname(@yaml_path))
+      YamlMigrations.put_moved_vpn_keys([])
+
+      on_exit(fn ->
+        File.rm(@yaml_path)
+        YamlMigrations.put_moved_vpn_keys([])
+      end)
+    end
+
+    test "are logged at error and reach the VPN config as warnings" do
+      File.write!(@yaml_path, """
+      built_in_torrent:
+        vpn_provider: mullvad
+        listen_port: 6881
+      """)
+
+      log =
+        ExUnit.CaptureLog.capture_log([level: :error], fn ->
+          assert {:ok, config} = Loader.load(config_file: @yaml_path, sources: [:yaml])
+
+          vpn =
+            Mydia.Vpn.Config.from_runtime(config.vpn, nil, %{},
+              moved_keys: YamlMigrations.moved_vpn_keys()
+            )
+
+          assert {:moved_config_key, "vpn_provider", "provider"} in vpn.warnings
+        end)
+
+      assert log =~ "[error]"
+      assert log =~ "built_in_torrent.vpn_provider"
+    end
+
+    test "a YAML file without them clears the recorded keys" do
+      YamlMigrations.put_moved_vpn_keys([{"vpn_provider", "provider"}])
+      File.write!(@yaml_path, "built_in_torrent:\n  listen_port: 6881\n")
+
+      assert {:ok, _config} = Loader.load(config_file: @yaml_path, sources: [:yaml])
+      assert YamlMigrations.moved_vpn_keys() == []
+    end
+
+    test "are ignored with a warning naming each old and new key" do
+      File.write!(@yaml_path, """
+      built_in_torrent:
+        vpn_provider: mullvad
+        vpn_server_countries: Atlantis
+        listen_port: 6881
+      """)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, config} = Loader.load(config_file: @yaml_path, sources: [:yaml])
+          assert config.built_in_torrent.listen_port == 6881
+          assert config.vpn.provider == nil
+          assert config.vpn.enabled == false
+        end)
+
+      assert log =~ "built_in_torrent.vpn_provider"
+      assert log =~ "vpn.provider"
+      assert log =~ "built_in_torrent.vpn_server_countries"
+      assert log =~ "vpn.server_countries"
+    end
+
+    test "no warning when none were set" do
+      File.write!(
+        @yaml_path,
+        "built_in_torrent:\n  listen_port: 6881\nvpn:\n  provider: mullvad\n"
+      )
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:ok, config} = Loader.load(config_file: @yaml_path, sources: [:yaml])
+          assert config.vpn.provider == "mullvad"
+        end)
+
+      refute log =~ "vpn_provider"
+    end
   end
 
   describe "reload/1" do

@@ -17,8 +17,12 @@ defmodule Mydia.Net.ProxyAdapter do
        may live on the LAN) to their resolved IP, and a proxy cannot reach those;
     3. otherwise routes on the effective host, `connect_options[:hostname]` when
        set (the SSRF gate pins the URL to a validated IP and passes the real name
-       there), else the URL host, and merges `proxy:` and `proxy_headers:` into
-       `connect_options` when `Mydia.Net.Proxy.route/2` says to proxy;
+       there), else the URL host, and on the request's egress category
+       (`Mydia.Net.Egress.category/1`, `:other` when untagged). It merges
+       `proxy:` and `proxy_headers:` into `connect_options` when
+       `Mydia.Net.Proxy.route/3` says to proxy, and when it returns an error
+       (the VPN target while the VPN is down) hands that exception back to Req
+       without opening any connection, so the request never goes direct;
     4. for a plain-http request pinned by the SSRF gate (`:hostname` set) that
        it proxies, drops `:hostname` for the hop: Mint writes the absolute-form
        request line from it, which would let the proxy resolve the name itself
@@ -30,11 +34,13 @@ defmodule Mydia.Net.ProxyAdapter do
   The request handed back to Req carries the caller's original
   `connect_options`, never the injected ones. Req builds redirects and retries
   from that request, so each later hop is routed afresh for its own host
-  instead of inheriting the first hop's proxy.
+  instead of inheriting the first hop's proxy. The egress category lives in the
+  request's private map, which those rebuilt requests keep.
 
   Requests that set their own `adapter:` or `plug:` (`Req.Test`) never reach it.
   """
 
+  alias Mydia.Net.Egress
   alias Mydia.Net.Proxy
   alias Mydia.Net.Proxy.Bypass
   alias Mydia.Plugins.Net.Gate
@@ -44,12 +50,14 @@ defmodule Mydia.Net.ProxyAdapter do
   def run(%Req.Request{options: options} = request) do
     original = Map.fetch(options, :connect_options)
 
-    {request, response} =
-      request
-      |> apply_proxy(Proxy.current())
-      |> Req.Finch.run()
+    case apply_proxy(request, Proxy.current()) do
+      {:error, exception} ->
+        {request, exception}
 
-    {restore_connect_options(request, original), response}
+      %Req.Request{} = routed ->
+        {routed, response} = Req.Finch.run(routed)
+        {restore_connect_options(routed, original), response}
+    end
   end
 
   defp restore_connect_options(request, {:ok, connect_options}),
@@ -59,7 +67,8 @@ defmodule Mydia.Net.ProxyAdapter do
     do: Req.Request.delete_option(request, :connect_options)
 
   @doc false
-  @spec apply_proxy(Req.Request.t(), Proxy.t() | nil) :: Req.Request.t()
+  @spec apply_proxy(Req.Request.t(), Proxy.t() | nil) ::
+          Req.Request.t() | {:error, Exception.t()}
   def apply_proxy(request, nil), do: request
 
   def apply_proxy(%Req.Request{options: options} = request, config) do
@@ -78,9 +87,12 @@ defmodule Mydia.Net.ProxyAdapter do
       true ->
         host = Keyword.get(connect_options, :hostname) || request.url.host
 
-        case Proxy.route(host, config) do
+        case Proxy.route(host, Egress.category(request), config) do
           :direct ->
             request
+
+          {:error, exception} ->
+            {:error, exception}
 
           {:proxy, proxy_opts} ->
             Req.Request.put_option(

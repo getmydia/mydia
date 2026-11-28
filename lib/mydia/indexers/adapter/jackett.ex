@@ -41,6 +41,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
 
   @behaviour Mydia.Indexers.Adapter
 
+  alias Mydia.Net.Egress
   alias Mydia.Indexers.{SearchResult, QualityParser}
   alias Mydia.Indexers.Adapter.Error
   alias Mydia.Indexers.SearchStats.Network
@@ -64,7 +65,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
     query_string = URI.encode_query(params)
     full_url = "#{url}?#{query_string}"
 
-    case Req.get(full_url, receive_timeout: 10_000, retry: false) do
+    case Egress.get(:indexers, full_url, receive_timeout: 10_000, retry: false) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         parse_caps_response(body)
 
@@ -78,7 +79,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
         {:error, Error.connection_failed("Connection failed: #{inspect(reason)}")}
 
       {:error, reason} ->
-        {:error, Error.connection_failed("Request failed: #{inspect(reason)}")}
+        {:error, Error.connection_failed("Request failed: #{error_text(reason)}")}
     end
   end
 
@@ -90,7 +91,8 @@ defmodule Mydia.Indexers.Adapter.Jackett do
     Logger.debug("Jackett search: #{Helpers.redact_url(url)}")
 
     response =
-      Req.get(
+      Egress.get(
+        :indexers,
         url,
         Network.count_dispatches(
           receive_timeout: timeout,
@@ -120,7 +122,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
         {:error, Error.connection_failed("Request timeout")}
 
       {:error, reason} ->
-        {:error, Error.search_failed("Request failed: #{inspect(reason)}")}
+        {:error, Error.search_failed("Request failed: #{error_text(reason)}")}
     end
   end
 
@@ -139,6 +141,11 @@ defmodule Mydia.Indexers.Adapter.Jackett do
   end
 
   ## Private Functions
+
+  # A refusal such as `Mydia.Net.Proxy.VpnUnavailableError` reads as its
+  # message, not as an inspected struct.
+  defp error_text(exception) when is_exception(exception), do: Exception.message(exception)
+  defp error_text(other), do: inspect(other)
 
   defp build_url(config, path) do
     scheme = if Map.get(config, :use_ssl, false), do: "https", else: "http"
@@ -203,7 +210,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
     query_string = URI.encode_query(params)
     full_url = "#{url}?#{query_string}"
 
-    case Req.get(full_url, receive_timeout: 10_000) do
+    case Egress.get(:indexers, full_url, receive_timeout: 10_000) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         parse_capabilities_xml(body)
 
@@ -211,7 +218,7 @@ defmodule Mydia.Indexers.Adapter.Jackett do
         {:error, Error.connection_failed("HTTP #{status}")}
 
       {:error, reason} ->
-        {:error, Error.connection_failed("Request failed: #{inspect(reason)}")}
+        {:error, Error.connection_failed("Request failed: #{error_text(reason)}")}
     end
   end
 

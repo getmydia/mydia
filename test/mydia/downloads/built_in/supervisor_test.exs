@@ -1,7 +1,7 @@
 defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
   use ExUnit.Case, async: true
 
-  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status, Vpn}
+  alias Mydia.Downloads.BuiltIn.{Config, Engine, SpaceGuard, Status, VpnGate}
   alias Mydia.Downloads.BuiltIn.Supervisor, as: BuiltInSupervisor
 
   defp ids(children), do: Enum.map(children, &Supervisor.child_spec(&1, []).id)
@@ -35,12 +35,24 @@ defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
     assert opts[:status] == Status
   end
 
-  test "with a VPN the gate starts it" do
-    children =
-      BuiltInSupervisor.children(%Config{enabled?: true, vpn?: true}, credentials: {"u", "p"})
+  # The VPN runs in its own tree; the gate follows its status and starts the
+  # engine, so a tunneled engine does not autostart.
+  test "with torrents tunneled the gate is added and the engine does not autostart" do
+    config = %Config{enabled?: true, tunnel?: true, vpn_interface: "tun0"}
+    children = BuiltInSupervisor.children(config, credentials: {"u", "p"})
 
-    assert ids(children) == [Status, Engine, Vpn, SpaceGuard]
+    assert ids(children) == [Status, Engine, VpnGate, SpaceGuard]
     assert engine_opts(children)[:autostart] == false
+
+    spec = Enum.find(children, &(Supervisor.child_spec(&1, []).id == VpnGate))
+    {VpnGate, :start_link, [opts]} = Supervisor.child_spec(spec, []).start
+    assert opts[:config] == config
+  end
+
+  test "with torrents off the tunnel there is no gate and the engine autostarts" do
+    children = BuiltInSupervisor.children(%Config{enabled?: true}, credentials: {"u", "p"})
+    refute VpnGate in ids(children)
+    assert engine_opts(children)[:autostart] == true
   end
 
   test "the engine's API port comes from the config" do
@@ -55,32 +67,16 @@ defmodule Mydia.Downloads.BuiltIn.SupervisorTest do
     assert engine_spec(children).shutdown == 15_000
   end
 
-  defp vpn_opts(children) do
-    spec = Enum.find(children, &(Supervisor.child_spec(&1, []).id == Vpn))
-    {Vpn, :start_link, [opts]} = Supervisor.child_spec(spec, []).start
-    opts
-  end
-
-  test "the gate gets the hash of the settings file it waits for" do
-    children =
-      BuiltInSupervisor.children(%Config{enabled?: true, vpn?: true},
-        credentials: {"u", "p"},
-        expected_hash: "abc123"
-      )
-
-    assert vpn_opts(children)[:expected_hash] == "abc123"
-  end
-
   test "Status starts with the config's warnings" do
     children =
       BuiltInSupervisor.children(
-        %Config{enabled?: true, warnings: [{:vpn_settings_write_failed, :eacces}]},
+        %Config{enabled?: true, warnings: [{:invalid_port, "x"}]},
         credentials: {"u", "p"}
       )
 
     spec = Enum.find(children, &(Supervisor.child_spec(&1, []).id == Status))
     {Status, :start_link, [opts]} = Supervisor.child_spec(spec, []).start
-    assert opts[:warnings] == [{:vpn_settings_write_failed, :eacces}]
+    assert opts[:warnings] == [{:invalid_port, "x"}]
   end
 
   test "start_link builds its children from :config and registers no name" do

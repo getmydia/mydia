@@ -66,6 +66,7 @@ defmodule Mydia.Config.Schema do
           flaresolverr: __MODULE__.FlareSolverr.t() | nil,
           proxy: __MODULE__.Proxy.t() | nil,
           built_in_torrent: __MODULE__.BuiltInTorrent.t() | nil,
+          vpn: __MODULE__.Vpn.t() | nil,
           cardigann: __MODULE__.Cardigann.t() | nil,
           remote_access: __MODULE__.RemoteAccess.t() | nil,
           download_clients: [__MODULE__.DownloadClient.t()],
@@ -321,6 +322,7 @@ defmodule Mydia.Config.Schema do
     embeds_one :flaresolverr, Mydia.Config.Schema.FlareSolverr, on_replace: :update
     embeds_one :proxy, Mydia.Config.Schema.Proxy, on_replace: :update
     embeds_one :built_in_torrent, Mydia.Config.Schema.BuiltInTorrent, on_replace: :update
+    embeds_one :vpn, Mydia.Config.Schema.Vpn, on_replace: :update
     embeds_one :cardigann, Mydia.Config.Schema.Cardigann, on_replace: :update
     embeds_one :ui, Mydia.Config.Schema.Ui, on_replace: :update
     embeds_one :smart_space, Mydia.Config.Schema.SmartSpace, on_replace: :update
@@ -489,6 +491,7 @@ defmodule Mydia.Config.Schema do
     |> cast_embed(:flaresolverr)
     |> cast_embed(:proxy)
     |> cast_embed(:built_in_torrent)
+    |> cast_embed(:vpn)
     |> cast_embed(:cardigann)
     |> cast_embed(:remote_access)
     |> cast_embed(:download_clients, with: &DownloadClientChangeset.changeset/2)
@@ -836,31 +839,22 @@ defmodule Mydia.Config.Schema do
     |> validate_required([:slug])
   end
 
-  defp validate_configuration(changeset) do
-    # At least one auth method must be enabled
-    if changeset.valid? do
-      auth = get_embed(changeset, :auth)
-
-      if auth do
-        local_enabled = Ecto.Changeset.get_field(auth, :local_enabled, false)
-        oidc_enabled = Ecto.Changeset.get_field(auth, :oidc_enabled, false)
-
-        if not local_enabled and not oidc_enabled do
-          add_error(
-            changeset,
-            :auth,
-            "at least one authentication method (local or OIDC) must be enabled"
-          )
-        else
-          changeset
-        end
-      else
-        changeset
-      end
+  # At least one auth method must be enabled
+  defp validate_configuration(%{valid?: true} = changeset) do
+    with %Ecto.Changeset{} = auth <- get_embed(changeset, :auth),
+         false <- Ecto.Changeset.get_field(auth, :local_enabled, false),
+         false <- Ecto.Changeset.get_field(auth, :oidc_enabled, false) do
+      add_error(
+        changeset,
+        :auth,
+        "at least one authentication method (local or OIDC) must be enabled"
+      )
     else
-      changeset
+      _ -> changeset
     end
   end
+
+  defp validate_configuration(changeset), do: changeset
 
   @doc """
   Returns the default configuration as a map.
@@ -885,6 +879,7 @@ defmodule Mydia.Config.Schema do
       flaresolverr: %__MODULE__.FlareSolverr{},
       proxy: %__MODULE__.Proxy{},
       built_in_torrent: %__MODULE__.BuiltInTorrent{},
+      vpn: %__MODULE__.Vpn{},
       cardigann: %__MODULE__.Cardigann{},
       remote_access: %__MODULE__.RemoteAccess{}
     }

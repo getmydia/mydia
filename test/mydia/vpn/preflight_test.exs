@@ -1,7 +1,7 @@
-defmodule Mydia.Downloads.BuiltIn.PreflightTest do
+defmodule Mydia.Vpn.PreflightTest do
   use ExUnit.Case, async: true
 
-  alias Mydia.Downloads.BuiltIn.Preflight
+  alias Mydia.Vpn.Preflight
 
   @moduletag :tmp_dir
 

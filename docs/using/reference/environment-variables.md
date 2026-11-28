@@ -176,6 +176,7 @@ blank value counts as unset.
 | `MYDIA_TORRENT_SEED_GOAL_ACTION` | `pause` | What happens at the target: `pause` or `remove` (remove from the client once imported). Switching to `remove` also removes, with their files, imported torrents already in the client that are past the target, including ones resumed by hand. |
 | `MYDIA_TORRENT_DOWNLOAD_LIMIT` | unlimited | Maximum download speed in KiB/s, a whole number from 16 to 4194303 (rqbit cannot move a 16 KiB block under a lower limit). Any other value is ignored with a warning in the admin UI. |
 | `MYDIA_TORRENT_UPLOAD_LIMIT` | unlimited | Maximum upload speed in KiB/s, a whole number from 16 to 4194303 (rqbit cannot move a 16 KiB block under a lower limit). Any other value is ignored with a warning in the admin UI. |
+| `MYDIA_TORRENT_THROUGH_VPN` | `true` | With the VPN up, `true` sends the built-in client's traffic through it. `false` keeps torrents on the direct connection while the VPN stays up for the proxy target below. |
 | `MYDIA_VPN_SERVICE_PROVIDER` | unset | Sets the provider, for example `protonvpn` or `pia`, and turns the experimental VPN on. It reaches gluetun as `VPN_SERVICE_PROVIDER`. |
 | `MYDIA_VPN_VPN_TYPE` | provider's first type | `openvpn` or `wireguard`. |
 | `MYDIA_VPN_OPENVPN_USER`, `MYDIA_VPN_OPENVPN_PASSWORD` | unset | OpenVPN login. |
@@ -184,8 +185,11 @@ blank value counts as unset.
 | `MYDIA_VPN_VPN_PORT_FORWARDING` | `off` | `on` asks the provider to forward a port. |
 | `MYDIA_VPN_*` | unset | Any other [gluetun variable](https://github.com/qdm12/gluetun-wiki) with the `MYDIA_VPN_` prefix, for settings the UI does not have (a provider's client certificate, for example). The prefix is stripped, so `MYDIA_VPN_VPN_TYPE=wireguard` reaches gluetun as `VPN_TYPE=wireguard`. The admin panel lists the names of these under "Also set from environment", never their values. |
 
-The VPN is **experimental**. It runs a patched gluetun that tunnels only the
-built-in client, so the rest of Mydia keeps its normal network. If the VPN is
+The VPN is **experimental**. It runs a patched gluetun that tunnels the
+built-in client (unless `MYDIA_TORRENT_THROUGH_VPN=false`) and, if you choose
+it as the proxy target, selected outbound requests. The rest of Mydia keeps its
+normal network. The VPN has its own section in Admin, Settings (the **VPN**
+row) and needs no built-in client. The `MYDIA_VPN_*` variables are unchanged. If the VPN is
 configured and not verified, the engine stays stopped rather than download
 outside the tunnel. Provider settings are in gluetun's wiki, under
 [Providers](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).
@@ -204,16 +208,20 @@ Two more things the VPN depends on:
 - The built-in engine is a setgid binary, so the container must not run with
   `no-new-privileges`. Files the engine writes belong to group
   `mydia-torrent`, with or without the VPN.
-- That group has the fixed GID 65530. `PGID=65530` is refused (the entrypoint
-  ignores it and says so). If the group is missing or shares the `mydia` GID,
+- That group has the fixed GID 65530, and a second group, `mydia-vpn`, has
+  65531 (the VPN tunnels it instead when torrents go direct). `PGID=65530`
+  and `PGID=65531` are refused (the entrypoint ignores them and says so). If
+  either group is missing, they share a GID, or one shares the `mydia` GID,
   the VPN stays off and the admin panel says so; recreate the container or
   pick another `PGID`.
 
 Mydia sets `SPLIT_TUNNEL_GID`, `HTTP_CONTROL_SERVER_ADDRESS`,
 `HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE`, `HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH`,
-`DNS_ADDRESS` and `DNS_SERVER` itself.
+`DNS_ADDRESS`, `DNS_SERVER`, `HTTPPROXY`, `HTTPPROXY_LISTENING_ADDRESS` and
+`HTTPPROXY_STEALTH` itself.
 Setting them with the `MYDIA_VPN_` prefix is ignored and shown as a warning in
-the admin UI. With `MYDIA_TORRENT_ENABLED=false`, the VPN is not started.
+the admin UI. The VPN runs whether or not the built-in torrent client is
+enabled.
 Mydia also limits gluetun's control server to the three read-only calls it
 needs, so nothing in the Mydia process can change the VPN's settings through
 it.
@@ -608,6 +616,10 @@ Send Mydia's outbound internet requests (indexers, metadata, torrent file fetche
 |----------|-------------|---------|
 | `MYDIA_PROXY_URL` | Proxy address, such as `http://proxy.lan:3128` or `http://user:pass@proxy.lan:3128`. Only `http://` and `https://` proxies are supported, not SOCKS. | - |
 | `MYDIA_PROXY_BYPASS` | Comma-separated hosts that always connect directly, such as `nas.local,.example.com,192.168.50.0/24` | - |
+| `MYDIA_PROXY_TARGET` | Where proxied requests go: `url` (the proxy above) or `vpn` (Mydia's built-in VPN). See [Send indexer traffic through the VPN](configuration.md#send-indexer-traffic-through-the-vpn). | `url` |
+| `MYDIA_PROXY_INDEXERS` | `true` or `false`: send indexer requests (searches, definition sync, `.torrent` and NZB fetches, FlareSolverr) through the target. | `true` |
+| `MYDIA_PROXY_METADATA` | `true` or `false`: send metadata, image and subtitle requests through the target. | `true` |
+| `MYDIA_PROXY_OTHER` | `true` or `false`: send all other outbound requests through the target. | `true` |
 
 The standard proxy URL variables are used only when no proxy URL is set anywhere in Mydia: not in the YAML config, not under **Admin > System > Settings**, and not in `MYDIA_PROXY_URL`. Mydia then uses the first one that is set: `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`. The bypass list is resolved separately: when no bypass list is set in Mydia, it falls back to `NO_PROXY`, then `no_proxy`, whichever proxy URL is in use. Among Mydia's own settings, the `MYDIA_` variables win over **Admin > System > Settings**, which wins over the YAML config.
 

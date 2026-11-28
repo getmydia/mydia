@@ -1,9 +1,10 @@
-defmodule Mydia.Downloads.BuiltIn.VpnSettings do
+defmodule Mydia.Vpn.SettingsFile do
   @moduledoc """
   Renders and writes `settings.env`, the file the root-side gluetun loop
   reads (one `KEY=value` per line, no quoting, no shell evaluation).
 
-  Keys are written in the loop's allowlist order, `VPN_ENABLED` first.
+  Keys are written in the loop's allowlist order, `VPN_ENABLED` first and
+  `TUNNEL_TORRENTS` (`1` or `0`, from `built_in_torrent.through_vpn`) last.
   Fields whose environment variable is set are left out: those values reach
   gluetun from the root's own environment and are never copied to disk. Nil
   and blank fields are left out too. The file is written atomically (temp
@@ -11,8 +12,8 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
   when it already holds the same bytes.
   """
 
-  alias Mydia.Config.Schema.BuiltInTorrent
-  alias Mydia.Downloads.BuiltIn.Config
+  alias Mydia.Config.Schema.Vpn
+  alias Mydia.Vpn.Config
 
   # In a subdirectory of its own: the root-side loop never opens anything
   # under /config itself; it reads this file as mydia.
@@ -25,17 +26,17 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
 
   # {section field, gluetun key}, in the loop's allowlist order.
   @fields [
-    vpn_provider: "VPN_SERVICE_PROVIDER",
-    vpn_type: "VPN_TYPE",
-    vpn_openvpn_user: "OPENVPN_USER",
-    vpn_openvpn_password: "OPENVPN_PASSWORD",
-    vpn_wireguard_private_key: "WIREGUARD_PRIVATE_KEY",
-    vpn_wireguard_addresses: "WIREGUARD_ADDRESSES",
-    vpn_server_countries: "SERVER_COUNTRIES",
-    vpn_server_regions: "SERVER_REGIONS",
-    vpn_server_cities: "SERVER_CITIES",
-    vpn_server_hostnames: "SERVER_HOSTNAMES",
-    vpn_port_forwarding: "VPN_PORT_FORWARDING"
+    provider: "VPN_SERVICE_PROVIDER",
+    type: "VPN_TYPE",
+    openvpn_user: "OPENVPN_USER",
+    openvpn_password: "OPENVPN_PASSWORD",
+    wireguard_private_key: "WIREGUARD_PRIVATE_KEY",
+    wireguard_addresses: "WIREGUARD_ADDRESSES",
+    server_countries: "SERVER_COUNTRIES",
+    server_regions: "SERVER_REGIONS",
+    server_cities: "SERVER_CITIES",
+    server_hostnames: "SERVER_HOSTNAMES",
+    port_forwarding: "VPN_PORT_FORWARDING"
   ]
 
   @doc "Where the settings file lives."
@@ -53,8 +54,8 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
   root-side loop reads; the message never includes a value.
   """
   @spec render(Config.t(), %{String.t() => String.t()}) :: String.t()
-  def render(%Config{enabled?: true, vpn?: true, vpn_section: section}, env) do
-    env_vars = BuiltInTorrent.env_vars()
+  def render(%Config{enabled?: true, section: section} = config, env) do
+    env_vars = Vpn.env_vars()
 
     lines =
       for {field, key} <- @fields,
@@ -68,7 +69,8 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
         "#{key}=#{value}\n"
       end
 
-    content = IO.iodata_to_binary(["VPN_ENABLED=true\n" | lines])
+    tunnel = if config.tunnel_torrents?, do: "TUNNEL_TORRENTS=1\n", else: "TUNNEL_TORRENTS=0\n"
+    content = IO.iodata_to_binary(["VPN_ENABLED=true\n", lines, tunnel])
 
     if byte_size(content) > @max_bytes do
       raise ArgumentError,
@@ -144,8 +146,8 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
     end
   end
 
-  defp value(:vpn_port_forwarding, true), do: "on"
-  defp value(:vpn_port_forwarding, _), do: nil
+  defp value(:port_forwarding, true), do: "on"
+  defp value(:port_forwarding, _), do: nil
 
   defp value(_field, value) when is_binary(value) do
     if String.trim(value) == "", do: nil, else: value

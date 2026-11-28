@@ -16,6 +16,7 @@ defmodule Mydia.Subtitles.Provider.OpenSubtitles do
 
   require Logger
 
+  alias Mydia.Net.Egress
   alias Mydia.Subtitles.Provider.QuotaInfo
   alias Mydia.Subtitles.Provider.SearchResult
 
@@ -100,7 +101,7 @@ defmodule Mydia.Subtitles.Provider.OpenSubtitles do
   defp login(provider) do
     body = %{username: provider.username, password: provider.password}
 
-    case Req.post(base_url(provider) <> "/api/v1/login",
+    case Egress.post(:metadata, base_url(provider) <> "/api/v1/login",
            json: body,
            headers: unauthenticated_headers(provider),
            receive_timeout: @timeout
@@ -122,7 +123,7 @@ defmodule Mydia.Subtitles.Provider.OpenSubtitles do
       |> Keyword.put(:url, base_url(provider) <> path)
       |> Keyword.put(:method, method)
 
-    case Req.request(opts) do
+    case Egress.request(:metadata, opts[:method], opts[:url], Keyword.drop(opts, [:method, :url])) do
       {:ok, %{status: status, body: body}} when status in 200..299 ->
         {:ok, body}
 
@@ -151,7 +152,7 @@ defmodule Mydia.Subtitles.Provider.OpenSubtitles do
   # would auto-decode a JSON-served subtitle into a map and silently break
   # that contract. Mirrors Mydia.Subtitles.Provider.Relay.fetch_content/1.
   defp fetch_content(url) do
-    case Req.get(url, headers: [{"User-Agent", user_agent()}], decode_body: false) do
+    case Egress.get(:metadata, url, headers: [{"User-Agent", user_agent()}], decode_body: false) do
       {:ok, %{status: 200, body: body}} ->
         {:ok, body}
 

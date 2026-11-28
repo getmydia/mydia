@@ -80,6 +80,7 @@ defmodule Mydia.Settings.ConfigSetting do
     :flaresolverr,
     :proxy,
     :built_in_torrent,
+    :vpn,
     :remote_access,
     :cardigann
   ]

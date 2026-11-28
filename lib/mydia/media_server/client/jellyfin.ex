@@ -5,6 +5,7 @@ defmodule Mydia.MediaServer.Client.Jellyfin do
 
   @behaviour Mydia.MediaServer.Client
 
+  alias Mydia.Net.Egress
   alias Mydia.MediaServer.Error
 
   require Logger
@@ -15,7 +16,7 @@ defmodule Mydia.MediaServer.Client.Jellyfin do
 
     url = build_url(config, "/System/Info")
 
-    case Req.get(url, headers: headers(config)) do
+    case Egress.get(:direct, url, headers: headers(config)) do
       {:ok, %{status: 200}} ->
         :ok
 
@@ -39,7 +40,7 @@ defmodule Mydia.MediaServer.Client.Jellyfin do
 
     Logger.info("Triggering Jellyfin library scan", server: config.name)
 
-    case Req.post(url, headers: headers(config)) do
+    case Egress.post(:direct, url, headers: headers(config)) do
       # 204 No Content is success
       {:ok, %{status: 204}} ->
         :ok
@@ -69,7 +70,7 @@ defmodule Mydia.MediaServer.Client.Jellyfin do
   Returns `{:ok, [%{id: String.t(), name: String.t()}]}`.
   """
   def list_users(config) do
-    case Req.get(build_url(config, "/Users"), headers: headers(config)) do
+    case Egress.get(:direct, build_url(config, "/Users"), headers: headers(config)) do
       {:ok, %{status: 200, body: body}} ->
         {:ok, Enum.map(List.wrap(body), fn user -> %{id: user["Id"], name: user["Name"]} end)}
 
@@ -120,7 +121,7 @@ defmodule Mydia.MediaServer.Client.Jellyfin do
   def set_position(config, user_id, item_id, seconds) when is_integer(seconds) do
     url = build_url(config, "/UserItems/#{item_id}/UserData")
 
-    case Req.post(url,
+    case Egress.post(:direct, url,
            headers: headers(config),
            params: [userId: user_id],
            json: %{"PlaybackPositionTicks" => seconds * @ticks_per_second}
@@ -154,7 +155,10 @@ defmodule Mydia.MediaServer.Client.Jellyfin do
       ]
       |> maybe_put_user(user_id)
 
-    case Req.get(build_url(config, "/Items"), headers: headers(config), params: params) do
+    case Egress.get(:direct, build_url(config, "/Items"),
+           headers: headers(config),
+           params: params
+         ) do
       {:ok, %{status: 200, body: body}} ->
         items = List.wrap(body["Items"])
         # Accumulated in reverse and flipped once at the end. Appending with
@@ -203,10 +207,10 @@ defmodule Mydia.MediaServer.Client.Jellyfin do
   end
 
   defp played_call(:post, url, config, params),
-    do: Req.post(url, headers: headers(config), params: params)
+    do: Egress.post(:direct, url, headers: headers(config), params: params)
 
   defp played_call(:delete, url, config, params),
-    do: Req.delete(url, headers: headers(config), params: params)
+    do: Egress.delete(:direct, url, headers: headers(config), params: params)
 
   defp classify_played({:ok, %{status: status}}) when status in 200..299, do: :ok
   defp classify_played(other), do: classify(other)

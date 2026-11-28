@@ -508,6 +508,10 @@ defmodule MydiaWeb.Api.ConfigController do
                                Mydia.Config.Schema.BuiltInTorrent.env_vars(),
                                fn {field, env} -> {"built_in_torrent.#{field}", env} end
                              )
+  @vpn_env_vars Map.new(
+                  Mydia.Config.Schema.Vpn.env_vars(),
+                  fn {field, env} -> {"vpn.#{field}", env} end
+                )
 
   @doc false
   # The environment variable that sets a config key, or nil.
@@ -540,7 +544,8 @@ defmodule MydiaWeb.Api.ConfigController do
       "cardigann.engine" => "CARDIGANN_ENGINE"
     }
 
-    Map.get(mapping, key) || Map.get(@built_in_torrent_env_vars, key)
+    Map.get(mapping, key) || Map.get(@built_in_torrent_env_vars, key) ||
+      Map.get(@vpn_env_vars, key)
   end
 
   defp get_default_value(path) do
@@ -583,8 +588,8 @@ defmodule MydiaWeb.Api.ConfigController do
   # Write-only settings (the built-in client's VPN credentials) are never sent
   # back: `value` is nil, `secret` is true and `set` says whether one is stored.
   @secret_keys Enum.map(
-                 Mydia.Config.Schema.BuiltInTorrent.secret_fields(),
-                 &"built_in_torrent.#{&1}"
+                 Mydia.Config.Schema.Vpn.secret_fields(),
+                 &"vpn.#{&1}"
                )
 
   defp secret_key?(key), do: key in @secret_keys

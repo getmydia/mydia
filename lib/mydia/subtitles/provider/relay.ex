@@ -11,6 +11,7 @@ defmodule Mydia.Subtitles.Provider.Relay do
 
   @behaviour Mydia.Subtitles.Provider
 
+  alias Mydia.Net.Egress
   alias Mydia.Subtitles.Client.MetadataRelay
   alias Mydia.Subtitles.Provider.QuotaInfo
   alias Mydia.Subtitles.Provider.SearchResult
@@ -119,7 +120,7 @@ defmodule Mydia.Subtitles.Provider.Relay do
     # its content-type. download/2 promises {:ok, binary()}; without this,
     # Req would auto-decode a JSON-served subtitle into a map and silently
     # break that contract.
-    case Req.get(url, headers: headers, decode_body: false, receive_timeout: 10_000) do
+    case Egress.get(:metadata, url, headers: headers, decode_body: false, receive_timeout: 10_000) do
       {:ok, %{status: 200, body: body}} when is_binary(body) ->
         {:ok, body}
 

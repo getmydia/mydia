@@ -3,6 +3,10 @@ defmodule Mydia.Config.Schema.Proxy do
   The `proxy` section of `Mydia.Config.Schema`: an outbound HTTP proxy.
 
   `bypass` is a comma-separated list of hosts that skip the proxy.
+
+  `target` picks where proxied requests go: `:url` (the `url`, or the standard
+  `HTTPS_PROXY` variables) or `:vpn` (the built-in VPN's proxy). `indexers`,
+  `metadata` and `other` choose which categories of traffic use the proxy.
   """
 
   use Ecto.Schema
@@ -12,13 +16,24 @@ defmodule Mydia.Config.Schema.Proxy do
   embedded_schema do
     field :url, :string
     field :bypass, :string
+    field :target, Ecto.Enum, values: [:url, :vpn], default: :url
+    field :indexers, :boolean, default: true
+    field :metadata, :boolean, default: true
+    field :other, :boolean, default: true
   end
 
-  @type t :: %__MODULE__{url: String.t() | nil, bypass: String.t() | nil}
+  @type t :: %__MODULE__{
+          url: String.t() | nil,
+          bypass: String.t() | nil,
+          target: :url | :vpn,
+          indexers: boolean(),
+          metadata: boolean(),
+          other: boolean()
+        }
 
   def changeset(schema, attrs) do
     schema
-    |> cast(attrs, [:url, :bypass])
+    |> cast(attrs, [:url, :bypass, :target, :indexers, :metadata, :other])
     |> validate_proxy_url()
   end
 
