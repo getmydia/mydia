@@ -266,6 +266,54 @@ defmodule Mydia.DownloadsTest do
       assert download.download_client_id == "mock-file-id"
     end
 
+    # Regression for #1536: RuTor's nginx answers HEAD with 501 while GET
+    # serves the torrent. HEAD is only a redirect probe, so any HEAD error
+    # falls back to GET.
+    for head_status <- [501, 405, 403] do
+      test "falls back to GET when the HEAD redirect probe returns #{head_status}", %{
+        search_result: search_result
+      } do
+        bypass = Bypass.open()
+
+        Bypass.expect_once(bypass, "HEAD", "/file.torrent", fn conn ->
+          Plug.Conn.resp(conn, unquote(head_status), "")
+        end)
+
+        Bypass.stub(bypass, "GET", "/file.torrent", fn conn ->
+          conn
+          |> Plug.Conn.put_resp_content_type("application/x-bittorrent")
+          |> Plug.Conn.resp(200, "d8:announce0:4:infod6:lengthi42e4:name8:test.binee")
+        end)
+
+        url_result = %{
+          search_result
+          | download_url: "http://localhost:#{bypass.port}/file.torrent"
+        }
+
+        assert {:ok, download} = Downloads.initiate_download(url_result)
+        assert download.download_client_id == "mock-file-id"
+      end
+    end
+
+    test "reports GET's status when both the HEAD probe and GET fail", %{
+      search_result: search_result
+    } do
+      bypass = Bypass.open()
+
+      Bypass.expect_once(bypass, "HEAD", "/file.torrent", fn conn ->
+        Plug.Conn.resp(conn, 501, "")
+      end)
+
+      Bypass.expect(bypass, "GET", "/file.torrent", fn conn ->
+        Plug.Conn.resp(conn, 404, "not found")
+      end)
+
+      url_result = %{search_result | download_url: "http://localhost:#{bypass.port}/file.torrent"}
+
+      assert {:error, {:download_failed, "Unexpected HTTP status: 404"}} =
+               Downloads.initiate_download(url_result)
+    end
+
     test "returns error when no clients are configured" do
       # Delete ALL download client configs from the database (including runtime ones)
       Mydia.Settings.list_download_client_configs()

@@ -364,8 +364,14 @@ defmodule Mydia.Downloads.TorrentFetch do
         # No redirect, this is the final URL
         {:ok, {:http, url}}
 
-      {:ok, %{status: 405}} ->
-        # HEAD not allowed, try GET as fallback
+      {:ok, %{status: status}} when status in 400..599 ->
+        # HEAD is only a redirect probe. Servers that reject it (405, RuTor's
+        # nginx answers 501, CDNs and download scripts send 403/404) often
+        # serve GET fine, so let GET give the authoritative answer.
+        Logger.debug(
+          "HEAD returned #{status} during redirect check for URL: #{log_origin(url)}, retrying with GET"
+        )
+
         follow_to_final_url_with_get(url, indexer_name, cookie_header, redirects_remaining)
 
       {:ok, %{status: status, body: body}} ->
