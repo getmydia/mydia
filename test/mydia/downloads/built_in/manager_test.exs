@@ -95,7 +95,9 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
         api_port: 39_031
       }
 
-      {:ok, store} = Agent.start_link(fn -> section end)
+      {:ok, store} =
+        Agent.start_link(fn -> %{built_in_torrent: section, vpn: %Mydia.Config.Schema.Vpn{}} end)
+
       on_exit(&BuiltIn.clear_runtime/0)
 
       %{instances: instances, store: store, gluetun_dir: Path.join(dir, "gluetun")}
@@ -124,7 +126,29 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
       name
     end
 
-    defp set(ctx, changes), do: Agent.update(ctx.store, &struct!(&1, changes))
+    # Keys with a `vpn_` prefix go to the vpn section, without the prefix.
+    defp set(ctx, changes) do
+      {vpn, torrent} =
+        Enum.split_with(changes, fn {key, _} ->
+          String.starts_with?(Atom.to_string(key), "vpn_")
+        end)
+
+      vpn =
+        for {key, value} <- vpn,
+            do:
+              {key
+               |> Atom.to_string()
+               |> String.replace_prefix("vpn_", "")
+               |> String.to_existing_atom(), value}
+
+      Agent.update(ctx.store, fn runtime ->
+        %{
+          runtime
+          | built_in_torrent: struct!(runtime.built_in_torrent, torrent),
+            vpn: struct!(runtime.vpn, vpn)
+        }
+      end)
+    end
 
     defp instance_pids(ctx) do
       for {_, pid, _, _} <- DynamicSupervisor.which_children(ctx.instances), do: pid

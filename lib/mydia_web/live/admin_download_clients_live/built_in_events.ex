@@ -13,14 +13,13 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   import Phoenix.Component, only: [assign: 3, to_form: 2]
   import Phoenix.LiveView, only: [connected?: 1, put_flash: 3, start_async: 3]
 
-  alias Mydia.Config.Schema.BuiltInTorrent
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.{Config, Manager, Preflight, Settings, Status}
 
   @events ~w(open_built_in_settings close_built_in_settings built_in_section validate_built_in
              save_built_in replace_built_in_secret enable_built_in)
 
-  @secret_fields BuiltInTorrent.secret_fields()
+  @secret_fields Settings.secret_fields()
   @secret_keys Enum.map(@secret_fields, &Atom.to_string/1)
   @sections %{"torrent" => :torrent, "vpn" => :vpn}
   @torrent_fields [
@@ -35,7 +34,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   # Values a segmented control sends as a click rather than a form change.
   # Every non-secret field is accepted: a hand-kept list of the controls
   # silently dropped `seed_goal_action` (issue #1422).
-  @choice_keys (Keyword.keys(BuiltInTorrent.env_vars()) -- @secret_fields)
+  @choice_keys (Settings.fields() -- @secret_fields)
                |> Enum.map(&Atom.to_string/1)
 
   @doc "The events `handle_event/3` answers."
@@ -205,7 +204,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   # The form keeps the merged params without secrets, so a later click on a
   # segmented control can re-validate everything else.
   defp assign_form(socket, params) do
-    changeset = Settings.form_changeset(params, current_section())
+    changeset = Settings.form_changeset(params, current_section(), vpn: current_vpn())
 
     socket
     |> assign(:built_in_params, Map.drop(params, @secret_keys))
@@ -244,6 +243,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInEvents do
   defp off_reason(sources), do: Settings.off_reason(safe_current(), sources)
 
   defp current_section, do: Mydia.Settings.get_runtime_config().built_in_torrent
+  defp current_vpn, do: Mydia.Settings.get_runtime_config().vpn
 
   defp user_id(socket), do: socket.assigns.current_user.id
 

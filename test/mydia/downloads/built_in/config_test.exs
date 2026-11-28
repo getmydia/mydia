@@ -2,9 +2,11 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
   use ExUnit.Case, async: true
 
   alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn.Config
 
-  # `fields` are the section's values (what the layered config resolved);
+  # `fields` are the section's values (what the layered config resolved); a
+  # `vpn_`-prefixed field belongs to the `vpn` section, under its bare name.
   # `:env` in opts is the raw environment, read only for warnings, reserved
   # names and the interface override.
   #
@@ -19,7 +21,21 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       |> Keyword.put_new(:find_executable, fn "rqbit" -> "/bin/rqbit" end)
       |> Keyword.put_new(:file_exists?, fn _path -> false end)
 
-    Config.from_runtime(struct!(BuiltInTorrent, fields), env, types, opts)
+    {vpn, torrent} =
+      Enum.split_with(fields, fn {key, _} -> String.starts_with?(Atom.to_string(key), "vpn_") end)
+
+    vpn =
+      for {key, value} <- vpn,
+          do:
+            {key |> Atom.to_string() |> String.replace_prefix("vpn_", "") |> String.to_atom(),
+             value}
+
+    Config.from_runtime(
+      struct!(BuiltInTorrent, torrent),
+      env,
+      types,
+      Keyword.put(opts, :vpn, struct!(Vpn, vpn))
+    )
   end
 
   defp no_rqbit, do: [find_executable: fn "rqbit" -> nil end]
@@ -163,7 +179,7 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
       assert config.vpn?
       assert config.vpn_provider == "protonvpn"
       assert config.vpn_type == "openvpn"
-      assert %BuiltInTorrent{vpn_provider: "protonvpn"} = config.vpn_section
+      assert %Vpn{provider: "protonvpn"} = config.vpn_section
     end
 
     test "min_free_space_bytes is decimal gigabytes, 5 GB by default" do

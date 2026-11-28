@@ -1,7 +1,7 @@
 defmodule Mydia.Config.Env.BuiltInTorrentEnv do
   @moduledoc """
   Reads the `built_in_torrent` section of `Mydia.Config.Schema` from the
-  environment (`MYDIA_TORRENT_*` and `MYDIA_VPN_*`).
+  environment (`MYDIA_TORRENT_*`).
 
   Takes a one-argument getenv function so tests can inject values. Blank values
   count as unset; a value that does not parse, a port outside 1..65535, a rate
@@ -10,7 +10,7 @@ defmodule Mydia.Config.Env.BuiltInTorrentEnv do
   its key out.
   `BuiltIn.Config` warns about such a value from the raw environment for
   `MYDIA_TORRENT_ENABLED`, both ports, both rate limits and
-  `MYDIA_TORRENT_MIN_FREE_SPACE_GB`; a bad `MYDIA_VPN_VPN_PORT_FORWARDING` is
+  `MYDIA_TORRENT_MIN_FREE_SPACE_GB`; a bad `MYDIA_TORRENT_THROUGH_VPN` is
   dropped silently.
   """
 
@@ -23,8 +23,7 @@ defmodule Mydia.Config.Env.BuiltInTorrentEnv do
   @rate_limit_fields [:download_limit_kib, :upload_limit_kib]
   @min_rate_limit_kib BuiltInTorrent.min_rate_limit_kib()
   @max_rate_limit_kib BuiltInTorrent.max_rate_limit_kib()
-  @boolean_fields [:enabled, :vpn_port_forwarding]
-  @downcased_fields [:vpn_provider, :vpn_type]
+  @boolean_fields [:enabled, :through_vpn]
 
   @spec load((String.t() -> String.t() | nil)) :: map()
   def load(getenv \\ &System.get_env/1) do
@@ -35,9 +34,6 @@ defmodule Mydia.Config.Env.BuiltInTorrentEnv do
       end
     end)
   end
-
-  # vpn_enabled is implied by a non-blank provider variable, whatever its value.
-  defp put_field(acc, :vpn_enabled, _raw), do: Map.put(acc, :vpn_enabled, true)
 
   defp put_field(acc, field, raw) when field in @integer_fields do
     case Loader.parse_integer(raw) do
@@ -91,9 +87,6 @@ defmodule Mydia.Config.Env.BuiltInTorrentEnv do
       :error -> acc
     end
   end
-
-  defp put_field(acc, field, raw) when field in @downcased_fields,
-    do: Map.put(acc, field, String.downcase(raw))
 
   defp put_field(acc, field, raw), do: Map.put(acc, field, raw)
 

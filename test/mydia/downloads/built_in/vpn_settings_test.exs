@@ -1,7 +1,7 @@
 defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
   use ExUnit.Case, async: true
 
-  alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn.{Config, VpnSettings}
 
   @key "a=b$c 'd\""
@@ -10,13 +10,13 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
     %Config{
       enabled?: Keyword.get(opts, :enabled?, true),
       vpn?: Keyword.get(opts, :vpn?, true),
-      vpn_section: struct!(BuiltInTorrent, fields),
+      vpn_section: struct!(Vpn, fields),
       gluetun_dir: Keyword.get(opts, :dir, "/config/gluetun")
     }
   end
 
   defp mullvad(extra \\ []) do
-    [vpn_provider: "mullvad", vpn_type: "wireguard", vpn_wireguard_private_key: @key] ++ extra
+    [provider: "mullvad", type: "wireguard", wireguard_private_key: @key] ++ extra
   end
 
   test "path/1 is settings/settings.env under the gluetun dir" do
@@ -46,10 +46,10 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
   end
 
   test "port forwarding is on only when true" do
-    assert VpnSettings.render(config(mullvad(vpn_port_forwarding: true)), %{}) =~
+    assert VpnSettings.render(config(mullvad(port_forwarding: true)), %{}) =~
              "VPN_PORT_FORWARDING=on\n"
 
-    refute VpnSettings.render(config(mullvad(vpn_port_forwarding: false)), %{}) =~
+    refute VpnSettings.render(config(mullvad(port_forwarding: false)), %{}) =~
              "VPN_PORT_FORWARDING"
   end
 
@@ -57,15 +57,15 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
     out =
       VpnSettings.render(
         config(
-          vpn_provider: "protonvpn",
-          vpn_type: "openvpn",
-          vpn_openvpn_user: "u",
-          vpn_openvpn_password: "p",
-          vpn_wireguard_addresses: "",
-          vpn_server_countries: "Sweden",
-          vpn_server_regions: nil,
-          vpn_server_cities: "Oslo",
-          vpn_server_hostnames: "h1"
+          provider: "protonvpn",
+          type: "openvpn",
+          openvpn_user: "u",
+          openvpn_password: "p",
+          wireguard_addresses: "",
+          server_countries: "Sweden",
+          server_regions: nil,
+          server_cities: "Oslo",
+          server_hostnames: "h1"
         ),
         %{}
       )
@@ -79,7 +79,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
   test "render/2 raises on a newline without leaking the value" do
     err =
       assert_raise ArgumentError, fn ->
-        VpnSettings.render(config(mullvad(vpn_openvpn_password: "sekrit\nINJECT=1")), %{})
+        VpnSettings.render(config(mullvad(openvpn_password: "sekrit\nINJECT=1")), %{})
       end
 
     refute err.message =~ "sekrit"
@@ -90,13 +90,13 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
 
     fields =
       mullvad(
-        vpn_wireguard_private_key: long,
-        vpn_wireguard_addresses: long,
-        vpn_server_countries: long,
-        vpn_server_regions: long,
-        vpn_server_cities: long,
-        vpn_server_hostnames: long,
-        vpn_openvpn_user: long
+        wireguard_private_key: long,
+        wireguard_addresses: long,
+        server_countries: long,
+        server_regions: long,
+        server_cities: long,
+        server_hostnames: long,
+        openvpn_user: long
       )
 
     err = assert_raise ArgumentError, fn -> VpnSettings.render(config(fields), %{}) end
@@ -104,7 +104,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
     refute err.message =~ "kkkk"
 
     # Just under the limit still renders.
-    fits = mullvad(vpn_server_countries: String.duplicate("k", 60_000))
+    fits = mullvad(server_countries: String.duplicate("k", 60_000))
     assert byte_size(VpnSettings.render(config(fits), %{})) <= 65_536
   end
 
@@ -160,7 +160,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettingsTest do
     assert {:ok, ^hash} = VpnSettings.write(cfg, %{})
     assert File.stat!(path).mtime == before
 
-    {:ok, other} = VpnSettings.write(config(mullvad(vpn_server_cities: "Oslo"), dir: dir), %{})
+    {:ok, other} = VpnSettings.write(config(mullvad(server_cities: "Oslo"), dir: dir), %{})
     refute other == hash
   end
 

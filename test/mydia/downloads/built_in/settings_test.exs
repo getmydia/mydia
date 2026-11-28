@@ -4,6 +4,7 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
   import Mydia.DownloadsFixtures
 
   alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.Config
   alias Mydia.Downloads.BuiltIn.Settings
@@ -15,19 +16,26 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
   def no_env(_name), do: nil
   def ok_reload, do: {:ok, :reloaded}
 
-  defp row(field), do: AppSettings.get_config_setting_by_key("built_in_torrent.#{field}")
+  # The VPN form fields (`vpn_provider`) are saved as `vpn.provider`.
+  defp key("vpn_" <> field), do: "vpn.#{field}"
+  defp key(field), do: "built_in_torrent.#{field}"
+
+  defp category("vpn_" <> _), do: :vpn
+  defp category(_field), do: :built_in_torrent
+
+  defp row(field), do: AppSettings.get_config_setting_by_key(key(field))
 
   defp put_row(field, value) do
     {:ok, _} =
       AppSettings.upsert_config_setting(%{
-        key: "built_in_torrent.#{field}",
+        key: key(field),
         value: value,
-        category: :built_in_torrent
+        category: category(field)
       })
   end
 
-  defp changeset(params, current \\ %BuiltInTorrent{}) do
-    Settings.form_changeset(params, current, getenv: @no_env)
+  defp changeset(params, current \\ %BuiltInTorrent{}, vpn \\ %Vpn{}) do
+    Settings.form_changeset(params, current, getenv: @no_env, vpn: vpn)
   end
 
   defp vpn(extra) do
@@ -179,8 +187,9 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
             "vpn_openvpn_user" => "u",
             "vpn_openvpn_password" => "p"
           },
-          %BuiltInTorrent{vpn_enabled: true, vpn_provider: "mullvad", vpn_type: "openvpn"},
-          getenv: getenv
+          %BuiltInTorrent{},
+          getenv: getenv,
+          vpn: %Vpn{enabled: true, provider: "mullvad", type: "openvpn"}
         )
 
       assert cs.valid?
@@ -240,6 +249,12 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
       assert row("listen_port").value == "6881"
       assert row("vpn_server_cities").value == "Oslo"
       assert row("vpn_openvpn_password").value == "p"
+      assert row("vpn_provider").key == "vpn.provider"
+      assert row("vpn_provider").category == :vpn
+      assert row("listen_port").category == :built_in_torrent
+
+      assert {:ok, [:vpn, :provider], "mullvad"} =
+               Mydia.Config.Schema.Paths.cast_overlay("vpn.provider", "mullvad")
 
       assert {:ok, [:built_in_torrent, :listen_port], 6881} =
                Mydia.Config.Schema.Paths.cast_overlay("built_in_torrent.listen_port", "6881")
@@ -382,7 +397,8 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
       assert row("vpn_openvpn_password") == nil
 
       # the form changeset is clean too
-      refute inspect(changeset(params, %BuiltInTorrent{vpn_openvpn_password: secret})) =~ secret
+      refute inspect(changeset(params, %BuiltInTorrent{}, %Vpn{openvpn_password: secret})) =~
+               secret
     end
 
     test "reload runs once after the writes" do
@@ -469,7 +485,7 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
   end
 
   describe "disruptive_change/3" do
-    @running %Config{enabled?: true, vpn_section: %BuiltInTorrent{}}
+    @running %Config{enabled?: true}
     # Automatic resolves off: another torrent client, no marker, no rqbit.
     @auto_off [
       clients: {[:qbittorrent], false},

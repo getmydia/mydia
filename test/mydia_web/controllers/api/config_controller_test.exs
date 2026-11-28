@@ -63,16 +63,16 @@ defmodule MydiaWeb.Api.ConfigControllerTest do
 
       {:ok, _} =
         Mydia.Settings.create_config_setting(%{
-          key: "built_in_torrent.vpn_openvpn_password",
+          key: "vpn.openvpn_password",
           value: @password,
-          category: :built_in_torrent
+          category: :vpn
         })
 
       {:ok, _} =
         Mydia.Settings.create_config_setting(%{
-          key: "built_in_torrent.vpn_wireguard_private_key",
+          key: "vpn.wireguard_private_key",
           value: @private_key,
-          category: :built_in_torrent
+          category: :vpn
         })
 
       {:ok, _} = Mydia.Config.Loader.reload()
@@ -85,7 +85,7 @@ defmodule MydiaWeb.Api.ConfigControllerTest do
       refute body =~ @private_key
 
       %{"data" => data} = Jason.decode!(body)
-      row = Enum.find(data, &(&1["key"] == "built_in_torrent.vpn_openvpn_password"))
+      row = Enum.find(data, &(&1["key"] == "vpn.openvpn_password"))
       assert row["value"] == nil
       assert row["secret"] == true
       assert row["set"] == true
@@ -93,8 +93,8 @@ defmodule MydiaWeb.Api.ConfigControllerTest do
 
     test "show never includes a set secret value", %{conn: conn} do
       for {key, secret} <- [
-            {"built_in_torrent.vpn_openvpn_password", @password},
-            {"built_in_torrent.vpn_wireguard_private_key", @private_key}
+            {"vpn.openvpn_password", @password},
+            {"vpn.wireguard_private_key", @private_key}
           ] do
         body = conn |> get("/api/v1/config/#{key}") |> response(200)
         refute body =~ secret
@@ -105,7 +105,7 @@ defmodule MydiaWeb.Api.ConfigControllerTest do
     end
 
     test "update and delete do not echo the secret", %{conn: conn} do
-      key = "built_in_torrent.vpn_openvpn_password"
+      key = "vpn.openvpn_password"
 
       body =
         conn |> put("/api/v1/config/#{key}", %{"value" => "another-secret-xyz"}) |> response(200)
@@ -156,6 +156,10 @@ defmodule MydiaWeb.Api.ConfigControllerTest do
       for {field, env} <- Mydia.Config.Schema.BuiltInTorrent.env_vars() do
         assert MydiaWeb.Api.ConfigController.config_key_to_env_var("built_in_torrent.#{field}") ==
                  env
+      end
+
+      for {field, env} <- Mydia.Config.Schema.Vpn.env_vars() do
+        assert MydiaWeb.Api.ConfigController.config_key_to_env_var("vpn.#{field}") == env
       end
 
       assert MydiaWeb.Api.ConfigController.config_key_to_env_var("server.port") == "PORT"

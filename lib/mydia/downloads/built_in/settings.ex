@@ -2,8 +2,9 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   @moduledoc """
   The admin form's API for the built-in torrent client and its VPN.
 
-  Values live in `config_settings` under `built_in_torrent.<field>` and are
-  layered by `Mydia.Config.Loader`: an environment variable wins over a saved
+  Values live in `config_settings` under `built_in_torrent.<field>` and, for
+  the VPN, `vpn.<field>`. The form keeps the VPN fields' historical names
+  (`vpn_provider` is saved as `vpn.provider`). They are layered by `Mydia.Config.Loader`: an environment variable wins over a saved
   row, which wins over the default. A field whose variable is set is read-only:
   it is skipped by validation and never written.
 
@@ -23,6 +24,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
 
   alias Mydia.Config.Loader
   alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn
   alias Mydia.Downloads.BuiltIn.Config
   alias Mydia.Downloads.BuiltIn.VpnProviders
@@ -30,9 +32,14 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   alias Mydia.Repo
   alias Mydia.Settings
 
-  @env_vars BuiltInTorrent.env_vars()
+  # `through_vpn` has no control on this form yet.
+  @torrent_env_vars Keyword.delete(BuiltInTorrent.env_vars(), :through_vpn)
+  # The form's name for each VPN field: `vpn_<field>`.
+  @vpn_env_vars for {field, var} <- Vpn.env_vars(), do: {:"vpn_#{field}", var}
+  @env_vars @torrent_env_vars ++ @vpn_env_vars
   @fields Keyword.keys(@env_vars)
-  @secret_fields BuiltInTorrent.secret_fields()
+  @vpn_fields Keyword.keys(@vpn_env_vars)
+  @secret_fields Enum.map(Vpn.secret_fields(), &:"vpn_#{&1}")
 
   @booleans [:vpn_enabled, :vpn_port_forwarding]
   @integers [
@@ -50,7 +57,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   @identifier_fields [:vpn_provider, :vpn_type]
   # Written to the VPN settings file, which the root-side loop reads only up
   # to 64 KiB (`VpnSettings.render/2`): eleven fields of 4096 bytes fit.
-  @vpn_text_fields Enum.filter(@text_fields, &String.starts_with?(Atom.to_string(&1), "vpn_"))
+  @vpn_text_fields Enum.filter(@text_fields, &(&1 in @vpn_fields))
   @max_vpn_value_bytes 4096
 
   # Providers whose OpenVPN login is not a username and password
@@ -71,24 +78,33 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
 
   @type getenv :: (String.t() -> String.t() | nil)
 
-  @doc "The form fields, in `BuiltInTorrent` order."
+  @doc "The form fields: the `BuiltInTorrent` ones, then the `vpn_`-prefixed VPN ones."
   @spec fields() :: [atom()]
   def fields, do: @fields
+
+  @doc "The form fields holding credentials."
+  @spec secret_fields() :: [atom()]
+  def secret_fields, do: @secret_fields
+
+  @doc "The environment variable that sets a form field."
+  @spec env_var(atom()) :: String.t()
+  def env_var(field), do: Keyword.fetch!(@env_vars, field)
 
   @doc """
   Validates form params against the current layered section.
 
   Returns a changeset with action `:validate`. `current` supplies the values
-  of fields the params leave out. Options: `:getenv`. Secret values are
+  of fields the params leave out and `:vpn` (a `Mydia.Config.Schema.Vpn`, default
+  empty) those of the VPN fields. Options: `:getenv`. Secret values are
   removed from the returned changeset, so rendering or inspecting it never
   exposes them.
   """
   @spec form_changeset(map(), BuiltInTorrent.t(), keyword()) :: Ecto.Changeset.t()
   def form_changeset(params, %BuiltInTorrent{} = current, opts \\ []) do
-    params |> build_changeset(current, opts) |> redact_secrets()
+    params |> build_changeset(current, Keyword.get(opts, :vpn, %Vpn{}), opts) |> redact_secrets()
   end
 
-  defp build_changeset(params, current, opts) do
+  defp build_changeset(params, current, vpn, opts) do
     getenv = Keyword.get(opts, :getenv, &System.get_env/1)
     locked = locked_fields(getenv)
 
@@ -98,7 +114,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
       |> Map.take(Enum.map(@fields -- locked, &Atom.to_string/1))
       |> drop_blank_secrets()
 
-    {current_data(current), @types}
+    {current_data(current, vpn), @types}
     |> cast(params, @fields -- locked)
     |> update_change_each(@identifier_fields, &normalize_identifier/1)
     |> validate_inclusion(:enabled, @enabled_choices)
@@ -120,17 +136,19 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   Validates and saves form params, then reloads the runtime config.
 
   Options: `:getenv`, `:reload` (default `Loader.reload/0`), `:updated_by_id`,
-  `:current` (the section to validate against, default the runtime config's).
+  `:current` and `:vpn` (the sections to validate against, default the runtime
+  config's).
   """
   @spec save(map(), keyword()) :: :ok | {:error, Ecto.Changeset.t()}
   def save(params, opts \\ []) do
     getenv = Keyword.get(opts, :getenv, &System.get_env/1)
     reload = Keyword.get(opts, :reload, &Loader.reload/0)
     current = Keyword.get_lazy(opts, :current, &current_section/0)
-    changeset = build_changeset(params, current, getenv: getenv)
+    vpn = Keyword.get_lazy(opts, :vpn, &current_vpn/0)
+    changeset = build_changeset(params, current, vpn, getenv: getenv)
 
     if changeset.valid? do
-      persist(changeset, current, opts[:updated_by_id], reload)
+      persist(changeset, flat_values(current, vpn), opts[:updated_by_id], reload)
     else
       {:error, redact_secrets(changeset)}
     end
@@ -267,7 +285,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
       end
 
     env = Keyword.get_lazy(opts, :env, &System.get_env/0)
-    section = %{running.vpn_section | enabled: nil}
+    section = %BuiltInTorrent{enabled: nil, state_path: running.state_dir}
     config_opts = Keyword.take(opts, [:find_executable, :file_exists?])
 
     not Config.from_runtime(section, env, types, config_opts).enabled?
@@ -356,7 +374,7 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   end
 
   defp apply_op({:put, key, value}, updated_by_id) do
-    attrs = %{key: key, value: value, category: :built_in_torrent, updated_by_id: updated_by_id}
+    attrs = %{key: key, value: value, category: category(key), updated_by_id: updated_by_id}
 
     case Settings.upsert_config_setting(attrs) do
       {:ok, _} -> :ok
@@ -380,11 +398,21 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
   ## Changeset
 
   defp current_section, do: Settings.get_runtime_config().built_in_torrent
+  defp current_vpn, do: Settings.get_runtime_config().vpn
+
+  # Both sections as one map keyed by form field.
+  defp flat_values(%BuiltInTorrent{} = current, %Vpn{} = vpn) do
+    vpn_values = Map.new(@vpn_fields, fn field -> {field, Map.fetch!(vpn, vpn_field(field))} end)
+    current |> Map.take(@fields) |> Map.merge(vpn_values)
+  end
+
+  defp vpn_field(form_field), do: form_field |> Atom.to_string() |> vpn_field_name()
+  defp vpn_field_name("vpn_" <> rest), do: String.to_existing_atom(rest)
 
   # Stored secrets stay out of the changeset data; `require_value/3` asks
   # `secret_saved?/1` instead.
-  defp current_data(current) do
-    data = current |> Map.take(@fields) |> Map.merge(Map.new(@secret_fields, &{&1, nil}))
+  defp current_data(current, vpn) do
+    data = current |> flat_values(vpn) |> Map.merge(Map.new(@secret_fields, &{&1, nil}))
     %{data | enabled: enabled_choice(data.enabled)}
   end
 
@@ -537,5 +565,11 @@ defmodule Mydia.Downloads.BuiltIn.Settings do
     for {field, var} <- @env_vars, Settings.env_var_set?(var, getenv), do: field
   end
 
+  defp setting_key(field) when field in @vpn_fields,
+    do: "vpn.#{field |> vpn_field() |> Atom.to_string()}"
+
   defp setting_key(field), do: "built_in_torrent.#{field}"
+
+  defp category("vpn." <> _), do: :vpn
+  defp category(_key), do: :built_in_torrent
 end

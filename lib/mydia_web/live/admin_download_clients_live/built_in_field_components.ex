@@ -8,7 +8,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents do
   """
   use MydiaWeb, :html
 
-  alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Downloads.BuiltIn.Settings
 
   attr :field, :atom, required: true
   attr :label, :string, required: true
@@ -194,7 +194,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInFieldComponents do
 
   defp source(sources, field), do: Map.get(sources, field, :default)
 
-  defp env_var(field), do: Keyword.fetch!(BuiltInTorrent.env_vars(), field)
+  defp env_var(field), do: Settings.env_var(field)
 
   defp choice_label(options, value) do
     Enum.find_value(options, value, fn {v, label} -> if v == value, do: label end)

@@ -19,7 +19,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
   until one starts or the config changes.
 
   Options (tests override all of them): `:name`, `:instances` (the
-  `DynamicSupervisor`), `:runtime_fun` (returns the `BuiltInTorrent` section),
+  `DynamicSupervisor`), `:runtime_fun` (returns the runtime config, of which the `built_in_torrent` and `vpn` sections are read),
   `:env_fun` (returns the environment map), `:clients_fun` (returns
   `{types, name_taken?}` or `:unknown`), `:rqbit_path`, `:gluetun_dir`,
   `:api_port` and `:retry_delays` (the start retry schedule in ms; the last
@@ -75,10 +75,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
     state = %{
       name: Keyword.get(opts, :name, __MODULE__),
       instances: Keyword.get(opts, :instances, @instances),
-      runtime_fun:
-        Keyword.get(opts, :runtime_fun, fn ->
-          Mydia.Settings.get_runtime_config().built_in_torrent
-        end),
+      runtime_fun: Keyword.get(opts, :runtime_fun, &Mydia.Settings.get_runtime_config/0),
       env_fun: Keyword.get(opts, :env_fun, &System.get_env/0),
       clients_fun: Keyword.get(opts, :clients_fun, &configured_clients/0),
       rqbit_path: Keyword.get(opts, :rqbit_path, "rqbit"),
@@ -175,7 +172,14 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
         summary -> summary
       end
 
-    config = Config.from_runtime(state.runtime_fun.(), env, types, name_taken: name_taken?)
+    runtime = state.runtime_fun.()
+
+    config =
+      Config.from_runtime(runtime.built_in_torrent, env, types,
+        name_taken: name_taken?,
+        vpn: runtime.vpn
+      )
+
     if state.gluetun_dir, do: %{config | gluetun_dir: state.gluetun_dir}, else: config
   end
 

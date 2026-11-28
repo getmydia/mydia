@@ -93,13 +93,16 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
     view
   end
 
+  # The VPN form fields (`vpn_provider`) are stored as `vpn.provider`.
   defp put_row(field, value) do
+    {key, category} =
+      case to_string(field) do
+        "vpn_" <> rest -> {"vpn.#{rest}", :vpn}
+        other -> {"built_in_torrent.#{other}", :built_in_torrent}
+      end
+
     {:ok, _} =
-      Mydia.Settings.upsert_config_setting(%{
-        key: "built_in_torrent.#{field}",
-        value: value,
-        category: :built_in_torrent
-      })
+      Mydia.Settings.upsert_config_setting(%{key: key, value: value, category: category})
   end
 
   describe "panel" do
@@ -389,7 +392,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       assert render(view) =~ "Built-in torrent client settings saved"
 
       assert %{value: "Atlantis"} =
-               Mydia.Settings.get_config_setting_by_key("built_in_torrent.vpn_server_countries")
+               Mydia.Settings.get_config_setting_by_key("vpn.server_countries")
     end
 
     test "switching to a provider without port forwarding clears it on save", %{conn: conn} do
@@ -411,7 +414,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       })
 
       refute has_element?(view, "#built-in-settings-modal")
-      assert Mydia.Settings.get_runtime_config().built_in_torrent.vpn_port_forwarding == false
+      assert Mydia.Settings.get_runtime_config().vpn.port_forwarding == false
     end
 
     test "an invalid save keeps the modal open with the error", %{conn: conn} do
@@ -426,7 +429,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       # The error is in the VPN section, which is shown.
       refute has_element?(view, "#built-in-section-vpn.hidden")
 
-      assert Mydia.Settings.get_config_setting_by_key("built_in_torrent.vpn_server_countries") ==
+      assert Mydia.Settings.get_config_setting_by_key("vpn.server_countries") ==
                nil
     end
 
@@ -479,7 +482,7 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       refute has_element?(view, "#built-in-settings-modal")
 
       assert %{value: "false"} =
-               Mydia.Settings.get_config_setting_by_key("built_in_torrent.vpn_enabled")
+               Mydia.Settings.get_config_setting_by_key("vpn.enabled")
     end
 
     test "the seeding and speed limit fields render", %{conn: conn} do

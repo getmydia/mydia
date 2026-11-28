@@ -162,13 +162,15 @@ seeding), so it needs no warning.
 The design is `design/specs/2026-11-12-ui-builtin-torrent-vpn-design.md`.
 
 **Configuration.** The `built_in_torrent` section of `Mydia.Config.Schema`
-(`Config.Schema.BuiltInTorrent`) is layered like any other: yaml, then
-`config_settings` rows keyed `built_in_torrent.<field>`, then env, which wins.
-`MYDIA_TORRENT_*` and `MYDIA_VPN_*` are the env side. The section is flat
-(`vpn_` prefixes) because the overlay paths are one level deep. `vpn_provider`
-and `vpn_type` are trimmed, downcased strings, never atoms, and the schema does
-not check them against `VpnProviders` (an env value newer than the table must
-not fail the config load); `Settings.save/2` does. The two secrets are
+(`Config.Schema.BuiltInTorrent`) and the `vpn` section (`Config.Schema.Vpn`) are
+layered like any other: yaml, then `config_settings` rows keyed
+`built_in_torrent.<field>` and `vpn.<field>`, then env, which wins.
+`MYDIA_TORRENT_*` and `MYDIA_VPN_*` are the env side. The VPN used to be
+`built_in_torrent.vpn_*`; a migration moved the rows, and old YAML keys are
+ignored with a warning. `vpn.provider` and `vpn.type` are trimmed, downcased
+strings, never atoms, and the schema does not check them against `VpnProviders`
+(an env value newer than the table must not fail the config load);
+`Settings.save/2` does. The two secrets are
 `redact: true`. `BuiltIn.Settings` is the form's API: it skips fields whose env
 var is set, never writes them, and keeps a stored secret when the field is
 submitted blank. `Loader.reload/1` broadcasts `{:runtime_config_reloaded, config}`

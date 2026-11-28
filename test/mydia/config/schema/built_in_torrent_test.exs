@@ -3,18 +3,6 @@ defmodule Mydia.Config.Schema.BuiltInTorrentTest do
 
   alias Mydia.Config.Schema.BuiltInTorrent
 
-  test "provider and type are trimmed and downcased" do
-    cs =
-      BuiltInTorrent.changeset(%BuiltInTorrent{}, %{
-        "vpn_provider" => " ProtonVPN ",
-        "vpn_type" => "WireGuard"
-      })
-
-    assert cs.valid?
-    assert Ecto.Changeset.get_field(cs, :vpn_provider) == "protonvpn"
-    assert Ecto.Changeset.get_field(cs, :vpn_type) == "wireguard"
-  end
-
   test "defaults" do
     s = %BuiltInTorrent{}
     assert s.enabled == nil
@@ -22,8 +10,7 @@ defmodule Mydia.Config.Schema.BuiltInTorrentTest do
     assert s.state_path == "/config/rqbit"
     assert s.listen_port == 51413
     assert s.api_port == 3030
-    assert s.vpn_enabled == false
-    assert s.vpn_port_forwarding == false
+    assert s.through_vpn == true
   end
 
   test "ports must be in 1..65535" do
@@ -36,21 +23,17 @@ defmodule Mydia.Config.Schema.BuiltInTorrentTest do
     assert BuiltInTorrent.changeset(%BuiltInTorrent{}, %{listen_port: 65_535}).valid?
   end
 
-  test "secrets are redacted from inspect" do
-    s = %BuiltInTorrent{vpn_openvpn_password: "hunter2", vpn_wireguard_private_key: "wgkey123"}
-    out = inspect(s)
-    refute out =~ "hunter2"
-    refute out =~ "wgkey123"
-  end
-
   test "env_vars/0 has one row per field" do
     rows = BuiltInTorrent.env_vars()
-    assert length(rows) == 24
-    assert rows |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> length() == 24
+    assert length(rows) == 13
+    assert rows |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> length() == 13
     assert {:seed_ratio, "MYDIA_TORRENT_SEED_RATIO"} in rows
     assert {:min_free_space_gb, "MYDIA_TORRENT_MIN_FREE_SPACE_GB"} in rows
     assert {:priority, "MYDIA_TORRENT_PRIORITY"} in rows
-    assert {:vpn_enabled, "MYDIA_VPN_SERVICE_PROVIDER"} in rows
+    assert {:through_vpn, "MYDIA_TORRENT_THROUGH_VPN"} in rows
+
+    refute Enum.any?(rows, fn {field, _} -> String.starts_with?(Atom.to_string(field), "vpn_") end)
+
     assert {:listen_port, "MYDIA_TORRENT_PORT"} in rows
     assert {:download_limit_kib, "MYDIA_TORRENT_DOWNLOAD_LIMIT"} in rows
     assert {:upload_limit_kib, "MYDIA_TORRENT_UPLOAD_LIMIT"} in rows
@@ -70,9 +53,5 @@ defmodule Mydia.Config.Schema.BuiltInTorrentTest do
     for bad <- [0, min - 1, max + 1] do
       refute BuiltInTorrent.changeset(%BuiltInTorrent{}, %{upload_limit_kib: bad}).valid?
     end
-  end
-
-  test "secret_fields/0" do
-    assert BuiltInTorrent.secret_fields() == [:vpn_openvpn_password, :vpn_wireguard_private_key]
   end
 end

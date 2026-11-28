@@ -10,6 +10,7 @@ defmodule Mydia.Downloads.BuiltIn.Config do
   """
 
   alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Config.Schema.Vpn
 
   # Written to the state directory once the client is on, so a later boot
   # keeps it on after the user adds clients of their own.
@@ -34,9 +35,6 @@ defmodule Mydia.Downloads.BuiltIn.Config do
 
   # What only the VPN reads: left out of `restart_key/1` while it is off.
   @vpn_keys [:vpn_provider, :vpn_type, :vpn_interface, :env_vpn_names]
-  @section_vpn_fields for {field, _var} <- BuiltInTorrent.env_vars(),
-                          String.starts_with?(Atom.to_string(field), "vpn_"),
-                          do: field
   # Seeding targets and the priority are read by Mydia, never by the engine, so
   # changing one needs no restart. Speed limits are engine flags and do.
   @live_keys [:seed_ratio, :seed_time, :seed_goal_action, :priority]
@@ -56,7 +54,7 @@ defmodule Mydia.Downloads.BuiltIn.Config do
           vpn?: boolean(),
           vpn_provider: String.t() | nil,
           vpn_type: String.t() | nil,
-          vpn_section: BuiltInTorrent.t(),
+          vpn_section: Vpn.t(),
           vpn_interface: String.t(),
           seed_ratio: float() | nil,
           seed_time: non_neg_integer() | nil,
@@ -80,7 +78,7 @@ defmodule Mydia.Downloads.BuiltIn.Config do
             vpn?: false,
             vpn_provider: nil,
             vpn_type: nil,
-            vpn_section: %BuiltInTorrent{},
+            vpn_section: %Vpn{},
             vpn_interface: "tun0",
             seed_ratio: nil,
             seed_time: nil,
@@ -104,6 +102,8 @@ defmodule Mydia.Downloads.BuiltIn.Config do
 
   Options:
 
+    * `:vpn` (default `%Mydia.Config.Schema.Vpn{}`) is the `vpn` section.
+
     * `:find_executable` (default `System.find_executable/1`) locates `rqbit`.
       Installs without it (bare releases, the NixOS module) stay off unless
       `enabled` is true.
@@ -125,6 +125,7 @@ defmodule Mydia.Downloads.BuiltIn.Config do
     state_dir = blank_to_nil(section.state_path) || @default_state_dir
     wanted? = wanted?(section.enabled, state_dir, other_client_types, opts)
     name_warnings = if wanted? and name_taken?, do: [{:reserved_name_taken}], else: []
+    vpn = Keyword.get(opts, :vpn, %Vpn{})
 
     %__MODULE__{
       enabled?: wanted? and not name_taken?,
@@ -138,11 +139,11 @@ defmodule Mydia.Downloads.BuiltIn.Config do
       priority: priority(section.priority),
       download_limit_bps: kib_to_bps(section.download_limit_kib),
       upload_limit_bps: kib_to_bps(section.upload_limit_kib),
-      vpn?: section.vpn_enabled == true,
-      vpn_provider: blank_to_nil(section.vpn_provider),
-      vpn_type: blank_to_nil(section.vpn_type),
-      vpn_section: section,
-      vpn_interface: vpn_interface(section, env),
+      vpn?: vpn.enabled == true,
+      vpn_provider: blank_to_nil(vpn.provider),
+      vpn_type: blank_to_nil(vpn.type),
+      vpn_section: vpn,
+      vpn_interface: vpn_interface(vpn, env),
       seed_ratio: section.seed_ratio,
       seed_time: section.seed_time,
       seed_goal_action: seed_goal_action(section.seed_goal_action),
@@ -176,19 +177,14 @@ defmodule Mydia.Downloads.BuiltIn.Config do
       |> Map.from_struct()
       |> Map.drop([:warnings, :min_free_space_bytes | @live_keys])
 
-    key =
-      Map.update!(
-        key,
-        :vpn_section,
-        &(&1 |> Map.from_struct() |> Map.drop([:min_free_space_gb | @live_keys]))
-      )
+    key = Map.update!(key, :vpn_section, &Map.from_struct/1)
 
     if config.vpn? do
       key
     else
       key
       |> Map.drop(@vpn_keys)
-      |> Map.update!(:vpn_section, &Map.drop(&1, @section_vpn_fields))
+      |> Map.put(:vpn_section, %{})
     end
   end
 
@@ -240,9 +236,9 @@ defmodule Mydia.Downloads.BuiltIn.Config do
   defp new_install?(_types_or_unknown, _finder), do: false
 
   # Gluetun names the tunnel wg0 for WireGuard and tun0 for OpenVPN.
-  defp vpn_interface(section, env) do
+  defp vpn_interface(vpn, env) do
     case blank_to_nil(env["MYDIA_VPN_VPN_INTERFACE"]) do
-      nil -> if section.vpn_type == "wireguard", do: "wg0", else: "tun0"
+      nil -> if vpn.type == "wireguard", do: "wg0", else: "tun0"
       interface -> interface
     end
   end
@@ -309,7 +305,7 @@ defmodule Mydia.Downloads.BuiltIn.Config do
   # MYDIA_VPN_* names set in the environment that the section has no field
   # for: handed to gluetun as they are and invisible to the settings form.
   defp env_vpn_names(env) do
-    covered = for {_field, name} <- BuiltInTorrent.env_vars(), do: name
+    covered = for {_field, name} <- Vpn.env_vars(), do: name
 
     names =
       for {name, value} <- env,

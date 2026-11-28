@@ -125,7 +125,11 @@ defmodule Mydia.Config.Loader do
           # normalize_yaml_keys/1 runs first: it downcases and atomizes every
           # key, so the shim below reads :streaming and :downloads, matching
           # the atom keys every other YAML consumer sees.
-          {:ok, data |> normalize_yaml_keys() |> migrate_legacy_subtitle_language()}
+          {:ok,
+           data
+           |> normalize_yaml_keys()
+           |> migrate_legacy_subtitle_language()
+           |> drop_moved_vpn_keys()}
 
         {:ok, _other} ->
           {:error, "YAML file must contain a map at the root level"}
@@ -246,6 +250,39 @@ defmodule Mydia.Config.Loader do
 
   defp migrate_legacy_subtitle_language(other), do: other
 
+  # The VPN settings moved from built_in_torrent.vpn_<field> to vpn.<field>.
+  # The old YAML keys are ignored, once per load with one warning that names
+  # each of them, rather than silently reconfiguring (or failing) a VPN setup.
+  defp drop_moved_vpn_keys(%{built_in_torrent: section} = yaml) when is_map(section) do
+    moved =
+      section
+      |> Map.keys()
+      |> Enum.filter(&String.starts_with?(to_string(&1), "vpn_"))
+      |> Enum.sort()
+
+    case moved do
+      [] ->
+        yaml
+
+      keys ->
+        require Logger
+
+        renames =
+          Enum.map_join(keys, ", ", fn key ->
+            "built_in_torrent.#{key} -> vpn.#{String.replace_prefix(to_string(key), "vpn_", "")}"
+          end)
+
+        Logger.warning(
+          "config: the VPN settings moved to their own section and these YAML keys " <>
+            "are ignored: #{renames}. Rename them in your YAML."
+        )
+
+        Map.put(yaml, :built_in_torrent, Map.drop(section, keys))
+    end
+  end
+
+  defp drop_moved_vpn_keys(other), do: other
+
   defp load_database_config do
     # Returns {:ok, %{}} if database is unavailable (e.g., during initial setup)
     Settings.load_database_config()
@@ -268,6 +305,7 @@ defmodule Mydia.Config.Loader do
       flaresolverr: Mydia.Config.Env.FlareSolverrEnv.load(),
       proxy: Mydia.Config.Env.ProxyEnv.load(),
       built_in_torrent: Mydia.Config.Env.BuiltInTorrentEnv.load(),
+      vpn: Mydia.Config.Env.VpnEnv.load(),
       cardigann: Mydia.Config.Env.CardigannEnv.load(),
       remote_access: Mydia.Config.Env.RemoteAccessEnv.load(),
       download_clients: Mydia.Config.Loader.DownloadClientEnv.load(),

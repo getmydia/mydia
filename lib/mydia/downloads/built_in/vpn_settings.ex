@@ -11,7 +11,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
   when it already holds the same bytes.
   """
 
-  alias Mydia.Config.Schema.BuiltInTorrent
+  alias Mydia.Config.Schema.Vpn
   alias Mydia.Downloads.BuiltIn.Config
 
   # In a subdirectory of its own: the root-side loop never opens anything
@@ -25,17 +25,17 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
 
   # {section field, gluetun key}, in the loop's allowlist order.
   @fields [
-    vpn_provider: "VPN_SERVICE_PROVIDER",
-    vpn_type: "VPN_TYPE",
-    vpn_openvpn_user: "OPENVPN_USER",
-    vpn_openvpn_password: "OPENVPN_PASSWORD",
-    vpn_wireguard_private_key: "WIREGUARD_PRIVATE_KEY",
-    vpn_wireguard_addresses: "WIREGUARD_ADDRESSES",
-    vpn_server_countries: "SERVER_COUNTRIES",
-    vpn_server_regions: "SERVER_REGIONS",
-    vpn_server_cities: "SERVER_CITIES",
-    vpn_server_hostnames: "SERVER_HOSTNAMES",
-    vpn_port_forwarding: "VPN_PORT_FORWARDING"
+    provider: "VPN_SERVICE_PROVIDER",
+    type: "VPN_TYPE",
+    openvpn_user: "OPENVPN_USER",
+    openvpn_password: "OPENVPN_PASSWORD",
+    wireguard_private_key: "WIREGUARD_PRIVATE_KEY",
+    wireguard_addresses: "WIREGUARD_ADDRESSES",
+    server_countries: "SERVER_COUNTRIES",
+    server_regions: "SERVER_REGIONS",
+    server_cities: "SERVER_CITIES",
+    server_hostnames: "SERVER_HOSTNAMES",
+    port_forwarding: "VPN_PORT_FORWARDING"
   ]
 
   @doc "Where the settings file lives."
@@ -54,7 +54,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
   """
   @spec render(Config.t(), %{String.t() => String.t()}) :: String.t()
   def render(%Config{enabled?: true, vpn?: true, vpn_section: section}, env) do
-    env_vars = BuiltInTorrent.env_vars()
+    env_vars = Vpn.env_vars()
 
     lines =
       for {field, key} <- @fields,
@@ -144,8 +144,8 @@ defmodule Mydia.Downloads.BuiltIn.VpnSettings do
     end
   end
 
-  defp value(:vpn_port_forwarding, true), do: "on"
-  defp value(:vpn_port_forwarding, _), do: nil
+  defp value(:port_forwarding, true), do: "on"
+  defp value(:port_forwarding, _), do: nil
 
   defp value(_field, value) when is_binary(value) do
     if String.trim(value) == "", do: nil, else: value
