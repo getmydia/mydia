@@ -368,7 +368,9 @@ If your internet provider blocks an indexer site, you can reach it through a VPN
 3. If torrents should not use the VPN, turn off the torrents-through-VPN option (`MYDIA_TORRENT_THROUGH_VPN=false`).
 4. Save, wait for the VPN to show as running, and search again.
 
-If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list. See [Send indexer traffic through the VPN](../reference/configuration.md#send-indexer-traffic-through-the-vpn).
+If the VPN drops, indexer searches fail with the reason instead of going out directly. A LAN indexer with a dotted name needs an entry in the proxy bypass list.
+
+An indexer searched through FlareSolverr is fetched by FlareSolverr itself, not by Mydia, so the VPN does not carry that request. Route FlareSolverr's own traffic (for example, run it behind a VPN of its own) if its sites are blocked too. See [Send indexer traffic through the VPN](../reference/configuration.md#send-indexer-traffic-through-the-vpn).
 
 ## Next Steps
 
