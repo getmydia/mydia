@@ -315,7 +315,10 @@ gluetun in a loop, every 2 seconds:
 1. It snapshots the settings file and hashes the snapshot. On a change, or
    when gluetun exits, it stops gluetun if running and starts it with the
    file's allowlisted keys, then the operator's `MYDIA_VPN_*` env (prefix
-   stripped, so env wins), then Mydia's own values.
+   stripped, so env wins), then Mydia's own values (including the HTTP proxy
+   on `127.0.0.1:8888`). `SPLIT_TUNNEL_GID` is `mydia-vpn`'s GID when
+   `TUNNEL_TORRENTS=0` and `mydia-torrent`'s otherwise;
+   `MYDIA_TORRENT_THROUGH_VPN` in the container env wins over the file.
 2. The loop idles while neither `VPN_ENABLED=true` in the file nor
    `MYDIA_VPN_SERVICE_PROVIDER` enables the VPN.
 3. Before each start it refreshes the provider's server list with
@@ -374,9 +377,11 @@ role to `{}`. The key in `/config/gluetun/apikey` can read those three and
 nothing else; before this, it could `PUT /v1/vpn/settings`, which accepts
 OpenVPN options that run as root.
 
-**Preflight file.** The script writes `/config/gluetun/preflight` on every boot
-unless `MYDIA_TORRENT_ENABLED` turns the client off in env. It records
-`net_admin`, `tun`, `split_group` and `src_valid_mark`, and only the first
+**Preflight file.** The script writes `/config/gluetun/preflight` on every boot,
+whether or not the built-in client is enabled. It records
+`net_admin`, `tun`, `split_group` (`missing` when either `mydia-torrent` or
+`mydia-vpn` is missing, they share a GID, or one shares mydia's) and
+`src_valid_mark`, and only the first
 three fail the VPN (`Mydia.Vpn.Preflight`). `src_valid_mark` is informational and
 Mydia does not read it yet.
 

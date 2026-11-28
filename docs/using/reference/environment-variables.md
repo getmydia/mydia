@@ -204,16 +204,20 @@ Two more things the VPN depends on:
 - The built-in engine is a setgid binary, so the container must not run with
   `no-new-privileges`. Files the engine writes belong to group
   `mydia-torrent`, with or without the VPN.
-- That group has the fixed GID 65530. `PGID=65530` is refused (the entrypoint
-  ignores it and says so). If the group is missing or shares the `mydia` GID,
+- That group has the fixed GID 65530, and a second group, `mydia-vpn`, has
+  65531 (the VPN tunnels it instead when torrents go direct). `PGID=65530`
+  and `PGID=65531` are refused (the entrypoint ignores them and says so). If
+  either group is missing, they share a GID, or one shares the `mydia` GID,
   the VPN stays off and the admin panel says so; recreate the container or
   pick another `PGID`.
 
 Mydia sets `SPLIT_TUNNEL_GID`, `HTTP_CONTROL_SERVER_ADDRESS`,
 `HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE`, `HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH`,
-`DNS_ADDRESS` and `DNS_SERVER` itself.
+`DNS_ADDRESS`, `DNS_SERVER`, `HTTPPROXY`, `HTTPPROXY_LISTENING_ADDRESS` and
+`HTTPPROXY_STEALTH` itself.
 Setting them with the `MYDIA_VPN_` prefix is ignored and shown as a warning in
-the admin UI. With `MYDIA_TORRENT_ENABLED=false`, the VPN is not started.
+the admin UI. The VPN runs whether or not the built-in torrent client is
+enabled.
 Mydia also limits gluetun's control server to the three read-only calls it
 needs, so nothing in the Mydia process can change the VPN's settings through
 it.

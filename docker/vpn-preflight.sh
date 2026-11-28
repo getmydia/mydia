@@ -28,13 +28,15 @@ auth_toml=/run/mydia-vpn/auth.toml
 gluetun_bin=/usr/local/bin/gluetun
 servers_json=/gluetun/servers.json
 
-# The settings-file keys passed to gluetun, by name. VPN_ENABLED is read by
-# the loop and never passed on.
+# The settings-file keys the loop accepts, by name, in the order Mydia writes
+# them. All but TUNNEL_TORRENTS are passed to gluetun; TUNNEL_TORRENTS, like
+# VPN_ENABLED, is read by the loop (split_gid) and never passed on.
 settings_key_allowed() {
     case $1 in
         VPN_SERVICE_PROVIDER | VPN_TYPE | OPENVPN_USER | OPENVPN_PASSWORD | \
             WIREGUARD_PRIVATE_KEY | WIREGUARD_ADDRESSES | SERVER_COUNTRIES | \
-            SERVER_REGIONS | SERVER_CITIES | SERVER_HOSTNAMES | VPN_PORT_FORWARDING)
+            SERVER_REGIONS | SERVER_CITIES | SERVER_HOSTNAMES | VPN_PORT_FORWARDING | \
+            TUNNEL_TORRENTS)
             return 0
             ;;
     esac
@@ -56,7 +58,10 @@ blank() {
 #    reads. A blank value for a key the UI also sets is skipped, so it does
 #    not erase the file's value (Mydia treats it as unset too);
 # 3. Mydia's own values, so they win over any user attempt to set them.
-#    DNS_SERVER stays on: split DNS needs gluetun's resolver. The control
+#    DNS_SERVER stays on: split DNS needs gluetun's resolver, and so does the
+#    HTTP proxy, which Mydia uses as its "built-in VPN" proxy target: it runs
+#    in the split group, so it is tunneled, and patch 0003 sends its lookups
+#    to that resolver. It listens on loopback only. The control
 #    server's only role comes from the root-owned auth file, and the empty
 #    default role grants nothing, so a route that file does not list is
 #    refused.
@@ -75,6 +80,7 @@ run_with_gluetun_env() {
     if [ -f "$settings" ]; then
         while IFS= read -r line || [ -n "$line" ]; do
             case $line in
+                TUNNEL_TORRENTS=*) ;;
                 *=*) settings_key_allowed "${line%%=*}" && set -- "$@" "$line" ;;
             esac
         done < "$settings"
@@ -114,7 +120,50 @@ run_with_gluetun_env() {
         HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE='{}' \
         DNS_ADDRESS=127.0.0.1 \
         DNS_SERVER=on \
+        HTTPPROXY=on \
+        HTTPPROXY_LISTENING_ADDRESS=127.0.0.1:8888 \
+        HTTPPROXY_STEALTH=on \
         "$bin"
+}
+
+# Prints the split group's gid for the snapshot $1: $vpn_gid (mydia-vpn)
+# when torrents go direct, else $torrent_gid (mydia-torrent). A
+# MYDIA_TORRENT_THROUGH_VPN that parses as a boolean, as Mydia parses it
+# (true/1/yes/on, false/0/no/off, any case, surrounding blanks ignored),
+# wins; otherwise the snapshot's last TUNNEL_TORRENTS line decides, and
+# only `0` sends torrents direct. Gluetun itself is in the group either way,
+# so its HTTP proxy is always tunneled.
+split_gid() {
+    through=$(printf '%s' "${MYDIA_TORRENT_THROUGH_VPN:-}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+    case $through in
+        true | 1 | yes | on) through=1 ;;
+        false | 0 | no | off) through=0 ;;
+        *)
+            through=
+            [ -f "$1" ] && through=$(sed -n 's/^TUNNEL_TORRENTS=//p' "$1" | tail -n 1)
+            ;;
+    esac
+    if [ "$through" = 0 ]; then
+        printf '%s' "$vpn_gid"
+    else
+        printf '%s' "$torrent_gid"
+    fi
+}
+
+# Prints the split groups that are unusable, space-separated, or nothing.
+# $1 is mydia-torrent's gid, $2 mydia-vpn's and $3 mydia's own. Each must
+# exist and differ from mydia's gid, or the setgid binaries (or gluetun
+# alone) would not be told apart from the rest of Mydia's traffic, and the
+# two must differ, or torrents could never go direct.
+bad_split_groups() {
+    bad=
+    if [ -z "$1" ] || [ "$1" = "$3" ]; then
+        bad=mydia-torrent
+    fi
+    if [ -z "$2" ] || [ "$2" = "$3" ] || [ "$2" = "$1" ]; then
+        bad=${bad:+$bad }mydia-vpn
+    fi
+    printf '%s' "$bad"
 }
 
 # Reads the snapshot $1 into settings_enabled (true only for VPN_ENABLED=true,
@@ -395,7 +444,7 @@ start_gluetun() {
     # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
     $as_mydia sh -c 'exec cat >> "$1"' sh "$log" < "$fifo" &
     writer=$!
-    run_with_gluetun_env "$gluetun_bin" "$gid" "$snapshot" > "$fifo" 2>&1 &
+    run_with_gluetun_env "$gluetun_bin" "$(split_gid "$snapshot")" "$snapshot" > "$fifo" 2>&1 &
     pid=$!
 }
 
@@ -470,14 +519,8 @@ if [ "${VPN_PREFLIGHT_FUNCTIONS_ONLY:-}" = 1 ]; then
     return 0 2>/dev/null || exit 0
 fi
 
-# The VPN only serves the built-in client, so it stays down when that is off.
-case "$(printf '%s' "${MYDIA_TORRENT_ENABLED:-}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
-    false | 0 | no | off)
-        echo "VPN: not started because MYDIA_TORRENT_ENABLED turns the built-in torrent client off"
-        exit 0
-        ;;
-esac
-
+# The VPN runs whether or not the built-in torrent client is enabled: Mydia
+# can send its own requests through gluetun's HTTP proxy.
 self=$0
 dir=/config/gluetun
 log=$dir/gluetun.log
@@ -506,13 +549,13 @@ tun=ok
 src_valid_mark=missing
 [ "$(cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)" = 1 ] && src_valid_mark=ok
 
-# The split group must exist and differ from mydia's own gid, or the setgid
-# binaries would not be told apart from the rest of Mydia's traffic.
-gid=$(getent group mydia-torrent | cut -d: -f3)
+# Both split groups are checked, whichever the settings select now, so
+# flipping the torrent toggle later cannot pick a broken one.
+torrent_gid=$(getent group mydia-torrent | cut -d: -f3)
+vpn_gid=$(getent group mydia-vpn | cut -d: -f3)
+bad_groups=$(bad_split_groups "$torrent_gid" "$vpn_gid" "$(id -g mydia)")
 split_group=ok
-if [ -z "$gid" ] || [ "$gid" = "$(id -g mydia)" ]; then
-    split_group=missing
-fi
+[ -z "$bad_groups" ] || split_group=missing
 
 printf 'net_admin=%s\ntun=%s\nsplit_group=%s\nsrc_valid_mark=%s\n' \
     "$net_admin" "$tun" "$split_group" "$src_valid_mark" |
@@ -523,7 +566,9 @@ if [ "$net_admin" = missing ] || [ "$tun" = missing ] || [ "$split_group" = miss
     # shellcheck disable=SC2086 # $as_mydia is a command prefix
     $as_mydia rm -f "$dir/apikey"
     echo "VPN: preflight failed (net_admin=$net_admin tun=$tun split_group=$split_group); the VPN cannot start"
-    [ "$split_group" = ok ] || echo "VPN: group mydia-torrent is missing or shares mydia's gid (PGID); recreate the container or pick another PGID"
+    for group in $bad_groups; do
+        echo "VPN: group $group is missing or shares a gid with mydia (PGID) or the other VPN group; recreate the container or pick another PGID"
+    done
     exit 0
 fi
 

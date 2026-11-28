@@ -553,13 +553,146 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     end
   end
 
-  test "the client turned off in env leaves the VPN off" do
+  describe "split_gid" do
+    @describetag :tmp_dir
+
+    defp split_gid(settings, vars \\ []) do
+      {out, 0} =
+        sh(~s(torrent_gid=65530; vpn_gid=65531; split_gid "$2"), [settings], vars)
+
+      out
+    end
+
+    test "TUNNEL_TORRENTS=0 selects mydia-vpn, 1 or absent mydia-torrent", %{tmp_dir: dir} do
+      assert split_gid(settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=0\n")) == "65531"
+      assert split_gid(settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=1\n")) == "65530"
+      assert split_gid(settings_file(dir, "VPN_ENABLED=true\n")) == "65530"
+      assert split_gid(Path.join(dir, "absent")) == "65530"
+      # The last line wins, as in gluetun's env.
+      assert split_gid(settings_file(dir, "TUNNEL_TORRENTS=0\nTUNNEL_TORRENTS=1\n")) == "65530"
+    end
+
+    test "MYDIA_TORRENT_THROUGH_VPN in the env wins over the file", %{tmp_dir: dir} do
+      tunneled = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=1\n")
+
+      for word <- ["false", "0", "no", "OFF", " Off "] do
+        assert split_gid(tunneled, [{"MYDIA_TORRENT_THROUGH_VPN", word}]) == "65531", word
+      end
+
+      direct = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=0\n")
+
+      for word <- ["true", "1", "yes", "On", " TRUE "] do
+        assert split_gid(direct, [{"MYDIA_TORRENT_THROUGH_VPN", word}]) == "65530", word
+      end
+    end
+
+    test "a blank or unparseable env value leaves the file in charge", %{tmp_dir: dir} do
+      direct = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=0\n")
+      assert split_gid(direct, [{"MYDIA_TORRENT_THROUGH_VPN", "  "}]) == "65531"
+      assert split_gid(direct, [{"MYDIA_TORRENT_THROUGH_VPN", "maybe"}]) == "65531"
+    end
+  end
+
+  describe "bad_split_groups" do
+    defp bad_groups(torrent, vpn, mydia) do
+      {out, 0} = sh(~s(bad_split_groups "$2" "$3" "$4"), [torrent, vpn, mydia])
+      out
+    end
+
+    test "both groups must exist, differ from each other and from mydia's gid" do
+      assert bad_groups("65530", "65531", "1000") == ""
+      assert bad_groups("", "65531", "1000") == "mydia-torrent"
+      assert bad_groups("65530", "", "1000") == "mydia-vpn"
+      assert bad_groups("1000", "65531", "1000") == "mydia-torrent"
+      assert bad_groups("65530", "1000", "1000") == "mydia-vpn"
+      assert bad_groups("65530", "65530", "1000") == "mydia-vpn"
+      assert bad_groups("", "", "1000") == "mydia-torrent mydia-vpn"
+    end
+  end
+
+  describe "start_gluetun" do
+    @describetag :tmp_dir
+
+    # Starts gluetun as the loop does, with a stand-in that prints its env
+    # into the log, and returns the log's lines. Opening the FIFO read-write
+    # (which never blocks) and closing it releases the log writer even if
+    # gluetun died before opening it, so a failure cannot hang the test.
+    defp started_env(dir, settings, vars) do
+      bin = Path.join(dir, "gluetun")
+      File.write!(bin, "#!/bin/sh\nenv\n")
+      File.chmod!(bin, 0o755)
+      File.mkdir_p!(Path.join(dir, "work"))
+
+      runner =
+        ~s(self="$1"; gluetun_bin="$2"; dir="$3"; run="$3/work"; log="$3/gluetun.log"; ) <>
+          ~s(snapshot="$4"; fifo="$3/work/gluetun.fifo"; ) <>
+          ~s(servers_stamp="$3/work/servers-updated"; servers_json="$3/work/servers.json"; ) <>
+          ~s(hash=h; dropped=; invalid=0; torrent_gid=65530; vpn_gid=65531; ) <>
+          ~s(start_gluetun; wait "$pid"; ) <>
+          ~s(exec 3<>"$fifo"; exec 3>&-; wait "$writer")
+
+      {_, 0} = sh(runner, [bin, dir, settings], vars)
+      dir |> Path.join("gluetun.log") |> File.read!() |> String.split("\n")
+    end
+
+    test "starts with the built-in client off, in the group the settings select", %{
+      tmp_dir: dir
+    } do
+      direct =
+        settings_file(dir, "VPN_ENABLED=true\nVPN_SERVICE_PROVIDER=custom\nTUNNEL_TORRENTS=0\n")
+
+      lines = started_env(dir, direct, [{"MYDIA_TORRENT_ENABLED", "false"}])
+
+      assert last_value(lines, "SPLIT_TUNNEL_GID") == "65531"
+      assert last_value(lines, "VPN_SERVICE_PROVIDER") == "custom"
+      refute Enum.any?(lines, &String.starts_with?(&1, "TUNNEL_TORRENTS="))
+    end
+
+    test "tunnels torrents by default and lets the env override the file", %{tmp_dir: dir} do
+      tunneled = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=1\n")
+      assert last_value(started_env(dir, tunneled, []), "SPLIT_TUNNEL_GID") == "65530"
+
+      lines = started_env(dir, tunneled, [{"MYDIA_TORRENT_THROUGH_VPN", "false"}])
+      assert last_value(lines, "SPLIT_TUNNEL_GID") == "65531"
+    end
+  end
+
+  describe "the HTTP proxy" do
+    test "is on, on loopback, in stealth mode, whatever the user sets" do
+      lines =
+        gluetun_env([
+          {"MYDIA_VPN_SERVICE_PROVIDER", "mullvad"},
+          {"MYDIA_VPN_HTTPPROXY", "off"},
+          {"MYDIA_VPN_HTTPPROXY_LISTENING_ADDRESS", ":8888"},
+          {"MYDIA_VPN_HTTPPROXY_STEALTH", "off"}
+        ])
+
+      assert last_value(lines, "HTTPPROXY") == "on"
+      assert last_value(lines, "HTTPPROXY_LISTENING_ADDRESS") == "127.0.0.1:8888"
+      assert last_value(lines, "HTTPPROXY_STEALTH") == "on"
+    end
+  end
+
+  @tag :tmp_dir
+  test "TUNNEL_TORRENTS is accepted, not dropped", %{tmp_dir: dir} do
+    path = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=0\n")
+
+    {out, 0} =
+      sh(~s(read_settings_file "$2" && printf '%s|%s' "$settings_enabled" "$dropped"), [path])
+
+    assert out == "true|"
+  end
+
+  # Run as a regular user the script stops at the preflight (no NET_ADMIN, no
+  # groups); VPN_AS_MYDIA=false keeps it from touching anything as mydia.
+  test "the built-in client turned off in env no longer keeps the VPN down" do
     assert {out, 0} =
              System.cmd("sh", [@script],
-               env: isolated_env([{"MYDIA_TORRENT_ENABLED", " Off "}]),
+               env: isolated_env([{"MYDIA_TORRENT_ENABLED", " Off "}, {"VPN_AS_MYDIA", "false"}]),
                stderr_to_stdout: true
              )
 
-    assert out =~ "MYDIA_TORRENT_ENABLED"
+    refute out =~ "MYDIA_TORRENT_ENABLED"
+    assert out =~ "VPN: preflight failed"
   end
 end

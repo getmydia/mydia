@@ -11,6 +11,10 @@ route, DNS and an unfiltered firewall.
 - `VERSION`: the upstream tag the patches apply to.
 - `patches/0001-split-tunnel.patch`: the split mode. `internal/splittunnel`
   builds the iptables rules and the policy routing and has the unit tests.
+- `patches/0002-kill-switch-in-postrouting.patch`: the kill switch moved to
+  `mangle POSTROUTING` (see "Firewall" under "What split mode does").
+- `patches/0003-httpproxy-tunneled-dns.patch`: in split mode, the HTTP
+  proxy resolves names through gluetun's own DNS server (see Patch 0003).
 
 Unset, gluetun behaves exactly as upstream.
 
@@ -120,14 +124,67 @@ clears them.
   default route in that case.
 - `FIREWALL_INPUT_PORTS` and `FIREWALL_OUTBOUND_SUBNETS` are ignored, with a
   warning.
-- Gluetun's HTTP proxy and Shadowsocks server would send their replies into
-  the tunnel; do not enable them. The health server and the control server
-  must stay on loopback, as they are by default and as Mydia sets them.
+- Gluetun's HTTP proxy and Shadowsocks server would send replies to a
+  non-loopback client into the tunnel. Mydia runs the HTTP proxy bound to
+  `127.0.0.1:8888` only (loopback routes through the `local` table, ahead of
+  the split rule); never bind it elsewhere, and do not enable Shadowsocks.
+  The health server and the control server must stay on loopback, as they
+  are by default and as Mydia sets them.
 - Other processes in the group that run as root get no DNS redirect, because
   the redirect skips uid 0. Run them as an unprivileged user, as rqbit and
   `torrent-curl` are.
 - VPN-side port redirection (`VPN_PORT_FORWARDING_LISTENING_PORT`) appends its
   `INPUT` accept after the tunnel `DROP` and does not work.
+
+## Patch 0003: the HTTP proxy's DNS
+
+Mydia uses gluetun's HTTP proxy (`HTTPPROXY=on`,
+`HTTPPROXY_LISTENING_ADDRESS=127.0.0.1:8888`, `HTTPPROXY_STEALTH=on`, set by
+`docker/vpn-preflight.sh`) as the "built-in VPN" proxy target for its own
+requests. Gluetun is in the split group, so the proxy's outbound connections
+are tunneled and kill-switched. Its name resolution was not: upstream's
+CONNECT handler (`internal/httpproxy/https.go`) dials with a zero
+`net.Dialer`, and plain HTTP goes through `http.DefaultTransport`, both of
+which resolve through `/etc/resolv.conf`. Split mode leaves that file on
+Docker's DNS, and port 53 traffic from uid 0 is exempt from the redirect to
+gluetun's DNS server, so every proxied hostname was looked up outside the
+tunnel: a leak, and poisoned or failed answers in exactly the regions where
+indexers are blocked.
+
+With `SPLIT_TUNNEL_GID` set, the patch gives the CONNECT dialer and a clone
+of the default transport (used for plain HTTP) a `net.Resolver` with
+`PreferGo: true` whose `Dial` always opens UDP to `127.0.0.1:53`, gluetun's
+DNS server, whose upstream is tunneled. `/etc/hosts` is still consulted
+first, as Go's resolver does. The split-mode dialer also takes the default
+transport's 30 second connect timeout and keep-alive. Unset, the proxy
+behaves exactly as upstream. `internal/httpproxy/resolver_test.go` asserts
+the wiring in both modes.
+
+### Smoke test for the proxy and torrents-direct mode
+
+With real VPN credentials, the VPN on, the proxy target set to the built-in
+VPN and torrents direct (`MYDIA_TORRENT_THROUGH_VPN=false`, or "Route
+torrent traffic through the VPN" off), so `SPLIT_TUNNEL_GID` is
+`mydia-vpn`'s 65531:
+
+1. **Proxied IP.** `docker exec <c> curl -s -x http://127.0.0.1:8888
+   https://relay.mydia.dev/ip` prints the VPN's address, the same one the
+   admin panel shows.
+2. **rqbit direct.** `docker exec <c> su-exec mydia torrent-curl -s
+   https://relay.mydia.dev/ip` prints the host's address.
+3. **No DNS leak.** While running an indexer search from the UI, capture
+   from a diagnostic container sharing the namespace:
+
+   ```sh
+   docker run --rm --net container:<c> nicolaka/netshoot \
+     tcpdump -ni eth0 port 53
+   ```
+
+   It shows no query for the indexer's hostname (lookups go to
+   `127.0.0.1:53` and leave inside the tunnel).
+4. **Fail closed.** `docker exec <c> ip link del wg0` (or `tun0`), then run
+   an indexer search: it fails with the VPN reason, and nothing reaches the
+   indexer.
 
 ### Known limits not addressed
 
@@ -161,7 +218,7 @@ clears them.
 2. Fix conflicts. They land in `cmd/gluetun/main.go`,
    `internal/firewall/enable.go`, `internal/wireguard/run.go`,
    `internal/vpn/run.go` and `internal/dns/`, where upstream changes most.
-3. `go build ./... && go test ./internal/splittunnel/ ./internal/firewall/... ./internal/wireguard/...`
+3. `go build ./... && go test ./internal/splittunnel/ ./internal/firewall/... ./internal/wireguard/... ./internal/httpproxy/...`
 4. Re-export with `git format-patch`, bump `VERSION`, run the smoke test below.
 
 ## How Mydia drives gluetun
@@ -176,10 +233,19 @@ What matters when changing gluetun or the script:
 
 - **Allowlist.** `VPN_SERVICE_PROVIDER VPN_TYPE OPENVPN_USER OPENVPN_PASSWORD
   WIREGUARD_PRIVATE_KEY WIREGUARD_ADDRESSES SERVER_COUNTRIES SERVER_REGIONS
-  SERVER_CITIES SERVER_HOSTNAMES VPN_PORT_FORWARDING`. `VPN_ENABLED` is read by
-  the loop and never passed to gluetun. Any other key is dropped and named in
+  SERVER_CITIES SERVER_HOSTNAMES VPN_PORT_FORWARDING TUNNEL_TORRENTS`.
+  `VPN_ENABLED` and `TUNNEL_TORRENTS` are read by the loop and never passed
+  to gluetun. Any other key is dropped and named in
   `loop-status`; lines that are not `KEY=value` are counted as `invalid=<n>`
   and never echoed.
+- **Split group.** `SPLIT_TUNNEL_GID` is `mydia-torrent`'s GID (65530) when
+  `TUNNEL_TORRENTS` is `1` or absent, and `mydia-vpn`'s (65531) when it is
+  `0`. `MYDIA_TORRENT_THROUGH_VPN` in the container environment (true/1/yes/on
+  or false/0/no/off, any case) wins over the file. The preflight requires
+  both groups to exist, differ from each other and differ from `mydia`'s
+  GID, and reports a failure as `split_group=missing`.
+- **Not tied to the built-in client.** Gluetun runs whether or not
+  `MYDIA_TORRENT_ENABLED` turns the built-in client off.
 - **Idle by default.** With no VPN env and `VPN_ENABLED` absent or not `true`,
   the loop runs but gluetun does not.
 - **Control server.** Gluetun ignores a route list in the default role, so the
