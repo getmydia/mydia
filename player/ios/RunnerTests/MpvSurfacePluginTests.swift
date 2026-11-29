@@ -134,7 +134,8 @@ final class MpvSurfacePluginTests: XCTestCase {
     clock: VirtualClock = VirtualClock(),
     sleep: ((TimeInterval) -> Void)? = nil,
     beginBackgroundTask: MpvSurfacePlugin.BeginBackgroundTask? = nil,
-    endBackgroundTask: MpvSurfacePlugin.EndBackgroundTask? = nil
+    endBackgroundTask: MpvSurfacePlugin.EndBackgroundTask? = nil,
+    isAppInBackground: (() -> Bool)? = nil
   ) -> MpvSurfacePlugin {
     MpvSurfacePlugin(
       api: api,
@@ -144,7 +145,8 @@ final class MpvSurfacePluginTests: XCTestCase {
       pollInterval: 0.05,
       log: { [weak self] line in DispatchQueue.main.async { self?.logs.append(line) } },
       beginBackgroundTask: beginBackgroundTask ?? { _, _ in UIBackgroundTaskIdentifier(rawValue: 1) },
-      endBackgroundTask: endBackgroundTask ?? { _ in })
+      endBackgroundTask: endBackgroundTask ?? { _ in },
+      isAppInBackground: isAppInBackground ?? { false })
   }
 
   private func makeView(
@@ -660,6 +662,111 @@ final class MpvSurfacePluginTests: XCTestCase {
     XCTAssertTrue(api.calls.isEmpty)
   }
 
+  func testAttachWhileInBackgroundDefersVidAutoUntilForegroundResume() {
+    let api = FakeMpvApi()
+    var appInBackground = true
+    let plugin = makePlugin(api: api, isAppInBackground: { appInBackground })
+
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    let view = makeView(plugin, frame: window.bounds)
+    window.addSubview(view)
+
+    let reply = call(plugin, "attach", attachArgs(options: [["vo", "gpu-next"]]))
+    XCTAssertNil(reply)
+    XCTAssertEqual(view.attachedHandle, handle)
+    XCTAssertFalse(
+      api.writePairs.contains("vid=auto"),
+      "attach in background must not start Metal output: \(api.writePairs)")
+    XCTAssertTrue(api.writePairs.first?.hasPrefix("wid=") ?? false)
+    XCTAssertTrue(api.writePairs.contains("vo=gpu-next"))
+
+    appInBackground = false
+    plugin.handleWillEnterForeground()
+    drain(plugin)
+
+    XCTAssertEqual(api.writePairs.last, "vid=auto")
+    withExtendedLifetime(window) {}
+  }
+
+  func testAwaitVideoOutputWhileBackgroundSuspendedReturnsTimedOutNotFailed() {
+    let api = FakeMpvApi(trackList: videoTracks, currentVo: ["gpu-next", ""])
+    api.vid = "no"
+    let clock = VirtualClock()
+    let plugin = makePlugin(api: api, clock: clock)
+
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    let view = makeView(plugin, frame: window.bounds)
+    window.addSubview(view)
+    XCTAssertNil(call(plugin, "attach", attachArgs()))
+
+    plugin.handleDidEnterBackground()
+
+    let reply = call(plugin, "awaitVideoOutput", ["handle": handle]) as? [String: Any]
+    XCTAssertEqual(reply?["started"] as? Bool, false)
+    XCTAssertEqual(reply?["failed"] as? Bool, false)
+    withExtendedLifetime(window) {}
+  }
+
+  func testHandleDidEnterBackgroundDrainsVidNoBeforeReturning() {
+    let api = FakeMpvApi(currentVo: ["gpu-next", "gpu-next", ""])
+    var endedIds: [UIBackgroundTaskIdentifier] = []
+    let expectedTaskId = UIBackgroundTaskIdentifier(rawValue: 77)
+    let plugin = makePlugin(
+      api: api,
+      beginBackgroundTask: { _, _ in expectedTaskId },
+      endBackgroundTask: { endedIds.append($0) })
+
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    let view = makeView(plugin, frame: window.bounds)
+    window.addSubview(view)
+    XCTAssertNil(call(plugin, "attach", attachArgs()))
+
+    plugin.handleDidEnterBackground()
+
+    // Without calling drain(plugin), vid=no and current-vo polling must have
+    // completed before handleDidEnterBackground returned to UIKit.
+    XCTAssertEqual(api.writePairs.last, "vid=no")
+    XCTAssertGreaterThanOrEqual(api.currentVoReads, 3)
+    XCTAssertEqual(endedIds, [expectedTaskId])
+    XCTAssertEqual(api.calls.filter(\.onMain), [])
+    withExtendedLifetime(window) {}
+  }
+
+  func testResetCommittedEdrClearsCachedState() {
+    let api = FakeMpvApi(currentVo: ["gpu-next", ""])
+    let plugin = makePlugin(api: api)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    let view = makeView(plugin, frame: window.bounds)
+    window.addSubview(view)
+    XCTAssertNil(call(plugin, "attach", attachArgs()))
+
+    view.commitEdrState()
+    if #available(iOS 16.0, *) {
+      XCTAssertNotNil(view.committedEdr)
+    }
+
+    view.resetCommittedEdr()
+    XCTAssertNil(view.committedEdr)
+
+    view.commitEdrState()
+    if #available(iOS 16.0, *) {
+      XCTAssertNotNil(view.committedEdr)
+    }
+
+    plugin.handleDidEnterBackground()
+    XCTAssertNil(view.committedEdr)
+
+    view.commitEdrState()
+    if #available(iOS 16.0, *) {
+      XCTAssertNotNil(view.committedEdr)
+    }
+
+    plugin.handleWillEnterForeground()
+    XCTAssertNil(view.committedEdr)
+    drain(plugin)
+    withExtendedLifetime(window) {}
+  }
+
   // MARK: MpvHostView layout & layer
 
   func testLayoutSubviewsUpdatesMetalLayerDrawableSizeUsingScreenScale() {
@@ -730,7 +837,8 @@ final class MpvSurfacePluginTests: XCTestCase {
       displayInfo: { info },
       scheduleTimer: timer.schedule,
       beginBackgroundTask: { _, _ in UIBackgroundTaskIdentifier(rawValue: 1) },
-      endBackgroundTask: { _ in })
+      endBackgroundTask: { _ in },
+      isAppInBackground: { false })
     _ = plugin.onListen(withArguments: nil) { event in
       if let event = event as? [String: Any] { events.append(event) }
     }

@@ -79,6 +79,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   private let log: (String) -> Void
   private let beginBackgroundTask: BeginBackgroundTask
   private let endBackgroundTask: EndBackgroundTask
+  private let isAppInBackground: () -> Bool
 
   /// Host views by platform view id, held weakly: Flutter owns them.
   private let views = NSMapTable<NSNumber, MpvHostView>.strongToWeakObjects()
@@ -87,9 +88,11 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   /// good when it never does. Main thread only.
   private var pendingDetach: [UUID: [MpvHostView]] = [:]
 
-  /// Handles whose video output was suspended on `didEnterBackground` and
-  /// should be resumed on `willEnterForeground` if still attached. Main only.
-  private var backgroundSuspendedHandles: Set<Int> = []
+  /// Synchronizes `backgroundSuspendedHandles` and `isInBackground` between
+  /// the main thread (writer) and `queue` (reader in `awaitVideoOutput`).
+  private let backgroundStateLock = NSLock()
+  private var _backgroundSuspendedHandles: Set<Int> = []
+  private var _isInBackground = false
 
   private var methodChannel: FlutterMethodChannel?
   private var displayChannel: FlutterEventChannel?
@@ -118,6 +121,9 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     },
     endBackgroundTask: @escaping EndBackgroundTask = { taskId in
       UIApplication.shared.endBackgroundTask(taskId)
+    },
+    isAppInBackground: @escaping () -> Bool = {
+      UIApplication.shared.applicationState == .background
     }
   ) {
     self.api = api
@@ -130,6 +136,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     self.scheduleTimer = scheduleTimer
     self.beginBackgroundTask = beginBackgroundTask
     self.endBackgroundTask = endBackgroundTask
+    self.isAppInBackground = isAppInBackground
     super.init()
   }
 
@@ -206,11 +213,16 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       // the replacement UiKitView (route change, fullscreen rebuild) before
       // it disposes the old one, and the old one leaving its window must not
       // detach the output that now lives in the new one.
-      backgroundSuspendedHandles.remove(handleValue)
+      let inBackground = isCurrentlyInBackgroundOnMain()
       forgetAttachment(handleValue)
       view.attachedHandle = handleValue
+      if inBackground {
+        markBackgroundSuspended(handleValue)
+      } else {
+        clearBackgroundSuspended(handleValue)
+      }
       updateDisplayRefresh()
-      attach(handle, wid: wid, options: options) { ok in
+      attach(handle, wid: wid, options: options, startVideo: !inBackground) { ok in
         if ok {
           result(nil)
         } else {
@@ -228,10 +240,15 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       onQueue(reply: { result(nil) }) { _ = self.set(handle, name, value) }
 
     case "awaitVideoOutput":
-      awaitVideoOutput(handle) { outcome in result(outcome.reply) }
+      if isHandleSuspendedOrInBackground(handleValue) || isCurrentlyInBackgroundOnMain() {
+        log("video output check skipped while backgrounded")
+        result(VideoOutputStart.timedOut.reply)
+        return
+      }
+      awaitVideoOutput(handle, handleValue: handleValue) { outcome in result(outcome.reply) }
 
     case "detach":
-      backgroundSuspendedHandles.remove(handleValue)
+      clearBackgroundSuspended(handleValue)
       let hosts = forgetAttachment(handleValue)
       detach(handle, keepingAlive: hosts) { result(nil) }
 
@@ -257,21 +274,27 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
 
   /// Suspends every attached mpv video output when the app enters the
   /// background so Metal rendering stops before iOS terminates background GPU
-  /// work. Runs on the main thread.
+  /// work. Waits up to `detachTimeout` for `vid=no` to drain off-main before
+  /// returning to UIKit so iOS does not revoke GPU submission mid-drain.
+  /// Runs on the main thread.
   func handleDidEnterBackground() {
+    setInBackground(true)
+    resetAttachedCommittedEdr()
+
     let attached = attachedHandles()
     guard !attached.isEmpty else { return }
 
     for handleValue in attached {
-      backgroundSuspendedHandles.insert(handleValue)
+      markBackgroundSuspended(handleValue)
     }
 
+    let endTask = self.endBackgroundTask
     var taskId: UIBackgroundTaskIdentifier = .invalid
-    let finishTask: () -> Void = { [weak self] in
-      guard let self, taskId != .invalid else { return }
+    let finishTask: () -> Void = {
+      guard taskId != .invalid else { return }
       let id = taskId
       taskId = .invalid
-      self.endBackgroundTask(id)
+      endTask(id)
     }
 
     taskId = beginBackgroundTask("dev.mydia.mpv-surface.background-detach") {
@@ -282,6 +305,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       }
     }
 
+    let drained = DispatchSemaphore(value: 0)
     let handles = attached.compactMap { OpaquePointer(bitPattern: $0) }
     queue.async {
       for handle in handles {
@@ -295,15 +319,22 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
           )
         }
       }
+      drained.signal()
       DispatchQueue.main.async(execute: finishTask)
+    }
+
+    if drained.wait(timeout: .now() + Self.detachTimeout) == .success {
+      finishTask()
     }
   }
 
   /// Restores video output for handles suspended on backgrounding that are
   /// still attached to a live host view in a window. Runs on the main thread.
   func handleWillEnterForeground() {
-    let suspended = backgroundSuspendedHandles
-    backgroundSuspendedHandles.removeAll()
+    setInBackground(false)
+    resetAttachedCommittedEdr()
+
+    let suspended = takeAllBackgroundSuspended()
     guard !suspended.isEmpty else { return }
 
     let liveHandles: [OpaquePointer] = suspended.compactMap { handleValue in
@@ -323,6 +354,52 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     }
   }
 
+  private func setInBackground(_ value: Bool) {
+    backgroundStateLock.lock()
+    _isInBackground = value
+    backgroundStateLock.unlock()
+  }
+
+  private func isCurrentlyInBackgroundOnMain() -> Bool {
+    backgroundStateLock.lock()
+    let tracked = _isInBackground
+    backgroundStateLock.unlock()
+    return tracked || isAppInBackground()
+  }
+
+  private func isHandleSuspendedOrInBackground(_ handleValue: Int) -> Bool {
+    backgroundStateLock.lock()
+    defer { backgroundStateLock.unlock() }
+    return _isInBackground || _backgroundSuspendedHandles.contains(handleValue)
+  }
+
+  private func markBackgroundSuspended(_ handleValue: Int) {
+    backgroundStateLock.lock()
+    _backgroundSuspendedHandles.insert(handleValue)
+    backgroundStateLock.unlock()
+  }
+
+  private func clearBackgroundSuspended(_ handleValue: Int) {
+    backgroundStateLock.lock()
+    _backgroundSuspendedHandles.remove(handleValue)
+    backgroundStateLock.unlock()
+  }
+
+  private func takeAllBackgroundSuspended() -> Set<Int> {
+    backgroundStateLock.lock()
+    let handles = _backgroundSuspendedHandles
+    _backgroundSuspendedHandles.removeAll()
+    backgroundStateLock.unlock()
+    return handles
+  }
+
+  private func resetAttachedCommittedEdr() {
+    for case let view as MpvHostView in views.objectEnumerator()?.allObjects ?? []
+    where view.attachedHandle != nil {
+      view.resetCommittedEdr()
+    }
+  }
+
   private func attachedHandles() -> [Int] {
     var handles: [Int] = []
     var seen: Set<Int> = []
@@ -336,16 +413,19 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
 
   // MARK: mpv operations (all on `queue`)
 
-  /// Replies false when mpv refused `wid` or `vid`: without either there is
-  /// no output in the view. The caller's detach still clears what was set.
+  /// Replies false when mpv refused `wid` or (when `startVideo` is true) `vid`:
+  /// without either there is no output in the view. The caller's detach still
+  /// clears what was set.
   private func attach(
-    _ handle: OpaquePointer, wid: String, options: [(String, String)],
+    _ handle: OpaquePointer, wid: String, options: [(String, String)], startVideo: Bool,
     reply: @escaping (Bool) -> Void
   ) {
     queue.async {
       var ok = self.set(handle, "wid", wid)
       for (name, value) in options { self.set(handle, name, value) }
-      ok = self.set(handle, "vid", "auto") && ok
+      if startVideo {
+        ok = self.set(handle, "vid", "auto") && ok
+      }
       DispatchQueue.main.async { reply(ok) }
     }
   }
@@ -364,11 +444,15 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   }
 
   private func awaitVideoOutput(
-    _ handle: OpaquePointer, reply: @escaping (VideoOutputStart) -> Void
+    _ handle: OpaquePointer, handleValue: Int, reply: @escaping (VideoOutputStart) -> Void
   ) {
     queue.async {
       var outcome = VideoOutputStart.timedOut
       let settled = self.poll(timeout: Self.startTimeout) {
+        if self.isHandleSuspendedOrInBackground(handleValue) {
+          outcome = .timedOut
+          return true
+        }
         // An empty or unreadable list says nothing yet: mpv may not have
         // listed the tracks. Only a list with tracks and no video is audio.
         guard let tracks = self.trackList(handle), !tracks.isEmpty else { return false }
@@ -381,7 +465,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
           return true
         }
         if self.videoDeselected(handle) {
-          outcome = .failed
+          outcome = self.isHandleSuspendedOrInBackground(handleValue) ? .timedOut : .failed
           return true
         }
         return false
@@ -488,7 +572,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     let view = MpvHostView(frame: frame)
     view.onLeaveWindow = { [weak self, weak view] handleValue in
       guard let self, let handle = OpaquePointer(bitPattern: handleValue) else { return }
-      self.backgroundSuspendedHandles.remove(handleValue)
+      self.clearBackgroundSuspended(handleValue)
       let hosts = self.forgetAttachment(handleValue) + [view].compactMap { $0 }
       self.detach(handle, keepingAlive: hosts) {}
     }

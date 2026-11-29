@@ -40,8 +40,8 @@ void main() {
       );
     });
 
-    test('iOS ignores surface output', () {
-      expect(_resolve(surfaceOutput: true), OsdGlassMode.sampled);
+    test('iOS with surface output is dry', () {
+      expect(_resolve(surfaceOutput: true), OsdGlassMode.dry);
     });
 
     test('no shader is dry on iOS and macOS', () {

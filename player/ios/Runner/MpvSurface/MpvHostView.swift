@@ -20,7 +20,7 @@ final class MpvHostView: UIView {
 
   /// The EDR state `metalLayer` had when it was last committed from the
   /// main thread. Main only.
-  private var committedEdr: String?
+  private(set) var committedEdr: String?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -57,6 +57,13 @@ final class MpvHostView: UIView {
     if metalLayer.drawableSize != size {
       metalLayer.drawableSize = size
     }
+  }
+
+  /// Clears the cached EDR state so the next `commitEdrState()` re-commits
+  /// `wantsExtendedDynamicRangeContent` once MoltenVK recreates the swapchain
+  /// (e.g. after background suspend/resume). Main only.
+  func resetCommittedEdr() {
+    committedEdr = nil
   }
 
   /// Re-commits, from the main thread, the EDR flag of `metalLayer` when its
