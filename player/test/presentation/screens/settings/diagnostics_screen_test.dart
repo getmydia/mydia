@@ -57,6 +57,7 @@ Future<void> _pump(
   WidgetTester tester, {
   required P2pStatus status,
   SettingsService? settings,
+  int? iosMajorVersion,
 }) async {
   // The active source is a Mydia instance paired over p2p.
   final source = testMydiaSourceOver(
@@ -78,11 +79,11 @@ Future<void> _pump(
         if (settings != null)
           coreSettingsServiceProvider.overrideWithValue(settings),
       ],
-      child: const MaterialApp(
+      child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         builder: toastLayerBuilder,
-        home: DiagnosticsScreen(),
+        home: DiagnosticsScreen(iosMajorVersion: iosMajorVersion),
       ),
     ),
   );
@@ -344,6 +345,55 @@ void main() {
           find.byKey(const Key('mac-video-output-status')),
           findsOneWidget,
         );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('is present on iOS 16+ and reports gpu-next by default', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await _pump(
+          tester,
+          status: const P2pStatus.initial(),
+          settings: SettingsService(storage: MockAuthStorage()),
+          iosMajorVersion: 16,
+        );
+        await tester.pump();
+
+        expect(
+          find.byKey(const Key('legacy-mac-video-output')),
+          findsOneWidget,
+        );
+        final statusRow = find.byKey(const Key('mac-video-output-status'));
+        expect(statusRow, findsOneWidget);
+        expect(
+          find.descendant(
+            of: statusRow,
+            matching: find.textContaining('gpu-next'),
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('is absent on iOS 15', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await _pump(
+          tester,
+          status: const P2pStatus.initial(),
+          settings: SettingsService(storage: MockAuthStorage()),
+          iosMajorVersion: 15,
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('legacy-mac-video-output')), findsNothing);
+        expect(find.byKey(const Key('mac-video-output-status')), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

@@ -56,8 +56,9 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   // Notifier's `state =`. applyDetectedProfile preserves that contract: its
   // own fetch-log clear is awaited inside this same continuation, never by
   // the provider body above.
-  // macOS claims HDR from its output path, decided the way the player screen
-  // decides it. Read lazily, only on macOS, and never through `watch`.
+  // macOS and iOS claim HDR from their output path, decided the way the player
+  // screen decides it. Read lazily, only on macOS/iOS, and never through
+  // `watch`.
   Future<VideoOutputPath> resolveMacOutputPath() async {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);

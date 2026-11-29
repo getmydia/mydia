@@ -601,7 +601,7 @@ void main() {
     expect(
       find.text(
         'Using the standard video output: the HDR renderer could '
-        'not start on this Mac',
+        'not start on this device',
       ),
       findsOneWidget,
     );

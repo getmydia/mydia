@@ -103,12 +103,13 @@ Future<DeviceProfile> detectDeviceProfile({
 }) async {
   var profile = await _probeMpvProfile();
 
-  // macOS claims HDR from the output that will render it, not the desktop
-  // set: see [macHdrFormats].
-  if (Platform.isMacOS) {
+  // macOS and iOS claim HDR from the output that will render it, not the
+  // desktop set: see [macHdrFormats] and [iosHdrFormats].
+  if (Platform.isMacOS || Platform.isIOS) {
     profile = profile.copyWith(
       hdrFormats: await nativeProfileHdrFormats(
-        isMacOS: true,
+        isMacOS: Platform.isMacOS,
+        isIOS: Platform.isIOS,
         resolvePath: resolveMacOutputPath,
       ),
     );
