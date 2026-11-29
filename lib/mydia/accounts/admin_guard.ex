@@ -2,17 +2,24 @@ defmodule Mydia.Accounts.AdminGuard do
   @moduledoc """
   Keeps at least one admin on the instance.
 
-  Nothing restores an admin at boot (first-time setup only runs while there
-  are no users at all), so demoting the only admin would leave nobody able to
-  reach the admin pages. `Mydia.Accounts.update_user/2` and
+  First-time setup only runs while there are no users at all, so demoting the
+  only admin would leave nobody able to reach the admin pages until the next
+  boot. `Mydia.Accounts.update_user/2` and
   `Mydia.Accounts.update_user_role/2` write through `update/2`, which refuses
-  that change with an error on `:role`. `mydia-cli user set-role` is the way
-  back in if an instance ends up without an admin anyway.
+  that change with an error on `:role`.
+
+  An instance can still end up without one: demoted before this guard
+  existed, `mix mydia.delete_admin`, or a direct database edit. `restore/0`
+  runs at boot and promotes the oldest local account back, and
+  `mydia-cli user set-role` does the same on demand.
   """
+
+  require Logger
 
   import Ecto.Query, warn: false
 
   alias Ecto.Changeset
+  alias Mydia.Accounts
   alias Mydia.Accounts.User
   alias Mydia.Repo
 
@@ -24,6 +31,51 @@ defmodule Mydia.Accounts.AdminGuard do
   @spec last_admin?(User.t()) :: boolean()
   def last_admin?(%User{role: "admin", id: id}), do: not other_admin_exists?(id)
   def last_admin?(%User{}), do: false
+
+  @doc """
+  Promotes the oldest local account to admin when users exist but no admin.
+
+  Local means it has a password, so it is usually the installer. OIDC-only
+  accounts are skipped: with no admin, the next OIDC sign-in is promoted
+  already (`Mydia.Accounts.OidcIdentity`). No users at all is left alone,
+  since first-time setup handles that.
+  """
+  @spec restore() :: :ok | {:promoted, User.t()} | :no_local_account | {:error, term()}
+  def restore do
+    cond do
+      Accounts.admin_exists?() -> :ok
+      not Repo.exists?(User) -> :ok
+      true -> promote_oldest_local_account()
+    end
+  rescue
+    # Runs during boot, where a raise would stop the application.
+    exception ->
+      Logger.error("Could not restore an admin account: #{Exception.message(exception)}")
+      {:error, exception}
+  end
+
+  defp promote_oldest_local_account do
+    with %User{} = user <- oldest_local_account(),
+         {:ok, promoted} <- Accounts.update_user_role(user, %{role: "admin"}) do
+      Logger.warning("No admin account existed; promoted #{User.label(promoted)} to admin")
+      {:promoted, promoted}
+    else
+      nil ->
+        Logger.warning("No admin account exists and no local account can be promoted")
+        :no_local_account
+
+      {:error, _changeset} = error ->
+        error
+    end
+  end
+
+  defp oldest_local_account do
+    User
+    |> where([u], not is_nil(u.password_hash))
+    |> order_by([u], asc: u.inserted_at, asc: u.id)
+    |> limit(1)
+    |> Repo.one()
+  end
 
   @doc """
   Applies `changeset` to `user`, refusing to demote the last admin.

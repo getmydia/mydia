@@ -57,6 +57,44 @@ defmodule Mydia.Accounts.LastAdminTest do
     end
   end
 
+  describe "AdminGuard.restore/0" do
+    alias Mydia.Accounts.AdminGuard
+
+    defp set_inserted_at(user, seconds_ago) do
+      at = DateTime.utc_now() |> DateTime.add(-seconds_ago) |> DateTime.truncate(:second)
+      Repo.update!(Ecto.Changeset.change(user, inserted_at: at))
+    end
+
+    test "promotes the oldest local account when no admin exists" do
+      installer = user_fixture(%{role: "guest"}) |> set_inserted_at(3600)
+      newer = user_fixture(%{role: "user"})
+
+      assert {:promoted, promoted} = AdminGuard.restore()
+      assert promoted.id == installer.id
+      assert Accounts.get_user!(installer.id).role == "admin"
+      assert Accounts.get_user!(newer.id).role == "user"
+    end
+
+    test "skips OIDC-only accounts" do
+      # The first OIDC sign-in is promoted on its own, so demote it directly.
+      oidc_user_fixture() |> Ecto.Changeset.change(role: "user") |> Repo.update!()
+
+      assert :no_local_account = AdminGuard.restore()
+    end
+
+    test "leaves an instance that has an admin alone" do
+      admin_user_fixture()
+      user = user_fixture(%{role: "guest"}) |> set_inserted_at(3600)
+
+      assert :ok = AdminGuard.restore()
+      assert Accounts.get_user!(user.id).role == "guest"
+    end
+
+    test "does nothing with no users, so first-time setup still runs" do
+      assert :ok = AdminGuard.restore()
+    end
+  end
+
   describe "AdminGuard.last_admin?/1" do
     test "is true only for the sole admin" do
       admin = admin_user_fixture()
