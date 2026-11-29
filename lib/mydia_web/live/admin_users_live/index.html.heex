@@ -24,6 +24,7 @@
       :if={assigns[:show_edit_role_modal] && @selected_user}
       user={@selected_user}
       form={@edit_role_form}
+      last_admin={@selected_last_admin?}
     />
 
     <MydiaWeb.AdminUsersLive.ModalComponents.reset_password_modal

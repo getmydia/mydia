@@ -112,6 +112,7 @@ defmodule MydiaWeb.AdminUsersLive.ModalComponents do
 
   attr :user, :map, required: true
   attr :form, :any, required: true
+  attr :last_admin, :boolean, default: false
 
   def edit_role_modal(assigns) do
     ~H"""
@@ -130,18 +131,29 @@ defmodule MydiaWeb.AdminUsersLive.ModalComponents do
       >
         <div class="form-control">
           <label class="label"><span class="label-text">{gettext("Role")}</span></label>
-          <select name="edit_role[role]" class="select select-bordered">
+          <select
+            id="edit-role-select"
+            name="edit_role[role]"
+            class="select select-bordered"
+            disabled={@last_admin}
+          >
             <option :for={{label, value} <- roles()} value={value} selected={@user.role == value}>
               {label}
             </option>
           </select>
+          <p :if={@last_admin} id="edit-role-last-admin-hint" class="label text-sm text-warning">
+            <.icon name="hero-exclamation-triangle" class="size-4" />
+            {gettext("This is the only admin. Promote another user to admin first.")}
+          </p>
         </div>
 
         <.admin_modal_actions>
           <button type="button" phx-click="close_edit_role_modal" class="btn btn-ghost">
             {gettext("Cancel")}
           </button>
-          <button type="submit" class="btn btn-primary">{gettext("Update Role")}</button>
+          <button type="submit" class="btn btn-primary" disabled={@last_admin}>
+            {gettext("Update Role")}
+          </button>
         </.admin_modal_actions>
       </.form>
     </.admin_modal>

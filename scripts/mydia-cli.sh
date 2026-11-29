@@ -16,7 +16,7 @@ Mydia CLI
 Usage: mydia-cli <command> [args...]
 
 Commands:
-    user <subcommand>     User management (list, add, delete, reset-password, reset-2fa)
+    user <subcommand>     User management (list, add, delete, reset-password, set-role, reset-2fa)
     plugin install <wasm> <manifest> [--approve]
                           Install a plugin that is not in the index
     eval <code>           Evaluate Elixir code
@@ -29,6 +29,7 @@ Examples:
     mydia-cli user add user@example.com myuser --password=secret --role=admin
     mydia-cli user delete user@example.com
     mydia-cli user reset-password admin --password=newpass
+    mydia-cli user set-role admin admin
     mydia-cli user reset-2fa admin
     mydia-cli plugin install /config/assistant_openai.wasm /config/manifest.json
     mydia-cli eval 'IO.puts("hello")'

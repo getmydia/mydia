@@ -29,6 +29,13 @@ defmodule Mix.Tasks.Mydia.User do
   Options:
     --password=PASSWORD  New password (will prompt if not provided)
 
+  ### Change a user's role
+
+      mix mydia.user set-role <email_or_username> <role>
+
+  Roles: admin, user, readonly, guest. This is the way back in when the only
+  admin has been demoted. Demoting the last remaining admin is refused.
+
   ### Reset two-factor authentication
 
       mix mydia.user reset-2fa <email_or_username>
@@ -44,12 +51,13 @@ defmodule Mix.Tasks.Mydia.User do
       mix mydia.user add user@example.com myuser --password=secret123 --role=admin
       mix mydia.user delete user@example.com
       mix mydia.user reset-password admin --password=newpassword
+      mix mydia.user set-role admin admin
       mix mydia.user reset-2fa admin
 
   """
   use Mix.Task
 
-  @shortdoc "Manages users (list, add, delete, reset-password, reset-2fa)"
+  @shortdoc "Manages users (list, add, delete, reset-password, set-role, reset-2fa)"
 
   @valid_roles ~w(admin user readonly guest)
 
@@ -65,6 +73,7 @@ defmodule Mix.Tasks.Mydia.User do
       ["add" | rest] -> add_user(rest)
       ["delete" | rest] -> delete_user(rest)
       ["reset-password" | rest] -> reset_password(rest)
+      ["set-role" | rest] -> set_role(rest)
       ["reset-2fa" | rest] -> reset_2fa(rest)
       _ -> show_usage()
     end
@@ -230,6 +239,42 @@ defmodule Mix.Tasks.Mydia.User do
           "Usage: mix mydia.user reset-password <email_or_username> [--password=pw]"
         )
 
+        exit({:shutdown, 1})
+    end
+  end
+
+  defp set_role(args) do
+    alias Mydia.Accounts
+
+    case args do
+      [identifier, role] ->
+        unless role in @valid_roles do
+          Mix.shell().error("✗ Invalid role: #{role}")
+          Mix.shell().error("  Valid roles: #{Enum.join(@valid_roles, ", ")}")
+          exit({:shutdown, 1})
+        end
+
+        user = find_user(identifier)
+
+        unless user do
+          Mix.shell().error("✗ User not found: #{identifier}")
+          exit({:shutdown, 1})
+        end
+
+        display = user.email || user.username
+
+        case Accounts.update_user_role(user, %{role: role}) do
+          {:ok, _} ->
+            Mix.shell().info("✓ Role set to #{role} for: #{display}")
+
+          {:error, changeset} ->
+            Mix.shell().error("✗ Failed to change role:")
+            format_errors(changeset)
+            exit({:shutdown, 1})
+        end
+
+      _ ->
+        Mix.shell().error("Usage: mix mydia.user set-role <email_or_username> <role>")
         exit({:shutdown, 1})
     end
   end

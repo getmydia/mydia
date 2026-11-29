@@ -201,6 +201,44 @@ defmodule MydiaWeb.AdminUsersLiveTest do
     end
   end
 
+  describe "edit role for the only admin" do
+    defp open_edit_role(view, user) do
+      view
+      |> element(~s{button[phx-click="open_edit_role_modal"][phx-value-id="#{user.id}"]})
+      |> render_click()
+
+      view
+    end
+
+    test "disables the role selector and explains why", %{conn: conn, admin: admin} do
+      {:ok, view, _html} = live(conn, ~p"/admin/users")
+
+      open_edit_role(view, admin)
+
+      assert has_element?(view, "#edit-role-select[disabled]")
+      assert has_element?(view, "#edit-role-last-admin-hint")
+    end
+
+    test "a forced submit is refused and the role is kept", %{conn: conn, admin: admin} do
+      {:ok, view, _html} = live(conn, ~p"/admin/users")
+
+      open_edit_role(view, admin)
+      render_submit(view, "submit_edit_role", %{"edit_role" => %{"role" => "guest"}})
+
+      assert Mydia.Accounts.get_user!(admin.id).role == "admin"
+    end
+
+    test "leaves the selector enabled when another admin exists", %{conn: conn, admin: admin} do
+      admin_user_fixture()
+      {:ok, view, _html} = live(conn, ~p"/admin/users")
+
+      open_edit_role(view, admin)
+
+      refute has_element?(view, "#edit-role-select[disabled]")
+      refute has_element?(view, "#edit-role-last-admin-hint")
+    end
+  end
+
   describe "reset password modal" do
     setup do
       %{target: user_fixture(%{username: "morgan"})}

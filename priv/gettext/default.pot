@@ -210,11 +210,11 @@ msgstr ""
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:243
 #: lib/mydia_web/live/admin_trash_live/components.ex:387
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:103
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:142
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:216
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:235
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:272
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:347
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:152
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:228
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:247
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:284
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:359
 #: lib/mydia_web/live/collection_live/index.ex:262
 #: lib/mydia_web/live/collection_live/show.ex:443
 #: lib/mydia_web/live/collection_live/show.ex:471
@@ -456,7 +456,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_import_lists_live/modal_components.ex:126
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:317
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:83
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:447
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:459
 #: lib/mydia_web/live/calendar_live/index.html.heex:28
 #: lib/mydia_web/live/dashboard_live/index.html.heex:68
 #: lib/mydia_web/live/discover_live/index.html.heex:47
@@ -859,7 +859,7 @@ msgstr ""
 msgid "Clock"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:201
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:213
 #: lib/mydia_web/live/profile_live/index.html.heex:581
 #, elixir-autogen, elixir-format
 msgid "Confirm New Password"
@@ -1088,8 +1088,8 @@ msgstr ""
 msgid "Never"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:170
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:194
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:182
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:206
 #: lib/mydia_web/live/profile_live/index.html.heex:575
 #, elixir-autogen, elixir-format
 msgid "New Password"
@@ -1226,7 +1226,7 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_users_live/components.ex:78
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:64
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:132
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:133
 #: lib/mydia_web/live/profile_live/index.html.heex:58
 #, elixir-autogen, elixir-format
 msgid "Role"
@@ -1247,7 +1247,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_settings_live/smart_space_components.ex:147
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:247
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:166
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:349
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:361
 #: lib/mydia_web/live/discover_live/regional_components.ex:222
 #: lib/mydia_web/live/media_live/index/section_components.ex:68
 #: lib/mydia_web/live/media_live/show/poster_picker.ex:370
@@ -1413,7 +1413,7 @@ msgstr ""
 msgid "Two-factor authentication is already on."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:369
+#: lib/mydia_web/live/admin_users_live/index.ex:371
 #: lib/mydia_web/live/profile_live/two_factor_component.ex:115
 #, elixir-autogen, elixir-format
 msgid "Two-factor authentication turned off."
@@ -1619,7 +1619,7 @@ msgstr ""
 msgid "Password"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:391
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:403
 #: lib/mydia_web/live/first_time_setup_live/index.html.heex:122
 #, elixir-autogen, elixir-format
 msgid "Password Setup"
@@ -4540,7 +4540,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_api_keys_live/components.ex:186
 #: lib/mydia_web/live/admin_indexers_live/cardigann_engine_components.ex:54
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:38
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:175
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:187
 #: lib/mydia_web/live/collection_live/components.ex:602
 #: lib/mydia_web/live/collection_live/index.ex:306
 #: lib/mydia_web/live/dashboard_live/edit_home_components.ex:115
@@ -6705,7 +6705,7 @@ msgid "No likely files found. Try a search, or scan for new files."
 msgstr ""
 
 #: lib/mydia_web/components/collection_components.ex:662
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:330
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:342
 #: lib/mydia_web/live/collection_live/components.ex:252
 #, elixir-autogen, elixir-format
 msgid "No limit"
@@ -12698,7 +12698,7 @@ msgstr ""
 msgid "Access key ID"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:399
+#: lib/mydia_web/live/admin_users_live/index.ex:401
 #, elixir-autogen, elixir-format
 msgid "Access updated"
 msgstr ""
@@ -12952,7 +12952,7 @@ msgstr ""
 msgid "Administration"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:408
+#: lib/mydia_web/live/admin_users_live/index.ex:410
 #, elixir-autogen, elixir-format
 msgid "Admins always have full access"
 msgstr ""
@@ -13081,12 +13081,12 @@ msgstr ""
 msgid "An unexpected error occurred. Please try again or contact support if the problem persists"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:449
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:461
 #, elixir-autogen, elixir-format
 msgid "Anime films"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:450
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:462
 #, elixir-autogen, elixir-format
 msgid "Anime series"
 msgstr ""
@@ -13142,7 +13142,7 @@ msgstr ""
 msgid "Approved automatically on %{date}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:258
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:270
 #, elixir-autogen, elixir-format
 msgid "Are you sure you want to delete %{user}?"
 msgstr ""
@@ -13246,7 +13246,7 @@ msgstr ""
 msgid "Auto Rename"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:400
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:412
 #, elixir-autogen, elixir-format
 msgid "Auto-Generate"
 msgstr ""
@@ -13622,12 +13622,12 @@ msgstr ""
 msgid "Cardigann: %{engine} · %{enabled}/%{installed}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:451
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:463
 #, elixir-autogen, elixir-format
 msgid "Cartoon films"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:452
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:464
 #, elixir-autogen, elixir-format
 msgid "Cartoon series"
 msgstr ""
@@ -13638,7 +13638,7 @@ msgid "Catalog URL"
 msgstr ""
 
 #: lib/mydia_web/live/admin_download_clients_live/category_routing_components.ex:72
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:308
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:320
 #, elixir-autogen, elixir-format
 msgid "Categories"
 msgstr ""
@@ -13673,7 +13673,7 @@ msgstr ""
 msgid "Change"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:122
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:123
 #, elixir-autogen, elixir-format
 msgid "Change role for %{user}"
 msgstr ""
@@ -13698,7 +13698,7 @@ msgstr ""
 msgid "Checking connection..."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:405
+#: lib/mydia_web/live/admin_users_live/index.ex:407
 #, elixir-autogen, elixir-format
 msgid "Choose an age rating from the list"
 msgstr ""
@@ -13733,7 +13733,7 @@ msgstr ""
 msgid "Clear pending reports"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:379
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:391
 #, elixir-autogen, elixir-format
 msgid "Click to select and copy"
 msgstr ""
@@ -14354,8 +14354,8 @@ msgstr ""
 msgid "Delete Quality Profile?"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:254
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:275
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:266
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:287
 #, elixir-autogen, elixir-format
 msgid "Delete User"
 msgstr ""
@@ -14708,7 +14708,7 @@ msgstr ""
 msgid "Edit Subtitle Provider"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:121
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:122
 #, elixir-autogen, elixir-format
 msgid "Edit User Role"
 msgstr ""
@@ -14833,7 +14833,7 @@ msgstr ""
 msgid "Enter a FlareSolverr URL to test."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:195
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:207
 #, elixir-autogen, elixir-format
 msgid "Enter new password (min 8 characters)"
 msgstr ""
@@ -15052,7 +15052,7 @@ msgstr ""
 msgid "Failed to approve request: %{reason}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:150
+#: lib/mydia_web/live/admin_users_live/index.ex:151
 #, elixir-autogen, elixir-format
 msgid "Failed to create user"
 msgstr ""
@@ -15092,7 +15092,7 @@ msgstr ""
 msgid "Failed to delete quality profile: %{reason}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:360
+#: lib/mydia_web/live/admin_users_live/index.ex:362
 #, elixir-autogen, elixir-format
 msgid "Failed to delete user"
 msgstr ""
@@ -15147,7 +15147,7 @@ msgstr ""
 msgid "Failed to reset item"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:308
+#: lib/mydia_web/live/admin_users_live/index.ex:310
 #, elixir-autogen, elixir-format
 msgid "Failed to reset password"
 msgstr ""
@@ -15248,7 +15248,7 @@ msgstr ""
 msgid "Failed to update setting: %{reason}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:203
+#: lib/mydia_web/live/admin_users_live/index.ex:570
 #, elixir-autogen, elixir-format
 msgid "Failed to update user role"
 msgstr ""
@@ -15956,7 +15956,7 @@ msgstr ""
 msgid "Library access"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:298
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:310
 #, elixir-autogen, elixir-format
 msgid "Library access for %{user}"
 msgstr ""
@@ -16177,7 +16177,7 @@ msgstr ""
 msgid "Maximum Resolution"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:324
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:336
 #, elixir-autogen, elixir-format
 msgid "Maximum age rating"
 msgstr ""
@@ -17040,22 +17040,22 @@ msgstr ""
 msgid "Passphrase (optional)"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:169
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:181
 #, elixir-autogen, elixir-format
 msgid "Password reset successfully!"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:301
+#: lib/mydia_web/live/admin_users_live/index.ex:303
 #, elixir-autogen, elixir-format
 msgid "Password reset successfully."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:300
+#: lib/mydia_web/live/admin_users_live/index.ex:302
 #, elixir-autogen, elixir-format
 msgid "Password reset! Save the password shown below."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:397
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:409
 #, elixir-autogen, elixir-format
 msgid "Password setup"
 msgstr ""
@@ -17186,9 +17186,9 @@ msgstr ""
 msgid "Please check your input and try again"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:157
-#: lib/mydia_web/live/admin_users_live/index.ex:209
-#: lib/mydia_web/live/admin_users_live/index.ex:314
+#: lib/mydia_web/live/admin_users_live/index.ex:158
+#: lib/mydia_web/live/admin_users_live/index.ex:211
+#: lib/mydia_web/live/admin_users_live/index.ex:316
 #, elixir-autogen, elixir-format
 msgid "Please fix the errors below"
 msgstr ""
@@ -17473,7 +17473,7 @@ msgstr ""
 msgid "Re-classify All"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:202
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:214
 #, elixir-autogen, elixir-format
 msgid "Re-enter new password"
 msgstr ""
@@ -17700,7 +17700,7 @@ msgstr ""
 msgid "Remove URL"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:344
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:356
 #, elixir-autogen, elixir-format
 msgid "Remove all restrictions"
 msgstr ""
@@ -17815,9 +17815,9 @@ msgstr ""
 msgid "Reset"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:163
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:219
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:238
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:175
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:231
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:250
 #, elixir-autogen, elixir-format
 msgid "Reset Password"
 msgstr ""
@@ -17827,7 +17827,7 @@ msgstr ""
 msgid "Reset password"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:164
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:176
 #, elixir-autogen, elixir-format
 msgid "Reset password for %{user}"
 msgstr ""
@@ -17874,12 +17874,12 @@ msgstr ""
 msgid "Restored %{name}."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:300
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:312
 #, elixir-autogen, elixir-format
 msgid "Restrict what this account can see, request, and play. Leaving both settings untouched gives full access."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:421
+#: lib/mydia_web/live/admin_users_live/index.ex:423
 #, elixir-autogen, elixir-format
 msgid "Restrictions removed"
 msgstr ""
@@ -18044,7 +18044,7 @@ msgstr ""
 msgid "Save settings"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:368
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:380
 #, elixir-autogen, elixir-format
 msgid "Save the password below - it won't be shown again."
 msgstr ""
@@ -18283,7 +18283,7 @@ msgstr ""
 msgid "Service is disabled"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:401
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:413
 #, elixir-autogen, elixir-format
 msgid "Set Manually"
 msgstr ""
@@ -18314,7 +18314,7 @@ msgstr ""
 msgid "Set in the environment or config file. Change it there."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:335
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:347
 #, elixir-autogen, elixir-format
 msgid "Setting any limit also hides titles with no rating. %{count} of your library items currently have none."
 msgstr ""
@@ -18726,7 +18726,7 @@ msgstr ""
 msgid "TV Path"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:448
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:460
 #, elixir-autogen, elixir-format
 msgid "TV shows"
 msgstr ""
@@ -18878,12 +18878,12 @@ msgstr ""
 msgid "The longest matching prefix wins."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:210
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:222
 #, elixir-autogen, elixir-format
 msgid "The old password will no longer work after reset."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:369
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:381
 #, elixir-autogen, elixir-format
 msgid "The password has been updated."
 msgstr ""
@@ -18971,7 +18971,7 @@ msgstr ""
 msgid "This Jellyfin server reported no accounts, so there is nothing to map yet."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:264
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:276
 #, elixir-autogen, elixir-format
 msgid "This action cannot be undone. All data associated with this user will be deleted."
 msgstr ""
@@ -19093,12 +19093,12 @@ msgstr ""
 msgid "This will create the media item in your library."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:227
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:239
 #, elixir-autogen, elixir-format
 msgid "This will generate a new random password. The old password will no longer work."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:309
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:321
 #, elixir-autogen, elixir-format
 msgid "Tick nothing to allow every category."
 msgstr ""
@@ -19345,7 +19345,7 @@ msgstr ""
 msgid "Upcoming (Movies)"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/modal_components.ex:144
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:155
 #, elixir-autogen, elixir-format
 msgid "Update Role"
 msgstr ""
@@ -19465,22 +19465,22 @@ msgstr ""
 msgid "User created successfully!"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:142
+#: lib/mydia_web/live/admin_users_live/index.ex:143
 #, elixir-autogen, elixir-format
 msgid "User created successfully."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:141
+#: lib/mydia_web/live/admin_users_live/index.ex:142
 #, elixir-autogen, elixir-format
 msgid "User created! Save the password shown below."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:354
+#: lib/mydia_web/live/admin_users_live/index.ex:356
 #, elixir-autogen, elixir-format
 msgid "User deleted successfully."
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:197
+#: lib/mydia_web/live/admin_users_live/index.ex:199
 #, elixir-autogen, elixir-format
 msgid "User role updated successfully."
 msgstr ""
@@ -19693,7 +19693,7 @@ msgstr ""
 msgid "Yes, auto-add new items"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:329
+#: lib/mydia_web/live/admin_users_live/index.ex:331
 #, elixir-autogen, elixir-format
 msgid "You cannot delete your own account"
 msgstr ""
@@ -20911,7 +20911,7 @@ msgstr ""
 msgid "Single sign-on"
 msgstr ""
 
-#: lib/mydia_web/live/admin_users_live/index.ex:230
+#: lib/mydia_web/live/admin_users_live/index.ex:232
 #, elixir-autogen, elixir-format
 msgid "This user has no local password to reset"
 msgstr ""
@@ -23530,4 +23530,10 @@ msgstr ""
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:459
 #, elixir-autogen, elixir-format
 msgid "Torrents will connect from this server's own address. Requests that use the built-in VPN as their proxy will be refused until you change the proxy target. Save again to turn the VPN off."
+msgstr ""
+
+#: lib/mydia_web/live/admin_users_live/index.ex:568
+#: lib/mydia_web/live/admin_users_live/modal_components.ex:146
+#, elixir-autogen, elixir-format
+msgid "This is the only admin. Promote another user to admin first."
 msgstr ""

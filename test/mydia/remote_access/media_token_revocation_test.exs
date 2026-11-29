@@ -120,6 +120,8 @@ defmodule Mydia.RemoteAccess.MediaTokenRevocationTest do
   describe "Accounts.update_user_role/2" do
     test "a demoted admin's cached token resolves to their new role on the next request" do
       admin = insert(:user, role: "admin")
+      # Another admin, so the demotion is not refused as the last admin's.
+      insert(:user, role: "admin")
       device = create_device(admin)
       {:ok, token, _claims} = MediaToken.create_token(device)
 
@@ -136,6 +138,8 @@ defmodule Mydia.RemoteAccess.MediaTokenRevocationTest do
   describe "Accounts.update_user/2" do
     test "a role change empties the token cache" do
       admin = insert(:user, role: "admin")
+      # Another admin, so the demotion is not refused as the last admin's.
+      insert(:user, role: "admin")
       device = create_device(admin)
       {:ok, token, _claims} = MediaToken.create_token(device)
 
