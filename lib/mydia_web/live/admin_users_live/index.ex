@@ -15,6 +15,7 @@ defmodule MydiaWeb.AdminUsersLive.Index do
      |> assign(:filter_role, "all")
      |> assign(:show_create_modal, false)
      |> assign(:show_edit_role_modal, false)
+     |> assign(:selected_last_admin?, false)
      |> assign(:show_reset_password_modal, false)
      |> assign(:show_delete_modal, false)
      |> assign(:show_access_modal, false)
@@ -166,6 +167,7 @@ defmodule MydiaWeb.AdminUsersLive.Index do
      socket
      |> assign(:show_edit_role_modal, true)
      |> assign(:selected_user, user)
+     |> assign(:selected_last_admin?, Accounts.AdminGuard.last_admin?(user))
      |> assign_edit_role_form(user)}
   end
 
@@ -200,7 +202,7 @@ defmodule MydiaWeb.AdminUsersLive.Index do
         {:error, changeset} ->
           {:noreply,
            socket
-           |> put_flash(:error, gettext("Failed to update user role"))
+           |> put_flash(:error, role_update_error(changeset))
            |> assign(:edit_role_form, to_form(changeset, as: :edit_role))}
       end
     else
@@ -558,6 +560,15 @@ defmodule MydiaWeb.AdminUsersLive.Index do
       |> Ecto.Changeset.cast(data, Map.keys(types))
 
     assign(socket, :reset_password_form, to_form(changeset, as: :reset_password))
+  end
+
+  defp role_update_error(changeset) do
+    if Keyword.has_key?(changeset.errors, :role) and
+         Accounts.AdminGuard.last_admin?(changeset.data) do
+      gettext("This is the only admin. Promote another user to admin first.")
+    else
+      gettext("Failed to update user role")
+    end
   end
 
   defp assign_edit_role_form(socket, user) do

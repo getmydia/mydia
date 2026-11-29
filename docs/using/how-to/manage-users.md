@@ -54,7 +54,13 @@ Admins can create users through the Admin UI:
 6. Save
 
 You can change an existing user's role later from the same page, using the edit
-icon on their row.
+icon on their row. Mydia will not demote the only remaining admin: promote
+someone else to admin first. If an instance ends up with no admin anyway, set
+one back from the command line:
+
+```bash
+mydia-cli user set-role <username> admin
+```
 
 ### Two-Factor Authentication
 

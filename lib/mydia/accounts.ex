@@ -302,7 +302,7 @@ defmodule Mydia.Accounts do
   def update_user(%User{} = user, attrs) do
     user
     |> User.changeset(attrs)
-    |> Repo.update()
+    |> Mydia.Accounts.AdminGuard.update(user)
     |> tap(fn
       {:ok, updated} -> if updated.role != user.role, do: revoke_stale_access(updated)
       _error -> :ok
@@ -319,7 +319,7 @@ defmodule Mydia.Accounts do
   def update_user_role(%User{} = user, attrs) do
     user
     |> User.role_changeset(attrs)
-    |> Repo.update()
+    |> Mydia.Accounts.AdminGuard.update(user)
     |> tap(fn
       {:ok, updated} -> revoke_stale_access(updated)
       _error -> :ok
