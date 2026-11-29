@@ -13,6 +13,10 @@ import VideoToolbox
   /// `SceneDelegate` attaches it to the tab bar controller.
   private(set) var nativeTabBarPlugin: NativeTabBarPlugin?
 
+  /// Owns `mydia/mpv-surface` and `mydia/mpv-surface/display`. Kept alive for
+  /// the app's lifetime; the channels hold it weakly.
+  private(set) var mpvSurfacePlugin: MpvSurfacePlugin?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -82,6 +86,10 @@ import VideoToolbox
     // the subscription's silent pushes to it.
     if let cloudKitRegistrar = registry.registrar(forPlugin: "CloudKitPlugin") {
       CloudKitPlugin.register(with: cloudKitRegistrar)
+    }
+
+    if let surfaceRegistrar = registry.registrar(forPlugin: "MpvSurfacePlugin") {
+      mpvSurfacePlugin = MpvSurfacePlugin.register(with: surfaceRegistrar)
     }
   }
 
