@@ -21,12 +21,15 @@ int? parseIosMajorVersion(String osVersion) {
   return major == null ? null : int.tryParse(major);
 }
 
+/// The running host's iOS major version, or `null` when not on native iOS
+/// or unparseable.
+int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
+
 /// Whether [platform] (with [iosMajorVersion] on iOS) supports the native
 /// mpv gpu-next surface.
 ///
 /// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
-/// resolving the live host OS version should pass
-/// `ios_os.currentIosMajorVersion()`.
+/// resolving the live host OS version should pass [currentIosMajorVersion].
 bool supportsAppleSurface({
   required TargetPlatform platform,
   required bool isWeb,
@@ -107,9 +110,7 @@ Future<MacVideoOutputChoice> resolveVideoOutputChoice({
   final web = isWeb ?? kIsWeb;
   final resolvedIosMajorVersion =
       iosMajorVersion ??
-      (target == TargetPlatform.iOS && !web
-          ? ios_os.currentIosMajorVersion()
-          : null);
+      (target == TargetPlatform.iOS && !web ? currentIosMajorVersion() : null);
   var legacy = false;
   String? failedVersion;
   try {
