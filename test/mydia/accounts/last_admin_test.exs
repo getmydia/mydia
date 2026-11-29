@@ -31,6 +31,19 @@ defmodule Mydia.Accounts.LastAdminTest do
       assert updated.role == "admin"
     end
 
+    test "checks the stored role, not a stale struct's" do
+      admin = admin_user_fixture()
+      stale = user_fixture()
+
+      {:ok, _} = Accounts.update_user_role(stale, %{role: "admin"})
+      {:ok, _} = Accounts.update_user_role(admin, %{role: "user"})
+
+      # `stale` still says "user", but it is now the only admin.
+      assert {:error, changeset} = Accounts.update_user_role(stale, %{role: "guest"})
+      assert %{role: [@last_admin_error]} = errors_on(changeset)
+      assert Accounts.get_user!(stale.id).role == "admin"
+    end
+
     test "still changes non-admin roles when there is a single admin" do
       _admin = admin_user_fixture()
       user = user_fixture()

@@ -36,8 +36,10 @@ defmodule Mydia.Accounts.AdminGuard do
   Promotes the oldest local account to admin when users exist but no admin.
 
   Local means it has a password, so it is usually the installer. OIDC-only
-  accounts are skipped: with no admin, the next OIDC sign-in is promoted
-  already (`Mydia.Accounts.OidcIdentity`). No users at all is left alone,
+  accounts are skipped. With no admin, `Mydia.Accounts.OidcIdentity` promotes
+  a *new* OIDC account on its first sign-in, but an existing one keeps its
+  role, so an install whose accounts are all existing OIDC users needs
+  `mydia-cli user set-role <user> admin`. No users at all is left alone,
   since first-time setup handles that.
   """
   @spec restore() :: :ok | {:promoted, User.t()} | :no_local_account | {:error, term()}
@@ -61,7 +63,11 @@ defmodule Mydia.Accounts.AdminGuard do
       {:promoted, promoted}
     else
       nil ->
-        Logger.warning("No admin account exists and no local account can be promoted")
+        Logger.warning(
+          "No admin account exists and no local account can be promoted; " <>
+            "run `mydia-cli user set-role <user> admin` to choose one"
+        )
+
         :no_local_account
 
       {:error, _changeset} = error ->
@@ -80,14 +86,18 @@ defmodule Mydia.Accounts.AdminGuard do
   @doc """
   Applies `changeset` to `user`, refusing to demote the last admin.
 
-  A demotion checks for another admin and writes in one transaction, so two
-  admins demoting each other at once cannot both pass the check on SQLite,
-  where the transaction serializes writers.
+  Any change of role to something other than admin goes through the check,
+  whatever role the `user` struct claims: a struct read before someone else
+  was demoted would otherwise slip past it. The check reads the admins as
+  stored, in the same transaction as the write. On PostgreSQL it locks their
+  rows, in id order, so two admins demoting each other at once cannot both
+  see the other as still admin. On SQLite the transaction starts immediate,
+  which serializes writers the same way.
   """
   @spec update(Changeset.t(), User.t()) :: {:ok, User.t()} | {:error, Changeset.t()}
   def update(%Changeset{} = changeset, %User{} = user) do
-    if demotes_admin?(changeset, user) do
-      Repo.transaction(fn -> guarded_update(changeset, user) end)
+    if demotion?(changeset) do
+      Repo.transaction(fn -> guarded_update(changeset, user) end, transaction_opts())
     else
       Repo.update(changeset)
     end
@@ -100,19 +110,34 @@ defmodule Mydia.Accounts.AdminGuard do
     end
   end
 
-  defp demotes_admin?(changeset, %User{role: "admin"}) do
+  defp demotion?(changeset) do
     case Changeset.fetch_change(changeset, :role) do
       {:ok, role} -> role != "admin"
       :error -> false
     end
   end
 
-  defp demotes_admin?(_changeset, _user), do: false
-
   defp guard(changeset, %User{id: id}) do
-    if other_admin_exists?(id),
-      do: changeset,
-      else: Changeset.add_error(changeset, :role, @error)
+    if locked_admin_ids() == [id],
+      do: Changeset.add_error(changeset, :role, @error),
+      else: changeset
+  end
+
+  defp locked_admin_ids do
+    User
+    |> where([u], u.role == "admin")
+    |> order_by([u], asc: u.id)
+    |> select([u], u.id)
+    |> lock_on_postgres()
+    |> Repo.all()
+  end
+
+  defp lock_on_postgres(query) do
+    if Mydia.DB.postgres?(), do: lock(query, "FOR UPDATE"), else: query
+  end
+
+  defp transaction_opts do
+    if Mydia.DB.sqlite?(), do: [mode: :immediate], else: []
   end
 
   defp other_admin_exists?(user_id) do
