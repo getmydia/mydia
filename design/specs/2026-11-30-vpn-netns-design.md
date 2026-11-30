@@ -209,11 +209,40 @@ rqbit is spawned exactly as it would be without a VPN.
 ## Failures
 
 - **No `CAP_SYS_ADMIN`.** Preflight probes `ip netns add` with a throwaway
-  name and records "the built-in VPN needs CAP_SYS_ADMIN" in
-  `/config/gluetun/preflight`, which the admin UI already shows.
-  `Mydia.Vpn.Gate` keeps tunneled torrents and `:vpn` routing blocked, as
-  it does for any VPN that is not up. Mydia otherwise boots normally.
-- **No pasta, no `/dev/net/tun`.** Same path, with its own message.
+  name and writes `sys_admin=missing` to `/config/gluetun/preflight`, next
+  to today's `net_admin` and `tun` keys. The old `split_group` key and its
+  `:split_group_missing` reason are removed. `Mydia.Vpn.Preflight.blocking_reason/1`
+  returns `:missing_sys_admin`, which `Mydia.Vpn.Status` reports like
+  `:missing_net_admin`. `Mydia.Vpn.Gate` keeps tunneled torrents and `:vpn`
+  routing blocked, as it does for any VPN that is not up. Mydia otherwise
+  boots normally.
+- **No pasta.** Same path: `pasta=missing`, `:missing_pasta`. This can only
+  happen with a broken image, and the message says to recreate the container.
+
+### The fatal error banner
+
+A capability error is fatal to the VPN and cannot clear without
+recreating the container, so it must show in the health alert banner
+(`<.health_alert_banner>` in `Layouts`, fed by `Mydia.Health.Alerts`):
+
+- `Mydia.Vpn.Status.describe_known(:missing_sys_admin)` names the fix in
+  copy-pasteable form: "The built-in VPN now needs the SYS_ADMIN
+  capability. Add `SYS_ADMIN` under `cap_add` (next to `NET_ADMIN`), or
+  pass `--cap-add SYS_ADMIN`, then recreate the container. Torrents that go
+  through the VPN are stopped until then." `:missing_pasta` gets its own
+  sentence.
+- Today the alert reaches the banner through `vpn_down` or
+  `built_in_blocked` in `Mydia.Health.Alerts.Observations`, so the detail
+  text flows through with no new alert kind.
+- **No grace period for capability errors.** `Mydia.Health.Alerts.Evaluator`
+  raises an alert only after 10 minutes of failing, which suits outages
+  that recover. An observation gains an optional `immediate: true`, and
+  the evaluator raises it on first sight. `Observations` sets it when the
+  blocking reason is one of the preflight reasons (`:missing_net_admin`,
+  `:missing_tun`, `:missing_sys_admin`, `:missing_pasta`). The clear window
+  is unchanged.
+- With the VPN disabled no preflight reason is reported, so installs that
+  never turned the VPN on see nothing.
 - **Engine crash.** The nft table is untouched, so nothing in the netns has
   a route out but the dead tunnel; the loop restarts the engine as today.
 - **pasta exits.** The engine loses its upstream and the tunnel drops;
@@ -233,11 +262,29 @@ the capability first and switch to host networking when they like.
 - Docs, compose and env examples: `network_mode: host` recommended with the
   built-in VPN, `cap_add: [NET_ADMIN, SYS_ADMIN]`, `/dev/net/tun`, and the
   two new port variables in `docs/using/reference/environment-variables.md`.
-- The release note states the new capability requirement and the moved
-  default ports.
 - galactica's deployment (host network, the capability, dropping the
   resolv.conf and garage-proxy workarounds) lives in the separate nixos
   repository and is not part of this work.
+
+### Release notes
+
+This is the release's most important upgrade note, and it must be the
+first thing a reader sees. The release that ships it (GitHub release body
+and `priv/changelog/<version>.md`, the in-app changelog banner) opens with
+this, above every feature section and repeated under "Upgrade notes":
+
+> **Action required if you use the built-in VPN:** add the `SYS_ADMIN`
+> capability (`cap_add: [NET_ADMIN, SYS_ADMIN]`) and recreate the
+> container. Without it the VPN stays off and torrents that go through it
+> are stopped; Mydia shows a banner until it is fixed. In exchange you can
+> now run Mydia with `network_mode: host` and the VPN together, which
+> brings back direct remote-access connections. The VPN's control and proxy
+> ports moved from 8000/8888 to 47800/47801 (`MYDIA_VPN_CONTROL_PORT`,
+> `MYDIA_VPN_PROXY_PORT`). Installs that never enabled the VPN need no
+> change.
+
+The PR description carries the same block under a "Release note" heading,
+so whoever writes the release finds it.
 
 ## Testing
 
@@ -245,7 +292,12 @@ the capability first and switch to host networking when they like.
   order, engine restart leaving the netns and nft table in place, the
   `CAP_SYS_ADMIN` and pasta checks, port validation.
 - Elixir unit tests: configurable ports in `Net.Proxy`, `LeakCheck` and
-  `GluetunClient`; `Engine` argv with and without `vpn-exec`.
+  `GluetunClient`; `Engine` argv with and without `vpn-exec`;
+  `Preflight` parsing `sys_admin` and `pasta`.
+- Banner: an `Evaluator` test that an `immediate: true` observation raises
+  on first evaluation and still respects the clear window; an
+  `Observations` test that `:missing_sys_admin` yields an immediate alert
+  with the `cap_add` fix text; a LiveView test that the banner renders it.
 - `vpn-exec`: unit tests for the allowlist and for refusing to exec when
   the netns is missing.
 - A new CI job runs the built image with `--network host --cap-add
