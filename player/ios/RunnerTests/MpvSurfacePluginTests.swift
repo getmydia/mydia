@@ -486,7 +486,9 @@ final class MpvSurfacePluginTests: XCTestCase {
     let api = FakeMpvApi()
     let plugin = makePlugin(api: api)
     let view = makeView(plugin)
-    call(plugin, "attach", attachArgs())
+    let attachReply = call(plugin, "attach", attachArgs())
+    XCTAssertNil(attachReply)
+    XCTAssertEqual(view.attachedHandle, handle)
     call(plugin, "detach", ["handle": handle])
 
     view.willMove(toWindow: nil)

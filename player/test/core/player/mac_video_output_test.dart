@@ -97,9 +97,10 @@ void main() {
       expect(parseIosMajorVersion('18.1'), 18);
     });
 
-    test('returns null for unparseable strings', () {
+    test('returns null for unparseable or build-only strings', () {
       expect(parseIosMajorVersion(''), isNull);
       expect(parseIosMajorVersion('unknown'), isNull);
+      expect(parseIosMajorVersion('Build 19H384'), isNull);
     });
   });
 

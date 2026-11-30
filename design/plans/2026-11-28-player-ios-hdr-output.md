@@ -148,7 +148,7 @@ group('chooseVideoOutputPath on iOS', () {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/core/player/mac_video_output_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_video_output_test.dart`
 Expected: FAIL (`parseIosMajorVersion` undefined, `iosMajorVersion` named parameter undefined).
 
 - [ ] **Step 3: Implement `parseIosMajorVersion` and iOS 16+ support in `mac_video_output.dart`**
@@ -209,7 +209,7 @@ Update `player/lib/core/player/mac_video_output.dart`:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/core/player/mac_video_output_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_video_output_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -252,7 +252,7 @@ test('uses moltenvk on iOS and macvk on macOS', () {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/core/player/surface_attach_options_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/surface_attach_options_test.dart`
 Expected: FAIL (`platform` parameter not defined).
 
 - [ ] **Step 3: Update `surface_attach_options.dart` and `mpv_surface_channel.dart`**
@@ -286,7 +286,7 @@ List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/core/player/surface_attach_options_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/surface_attach_options_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -315,7 +315,7 @@ In `player/test/presentation/widgets/video_surface/player_video_surface_test.dar
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/presentation/widgets/video_surface/player_video_surface_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/presentation/widgets/video_surface/player_video_surface_test.dart`
 Expected: FAIL (`AppKitView` rendered instead of `UiKitView`).
 
 - [ ] **Step 3: Update `PlayerVideoSurface` and `resolveMacVideoOutput`**
@@ -347,7 +347,7 @@ In `player/lib/presentation/widgets/video_surface/player_video_surface.dart`:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/presentation/widgets/video_surface/player_video_surface_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/presentation/widgets/video_surface/player_video_surface_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -419,7 +419,7 @@ In `player/test/presentation/screens/settings/diagnostics_screen_test.dart`, add
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement changes in `mac_hdr_claims.dart`, `device_profile_native.dart`, `device_profile_provider.dart`, `diagnostics_screen.dart`, and `app_en.arb`**
@@ -442,7 +442,7 @@ Expected: FAIL.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart test/presentation/screens/player/stats_context_builder_test.dart`
+Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart test/presentation/screens/player/stats_context_builder_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
@@ -625,7 +625,7 @@ Run:
 ```bash
 cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player
 flutter analyze
-flutter test test/core/player/ test/presentation/widgets/video_surface/ test/presentation/screens/settings/diagnostics_screen_test.dart test/presentation/screens/player/stats_context_builder_test.dart
+flutter test --concurrency=1 test/core/player/ test/presentation/widgets/video_surface/ test/presentation/screens/settings/diagnostics_screen_test.dart test/presentation/screens/player/stats_context_builder_test.dart
 ```
 Expected: 0 analyzer issues, all tests PASS.
 

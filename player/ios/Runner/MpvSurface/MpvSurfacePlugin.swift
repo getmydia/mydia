@@ -214,7 +214,13 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       // it disposes the old one, and the old one leaving its window must not
       // detach the output that now lives in the new one.
       let inBackground = isCurrentlyInBackgroundOnMain()
-      forgetAttachment(handleValue)
+      // Suppress leave-callback detachment on any previous host for this
+      // handle, but keep it retained until the replacement `wid` write
+      // succeeds (or for good if the replacement fails) so mpv cannot touch
+      // a freed `CAMetalLayer` during the handoff.
+      let replacedHosts = forgetAttachment(handleValue).filter { $0 !== view }
+      let handoffToken = UUID()
+      if !replacedHosts.isEmpty { pendingDetach[handoffToken] = replacedHosts }
       view.attachedHandle = handleValue
       if inBackground {
         markBackgroundSuspended(handleValue)
@@ -222,8 +228,9 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
         clearBackgroundSuspended(handleValue)
       }
       updateDisplayRefresh()
-      attach(handle, wid: wid, options: options, startVideo: !inBackground) { ok in
+      attach(handle, wid: wid, options: options, startVideo: !inBackground) { [weak self] ok in
         if ok {
+          self?.pendingDetach[handoffToken] = nil
           result(nil)
         } else {
           result(
@@ -423,7 +430,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     queue.async {
       var ok = self.set(handle, "wid", wid)
       for (name, value) in options { self.set(handle, name, value) }
-      if startVideo {
+      if startVideo && !self.isHandleSuspendedOrInBackground(Int(bitPattern: handle)) {
         ok = self.set(handle, "vid", "auto") && ok
       }
       DispatchQueue.main.async { reply(ok) }

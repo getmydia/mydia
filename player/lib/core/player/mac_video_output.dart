@@ -11,7 +11,7 @@ import 'ios_os_version_stub.dart'
 /// `UIScreen.currentEDRHeadroom`.
 const int minIosHdrMajorVersion = 16;
 
-final _iosVersionPattern = RegExp(r'(\d+)(?:\.\d+)*');
+final _iosVersionPattern = RegExp(r'^(?:Version\s+)?(\d+)(?:\.\d+)*');
 
 /// Extracts the major OS version from `Platform.operatingSystemVersion`
 /// (e.g. `"Version 17.4.1 (Build 21E236)"` -> `17`), or null if unparseable.
