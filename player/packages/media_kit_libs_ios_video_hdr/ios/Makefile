@@ -5,8 +5,8 @@
 all: Frameworks/.extracted Frameworks/.linked
 
 MPV_VARIANT=video-hdr
-MPV_XCFRAMEWORKS_VERSION=v0.7.3-mydia.4
-MPV_XCFRAMEWORKS_SHA256SUM=2d4bca5a2b917aeb2c0daee6fb4884472fafb35a507d0ff20af6154b2522e0b1
+MPV_XCFRAMEWORKS_VERSION=v0.7.3-mydia.5
+MPV_XCFRAMEWORKS_SHA256SUM=0ee882462929c88023a68a97896347fc37008a329e74a0c27b019baa5a9d4353
 
 .cache/xcframeworks/libmpv-xcframeworks-${MPV_XCFRAMEWORKS_VERSION}-ios-universal-${MPV_VARIANT}.tar.gz:
 	mkdir -p .cache/xcframeworks
