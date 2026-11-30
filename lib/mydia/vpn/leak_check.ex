@@ -5,8 +5,8 @@ defmodule Mydia.Vpn.LeakCheck do
   one (`:expected_ip`), and must differ from the address it sees from Mydia
   itself:
 
-    * the torrent side asks from the torrent group (`torrent-curl`, setgid
-      `mydia-torrent`), and runs only while torrents are tunneled;
+    * the torrent side asks from inside the VPN's network namespace
+      (`vpn-exec curl`), and runs only while torrents are tunneled;
     * the proxy side asks through gluetun's loopback HTTP proxy
       (`127.0.0.1` on `vpn.proxy_port`), the target of `Mydia.Net.Proxy`'s `:vpn` routing.
 
@@ -34,7 +34,7 @@ defmodule Mydia.Vpn.LeakCheck do
   @doc """
   Runs the requested sides. Options: `:relay_url` (required), `:expected_ip`,
   `:sides` (`[:torrent, :proxy]` by default, `[:proxy]` while torrents are not
-  tunneled) and, for tests, `:torrent_curl`, `:torrent_ip_fun`,
+  tunneled) and, for tests, `:vpn_exec`, `:torrent_ip_fun`,
   `:proxy_ip_fun`, `:proxy_req_options`, `:mydia_ip_fun` and
   `:mydia_req_options`.
 
@@ -65,9 +65,9 @@ defmodule Mydia.Vpn.LeakCheck do
   end
 
   defp side_ip(:torrent, url, opts) do
-    # `:torrent_curl` lets tests run a plain curl in place of the setgid copy.
-    curl = Keyword.get(opts, :torrent_curl, "torrent-curl")
-    Keyword.get(opts, :torrent_ip_fun, &torrent_ip(&1, curl)).(url)
+    # `:vpn_exec` lets tests stand in for the helper that enters the netns.
+    vpn_exec = Keyword.get(opts, :vpn_exec, "vpn-exec")
+    Keyword.get(opts, :torrent_ip_fun, &torrent_ip(&1, vpn_exec)).(url)
   end
 
   defp side_ip(:proxy, url, opts) do
@@ -146,11 +146,11 @@ defmodule Mydia.Vpn.LeakCheck do
 
   defp parse_address(_ip), do: {:error, "invalid address from relay"}
 
-  # torrent-curl must not inherit the VPN credentials or Mydia's secrets.
+  # curl must not inherit the VPN credentials or Mydia's secrets.
   # `-4` keeps both sides on IPv4: Mydia's own request (Req/Mint) never uses
-  # IPv6 by default, and gluetun's split-tunnel marks cover only IPv4, so over
-  # IPv6 the two addresses would come from different families and never match
-  # the VPN's.
+  # IPv6 by default, and inside the netns IPv6 is dropped by the kill switch
+  # unless the tunnel carries it, so the two addresses could come from
+  # different families and never match.
   #
   # The body goes to a file, not stdout. BoundedCommand merges stderr into
   # stdout, so a run that succeeded on a retry would carry the failed attempts'
@@ -158,7 +158,7 @@ defmodule Mydia.Vpn.LeakCheck do
   # pipe. Before retrying into a file, curl truncates it back to where the
   # attempt started, so the file holds only the successful attempt's body,
   # while stdout keeps the diagnostics for a run that failed.
-  defp torrent_ip(url, curl) do
+  defp torrent_ip(url, vpn_exec) do
     env = Config.child_env_unset(System.get_env())
 
     body_path =
@@ -167,7 +167,9 @@ defmodule Mydia.Vpn.LeakCheck do
     # Bounds the whole curl run: three attempts of at most 10s each, plus the
     # retry delays, plus slack for process start-up.
     try do
-      case Mydia.BoundedCommand.run(curl, torrent_curl_args(url, body_path), 35_000, env: env) do
+      args = ["curl" | torrent_curl_args(url, body_path)]
+
+      case Mydia.BoundedCommand.run(vpn_exec, args, 35_000, env: env) do
         {:ok, _diagnostics} -> read_body(body_path)
         {:error, reason} -> {:unreachable, inspect(reason)}
       end

@@ -148,6 +148,10 @@ defmodule Mydia.Vpn.Status do
   def describe_known({:vpn_auth_failed, message}),
     do: "The VPN provider rejected the login: #{message}. Check the MYDIA_VPN_ credentials."
 
+  def describe_known(:vpn_exec_not_found),
+    do:
+      "The VPN helper vpn-exec is missing from the image. Recreate the container from the official image."
+
   def describe_known(:vpn_down),
     do: "The VPN tunnel is down. Torrents are stopped until it returns."
 

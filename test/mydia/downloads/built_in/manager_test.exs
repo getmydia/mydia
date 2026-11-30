@@ -11,6 +11,7 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
   alias Mydia.Vpn.Status, as: VpnStatus
 
   @fake Path.expand("../../../support/fixtures/fake_rqbit.sh", __DIR__)
+  @fake_vpn_exec Path.expand("../../../support/fixtures/fake_vpn_exec.sh", __DIR__)
 
   describe "summarize_clients/1" do
     test "keeps every client type and flags a taken name, enabled or not" do
@@ -115,7 +116,8 @@ defmodule Mydia.Downloads.BuiltIn.ManagerTest do
             runtime_fun: fn -> Agent.get(ctx.store, & &1) end,
             env_fun: fn -> %{} end,
             clients_fun: fn -> {[], false} end,
-            rqbit_path: @fake
+            rqbit_path: @fake,
+            vpn_exec_path: @fake_vpn_exec
           ],
           extra
         )

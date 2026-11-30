@@ -352,6 +352,31 @@ defmodule Mydia.Downloads.BuiltIn.EngineTest do
   end
 
   @tag :tmp_dir
+  @tag vpn: true
+  test "tunneled, a missing vpn-exec is a named reason", ctx do
+    start_engine(ctx, autostart: true, vpn_exec_path: "/nonexistent/vpn-exec")
+    assert_receive {:built_in_status, %Status{engine: {:crashed, :vpn_exec_not_found, 0}}}, 1_000
+  end
+
+  @tag :tmp_dir
+  @tag vpn: true
+  test "command/4 enters the netns through vpn-exec when tunneled", ctx do
+    assert {"/x/vpn-exec", ["rqbit", "--http-api-listen-addr" | _]} =
+             Engine.command(
+               ctx.config,
+               "/x/rqbit",
+               "/x/vpn-exec",
+               Engine.args(ctx.config, 3030, 6881)
+             )
+  end
+
+  @tag :tmp_dir
+  test "command/4 runs rqbit directly when not tunneled", ctx do
+    args = Engine.args(ctx.config, 3030, 6881)
+    assert {"/x/rqbit", ^args} = Engine.command(ctx.config, "/x/rqbit", "/x/vpn-exec", args)
+  end
+
+  @tag :tmp_dir
   test "an unwritable path is a named reason and nothing is spawned", ctx do
     blocker = Path.join(ctx.config.state_dir <> "-file", "x")
     File.mkdir_p!(Path.dirname(blocker))

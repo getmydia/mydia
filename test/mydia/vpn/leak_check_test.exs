@@ -98,7 +98,9 @@ defmodule Mydia.Vpn.LeakCheckTest do
              @invalid
   end
 
-  # These run the real curl the container ships (as `torrent-curl`) against a
+  @fake_vpn_exec Path.expand("../../support/fixtures/fake_vpn_exec.sh", __DIR__)
+
+  # These run the real curl the container ships (through `vpn-exec`) against a
   # raw TCP server, so curl's retry and output handling are what is tested.
   describe "the torrent-side request" do
     @describetag skip: is_nil(System.find_executable("curl")) && "curl not on PATH"
@@ -132,7 +134,7 @@ defmodule Mydia.Vpn.LeakCheckTest do
       LeakCheck.run(
         sides: [:torrent],
         relay_url: relay_url,
-        torrent_curl: "curl",
+        vpn_exec: @fake_vpn_exec,
         mydia_ip_fun: fn _url -> {:ok, "198.51.100.7"} end
       )
       |> Map.fetch!(:torrent)
@@ -266,12 +268,12 @@ defmodule Mydia.Vpn.LeakCheckTest do
       assert both(@vpn, @vpn, @direct) == %{torrent: :ok, proxy: :ok}
     end
 
-    test "alone, the torrent side is skipped and torrent-curl never runs" do
+    test "alone, the torrent side is skipped and vpn-exec never runs" do
       assert LeakCheck.run(
                sides: [:proxy],
                relay_url: "https://relay.invalid",
                expected_ip: "203.0.113.9",
-               torrent_ip_fun: fn _url -> flunk("torrent-curl ran") end,
+               torrent_ip_fun: fn _url -> flunk("vpn-exec ran") end,
                proxy_ip_fun: fn _url -> @vpn end,
                mydia_ip_fun: fn _url -> @direct end
              ) == %{torrent: :skipped, proxy: :ok}

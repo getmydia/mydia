@@ -21,7 +21,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
   `DynamicSupervisor`), `:runtime_fun` (returns the runtime config, of which
   the `built_in_torrent` and `vpn` sections are read), `:env_fun` (returns the
   environment map), `:clients_fun` (returns `{types, name_taken?}` or
-  `:unknown`), `:rqbit_path`, `:api_port` and `:retry_delays` (the start retry
+  `:unknown`), `:rqbit_path`, `:vpn_exec_path`, `:api_port` and `:retry_delays` (the start retry
   schedule in ms; the last one repeats).
   """
 
@@ -78,6 +78,7 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
       env_fun: Keyword.get(opts, :env_fun, &System.get_env/0),
       clients_fun: Keyword.get(opts, :clients_fun, &configured_clients/0),
       rqbit_path: Keyword.get(opts, :rqbit_path, "rqbit"),
+      vpn_exec_path: Keyword.get(opts, :vpn_exec_path, "vpn-exec"),
       api_port: Keyword.get(opts, :api_port),
       retry_delays: Keyword.get(opts, :retry_delays, @start_retry_delays),
       instances_ref: nil,
@@ -209,7 +210,8 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
       config: config,
       credentials: credentials,
       api_port: api_port,
-      rqbit_path: state.rqbit_path
+      rqbit_path: state.rqbit_path,
+      vpn_exec_path: state.vpn_exec_path
     ]
 
     case DynamicSupervisor.start_child(state.instances, {BuiltIn.Supervisor, tree_opts}) do
