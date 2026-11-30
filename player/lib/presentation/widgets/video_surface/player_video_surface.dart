@@ -255,12 +255,19 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
           children: [
             ColoredBox(
               color: const Color(0xFF000000),
-              child: AppKitView(
-                key: binding.viewKey,
-                viewType: mpvSurfaceViewType,
-                creationParamsCodec: const StandardMessageCodec(),
-                onPlatformViewCreated: binding._onViewCreated,
-              ),
+              child: defaultTargetPlatform == TargetPlatform.iOS
+                  ? UiKitView(
+                      key: binding.viewKey,
+                      viewType: mpvSurfaceViewType,
+                      creationParamsCodec: const StandardMessageCodec(),
+                      onPlatformViewCreated: binding._onViewCreated,
+                    )
+                  : AppKitView(
+                      key: binding.viewKey,
+                      viewType: mpvSurfaceViewType,
+                      creationParamsCodec: const StandardMessageCodec(),
+                      onPlatformViewCreated: binding._onViewCreated,
+                    ),
             ),
             if (chrome != null) ...[
               // The same condition media_kit's `Video` puts on its
@@ -300,7 +307,11 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
 /// auto-dispose and has no listener here. The decision itself is
 /// [resolveVideoOutputChoice], shared with the device profile.
 Future<MacVideoOutputChoice> resolveMacVideoOutput(WidgetRef ref) async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) {
+  if (!supportsAppleSurface(
+    platform: defaultTargetPlatform,
+    isWeb: kIsWeb,
+    iosMajorVersion: currentIosMajorVersion(),
+  )) {
     return (path: VideoOutputPath.texture, failedEarlier: false);
   }
   final settings = ref.read(coreSettingsServiceProvider);

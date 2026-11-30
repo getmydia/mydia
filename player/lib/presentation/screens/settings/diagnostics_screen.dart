@@ -38,7 +38,10 @@ import 'widgets/settings_section.dart';
 /// can be present and do nothing, and every explanation for that used to be a
 /// `debugPrint` reachable only from a Mac with Web Inspector attached.
 class DiagnosticsScreen extends StatelessWidget {
-  const DiagnosticsScreen({super.key});
+  const DiagnosticsScreen({super.key, @visibleForTesting this.iosMajorVersion});
+
+  @visibleForTesting
+  final int? iosMajorVersion;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +71,7 @@ class DiagnosticsScreen extends StatelessWidget {
               child: row,
             ),
           ),
-          body: const DiagnosticsBody(),
+          body: DiagnosticsBody(iosMajorVersion: iosMajorVersion),
         ),
       ),
     );
@@ -81,9 +84,13 @@ class DiagnosticsBody extends ConsumerWidget {
   const DiagnosticsBody({
     super.key,
     this.padding = const EdgeInsets.fromLTRB(16, 16, 16, 32),
+    @visibleForTesting this.iosMajorVersion,
   });
 
   final EdgeInsets padding;
+
+  @visibleForTesting
+  final int? iosMajorVersion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -162,8 +169,11 @@ class DiagnosticsBody extends ConsumerWidget {
         const SizedBox(height: 18),
         ValueListenableBuilder<FullscreenReport?>(
           valueListenable: fullscreenReport,
-          builder: (context, report, _) =>
-              _PlaybackSection(report: report, appVersion: version),
+          builder: (context, report, _) => _PlaybackSection(
+            report: report,
+            appVersion: version,
+            iosMajorVersion: iosMajorVersion,
+          ),
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -212,20 +222,39 @@ class DiagnosticsBody extends ConsumerWidget {
 /// Read-only like everything else on this screen. It exists to be looked at
 /// once, on a device whose console is unreachable, and copied.
 class _PlaybackSection extends ConsumerWidget {
-  const _PlaybackSection({required this.report, required this.appVersion});
+  const _PlaybackSection({
+    required this.report,
+    required this.appVersion,
+    this.iosMajorVersion,
+  });
 
   final FullscreenReport? report;
   final String appVersion;
+  final int? iosMajorVersion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final report = this.report;
     final l10n = context.l10n;
-    final onMac = defaultTargetPlatform == TargetPlatform.macOS && !kIsWeb;
+    final resolvedIosMajorVersion =
+        iosMajorVersion ??
+        (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
+            ? currentIosMajorVersion()
+            : null);
+    final showAppleSurface = supportsAppleSurface(
+      platform: defaultTargetPlatform,
+      isWeb: kIsWeb,
+      iosMajorVersion: resolvedIosMajorVersion,
+    );
     return SettingsSection(
       label: l10n.settingsPlayback,
       children: [
-        if (onMac) ..._macVideoOutputRows(context, ref),
+        if (showAppleSurface)
+          ..._macVideoOutputRows(
+            context,
+            ref,
+            iosMajorVersion: resolvedIosMajorVersion,
+          ),
         if (report == null)
           SettingsRow.action(
             title: l10n.settingsDiagnosticsFullscreen,
@@ -254,7 +283,11 @@ extension on _PlaybackSection {
   /// The switch is disabled until its value loads, and the output line waits
   /// for both reads: a guess shown meanwhile, or left up after a failed
   /// read, would report an output playback is not using.
-  List<Widget> _macVideoOutputRows(BuildContext context, WidgetRef ref) {
+  List<Widget> _macVideoOutputRows(
+    BuildContext context,
+    WidgetRef ref, {
+    int? iosMajorVersion,
+  }) {
     final l10n = context.l10n;
     final legacyRead = ref.watch(legacyMacVideoOutputProvider);
     final failedRead = ref.watch(_macSurfaceFailedVersionProvider);
@@ -273,6 +306,7 @@ extension on _PlaybackSection {
       legacyHatch: legacy ?? false,
       failedVersion: failedVersion,
       appVersion: appVersion,
+      iosMajorVersion: iosMajorVersion,
     )) {
       VideoOutputPath.surface => 'gpu-next',
       VideoOutputPath.texture => 'texture',

@@ -1,6 +1,9 @@
 /// What the macOS mpv surface sets on a player when it attaches.
 library;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import 'video_scaling.dart';
 
 /// The options `MpvSurfacePlugin.attach` writes after `wid` and before
@@ -18,20 +21,24 @@ import 'video_scaling.dart';
 /// `wid` and `vid` are absent on purpose: the plugin writes the host view's
 /// pointer first and `vid=auto` last, since mpv creates the output when
 /// `vid` turns on and reads everything else at that moment.
-List<(String, String)> surfaceAttachOptions() => const [
-  ('vo', 'gpu-next'),
-  ('gpu-api', 'vulkan'),
-  ('gpu-context', 'macvk'),
-  ('target-colorspace-hint', 'no'),
-  ('hwdec', 'videotoolbox'),
-  ('scale', 'lanczos'),
-  ('dscale', 'hermite'),
-  ('dither', 'fruit'),
-  ('correct-downscaling', 'yes'),
-  ('linear-downscaling', 'yes'),
-  ('sigmoid-upscaling', 'yes'),
-  ('hdr-compute-peak', 'auto'),
-];
+List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
+  final target = platform ?? defaultTargetPlatform;
+  final gpuContext = target == TargetPlatform.iOS ? 'moltenvk' : 'macvk';
+  return [
+    ('vo', 'gpu-next'),
+    ('gpu-api', 'vulkan'),
+    ('gpu-context', gpuContext),
+    ('target-colorspace-hint', 'no'),
+    ('hwdec', 'videotoolbox'),
+    ('scale', 'lanczos'),
+    ('dscale', 'hermite'),
+    ('dither', 'fruit'),
+    ('correct-downscaling', 'yes'),
+    ('linear-downscaling', 'yes'),
+    ('sigmoid-upscaling', 'yes'),
+    ('hdr-compute-peak', 'auto'),
+  ];
+}
 
 /// mpv's `target-colorspace-hint` for a source whose `video-params/gamma`
 /// is [gamma], or null while it is unknown.

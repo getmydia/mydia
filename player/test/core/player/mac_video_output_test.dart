@@ -88,4 +88,181 @@ void main() {
     expect(await readInstalledVersion(() async => throw StateError('x')), '');
     expect(await readInstalledVersion(() async => '1.5.0'), '1.5.0');
   });
+
+  group('parseIosMajorVersion', () {
+    test(
+      'parses standard and localized Apple operatingSystemVersion strings',
+      () {
+        expect(parseIosMajorVersion('Version 16.0 (Build 20A362)'), 16);
+        expect(parseIosMajorVersion('Version 17.4.1 (Build 21E236)'), 17);
+        expect(parseIosMajorVersion('Version 15.8.2 (Build 19H384)'), 15);
+        expect(parseIosMajorVersion('Versión 17.4 (Build 21E236)'), 17);
+        expect(parseIosMajorVersion('18.1'), 18);
+      },
+    );
+
+    test('returns null for unparseable or build-only strings', () {
+      expect(parseIosMajorVersion(''), isNull);
+      expect(parseIosMajorVersion('unknown'), isNull);
+      expect(parseIosMajorVersion('Build 19H384'), isNull);
+    });
+  });
+
+  group('supportsAppleSurface', () {
+    test('returns true on native macOS and iOS 16+', () {
+      expect(
+        supportsAppleSurface(platform: TargetPlatform.macOS, isWeb: false),
+        isTrue,
+      );
+      expect(
+        supportsAppleSurface(
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          iosMajorVersion: 16,
+        ),
+        isTrue,
+      );
+      expect(
+        supportsAppleSurface(
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          iosMajorVersion: 18,
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'returns false on web, iOS < 16, unknown iOS, and other platforms',
+      () {
+        expect(
+          supportsAppleSurface(platform: TargetPlatform.macOS, isWeb: true),
+          isFalse,
+        );
+        expect(
+          supportsAppleSurface(
+            platform: TargetPlatform.iOS,
+            isWeb: true,
+            iosMajorVersion: 17,
+          ),
+          isFalse,
+        );
+        expect(
+          supportsAppleSurface(
+            platform: TargetPlatform.iOS,
+            isWeb: false,
+            iosMajorVersion: 15,
+          ),
+          isFalse,
+        );
+        expect(
+          supportsAppleSurface(
+            platform: TargetPlatform.iOS,
+            isWeb: false,
+            iosMajorVersion: null,
+          ),
+          isFalse,
+        );
+        expect(
+          supportsAppleSurface(platform: TargetPlatform.android, isWeb: false),
+          isFalse,
+        );
+      },
+    );
+  });
+
+  group('chooseVideoOutputPath on iOS', () {
+    test('uses surface on iOS 16+ with no hatch or failure', () {
+      expect(
+        chooseVideoOutputPath(
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          legacyHatch: false,
+          failedVersion: null,
+          appVersion: '1.0.0+1',
+          iosMajorVersion: 16,
+        ),
+        VideoOutputPath.surface,
+      );
+    });
+
+    test('stays on texture on iOS 15 or unknown iOS version', () {
+      expect(
+        chooseVideoOutputPath(
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          legacyHatch: false,
+          failedVersion: null,
+          appVersion: '1.0.0+1',
+          iosMajorVersion: 15,
+        ),
+        VideoOutputPath.texture,
+      );
+      expect(
+        chooseVideoOutputPath(
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          legacyHatch: false,
+          failedVersion: null,
+          appVersion: '1.0.0+1',
+          iosMajorVersion: null,
+        ),
+        VideoOutputPath.texture,
+      );
+    });
+
+    test(
+      'falls back to texture on iOS 16+ when hatch is on or version failed',
+      () {
+        expect(
+          chooseVideoOutputPath(
+            platform: TargetPlatform.iOS,
+            isWeb: false,
+            legacyHatch: true,
+            failedVersion: null,
+            appVersion: '1.0.0+1',
+            iosMajorVersion: 17,
+          ),
+          VideoOutputPath.texture,
+        );
+        expect(
+          chooseVideoOutputPath(
+            platform: TargetPlatform.iOS,
+            isWeb: false,
+            legacyHatch: false,
+            failedVersion: '1.0.0+1',
+            appVersion: '1.0.0+1',
+            iosMajorVersion: 17,
+          ),
+          VideoOutputPath.texture,
+        );
+      },
+    );
+  });
+
+  group('resolveVideoOutputChoice on iOS', () {
+    test('passes iosMajorVersion through to chooseVideoOutputPath', () async {
+      final eligible = await resolveVideoOutputChoice(
+        readLegacyHatch: () async => false,
+        readFailedVersion: () async => null,
+        appVersion: '1.0.0+1',
+        platform: TargetPlatform.iOS,
+        isWeb: false,
+        iosMajorVersion: 17,
+      );
+      expect(eligible.path, VideoOutputPath.surface);
+      expect(eligible.failedEarlier, isFalse);
+
+      final tooOld = await resolveVideoOutputChoice(
+        readLegacyHatch: () async => false,
+        readFailedVersion: () async => null,
+        appVersion: '1.0.0+1',
+        platform: TargetPlatform.iOS,
+        isWeb: false,
+        iosMajorVersion: 15,
+      );
+      expect(tooOld.path, VideoOutputPath.texture);
+      expect(tooOld.failedEarlier, isFalse);
+    });
+  });
 }

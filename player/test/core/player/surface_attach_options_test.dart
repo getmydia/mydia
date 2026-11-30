@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/player/surface_attach_options.dart';
 import 'package:player/core/player/video_scaling.dart';
@@ -40,5 +41,16 @@ void main() {
   test('panscan is 0 for fit and 1 for fill', () {
     expect(panscanFor(VideoScaling.fit), '0.0');
     expect(panscanFor(VideoScaling.fill), '1.0');
+  });
+
+  test('uses moltenvk on iOS and macvk on macOS', () {
+    expect(
+      surfaceAttachOptions(platform: TargetPlatform.iOS),
+      contains(('gpu-context', 'moltenvk')),
+    );
+    expect(
+      surfaceAttachOptions(platform: TargetPlatform.macOS),
+      contains(('gpu-context', 'macvk')),
+    );
   });
 }

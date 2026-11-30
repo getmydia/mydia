@@ -252,18 +252,19 @@ widgets and the surface picks the recipe.
 | Mode | When | Renders |
 | --- | --- | --- |
 | `off` | Liquid Glass off, any platform but iOS and macOS, web, or Reduce Transparency | The dark card and pill, exactly as without glass |
-| `sampled` | iOS; macOS when the video is a Flutter texture; and the shader is loaded | `LiquidGlassFilter`: the shader over the video |
-| `dry` | macOS native video surface, or no shader on iOS and macOS | `DryLiquidGlass`: no backdrop pass |
+| `sampled` | iOS or macOS when the video is a Flutter texture, and the shader is loaded | `LiquidGlassFilter`: the shader over the video |
+| `dry` | iOS or macOS native video surface, or no shader on iOS and macOS | `DryLiquidGlass`: no backdrop pass |
 
 `resolveOsdGlassMode` holds the rule and its tests pin it. Pills take the lens
 profile and the control tint tokens; panels (up next, skip segment, stats,
 sheets and dialogs) take the panel profile and the modal tokens.
 
-The macOS video is mpv output in an `AppKitView`, which the shader does not
-sample (see `docs/playback.md`). That is the only reason `dry` exists: Flutter
-still composites its layers over the platform view with normal alpha, so a
-translucent surface and the scrim work, and only the backdrop sample is lost.
-A macOS playback that falls back to the texture path flips to `sampled`.
+On macOS (`AppKitView`) and iOS (`UiKitView`), mpv draws to a native platform
+view that the shader cannot sample (see `docs/playback.md`). That is the only
+reason `dry` exists: Flutter still composites its layers over the platform view
+with normal alpha, so a translucent surface and the scrim work, and only the
+backdrop sample is lost. A playback that falls back to the texture path flips
+to `sampled`.
 
 The surface-output flag reaches `OsdGlass.of` through `OsdGlassScope`, which
 `OsdGlassHost` mounts once in `MaterialApp.router`'s builder. It lives at the

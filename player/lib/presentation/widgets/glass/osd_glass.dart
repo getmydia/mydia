@@ -14,14 +14,15 @@ enum OsdGlassMode {
   /// Glass that samples the video behind it through the shader.
   sampled,
 
-  /// Glass that cannot sample the video (macOS surface output, or no shader):
-  /// the dry recipe without refraction of the picture.
+  /// Glass that cannot sample the video (iOS/macOS surface output, or no
+  /// shader): the dry recipe without refraction of the picture.
   dry,
 }
 
 /// Decides the [OsdGlassMode]. Glass is only on iOS and macOS, never on the
 /// web, only when the app is in the liquid style and never under Reduce
-/// Transparency. Only macOS has a video surface the shader cannot sample.
+/// Transparency. Native video surfaces (`AppKitView` on macOS, `UiKitView` on
+/// iOS) cannot be sampled by the shader.
 OsdGlassMode resolveOsdGlassMode({
   required bool liquidStyle,
   required bool isWeb,
@@ -32,9 +33,7 @@ OsdGlassMode resolveOsdGlassMode({
 }) {
   if (!liquidStyle || isWeb || reduceTransparency) return OsdGlassMode.off;
   return switch (platform) {
-    TargetPlatform.iOS =>
-      shaderAvailable ? OsdGlassMode.sampled : OsdGlassMode.dry,
-    TargetPlatform.macOS =>
+    TargetPlatform.iOS || TargetPlatform.macOS =>
       shaderAvailable && !surfaceOutput
           ? OsdGlassMode.sampled
           : OsdGlassMode.dry,

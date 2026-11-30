@@ -34,6 +34,25 @@ void main() {
     });
   });
 
+  group('iosHdrFormats', () {
+    test('matches nativeHdrFormats when iosDolbyVisionVerified is false', () {
+      expect(iosDolbyVisionVerified, isFalse);
+      expect(iosHdrFormats(VideoOutputPath.surface), nativeHdrFormats);
+      expect(iosHdrFormats(VideoOutputPath.texture), nativeHdrFormats);
+    });
+
+    test('adds dolby_vision on surface only when verified', () {
+      expect(
+        iosHdrFormats(VideoOutputPath.surface, dolbyVisionVerified: true),
+        ['dolby_vision', ...nativeHdrFormats],
+      );
+      expect(
+        iosHdrFormats(VideoOutputPath.texture, dolbyVisionVerified: true),
+        nativeHdrFormats,
+      );
+    });
+  });
+
   group('nativeProfileHdrFormats', () {
     test('macOS follows the resolved path', () async {
       for (final path in VideoOutputPath.values) {
@@ -73,6 +92,38 @@ void main() {
       expect(formats, nativeHdrFormats);
       expect(called, isFalse);
     });
+
+    test('resolves path on iOS', () async {
+      var called = false;
+      final result = await nativeProfileHdrFormats(
+        isMacOS: false,
+        isIOS: true,
+        resolvePath: () async {
+          called = true;
+          return VideoOutputPath.surface;
+        },
+      );
+      expect(called, isTrue);
+      expect(result, iosHdrFormats(VideoOutputPath.surface));
+    });
+
+    test(
+      'iOS without a resolver or throwing falls back to nativeHdrFormats',
+      () async {
+        expect(
+          await nativeProfileHdrFormats(isMacOS: false, isIOS: true),
+          nativeHdrFormats,
+        );
+        expect(
+          await nativeProfileHdrFormats(
+            isMacOS: false,
+            isIOS: true,
+            resolvePath: () async => throw StateError('boom'),
+          ),
+          nativeHdrFormats,
+        );
+      },
+    );
   });
 
   group('resolveVideoOutputChoice', () {

@@ -1,7 +1,47 @@
-/// Which video output macOS playback uses.
+/// Which video output Apple (macOS and iOS 16+) playback uses.
 library;
 
 import 'package:flutter/foundation.dart';
+
+import 'ios_os_version_stub.dart'
+    if (dart.library.io) 'ios_os_version_native.dart'
+    as ios_os;
+
+/// The minimum iOS major version supporting `CAMetalLayer` EDR and
+/// `UIScreen.currentEDRHeadroom`.
+const int minIosHdrMajorVersion = 16;
+
+final _iosVersionPattern = RegExp(r'(\d+)\.\d+');
+
+/// Extracts the major OS version from `Platform.operatingSystemVersion`
+/// (e.g. `"Version 17.4.1 (Build 21E236)"` -> `17`), or null if unparseable.
+int? parseIosMajorVersion(String osVersion) {
+  final match = _iosVersionPattern.firstMatch(osVersion);
+  final major = match?.group(1);
+  return major == null ? null : int.tryParse(major);
+}
+
+/// The running host's iOS major version, or `null` when not on native iOS
+/// or unparseable.
+int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
+
+/// Whether [platform] (with [iosMajorVersion] on iOS) supports the native
+/// mpv gpu-next surface.
+///
+/// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
+/// resolving the live host OS version should pass [currentIosMajorVersion].
+bool supportsAppleSurface({
+  required TargetPlatform platform,
+  required bool isWeb,
+  int? iosMajorVersion,
+}) {
+  if (isWeb) return false;
+  return switch (platform) {
+    TargetPlatform.macOS => true,
+    TargetPlatform.iOS => (iosMajorVersion ?? 0) >= minIosHdrMajorVersion,
+    _ => false,
+  };
+}
 
 /// [texture] is media_kit's stock `Video` widget. [surface] is the mpv
 /// gpu-next platform view that can reach the display's HDR range.
@@ -13,19 +53,24 @@ typedef MacVideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
 
 /// Decides the output for one playback.
 ///
-/// The surface is used only on native macOS, with the legacy escape hatch off,
-/// and unless the surface failed to start on this very app version. A failure
-/// recorded by an older version is ignored, so an update gets one more try.
+/// The surface is used only on native macOS or iOS 16+, with the legacy
+/// escape hatch off, and unless the surface failed to start on this very app
+/// version. A failure recorded by an older version is ignored, so an update
+/// gets one more try.
 VideoOutputPath chooseVideoOutputPath({
   required TargetPlatform platform,
   required bool isWeb,
   required bool legacyHatch,
   required String? failedVersion,
   required String appVersion,
+  int? iosMajorVersion,
 }) {
   final eligible =
-      platform == TargetPlatform.macOS &&
-      !isWeb &&
+      supportsAppleSurface(
+        platform: platform,
+        isWeb: isWeb,
+        iosMajorVersion: iosMajorVersion,
+      ) &&
       !legacyHatch &&
       failedVersion != appVersion;
   return eligible ? VideoOutputPath.surface : VideoOutputPath.texture;
@@ -59,9 +104,13 @@ Future<MacVideoOutputChoice> resolveVideoOutputChoice({
   required String appVersion,
   TargetPlatform? platform,
   bool? isWeb,
+  int? iosMajorVersion,
 }) async {
   final target = platform ?? defaultTargetPlatform;
   final web = isWeb ?? kIsWeb;
+  final resolvedIosMajorVersion =
+      iosMajorVersion ??
+      (target == TargetPlatform.iOS && !web ? currentIosMajorVersion() : null);
   var legacy = false;
   String? failedVersion;
   try {
@@ -80,6 +129,7 @@ Future<MacVideoOutputChoice> resolveVideoOutputChoice({
     legacyHatch: legacy,
     failedVersion: failedVersion,
     appVersion: appVersion,
+    iosMajorVersion: resolvedIosMajorVersion,
   );
   return (
     path: path,
