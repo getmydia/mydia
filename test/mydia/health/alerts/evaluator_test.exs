@@ -25,6 +25,22 @@ defmodule Mydia.Health.Alerts.EvaluatorTest do
     assert Evaluator.clear_after_seconds() == 300
   end
 
+  test "an immediate observation raises at once and clears on the usual window" do
+    now = @t0
+    obs = %{k: %{title: "t", fix_path: "/", immediate: true}}
+
+    assert {[%Alert{key: :k}], state} = Evaluator.evaluate(obs, %{}, now)
+
+    assert {[%Alert{key: :k}], state} =
+             Evaluator.evaluate(%{k: nil}, state, DateTime.add(now, 60))
+
+    assert {[], _} = Evaluator.evaluate(%{k: nil}, state, DateTime.add(now, 300))
+  end
+
+  test "without immediate nothing is raised at once" do
+    assert {[], _} = Evaluator.evaluate(%{k: %{title: "t", fix_path: "/"}}, %{}, @t0)
+  end
+
   test "does not raise before 10 minutes" do
     assert {[], _} = run(failing([0]))
     assert {[], _} = run(failing([0, 9]))

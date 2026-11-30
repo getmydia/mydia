@@ -82,7 +82,8 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
       reasons = [
         :missing_net_admin,
         :missing_tun,
-        :split_group_missing,
+        :missing_sys_admin,
+        :missing_pasta,
         {:reserved_variable, "DNS_ADDRESS"},
         {:invalid_port, "x"},
         {:invalid_api_port, "x"},
@@ -118,7 +119,9 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
       assert Status.describe({:vpn_settings_rejected, ["X", "Y"]}) =~ "X, Y"
       assert Status.describe(:missing_net_admin) =~ "cap_add"
       assert Status.describe(:missing_tun) =~ "/dev/net/tun"
-      assert Status.describe(:split_group_missing) =~ "PGID"
+      assert Status.describe(:missing_sys_admin) =~ "cap_add"
+      assert Status.describe(:missing_sys_admin) =~ "SYS_ADMIN"
+      assert Status.describe(:missing_pasta) =~ "pasta"
 
       assert Status.describe({:invalid_min_free_space, "lots"}) =~
                "MYDIA_TORRENT_MIN_FREE_SPACE_GB"

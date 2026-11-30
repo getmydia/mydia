@@ -144,12 +144,12 @@ defmodule Mydia.Vpn.GateTest do
     assert %Status{vpn: {:down, :missing_net_admin}} = Status.get(ctx.status)
   end
 
-  test "a missing split group is reported without calling gluetun", ctx do
-    File.write!(Path.join(ctx.dir, "preflight"), "net_admin=ok\ntun=ok\nsplit_group=missing\n")
+  test "a missing SYS_ADMIN is reported without calling gluetun", ctx do
+    File.write!(Path.join(ctx.dir, "preflight"), "net_admin=ok\ntun=ok\nsys_admin=missing\n")
     start_vpn(ctx, :ok)
 
-    assert_receive {:torrents_blocked, :split_group_missing}, 1_000
-    assert %Status{vpn: {:down, :split_group_missing}} = Status.get(ctx.status)
+    assert_receive {:torrents_blocked, :missing_sys_admin}, 1_000
+    assert %Status{vpn: {:down, :missing_sys_admin}} = Status.get(ctx.status)
   end
 
   test "an unreadable preflight file is reported as such, not as unreachable", ctx do

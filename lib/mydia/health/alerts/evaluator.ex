@@ -17,7 +17,12 @@ defmodule Mydia.Health.Alerts.Evaluator do
   @raise_after_seconds 600
   @clear_after_seconds 300
 
-  @type observation :: %{title: String.t(), detail: String.t() | nil, fix_path: String.t()}
+  @type observation :: %{
+          required(:title) => String.t(),
+          optional(:detail) => String.t() | nil,
+          required(:fix_path) => String.t(),
+          optional(:immediate) => boolean()
+        }
   @type observations :: %{term() => observation() | nil}
   @type entry :: %{
           first_failing_at: DateTime.t(),
@@ -47,14 +52,19 @@ defmodule Mydia.Health.Alerts.Evaluator do
       state
       # Measured to the last failure, not to now: an outage that recovered
       # before reaching 10 minutes must not raise while its clear window runs.
-      |> Enum.filter(fn {_key, entry} ->
-        DateTime.diff(entry.last_failing_at, entry.first_failing_at) >= @raise_after_seconds
-      end)
+      |> Enum.filter(fn {_key, entry} -> raise?(entry) end)
       |> Enum.map(fn {key, entry} -> to_alert(key, entry) end)
       |> Enum.sort_by(&{DateTime.to_unix(&1.since, :microsecond), inspect(&1.key)})
 
     {alerts, state}
   end
+
+  # An `immediate` observation (a fatal setup error that waiting cannot fix)
+  # skips the grace period; clearing is unchanged.
+  defp raise?(%{last_observation: %{immediate: true}}), do: true
+
+  defp raise?(entry),
+    do: DateTime.diff(entry.last_failing_at, entry.first_failing_at) >= @raise_after_seconds
 
   defp update_entry(state, key, nil, now) do
     case Map.fetch(state, key) do

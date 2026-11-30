@@ -138,9 +138,13 @@ defmodule Mydia.Vpn.Status do
   def describe_known(:missing_tun),
     do: "The VPN needs the TUN device. Add devices: [/dev/net/tun] to the Mydia container."
 
-  def describe_known(:split_group_missing),
+  def describe_known(:missing_sys_admin),
     do:
-      "A group the VPN relies on (mydia-torrent or mydia-vpn) is missing or collides with PGID. Recreate the container, or pick another PGID."
+      "The built-in VPN now needs the SYS_ADMIN capability. Add `SYS_ADMIN` under `cap_add` (next to `NET_ADMIN`), or pass `--cap-add SYS_ADMIN`, then recreate the container. Torrents that go through the VPN are stopped until then."
+
+  def describe_known(:missing_pasta),
+    do:
+      "The VPN needs pasta, which this image is missing. Recreate the container from the official image."
 
   def describe_known({:reserved_variable, name}),
     do: "MYDIA_VPN_#{name} is set by Mydia itself. Remove it from the container environment."

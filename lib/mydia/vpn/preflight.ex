@@ -5,7 +5,8 @@ defmodule Mydia.Vpn.Preflight do
   only an explicit `missing` blocks, and `src_valid_mark` never does.
   """
 
-  @keys [:net_admin, :tun, :split_group, :src_valid_mark]
+  @keys [:net_admin, :tun, :sys_admin, :pasta, :src_valid_mark]
+  @reasons [:missing_net_admin, :missing_tun, :missing_sys_admin, :missing_pasta]
 
   @doc """
   The parsed file, `:absent` when there is none (the entrypoint has not run
@@ -37,9 +38,15 @@ defmodule Mydia.Vpn.Preflight do
     end)
   end
 
-  @spec blocking_reason(map()) :: nil | :missing_net_admin | :missing_tun | :split_group_missing
+  @doc "Every reason `blocking_reason/1` can return."
+  @spec reasons() :: [atom()]
+  def reasons, do: @reasons
+
+  @spec blocking_reason(map()) ::
+          nil | :missing_net_admin | :missing_tun | :missing_sys_admin | :missing_pasta
   def blocking_reason(%{net_admin: :missing}), do: :missing_net_admin
   def blocking_reason(%{tun: :missing}), do: :missing_tun
-  def blocking_reason(%{split_group: :missing}), do: :split_group_missing
+  def blocking_reason(%{sys_admin: :missing}), do: :missing_sys_admin
+  def blocking_reason(%{pasta: :missing}), do: :missing_pasta
   def blocking_reason(_), do: nil
 end

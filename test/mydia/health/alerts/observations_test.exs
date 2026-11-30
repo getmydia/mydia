@@ -64,6 +64,27 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
     assert obs.vpn_down == nil
   end
 
+  test "a missing SYS_ADMIN is an immediate vpn_down with the fix" do
+    obs =
+      gather(
+        vpn_status: fn -> %VpnStatus{vpn: {:down, :missing_sys_admin}} end,
+        vpn_config: fn -> %VpnConfig{enabled?: true, tunnel_torrents?: false} end
+      )
+
+    assert %{immediate: true, detail: detail} = obs.vpn_down
+    assert detail =~ "SYS_ADMIN"
+  end
+
+  test "an unreachable VPN is not immediate" do
+    obs =
+      gather(
+        vpn_status: fn -> %VpnStatus{vpn: {:down, :vpn_unreachable}} end,
+        vpn_config: fn -> %VpnConfig{enabled?: true, tunnel_torrents?: false} end
+      )
+
+    assert %{immediate: false} = obs.vpn_down
+  end
+
   test "built-in connecting counts as blocked" do
     obs = gather(tunneled(:connecting))
     assert obs.built_in_blocked

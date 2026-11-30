@@ -85,7 +85,8 @@ defmodule Mydia.Vpn.StatusTest do
       reasons = [
         :missing_net_admin,
         :missing_tun,
-        :split_group_missing,
+        :missing_sys_admin,
+        :missing_pasta,
         {:reserved_variable, "HTTPPROXY"},
         {:vpn_auth_failed, "bad credentials"},
         :vpn_down,

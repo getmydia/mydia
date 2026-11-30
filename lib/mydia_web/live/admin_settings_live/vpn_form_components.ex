@@ -275,16 +275,15 @@ defmodule MydiaWeb.AdminSettingsLive.VpnFormComponents do
           <li :if={@preflight[:src_valid_mark] == :missing}>
             {gettext("Missing: src_valid_mark sysctl")}
           </li>
-          <li :if={@preflight[:split_group] == :missing}>
-            {gettext(
-              "Missing: the mydia-torrent and mydia-vpn groups (pick another PGID if it collides with them)"
-            )}
+          <li :if={@preflight[:sys_admin] == :missing}>
+            {gettext("Missing: SYS_ADMIN capability")}
           </li>
+          <li :if={@preflight[:pasta] == :missing}>{gettext("Missing: pasta")}</li>
         </ul>
         <pre
           class="text-xs bg-base-100 text-base-content rounded-box p-3 whitespace-pre-wrap break-all"
           phx-no-curly-interpolation
-        >cap_add: [NET_ADMIN]
+        >cap_add: [NET_ADMIN, SYS_ADMIN]
     devices: [/dev/net/tun]
     sysctls: [net.ipv4.conf.all.src_valid_mark=1]</pre>
       </div>

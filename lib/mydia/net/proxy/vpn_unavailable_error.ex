@@ -60,8 +60,10 @@ defmodule Mydia.Net.Proxy.VpnUnavailableError do
 
   def describe_reason(:missing_tun), do: "the Mydia container has no /dev/net/tun device"
 
-  def describe_reason(:split_group_missing),
-    do: "a group the VPN relies on is missing or collides with PGID"
+  def describe_reason(:missing_sys_admin),
+    do: "the Mydia container lacks the SYS_ADMIN capability"
+
+  def describe_reason(:missing_pasta), do: "the Mydia image is missing pasta"
 
   def describe_reason({:reserved_variable, name}),
     do: "MYDIA_VPN_#{name} is set by Mydia itself"

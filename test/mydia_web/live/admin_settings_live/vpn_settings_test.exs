@@ -283,13 +283,13 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
     end
 
     @tag :tmp_dir
-    test "a missing group names both groups", %{conn: conn, tmp_dir: tmp_dir} do
-      File.write!(Path.join(tmp_dir, "preflight"), "split_group=missing\n")
+    test "a missing SYS_ADMIN and pasta are listed", %{conn: conn, tmp_dir: tmp_dir} do
+      File.write!(Path.join(tmp_dir, "preflight"), "sys_admin=missing\npasta=missing\n")
       start_supervised!({FakeManager, %VpnConfig{gluetun_dir: tmp_dir}})
       view = open_modal(conn)
 
-      assert text(view, "#vpn-setup-card") =~ "mydia-torrent"
-      assert text(view, "#vpn-setup-card") =~ "mydia-vpn"
+      assert text(view, "#vpn-setup-card") =~ "SYS_ADMIN"
+      assert text(view, "#vpn-setup-card") =~ "pasta"
     end
 
     @tag :tmp_dir
