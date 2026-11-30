@@ -36,7 +36,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
   defp gluetun_env(vars, settings \\ "/nonexistent/settings.env") do
     {out, 0} =
       sh(
-        ~s(run_with_gluetun_env "$2" 65530 "$3"),
+        ~s(invalid=0; read_ports "$3"; run_with_gluetun_env "$2" "$3"),
         [System.find_executable("env"), settings],
         vars
       )
@@ -82,13 +82,13 @@ defmodule Mydia.Vpn.PreflightScriptTest do
         gluetun_env([
           {"MYDIA_VPN_SERVICE_PROVIDER", "mullvad"},
           {"MYDIA_VPN_DNS_SERVER", "off"},
-          {"MYDIA_VPN_SPLIT_TUNNEL_GID", "1"},
+          {"MYDIA_VPN_FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT", "on"},
           {"MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH", "/tmp/evil.toml"},
           {"MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE", ~s({"auth":"none"})}
         ])
 
       assert last_value(lines, "DNS_SERVER") == "on"
-      assert last_value(lines, "SPLIT_TUNNEL_GID") == "65530"
+      assert last_value(lines, "FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT") == "off"
       assert last_value(lines, "HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH") == @auth_toml
       assert last_value(lines, "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE") == "{}"
     end
@@ -553,164 +553,350 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     end
   end
 
-  describe "split_gid" do
+  describe "killswitch_rules" do
+    defp rules do
+      {out, 0} = sh("killswitch_rules", [])
+      out
+    end
+
+    test "drops everything but loopback, the tunnel and root on the pasta link" do
+      out = rules()
+      lines = out |> String.split("\n") |> Enum.map(&String.trim/1)
+
+      assert out =~ "table inet mydia_vpn"
+      assert length(Regex.scan(~r/policy drop;/, out)) == 2
+      assert ~s(oifname "lo" accept) in lines
+      assert ~s(oifname "tun*" accept) in lines
+      assert ~s(oifname "wg*" accept) in lines
+      assert "meta skuid 0 accept" in lines
+      assert ~s(iifname "lo" accept) in lines
+      assert "ct state established,related accept" in lines
+      assert ~s(iifname "tun*" ct state new accept) in lines
+      assert ~s(iifname "wg*" ct state new accept) in lines
+
+      nd = "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept"
+      assert Enum.count(lines, &(&1 == nd)) == 2
+    end
+
+    test "is one inet table, never a family-specific one, and names no pasta interface" do
+      out = rules()
+      refute out =~ ~r/table ip6? /
+      refute out =~ ~r/(oif|iif)name "(eth|br|en)/
+      # Reloading replaces the table in one transaction.
+      assert out =~ "delete table inet mydia_vpn\ntable inet mydia_vpn {"
+    end
+  end
+
+  describe "pasta_args" do
+    test "forwards only the three loopback ports, nothing automatic" do
+      {out, 0} = sh(~s(pasta_args 47800 47801 3030), [])
+
+      assert out ==
+               "--config-net --netns /run/netns/vpn -f -u none -T none -U none " <>
+                 "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030"
+
+      refute out =~ "0.0.0.0"
+    end
+  end
+
+  describe "ports" do
     @describetag :tmp_dir
 
-    defp split_gid(settings, vars \\ []) do
+    defp ports(settings, vars \\ []) do
       {out, 0} =
-        sh(~s(torrent_gid=65530; vpn_gid=65531; split_gid "$2"), [settings], vars)
+        sh(
+          ~s(invalid=0; read_ports "$2"; printf '%s %s %s %s' "$control_port" "$proxy_port" "$api_port" "$invalid"),
+          [settings],
+          vars
+        )
 
       out
     end
 
-    test "TUNNEL_TORRENTS=0 selects mydia-vpn, 1 or absent mydia-torrent", %{tmp_dir: dir} do
-      assert split_gid(settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=0\n")) == "65531"
-      assert split_gid(settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=1\n")) == "65530"
-      assert split_gid(settings_file(dir, "VPN_ENABLED=true\n")) == "65530"
-      assert split_gid(Path.join(dir, "absent")) == "65530"
-      # The last line wins, as in gluetun's env.
-      assert split_gid(settings_file(dir, "TUNNEL_TORRENTS=0\nTUNNEL_TORRENTS=1\n")) == "65530"
+    test "default to 47800, 47801 and 3030", %{tmp_dir: dir} do
+      assert ports(Path.join(dir, "absent")) == "47800 47801 3030 0"
     end
 
-    test "MYDIA_TORRENT_THROUGH_VPN in the env wins over the file", %{tmp_dir: dir} do
-      tunneled = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=1\n")
+    test "come from the file, with the env winning", %{tmp_dir: dir} do
+      path = settings_file(dir, "CONTROL_PORT=50000\nPROXY_PORT=50010\nAPI_PORT=50020\n")
+      assert ports(path) == "50000 50010 50020 0"
 
-      for word <- ["false", "0", "no", "OFF", " Off "] do
-        assert split_gid(tunneled, [{"MYDIA_TORRENT_THROUGH_VPN", word}]) == "65531", word
-      end
+      assert ports(path, [
+               {"MYDIA_VPN_CONTROL_PORT", "50001"},
+               {"MYDIA_VPN_PROXY_PORT", "50011"}
+             ]) == "50001 50011 50020 0"
 
-      direct = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=0\n")
-
-      for word <- ["true", "1", "yes", "On", " TRUE "] do
-        assert split_gid(direct, [{"MYDIA_TORRENT_THROUGH_VPN", word}]) == "65530", word
-      end
+      assert ports(path, [{"MYDIA_VPN_CONTROL_PORT", "  "}]) == "50000 50010 50020 0"
     end
 
-    test "a blank or unparseable env value leaves the file in charge", %{tmp_dir: dir} do
-      direct = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=0\n")
-      assert split_gid(direct, [{"MYDIA_TORRENT_THROUGH_VPN", "  "}]) == "65531"
-      assert split_gid(direct, [{"MYDIA_TORRENT_THROUGH_VPN", "maybe"}]) == "65531"
+    test "a value that is not a port falls back and counts as invalid", %{tmp_dir: dir} do
+      assert ports(settings_file(dir, "PROXY_PORT=70000\n")) == "47800 47801 3030 1"
+
+      assert ports(settings_file(dir, "CONTROL_PORT=0\nPROXY_PORT=x\nAPI_PORT=08080\n")) ==
+               "47800 47801 3030 3"
+
+      assert ports(Path.join(dir, "absent"), [{"MYDIA_VPN_CONTROL_PORT", "99999999999999999999"}]) ==
+               "47800 47801 3030 1"
+    end
+
+    test "reach gluetun only as its listen addresses", %{tmp_dir: dir} do
+      path =
+        settings_file(dir, "VPN_ENABLED=true\nCONTROL_PORT=50000\nPROXY_PORT=50010\nAPI_PORT=1\n")
+
+      lines =
+        gluetun_env(
+          [{"MYDIA_VPN_CONTROL_PORT", "50001"}, {"MYDIA_VPN_TUNNEL_TORRENTS", "0"}],
+          path
+        )
+
+      assert last_value(lines, "HTTP_CONTROL_SERVER_ADDRESS") == "127.0.0.1:50001"
+      assert last_value(lines, "HTTPPROXY_LISTENING_ADDRESS") == "127.0.0.1:50010"
+
+      for prefix <- ~w(CONTROL_PORT= PROXY_PORT= API_PORT= SPLIT_TUNNEL_GID= TUNNEL_TORRENTS=) do
+        refute Enum.any?(lines, &String.starts_with?(&1, prefix)), prefix
+      end
     end
   end
 
-  describe "drop_stale_split_mark" do
+  describe "supervise" do
     @describetag :tmp_dir
 
-    @iptables_bins ~w(iptables iptables-nft iptables-legacy ip6tables ip6tables-nft ip6tables-legacy)
+    # Stand-ins for ip, nft, pasta and gluetun that append what they are asked
+    # to do to calls.log. `ip netns exec NS cmd...` runs cmd, as the real one
+    # does. pasta and gluetun stay up, logging their TERM, until the stop file
+    # appears, so nothing outlives the test. `nft_exit` is nft's exit status.
+    defp stubs(dir, nft_exit) do
+      bin = Path.join(dir, "bin")
+      File.mkdir_p!(bin)
+      calls = Path.join(dir, "calls.log")
+      stop = Path.join(dir, "stop")
 
-    # Stand-ins for every iptables variant: each logs its arguments and
-    # succeeds `copies` times (one stale rule removed per call), then fails as
-    # iptables does for a missing rule. They shadow any real binary on PATH.
-    defp drop_stale(dir, gid, copies) do
-      log = Path.join(dir, "iptables.log")
-
-      for bin <- @iptables_bins do
-        path = Path.join(dir, bin)
-        count = Path.join(dir, bin <> ".count")
-
-        File.write!(path, """
+      daemon = fn name ->
+        """
         #!/bin/sh
-        echo "#{bin} $*" >> "#{log}"
-        n=$(cat "#{count}" 2>/dev/null || echo 0)
-        [ "$n" -lt #{copies} ] || exit 1
-        echo $((n + 1)) > "#{count}"
-        """)
+        echo "#{name} start $*" >> "#{calls}"
+        echo $$ > "#{dir}/#{name}.pid"
+        trap 'echo "#{name} stop" >> "#{calls}"; exit 0' TERM
+        while [ ! -f "#{stop}" ]; do sleep 0.05; done
+        """
+      end
 
+      stub = %{
+        "ip" => """
+        #!/bin/sh
+        echo "ip $*" >> "#{calls}"
+        if [ "$1 $2" = "netns exec" ]; then shift 3; exec "$@"; fi
+        exit 0
+        """,
+        "nft" => """
+        #!/bin/sh
+        cat > /dev/null
+        echo "nft $*" >> "#{calls}"
+        exit #{nft_exit}
+        """,
+        "pasta" => daemon.("pasta"),
+        "gluetun" => daemon.("gluetun")
+      }
+
+      for {name, body} <- stub do
+        path = Path.join(bin, name)
+        File.write!(path, body)
         File.chmod!(path, 0o755)
       end
 
-      {_, 0} =
-        sh(~s(torrent_gid=65530; vpn_gid=65531; drop_stale_split_mark "$2"), [gid], [
-          {"PATH", dir <> ":" <> System.get_env("PATH")}
-        ])
-
-      log |> File.read!() |> String.split("\n", trim: true)
+      bin
     end
 
-    test "torrents going direct removes mydia-torrent's marking rule", %{tmp_dir: dir} do
-      calls = drop_stale(dir, "65531", 2)
-
-      for bin <- @iptables_bins do
-        rule = "#{bin} -t mangle -D OUTPUT -m owner --gid-owner 65530 -j MARK --set-mark 0x5154"
-        # Two stale copies removed, then the third delete finds none.
-        assert Enum.count(calls, &(&1 == rule)) == 3, bin
-      end
-
-      refute Enum.any?(calls, &String.contains?(&1, "65531"))
-    end
-
-    test "torrents through the VPN, or an unchanged group, keep the current rule", %{
-      tmp_dir: dir
-    } do
-      calls = drop_stale(dir, "65530", 0)
-
-      assert length(calls) == length(@iptables_bins)
-      assert Enum.all?(calls, &String.contains?(&1, "--gid-owner 65531 "))
-      refute Enum.any?(calls, &String.contains?(&1, "65530"))
-    end
-  end
-
-  describe "bad_split_groups" do
-    defp bad_groups(torrent, vpn, mydia) do
-      {out, 0} = sh(~s(bad_split_groups "$2" "$3" "$4"), [torrent, vpn, mydia])
-      out
-    end
-
-    test "both groups must exist, differ from each other and from mydia's gid" do
-      assert bad_groups("65530", "65531", "1000") == ""
-      assert bad_groups("", "65531", "1000") == "mydia-torrent"
-      assert bad_groups("65530", "", "1000") == "mydia-vpn"
-      assert bad_groups("1000", "65531", "1000") == "mydia-torrent"
-      assert bad_groups("65530", "1000", "1000") == "mydia-vpn"
-      assert bad_groups("65530", "65530", "1000") == "mydia-vpn"
-      assert bad_groups("", "", "1000") == "mydia-torrent mydia-vpn"
-    end
-  end
-
-  describe "start_gluetun" do
-    @describetag :tmp_dir
-
-    # Starts gluetun as the loop does, with a stand-in that prints its env
-    # into the log, and returns the log's lines. Opening the FIFO read-write
-    # (which never blocks) and closing it releases the log writer even if
-    # gluetun died before opening it, so a failure cannot hang the test.
-    defp started_env(dir, settings, vars) do
-      bin = Path.join(dir, "gluetun")
-      File.write!(bin, "#!/bin/sh\nenv\n")
-      File.chmod!(bin, 0o755)
-      File.mkdir_p!(Path.join(dir, "work"))
+    # Runs supervise in the background with every sleep cut to 50ms, until
+    # the stop file appears. Returns the task to stop with stop_supervise/2.
+    defp start_supervise(dir, settings, nft_exit \\ 0) do
+      bin = stubs(dir, nft_exit)
+      File.mkdir_p!(Path.join(dir, "settings"))
+      File.mkdir_p!(Path.join(dir, "run"))
+      File.write!(Path.join(dir, "settings/settings.env"), settings)
 
       runner =
-        ~s(self="$1"; gluetun_bin="$2"; dir="$3"; run="$3/work"; log="$3/gluetun.log"; ) <>
-          ~s(snapshot="$4"; fifo="$3/work/gluetun.fifo"; ) <>
-          ~s(servers_stamp="$3/work/servers-updated"; servers_json="$3/work/servers.json"; ) <>
-          ~s(hash=h; dropped=; invalid=0; torrent_gid=65530; vpn_gid=65531; ) <>
-          ~s(start_gluetun; wait "$pid"; ) <>
-          ~s(exec 3<>"$fifo"; exec 3>&-; wait "$writer")
+        ~s(self="$1"; gluetun_bin="$2/gluetun"; dir="$3"; run="$3/run"; log="$3/gluetun.log"; ) <>
+          ~s(snapshot="$3/run/settings.env"; fifo="$3/run/gluetun.fifo"; ) <>
+          ~s(pasta_fifo="$3/run/pasta.fifo"; servers_stamp="$3/run/servers-updated"; ) <>
+          ~s(servers_json="$3/run/servers.json"; netns_file="$3/netns/vpn"; ) <>
+          ~s(netns_etc="$3/etc/netns/vpn"; ) <>
+          ~s(sleep\(\) { command sleep 0.05; }; ) <>
+          ~s(supervise & sup=$!; ) <>
+          ~s(while [ ! -f "$3/stop" ]; do command sleep 0.05; done; kill "$sup")
 
-      {_, 0} = sh(runner, [bin, dir, settings], vars)
-      dir |> Path.join("gluetun.log") |> File.read!() |> String.split("\n")
+      path = bin <> ":" <> System.get_env("PATH")
+      task = Task.async(fn -> sh(runner, [bin, dir], [{"PATH", path}]) end)
+      on_exit(fn -> File.write(Path.join(dir, "stop"), "") end)
+      task
     end
 
-    test "starts with the built-in client off, in the group the settings select", %{
+    defp stop_supervise(dir, task) do
+      File.write!(Path.join(dir, "stop"), "")
+      Task.await(task, 15_000)
+    end
+
+    defp calls(dir) do
+      case File.read(Path.join(dir, "calls.log")) do
+        {:ok, text} -> String.split(text, "\n", trim: true)
+        {:error, _} -> []
+      end
+    end
+
+    # Polls calls.log until `fun` holds for its lines, for up to 10 seconds.
+    defp wait_for(dir, fun, tries \\ 200) do
+      lines = calls(dir)
+
+      cond do
+        fun.(lines) ->
+          lines
+
+        tries == 0 ->
+          flunk("timed out; calls so far:\n" <> Enum.join(lines, "\n"))
+
+        true ->
+          Process.sleep(50)
+          wait_for(dir, fun, tries - 1)
+      end
+    end
+
+    defp count(lines, prefix), do: Enum.count(lines, &String.starts_with?(&1, prefix))
+    defp index(lines, prefix), do: Enum.find_index(lines, &String.starts_with?(&1, prefix))
+
+    @enabled "VPN_ENABLED=true\n"
+
+    test "the first start brings up the netns and kill switch, then pasta, then gluetun", %{
       tmp_dir: dir
     } do
-      direct =
-        settings_file(dir, "VPN_ENABLED=true\nVPN_SERVICE_PROVIDER=custom\nTUNNEL_TORRENTS=0\n")
+      task = start_supervise(dir, @enabled)
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      stop_supervise(dir, task)
 
-      lines = started_env(dir, direct, [{"MYDIA_TORRENT_ENABLED", "false"}])
+      order =
+        Enum.map(
+          [
+            "ip netns add vpn",
+            "nft -f -",
+            "pasta start --config-net",
+            "ip netns exec vpn #{dir}/bin/gluetun",
+            "gluetun start"
+          ],
+          &index(lines, &1)
+        )
 
-      assert last_value(lines, "SPLIT_TUNNEL_GID") == "65531"
-      assert last_value(lines, "VPN_SERVICE_PROVIDER") == "custom"
-      refute Enum.any?(lines, &String.starts_with?(&1, "TUNNEL_TORRENTS="))
+      assert Enum.all?(order, & &1), Enum.join(lines, "\n")
+      assert order == Enum.sort(order)
+      assert "ip netns exec vpn nft -f -" in lines
+
+      assert ("pasta start " <>
+                "--config-net --netns #{dir}/netns/vpn -f -u none -T none -U none " <>
+                "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030") in lines
+
+      assert File.read!(Path.join(dir, "etc/netns/vpn/resolv.conf")) == "nameserver 127.0.0.1\n"
     end
 
-    test "tunnels torrents by default and lets the env override the file", %{tmp_dir: dir} do
-      tunneled = settings_file(dir, "VPN_ENABLED=true\nTUNNEL_TORRENTS=1\n")
-      assert last_value(started_env(dir, tunneled, []), "SPLIT_TUNNEL_GID") == "65530"
+    test "engine_restart keeps netns: a dead gluetun restarts alone", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled)
+      wait_for(dir, &(count(&1, "gluetun start") >= 1))
 
-      lines = started_env(dir, tunneled, [{"MYDIA_TORRENT_THROUGH_VPN", "false"}])
-      assert last_value(lines, "SPLIT_TUNNEL_GID") == "65531"
+      gluetun = dir |> Path.join("gluetun.pid") |> File.read!() |> String.trim()
+      System.cmd("kill", ["-KILL", gluetun])
+
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
+      stop_supervise(dir, task)
+
+      assert count(lines, "ip netns add") == 1
+      assert count(lines, "nft ") == 1
+      assert count(lines, "pasta start --config-net") == 1
+      refute "pasta stop" in lines
+    end
+
+    test "restart re-runs pasta with new ports", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled)
+      wait_for(dir, &(count(&1, "gluetun start") >= 1))
+
+      File.write!(Path.join(dir, "settings/settings.env"), @enabled <> "CONTROL_PORT=50000\n")
+
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
+      stop_supervise(dir, task)
+
+      restarted = Enum.drop(lines, index(lines, "gluetun stop"))
+      pasta_stop = index(restarted, "pasta stop")
+      pasta_start = index(restarted, "pasta start --config-net")
+      gluetun_start = index(restarted, "gluetun start")
+
+      assert pasta_stop && pasta_start && gluetun_start, Enum.join(lines, "\n")
+      assert pasta_stop < pasta_start and pasta_start < gluetun_start
+      assert Enum.at(restarted, pasta_start) =~ "-t 127.0.0.1/50000 "
+      assert count(lines, "ip netns add") == 1
+    end
+
+    test "disabling the VPN stops gluetun, then pasta, then deletes the netns", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled)
+      wait_for(dir, &(count(&1, "gluetun start") >= 1))
+
+      File.write!(Path.join(dir, "settings/settings.env"), "VPN_ENABLED=false\n")
+
+      lines = wait_for(dir, &("ip netns delete vpn" in &1))
+      stop_supervise(dir, task)
+
+      order = Enum.map(["gluetun stop", "pasta stop", "ip netns delete vpn"], &index(lines, &1))
+      assert Enum.all?(order, & &1), Enum.join(lines, "\n")
+      assert order == Enum.sort(order)
+      refute File.exists?(Path.join(dir, "etc/netns/vpn"))
+    end
+
+    test "a kill switch that does not load starts nothing and retries", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled, 1)
+      lines = wait_for(dir, &(count(&1, "nft ") >= 2 and "ip netns delete vpn" in &1))
+      stop_supervise(dir, task)
+
+      assert count(lines, "pasta") == 0
+      assert count(lines, "gluetun") == 0
+      refute Enum.any?(lines, &(&1 =~ "gluetun"))
+      assert File.read!(Path.join(dir, "gluetun.log")) =~ "kill switch"
+    end
+  end
+
+  describe "preflight file" do
+    @describetag :tmp_dir
+
+    # Runs the preflight with CapEff from a fake status file and `ip`
+    # stubbed to exit with `ip_exit`; returns the preflight file.
+    defp preflight(dir, capeff, ip_exit) do
+      bin = Path.join(dir, "bin")
+      File.mkdir_p!(bin)
+      File.write!(Path.join(bin, "ip"), "#!/bin/sh\nexit #{ip_exit}\n")
+      File.chmod!(Path.join(bin, "ip"), 0o755)
+      status = Path.join(dir, "status")
+      File.write!(status, "Name:\tsh\nCapEff:\t#{capeff}\n")
+
+      {_, 0} =
+        sh(~s(dir="$2"; preflight "$3"), [dir, status], [
+          {"PATH", bin <> ":" <> System.get_env("PATH")}
+        ])
+
+      File.read!(Path.join(dir, "preflight"))
+    end
+
+    test "a namespace that cannot be created means sys_admin=missing", %{tmp_dir: dir} do
+      # Every capability, but `ip netns add` fails.
+      out = preflight(dir, "000001ffffffffff", 1)
+
+      assert out =~ "net_admin=ok\n"
+      assert out =~ "sys_admin=missing\n"
+      assert out =~ ~r/^pasta=(ok|missing)$/m
+      assert out =~ ~r/^tun=(ok|missing)$/m
+      assert out =~ ~r/^src_valid_mark=(ok|missing)$/m
+      refute out =~ "split_group"
+    end
+
+    test "SYS_ADMIN and a working probe mean sys_admin=ok", %{tmp_dir: dir} do
+      assert preflight(dir, "000001ffffffffff", 0) =~ "sys_admin=ok\n"
+      # NET_ADMIN only: bit 12.
+      out = preflight(dir, "0000000000001000", 0)
+      assert out =~ "net_admin=ok\n"
+      assert out =~ "sys_admin=missing\n"
     end
   end
 
@@ -725,7 +911,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
         ])
 
       assert last_value(lines, "HTTPPROXY") == "on"
-      assert last_value(lines, "HTTPPROXY_LISTENING_ADDRESS") == "127.0.0.1:8888"
+      assert last_value(lines, "HTTPPROXY_LISTENING_ADDRESS") == "127.0.0.1:47801"
       assert last_value(lines, "HTTPPROXY_STEALTH") == "on"
     end
   end
@@ -741,7 +927,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
   end
 
   # Run as a regular user the script stops at the preflight (no NET_ADMIN, no
-  # groups); VPN_AS_MYDIA=false keeps it from touching anything as mydia.
+  # SYS_ADMIN); VPN_AS_MYDIA=false keeps it from touching anything as mydia.
   test "the built-in client turned off in env no longer keeps the VPN down" do
     assert {out, 0} =
              System.cmd("sh", [@script],
