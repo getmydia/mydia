@@ -61,6 +61,16 @@ if [ "$PUID" != "$CURRENT_UID" ] || [ "$PGID" != "$CURRENT_GID" ]; then
         adduser -D -u "$PUID" -G mydia mydia
     fi
 
+    # vpn-exec is 0750 root:mydia, so the remap leaves it with the old gid and
+    # mydia loses exec. Re-group it, then re-apply the file capabilities:
+    # chgrp clears security.capability, so setcap must come after it. Fail
+    # soft: a missing helper or an unsupported filesystem must never abort boot.
+    if [ -x /usr/local/bin/vpn-exec ]; then
+        chgrp mydia /usr/local/bin/vpn-exec 2>/dev/null &&
+            setcap cap_sys_admin,cap_setpcap+ep /usr/local/bin/vpn-exec 2>/dev/null ||
+            echo "  Warning: could not refresh vpn-exec group and capabilities; the built-in VPN may not work"
+    fi
+
     echo "  Successfully set mydia user to UID:GID $PUID:$PGID"
 fi
 

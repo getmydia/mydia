@@ -417,7 +417,7 @@ COPY --from=cwasm /out/ /
 # Same Alpine as the runtime stage. Built with
 # `docker build --target vpn-netns-test`; it is never the default target.
 FROM alpine:3.24 AS vpn-netns-test
-RUN apk add --no-cache passt nftables iproute2 curl su-exec libcap \
+RUN apk add --no-cache passt nftables iproute2 curl su-exec libcap libcap-setcap \
     openvpn iptables ip6tables ca-certificates && \
     addgroup -g 1000 mydia && \
     adduser -D -u 1000 -G mydia mydia
@@ -425,7 +425,7 @@ COPY --from=gluetun /out/gluetun /usr/local/bin/gluetun
 COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
-    setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
+    setcap cap_sys_admin,cap_setpcap+ep /usr/local/bin/vpn-exec
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
 RUN chmod 755 /usr/local/bin/vpn-preflight
 
@@ -499,7 +499,8 @@ RUN apk add --no-cache \
     iproute2 \
     passt \
     nftables \
-    libcap && \
+    libcap \
+    libcap-setcap && \
     if [ "$TARGETARCH" = "amd64" ]; then apk add --no-cache intel-media-driver; fi
 
 # Create app user with default UID/GID (will be updated by entrypoint if needed)
@@ -516,7 +517,7 @@ RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
 COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
-    setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
+    setcap cap_sys_admin,cap_setpcap+ep /usr/local/bin/vpn-exec
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
 RUN chmod 755 /usr/local/bin/vpn-preflight
 

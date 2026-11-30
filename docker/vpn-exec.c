@@ -65,8 +65,10 @@ int main(int argc, char **argv)
 	}
 
 	for (i = 0; i < sizeof(allowlist) / sizeof(allowlist[0]); i++) {
-		if (strcmp(argv[1], allowlist[i].name) == 0)
+		if (strcmp(argv[1], allowlist[i].name) == 0) {
 			path = allowlist[i].path;
+			break;
+		}
 	}
 	if (path == NULL) {
 		fprintf(stderr, "vpn-exec: %s is not allowed\n", argv[1]);
