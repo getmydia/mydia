@@ -9,7 +9,7 @@ defmodule Mydia.Vpn.ConfigTest do
       struct!(Vpn, fields),
       Keyword.get(opts, :through_vpn, true),
       Keyword.get(opts, :env, %{}),
-      Keyword.take(opts, [:port, :moved_keys])
+      Keyword.take(opts, [:port, :moved_keys, :api_port])
     )
   end
 
@@ -24,6 +24,23 @@ defmodule Mydia.Vpn.ConfigTest do
     assert config.tunnel_torrents?
     assert config.port == 51413
     assert config.warnings == []
+  end
+
+  test "port defaults" do
+    config = load([])
+    assert {config.control_port, config.proxy_port, config.api_port} == {47800, 47801, 3030}
+  end
+
+  test "ports come from the section and the api_port option" do
+    config = load([control_port: 50000], api_port: 4000)
+    assert config.control_port == 50000
+    assert config.api_port == 4000
+  end
+
+  test "control_url/1 and proxy_tuple/1" do
+    config = load([])
+    assert Config.control_url(config) == "http://127.0.0.1:47800"
+    assert Config.proxy_tuple(config) == {:http, "127.0.0.1", 47801, []}
   end
 
   test "reads the section" do
@@ -76,7 +93,6 @@ defmodule Mydia.Vpn.ConfigTest do
 
   test "reserved gluetun variables are reported, the HTTP proxy's included" do
     env = %{
-      "MYDIA_VPN_SPLIT_TUNNEL_GID" => "5",
       "MYDIA_VPN_DNS_SERVER" => "off",
       "MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH" => "/x",
       "MYDIA_VPN_HTTPPROXY" => "off",
@@ -87,7 +103,7 @@ defmodule Mydia.Vpn.ConfigTest do
     warnings = load([], env: env).warnings
 
     for name <-
-          ~w(SPLIT_TUNNEL_GID DNS_SERVER HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH) do
+          ~w(DNS_SERVER HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH) do
       assert {:reserved_variable, name} in warnings
     end
   end

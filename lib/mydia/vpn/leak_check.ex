@@ -8,7 +8,7 @@ defmodule Mydia.Vpn.LeakCheck do
     * the torrent side asks from the torrent group (`torrent-curl`, setgid
       `mydia-torrent`), and runs only while torrents are tunneled;
     * the proxy side asks through gluetun's loopback HTTP proxy
-      (`127.0.0.1:8888`), the target of `Mydia.Net.Proxy`'s `:vpn` routing.
+      (`127.0.0.1` on `vpn.proxy_port`), the target of `Mydia.Net.Proxy`'s `:vpn` routing.
 
   `run/1` returns `%{torrent: result, proxy: result}`; a side left out of
   `:sides` is `:skipped`. The proxy side alone passes as
@@ -28,7 +28,6 @@ defmodule Mydia.Vpn.LeakCheck do
 
   @retries 2
   @retry_delay_ms 250
-  @proxy {:http, "127.0.0.1", 8888, []}
 
   @type side :: :ok | {:ok, :direct_unreachable} | :skipped | {:error, term()}
 
@@ -218,9 +217,16 @@ defmodule Mydia.Vpn.LeakCheck do
   @spec proxy_request() :: Req.Request.t()
   def proxy_request do
     options =
-      Keyword.update!(relay_options(), :connect_options, &Keyword.put(&1, :proxy, @proxy))
+      Keyword.update!(relay_options(), :connect_options, &Keyword.put(&1, :proxy, proxy_tuple()))
 
     Egress.new(:direct, options)
+  end
+
+  defp proxy_tuple do
+    case Mydia.Vpn.config() do
+      %Mydia.Vpn.Config{} = config -> Mydia.Vpn.Config.proxy_tuple(config)
+      nil -> Mydia.Vpn.Config.proxy_tuple(%Mydia.Vpn.Config{})
+    end
   end
 
   defp relay_options do

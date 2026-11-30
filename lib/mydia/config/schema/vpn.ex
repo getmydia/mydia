@@ -31,6 +31,8 @@ defmodule Mydia.Config.Schema.Vpn do
     field :server_cities, :string
     field :server_hostnames, :string
     field :port_forwarding, :boolean, default: false
+    field :control_port, :integer, default: 47_800
+    field :proxy_port, :integer, default: 47_801
   end
 
   @type t :: %__MODULE__{}
@@ -47,7 +49,9 @@ defmodule Mydia.Config.Schema.Vpn do
     server_regions: "MYDIA_VPN_SERVER_REGIONS",
     server_cities: "MYDIA_VPN_SERVER_CITIES",
     server_hostnames: "MYDIA_VPN_SERVER_HOSTNAMES",
-    port_forwarding: "MYDIA_VPN_VPN_PORT_FORWARDING"
+    port_forwarding: "MYDIA_VPN_VPN_PORT_FORWARDING",
+    control_port: "MYDIA_VPN_CONTROL_PORT",
+    proxy_port: "MYDIA_VPN_PROXY_PORT"
   ]
 
   @secret_fields [:openvpn_password, :wireguard_private_key]
@@ -65,6 +69,8 @@ defmodule Mydia.Config.Schema.Vpn do
     |> cast(attrs, Keyword.keys(@env_vars))
     |> normalize_identifier(:provider)
     |> normalize_identifier(:type)
+    |> validate_number(:control_port, greater_than_or_equal_to: 1, less_than_or_equal_to: 65_535)
+    |> validate_number(:proxy_port, greater_than_or_equal_to: 1, less_than_or_equal_to: 65_535)
   end
 
   defp normalize_identifier(changeset, field) do

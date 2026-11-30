@@ -58,7 +58,7 @@ defmodule Mydia.Vpn.Gate do
       config: config,
       status: Keyword.get(opts, :status, Status),
       ready_key: Keyword.get(opts, :ready_key, Mydia.Vpn.ready_key()),
-      base_url: Keyword.get(opts, :base_url, "http://127.0.0.1:8000"),
+      base_url: Keyword.get(opts, :base_url, Mydia.Vpn.Config.control_url(config)),
       interval_ms: Keyword.get(opts, :interval_ms, 10_000),
       verdict_fun: Keyword.get(opts, :verdict_fun, fn _verdict -> :ok end),
       leak_check:

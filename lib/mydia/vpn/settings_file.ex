@@ -5,6 +5,7 @@ defmodule Mydia.Vpn.SettingsFile do
 
   Keys are written in the loop's allowlist order, `VPN_ENABLED` first and
   `TUNNEL_TORRENTS` (`1` or `0`, from `built_in_torrent.through_vpn`) last.
+  `CONTROL_PORT`, `PROXY_PORT` and `API_PORT` come just before it.
   Fields whose environment variable is set are left out: those values reach
   gluetun from the root's own environment and are never copied to disk. Nil
   and blank fields are left out too. The file is written atomically (temp
@@ -69,8 +70,16 @@ defmodule Mydia.Vpn.SettingsFile do
         "#{key}=#{value}\n"
       end
 
+    ports =
+      for {field, key} <- [control_port: "CONTROL_PORT", proxy_port: "PROXY_PORT"],
+          not env_set?(env, Keyword.fetch!(env_vars, field)),
+          do: "#{key}=#{Map.fetch!(config, field)}\n"
+
+    # The loop does not read MYDIA_TORRENT_API_PORT, so this is always written.
+    ports = ports ++ ["API_PORT=#{config.api_port}\n"]
+
     tunnel = if config.tunnel_torrents?, do: "TUNNEL_TORRENTS=1\n", else: "TUNNEL_TORRENTS=0\n"
-    content = IO.iodata_to_binary(["VPN_ENABLED=true\n", lines, tunnel])
+    content = IO.iodata_to_binary(["VPN_ENABLED=true\n", lines, ports, tunnel])
 
     if byte_size(content) > @max_bytes do
       raise ArgumentError,

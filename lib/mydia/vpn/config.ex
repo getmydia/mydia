@@ -18,8 +18,9 @@ defmodule Mydia.Vpn.Config do
 
   # Gluetun variables Mydia sets itself, so a `MYDIA_VPN_` copy of one in the
   # container environment would fight it.
-  @reserved ~w(SPLIT_TUNNEL_GID HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH)
+  @reserved ~w(HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH)
   @default_port 51413
+  @default_api_port 3030
   @default_gluetun_dir "/config/gluetun"
 
   @type t :: %__MODULE__{
@@ -32,6 +33,9 @@ defmodule Mydia.Vpn.Config do
           gluetun_dir: String.t(),
           tunnel_torrents?: boolean(),
           port: pos_integer(),
+          control_port: pos_integer(),
+          proxy_port: pos_integer(),
+          api_port: pos_integer(),
           warnings: [term()]
         }
 
@@ -44,13 +48,18 @@ defmodule Mydia.Vpn.Config do
             gluetun_dir: @default_gluetun_dir,
             tunnel_torrents?: true,
             port: @default_port,
+            control_port: 47_800,
+            proxy_port: 47_801,
+            api_port: @default_api_port,
             warnings: []
 
   @doc """
   The VPN's config. `through_vpn` is `built_in_torrent.through_vpn`; only an
   explicit `false` keeps torrents off the tunnel.
 
-  Options: `:port`, the built-in client's static listen port
+  Options: `:api_port`, the built-in client's rqbit API port
+  (`built_in_torrent.api_port`, default 3030), which the settings file hands to
+  the root-side loop; `:port`, the built-in client's static listen port
   (`built_in_torrent.listen_port`, default 51413), which the gate falls back to
   when no port is forwarded; `:moved_keys`, the `{old, new}` pairs of
   `built_in_torrent.vpn_*` YAML keys the loader ignored
@@ -68,6 +77,9 @@ defmodule Mydia.Vpn.Config do
       env_vpn_names: env_vpn_names(env),
       tunnel_torrents?: through_vpn != false,
       port: Keyword.get(opts, :port) || @default_port,
+      control_port: section.control_port || 47_800,
+      proxy_port: section.proxy_port || 47_801,
+      api_port: Keyword.get(opts, :api_port) || @default_api_port,
       warnings: reserved_warnings(env) ++ moved_warnings(Keyword.get(opts, :moved_keys, []))
     }
   end
@@ -90,6 +102,14 @@ defmodule Mydia.Vpn.Config do
 
     if config.tunnel_torrents?, do: key, else: Map.delete(key, :port)
   end
+
+  @doc "The base URL of gluetun's control server, on its loopback forward."
+  @spec control_url(t()) :: String.t()
+  def control_url(%__MODULE__{control_port: port}), do: "http://127.0.0.1:#{port}"
+
+  @doc "gluetun's HTTP proxy as a Mint/Finch `:proxy` tuple."
+  @spec proxy_tuple(t()) :: {:http, String.t(), pos_integer(), []}
+  def proxy_tuple(%__MODULE__{proxy_port: port}), do: {:http, "127.0.0.1", port, []}
 
   @doc "The gluetun variables Mydia reserves, without the `MYDIA_VPN_` prefix."
   @spec reserved() :: [String.t()]

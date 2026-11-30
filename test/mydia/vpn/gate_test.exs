@@ -415,6 +415,24 @@ defmodule Mydia.Vpn.GateTest do
              Status.get(ctx.status)
   end
 
+  test "the control server defaults to the configured control port", ctx do
+    config = %{ctx.config | control_port: 50_000}
+
+    pid =
+      start_supervised!(
+        {Gate,
+         name: :"vpn_#{System.unique_integer([:positive])}",
+         config: config,
+         status: ctx.status,
+         ready_key: ctx.ready_key,
+         interval_ms: 60_000}
+      )
+
+    assert :sys.get_state(pid).base_url == "http://127.0.0.1:50000"
+    assert %Mydia.Vpn.Config{} = ctx.config
+    assert Mydia.Vpn.Config.control_url(%Mydia.Vpn.Config{}) == "http://127.0.0.1:47800"
+  end
+
   describe "a reverify that cannot reach the relay" do
     @unreachable {:error, {:leak_check_unreachable, "socket closed"}}
 

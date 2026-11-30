@@ -26,7 +26,8 @@ defmodule Mydia.Vpn.SettingsFileTest do
   test "render/2 writes the allowlisted keys in order" do
     assert SettingsFile.render(config(mullvad()), %{}) ==
              "VPN_ENABLED=true\nVPN_SERVICE_PROVIDER=mullvad\nVPN_TYPE=wireguard\n" <>
-               "WIREGUARD_PRIVATE_KEY=#{@key}\nTUNNEL_TORRENTS=1\n"
+               "WIREGUARD_PRIVATE_KEY=#{@key}\nCONTROL_PORT=47800\nPROXY_PORT=47801\nAPI_PORT=3030\n" <>
+               "TUNNEL_TORRENTS=1\n"
   end
 
   test "TUNNEL_TORRENTS follows whether torrents go through the VPN" do
@@ -35,6 +36,18 @@ defmodule Mydia.Vpn.SettingsFileTest do
 
     assert SettingsFile.render(config(mullvad(), tunnel_torrents?: false), %{}) =~
              "TUNNEL_TORRENTS=0\n"
+  end
+
+  test "a port whose env var is set is left out, API_PORT never is" do
+    out =
+      SettingsFile.render(config(mullvad()), %{
+        "MYDIA_VPN_CONTROL_PORT" => "50000",
+        "MYDIA_VPN_PROXY_PORT" => "50001"
+      })
+
+    refute out =~ "CONTROL_PORT"
+    refute out =~ "PROXY_PORT"
+    assert out =~ "API_PORT=3030\n"
   end
 
   test "render/2 omits fields whose env var is set" do
@@ -83,7 +96,8 @@ defmodule Mydia.Vpn.SettingsFileTest do
     assert out ==
              "VPN_ENABLED=true\nVPN_SERVICE_PROVIDER=protonvpn\nVPN_TYPE=openvpn\n" <>
                "OPENVPN_USER=u\nOPENVPN_PASSWORD=p\nSERVER_COUNTRIES=Sweden\n" <>
-               "SERVER_CITIES=Oslo\nSERVER_HOSTNAMES=h1\nTUNNEL_TORRENTS=1\n"
+               "SERVER_CITIES=Oslo\nSERVER_HOSTNAMES=h1\n" <>
+               "CONTROL_PORT=47800\nPROXY_PORT=47801\nAPI_PORT=3030\nTUNNEL_TORRENTS=1\n"
   end
 
   test "render/2 raises on a newline without leaking the value" do

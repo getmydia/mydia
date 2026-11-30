@@ -145,6 +145,7 @@ defmodule Mydia.Vpn.Manager do
     config =
       Config.from_runtime(runtime.vpn, torrent.through_vpn, env,
         port: torrent.listen_port,
+        api_port: torrent.api_port,
         moved_keys: state.moved_keys_fun.()
       )
 

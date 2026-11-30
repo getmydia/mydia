@@ -68,16 +68,27 @@ defmodule Mydia.Net.ProxyTest do
                Proxy.effective(full(%ProxyConfig{target: :vpn}, true), getenv(%{}))
 
       assert config.target == :vpn
-      assert config.endpoint == "127.0.0.1:8888"
-      assert config.proxy == {:http, "127.0.0.1", 8888, []}
+      assert config.endpoint == "127.0.0.1:47801"
+      assert config.proxy == {:http, "127.0.0.1", 47801, []}
       assert config.display_url == "Built-in VPN"
+    end
+
+    test "target vpn takes the port from vpn.proxy_port" do
+      config = %AppSchema{
+        proxy: %ProxyConfig{target: :vpn},
+        vpn: %Vpn{enabled: true, proxy_port: 50001}
+      }
+
+      assert {:ok, effective} = Proxy.effective(config, getenv(%{}))
+      assert effective.proxy == {:http, "127.0.0.1", 50001, []}
+      assert effective.endpoint == "127.0.0.1:50001"
     end
 
     test "target vpn ignores proxy.url and the standard variables but keeps bypass" do
       proxy = %ProxyConfig{target: :vpn, url: "http://cfg:1"}
       env = %{"HTTPS_PROXY" => "http://env:2", "NO_PROXY" => "example.org"}
       assert {:ok, config} = Proxy.effective(full(proxy, true), getenv(env))
-      assert config.endpoint == "127.0.0.1:8888"
+      assert config.endpoint == "127.0.0.1:47801"
       assert config.bypass_from == :standard_env
       assert config.bypass != []
     end
@@ -88,7 +99,7 @@ defmodule Mydia.Net.ProxyTest do
 
       assert config.unavailable == :vpn_target_without_vpn
       assert config.target == :vpn
-      assert config.endpoint == "127.0.0.1:8888"
+      assert config.endpoint == "127.0.0.1:47801"
     end
 
     test "refresh caches the unavailable struct and records the error" do
@@ -479,7 +490,7 @@ defmodule Mydia.Net.ProxyTest do
     test "the VPN target proxies through gluetun once ready" do
       vpn_ready(true)
 
-      assert {:proxy, [proxy: {:http, "127.0.0.1", 8888, []}]} =
+      assert {:proxy, [proxy: {:http, "127.0.0.1", 47801, []}]} =
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 

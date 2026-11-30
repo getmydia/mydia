@@ -167,7 +167,11 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
 
     runtime = state.runtime_fun.()
     torrent = runtime.built_in_torrent
-    vpn = Mydia.Vpn.Config.from_runtime(runtime.vpn, torrent.through_vpn, env)
+
+    vpn =
+      Mydia.Vpn.Config.from_runtime(runtime.vpn, torrent.through_vpn, env,
+        api_port: torrent.api_port
+      )
 
     Config.from_runtime(torrent, env, types, name_taken: name_taken?, vpn: vpn)
   end

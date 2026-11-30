@@ -363,7 +363,7 @@ defmodule Mydia.Vpn.LeakCheckTest do
 
       request = LeakCheck.proxy_request()
       assert Mydia.Net.Egress.category(request) == :direct
-      assert request.options.connect_options[:proxy] == {:http, "127.0.0.1", 8888, []}
+      assert request.options.connect_options[:proxy] == {:http, "127.0.0.1", 47801, []}
     end
   end
 end
