@@ -90,12 +90,16 @@ void main() {
   });
 
   group('parseIosMajorVersion', () {
-    test('parses standard Apple operatingSystemVersion strings', () {
-      expect(parseIosMajorVersion('Version 16.0 (Build 20A362)'), 16);
-      expect(parseIosMajorVersion('Version 17.4.1 (Build 21E236)'), 17);
-      expect(parseIosMajorVersion('Version 15.8.2 (Build 19H384)'), 15);
-      expect(parseIosMajorVersion('18.1'), 18);
-    });
+    test(
+      'parses standard and localized Apple operatingSystemVersion strings',
+      () {
+        expect(parseIosMajorVersion('Version 16.0 (Build 20A362)'), 16);
+        expect(parseIosMajorVersion('Version 17.4.1 (Build 21E236)'), 17);
+        expect(parseIosMajorVersion('Version 15.8.2 (Build 19H384)'), 15);
+        expect(parseIosMajorVersion('Versión 17.4 (Build 21E236)'), 17);
+        expect(parseIosMajorVersion('18.1'), 18);
+      },
+    );
 
     test('returns null for unparseable or build-only strings', () {
       expect(parseIosMajorVersion(''), isNull);

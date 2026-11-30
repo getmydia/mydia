@@ -148,7 +148,7 @@ group('chooseVideoOutputPath on iOS', () {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_video_output_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/core/player/mac_video_output_test.dart`
 Expected: FAIL (`parseIosMajorVersion` undefined, `iosMajorVersion` named parameter undefined).
 
 - [ ] **Step 3: Implement `parseIosMajorVersion` and iOS 16+ support in `mac_video_output.dart`**
@@ -209,13 +209,13 @@ Update `player/lib/core/player/mac_video_output.dart`:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_video_output_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/core/player/mac_video_output_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output
+cd .
 devenv shell -- git add player/lib/core/player/mac_video_output.dart player/lib/core/player/ios_os_version_stub.dart player/lib/core/player/ios_os_version_native.dart player/test/core/player/mac_video_output_test.dart
 devenv shell -- git commit -m "feat(player): gate Apple mpv surface eligibility to macOS and iOS 16+"
 ```
@@ -252,7 +252,7 @@ test('uses moltenvk on iOS and macvk on macOS', () {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/surface_attach_options_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/core/player/surface_attach_options_test.dart`
 Expected: FAIL (`platform` parameter not defined).
 
 - [ ] **Step 3: Update `surface_attach_options.dart` and `mpv_surface_channel.dart`**
@@ -286,13 +286,13 @@ List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/surface_attach_options_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/core/player/surface_attach_options_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output
+cd .
 devenv shell -- git add player/lib/core/player/surface_attach_options.dart player/test/core/player/surface_attach_options_test.dart
 devenv shell -- git commit -m "feat(player): use gpu-context=moltenvk in surfaceAttachOptions on iOS"
 ```
@@ -315,7 +315,7 @@ In `player/test/presentation/widgets/video_surface/player_video_surface_test.dar
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/presentation/widgets/video_surface/player_video_surface_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/presentation/widgets/video_surface/player_video_surface_test.dart`
 Expected: FAIL (`AppKitView` rendered instead of `UiKitView`).
 
 - [ ] **Step 3: Update `PlayerVideoSurface` and `resolveMacVideoOutput`**
@@ -347,13 +347,13 @@ In `player/lib/presentation/widgets/video_surface/player_video_surface.dart`:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/presentation/widgets/video_surface/player_video_surface_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/presentation/widgets/video_surface/player_video_surface_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output
+cd .
 devenv shell -- git add player/lib/presentation/widgets/video_surface/player_video_surface.dart player/test/presentation/widgets/video_surface/player_video_surface_test.dart
 devenv shell -- git commit -m "feat(player): render UiKitView in PlayerVideoSurface on iOS 16+"
 ```
@@ -419,7 +419,7 @@ In `player/test/presentation/screens/settings/diagnostics_screen_test.dart`, add
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart`
 Expected: FAIL.
 
 - [ ] **Step 3: Implement changes in `mac_hdr_claims.dart`, `device_profile_native.dart`, `device_profile_provider.dart`, `diagnostics_screen.dart`, and `app_en.arb`**
@@ -442,13 +442,13 @@ Expected: FAIL.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player && flutter test --concurrency=1 test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart test/presentation/screens/player/stats_context_builder_test.dart`
+Run: `cd player && flutter test --concurrency=1 test/core/player/mac_hdr_claims_test.dart test/presentation/screens/settings/diagnostics_screen_test.dart test/presentation/screens/player/stats_context_builder_test.dart`
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output
+cd .
 devenv shell -- git add player/lib/core/player/mac_hdr_claims.dart player/lib/core/player/device_profile_native.dart player/lib/core/player/device_profile_provider.dart player/lib/presentation/screens/settings/diagnostics_screen.dart player/lib/l10n/ player/test/core/player/mac_hdr_claims_test.dart player/test/presentation/screens/settings/diagnostics_screen_test.dart
 devenv shell -- git commit -m "feat(player): wire iOS HDR claims, Diagnostics escape hatch, and fallback copy"
 ```
@@ -540,13 +540,13 @@ Mirror `player/macos/RunnerTests/MpvSurfacePluginTests.swift` with `FakeMpvApi` 
 
 Run (on Mac):
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player/ios
+cd player/ios
 xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:RunnerTests/MpvSurfacePluginTests
 ```
 Expected: All tests in `MpvSurfacePluginTests` PASS.
 
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output
+cd .
 devenv shell -- git add player/ios/Runner/MpvSurface/ player/ios/Runner/AppDelegate.swift player/ios/Runner.xcodeproj/project.pbxproj player/ios/RunnerTests/MpvSurfacePluginTests.swift
 devenv shell -- git commit -m "feat(player/ios): add MpvSurfacePlugin, MpvHostView, and RunnerTests"
 ```
@@ -597,7 +597,7 @@ Add under `dependency_overrides:` in `player/pubspec.yaml`:
 
 Run (on Mac):
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player
+cd player
 flutter pub get
 cd ios && pod install
 cd .. && flutter build ios --debug --no-codesign
@@ -607,7 +607,7 @@ Expected: Clean resolve, sha256 verification succeeds, and iOS build links witho
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output
+cd .
 devenv shell -- git add player/packages/media_kit_libs_ios_video_hdr/ player/pubspec.yaml player/pubspec.lock player/ios/Podfile.lock
 devenv shell -- git commit -m "build(player/ios): override media_kit_libs_ios_video with video-hdr libmpv"
 ```
@@ -623,7 +623,7 @@ devenv shell -- git commit -m "build(player/ios): override media_kit_libs_ios_vi
 
 Run:
 ```bash
-cd /home/arosenfeld/Code/mydia/.worktrees/feat-ios-hdr-output/player
+cd player
 flutter analyze
 flutter test --concurrency=1 test/core/player/ test/presentation/widgets/video_surface/ test/presentation/screens/settings/diagnostics_screen_test.dart test/presentation/screens/player/stats_context_builder_test.dart
 ```
