@@ -82,15 +82,37 @@ defmodule Mydia.Vpn.PreflightScriptTest do
         gluetun_env([
           {"MYDIA_VPN_SERVICE_PROVIDER", "mullvad"},
           {"MYDIA_VPN_DNS_SERVER", "off"},
-          {"MYDIA_VPN_FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT", "on"},
           {"MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH", "/tmp/evil.toml"},
           {"MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE", ~s({"auth":"none"})}
         ])
 
       assert last_value(lines, "DNS_SERVER") == "on"
-      assert last_value(lines, "FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT") == "off"
       assert last_value(lines, "HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH") == @auth_toml
       assert last_value(lines, "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE") == "{}"
+    end
+
+    # Inside the netns, gluetun's firewall is what keeps its own root traffic
+    # (the proxy, DNS over TLS) off the pasta link while the tunnel is down.
+    @tag :tmp_dir
+    test "gluetun's firewall is always on, whatever the operator sets", %{tmp_dir: dir} do
+      path =
+        settings_file(dir, """
+        VPN_ENABLED=true
+        FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=off
+        FIREWALL=off
+        """)
+
+      for vars <- [
+            [],
+            [{"MYDIA_VPN_FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT", "off"}],
+            [{"MYDIA_VPN_FIREWALL", "off"}]
+          ] do
+        lines = gluetun_env(vars, path)
+
+        assert Enum.filter(lines, &String.starts_with?(&1, "FIREWALL")) ==
+                 ["FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on"],
+               inspect(vars)
+      end
     end
 
     # gluetun dereferences nil without these; upstream's image sets them as ENV.
@@ -569,6 +591,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert ~s(oifname "tun*" accept) in lines
       assert ~s(oifname "wg*" accept) in lines
       assert "meta skuid 0 accept" in lines
+      assert "meta mark 0x0000ca6c accept" in lines
       assert ~s(iifname "lo" accept) in lines
       assert "ct state established,related accept" in lines
       assert ~s(iifname "tun*" ct state new accept) in lines
@@ -592,7 +615,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       {out, 0} = sh(~s(pasta_args 47800 47801 3030), [])
 
       assert out ==
-               "--config-net --netns /run/netns/vpn -f -u none -T none -U none " <>
+               "--config-net --netns /run/netns/vpn --no-map-gw -f -u none -T none -U none " <>
                  "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030"
 
       refute out =~ "0.0.0.0"
@@ -721,9 +744,9 @@ defmodule Mydia.Vpn.PreflightScriptTest do
           ~s(pasta_fifo="$3/run/pasta.fifo"; servers_stamp="$3/run/servers-updated"; ) <>
           ~s(servers_json="$3/run/servers.json"; netns_file="$3/netns/vpn"; ) <>
           ~s(netns_etc="$3/etc/netns/vpn"; ) <>
-          ~s(sleep\(\) { command sleep 0.05; }; ) <>
-          ~s(supervise & sup=$!; ) <>
-          ~s(while [ ! -f "$3/stop" ]; do command sleep 0.05; done; kill "$sup")
+          ~s(stop_file="$3/stop"; ) <>
+          ~s(sleep\(\) { [ ! -f "$stop_file" ] || exit 0; command sleep 0.05; }; ) <>
+          ~s(supervise)
 
       path = bin <> ":" <> System.get_env("PATH")
       task = Task.async(fn -> sh(runner, [bin, dir], [{"PATH", path}]) end)
@@ -789,7 +812,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert "ip netns exec vpn nft -f -" in lines
 
       assert ("pasta start " <>
-                "--config-net --netns #{dir}/netns/vpn -f -u none -T none -U none " <>
+                "--config-net --netns #{dir}/netns/vpn --no-map-gw -f -u none -T none -U none " <>
                 "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030") in lines
 
       assert File.read!(Path.join(dir, "etc/netns/vpn/resolv.conf")) == "nameserver 127.0.0.1\n"
@@ -809,6 +832,30 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert count(lines, "nft ") == 1
       assert count(lines, "pasta start --config-net") == 1
       refute "pasta stop" in lines
+    end
+
+    test "a dead pasta stops gluetun, then restarts pasta, then gluetun", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled)
+      wait_for(dir, &(count(&1, "gluetun start") >= 1))
+
+      pasta = dir |> Path.join("pasta.pid") |> File.read!() |> String.trim()
+      System.cmd("kill", ["-KILL", pasta])
+
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
+      stop_supervise(dir, task)
+
+      after_kill = Enum.drop(lines, index(lines, "gluetun start") + 1)
+
+      order =
+        Enum.map(
+          ["gluetun stop", "pasta start --config-net", "gluetun start"],
+          &index(after_kill, &1)
+        )
+
+      assert Enum.all?(order, & &1), Enum.join(lines, "\n")
+      assert order == Enum.sort(order)
+      assert count(lines, "ip netns add") == 1
+      assert count(lines, "nft ") == 1
     end
 
     test "restart re-runs pasta with new ports", %{tmp_dir: dir} do

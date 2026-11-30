@@ -93,8 +93,12 @@ blank() {
 #    which pasta forwards to the outer loopback. The control server's only
 #    role comes from the root-owned auth file, and the empty default role
 #    grants nothing, so a route that file does not list is refused.
-#    Gluetun's own firewall is off: the nft table killswitch_rules loads is
-#    the kill switch, and it stays in place while gluetun restarts.
+#    Gluetun's own firewall is forced on. Inside the namespace it covers
+#    gluetun's root traffic (the proxy, DNS over TLS, the updater), which
+#    the nft table lets out on any interface: it allows only loopback, the
+#    tunnel and the VPN endpoint, so that traffic fails closed while the
+#    tunnel is down. The nft table (killswitch_rules) covers everything else
+#    and stays in place while gluetun restarts.
 #
 # Each value is passed as one argument, so spaces, quotes, $, * and ? reach
 # gluetun unchanged. Env names come from `env`, which cannot tell a newline
@@ -125,6 +129,11 @@ run_with_gluetun_env() {
         # MYDIA_VPN_CONTROL_PORT and MYDIA_VPN_PROXY_PORT are read by
         # read_ports and mean nothing to gluetun.
         loop_only_key "$key" && continue
+        # Gluetun's firewall is forced on below; its switch, and FIREWALL,
+        # the older name gluetun still reads for it, never pass through.
+        case $key in
+            FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT | FIREWALL) continue ;;
+        esac
         if blank "$value" && { settings_key_allowed "$key" || [ "$key" = SERVICE_PROVIDER ]; }; then
             continue
         fi
@@ -141,7 +150,7 @@ run_with_gluetun_env() {
     # The firewall switch's name at gluetun v3.41.3
     # (internal/configuration/settings/firewall.go).
     set -- "$@" \
-        FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=off \
+        FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on \
         HTTP_CONTROL_SERVER_ADDRESS="127.0.0.1:$control_port" \
         HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH="$auth_toml" \
         HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE='{}' \
@@ -210,9 +219,14 @@ read_ports() {
 # that exists only inside the namespace. The arguments are the tunnel
 # interface globs, `tun*` and `wg*` by default. Output may leave by loopback
 # or the tunnel; any other interface, which can only be pasta's link (named
-# after the outer interface, so it is never named here), is open to root
-# only, and gluetun is the only root process in the namespace: vpn-exec
-# children run as mydia, and pasta's sockets live in the outer namespace.
+# after the outer interface, so it is never named here), is open only to
+# root and to WireGuard's encapsulated packets. Root there is gluetun, the
+# only root process in the namespace (vpn-exec children run as mydia, and
+# pasta's sockets live in the outer namespace), and gluetun's own firewall
+# keeps its root traffic to the VPN endpoint while the tunnel is down. Kernel
+# WireGuard sends its UDP with no owning socket, so skuid never matches it;
+# it carries gluetun's fwmark 51820 (0xca6c) instead, and setting a mark
+# (SO_MARK) needs CAP_NET_ADMIN, which mydia's children do not have.
 # Input takes loopback, replies, and new connections on the tunnel (the
 # provider's forwarded port). IPv6 neighbor discovery is accepted both ways:
 # the kernel sends it with no socket owner, and without it pasta's link loses
@@ -233,6 +247,7 @@ killswitch_rules() {
     done
     printf '%s\n' \
         '        meta skuid 0 accept' \
+        '        meta mark 0x0000ca6c accept' \
         "        $nd" \
         '    }' \
         '    chain input {' \
@@ -248,12 +263,14 @@ killswitch_rules() {
         '}'
 }
 
-# Prints pasta's arguments: configure the namespace like the outer one, stay
-# in the foreground, forward nothing automatically, and forward only the
-# three loopback TCP ports ($1 control, $2 proxy, $3 rqbit's API) from the
-# outer loopback into the namespace's.
+# Prints pasta's arguments: configure the namespace like the outer one, do
+# not map the gateway address to the outer host (so root in the namespace
+# cannot reach the outer loopback through it), stay in the foreground,
+# forward nothing automatically, and forward only the three loopback TCP
+# ports ($1 control, $2 proxy, $3 rqbit's API) from the outer loopback into
+# the namespace's.
 pasta_args() {
-    printf '%s' "--config-net --netns $netns_file -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2 -t 127.0.0.1/$3"
+    printf '%s' "--config-net --netns $netns_file --no-map-gw -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2 -t 127.0.0.1/$3"
 }
 # Reads the snapshot $1 into settings_enabled (true only for VPN_ENABLED=true,
 # last line wins), dropped (comma-separated keys outside the allowlist, each
@@ -534,13 +551,13 @@ reap_child() {
     return 0
 }
 
-# Stops the child $1 (TERM, then KILL after 30 seconds) and reaps it and its
-# log writer $2 on the FIFO $3.
+# Stops the child $1 (TERM, then KILL after $4 seconds, 30 by default) and
+# reaps it and its log writer $2 on the FIFO $3.
 stop_child() {
     [ -n "$1" ] || return 0
     kill -TERM "$1" 2>/dev/null
     i=0
-    while alive "$1" && [ "$i" -lt 30 ]; do
+    while alive "$1" && [ "$i" -lt "${4:-30}" ]; do
         sleep 1
         i=$((i + 1))
     done
@@ -561,7 +578,7 @@ open_log_fifo() {
 # Creates the namespace (unless a previous pass left it), points its
 # resolv.conf at gluetun's resolver, and loads the kill switch. Fails if any
 # step does, so the caller never starts pasta or gluetun without the kill
-# switch: gluetun's own firewall is off.
+# switch: gluetun's own firewall covers only gluetun, and only while it runs.
 netns_up() {
     if [ ! -e "$netns_file" ]; then
         ip netns add vpn || return 1
@@ -590,7 +607,9 @@ start_pasta() {
 }
 
 stop_pasta() {
-    stop_child "$pasta_pid" "$pasta_writer" "$pasta_fifo"
+    # pasta keeps no state worth a long shutdown, so turning the VPN off
+    # waits at most 5 seconds for it.
+    stop_child "$pasta_pid" "$pasta_writer" "$pasta_fifo" 5
     pasta_pid=
     pasta_writer=
 }

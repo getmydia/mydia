@@ -107,7 +107,9 @@ When the VPN is wanted, the root loop:
 3. Loads the kill switch table (below).
 4. Starts `pasta --config-net --netns /run/netns/vpn` with no automatic
    port forwarding (`-T none -U none` and no inbound ports other than the
-   loopback forwards listed under "Reaching services inside"). pasta copies
+   loopback forwards listed under "Reaching services inside"), and
+   `--no-map-gw`, so the gateway address does not lead to the outer
+   host's loopback. pasta copies
    the outer addresses and routes, IPv6 included, into the netns.
 5. Starts the engine with `ip netns exec vpn`, which also bind-mounts the
    netns `resolv.conf`.
@@ -122,7 +124,8 @@ An `inet` nft table `mydia_vpn` inside the netns, so it covers IPv4 and
 IPv6 and exists nowhere else:
 
 - **output:** policy drop. Accept `oif lo`, accept the tunnel interface
-  (`tun*`, `wg*`), accept the pasta interface only for `meta skuid 0`.
+  (`tun*`, `wg*`), accept the pasta interface only for `meta skuid 0` and
+  gluetun's WireGuard mark (below).
   The engine is the only root process in the netns: `vpn-exec` children
   run as `mydia`, and pasta's own sockets belong to the outer namespace.
 - **input:** policy drop. Accept `iif lo`, established and related, and new
@@ -133,10 +136,15 @@ The table is loaded before the engine starts and stays across engine
 restarts, so a crashed or restarting gluetun fails closed. With PIA's
 IPv4-only OpenVPN, rqbit's IPv6 is dropped rather than sent direct.
 
-gluetun runs with its own firewall disabled if its settings still allow
-that at the pinned version. If they don't, its rules live inside the netns
-only and are redundant with ours; the nft table remains the guarantee either
-way. The implementation plan confirms which.
+Both firewalls apply inside the netns. gluetun's own firewall stays on, and
+an operator setting cannot turn it off: it covers gluetun's root traffic
+(the HTTP proxy, DNS over TLS, the server-list updater), which our table
+lets out on the pasta link, and it fails closed when the tunnel is down by
+allowing only loopback, the tunnel and the VPN endpoint. Ours covers
+everything else and survives engine restarts. Kernel WireGuard's
+encapsulated UDP has no owning socket, so `meta skuid 0` never matches it;
+the output chain also accepts gluetun's WireGuard fwmark (51820, `0xca6c`),
+which only a process with `CAP_NET_ADMIN` can set.
 
 ### Engine boundary
 
