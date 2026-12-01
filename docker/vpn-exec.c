@@ -3,15 +3,22 @@
  * network namespace.
  *
  * Installed 0750 root:mydia with file capability cap_sys_admin+ep, so the
- * unprivileged BEAM can enter /run/netns/vpn (setns needs CAP_SYS_ADMIN)
- * without holding any capability itself. The target runs with empty
+ * unprivileged BEAM can enter the namespace (setns needs CAP_SYS_ADMIN)
+ * without holding any capability itself. The namespace is reached through
+ * NETNS_PATH, a symlink the root loop keeps pointing at
+ * /proc/<pid>/ns/net of a process that holds the namespace as user mydia
+ * (docker/vpn-netns-hold.c). The path is compiled in, never taken from the
+ * caller. Nothing here mounts: Docker's default AppArmor profile denies every
+ * mount, and the namespace needs no resolv.conf of its own, since its nft
+ * table sends all DNS to gluetun's resolver. The target runs with empty
  * inheritable, permitted, effective and ambient sets and no_new_privs. The
  * bounding set is left alone: dropping it needs CAP_SETPCAP, which would be
  * one more cap_add for cap-drop-ALL deployments, and with every other set
  * empty and no_new_privs set, nothing can regain a capability through it.
  *
  * Usage: vpn-exec <rqbit|curl|ip> [args...]
- * Exit:  126 program not on the allowlist, 1 setup failure, else the exec.
+ * Exit:  126 program not on the allowlist, 1 setup failure (the symlink or
+ *        the holder is gone, for one), else the exec.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -20,14 +27,11 @@
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#define NETNS_PATH "/run/netns/vpn"
-#define RESOLV_SRC "/etc/netns/vpn/resolv.conf"
-#define RESOLV_DST "/etc/resolv.conf"
+#define NETNS_PATH "/run/mydia-netns/vpn"
 
 struct entry {
 	const char *name;
@@ -88,13 +92,6 @@ int main(int argc, char **argv)
 	if (setns(fd, CLONE_NEWNET) < 0)
 		return fail("setns");
 	close(fd);
-
-	if (unshare(CLONE_NEWNS) < 0)
-		return fail("unshare");
-	if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) < 0)
-		return fail("mount private");
-	if (mount(RESOLV_SRC, RESOLV_DST, NULL, MS_BIND, NULL) < 0)
-		return fail("bind " RESOLV_SRC);
 
 	if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) < 0)
 		return fail("clear ambient");

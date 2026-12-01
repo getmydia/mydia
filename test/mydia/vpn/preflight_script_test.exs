@@ -96,12 +96,35 @@ defmodule Mydia.Vpn.PreflightScriptTest do
           {"MYDIA_VPN_SERVICE_PROVIDER", "mullvad"},
           {"MYDIA_VPN_DNS_SERVER", "off"},
           {"MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH", "/tmp/evil.toml"},
-          {"MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE", ~s({"auth":"none"})}
+          {"MYDIA_VPN_HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE", ~s({"auth":"none"})},
+          {"MYDIA_VPN_DNS_KEEP_NAMESERVER", "on"},
+          {"MYDIA_VPN_DNS_RESOLV_CONF_PATH", "/etc/resolv.conf"}
         ])
 
       assert last_value(lines, "DNS_SERVER") == "on"
       assert last_value(lines, "HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH") == @auth_toml
       assert last_value(lines, "HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE") == "{}"
+      # gluetun shares the container's filesystem, so it must never write the
+      # container's resolv.conf (vendor/gluetun/patches/0001), and its
+      # resolver must run, since the kill switch sends all DNS to it.
+      assert last_value(lines, "DNS_RESOLV_CONF_PATH") == "/run/mydia-vpn/resolv.conf"
+      assert last_value(lines, "DNS_KEEP_NAMESERVER") == "off"
+    end
+
+    @tag :tmp_dir
+    test "enters the namespace with nsenter, never ip netns exec", %{tmp_dir: dir} do
+      nsenter = Path.join(dir, "nsenter")
+      File.write!(nsenter, "#!/bin/sh\necho \"nsenter $*\"\n")
+      File.chmod!(nsenter, 0o755)
+
+      {out, 0} =
+        sh(
+          ~s(invalid=0; read_ports /nonexistent; run_with_gluetun_env /bin/gluetun /nonexistent /proc/7/ns/net),
+          [],
+          [{"PATH", dir <> ":" <> System.get_env("PATH")}]
+        )
+
+      assert out == "nsenter --net=/proc/7/ns/net /bin/gluetun\n"
     end
 
     # Inside the netns, gluetun's firewall is what keeps its own root traffic
@@ -699,6 +722,28 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert Enum.count(lines, &(&1 == nd)) == 2
     end
 
+    # The namespace shares the container's /etc/resolv.conf, so every query
+    # but root's (gluetun's upstream) is rewritten to gluetun's resolver, and
+    # the filter accepts exactly the rewritten ones, which the filter still
+    # sees on the interface they were first routed to.
+    test "sends every DNS query but root's to gluetun's resolver" do
+      lines = rules() |> String.split("\n") |> Enum.map(&String.trim/1)
+
+      assert "type nat hook output priority dstnat; policy accept;" in lines
+      assert "meta skuid 0 return" in lines
+      assert "meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53" in lines
+      assert "meta nfproto ipv4 tcp dport 53 dnat ip to 127.0.0.1:53" in lines
+
+      accept = "ip daddr 127.0.0.1 meta l4proto { tcp, udp } th dport 53 ct status dnat accept"
+      assert accept in lines
+      # Before the root rule, inside the output filter chain.
+      assert Enum.find_index(lines, &(&1 == accept)) <
+               Enum.find_index(lines, &(&1 == "meta skuid 0 accept"))
+
+      assert Enum.find_index(lines, &(&1 == accept)) <
+               Enum.find_index(lines, &(&1 == "chain dns {"))
+    end
+
     test "also opens MYDIA_VPN_VPN_INTERFACE when it is not tun* or wg*" do
       iface_lines = fn vars ->
         {out, 0} = sh("killswitch_rules", [], vars)
@@ -738,16 +783,19 @@ defmodule Mydia.Vpn.PreflightScriptTest do
   end
 
   describe "pasta_args" do
+    @pasta_prefix "--config-net --netns /proc/42/ns/net --no-netns-quit --no-map-gw " <>
+                    "--host-lo-to-ns-lo --runas 0 -f -u none -T none -U none "
+
     test "forwards only the three loopback ports, nothing automatic" do
-      {out, 0} = sh(~s(pasta_args 47800 47801 3030), [])
+      {out, 0} = sh(~s(netns_path=/proc/42/ns/net; pasta_args 47800 47801 3030), [])
 
       # --host-lo-to-ns-lo and --runas 0 were found missing by
       # docker/vpn-netns-e2e.sh: without the first every forward lands on the
       # namespace's interface address and is refused; without the second
-      # pasta drops to nobody and cannot join the namespace.
+      # pasta drops to nobody and cannot join the namespace. The namespace is
+      # the root holder's /proc path, which pasta must not watch to quit.
       assert out ==
-               "--config-net --netns /run/netns/vpn --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
-                 "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030"
+               @pasta_prefix <> "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030"
 
       refute out =~ "0.0.0.0"
     end
@@ -755,12 +803,14 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     # With torrents direct, rqbit listens on its API port in the container's
     # own namespace, so pasta must leave that port alone.
     test "forwards rqbit's API port only while torrents are tunneled" do
-      prefix =
-        "--config-net --netns /run/netns/vpn --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
-          "-t 127.0.0.1/47800 -t 127.0.0.1/47801"
+      prefix = @pasta_prefix <> "-t 127.0.0.1/47800 -t 127.0.0.1/47801"
 
-      assert sh(~s(pasta_args 47800 47801 3030 1), []) == {prefix <> " -t 127.0.0.1/3030", 0}
-      assert sh(~s(pasta_args 47800 47801 3030 0), []) == {prefix, 0}
+      args = fn tunneled ->
+        sh(~s(netns_path=/proc/42/ns/net; pasta_args 47800 47801 3030 #{tunneled}), [])
+      end
+
+      assert args.(1) == {prefix <> " -t 127.0.0.1/3030", 0}
+      assert args.(0) == {prefix, 0}
     end
   end
 
@@ -841,9 +891,12 @@ defmodule Mydia.Vpn.PreflightScriptTest do
   describe "supervise" do
     @describetag :tmp_dir
 
-    # Stand-ins for ip, nft, pasta and gluetun that append what they are asked
-    # to do to calls.log. `ip netns exec NS cmd...` runs cmd, as the real one
-    # does. pasta and gluetun stay up, logging their TERM, until the stop file
+    # Stand-ins for vpn-netns-hold, nsenter, ip, nft, pasta and gluetun that
+    # append what they are asked to do to calls.log. `nsenter --net=PATH
+    # cmd...` runs cmd, as the real one does. The holder stub prints a child's
+    # pid as the mydia holder's and records both pids. readlink makes the
+    # holders' namespace differ from the loop's unless same_ns exists. pasta,
+    # gluetun and the holders stay up, logging a TERM, until the stop file
     # appears, so nothing outlives the test. `nft_exit` is nft's exit status.
     defp stubs(dir, nft_exit) do
       bin = Path.join(dir, "bin")
@@ -862,22 +915,44 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       end
 
       # `ip route show default` prints a route unless the noroute file
-      # exists; unshare (the src_valid_mark step) fails while unshare_fails
-      # does. Neither ever touches this machine.
+      # exists. Nothing here ever touches this machine's network.
       stub = %{
+        "vpn-netns-hold" => """
+        #!/bin/sh
+        echo "vpn-netns-hold $*" >> "#{calls}"
+        [ ! -f "#{dir}/hold_fails" ] || exit 1
+        sh -c 'while [ ! -f "$1" ]; do sleep 0.05; done' sh "#{stop}" &
+        echo $! > "#{dir}/mydia_holder.pid"
+        echo $$ > "#{dir}/holder.pid"
+        echo $!
+        while [ ! -f "#{stop}" ]; do sleep 0.05; done
+        """,
+        "readlink" => """
+        #!/bin/sh
+        echo "readlink $*" >> "#{calls}"
+        if [ "$1" = /proc/self/ns/net ] || [ -f "#{dir}/same_ns" ]; then
+          echo 'net:[1]'
+        else
+          echo 'net:[2]'
+        fi
+        """,
+        "id" => """
+        #!/bin/sh
+        case "$*" in "-u mydia" | "-g mydia") echo 1000 ;; *) exit 1 ;; esac
+        """,
+        "nsenter" => """
+        #!/bin/sh
+        echo "nsenter $*" >> "#{calls}"
+        shift
+        exec "$@"
+        """,
         "ip" => """
         #!/bin/sh
         echo "ip $*" >> "#{calls}"
-        if [ "$1 $2" = "netns exec" ]; then shift 3; exec "$@"; fi
         if [ "$*" = "route show default" ] && [ ! -f "#{dir}/noroute" ]; then
           echo "default via 192.0.2.1 dev eth0"
         fi
         exit 0
-        """,
-        "unshare" => """
-        #!/bin/sh
-        echo "unshare $*" >> "#{calls}"
-        [ ! -f "#{dir}/unshare_fails" ]
         """,
         "nft" => """
         #!/bin/sh
@@ -907,11 +982,12 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       File.write!(Path.join(dir, "settings/settings.env"), settings)
 
       runner =
-        ~s(self="$1"; gluetun_bin="$2/gluetun"; dir="$3"; run="$3/run"; log="$3/gluetun.log"; ) <>
+        ~s(self="$1"; gluetun_bin="$2/gluetun"; netns_hold_bin="$2/vpn-netns-hold"; ) <>
+          ~s(dir="$3"; run="$3/run"; log="$3/gluetun.log"; ) <>
           ~s(snapshot="$3/run/settings.env"; fifo="$3/run/gluetun.fifo"; ) <>
           ~s(pasta_fifo="$3/run/pasta.fifo"; servers_stamp="$3/run/servers-updated"; ) <>
-          ~s(servers_json="$3/run/servers.json"; netns_file="$3/netns/vpn"; ) <>
-          ~s(netns_etc="$3/etc/netns/vpn"; ) <>
+          ~s(servers_json="$3/run/servers.json"; netns_dir="$3/netns"; ) <>
+          ~s(netns_link="$3/netns/vpn"; gluetun_resolv_conf="$3/run/resolv.conf"; ) <>
           ~s(stop_file="$3/stop"; ) <>
           ~s(sleep\(\) { [ ! -f "$stop_file" ] || exit 0; command sleep 0.05; }; ) <>
           ~s(supervise)
@@ -953,23 +1029,35 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
     defp count(lines, prefix), do: Enum.count(lines, &String.starts_with?(&1, prefix))
     defp index(lines, prefix), do: Enum.find_index(lines, &String.starts_with?(&1, prefix))
+    defp pid_file(dir, name), do: dir |> Path.join(name) |> File.read!() |> String.trim()
+
+    defp alive?(pid) do
+      {_, status} = System.cmd("kill", ["-0", pid], stderr_to_stdout: true)
+      status == 0
+    end
 
     @enabled "VPN_ENABLED=true\n"
 
-    test "the first start brings up the netns and kill switch, then pasta, then gluetun", %{
+    test "the first start brings up the holders and kill switch, then pasta, then gluetun", %{
       tmp_dir: dir
     } do
       task = start_supervise(dir, @enabled)
       lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      holder = pid_file(dir, "holder.pid")
+      mydia_holder = pid_file(dir, "mydia_holder.pid")
+      link = File.read_link(Path.join(dir, "netns/vpn"))
       stop_supervise(dir, task)
+
+      netns = "nsenter --net=/proc/#{holder}/ns/net"
 
       order =
         Enum.map(
           [
-            "ip netns add vpn",
+            "vpn-netns-hold 1000 1000",
+            "#{netns} nft -f -",
             "nft -f -",
             "pasta start --config-net",
-            "ip netns exec vpn #{dir}/bin/gluetun",
+            "#{netns} #{dir}/bin/gluetun",
             "gluetun start"
           ],
           &index(lines, &1)
@@ -977,26 +1065,65 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       assert Enum.all?(order, & &1), Enum.join(lines, "\n")
       assert order == Enum.sort(order)
-      assert "ip netns exec vpn nft -f -" in lines
 
       assert ("pasta start " <>
-                "--config-net --netns #{dir}/netns/vpn --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
+                "--config-net --netns /proc/#{holder}/ns/net --no-netns-quit --no-map-gw " <>
+                "--host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
                 "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030") in lines
 
-      assert File.read!(Path.join(dir, "etc/netns/vpn/resolv.conf")) == "nameserver 127.0.0.1\n"
+      # vpn-exec's path leads to the mydia holder's namespace.
+      assert link == {:ok, "/proc/#{mydia_holder}/ns/net"}
+    end
+
+    # Docker's default AppArmor profile denies every mount, so nothing the
+    # loop runs may need one.
+    test "nothing mounts, and nothing uses ip netns", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled)
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      File.write!(Path.join(dir, "settings/settings.env"), "VPN_ENABLED=false\n")
+      lines = wait_for(dir, &("pasta stop" in &1)) ++ lines
+      stop_supervise(dir, task)
+
+      refute Enum.any?(lines, &(&1 =~ ~r/\b(mount|umount|unshare|sysctl)\b|ip netns/)),
+             Enum.join(lines, "\n")
+
+      script = File.read!(@script)
+      refute script =~ ~r/^\s*[^#\n]*\b(mount|ip netns|sysctl)\b/m
+    end
+
+    test "holders in the loop's own namespace, or not up, start nothing", %{tmp_dir: dir} do
+      File.write!(Path.join(dir, "same_ns"), "")
+      task = start_supervise(dir, @enabled)
+      lines = wait_for(dir, &(count(&1, "vpn-netns-hold") >= 2))
+      stop_supervise(dir, task)
+
+      assert count(lines, "nft") == 0
+      assert count(lines, "pasta") == 0
+      refute Enum.any?(lines, &(&1 =~ "gluetun"))
+      refute File.exists?(Path.join(dir, "netns/vpn"))
+
+      dir2 = Path.join(dir, "failing")
+      File.mkdir_p!(dir2)
+      File.write!(Path.join(dir2, "hold_fails"), "")
+      task = start_supervise(dir2, @enabled)
+      lines = wait_for(dir2, &(count(&1, "vpn-netns-hold") >= 2))
+      stop_supervise(dir2, task)
+
+      assert count(lines, "nft") == 0
+      refute Enum.any?(lines, &(&1 =~ "gluetun"))
+      assert File.read!(Path.join(dir2, "gluetun.log")) =~ "kill switch"
     end
 
     test "engine_restart keeps netns: a dead gluetun restarts alone", %{tmp_dir: dir} do
       task = start_supervise(dir, @enabled)
       wait_for(dir, &(count(&1, "gluetun start") >= 1))
 
-      gluetun = dir |> Path.join("gluetun.pid") |> File.read!() |> String.trim()
-      System.cmd("kill", ["-KILL", gluetun])
+      System.cmd("kill", ["-KILL", pid_file(dir, "gluetun.pid")])
 
       lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
       stop_supervise(dir, task)
 
-      assert count(lines, "ip netns add") == 1
+      assert count(lines, "vpn-netns-hold") == 1
       assert count(lines, "nft ") == 1
       assert count(lines, "pasta start --config-net") == 1
       refute "pasta stop" in lines
@@ -1006,8 +1133,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       task = start_supervise(dir, @enabled)
       wait_for(dir, &(count(&1, "gluetun start") >= 1))
 
-      pasta = dir |> Path.join("pasta.pid") |> File.read!() |> String.trim()
-      System.cmd("kill", ["-KILL", pasta])
+      System.cmd("kill", ["-KILL", pid_file(dir, "pasta.pid")])
 
       lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
       stop_supervise(dir, task)
@@ -1022,8 +1148,44 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       assert Enum.all?(order, & &1), Enum.join(lines, "\n")
       assert order == Enum.sort(order)
-      assert count(lines, "ip netns add") == 1
+      assert count(lines, "vpn-netns-hold") == 1
       assert count(lines, "nft ") == 1
+    end
+
+    # Mydia owns its holder and can kill it; vpn-exec then fails closed, and
+    # the loop rebuilds everything on a fresh namespace.
+    test "a dead holder stops gluetun and pasta and rebuilds the namespace", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled)
+      wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      first_holder = pid_file(dir, "holder.pid")
+
+      System.cmd("kill", ["-KILL", pid_file(dir, "mydia_holder.pid")])
+
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
+      second_mydia_holder = pid_file(dir, "mydia_holder.pid")
+      link = File.read_link(Path.join(dir, "netns/vpn"))
+      stop_supervise(dir, task)
+
+      after_kill = Enum.drop(lines, index(lines, "gluetun start") + 1)
+
+      order =
+        Enum.map(
+          [
+            "gluetun stop",
+            "pasta stop",
+            "vpn-netns-hold",
+            "nft -f -",
+            "pasta start",
+            "gluetun start"
+          ],
+          &index(after_kill, &1)
+        )
+
+      assert Enum.all?(order, & &1), Enum.join(lines, "\n")
+      assert order == Enum.sort(order)
+      refute alive?(first_holder)
+      assert link == {:ok, "/proc/#{second_mydia_holder}/ns/net"}
+      assert File.read!(Path.join(dir, "gluetun.log")) =~ "holder exited"
     end
 
     test "restart re-runs pasta with new ports", %{tmp_dir: dir} do
@@ -1043,7 +1205,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert pasta_stop && pasta_start && gluetun_start, Enum.join(lines, "\n")
       assert pasta_stop < pasta_start and pasta_start < gluetun_start
       assert Enum.at(restarted, pasta_start) =~ "-t 127.0.0.1/50000 "
-      assert count(lines, "ip netns add") == 1
+      assert count(lines, "vpn-netns-hold") == 1
     end
 
     test "turning tunneling off restarts pasta without the API forward", %{tmp_dir: dir} do
@@ -1079,6 +1241,8 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       checks = for {"ip route show default", i} <- Enum.with_index(lines), do: i
       assert List.last(checks) < index(lines, "gluetun start")
+      # Asked inside the namespace.
+      assert Enum.at(lines, List.last(checks) - 1) =~ ~r{^nsenter --net=/proc/\d+/ns/net ip route}
       refute File.read!(Path.join(dir, "gluetun.log")) =~ "no default route"
     end
 
@@ -1093,61 +1257,38 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert File.read!(Path.join(dir, "gluetun.log")) =~ "no default route within 10s"
     end
 
-    test "src_valid_mark is set in the netns, and a failure to set it is only logged", %{
-      tmp_dir: dir
-    } do
-      task = start_supervise(dir, @enabled)
-      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
-      stop_supervise(dir, task)
-
-      # In the namespace (`ip netns exec vpn`), in a private mount namespace.
-      assert Enum.any?(lines, &String.starts_with?(&1, "ip netns exec vpn unshare -m sh -c"))
-
-      assert Enum.any?(
-               lines,
-               &String.starts_with?(&1, "unshare -m sh -c mount -o remount,rw /proc/sys")
-             )
-
-      assert Enum.any?(lines, &(&1 =~ "net.ipv4.conf.all.src_valid_mark=1"))
-      assert index(lines, "unshare -m") < index(lines, "pasta start")
-
-      assert File.read!(Path.join(dir, "gluetun.log")) =~
-               "Set net.ipv4.conf.all.src_valid_mark=1 in the VPN namespace"
-
-      dir2 = Path.join(dir, "failing")
-      File.mkdir_p!(dir2)
-      File.write!(Path.join(dir2, "unshare_fails"), "")
-      task = start_supervise(dir2, @enabled)
-      wait_for(dir2, &(count(&1, "gluetun start") >= 1))
-      stop_supervise(dir2, task)
-
-      assert File.read!(Path.join(dir2, "gluetun.log")) =~
-               "Could not set net.ipv4.conf.all.src_valid_mark=1"
-    end
-
-    test "disabling the VPN stops gluetun, then pasta, then deletes the netns", %{tmp_dir: dir} do
+    test "disabling the VPN stops gluetun, then pasta, then the holders", %{tmp_dir: dir} do
       task = start_supervise(dir, @enabled)
       wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      holder = pid_file(dir, "holder.pid")
+      mydia_holder = pid_file(dir, "mydia_holder.pid")
 
       File.write!(Path.join(dir, "settings/settings.env"), "VPN_ENABLED=false\n")
 
-      lines = wait_for(dir, &("ip netns delete vpn" in &1))
+      lines = wait_for(dir, &("pasta stop" in &1))
+      # netns_down follows pasta's stop in the same pass.
+      Process.sleep(300)
+      unpublished = not File.exists?(Path.join(dir, "netns/vpn"))
+      holders = {alive?(holder), alive?(mydia_holder)}
       stop_supervise(dir, task)
 
-      order = Enum.map(["gluetun stop", "pasta stop", "ip netns delete vpn"], &index(lines, &1))
+      order = Enum.map(["gluetun stop", "pasta stop"], &index(lines, &1))
       assert Enum.all?(order, & &1), Enum.join(lines, "\n")
       assert order == Enum.sort(order)
-      refute File.exists?(Path.join(dir, "etc/netns/vpn"))
+      assert unpublished
+      assert holders == {false, false}
     end
 
     test "a kill switch that does not load starts nothing and retries", %{tmp_dir: dir} do
       task = start_supervise(dir, @enabled, 1)
-      lines = wait_for(dir, &(count(&1, "nft ") >= 2 and "ip netns delete vpn" in &1))
+      lines = wait_for(dir, &(count(&1, "nft ") >= 2))
       stop_supervise(dir, task)
 
       assert count(lines, "pasta") == 0
-      assert count(lines, "gluetun") == 0
       refute Enum.any?(lines, &(&1 =~ "gluetun"))
+      # Each attempt made its own namespace, and none was published.
+      assert count(lines, "vpn-netns-hold") >= 2
+      refute File.exists?(Path.join(dir, "netns/vpn"))
       assert File.read!(Path.join(dir, "gluetun.log")) =~ "kill switch"
     end
   end
@@ -1156,16 +1297,22 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     @describetag :tmp_dir
 
     # Runs the preflight with CapEff (and NoNewPrivs) from a fake status
-    # file, `ip` stubbed to exit with `ip_exit`, `getcap` printing `:getcap`
-    # for vpn-exec and `id -u mydia` printing `:uid`; returns the preflight
-    # file.
-    defp preflight(dir, capeff, ip_exit, opts \\ []) do
+    # file, `unshare` stubbed to exit with `unshare_exit` (logging its
+    # arguments), `ip` to fail, `getcap` printing `:getcap` for vpn-exec and
+    # `id -u mydia` printing `:uid`; returns the preflight file.
+    defp preflight(dir, capeff, unshare_exit, opts \\ []) do
       bin = Path.join(dir, "bin")
       File.mkdir_p!(bin)
       getcap = Keyword.get(opts, :getcap, "/usr/local/bin/vpn-exec cap_sys_admin=ep")
 
       stubs = %{
-        "ip" => "#!/bin/sh\nexit #{ip_exit}\n",
+        "unshare" => """
+        #!/bin/sh
+        echo "$*" >> "#{dir}/unshare.log"
+        exit #{unshare_exit}
+        """,
+        # The probe must not be `ip netns add`, a mount AppArmor denies.
+        "ip" => "#!/bin/sh\nexit 1\n",
         "getcap" => """
         #!/bin/sh
         [ "$1" = /usr/local/bin/vpn-exec ] && printf '%s\\n' '#{getcap}'
@@ -1194,7 +1341,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     end
 
     test "a namespace that cannot be created means sys_admin=missing", %{tmp_dir: dir} do
-      # Every capability, but `ip netns add` fails.
+      # Every capability, but `unshare -n` fails.
       out = preflight(dir, "000001ffffffffff", 1)
 
       assert out =~ "net_admin=ok\n"
@@ -1207,6 +1354,8 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
     test "SYS_ADMIN and a working probe mean sys_admin=ok", %{tmp_dir: dir} do
       assert preflight(dir, "000001ffffffffff", 0) =~ "sys_admin=ok\n"
+      # A network namespace alone, created by a syscall with no mount.
+      assert File.read!(Path.join(dir, "unshare.log")) == "-n true\n"
       # NET_ADMIN only: bit 12.
       out = preflight(dir, "0000000000001000", 0)
       assert out =~ "net_admin=ok\n"

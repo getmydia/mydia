@@ -189,13 +189,18 @@ jobs:
             [ -s "$f" ] || { echo "empty snapshot: $f"; exit 1; }
           done
 
-      # Docker's default seccomp profile, deliberately: pasta is patched to
-      # run under it (vendor/passt/README.md), and operators run it too.
+      # Docker's default seccomp and AppArmor profiles (ubuntu-latest enforces
+      # docker-default), deliberately: the VPN namespace is built without a
+      # single mount and pasta is patched to run under both
+      # (vendor/passt/README.md), and operators run them too. The script
+      # prints the confinement it ran under. NET_BIND_SERVICE, in Docker's
+      # default set, is what gluetun's resolver needs for port 53, and the
+      # DNS checks listen there in its place.
       - name: Run the kill switch checks
         run: >-
           docker run --rm --network host
           --cap-drop ALL --cap-add NET_ADMIN --cap-add SYS_ADMIN
-          --cap-add SETUID --cap-add SETGID
+          --cap-add SETUID --cap-add SETGID --cap-add NET_BIND_SERVICE
           --device /dev/net/tun
           mydia-vpn-test /usr/local/bin/vpn-netns-e2e
 

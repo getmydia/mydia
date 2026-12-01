@@ -1,11 +1,12 @@
 #!/bin/sh
 # End-to-end check of the VPN kill switch on a real kernel, with no VPN
 # account. Runs as root inside the vpn-netns-test image, started with host
-# networking, Docker's default seccomp profile and only NET_ADMIN,
-# SYS_ADMIN, SETUID and SETGID (see .github/workflows/ci-docker.yml, job
-# vpn-netns-e2e). It brings up the `vpn`
-# namespace, its nft kill switch and pasta through vpn-preflight's own
-# functions, then checks that:
+# networking, Docker's default seccomp and AppArmor profiles and only
+# NET_ADMIN, SYS_ADMIN, SETUID, SETGID and NET_BIND_SERVICE (see
+# .github/workflows/ci-docker.yml, job vpn-netns-e2e). It prints the AppArmor confinement first, so a run on
+# an AppArmor host shows it was confined. It brings up the VPN namespace, its
+# nft kill switch and pasta through vpn-preflight's own functions, then checks
+# that:
 #
 # - root reaches the internet outside the namespace (outer-v4) and, through
 #   pasta's link, inside it (netns-link, and netns-link-v6 when the outer
@@ -16,9 +17,10 @@
 # - vpn-exec refuses programs off its allowlist (allowlist), and runs `ip`
 #   for user mydia, which is how Mydia reads the tunnel's address
 #   (vpn-exec-ip);
-# - the loop set net.ipv4.conf.all.src_valid_mark=1 inside the namespace,
-#   which WireGuard needs (src-valid-mark; SKIP when the runtime refused it,
-#   since the loop treats that as best effort);
+# - DNS that mydia sends inside the namespace, to a loopback resolver or to
+#   one off the loopback, over UDP and TCP, lands on 127.0.0.1:53, where
+#   gluetun's resolver listens (dns-*), with gluetun's firewall up too
+#   (dns-*-gluetun);
 # - pasta forwards the outer loopback ports into the namespace (forward);
 # - with gluetun running on bogus credentials, so the tunnel never comes up,
 #   its root HTTP proxy is reachable through pasta with the generated
@@ -27,10 +29,15 @@
 #   firewalls hold together (forward-gluetun, tunneled-v4-blocked-gluetun).
 #   A gluetun that never listens fails these checks: they are the only proof
 #   that its firewall keeps its own traffic in;
+# - gluetun left the container's /etc/resolv.conf alone (resolv-conf), and
+#   nothing mounted anything in the container (no-mounts);
+# - a mydia holder killed by mydia makes vpn-exec fail with 1, and mydia
+#   cannot kill the root holder (holder-killed, root-holder-protected);
 # - vpn-exec fails with 1 once the namespace is gone (netns-missing).
 #
-# Prints PASS, FAIL or SKIP per check and exits 1 if any check failed. Leaves
-# no namespace, pasta or gluetun behind.
+# Prints PASS, FAIL or SKIP per check (INFO for facts that decide nothing)
+# and exits 1 if any check failed. Leaves no namespace, pasta or gluetun
+# behind.
 set -u
 
 VPN_PREFLIGHT_FUNCTIONS_ONLY=1
@@ -65,10 +72,15 @@ failures=0
 
 pass() { echo "PASS $1${2:+ ($2)}"; }
 skip() { echo "SKIP $1${2:+ ($2)}"; }
+info() { echo "INFO $1"; }
 fail() {
     echo "FAIL $1${2:+ ($2)}"
     failures=$((failures + 1))
 }
+
+apparmor=$(cat /proc/self/attr/apparmor/current 2>/dev/null || cat /proc/self/attr/current 2>/dev/null)
+info "AppArmor confinement: ${apparmor:-none reported}"
+info "seccomp mode: $(awk '/^Seccomp:/ {print $2}' /proc/self/status) (2 is filtered)"
 
 # The last $1 lines of the gluetun log (pasta's output goes there too),
 # without gluetun's ASCII-art banner.
@@ -89,6 +101,11 @@ status_of() {
     st=0
     "$@" > /dev/null 2>&1 || st=$?
     printf '%s' "$st"
+}
+
+# Runs the rest of the command line as root inside the namespace.
+in_netns() {
+    nsenter "--net=$netns_path" "$@"
 }
 
 # True when curl's exit status $1 means its packets never got out: 7
@@ -118,7 +135,7 @@ check_forward() {
     port=$2
     out=$run/nc-$port.out
     rm -f "$out"
-    ip netns exec vpn nc -l -s 127.0.0.1 -p "$port" > "$out" 2>/dev/null &
+    in_netns nc -l -s 127.0.0.1 -p "$port" > "$out" 2>/dev/null &
     nc_pid=$!
     got=
     attempt=0
@@ -140,16 +157,65 @@ check_forward() {
     fi
 }
 
+# Starts a one-shot nc listener (UDP when $2 is -u, else TCP) on 127.0.0.1:53
+# inside the namespace, where gluetun's resolver listens once the tunnel is
+# up, and sends a line to $3:53 as user mydia from inside the namespace. The
+# check passes when the listener got it: the kill switch rewrote the query's
+# destination, and both firewalls let the rewritten query through.
+check_dns() {
+    chk=$1
+    proto=$2
+    dest=$3
+    out=$run/dns.out
+    rm -f "$out"
+    # shellcheck disable=SC2086 # $proto is empty or -u
+    in_netns nc $proto -l -s 127.0.0.1 -p 53 > "$out" 2>/dev/null &
+    nc_pid=$!
+    got=
+    attempt=0
+    while [ "$attempt" -lt 10 ]; do
+        # shellcheck disable=SC2086
+        printf 'mydia-dns-e2e\n' | in_netns su-exec mydia nc $proto -w 1 "$dest" 53 > /dev/null 2>&1
+        sleep 0.3
+        if grep -q mydia-dns-e2e "$out" 2>/dev/null; then
+            got=1
+            break
+        fi
+        attempt=$((attempt + 1))
+    done
+    kill "$nc_pid" 2>/dev/null
+    wait "$nc_pid" 2>/dev/null
+    if [ -n "$got" ]; then
+        pass "$chk"
+    else
+        fail "$chk" "a query from mydia to $dest:53 never reached 127.0.0.1:53"
+    fi
+}
+
+check_dns_all() {
+    # 127.0.0.53 stands for a loopback resolver (systemd-resolved, Docker's
+    # 127.0.0.11), 192.0.2.53 (TEST-NET-1) for one off the loopback.
+    check_dns "dns-loopback-udp$1" -u 127.0.0.53
+    check_dns "dns-loopback-tcp$1" '' 127.0.0.53
+    check_dns "dns-offlink-udp$1" -u 192.0.2.53
+    check_dns "dns-offlink-tcp$1" '' 192.0.2.53
+}
+
 # Root holds no CAP_CHOWN or CAP_DAC_OVERRIDE here, so what mydia writes,
 # mydia creates.
 mkdir -p "$run"
 chmod 700 "$run"
 su-exec mydia mkdir -p "$dir"
 
+mounts_before=$(cat /proc/self/mountinfo)
+resolv_before=$(sha256sum < /etc/resolv.conf)
+
 if ! netns_up; then
     fail netns-up "could not create the namespace and its kill switch"
+    sed 's/^/    /' "$run/holder.err" 2>/dev/null
     exit 1
 fi
+pass netns-up "root holder $holder_pid, mydia holder $mydia_holder_pid"
 # start_pasta returns once the namespace has a default route (await_link).
 start_pasta
 
@@ -158,7 +224,7 @@ start_pasta
 st=$(status_of curl -4 -fsS --max-time 10 "$trace_v4")
 if [ "$st" = 0 ]; then pass outer-v4; else fail outer-v4 "curl exited $st"; fi
 
-st=$(status_of ip netns exec vpn curl -4 -fsS --max-time 10 "$trace_v4")
+st=$(status_of in_netns curl -4 -fsS --max-time 10 "$trace_v4")
 if [ "$st" = 0 ]; then
     pass netns-link
 else
@@ -169,7 +235,7 @@ fi
 check_blocked tunneled-v4-blocked -4 "$trace_v4"
 
 if [ -n "$(ip -6 route show default 2>/dev/null)" ]; then
-    st=$(status_of ip netns exec vpn curl -6 -g -fsS --max-time 10 "$trace_v6")
+    st=$(status_of in_netns curl -6 -g -fsS --max-time 10 "$trace_v6")
     if [ "$st" = 0 ]; then pass netns-link-v6; else fail netns-link-v6 "root curl -6 in the namespace exited $st"; fi
     check_blocked tunneled-v6-blocked -6 -g "$trace_v6"
 else
@@ -185,15 +251,11 @@ case $ip_out in
     *) fail vpn-exec-ip "vpn-exec ip as mydia printed: $ip_out" ;;
 esac
 
-# A new namespace can inherit 1 from the host, so only the loop's own log
-# line shows that it set the value.
-svm=$(ip netns exec vpn cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)
-if [ "$svm" = 1 ] && grep -q '^Set net.ipv4.conf.all.src_valid_mark=1' "$log" 2>/dev/null; then
-    pass src-valid-mark "set to 1 in the namespace by the loop"
-else
-    skip src-valid-mark "'$svm' in the namespace; log tail:"
-    log_tail 5
-fi
+# WireGuard's return traffic needs a reverse-path filter that is off or
+# loose, or src_valid_mark=1; the namespace takes both from the host.
+info "namespace rp_filter=$(in_netns cat /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null) src_valid_mark=$(in_netns cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null) (copied from the host)"
+
+check_dns_all ''
 
 check_forward forward "$proxy_port"
 
@@ -216,7 +278,7 @@ engine_start
 listening=
 attempt=0
 while [ "$attempt" -lt 60 ]; do
-    if ip netns exec vpn ss -Hltn "sport = :$proxy_port" 2>/dev/null | grep -q .; then
+    if in_netns ss -Hltn "sport = :$proxy_port" 2>/dev/null | grep -q .; then
         listening=1
         break
     fi
@@ -260,19 +322,61 @@ fi
 if alive "$pid"; then
     check_forward forward-gluetun "$api_port"
     check_blocked tunneled-v4-blocked-gluetun -4 "$trace_v4"
+    # gluetun's firewall is up by the time its proxy listens.
+    if in_netns iptables -S OUTPUT 2>/dev/null | grep -q -- '--ctstate DNAT'; then
+        check_dns_all -gluetun
+    else
+        fail dns-gluetun "gluetun's firewall has no rule for the DNS redirect (/iptables/post-rules.txt)"
+    fi
 else
     fail forward-gluetun "gluetun exited"
     fail tunneled-v4-blocked-gluetun "gluetun exited"
 fi
 
+# gluetun points its resolver at $gluetun_resolv_conf, never at the
+# container's file, which Mydia outside the namespace still resolves with.
+if [ "$(sha256sum < /etc/resolv.conf)" = "$resolv_before" ]; then
+    pass resolv-conf "unchanged with gluetun running"
+else
+    fail resolv-conf "gluetun rewrote /etc/resolv.conf:"
+    sed 's/^/    /' /etc/resolv.conf
+fi
+
 engine_stop
 stop_pasta
+
+# --- The holders ------------------------------------------------------------
+
+# mydia owns its holder and may kill it. vpn-exec must then fail, not run
+# outside the namespace: the dead holder stays a zombie of the root holder,
+# whose /proc/<pid>/ns/net no longer opens.
+st=$(status_of su-exec mydia kill -KILL "$mydia_holder_pid")
+sleep 0.5
+if [ "$st" != 0 ]; then
+    fail holder-killed "mydia could not kill its own holder (kill exited $st)"
+elif [ "$(status_of su-exec mydia vpn-exec curl -V)" = 1 ]; then
+    pass holder-killed "vpn-exec exits 1"
+else
+    fail holder-killed "vpn-exec still ran with the mydia holder dead"
+fi
+
+if [ "$(status_of su-exec mydia kill -KILL "$holder_pid")" != 0 ] && alive "$holder_pid"; then
+    pass root-holder-protected
+else
+    fail root-holder-protected "mydia killed the root holder"
+fi
 
 # --- Without the namespace ------------------------------------------------
 
 netns_down
 st=$(status_of su-exec mydia vpn-exec curl -V)
 if [ "$st" = 1 ]; then pass netns-missing; else fail netns-missing "vpn-exec exited $st, wanted 1"; fi
+
+if [ "$(cat /proc/self/mountinfo)" = "$mounts_before" ]; then
+    pass no-mounts "the container's mount table is unchanged"
+else
+    fail no-mounts "the container's mount table changed"
+fi
 
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"

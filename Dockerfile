@@ -220,19 +220,25 @@ RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     cargo install rqbit --version "${RQBIT_VERSION}" --locked --root /out
 
 # ── vpn-exec: runs rqbit and curl inside the vpn netns ───────────────────────
+# Also vpn-netns-hold, the process that keeps that netns alive without a mount.
 FROM alpine:3.24 AS vpn-exec
 RUN apk add --no-cache gcc musl-dev linux-headers
-COPY docker/vpn-exec.c /src/vpn-exec.c
-RUN mkdir -p /out && gcc -static -O2 -Wall -Werror -o /out/vpn-exec /src/vpn-exec.c
+COPY docker/vpn-exec.c docker/vpn-netns-hold.c /src/
+RUN mkdir -p /out && \
+    gcc -static -O2 -Wall -Werror -o /out/vpn-exec /src/vpn-exec.c && \
+    gcc -static -O2 -Wall -Werror -o /out/vpn-netns-hold /src/vpn-netns-hold.c
 
 # ── gluetun: upstream, pinned by vendor/gluetun/VERSION ──────────────────────
+# With vendor/gluetun/patches/ applied: one patch, so gluetun can be told not
+# to write the container's /etc/resolv.conf (vendor/gluetun/README.md).
 FROM golang:1.26-alpine AS gluetun
 RUN apk add --no-cache git
-COPY vendor/gluetun/VERSION /vendor-gluetun/VERSION
+COPY vendor/gluetun /vendor-gluetun
 RUN set -eu; \
-    git clone --depth 1 --branch "$(cat /vendor-gluetun/VERSION)" \
+    git -c advice.detachedHead=false clone --depth 1 --branch "$(cat /vendor-gluetun/VERSION)" \
       https://github.com/qdm12/gluetun.git /src; \
     cd /src; \
+    git -c user.name=build -c user.email=build@localhost am /vendor-gluetun/patches/*.patch; \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gluetun ./cmd/gluetun
 
 # ── passt: pasta for the VPN netns, pinned by vendor/passt/VERSION ───────────
@@ -453,6 +459,9 @@ COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
     setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
+COPY --from=vpn-exec /out/vpn-netns-hold /usr/local/bin/vpn-netns-hold
+RUN chmod 0700 /usr/local/bin/vpn-netns-hold
+COPY docker/vpn-gluetun-post-rules.txt /iptables/post-rules.txt
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
 COPY docker/vpn-netns-e2e.sh /usr/local/bin/vpn-netns-e2e
 RUN chmod 755 /usr/local/bin/vpn-preflight /usr/local/bin/vpn-netns-e2e
@@ -547,6 +556,11 @@ COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
     setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
+# vpn-netns-hold creates and holds the vpn netns; only the root loop runs it.
+COPY --from=vpn-exec /out/vpn-netns-hold /usr/local/bin/vpn-netns-hold
+RUN chmod 0700 /usr/local/bin/vpn-netns-hold
+# gluetun's firewall lets the namespace's DNS redirect through (the file says why).
+COPY docker/vpn-gluetun-post-rules.txt /iptables/post-rules.txt
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
 RUN chmod 755 /usr/local/bin/vpn-preflight
 

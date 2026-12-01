@@ -9,15 +9,24 @@
 # environment, which wins. The loop polls the file every 2 seconds and starts,
 # restarts or stops the VPN to match.
 #
-# The VPN lives in its own network namespace, `vpn`, so the container's own
+# The VPN lives in its own network namespace, so the container's own
 # namespace (often the host's) is never touched. While the VPN is wanted the
-# loop keeps, in this order: the namespace, with its resolv.conf pointing at
-# gluetun's resolver; the nft kill switch inside it (killswitch_rules); pasta,
-# which links the namespace to the outer network and forwards the loopback
-# ports Mydia uses to reach gluetun and rqbit; and gluetun itself, run with
-# `ip netns exec vpn`. Gluetun restarts on its own, leaving the rest in place,
-# so the kill switch never lapses. Programs Mydia runs in the namespace
-# (rqbit, for one) enter it through vpn-exec as user mydia.
+# loop keeps, in this order: the namespace, held open by vpn-netns-hold; the
+# nft kill switch inside it (killswitch_rules), which also sends every DNS
+# query to gluetun's resolver; pasta, which links the namespace to the outer
+# network and forwards the loopback ports Mydia uses to reach gluetun and
+# rqbit; and gluetun itself, run with `nsenter --net`. Gluetun restarts on its
+# own, leaving the rest in place, so the kill switch never lapses. Programs
+# Mydia runs in the namespace (rqbit, for one) enter it through vpn-exec as
+# user mydia.
+#
+# Nothing here mounts. Docker's default AppArmor profile (Ubuntu and Debian
+# hosts) denies every mount, CAP_SYS_ADMIN or not, which rules out
+# `ip netns add` (a bind mount under /run/netns), `ip netns exec` (a /sys
+# remount and a resolv.conf bind) and a private mount namespace. The
+# namespace is reached through /proc/<pid>/ns/net of its holders instead:
+# root's tools use the root holder's, and vpn-exec uses the mydia holder's,
+# through the symlink $netns_link.
 #
 # Trust boundary: Mydia runs as the unprivileged user mydia, and everything
 # under /config belongs to mydia, so a compromised Mydia can swap any path
@@ -41,8 +50,19 @@ proxy_auth_file=/run/mydia-vpn/proxyauth
 vpn_exec_bin=/usr/local/bin/vpn-exec
 gluetun_bin=/usr/local/bin/gluetun
 servers_json=/gluetun/servers.json
-netns_file=/run/netns/vpn
-netns_etc=/etc/netns/vpn
+netns_hold_bin=/usr/local/bin/vpn-netns-hold
+# Root's, mode 755, never under /config: the symlink vpn-exec opens (a path
+# compiled into vpn-exec) to reach the mydia holder's /proc/<pid>/ns/net.
+netns_dir=/run/mydia-netns
+netns_link=$netns_dir/vpn
+# Where gluetun points its own resolver instead of the container's
+# /etc/resolv.conf (vendor/gluetun/patches/0001). Nothing reads it.
+gluetun_resolv_conf=/run/mydia-vpn/resolv.conf
+# Set by netns_up: the holders' pids, and the path root's tools enter the
+# namespace by (/proc/<root holder>/ns/net). Empty while there is none.
+holder_pid=
+mydia_holder_pid=
+netns_path=
 
 # The loopback ports pasta forwards into the namespace, when nothing sets them.
 default_control_port=47800
@@ -80,8 +100,9 @@ blank() {
 
 # Runs $1 with the environment gluetun gets, replacing this shell (exec), so
 # a background caller's $! is gluetun's pid. $2 is the settings snapshot and
-# $3, when given, the network namespace to run $1 in (through
-# `ip netns exec`, which keeps the environment). The listeners use
+# $3, when given, the path of the network namespace to run $1 in (through
+# `nsenter --net`, which keeps the environment and does not fork). The
+# listeners use
 # $control_port and $proxy_port (read_ports). In order, later ones winning
 # under `env -i`:
 #
@@ -91,9 +112,12 @@ blank() {
 #    reads. A blank value for a key the UI also sets is skipped, so it does
 #    not erase the file's value (Mydia treats it as unset too);
 # 3. Mydia's own values, so they win over any user attempt to set them.
-#    DNS_SERVER stays on: the namespace's resolv.conf points at gluetun's
-#    resolver, and so does the HTTP proxy, which Mydia uses as its
-#    "built-in VPN" proxy target. Both listen on the namespace's loopback,
+#    DNS_SERVER stays on: the kill switch redirects every DNS query made in
+#    the namespace to gluetun's resolver, and the HTTP proxy, which Mydia
+#    uses as its "built-in VPN" proxy target, resolves through it too.
+#    DNS_RESOLV_CONF_PATH keeps gluetun from rewriting the container's
+#    /etc/resolv.conf, which the namespace shares with everything outside
+#    it. The resolver and the proxy listen on the namespace's loopback,
 #    which pasta forwards to the outer loopback; the proxy takes only the
 #    credentials in $proxy_auth_file. The control server's only
 #    role comes from the root-owned auth file, and the empty default role
@@ -183,9 +207,11 @@ run_with_gluetun_env() {
         HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE='{}' \
         DNS_ADDRESS=127.0.0.1 \
         DNS_SERVER=on \
+        DNS_KEEP_NAMESERVER=off \
+        DNS_RESOLV_CONF_PATH="$gluetun_resolv_conf" \
         HTTPPROXY_LISTENING_ADDRESS="127.0.0.1:$proxy_port" \
         HTTPPROXY_STEALTH=on
-    [ -z "$netns" ] || set -- "$@" ip netns exec "$netns"
+    [ -z "$netns" ] || set -- "$@" nsenter "--net=$netns"
     # gluetun has no code default for the two pprof rates (upstream's image
     # sets them as Dockerfile ENV) and panics on a nil pointer without them.
     # They come first so the operator's MYDIA_VPN_* can still override them.
@@ -283,6 +309,21 @@ read_ports() {
 # the kernel sends it with no socket owner, and without it pasta's link loses
 # IPv6. The script replaces the table in one transaction, so reloading it
 # never leaves a gap.
+#
+# DNS: the namespace shares the container's /etc/resolv.conf, which names
+# whatever resolver the container uses (127.0.0.53 under systemd-resolved
+# host networking, 127.0.0.11 on a Docker bridge, a LAN address). The dns
+# chain rewrites every IPv4 query (UDP or TCP port 53) not made by root to
+# 127.0.0.1:53, gluetun's resolver, whatever address it was sent to. Root is
+# gluetun, whose own upstream queries must not loop back to itself. NAT runs
+# before the filter chain, but the filter chain still sees the interface the
+# query was first routed to, so a query rewritten from a LAN resolver would
+# match no oifname rule: the output chain accepts exactly those rewritten
+# queries (to 127.0.0.1:53, conntrack status dnat), which reach nothing but
+# the loopback. gluetun's own firewall needs the same exception
+# (docker/vpn-gluetun-post-rules.txt). IPv6 queries are not rewritten, since
+# gluetun's resolver listens on IPv4 only; for anyone but root they are
+# dropped, so a resolver configured by IPv6 alone fails closed.
 killswitch_rules() {
     if [ "$#" -eq 0 ]; then
         set -- 'tun*' 'wg*'
@@ -304,9 +345,16 @@ killswitch_rules() {
         printf '        oifname "%s" accept\n' "$glob"
     done
     printf '%s\n' \
+        '        ip daddr 127.0.0.1 meta l4proto { tcp, udp } th dport 53 ct status dnat accept' \
         '        meta skuid 0 accept' \
         '        meta mark 0x0000ca6c accept' \
         "        $nd" \
+        '    }' \
+        '    chain dns {' \
+        '        type nat hook output priority dstnat; policy accept;' \
+        '        meta skuid 0 return' \
+        '        meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53' \
+        '        meta nfproto ipv4 tcp dport 53 dnat ip to 127.0.0.1:53' \
         '    }' \
         '    chain input {' \
         '        type filter hook input priority filter; policy drop;' \
@@ -336,8 +384,11 @@ killswitch_rules() {
 # --runas 0: pasta started as root otherwise drops to nobody before it
 # joins the namespace, and nobody cannot setns into a namespace owned by the
 # container's user namespace ("Couldn't switch to pasta namespaces").
+# --netns is $netns_path, the root holder's /proc/<pid>/ns/net.
+# --no-netns-quit: pasta would otherwise watch that path's directory to exit
+# with the namespace; the loop stops it itself.
 pasta_args() {
-    printf '%s' "--config-net --netns $netns_file --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2"
+    printf '%s' "--config-net --netns $netns_path --no-netns-quit --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2"
     [ "${4:-1}" = 0 ] || printf '%s' " -t 127.0.0.1/$3"
 }
 
@@ -658,51 +709,92 @@ open_log_fifo() {
     log_writer=$!
 }
 
-# Creates the namespace (unless a previous pass left it), points its
-# resolv.conf at gluetun's resolver, and loads the kill switch. Fails if any
-# step does, so the caller never starts pasta or gluetun without the kill
-# switch: gluetun's own firewall covers only gluetun, and only while it runs.
+# Creates the namespace and loads the kill switch, then publishes the
+# namespace to vpn-exec. Fails if any step does, so the caller never starts
+# pasta or gluetun without the kill switch: gluetun's own firewall covers only
+# gluetun, and only while it runs. vpn-exec finds no namespace until the kill
+# switch is in it.
+#
+# No sysctl is set: /proc/sys is read-only in a container and remounting it
+# is a mount. A new namespace copies its IPv4 conf from the host's initial
+# namespace (net.core.devconf_inherit_init_net=0, the default), never from
+# the container's, so rp_filter there is the host's: off (the kernel's
+# default) or loose (systemd's) passes WireGuard's return traffic, which
+# arrives on pasta's link while the unmarked reverse route points at the
+# tunnel. Only a host set to strict rp_filter (1) would need
+# net.ipv4.conf.all.src_valid_mark=1, which can no longer be set here.
 netns_up() {
-    if [ ! -e "$netns_file" ]; then
-        ip netns add vpn || return 1
-    fi
-    mkdir -p "$netns_etc" &&
-        printf 'nameserver 127.0.0.1\n' > "$netns_etc/resolv.conf" || return 1
-    killswitch_rules | ip netns exec vpn nft -f - || return 1
-    set_src_valid_mark
-    return 0
+    start_holders || return 1
+    killswitch_rules | nsenter "--net=$netns_path" nft -f - || return 1
+    mkdir -p "$netns_dir" && chmod 755 "$netns_dir" || return 1
+    rm -f "$netns_link.tmp"
+    ln -s "/proc/$mydia_holder_pid/ns/net" "$netns_link.tmp" &&
+        mv -f "$netns_link.tmp" "$netns_link"
 }
 
-# WireGuard needs net.ipv4.conf.all.src_valid_mark=1 in the namespace it runs
-# in. A compose `sysctls:` entry reaches only the container's own namespace,
-# and /proc/sys is read-only in a container, so this remounts it read-write in
-# a private mount namespace, which only this one command sees, and sets the
-# value for the vpn namespace alone. Best effort: the result goes to the
-# gluetun log and never stops the VPN (OpenVPN does not need it).
-set_src_valid_mark() {
-    # shellcheck disable=SC2016 # the script runs in the private mount namespace
-    if ip netns exec vpn unshare -m sh -c 'mount -o remount,rw /proc/sys &&
-        sysctl -q -w net.ipv4.conf.all.src_valid_mark=1 net.ipv4.conf.default.src_valid_mark=1' \
-        > /dev/null 2>&1; then
-        log_line "Set net.ipv4.conf.all.src_valid_mark=1 in the VPN namespace"
-    else
-        log_line "Could not set net.ipv4.conf.all.src_valid_mark=1 in the VPN namespace; WireGuard may not connect"
-    fi
+# Starts vpn-netns-hold, which creates the namespace and holds it twice: as
+# root with no capabilities (its own pid, $holder_pid), and as mydia (the pid
+# it prints, $mydia_holder_pid). Sets $netns_path to the root holder's
+# /proc/<pid>/ns/net. Fails unless both holders are up within 5 seconds and
+# in one namespace that is not this one: root reads its holder's namespace
+# id, mydia reads its own (neither may read the other's).
+start_holders() {
+    holder_out=$run/holder.out
+    uid=$(id -u mydia) && gid=$(id -g mydia) || return 1
+    : > "$holder_out"
+    "$netns_hold_bin" "$uid" "$gid" > "$holder_out" 2>> "$run/holder.err" &
+    holder_pid=$!
+    tries=0
+    mydia_holder_pid=
+    while :; do
+        read -r mydia_holder_pid < "$holder_out" 2>/dev/null
+        case $mydia_holder_pid in
+            '' | *[!0-9]*) mydia_holder_pid= ;;
+            *) break ;;
+        esac
+        alive "$holder_pid" && [ "$tries" -lt 50 ] || return 1
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    netns_path=/proc/$holder_pid/ns/net
+    outer=$(readlink /proc/self/ns/net)
+    inner=$(readlink "$netns_path")
+    # shellcheck disable=SC2086 # $as_mydia is a command prefix
+    mine=$($as_mydia readlink "/proc/$mydia_holder_pid/ns/net")
+    [ -n "$inner" ] && [ "$inner" != "$outer" ] && [ "$mine" = "$inner" ]
 }
 
-# Deletes the namespace, and with it the kill switch, and its resolv.conf.
+# True while both holders run (a zombie counts as gone).
+holders_alive() {
+    [ -n "$holder_pid" ] && alive "$holder_pid" &&
+        [ -n "$mydia_holder_pid" ] && alive "$mydia_holder_pid"
+}
+
+# Unpublishes the namespace first, so new vpn-exec calls fail at once, then
+# kills the holders. The namespace, and with it the kill switch, goes once
+# nothing is left in it: the caller stops gluetun and pasta first, and a
+# vpn-exec child still running (rqbit) keeps it, kill switch included,
+# until it exits. Killing the root holder also kills the mydia holder
+# (PR_SET_PDEATHSIG), even when root lacks CAP_KILL for mydia's process.
 netns_down() {
-    ip netns delete vpn 2>/dev/null
-    rm -rf "$netns_etc"
+    rm -f "$netns_link" "$netns_link.tmp"
+    [ -z "$mydia_holder_pid" ] || kill -KILL "$mydia_holder_pid" 2>/dev/null
+    if [ -n "$holder_pid" ]; then
+        kill -KILL "$holder_pid" 2>/dev/null
+        wait "$holder_pid" 2>/dev/null
+    fi
+    holder_pid=
+    mydia_holder_pid=
+    netns_path=
     return 0
 }
 
 # Starts pasta in the background on the current ports, its output going to
 # the gluetun log. Sets $pasta_pid and $pasta_writer. This pasta is the
 # image's own build (vendor/passt/): stock pasta exits when its self-sandbox's
-# pivot_root() is denied, which Docker's default seccomp profile does even
-# with CAP_SYS_ADMIN, and the patch makes that a warning. Its log then shows
-# "pivot_root() into empty tmpfs not permitted" once per start.
+# mounts or pivot_root() are denied, which Docker's default seccomp and
+# AppArmor profiles do even with CAP_SYS_ADMIN, and the patch makes those
+# warnings, logged once per start.
 start_pasta() {
     open_log_fifo "$pasta_fifo"
     pasta_writer=$log_writer
@@ -718,7 +810,7 @@ start_pasta() {
 # logs and goes on: gluetun retries its connection on its own.
 await_link() {
     tries=0
-    while [ -z "$(ip netns exec vpn ip route show default 2>/dev/null)" ]; do
+    while [ -z "$(nsenter "--net=$netns_path" ip route show default 2>/dev/null)" ]; do
         if [ "$tries" -ge 20 ]; then
             log_line "pasta gave the VPN namespace no default route within 10s; starting gluetun anyway"
             return 0
@@ -748,7 +840,7 @@ engine_start() {
     persist_servers
     open_log_fifo "$fifo"
     writer=$log_writer
-    run_with_gluetun_env "$gluetun_bin" "$snapshot" vpn > "$fifo" 2>&1 &
+    run_with_gluetun_env "$gluetun_bin" "$snapshot" "$netns_path" > "$fifo" 2>&1 &
     pid=$!
 }
 
@@ -779,7 +871,7 @@ vpn_up() {
     return 0
 }
 
-# Stops gluetun, then pasta, then deletes the namespace.
+# Stops gluetun, then pasta, then lets the namespace go.
 vpn_down() {
     engine_stop
     stop_pasta
@@ -802,6 +894,16 @@ supervise() {
         hash=$(snapshot_settings "$dir/settings/settings.env" "$snapshot")
         read_settings_file "$snapshot"
         read_ports "$snapshot"
+
+        # Mydia can kill its holder (it is mydia's process), which leaves
+        # vpn-exec failing closed; only root kills the root holder. Either
+        # way the namespace is rebuilt from scratch: gluetun and pasta stop,
+        # and the next pass starts everything again.
+        if [ "$netns_ready" = 1 ] && ! holders_alive; then
+            log_line "The VPN namespace's holder exited; rebuilding the namespace"
+            vpn_down
+            started=
+        fi
 
         # Without pasta gluetun has no way out, so it restarts after pasta.
         if [ -n "$pasta_pid" ] && ! alive "$pasta_pid"; then
@@ -862,9 +964,10 @@ supervise() {
 }
 
 # Writes the preflight file: net_admin and sys_admin (bits 12 and 21 of the
-# CapEff line in $1, normally /proc/self/status; sys_admin also needs a
-# throwaway namespace to be created and deleted), tun, pasta, vpn_exec,
-# mydia_uid and src_valid_mark. Sets the same names.
+# CapEff line in $1, normally /proc/self/status; sys_admin also needs
+# `unshare -n true` to create a throwaway network namespace, a syscall with
+# no mount, as the loop's own), tun, pasta, vpn_exec, mydia_uid and
+# src_valid_mark. Sets the same names.
 #
 # vpn_exec is missing when no_new_privs is set ($1's NoNewPrivs line: it is
 # inherited, so Mydia's children have it too, and the kernel then ignores
@@ -877,9 +980,8 @@ preflight() {
     net_admin=missing
     [ $(((0x${capeff:-0} >> 12) & 1)) -eq 1 ] && net_admin=ok
     sys_admin=missing
-    if [ $(((0x${capeff:-0} >> 21) & 1)) -eq 1 ] &&
-        ip netns add "mydia-probe-$$" > /dev/null 2>&1; then
-        ip netns delete "mydia-probe-$$" > /dev/null 2>&1 && sys_admin=ok
+    if [ $(((0x${capeff:-0} >> 21) & 1)) -eq 1 ] && unshare -n true > /dev/null 2>&1; then
+        sys_admin=ok
     fi
     tun=ok
     [ -c /dev/net/tun ] || tun=missing
@@ -895,9 +997,10 @@ preflight() {
     [ "$(id -u mydia 2>/dev/null)" = 0 ] && mydia_uid=missing
 
     # Informational only. This is the container's own namespace; the tunnel
-    # lives in the fresh "vpn" netns, which does not inherit container sysctls,
-    # so a compose `sysctls:` entry no longer reaches it and none is needed.
-    # Mydia does not parse this key and the VPN does not fail on it.
+    # lives in a fresh netns, which takes its IPv4 conf from the host's
+    # initial namespace (netns_up), not the container's, so a compose
+    # `sysctls:` entry does not reach it. Mydia does not parse this key and
+    # the VPN does not fail on it.
     src_valid_mark=missing
     [ "$(cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)" = 1 ] && src_valid_mark=ok
 
@@ -926,6 +1029,11 @@ servers_stamp=$run/servers-updated
 # /run belongs to root, so mydia cannot plant anything here.
 mkdir -p "$run"
 chmod 700 "$run"
+# vpn-exec must traverse this one, but only root writes it. No namespace
+# survives a container restart, so neither may a link to one.
+mkdir -p "$netns_dir"
+chmod 755 "$netns_dir"
+rm -f "$netns_link" "$netns_link.tmp"
 # shellcheck disable=SC2086 # $as_mydia is a command prefix
 $as_mydia mkdir -p "$dir"
 
