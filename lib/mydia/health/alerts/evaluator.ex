@@ -27,7 +27,8 @@ defmodule Mydia.Health.Alerts.Evaluator do
   @type entry :: %{
           first_failing_at: DateTime.t(),
           last_failing_at: DateTime.t(),
-          last_observation: observation()
+          last_observation: observation(),
+          immediate: boolean()
         }
   @type state :: %{term() => entry()}
 
@@ -60,8 +61,11 @@ defmodule Mydia.Health.Alerts.Evaluator do
   end
 
   # An `immediate` observation (a fatal setup error that waiting cannot fix)
-  # skips the grace period; clearing is unchanged.
-  defp raise?(%{last_observation: %{immediate: true}}), do: true
+  # skips the grace period; clearing is unchanged. The entry remembers it, so
+  # a later non-immediate observation under the same key (the condition
+  # changed its reason but never cleared) does not hide the alert: it stays
+  # until the entry completes the clear window and is dropped.
+  defp raise?(%{immediate: true}), do: true
 
   defp raise?(entry),
     do: DateTime.diff(entry.last_failing_at, entry.first_failing_at) >= @raise_after_seconds
@@ -79,11 +83,23 @@ defmodule Mydia.Health.Alerts.Evaluator do
   end
 
   defp update_entry(state, key, observation, now) do
+    immediate? = Map.get(observation, :immediate) == true
+
     Map.update(
       state,
       key,
-      %{first_failing_at: now, last_failing_at: now, last_observation: observation},
-      &%{&1 | last_failing_at: now, last_observation: observation}
+      %{
+        first_failing_at: now,
+        last_failing_at: now,
+        last_observation: observation,
+        immediate: immediate?
+      },
+      &%{
+        &1
+        | last_failing_at: now,
+          last_observation: observation,
+          immediate: Map.get(&1, :immediate, false) or immediate?
+      }
     )
   end
 
