@@ -25,6 +25,39 @@ defmodule Mydia.Health.Alerts.EvaluatorTest do
     assert Evaluator.clear_after_seconds() == 300
   end
 
+  test "an immediate observation raises at once and clears on the usual window" do
+    now = @t0
+    obs = %{k: %{title: "t", fix_path: "/", immediate: true}}
+
+    assert {[%Alert{key: :k}], state} = Evaluator.evaluate(obs, %{}, now)
+
+    assert {[%Alert{key: :k}], state} =
+             Evaluator.evaluate(%{k: nil}, state, DateTime.add(now, 60))
+
+    assert {[], _} = Evaluator.evaluate(%{k: nil}, state, DateTime.add(now, 300))
+  end
+
+  # The condition changed its reason under the same key without clearing:
+  # the alert raised by the immediate observation must not vanish.
+  test "an alert raised immediately stays raised through later non-immediate observations" do
+    immediate = %{@obs | title: "Needs SYS_ADMIN"} |> Map.put(:immediate, true)
+    later = %{@obs | title: "VPN down"}
+
+    {alerts, _} = run(failing([0], immediate) ++ failing([1, 2, 5]), %{})
+    assert [%Alert{key: :vpn, since: @t0, title: "VPN down"}] = alerts
+
+    # Still shown while the clear window runs, gone once it completes, and a
+    # new non-immediate failure after that waits the usual 10 minutes again.
+    steps = failing([0], immediate) ++ failing([1], later) ++ clear([4])
+    assert {[%Alert{key: :vpn}], _} = run(steps)
+    assert {[], _} = run(steps ++ clear([6]))
+    assert {[], _} = run(steps ++ clear([6]) ++ failing([7, 10]))
+  end
+
+  test "without immediate nothing is raised at once" do
+    assert {[], _} = Evaluator.evaluate(%{k: %{title: "t", fix_path: "/"}}, %{}, @t0)
+  end
+
   test "does not raise before 10 minutes" do
     assert {[], _} = run(failing([0]))
     assert {[], _} = run(failing([0, 9]))

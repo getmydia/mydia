@@ -2,9 +2,11 @@ defmodule Mydia.Vpn.Status do
   @moduledoc """
   The built-in VPN's state, written by `Mydia.Vpn.Gate`:
 
-    * `vpn`: `:off`, `:connecting`, `{:up, %{provider, public_ip, tunnel_ip}}`
-      or `{:down, reason}`. Up means gluetun reports the tunnel running with
-      readable addresses; whether traffic may use it is `leak`.
+    * `vpn`: `:off`, `:connecting`,
+      `{:up, %{provider, public_ip, tunnel_ip, netns}}` or `{:down, reason}`.
+      Up means gluetun reports the tunnel running with readable addresses;
+      whether traffic may use it is `leak`. `netns` identifies the VPN's
+      network namespace, so the engine restarts rqbit when it is rebuilt.
     * `port`: the torrent listen port the gate chose, nil until it chose one
       or while torrents are not tunneled. `{:forwarded, n, since}`,
       `{:static, n}` or `{:failed, reason, last}`.
@@ -138,15 +140,31 @@ defmodule Mydia.Vpn.Status do
   def describe_known(:missing_tun),
     do: "The VPN needs the TUN device. Add devices: [/dev/net/tun] to the Mydia container."
 
-  def describe_known(:split_group_missing),
+  def describe_known(:missing_sys_admin),
     do:
-      "A group the VPN relies on (mydia-torrent or mydia-vpn) is missing or collides with PGID. Recreate the container, or pick another PGID."
+      "The built-in VPN now needs the SYS_ADMIN capability. Add `SYS_ADMIN` under `cap_add` (next to `NET_ADMIN`), or pass `--cap-add SYS_ADMIN`, then recreate the container. Torrents that go through the VPN are stopped until then."
+
+  def describe_known(:missing_pasta),
+    do:
+      "The VPN needs pasta, which this image is missing. Recreate the container from the official image."
+
+  def describe_known(:vpn_exec_unusable),
+    do:
+      "The VPN helper cannot enter the VPN namespace. Remove `no-new-privileges` from the container's security options, and if you drop all capabilities and set PUID or PGID, also add `SETFCAP`. Then recreate the container. Torrents that go through the VPN are stopped until then."
+
+  def describe_known(:mydia_is_root),
+    do:
+      "The built-in VPN cannot run while Mydia runs as root (PUID=0). Set PUID to a non-root user and recreate the container. Torrents that go through the VPN are stopped until then."
 
   def describe_known({:reserved_variable, name}),
     do: "MYDIA_VPN_#{name} is set by Mydia itself. Remove it from the container environment."
 
   def describe_known({:vpn_auth_failed, message}),
     do: "The VPN provider rejected the login: #{message}. Check the MYDIA_VPN_ credentials."
+
+  def describe_known(:vpn_exec_not_found),
+    do:
+      "The VPN helper vpn-exec is missing from the image. Recreate the container from the official image."
 
   def describe_known(:vpn_down),
     do: "The VPN tunnel is down. Torrents are stopped until it returns."

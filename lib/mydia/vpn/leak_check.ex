@@ -5,10 +5,10 @@ defmodule Mydia.Vpn.LeakCheck do
   one (`:expected_ip`), and must differ from the address it sees from Mydia
   itself:
 
-    * the torrent side asks from the torrent group (`torrent-curl`, setgid
-      `mydia-torrent`), and runs only while torrents are tunneled;
+    * the torrent side asks from inside the VPN's network namespace
+      (`vpn-exec curl`), and runs only while torrents are tunneled;
     * the proxy side asks through gluetun's loopback HTTP proxy
-      (`127.0.0.1:8888`), the target of `Mydia.Net.Proxy`'s `:vpn` routing.
+      (`127.0.0.1` on `vpn.proxy_port`), the target of `Mydia.Net.Proxy`'s `:vpn` routing.
 
   `run/1` returns `%{torrent: result, proxy: result}`; a side left out of
   `:sides` is `:skipped`. The proxy side alone passes as
@@ -28,14 +28,15 @@ defmodule Mydia.Vpn.LeakCheck do
 
   @retries 2
   @retry_delay_ms 250
-  @proxy {:http, "127.0.0.1", 8888, []}
 
   @type side :: :ok | {:ok, :direct_unreachable} | :skipped | {:error, term()}
 
   @doc """
   Runs the requested sides. Options: `:relay_url` (required), `:expected_ip`,
   `:sides` (`[:torrent, :proxy]` by default, `[:proxy]` while torrents are not
-  tunneled) and, for tests, `:torrent_curl`, `:torrent_ip_fun`,
+  tunneled), `:proxy_headers` (the `proxy-authorization` header for gluetun's
+  proxy, `Mydia.Vpn.Config.proxy_auth_headers/1`; without it the proxy side
+  fails) and, for tests, `:vpn_exec`, `:torrent_ip_fun`,
   `:proxy_ip_fun`, `:proxy_req_options`, `:mydia_ip_fun` and
   `:mydia_req_options`.
 
@@ -66,14 +67,15 @@ defmodule Mydia.Vpn.LeakCheck do
   end
 
   defp side_ip(:torrent, url, opts) do
-    # `:torrent_curl` lets tests run a plain curl in place of the setgid copy.
-    curl = Keyword.get(opts, :torrent_curl, "torrent-curl")
-    Keyword.get(opts, :torrent_ip_fun, &torrent_ip(&1, curl)).(url)
+    # `:vpn_exec` lets tests stand in for the helper that enters the netns.
+    vpn_exec = Keyword.get(opts, :vpn_exec, "vpn-exec")
+    Keyword.get(opts, :torrent_ip_fun, &torrent_ip(&1, vpn_exec)).(url)
   end
 
   defp side_ip(:proxy, url, opts) do
     options = Keyword.get(opts, :proxy_req_options, [])
-    Keyword.get(opts, :proxy_ip_fun, &proxy_ip(&1, options)).(url)
+    headers = Keyword.get(opts, :proxy_headers, [])
+    Keyword.get(opts, :proxy_ip_fun, &proxy_ip(&1, headers, options)).(url)
   end
 
   defp mydia_req_options(opts), do: Keyword.get(opts, :mydia_req_options, [])
@@ -147,11 +149,11 @@ defmodule Mydia.Vpn.LeakCheck do
 
   defp parse_address(_ip), do: {:error, "invalid address from relay"}
 
-  # torrent-curl must not inherit the VPN credentials or Mydia's secrets.
+  # curl must not inherit the VPN credentials or Mydia's secrets.
   # `-4` keeps both sides on IPv4: Mydia's own request (Req/Mint) never uses
-  # IPv6 by default, and gluetun's split-tunnel marks cover only IPv4, so over
-  # IPv6 the two addresses would come from different families and never match
-  # the VPN's.
+  # IPv6 by default, and inside the netns IPv6 is dropped by the kill switch
+  # unless the tunnel carries it, so the two addresses could come from
+  # different families and never match.
   #
   # The body goes to a file, not stdout. BoundedCommand merges stderr into
   # stdout, so a run that succeeded on a retry would carry the failed attempts'
@@ -159,7 +161,7 @@ defmodule Mydia.Vpn.LeakCheck do
   # pipe. Before retrying into a file, curl truncates it back to where the
   # attempt started, so the file holds only the successful attempt's body,
   # while stdout keeps the diagnostics for a run that failed.
-  defp torrent_ip(url, curl) do
+  defp torrent_ip(url, vpn_exec) do
     env = Config.child_env_unset(System.get_env())
 
     body_path =
@@ -168,7 +170,9 @@ defmodule Mydia.Vpn.LeakCheck do
     # Bounds the whole curl run: three attempts of at most 10s each, plus the
     # retry delays, plus slack for process start-up.
     try do
-      case Mydia.BoundedCommand.run(curl, torrent_curl_args(url, body_path), 35_000, env: env) do
+      args = ["curl" | torrent_curl_args(url, body_path)]
+
+      case Mydia.BoundedCommand.run(vpn_exec, args, 35_000, env: env) do
         {:ok, _diagnostics} -> read_body(body_path)
         {:error, reason} -> {:unreachable, inspect(reason)}
       end
@@ -207,20 +211,35 @@ defmodule Mydia.Vpn.LeakCheck do
   # names its proxy and is tagged :direct, so `Mydia.Net.ProxyAdapter` sends it
   # exactly as built: never through `Mydia.Net.Proxy`'s routing, whose `:vpn`
   # target waits for this very check.
-  defp proxy_ip(url, req_options) do
-    proxy_request()
+  # The proxy takes only the root loop's generated credentials, so without
+  # them there is nothing to check: a failed side, never an unanswered one.
+  defp proxy_ip(_url, [], _req_options), do: {:error, "no credentials for the VPN's proxy"}
+
+  defp proxy_ip(url, headers, req_options) do
+    headers
+    |> proxy_request()
     |> Req.merge(req_options)
     |> relay_ip(url)
   end
 
   @doc false
-  # The proxy side's request, for tests.
-  @spec proxy_request() :: Req.Request.t()
-  def proxy_request do
+  # The proxy side's request, sending `headers` (the proxy-authorization
+  # header) to gluetun's proxy. Public for tests.
+  @spec proxy_request([{String.t(), String.t()}]) :: Req.Request.t()
+  def proxy_request(headers) do
     options =
-      Keyword.update!(relay_options(), :connect_options, &Keyword.put(&1, :proxy, @proxy))
+      Keyword.update!(relay_options(), :connect_options, fn connect ->
+        connect |> Keyword.put(:proxy, proxy_tuple()) |> Keyword.put(:proxy_headers, headers)
+      end)
 
     Egress.new(:direct, options)
+  end
+
+  defp proxy_tuple do
+    case Mydia.Vpn.config() do
+      %Mydia.Vpn.Config{} = config -> Mydia.Vpn.Config.proxy_tuple(config)
+      nil -> Mydia.Vpn.Config.proxy_tuple(%Mydia.Vpn.Config{})
+    end
   end
 
   defp relay_options do

@@ -18,8 +18,17 @@ defmodule Mydia.Vpn.Config do
 
   # Gluetun variables Mydia sets itself, so a `MYDIA_VPN_` copy of one in the
   # container environment would fight it.
-  @reserved ~w(SPLIT_TUNNEL_GID HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH)
+  @reserved ~w(HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH HTTPPROXY_USER HTTPPROXY_PASSWORD FIREWALL FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT)
+  # The root loop drops every MYDIA_VPN_ variable with these prefixes too
+  # (docker/vpn-preflight.sh, run_with_gluetun_env): gluetun's firewall is
+  # forced on and its proxy is Mydia's. FIREWALL_VPN_INPUT_PORTS (a port
+  # forwarded by hand at the provider) is the one the loop passes through.
+  @reserved_prefixes ~w(FIREWALL_ HTTPPROXY_)
+  @passed_through ~w(FIREWALL_VPN_INPUT_PORTS)
   @default_port 51413
+  @default_control_port %Vpn{}.control_port
+  @default_proxy_port %Vpn{}.proxy_port
+  @default_api_port 3030
   @default_gluetun_dir "/config/gluetun"
 
   @type t :: %__MODULE__{
@@ -32,6 +41,9 @@ defmodule Mydia.Vpn.Config do
           gluetun_dir: String.t(),
           tunnel_torrents?: boolean(),
           port: pos_integer(),
+          control_port: pos_integer(),
+          proxy_port: pos_integer(),
+          api_port: pos_integer(),
           warnings: [term()]
         }
 
@@ -44,13 +56,18 @@ defmodule Mydia.Vpn.Config do
             gluetun_dir: @default_gluetun_dir,
             tunnel_torrents?: true,
             port: @default_port,
+            control_port: @default_control_port,
+            proxy_port: @default_proxy_port,
+            api_port: @default_api_port,
             warnings: []
 
   @doc """
   The VPN's config. `through_vpn` is `built_in_torrent.through_vpn`; only an
   explicit `false` keeps torrents off the tunnel.
 
-  Options: `:port`, the built-in client's static listen port
+  Options: `:api_port`, the built-in client's rqbit API port
+  (`built_in_torrent.api_port`, default 3030), which the settings file hands to
+  the root-side loop; `:port`, the built-in client's static listen port
   (`built_in_torrent.listen_port`, default 51413), which the gate falls back to
   when no port is forwarded; `:moved_keys`, the `{old, new}` pairs of
   `built_in_torrent.vpn_*` YAML keys the loader ignored
@@ -68,6 +85,9 @@ defmodule Mydia.Vpn.Config do
       env_vpn_names: env_vpn_names(env),
       tunnel_torrents?: through_vpn != false,
       port: Keyword.get(opts, :port) || @default_port,
+      control_port: section.control_port || @default_control_port,
+      proxy_port: section.proxy_port || @default_proxy_port,
+      api_port: Keyword.get(opts, :api_port) || @default_api_port,
       warnings: reserved_warnings(env) ++ moved_warnings(Keyword.get(opts, :moved_keys, []))
     }
   end
@@ -89,6 +109,30 @@ defmodule Mydia.Vpn.Config do
       |> Map.update!(:section, &Map.from_struct/1)
 
     if config.tunnel_torrents?, do: key, else: Map.delete(key, :port)
+  end
+
+  @doc "The base URL of gluetun's control server, on its loopback forward."
+  @spec control_url(t()) :: String.t()
+  def control_url(%__MODULE__{control_port: port}), do: "http://127.0.0.1:#{port}"
+
+  @doc "gluetun's HTTP proxy as a Mint/Finch `:proxy` tuple."
+  @spec proxy_tuple(t()) :: {:http, String.t(), pos_integer(), []}
+  def proxy_tuple(%__MODULE__{proxy_port: port}), do: {:http, "127.0.0.1", port, []}
+
+  @doc """
+  The `proxy-authorization` header for gluetun's proxy, from
+  `<gluetun_dir>/proxyauth` (`user:password`, written by the root loop at
+  each boot), or `:error` when the file is missing, unreadable or malformed.
+  """
+  @spec proxy_auth_headers(Path.t()) :: {:ok, [{String.t(), String.t()}]} | :error
+  def proxy_auth_headers(gluetun_dir) do
+    with {:ok, body} <- File.read(Path.join(gluetun_dir, "proxyauth")),
+         [user, password] when user != "" and password != "" <-
+           String.split(String.trim(body), ":", parts: 2) do
+      {:ok, [{"proxy-authorization", "Basic " <> Base.encode64(user <> ":" <> password)}]}
+    else
+      _ -> :error
+    end
   end
 
   @doc "The gluetun variables Mydia reserves, without the `MYDIA_VPN_` prefix."
@@ -119,7 +163,16 @@ defmodule Mydia.Vpn.Config do
   end
 
   defp reserved_warnings(env) do
-    for name <- @reserved, Map.has_key?(env, "MYDIA_VPN_" <> name), do: {:reserved_variable, name}
+    exact = for name <- @reserved, Map.has_key?(env, "MYDIA_VPN_" <> name), do: name
+
+    prefixed =
+      for "MYDIA_VPN_" <> name <- Map.keys(env),
+          name not in @reserved,
+          name not in @passed_through,
+          String.starts_with?(name, @reserved_prefixes),
+          do: name
+
+    for name <- exact ++ Enum.sort(prefixed), do: {:reserved_variable, name}
   end
 
   defp moved_warnings(pairs), do: for({old, new} <- pairs, do: {:moved_config_key, old, new})

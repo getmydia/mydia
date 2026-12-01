@@ -136,7 +136,12 @@ defmodule Mydia.Plugins.Net.GateProxyTest do
 
       Proxy.put_config(%{config | target: :vpn})
       Mydia.Vpn.put_proxy_ready(ready?)
-      on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
+      Mydia.Vpn.put_proxy_headers([{"proxy-authorization", "Basic bXlkaWE6cHc="}])
+
+      on_exit(fn ->
+        Mydia.Vpn.put_proxy_ready(false)
+        Mydia.Vpn.put_proxy_headers([])
+      end)
     end
 
     defp tracking_resolver(label, answer \\ {:ok, [{203, 0, 113, 10}]}) do

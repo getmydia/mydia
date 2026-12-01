@@ -44,6 +44,7 @@ defmodule Mydia.Downloads.BuiltIn.Supervisor do
          credentials: Keyword.fetch!(opts, :credentials),
          api_port: Keyword.get(opts, :api_port, config.api_port),
          rqbit_path: Keyword.get(opts, :rqbit_path, "rqbit"),
+         vpn_exec_path: Keyword.get(opts, :vpn_exec_path, "vpn-exec"),
          autostart: not config.tunnel?},
         shutdown: @engine_shutdown_ms
       )

@@ -50,6 +50,19 @@ defmodule Mydia.Config.Schema.VpnTest do
     end
   end
 
+  test "control and proxy ports must be valid ports" do
+    assert %Vpn{}.control_port == 47_800
+    assert %Vpn{}.proxy_port == 47_801
+
+    for field <- ["control_port", "proxy_port"], bad <- [0, 65_536] do
+      cs = Vpn.changeset(%Vpn{}, %{field => bad})
+      refute cs.valid?
+      assert Keyword.has_key?(cs.errors, String.to_existing_atom(field))
+    end
+
+    assert Vpn.changeset(%Vpn{}, %{"control_port" => "50000"}).valid?
+  end
+
   test "secrets are redacted from inspect" do
     out = inspect(%Vpn{openvpn_password: "hunter2", wireguard_private_key: "wgkey123"})
     refute out =~ "hunter2"
@@ -58,12 +71,14 @@ defmodule Mydia.Config.Schema.VpnTest do
 
   test "env_vars/0 has one row per field, enabled and provider sharing a variable" do
     rows = Vpn.env_vars()
-    assert length(rows) == 12
-    assert rows |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> length() == 12
+    assert length(rows) == 14
+    assert rows |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> length() == 14
     assert {:enabled, "MYDIA_VPN_SERVICE_PROVIDER"} in rows
     assert {:provider, "MYDIA_VPN_SERVICE_PROVIDER"} in rows
     assert {:type, "MYDIA_VPN_VPN_TYPE"} in rows
     assert {:port_forwarding, "MYDIA_VPN_VPN_PORT_FORWARDING"} in rows
+    assert {:control_port, "MYDIA_VPN_CONTROL_PORT"} in rows
+    assert {:proxy_port, "MYDIA_VPN_PROXY_PORT"} in rows
   end
 
   test "secret_fields/0" do

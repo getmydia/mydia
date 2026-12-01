@@ -8,8 +8,8 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   a crashed BEAM is killed on the next start.
 
   It restarts with backoff up to 5 times, then holds `:crashed` until
-  `restart/1`. With the VPN on, the binary is installed setgid
-  `mydia-torrent` in the image, which is what puts its traffic in the tunnel.
+  `restart/1`. With the VPN on, it is started through `vpn-exec`, which enters the VPN's
+  network namespace and then execs rqbit in place, so the pid is rqbit's.
   """
 
   use GenServer
@@ -34,12 +34,15 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   end
 
   @doc """
-  Starts the child on `listen_port`, or restarts it when the port or the
-  listen address differs from the running one. `listen_ip` is the tunnel
-  address in VPN mode and `nil` otherwise.
+  Starts the child on `listen_port`, or restarts it when the port, the
+  listen address or the network namespace differs from the running one.
+  `listen_ip` is the tunnel address in VPN mode and `nil` otherwise. `netns`
+  identifies the VPN's network namespace (`Mydia.Vpn.Gate`); the root loop
+  rebuilds that namespace when a holder dies, and an rqbit left in the old
+  one has no tunnel, so a new identity restarts it like a new port.
   """
-  def start_engine(server \\ __MODULE__, listen_port, listen_ip \\ nil),
-    do: GenServer.call(server, {:start, listen_port, listen_ip}, @call_timeout_ms)
+  def start_engine(server \\ __MODULE__, listen_port, listen_ip \\ nil, netns \\ nil),
+    do: GenServer.call(server, {:start, listen_port, listen_ip, netns}, @call_timeout_ms)
 
   def stop_engine(server \\ __MODULE__, reason),
     do: GenServer.call(server, {:stop, reason}, @call_timeout_ms)
@@ -51,10 +54,10 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   @spec restart(GenServer.server()) :: :ok | {:error, :not_crashed}
   def restart(server \\ __MODULE__), do: GenServer.call(server, :restart, @call_timeout_ms)
 
-  # `--listen-ip` pins the listening sockets to the tunnel address. Bound to
-  # 0.0.0.0, replies to inbound UDP (uTP, DHT) pick the eth0 source address
-  # before the split-tunnel mark applies, and gluetun's MASQUERADE then remaps
-  # the source port.
+  # `--listen-ip` pins the listening sockets to the tunnel address. Inside the
+  # VPN's network namespace the tunnel is the only route out, but a socket
+  # bound to 0.0.0.0 still lets the kernel pick the reply source per packet;
+  # binding to the tunnel address keeps inbound UDP (uTP, DHT) answered from it.
   @spec args(Config.t(), pos_integer(), pos_integer(), String.t() | nil) :: [String.t()]
   def args(%Config{} = config, api_port, listen_port, listen_ip \\ nil) do
     bind = if config.tunnel?, do: ["--bind-device", config.vpn_interface], else: []
@@ -82,6 +85,7 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
       config: config,
       status: Keyword.get(opts, :status, Status),
       rqbit_path: Keyword.get(opts, :rqbit_path, "rqbit"),
+      vpn_exec_path: Keyword.get(opts, :vpn_exec_path, "vpn-exec"),
       api_port: Keyword.get(opts, :api_port, config.api_port),
       credentials: Keyword.fetch!(opts, :credentials),
       backoff_ms: Keyword.get(opts, :backoff_ms, 2_000),
@@ -90,6 +94,7 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
       os_pid: nil,
       listen_port: nil,
       listen_ip: nil,
+      netns: nil,
       restarts: 0,
       desired: :stopped,
       crashed?: false,
@@ -108,24 +113,26 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   end
 
   # The VPN gate repeats its start every poll. While the engine is meant to
-  # run on this port and address, that is a no-op whether the child is up,
-  # waiting out a backoff or crashed: only a new target, or `restart/1` after a
-  # crash, resets the restart counter.
+  # run on this port, address and namespace, that is a no-op whether the child
+  # is up, waiting out a backoff or crashed: only a new target, or `restart/1`
+  # after a crash, resets the restart counter.
   @impl true
   def handle_call(
-        {:start, listen_port, listen_ip},
+        {:start, listen_port, listen_ip, netns},
         _from,
-        %{desired: :running, listen_port: listen_port, listen_ip: listen_ip} = state
+        %{desired: :running, listen_port: listen_port, listen_ip: listen_ip, netns: netns} =
+          state
       ),
       do: {:reply, :ok, state}
 
-  def handle_call({:start, listen_port, listen_ip}, _from, state) do
+  def handle_call({:start, listen_port, listen_ip, netns}, _from, state) do
     state = state |> cancel_timer() |> kill_child()
 
     state = %{
       state
       | listen_port: listen_port,
         listen_ip: listen_ip,
+        netns: netns,
         desired: :running,
         restarts: 0,
         crashed?: false
@@ -210,21 +217,38 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   defp crashed(state, reason, restarts),
     do: report(%{state | crashed?: true}, {:crashed, reason, restarts})
 
+  # With the VPN on, the child is `vpn-exec rqbit ...`: it enters the VPN's
+  # network namespace and execs rqbit in place. Otherwise rqbit runs directly.
+  @doc false
+  @spec command(Config.t(), String.t(), String.t(), [String.t()]) :: {String.t(), [String.t()]}
+  def command(%Config{tunnel?: true}, _rqbit_path, vpn_exec_path, args),
+    do: {vpn_exec_path, ["rqbit" | args]}
+
+  def command(%Config{}, rqbit_path, _vpn_exec_path, args), do: {rqbit_path, args}
+
   defp spawn_child(state) do
-    case System.find_executable(state.rqbit_path) do
-      nil ->
+    with {:rqbit, rqbit} when is_binary(rqbit) <-
+           {:rqbit, System.find_executable(state.rqbit_path)},
+         {:vpn_exec, vpn_exec} when is_binary(vpn_exec) <- {:vpn_exec, find_vpn_exec(state)},
+         :ok <- ensure_dirs(state.config) do
+      spawn_rqbit({rqbit, vpn_exec}, state)
+    else
+      {:rqbit, nil} ->
         crashed(state, :rqbit_not_found, 0)
 
-      path ->
-        case ensure_dirs(state.config) do
-          :ok ->
-            spawn_rqbit(path, state)
+      {:vpn_exec, nil} ->
+        crashed(state, :vpn_exec_not_found, 0)
 
-          {:error, dir, reason, variable} ->
-            crashed(state, {:path_unwritable, dir, reason, variable}, 0)
-        end
+      {:error, dir, reason, variable} ->
+        crashed(state, {:path_unwritable, dir, reason, variable}, 0)
     end
   end
+
+  # Only a tunneled engine needs the helper; "" stands for "not required".
+  defp find_vpn_exec(%{config: %Config{tunnel?: true}, vpn_exec_path: path}),
+    do: System.find_executable(path)
+
+  defp find_vpn_exec(_state), do: ""
 
   defp ensure_dirs(config) do
     [
@@ -239,8 +263,8 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
     end)
   end
 
-  defp spawn_rqbit(path, state) do
-    case open_port(path, child_env(state), state) do
+  defp spawn_rqbit(paths, state) do
+    case open_port(paths, child_env(state), state) do
       {:ok, port, os_pid} ->
         adopt_child(state, port, os_pid)
 
@@ -263,14 +287,17 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
     Mydia.BoundedCommand.port_env(unset ++ set)
   end
 
-  defp open_port(path, env, state) do
+  defp open_port({rqbit, vpn_exec}, env, state) do
+    args = args(state.config, state.api_port, state.listen_port, state.listen_ip)
+    {executable, argv} = command(state.config, rqbit, vpn_exec, args)
+
     port =
-      Port.open({:spawn_executable, path}, [
+      Port.open({:spawn_executable, executable}, [
         :binary,
         :exit_status,
         :stderr_to_stdout,
         :hide,
-        args: args(state.config, state.api_port, state.listen_port, state.listen_ip),
+        args: argv,
         env: env
       ])
 

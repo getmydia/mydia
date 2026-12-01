@@ -115,6 +115,36 @@ defmodule Mydia.Downloads.BuiltIn.ConfigTest do
     end
   end
 
+  # A tunneled rqbit runs capless in the VPN namespace, where ports below
+  # 1024 need a capability it does not have and a sysctl nothing can set.
+  describe "from_runtime/4 tunneled low ports" do
+    test "a tunneled client with a port below 1024 stays off, with a warning" do
+      config = load([enabled: true, vpn_enabled: true, listen_port: 443], [])
+      refute config.enabled?
+      assert {:tunneled_low_port, 443, 3030} in config.warnings
+
+      config = load([enabled: true, vpn_enabled: true, api_port: 80], [])
+      refute config.enabled?
+      assert {:tunneled_low_port, 51413, 80} in config.warnings
+    end
+
+    test "a direct client keeps its low ports" do
+      config = load([enabled: true, vpn_enabled: true, through_vpn: false, listen_port: 443], [])
+      assert config.enabled?
+      assert config.port == 443
+      refute Enum.any?(config.warnings, &match?({:tunneled_low_port, _, _}, &1))
+
+      assert load([enabled: true, api_port: 80], []).enabled?
+    end
+
+    test "1024 and above, or a client that is off anyway, raise nothing" do
+      assert load([enabled: true, vpn_enabled: true, listen_port: 1024, api_port: 1024], []).enabled?
+
+      assert %Config{warnings: []} =
+               load([enabled: false, vpn_enabled: true, listen_port: 443], [])
+    end
+  end
+
   # Clients are looked up by name, so the built-in client never runs beside
   # another client that has its name.
   describe "from_runtime/4 reserved name" do

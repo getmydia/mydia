@@ -48,7 +48,7 @@ WireGuard private key) are never shown again; the form shows "Saved" and a
 Replace button.
 
 What the UI cannot do is give the container the permissions the VPN needs
-(`NET_ADMIN`, the tun device and a sysctl). When one is missing, the VPN row
+(`NET_ADMIN`, `SYS_ADMIN` and the tun device). When one is missing, the VPN row
 is disabled and shows the exact lines to add to your compose file. Recreate the
 container after adding them.
 
@@ -77,8 +77,7 @@ applies to new grabs; torrents already running finish where they started.
   the built-in client stays off, even when you turn it on, and logs why;
   rename that client and restart.
 - **Download path.** `/data/downloads` by default. Torrent state lives in
-  `/config/rqbit`. In the Docker image, files the engine writes belong to group
-  `mydia-torrent`, with or without the VPN.
+  `/config/rqbit`.
 - **Seeding target.** On the Torrent tab, set a seed ratio, a seed time in
   minutes, or both; the target is reached when either is. When it is, the
   client pauses the torrent, or removes it from the client once it has been
@@ -111,16 +110,16 @@ applies to new grabs; torrents already running finish where they started.
 - **No web UI.** The engine has no web interface of its own, so the Downloads
   page shows no "Open" button for it. Mydia's Downloads page is where you
   manage its torrents.
-- **VPN (experimental).** Mydia runs a patched gluetun that tunnels the
-  built-in client by default. The VPN has its own row in Admin, Settings and
-  runs without the built-in client. To keep torrents on the direct connection
+- **VPN (experimental).** Mydia runs gluetun in a network namespace of its
+  own that tunnels the built-in client by default. The VPN has its own row in
+  Admin, Settings and runs without the built-in client. To keep torrents on the direct connection
   while the VPN stays up, turn off torrents through the VPN
   (`MYDIA_TORRENT_THROUGH_VPN=false`). With torrents through the VPN, the
   engine starts once the VPN is up and a leak check passes, and stops when it
   drops; changing any VPN setting runs the same checks again before the engine
   resumes. With torrents on the direct connection, the engine starts without
-  waiting for the VPN and keeps running when it drops. The panel shows the VPN state,
-  public IP, forwarded port and the reason for any failure.
+  waiting for the VPN and keeps running when it drops. The panel shows the VPN
+  state, public IP, forwarded port and the reason for any failure.
 
 ### Only the files Mydia needs
 
@@ -177,9 +176,12 @@ listed under
 Use them when you manage the container from a compose file. The VPN needs
 the container permissions shown below either way.
 
-Both examples need `NET_ADMIN`, the tun device and the `src_valid_mark`
-sysctl. `init: true` adds an init process that reaps a VPN process left
-behind when gluetun restarts.
+Both examples need `NET_ADMIN`, `SYS_ADMIN` and the tun device. The VPN runs
+in its own network namespace inside the container, so you can use
+`network_mode: host` with it and keep direct remote-access connections (see
+[Remote Access](../how-to/remote-access.md#running-with-the-built-in-vpn)).
+Bridge networking works too. `init: true` adds an init process that reaps a VPN
+process left behind when gluetun restarts.
 
 ProtonVPN with WireGuard and port forwarding:
 
@@ -188,12 +190,12 @@ services:
   mydia:
     image: ghcr.io/getmydia/mydia:latest
     init: true
+    network_mode: host
     cap_add:
       - NET_ADMIN
+      - SYS_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
-    sysctls:
-      - net.ipv4.conf.all.src_valid_mark=1
     environment:
       MYDIA_VPN_SERVICE_PROVIDER: protonvpn
       MYDIA_VPN_VPN_TYPE: wireguard
@@ -209,12 +211,12 @@ services:
   mydia:
     image: ghcr.io/getmydia/mydia:latest
     init: true
+    network_mode: host
     cap_add:
       - NET_ADMIN
+      - SYS_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
-    sysctls:
-      - net.ipv4.conf.all.src_valid_mark=1
     environment:
       MYDIA_VPN_SERVICE_PROVIDER: pia
       MYDIA_VPN_OPENVPN_USER: ${PIA_USER}

@@ -61,6 +61,10 @@ defmodule Mydia.Downloads.BuiltIn.Status do
     do:
       "Another download client is named \"Built-in\", a name reserved for the built-in torrent client, so the built-in client was not enabled. Rename that client (Admin, Download Clients, or its DOWNLOAD_CLIENT_<N>_NAME), then save the built-in client's settings again."
 
+  def describe({:tunneled_low_port, port, api_port}),
+    do:
+      "With torrents going through the VPN, the built-in client's ports must be 1024 or higher (listen port #{port}, API port #{api_port}), so it was not started. Change any port below 1024, or stop sending torrents through the VPN."
+
   def describe({:invalid_port, value}),
     do: "MYDIA_TORRENT_PORT is #{inspect(value)}, not a port number. Using 51413."
 

@@ -247,6 +247,9 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInComponents do
   defp off_reason_label(:ui), do: gettext("Off: turned off in these settings.")
   defp off_reason_label(:name_taken), do: Status.describe({:reserved_name_taken})
 
+  defp off_reason_label({:tunneled_low_port, _port, _api_port} = reason),
+    do: gettext("Off: %{why}", why: Status.describe(reason))
+
   defp off_reason_label({:start_failed, _} = reason),
     do: gettext("Off: %{why}", why: Status.describe(reason))
 

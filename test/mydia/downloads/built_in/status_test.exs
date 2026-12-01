@@ -82,13 +82,17 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
       reasons = [
         :missing_net_admin,
         :missing_tun,
-        :split_group_missing,
+        :missing_sys_admin,
+        :missing_pasta,
+        :vpn_exec_unusable,
+        :mydia_is_root,
         {:reserved_variable, "DNS_ADDRESS"},
         {:invalid_port, "x"},
         {:invalid_api_port, "x"},
         {:invalid_enabled, "maybe"},
         {:invalid_min_free_space, "lots"},
         {:reserved_name_taken},
+        {:tunneled_low_port, 443, 3030},
         {:path_unwritable, "/config/rqbit", :eacces, "MYDIA_TORRENT_STATE_PATH"},
         {:vpn_auth_failed, "bad credentials"},
         :vpn_down,
@@ -118,7 +122,9 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
       assert Status.describe({:vpn_settings_rejected, ["X", "Y"]}) =~ "X, Y"
       assert Status.describe(:missing_net_admin) =~ "cap_add"
       assert Status.describe(:missing_tun) =~ "/dev/net/tun"
-      assert Status.describe(:split_group_missing) =~ "PGID"
+      assert Status.describe(:missing_sys_admin) =~ "cap_add"
+      assert Status.describe(:missing_sys_admin) =~ "SYS_ADMIN"
+      assert Status.describe(:missing_pasta) =~ "pasta"
 
       assert Status.describe({:invalid_min_free_space, "lots"}) =~
                "MYDIA_TORRENT_MIN_FREE_SPACE_GB"

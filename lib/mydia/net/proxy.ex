@@ -46,7 +46,6 @@ defmodule Mydia.Net.Proxy do
           categories: MapSet.t(:indexers | :metadata | :other)
         }
 
-  @vpn_proxy {:http, "127.0.0.1", 8888, []}
   @categories [:indexers, :metadata, :other]
 
   @url_vars ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
@@ -84,32 +83,36 @@ defmodule Mydia.Net.Proxy do
   # effective/2 with the failure kept apart: the variable (or "proxy.url")
   # and the reason, so refresh/2 can report both.
   defp resolve(%Mydia.Config.Schema{proxy: proxy, vpn: vpn}, getenv),
-    do: resolve(proxy, vpn_enabled?(vpn), getenv)
+    do: resolve(proxy, vpn, getenv)
 
-  defp resolve(proxy_config, getenv), do: resolve(proxy_config, false, getenv)
+  defp resolve(proxy_config, getenv), do: resolve(proxy_config, nil, getenv)
 
   defp vpn_enabled?(%{enabled: true}), do: true
   defp vpn_enabled?(_), do: false
 
-  defp resolve(%ProxyConfig{target: :vpn} = proxy_config, vpn_enabled, getenv) do
+  defp vpn_proxy_port(%{proxy_port: port}) when is_integer(port), do: port
+  defp vpn_proxy_port(_), do: %Mydia.Config.Schema.Vpn{}.proxy_port
+
+  defp resolve(%ProxyConfig{target: :vpn} = proxy_config, vpn, getenv) do
     {_url, config_bypass} = layered(proxy_config)
     {bypass_string, bypass_from} = pick_bypass(config_bypass, getenv)
+    port = vpn_proxy_port(vpn)
 
     {:ok,
      %__MODULE__{
-       proxy: @vpn_proxy,
+       proxy: {:http, "127.0.0.1", port, []},
        display_url: "Built-in VPN",
-       endpoint: "127.0.0.1:8888",
+       endpoint: "127.0.0.1:#{port}",
        url_from: :config,
        target: :vpn,
-       unavailable: if(vpn_enabled, do: nil, else: :vpn_target_without_vpn),
+       unavailable: if(vpn_enabled?(vpn), do: nil, else: :vpn_target_without_vpn),
        categories: categories(proxy_config),
        bypass: Bypass.parse(bypass_string),
        bypass_from: bypass_from
      }}
   end
 
-  defp resolve(proxy_config, _vpn_enabled, getenv) do
+  defp resolve(proxy_config, _vpn, getenv) do
     {config_url, config_bypass} = layered(proxy_config)
 
     case pick_url(config_url, getenv) do
@@ -397,17 +400,35 @@ defmodule Mydia.Net.Proxy do
   defp vpn_refusal(%__MODULE__{unavailable: reason}) when not is_nil(reason),
     do: %VpnUnavailableError{reason: reason}
 
+  # gluetun's proxy takes only the credentials the root loop generated, which
+  # the VPN gate publishes before it marks the proxy ready. Without them the
+  # VPN counts as not ready.
   defp vpn_refusal(%__MODULE__{target: :vpn}) do
-    if Mydia.Vpn.proxy_ready?() != true,
-      do: %VpnUnavailableError{reason: Mydia.Vpn.proxy_blocking_reason()}
+    cond do
+      Mydia.Vpn.proxy_ready?() != true ->
+        %VpnUnavailableError{reason: Mydia.Vpn.proxy_blocking_reason()}
+
+      Mydia.Vpn.proxy_headers() == [] ->
+        %VpnUnavailableError{reason: :vpn_unreachable}
+
+      true ->
+        nil
+    end
   end
 
   defp vpn_refusal(%__MODULE__{}), do: nil
 
-  defp proxy_opts(%__MODULE__{proxy: proxy, headers: []}), do: [proxy: proxy]
+  defp proxy_opts(%__MODULE__{proxy: proxy} = config) do
+    case headers(config) do
+      [] -> [proxy: proxy]
+      headers -> [proxy: proxy, proxy_headers: headers]
+    end
+  end
 
-  defp proxy_opts(%__MODULE__{proxy: proxy, headers: headers}),
-    do: [proxy: proxy, proxy_headers: headers]
+  # The VPN target's credentials are read at request time: they change with
+  # every container start.
+  defp headers(%__MODULE__{target: :vpn}), do: Mydia.Vpn.proxy_headers()
+  defp headers(%__MODULE__{headers: headers}), do: headers
 
   defp direct?("", _config), do: true
   defp direct?("localhost", _config), do: true
@@ -458,7 +479,10 @@ defmodule Mydia.Net.Proxy do
     connect = [proxy: proxy, timeout: @test_timeout]
 
     connect =
-      if config.headers == [], do: connect, else: connect ++ [proxy_headers: config.headers]
+      case headers(config) do
+        [] -> connect
+        headers -> connect ++ [proxy_headers: headers]
+      end
 
     started = System.monotonic_time(:millisecond)
 

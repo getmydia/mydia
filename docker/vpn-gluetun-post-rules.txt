@@ -1,0 +1,14 @@
+Installed as /iptables/post-rules.txt, which gluetun runs after setting up its
+firewall. Only lines starting with iptables or ip6tables are read.
+
+The VPN namespace's nft table rewrites every DNS query not made by root to
+gluetun's resolver at 127.0.0.1:53 (killswitch_rules in
+docker/vpn-preflight.sh). A query first routed to a resolver off the
+loopback (a LAN address in the container's /etc/resolv.conf) still shows
+that interface to the output filter after the rewrite, so gluetun's
+firewall, which accepts only loopback, the tunnel and the VPN endpoint,
+would drop it. These accept exactly the rewritten queries, which go nowhere
+but the loopback.
+
+iptables -A OUTPUT -d 127.0.0.1/32 -p udp --dport 53 -m conntrack --ctstate DNAT -j ACCEPT
+iptables -A OUTPUT -d 127.0.0.1/32 -p tcp --dport 53 -m conntrack --ctstate DNAT -j ACCEPT

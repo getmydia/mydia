@@ -16,12 +16,23 @@ defmodule Mydia.Vpn.GateTest do
     start_supervised!({Status, name: status, topic: topic})
     Phoenix.PubSub.subscribe(Mydia.PubSub, topic)
     File.write!(Path.join(dir, "apikey"), "k3y")
+    File.write!(Path.join(dir, "proxyauth"), "mydia:pr0xy\n")
     File.write!(Path.join(dir, "preflight"), "net_admin=ok\ntun=ok\n")
 
     config = %Config{enabled?: true, provider: "protonvpn", port: 51413, gluetun_dir: dir}
-    # Each gate writes its own readiness key, so async tests never share one.
+    # Each gate writes its own readiness and proxy-headers keys, so async
+    # tests never share one.
     ready_key = {__MODULE__, System.unique_integer([:positive])}
-    %{bypass: bypass, status: status, config: config, dir: dir, ready_key: ready_key}
+    headers_key = {__MODULE__, :headers, System.unique_integer([:positive])}
+
+    %{
+      bypass: bypass,
+      status: status,
+      config: config,
+      dir: dir,
+      ready_key: ready_key,
+      headers_key: headers_key
+    }
   end
 
   defp start_vpn(ctx, leak_result) when not is_function(leak_result),
@@ -44,23 +55,30 @@ defmodule Mydia.Vpn.GateTest do
         send(test_pid, {:torrents_blocked, reason})
     end
 
+    # `:gate_default` leaves the gate's own tunnel address reader in place.
+    tunnel_ip =
+      case Map.get(ctx, :tunnel_ip_fun, fn _interface -> {:ok, "10.2.0.2"} end) do
+        :gate_default -> []
+        fun -> [tunnel_ip_fun: fun]
+      end
+
     start_supervised!(
       {Gate,
-       Keyword.merge(
-         [
-           name: :"vpn_#{System.unique_integer([:positive])}",
-           config: ctx.config,
-           status: ctx.status,
-           ready_key: ctx.ready_key,
-           verdict_fun: verdict_fun,
-           tunnel_ip_fun: Map.get(ctx, :tunnel_ip_fun, fn _interface -> {:ok, "10.2.0.2"} end),
-           reverify_ms: Map.get(ctx, :reverify_ms, 60_000),
-           base_url: "http://localhost:#{ctx.bypass.port}",
-           interval_ms: 50,
-           leak_check: fn public_ip -> torrent_side(leak_fun.(public_ip)) end
-         ],
-         Map.get(ctx, :vpn_opts, [])
-       )}
+       [
+         name: :"vpn_#{System.unique_integer([:positive])}",
+         config: ctx.config,
+         status: ctx.status,
+         ready_key: ctx.ready_key,
+         headers_key: ctx.headers_key,
+         verdict_fun: verdict_fun,
+         reverify_ms: Map.get(ctx, :reverify_ms, 60_000),
+         netns_fun: Map.get(ctx, :netns_fun, fn -> {:ok, {0, 4, 1}} end),
+         base_url: "http://localhost:#{ctx.bypass.port}",
+         interval_ms: 50,
+         leak_check: fn public_ip -> torrent_side(leak_fun.(public_ip)) end
+       ]
+       |> Keyword.merge(tunnel_ip)
+       |> Keyword.merge(Map.get(ctx, :vpn_opts, []))}
     )
   end
 
@@ -144,12 +162,12 @@ defmodule Mydia.Vpn.GateTest do
     assert %Status{vpn: {:down, :missing_net_admin}} = Status.get(ctx.status)
   end
 
-  test "a missing split group is reported without calling gluetun", ctx do
-    File.write!(Path.join(ctx.dir, "preflight"), "net_admin=ok\ntun=ok\nsplit_group=missing\n")
+  test "a missing SYS_ADMIN is reported without calling gluetun", ctx do
+    File.write!(Path.join(ctx.dir, "preflight"), "net_admin=ok\ntun=ok\nsys_admin=missing\n")
     start_vpn(ctx, :ok)
 
-    assert_receive {:torrents_blocked, :split_group_missing}, 1_000
-    assert %Status{vpn: {:down, :split_group_missing}} = Status.get(ctx.status)
+    assert_receive {:torrents_blocked, :missing_sys_admin}, 1_000
+    assert %Status{vpn: {:down, :missing_sys_admin}} = Status.get(ctx.status)
   end
 
   test "an unreadable preflight file is reported as such, not as unreachable", ctx do
@@ -380,6 +398,119 @@ defmodule Mydia.Vpn.GateTest do
     assert_receive {:torrents_listen, 51413, "10.2.0.9"}, 1_000
   end
 
+  # The root loop rebuilt the namespace (a holder died) and gluetun came back
+  # on the same addresses and port before the next poll. rqbit is stranded in
+  # the old namespace, so torrents reconnect: one connecting poll, a fresh
+  # leak check, and the new identity on the status for the engine.
+  @tag :capture_log
+  test "a rebuilt namespace reconnects torrents and re-runs the leak check", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    agent = start_state({0, 4, 1})
+    ctx = Map.put(ctx, :netns_fun, fn -> {:ok, Agent.get(agent, & &1)} end)
+    start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
+
+    assert_receive {:leak_check, 1}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    # The startup verdict, so the one asserted below is the rebuild's.
+    assert_received {:torrents_blocked, :vpn_connecting}
+    assert %Status{vpn: {:up, %{netns: {0, 4, 1}}}} = Status.get(ctx.status)
+
+    Agent.update(agent, fn _ -> {0, 4, 2} end)
+    assert_receive {:torrents_blocked, :vpn_connecting}, 1_000
+    assert_receive {:leak_check, 2}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    assert %Status{vpn: {:up, %{netns: {0, 4, 2}}}} = Status.get(ctx.status)
+  end
+
+  # A rebuild between the poll's first identity read and its address reads
+  # must not publish the old identity with the cached leak result: the two
+  # reads disagree, the poll counts as connecting, and the next pass runs a
+  # fresh leak check before torrents listen again.
+  @tag :capture_log
+  test "an identity that changes between reads publishes no cached pass", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    # {reads still to answer with the old identity, the identity after them}
+    agent = start_state({[], {0, 4, 1}})
+
+    netns_fun = fn ->
+      Agent.get_and_update(agent, fn
+        {[next | rest], current} -> {{:ok, next}, {rest, current}}
+        {[], current} = state -> {{:ok, current}, state}
+      end)
+    end
+
+    # Polls only when the test sends one, so each step is one poll.
+    ctx =
+      ctx
+      |> Map.put(:netns_fun, netns_fun)
+      |> Map.put(:vpn_opts, interval_ms: 60_000)
+
+    pid = start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
+
+    assert_receive {:leak_check, 1}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    flush_verdicts()
+
+    # This poll's first read still sees the old namespace, its second read
+    # the new one: connecting, with no cached pass in between.
+    Agent.update(agent, fn _ -> {[{0, 4, 1}], {0, 4, 2}} end)
+    send(pid, :poll)
+    assert next_verdict() == {:torrents_blocked, :vpn_connecting}
+    refute match?(%Status{vpn: {:up, _}}, Status.get(ctx.status))
+
+    # The next poll sees the new namespace on both reads, after the one
+    # that recorded the move, and checks again before torrents listen.
+    send(pid, :poll)
+    send(pid, :poll)
+    assert_receive {:leak_check, 2}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    assert %Status{vpn: {:up, %{netns: {0, 4, 2}}}} = Status.get(ctx.status)
+  end
+
+  # The first verdict a poll sends: listening, or blocked.
+  defp next_verdict do
+    receive do
+      {:torrents_listen, _, _} = listen -> listen
+      {:torrents_blocked, _} = blocked -> blocked
+    after
+      1_000 -> flunk("no verdict from the poll")
+    end
+  end
+
+  test "an unreadable namespace keeps the tunnel connecting", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    ctx = Map.put(ctx, :netns_fun, fn -> :error end)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_blocked, :vpn_connecting}, 1_000
+    refute_received {:torrents_ready, _}
+  end
+
+  test "read_netns identifies what the link points at, and fails on a missing link", ctx do
+    target = Path.join(ctx.dir, "ns-target")
+    File.write!(target, "")
+    link = Path.join(ctx.dir, "ns-link")
+    File.ln_s!(target, link)
+
+    %File.Stat{inode: inode} = File.stat!(target)
+    assert {:ok, {_major, _minor, ^inode}} = Gate.read_netns(link)
+    assert Gate.read_netns(Path.join(ctx.dir, "absent")) == :error
+  end
+
+  # A tunneled rqbit cannot listen below 1024; such a forward is a failed
+  # one, and the engine keeps the static port.
+  @tag :capture_log
+  test "a forwarded port below 1024 is never handed to the engine", ctx do
+    gluetun(ctx.bypass, "running", 443)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    refute_received {:torrents_listen, 443, _}
+
+    assert {:failed, {:port_forward_failed, message}, 51413} = Status.get(ctx.status).port
+    assert message =~ "port 443, below 1024"
+  end
+
   @tag :capture_log
   test "a leak check that raises blocks torrents and the gate survives", ctx do
     gluetun(ctx.bypass, "running", 0)
@@ -413,6 +544,24 @@ defmodule Mydia.Vpn.GateTest do
 
     assert %Status{vpn: {:up, _}, leak: %{torrent: {:error, :leak_detected}}} =
              Status.get(ctx.status)
+  end
+
+  test "the control server defaults to the configured control port", ctx do
+    config = %{ctx.config | control_port: 50_000}
+
+    pid =
+      start_supervised!(
+        {Gate,
+         name: :"vpn_#{System.unique_integer([:positive])}",
+         config: config,
+         status: ctx.status,
+         ready_key: ctx.ready_key,
+         interval_ms: 60_000}
+      )
+
+    assert :sys.get_state(pid).base_url == "http://127.0.0.1:50000"
+    assert %Mydia.Vpn.Config{} = ctx.config
+    assert Mydia.Vpn.Config.control_url(%Mydia.Vpn.Config{}) == "http://127.0.0.1:47800"
   end
 
   describe "a reverify that cannot reach the relay" do
@@ -560,6 +709,67 @@ defmodule Mydia.Vpn.GateTest do
     assert_receive {:torrents_listen, 40_123, "10.2.0.2"}, 1_000
     Agent.update(agent, fn _ -> "10.2.0.9" end)
     assert_receive {:torrents_listen, 40_123, "10.2.0.9"}, 1_000
+  end
+
+  # The tunnel exists only in the VPN's namespace, so the BEAM's own `ip`
+  # would never see it.
+  test "the tunnel address is read through vpn-exec, in the VPN's namespace", %{dir: dir} do
+    assert Gate.tunnel_ip_command("tun0", "vpn-exec") ==
+             {"vpn-exec", ["ip", "-4", "-o", "addr", "show", "dev", "tun0"]}
+
+    stub = Path.join(dir, "vpn-exec")
+
+    File.write!(stub, """
+    #!/bin/sh
+    [ "$*" = "ip -4 -o addr show dev wg0" ] || exit 2
+    echo "7: wg0    inet 10.64.1.2/32 scope global wg0\\\\       valid_lft forever"
+    """)
+
+    File.chmod!(stub, 0o755)
+
+    assert Gate.read_tunnel_ip("wg0", stub) == {:ok, "10.64.1.2"}
+    assert {:error, {:exit, 2, _}} = Gate.read_tunnel_ip("tun0", stub)
+  end
+
+  test "the gate reads the tunnel address with the vpn-exec it is given", ctx do
+    stub = Path.join(ctx.dir, "vpn-exec")
+
+    File.write!(stub, """
+    #!/bin/sh
+    [ "$1 $6 $7" = "ip dev tun0" ] && echo "7: tun0    inet 10.2.0.7/32 scope global tun0"
+    """)
+
+    File.chmod!(stub, 0o755)
+    gluetun(ctx.bypass, "running", 40_123)
+
+    ctx
+    |> Map.put(:tunnel_ip_fun, :gate_default)
+    |> Map.put(:vpn_opts, vpn_exec: stub)
+    |> Map.put(:config, %{ctx.config | interface: "tun0"})
+    |> start_vpn(:ok)
+
+    assert_receive {:torrents_listen, 40_123, "10.2.0.7"}, 1_000
+  end
+
+  test "missing proxy credentials keep the VPN down and the proxy unready", ctx do
+    File.rm!(Path.join(ctx.dir, "proxyauth"))
+    gluetun(ctx.bypass, "running", 0)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_blocked, :vpn_unreachable}, 1_000
+    refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
+    assert Mydia.Vpn.proxy_headers(ctx.headers_key) == []
+  end
+
+  test "the proxy credentials are published before the proxy is ready", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_ready, _}, 1_000
+    assert Mydia.Vpn.proxy_ready?(ctx.ready_key)
+
+    assert Mydia.Vpn.proxy_headers(ctx.headers_key) ==
+             [{"proxy-authorization", "Basic " <> Base.encode64("mydia:pr0xy")}]
   end
 
   test "the tunnel address is parsed from ip output" do

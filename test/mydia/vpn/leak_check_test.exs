@@ -3,6 +3,8 @@ defmodule Mydia.Vpn.LeakCheckTest do
 
   alias Mydia.Vpn.LeakCheck
 
+  @proxy_headers [{"proxy-authorization", "Basic " <> Base.encode64("mydia:pw")}]
+
   # The torrent side alone, as before the proxy side existed.
   defp run(torrent, mydia) do
     LeakCheck.run(
@@ -98,7 +100,9 @@ defmodule Mydia.Vpn.LeakCheckTest do
              @invalid
   end
 
-  # These run the real curl the container ships (as `torrent-curl`) against a
+  @fake_vpn_exec Path.expand("../../support/fixtures/fake_vpn_exec.sh", __DIR__)
+
+  # These run the real curl the container ships (through `vpn-exec`) against a
   # raw TCP server, so curl's retry and output handling are what is tested.
   describe "the torrent-side request" do
     @describetag skip: is_nil(System.find_executable("curl")) && "curl not on PATH"
@@ -132,7 +136,7 @@ defmodule Mydia.Vpn.LeakCheckTest do
       LeakCheck.run(
         sides: [:torrent],
         relay_url: relay_url,
-        torrent_curl: "curl",
+        vpn_exec: @fake_vpn_exec,
         mydia_ip_fun: fn _url -> {:ok, "198.51.100.7"} end
       )
       |> Map.fetch!(:torrent)
@@ -266,12 +270,12 @@ defmodule Mydia.Vpn.LeakCheckTest do
       assert both(@vpn, @vpn, @direct) == %{torrent: :ok, proxy: :ok}
     end
 
-    test "alone, the torrent side is skipped and torrent-curl never runs" do
+    test "alone, the torrent side is skipped and vpn-exec never runs" do
       assert LeakCheck.run(
                sides: [:proxy],
                relay_url: "https://relay.invalid",
                expected_ip: "203.0.113.9",
-               torrent_ip_fun: fn _url -> flunk("torrent-curl ran") end,
+               torrent_ip_fun: fn _url -> flunk("vpn-exec ran") end,
                proxy_ip_fun: fn _url -> @vpn end,
                mydia_ip_fun: fn _url -> @direct end
              ) == %{torrent: :skipped, proxy: :ok}
@@ -355,15 +359,55 @@ defmodule Mydia.Vpn.LeakCheckTest do
                  sides: [:proxy],
                  relay_url: "https://relay.invalid",
                  expected_ip: "203.0.113.9",
+                 proxy_headers: @proxy_headers,
                  proxy_req_options: [plug: plug],
                  mydia_ip_fun: fn _url -> @direct end
                )
 
       assert_received {:proxied, _private}
 
-      request = LeakCheck.proxy_request()
+      request = LeakCheck.proxy_request(@proxy_headers)
       assert Mydia.Net.Egress.category(request) == :direct
-      assert request.options.connect_options[:proxy] == {:http, "127.0.0.1", 8888, []}
+      assert request.options.connect_options[:proxy] == {:http, "127.0.0.1", 47801, []}
+      assert request.options.connect_options[:proxy_headers] == @proxy_headers
+    end
+
+    # gluetun's proxy takes only the generated credentials.
+    test "without proxy credentials the proxy side fails without a request" do
+      plug = fn _conn -> flunk("the proxy side sent a request without credentials") end
+
+      for opts <- [[], [proxy_headers: []]] do
+        assert %{
+                 proxy: {:error, {:proxy_leak_check_failed, "no credentials for the VPN's proxy"}}
+               } =
+                 LeakCheck.run(
+                   [
+                     sides: [:proxy],
+                     relay_url: "https://relay.invalid",
+                     expected_ip: "203.0.113.9",
+                     proxy_req_options: [plug: plug],
+                     mydia_ip_fun: fn _url -> @direct end
+                   ] ++ opts
+                 )
+      end
+    end
+
+    test "the proxy-authorization header reaches the proxy" do
+      {:ok, proxy} = Mydia.Test.ConnectProxy.start(respond: {:status, 407})
+      request = LeakCheck.proxy_request(@proxy_headers)
+
+      connect =
+        Keyword.put(request.options.connect_options, :proxy, {:http, "127.0.0.1", proxy.port, []})
+
+      Req.get(request,
+        url: "https://relay.example.test/ip",
+        connect_options: connect,
+        retry: false
+      )
+
+      assert [head] = Mydia.Test.ConnectProxy.heads(proxy.log)
+      assert head =~ "CONNECT relay.example.test:443 HTTP/1.1\r\n"
+      assert head =~ ~r/^proxy-authorization: Basic #{Base.encode64("mydia:pw")}\r$/mi
     end
   end
 end

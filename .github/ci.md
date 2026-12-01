@@ -965,7 +965,41 @@ static-pie binary with no runtime library dependency. `gluetun` is
 `CGO_ENABLED=0`. The runtime stage copies both binaries; `rqbit` and
 `torrent-curl` are setgid `mydia-torrent`. Each stage builds alone with
 `docker build --target rqbit .` or `--target gluetun .`. Rebasing the patches
-is in `vendor/gluetun/README.md`.
+is in `vendor/gluetun/README.md`. `passt` builds pasta from the upstream tag in
+`vendor/passt/VERSION` with `vendor/passt/patches/` applied, and the runtime
+and `vpn-netns-test` stages install it in place of Alpine's `passt` package;
+`vendor/passt/README.md` says why and when the patch can go.
+
+`Docker / VPN netns e2e` (`vpn-netns-e2e` in `ci-docker.yml`) proves the VPN
+kill switch on the runner's real kernel with no VPN account, on pull requests
+that touch its inputs (`docker/vpn-*`, `vendor/gluetun/`, `vendor/passt/`,
+the `Dockerfile`) and on every master push. It builds the `vpn-netns-test` stage (Alpine with
+pasta, nftables, gluetun, vpn-exec and the root loop, no Elixir release)
+with the read-only `:buildcache-sqlite` cache, then runs
+`docker/vpn-netns-e2e.sh` in it with `--network host`, Docker's default
+seccomp profile, `--cap-drop ALL` and only `NET_ADMIN`, `SYS_ADMIN`, `SETUID`,
+`SETGID` and `NET_BIND_SERVICE`. `ubuntu-latest` also enforces Docker's
+default AppArmor profile, `docker-default`, which denies every mount; the
+script's first line prints the confinement, so a log that does not say
+`docker-default (enforce)` did not test it. That profile is why the VPN
+namespace is built with no mount at all, and together with the seccomp
+profile's `pivot_root()` denial it is why pasta is built from source with a
+patch (`vendor/passt/`); this job is what catches a pasta that stops
+starting, or a mount creeping back in. A machine without AppArmor passes
+checks this runner fails.
+The script sources `vpn-preflight` with `VPN_PREFLIGHT_FUNCTIONS_ONLY=1` and
+uses its own `netns_up`, `start_pasta` and `engine_start`, so it tests the
+code that ships, and prints one `PASS`, `FAIL` or `SKIP` line per check: user
+mydia gets nothing out over IPv4 or IPv6 through vpn-exec while root does,
+mydia's DNS lands on gluetun's resolver, gluetun leaves `/etc/resolv.conf`
+alone, pasta forwards the loopback ports, and gluetun started on bogus PIA
+credentials (so its tunnel never comes up) has an HTTP proxy that answers
+through pasta and still fetches nothing. Host networking means a bug could
+touch the runner itself, so the job snapshots `ip route`, `ip rule` (both
+families), `ip netns list` and `sudo nft -s list ruleset` (`-s` drops the
+counters) before the run and fails on any difference after it. Run it locally
+with `docker build --target vpn-netns-test -t mydia-vpn-test .` and the same
+`docker run` line.
 
 ## Docker tags
 

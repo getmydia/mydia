@@ -29,18 +29,9 @@ CURRENT_GID=$(id -g mydia 2>/dev/null || echo 1000)
 if [ "$PUID" != "$CURRENT_UID" ] || [ "$PGID" != "$CURRENT_GID" ]; then
     echo "Updating mydia user UID:GID to $PUID:$PGID..."
 
-    # The VPN's split groups are pinned to GIDs 65530 and 65531 and must
-    # survive the remap.
-    case $PGID in
-        65530 | 65531)
-            echo "  Warning: PGID $PGID is reserved for the VPN groups 'mydia-torrent' and 'mydia-vpn'; leaving the group IDs alone"
-            PGID="$CURRENT_GID"
-            ;;
-    esac
-
     # Check if target GID is already in use by another group
     EXISTING_GROUP=$(getent group "$PGID" 2>/dev/null | cut -d: -f1)
-    if [ -n "$EXISTING_GROUP" ] && [ "$EXISTING_GROUP" != "mydia" ] && [ "$EXISTING_GROUP" != "mydia-torrent" ] && [ "$EXISTING_GROUP" != "mydia-vpn" ]; then
+    if [ -n "$EXISTING_GROUP" ] && [ "$EXISTING_GROUP" != "mydia" ]; then
         echo "  GID $PGID is already in use by group '$EXISTING_GROUP', removing it..."
         # Try multiple deletion methods
         if ! delgroup "$EXISTING_GROUP" 2>/dev/null && \
@@ -68,6 +59,16 @@ if [ "$PUID" != "$CURRENT_UID" ] || [ "$PGID" != "$CURRENT_GID" ]; then
         echo "  Recreating user with UID $PUID..."
         deluser mydia 2>/dev/null || true
         adduser -D -u "$PUID" -G mydia mydia
+    fi
+
+    # vpn-exec is 0750 root:mydia, so the remap leaves it with the old gid and
+    # mydia loses exec. Re-group it, then re-apply the file capabilities:
+    # chgrp clears security.capability, so setcap must come after it. Fail
+    # soft: a missing helper or an unsupported filesystem must never abort boot.
+    if [ -x /usr/local/bin/vpn-exec ]; then
+        chgrp mydia /usr/local/bin/vpn-exec 2>/dev/null &&
+            setcap cap_sys_admin+ep /usr/local/bin/vpn-exec 2>/dev/null ||
+            echo "  Warning: could not refresh vpn-exec group and capabilities; the built-in VPN may not work"
     fi
 
     echo "  Successfully set mydia user to UID:GID $PUID:$PGID"

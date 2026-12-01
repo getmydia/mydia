@@ -52,7 +52,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
       status(vpn: @up, leak: ok_leak(), port: {:forwarded, 41_000, DateTime.utc_now()})
     )
 
-    assert_receive {:engine, {:start, 41_000, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 41_000, "10.2.0.2", nil}}, 1_000
   end
 
   test "an up tunnel with a passed torrent leak check starts the engine on the forwarded port",
@@ -65,22 +65,22 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
       status(vpn: @up, leak: ok_leak(), port: {:forwarded, 41_000, DateTime.utc_now()})
     )
 
-    assert_receive {:engine, {:start, 41_000, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 41_000, "10.2.0.2", nil}}, 1_000
   end
 
   test "no forwarded port uses the configured port", ctx do
     start_gate(ctx)
     broadcast(ctx, status(vpn: @up, leak: ok_leak(), port: {:static, 51413}))
-    assert_receive {:engine, {:start, 51413, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", nil}}, 1_000
     broadcast(ctx, status(vpn: @up, leak: ok_leak(), port: nil))
-    assert_receive {:engine, {:start, 51413, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", nil}}, 1_000
   end
 
   test "a failed port forward keeps the last port", ctx do
     start_gate(ctx)
     port = {:failed, {:port_forward_failed, "x"}, 40_999}
     broadcast(ctx, status(vpn: @up, leak: ok_leak(), port: port))
-    assert_receive {:engine, {:start, 40_999, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 40_999, "10.2.0.2", nil}}, 1_000
   end
 
   test "a down tunnel stops the engine with the reason", ctx do
@@ -94,7 +94,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
     assert_receive {:engine, {:stop, :vpn_connecting}}, 1_000
     broadcast(ctx, status(vpn: @up, leak: %{torrent: {:error, :leak_detected}, proxy: :ok}))
     assert_receive {:engine, {:stop, :leak_detected}}, 1_000
-    refute_received {:engine, {:start, _, _}}
+    refute_received {:engine, {:start, _, _, _}}
   end
 
   test "a pending torrent leak check keeps the engine stopped as connecting", ctx do
@@ -102,13 +102,13 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
     broadcast(ctx, status(vpn: @up))
     assert_receive {:engine, {:stop, :vpn_connecting}}, 1_000
     assert_receive {:engine, {:stop, :vpn_connecting}}, 1_000
-    refute_received {:engine, {:start, _, _}}
+    refute_received {:engine, {:start, _, _, _}}
   end
 
   test "a proxy leak does not stop torrents", ctx do
     start_gate(ctx)
     broadcast(ctx, status(vpn: @up, leak: %{torrent: :ok, proxy: {:error, :proxy_leak_detected}}))
-    assert_receive {:engine, {:start, 51413, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", nil}}, 1_000
   end
 
   test "an up tunnel without a tunnel address stops the engine", ctx do
@@ -118,19 +118,31 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
     vpn = {:up, %{provider: "mullvad", public_ip: "203.0.113.5", tunnel_ip: ""}}
     broadcast(ctx, status(vpn: vpn, leak: ok_leak()))
     assert_receive {:engine, {:stop, :vpn_connecting}}, 1_000
-    refute_received {:engine, {:start, _, _}}
+    refute_received {:engine, {:start, _, _, _}}
   end
 
   test "engine calls repeat on every status and a changed tunnel address follows", ctx do
     start_gate(ctx)
     broadcast(ctx, status(vpn: @up, leak: ok_leak()))
     broadcast(ctx, status(vpn: @up, leak: ok_leak()))
-    assert_receive {:engine, {:start, 51413, "10.2.0.2"}}, 1_000
-    assert_receive {:engine, {:start, 51413, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", nil}}, 1_000
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", nil}}, 1_000
 
     moved = {:up, %{provider: "mullvad", public_ip: "203.0.113.5", tunnel_ip: "10.2.0.9"}}
     broadcast(ctx, status(vpn: moved, leak: ok_leak()))
-    assert_receive {:engine, {:start, 51413, "10.2.0.9"}}, 1_000
+    assert_receive {:engine, {:start, 51413, "10.2.0.9", nil}}, 1_000
+  end
+
+  # A rebuilt namespace can come back with the same port and addresses; only
+  # its identity tells the engine that rqbit is stranded in the old one.
+  test "the namespace identity reaches the engine with the port and address", ctx do
+    start_gate(ctx)
+    {:up, up} = @up
+    broadcast(ctx, status(vpn: {:up, Map.put(up, :netns, {0, 4, 1})}, leak: ok_leak()))
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", {0, 4, 1}}}, 1_000
+
+    broadcast(ctx, status(vpn: {:up, Map.put(up, :netns, {0, 4, 2})}, leak: ok_leak()))
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", {0, 4, 2}}}, 1_000
   end
 
   test "an engine call that exits does not crash the gate", ctx do
@@ -143,7 +155,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnGateTest do
 
     pid = start_gate(%{ctx | engine_fun: engine_fun})
     broadcast(ctx, status(vpn: @up, leak: ok_leak()))
-    assert_receive {:engine, {:start, 51413, "10.2.0.2"}}, 1_000
+    assert_receive {:engine, {:start, 51413, "10.2.0.2", nil}}, 1_000
     # The callback sends before it exits; a synchronous call returns only
     # once the gate has handled that exit.
     :sys.get_state(pid)

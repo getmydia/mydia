@@ -93,7 +93,8 @@ defmodule Mydia.Health.Alerts.Observations do
         %{
           title: "Downloads stopped: the built-in client is blocked",
           detail: Status.describe(reason),
-          fix_path: "/admin/clients"
+          fix_path: "/admin/clients",
+          immediate: immediate?(reason)
         }
     end
   end
@@ -112,10 +113,15 @@ defmodule Mydia.Health.Alerts.Observations do
         %{
           title: "The built-in VPN is not working",
           detail: VpnStatus.describe(reason),
-          fix_path: @vpn_fix_path
+          fix_path: @vpn_fix_path,
+          immediate: immediate?(reason)
         }
     end
   end
+
+  # A container missing a capability stays that way until it is recreated, so
+  # these skip the 10-minute grace.
+  defp immediate?(reason), do: reason in Mydia.Vpn.Preflight.reasons()
 
   # VPN keys left under built_in_torrent in the YAML file are ignored, so the
   # VPN the operator configured there is not running.

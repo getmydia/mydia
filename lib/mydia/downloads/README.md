@@ -162,7 +162,9 @@ seeding), so it needs no warning.
 `Mydia.Vpn` (`lib/mydia/vpn/`), which runs on its own, whether or not the client is enabled, since
 Mydia's own requests can use its proxy too. The designs are
 `design/specs/2026-11-12-ui-builtin-torrent-vpn-design.md` and
-`design/specs/2026-11-28-vpn-split-routing-design.md`.
+`design/specs/2026-11-28-vpn-split-routing-design.md` (split mode, since
+removed) and `design/specs/2026-11-30-vpn-netns-design.md` (the namespace
+below).
 
 **Configuration.** The `built_in_torrent` section of `Mydia.Config.Schema`
 (`Config.Schema.BuiltInTorrent`) and the `vpn` section (`Config.Schema.Vpn`) are
@@ -250,7 +252,7 @@ overlay (`Config.Env.BuiltInTorrentEnv`), as `MYDIA_TORRENT_DOWNLOAD_LIMIT`
 and `MYDIA_TORRENT_UPLOAD_LIMIT` do for the limits; an env value wins and
 makes the form field read-only.
 
-**Child environment.** rqbit and `torrent-curl` are spawned with every
+**Child environment.** rqbit and the leak check's `curl` are spawned with every
 `MYDIA_VPN_*` variable and Mydia's secrets unset
 (`BuiltIn.Config.child_env_unset/1`).
 
@@ -266,9 +268,9 @@ torrents are tunneled, a VPN that is down or a failed torrent leak check
 instead of a connection error to loopback, so a grab fails with the cause and
 `ClientHealth` shows it. Unmanaged rqbit configs skip the guard.
 
-**Leak check sides.** `Mydia.Vpn.LeakCheck` has a torrent side (`torrent-curl`,
+**Leak check sides.** `Mydia.Vpn.LeakCheck` has a torrent side (`vpn-exec curl`,
 run only while torrents are tunneled, otherwise `:skipped`) and a proxy side
-(the relay asked through gluetun's proxy on `127.0.0.1:8888`, tagged
+(the relay asked through gluetun's proxy on `127.0.0.1:<proxy_port>`, tagged
 `:direct` so routing leaves it alone). Each must see the VPN's public address
 and differ from Mydia's direct one, and each has its own result in
 `Mydia.Vpn.Status`'s `leak` part: a failed torrent side blocks torrents, a
@@ -298,16 +300,116 @@ change for the admin panel and the health alerts. The gate writes proxy
 readiness to a `:persistent_term` on every change and clears it when it stops,
 so routing never calls a process per request.
 
+### The VPN network namespace
+
+The VPN lives in a network namespace of its own inside the container, so
+Mydia and iroh keep the container's own network (the host's, under
+`network_mode: host`) and the VPN rewrites none of it. The root loop creates
+it, so the built-in VPN needs `CAP_SYS_ADMIN` next to `CAP_NET_ADMIN`.
+
+- **No mounts.** Docker's default AppArmor profile (Ubuntu and Debian hosts)
+  denies every mount even with `CAP_SYS_ADMIN`, so the namespace is never
+  named with `ip netns add` (a bind mount) or entered with `ip netns exec`.
+  `vpn-netns-hold` (`docker/vpn-netns-hold.c`) creates it with
+  `unshare(CLONE_NEWNET)` and keeps it alive as two sleeping processes: a
+  root holder with every capability cleared, whose `/proc/<pid>/ns/net` root's
+  tools enter (`nsenter --net=` for nft and gluetun, `--netns` for pasta),
+  and a holder running as mydia, whose path the loop publishes as the
+  symlink `/run/mydia-netns/vpn` for vpn-exec. Opening another process's
+  `/proc/<pid>/ns/net` takes the same uid and no capability the opener
+  lacks (or `CAP_SYS_PTRACE`, which containers lack), hence one holder per
+  side, and a root holder with none, since pasta drops most of its own
+  before it opens the path. Mydia can kill its holder; vpn-exec then fails
+  closed (the dead holder stays a zombie, its path no longer opens and its
+  pid cannot be reused) and the loop rebuilds the namespace. Only root can
+  kill the root holder. The holder prints the mydia holder's pid only once
+  both holders are ready. A rebuilt namespace would strand a running rqbit
+  in the old one, so `Mydia.Vpn.Gate` reads the namespace's identity (device
+  and inode behind `/run/mydia-netns/vpn`) every poll: a new one is a
+  reconnect (a connecting poll, then a fresh leak check), and the identity
+  rides in the up status to `Engine.start_engine/4`, which restarts rqbit
+  on a new identity as on a new port.
+- **Logs.** gluetun and the loop write `/config/gluetun/gluetun.log`; pasta
+  writes `/config/gluetun/pasta.log`, rotated the same way, since pasta
+  outlives gluetun's restarts and its writer would keep appending to a
+  rotated-away `gluetun.log`.
+- **Forwarded ports.** A provider-forwarded port below 1024 is unusable for
+  a tunneled rqbit; the gate reports it as a failed forward (naming the
+  port, logged) and keeps the last forwarded or the static port.
+
+- **pasta** (a locally patched Alpine `passt`, see `vendor/passt/README.md`)
+  links the namespace to the outside in userspace and forwards the loopback
+  ports in the table below into the namespace's loopback, the same number on
+  both sides. rqbit's API port is forwarded only while `TUNNEL_TORRENTS=1`
+  (the default): a direct rqbit listens on it in the container's namespace.
+  These ports must be free on the outer loopback, the host's under host
+  networking. The loop waits up to 10 seconds for pasta to give the namespace
+  a default route before gluetun starts.
+- **Kill switch.** The loop loads an `inet` nft table `mydia_vpn` in the
+  namespace before gluetun starts and leaves it in place across engine
+  restarts. Output is drop by default and allows loopback, the tunnel
+  interface (`tun*`, `wg*`, plus `MYDIA_VPN_VPN_INTERFACE` when it names
+  another), gluetun's WireGuard fwmark, and the pasta link (named `mydia0`
+  with `-I`, since pasta would otherwise copy the outer interface's name, and
+  a host routing through its own `wg0` would hand the link a name the tunnel
+  globs accept) only for root (gluetun, whose own firewall, forced on, covers its proxy, DNS
+  and updater and fails closed while the tunnel is down). Input is drop by
+  default and allows loopback, established traffic and new connections on the
+  tunnel (the forwarded port). Both firewalls apply, so a crashed or
+  restarting engine leaves nothing with a route out.
+- **DNS.** The namespace shares the container's `/etc/resolv.conf`, so the
+  table's `dns` chain rewrites every IPv4 query not made by root to
+  `127.0.0.1:53`, gluetun's resolver, whatever resolver the file names. The
+  filter still sees a rewritten query on the interface it was first routed
+  to, so both firewalls accept exactly those (to `127.0.0.1:53`, conntrack
+  status DNAT): ours in its output chain, gluetun's through
+  `/iptables/post-rules.txt` (`docker/vpn-gluetun-post-rules.txt`). IPv6
+  queries are not rewritten and are dropped. gluetun is built with a patch
+  (`vendor/gluetun/README.md`) and told to point its resolver at
+  `/run/mydia-vpn/resolv.conf`, since writing `/etc/resolv.conf` would
+  change Mydia's own DNS outside the namespace.
+- **`vpn-exec`** (`docker/vpn-exec.c`) is how rqbit and the leak check's
+  `curl` enter the namespace as the unprivileged `mydia` user. It is
+  `root:mydia 0750` with the file capability `cap_sys_admin+ep`, refuses any
+  program not on its allowlist (`rqbit`, `curl`, and `ip` for the gate's
+  tunnel address read), enters the namespace with `setns` through the
+  compiled-in path `/run/mydia-netns/vpn`, drops every capability set and
+  sets `no_new_privs`, then execs. It fails without exec when the namespace
+  or its mydia holder is gone, so the engine can never start direct by
+  accident. The
+  BEAM still owns rqbit as a port: `BuiltIn.Engine` only prefixes the command
+  with `vpn-exec`. The file capability is why the container must not run
+  with `no-new-privileges`. With `through_vpn` off, rqbit is spawned plainly.
+  A tunneled rqbit has no capabilities and the namespace keeps the kernel's
+  unprivileged port floor (1024; lowering it is a `/proc/sys` write), so
+  `BuiltIn.Config` keeps a tunneled client with a listen or API port below
+  1024 off, with `{:tunneled_low_port, port, api_port}` shown as its off
+  reason, rather than letting rqbit fail to bind in a loop.
+
+| Service | Config | Env | Default |
+| --- | --- | --- | --- |
+| gluetun control server | `vpn.control_port` | `MYDIA_VPN_CONTROL_PORT` | 47800 |
+| gluetun HTTP proxy | `vpn.proxy_port` | `MYDIA_VPN_PROXY_PORT` | 47801 |
+| rqbit API, when tunneled | `built_in_torrent.api_port` | `MYDIA_TORRENT_API_PORT` | 3030 |
+
 ### The VPN settings file and the root loop
 
 Mydia never talks to gluetun's settings API. `Mydia.Vpn.SettingsFile` renders
 `/config/gluetun/settings/settings.env` (the `settings/` subdirectory is
 mydia's own; see the trust boundary below): `VPN_ENABLED` plus the allowlisted
-gluetun keys and `TUNNEL_TORRENTS` (`1` or `0`, from
-`built_in_torrent.through_vpn`), one `KEY=value` per line, mode 600, written atomically (temp
-file, rename) and only when the bytes changed. Fields whose env var is set are
-left out, since env reaches gluetun from the root loop's own environment and is
-never copied to disk. A value with a newline is rejected at save.
+gluetun keys, `TUNNEL_TORRENTS` (`1` or `0`, from
+`built_in_torrent.through_vpn`, meaning rqbit runs inside the namespace) and
+the three ports, `CONTROL_PORT`, `PROXY_PORT` and `API_PORT` (rqbit's), one
+`KEY=value` per line, mode 600, written atomically (temp file, rename) and
+only when the bytes changed. Fields whose env var is set are left out, since
+env reaches gluetun from the root loop's own environment and is never copied
+to disk; among the ports that applies to `CONTROL_PORT` and `PROXY_PORT`
+only. `API_PORT` is always written, even when `MYDIA_TORRENT_API_PORT`
+supplies it, because the loop does not read that variable. The loop trims
+`MYDIA_VPN_CONTROL_PORT` and `MYDIA_VPN_PROXY_PORT` as Mydia does, and starts
+neither pasta nor gluetun while two forwarded ports collide (control, proxy,
+and the API port while torrents are tunneled), logging which. A value with a
+newline is rejected at save.
 
 `docker/vpn-preflight.sh` runs as root from the entrypoint and supervises
 gluetun in a loop, every 2 seconds:
@@ -315,10 +417,17 @@ gluetun in a loop, every 2 seconds:
 1. It snapshots the settings file and hashes the snapshot. On a change, or
    when gluetun exits, it stops gluetun if running and starts it with the
    file's allowlisted keys, then the operator's `MYDIA_VPN_*` env (prefix
-   stripped, so env wins), then Mydia's own values (including the HTTP proxy
-   on `127.0.0.1:8888`). `SPLIT_TUNNEL_GID` is `mydia-vpn`'s GID when
-   `TUNNEL_TORRENTS=0` and `mydia-torrent`'s otherwise;
-   `MYDIA_TORRENT_THROUGH_VPN` in the container env wins over the file.
+   stripped, so env wins), then Mydia's own values (the control server and
+   HTTP proxy on `127.0.0.1:<control_port>` and `:<proxy_port>`, gluetun's
+   firewall forced on, the proxy's generated credentials). Every
+   `MYDIA_VPN_FIREWALL*` and `MYDIA_VPN_HTTPPROXY*` variable is dropped, and
+   `Mydia.Vpn.Config` lists it as a reserved-variable warning, except
+   `MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS`, which passes when it is a
+   comma-separated list of ports: gluetun's firewall drops new connections on
+   the tunnel except on the ports it names, so a port forwarded by hand at the
+   provider needs it. gluetun runs
+   under `nsenter --net=/proc/<root holder>/ns/net`, so it never touches the
+   container's own network.
 2. The loop idles while neither `VPN_ENABLED=true` in the file nor
    `MYDIA_VPN_SERVICE_PROVIDER` enables the VPN.
 3. Before each start it refreshes the provider's server list with
@@ -327,12 +436,13 @@ gluetun in a loop, every 2 seconds:
    (the updater hardcodes it) and root never opens a path under `/config`, so
    that file is a root-owned working copy: restored from the config dir as
    mydia when missing and copied back as mydia before each start. Gluetun
-   prefers it over its built-in list when newer. Gluetun's built-in list is frozen at its release, and providers
-   retire servers: PIA renumbered Montreal and gluetun retried the dead
-   addresses forever with `TLS key negotiation failed`. The updater runs
-   before gluetun joins the split group, so it reaches the provider while the
-   tunnel is down. It is skipped for a day after a success and an hour after
-   a failure (stamp in `/run/mydia-vpn/servers-updated`), and never for
+   prefers it over its built-in list when newer. Gluetun's built-in list is
+   frozen at its release, and providers retire servers: PIA renumbered Montreal
+   and gluetun retried the dead addresses forever with `TLS key negotiation failed`. The updater runs
+   in the container's own namespace, outside the VPN's, so it reaches the
+   provider (and a resolver) directly while the tunnel is down. It is
+   skipped for a day after a success and an hour after a failure (stamp in
+   `/run/mydia-vpn/servers-updated`), and never for
    `custom` or `protonvpn` (whose updater needs account credentials). A
    failure only logs; gluetun starts on the list it has. `UPDATER_PERIOD=24h`
    keeps the list fresh while gluetun runs, through the tunnel.
@@ -378,17 +488,39 @@ nothing else; before this, it could `PUT /v1/vpn/settings`, which accepts
 OpenVPN options that run as root.
 
 **Preflight file.** The script writes `/config/gluetun/preflight` on every boot,
-whether or not the built-in client is enabled. It records
-`net_admin`, `tun`, `split_group` (`missing` when either `mydia-torrent` or
-`mydia-vpn` is missing, they share a GID, or one shares mydia's) and
-`src_valid_mark`, and only the first
-three fail the VPN (`Mydia.Vpn.Preflight`). `src_valid_mark` is informational and
-Mydia does not read it yet.
+whether or not the built-in client is enabled. It records `net_admin`,
+`sys_admin` (the capability bit plus a throwaway `unshare -n true`), `tun`,
+`pasta`, `vpn_exec` (missing when the loop has `NoNewPrivs: 1` or `getcap`
+shows vpn-exec without `cap_sys_admin`, as after a PUID or PGID remap without
+`SETFCAP`), `mydia_uid` (missing when user mydia is uid 0, which the kill
+switch's `meta skuid 0` rule cannot tell from gluetun) and `src_valid_mark`.
+All but the last fail the VPN (`Mydia.Vpn.Preflight`: `:missing_net_admin`,
+`:missing_tun`, `:missing_sys_admin`, `:missing_pasta`, `:vpn_exec_unusable`,
+`:mydia_is_root`), and each raises the health banner at once, because only
+recreating the container can fix it. `src_valid_mark` measures the
+container's own namespace, not the tunnel's, so it is informational and Mydia
+does not read it. Nothing sets sysctls in the VPN namespace (that would take
+a remount of `/proc/sys`): it copies its IPv4 conf from the host's initial
+namespace, so a compose `sysctls:` entry does not reach it. WireGuard's
+return traffic passes the host's usual reverse-path filter (off, or loose
+under systemd); a host set to strict `rp_filter=1` would need
+`src_valid_mark=1` on the host itself.
 
-In VPN mode the engine is started with `--listen-ip <tunnel IPv4>`, read from
-`ip -4 -o addr show dev <iface>` as the mydia user, so that inbound UDP replies
-leave the tunnel from the port the peer contacted. See
-`vendor/gluetun/README.md`, "Inbound UDP needs a bound socket".
+**Proxy credentials.** pasta forwards gluetun's proxy to the outer loopback,
+which under host networking is the host's, so the proxy requires credentials.
+The loop generates `mydia:<random>` at each boot: root's copy,
+`/run/mydia-vpn/proxyauth`, becomes `HTTPPROXY_USER`/`HTTPPROXY_PASSWORD`;
+Mydia's copy is `/config/gluetun/proxyauth` (mode 400). `Mydia.Vpn.Gate` reads
+it every poll and publishes the `proxy-authorization` header
+(`Mydia.Vpn.proxy_headers/0`) before it marks the proxy ready; `Net.Proxy`'s
+`:vpn` target and `LeakCheck`'s proxy side send it, and without it the proxy
+counts as not ready. No readable credentials on the loop's side means
+`HTTPPROXY=off`, never an open proxy.
+
+In VPN mode the engine is started with `--listen-ip <tunnel IPv4>`, which the
+gate reads with `vpn-exec ip -4 -o addr show dev <iface>` (the tunnel exists
+only inside the namespace), so that inbound UDP replies leave the tunnel from
+the port the peer contacted.
 
 ## Wanted files and early import (rqbit)
 

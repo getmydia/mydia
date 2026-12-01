@@ -84,6 +84,15 @@ defmodule MydiaWeb.AdminDownloadClientsLive.BuiltInSettingsTest do
       refute has_element?(view, "#built-in-off-reason", "another download client")
     end
 
+    test "a tunneled client with a port below 1024 says why it is off", %{conn: conn} do
+      BuiltIn.clear_runtime()
+      config = %Config{enabled?: false, warnings: [{:tunneled_low_port, 443, 3030}]}
+      start_supervised!({FakeManager, config})
+      {:ok, view, _html} = live(conn, ~p"/admin/clients")
+
+      assert has_element?(view, "#built-in-off-reason", "must be 1024 or higher")
+    end
+
     test "a client whose tree failed to start says so", %{conn: conn} do
       BuiltIn.clear_runtime()
       config = %Config{enabled?: true, warnings: [{:start_failed, :eaddrinuse}]}

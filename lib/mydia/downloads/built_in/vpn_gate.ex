@@ -64,9 +64,14 @@ defmodule Mydia.Downloads.BuiltIn.VpnGate do
 
   def handle_info(_other, state), do: {:noreply, state}
 
-  defp apply_status(state, %Status{vpn: {:up, %{tunnel_ip: ip}}, leak: %{torrent: :ok}} = status)
+  # The namespace identity rides along so a rebuilt namespace restarts rqbit
+  # even when the port and tunnel address come back the same.
+  defp apply_status(
+         state,
+         %Status{vpn: {:up, %{tunnel_ip: ip} = up}, leak: %{torrent: :ok}} = status
+       )
        when is_binary(ip) and ip != "" do
-    call_engine(state, {:start, listen_port(status.port, state.config), ip})
+    call_engine(state, {:start, listen_port(status.port, state.config), ip, Map.get(up, :netns)})
   end
 
   defp apply_status(state, status) do
@@ -93,7 +98,7 @@ defmodule Mydia.Downloads.BuiltIn.VpnGate do
 
   defp default_engine_fun(engine) do
     fn
-      {:start, port, listen_ip} -> Engine.start_engine(engine, port, listen_ip)
+      {:start, port, listen_ip, netns} -> Engine.start_engine(engine, port, listen_ip, netns)
       {:stop, reason} -> Engine.stop_engine(engine, reason)
     end
   end

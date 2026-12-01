@@ -179,6 +179,23 @@ defmodule Mydia.Downloads.BuiltIn.EngineTest do
     end)
   end
 
+  # The root loop rebuilt the VPN namespace: rqbit runs in the old one, with
+  # no tunnel, though the port and address are unchanged.
+  @tag :tmp_dir
+  test "start_engine/4 with the same port and ip in a new namespace restarts the child", ctx do
+    name = start_engine(ctx, [])
+    :ok = Engine.start_engine(name, 6881, "10.2.0.2", {0, 4, 1})
+    wait_until(fn -> match?({:ok, _}, parse_pid(ctx.pid_file)) end)
+    first_pid = read_pid(ctx.pid_file)
+
+    :ok = Engine.start_engine(name, 6881, "10.2.0.2", {0, 4, 1})
+    assert read_pid(ctx.pid_file) == first_pid
+
+    :ok = Engine.start_engine(name, 6881, "10.2.0.2", {0, 4, 2})
+    assert gone?(first_pid)
+    wait_until(fn -> match?({:ok, pid} when pid != first_pid, parse_pid(ctx.pid_file)) end)
+  end
+
   @tag :tmp_dir
   @tag :capture_log
   test "a spawn failure is reported and the engine stays alive", ctx do
@@ -349,6 +366,31 @@ defmodule Mydia.Downloads.BuiltIn.EngineTest do
   test "a missing binary is a named reason", ctx do
     start_engine(ctx, autostart: true, rqbit_path: "/nonexistent/rqbit")
     assert_receive {:built_in_status, %Status{engine: {:crashed, :rqbit_not_found, 0}}}, 1_000
+  end
+
+  @tag :tmp_dir
+  @tag vpn: true
+  test "tunneled, a missing vpn-exec is a named reason", ctx do
+    start_engine(ctx, autostart: true, vpn_exec_path: "/nonexistent/vpn-exec")
+    assert_receive {:built_in_status, %Status{engine: {:crashed, :vpn_exec_not_found, 0}}}, 1_000
+  end
+
+  @tag :tmp_dir
+  @tag vpn: true
+  test "command/4 enters the netns through vpn-exec when tunneled", ctx do
+    assert {"/x/vpn-exec", ["rqbit", "--http-api-listen-addr" | _]} =
+             Engine.command(
+               ctx.config,
+               "/x/rqbit",
+               "/x/vpn-exec",
+               Engine.args(ctx.config, 3030, 6881)
+             )
+  end
+
+  @tag :tmp_dir
+  test "command/4 runs rqbit directly when not tunneled", ctx do
+    args = Engine.args(ctx.config, 3030, 6881)
+    assert {"/x/rqbit", ^args} = Engine.command(ctx.config, "/x/rqbit", "/x/vpn-exec", args)
   end
 
   @tag :tmp_dir

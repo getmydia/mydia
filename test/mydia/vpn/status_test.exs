@@ -85,7 +85,10 @@ defmodule Mydia.Vpn.StatusTest do
       reasons = [
         :missing_net_admin,
         :missing_tun,
-        :split_group_missing,
+        :missing_sys_admin,
+        :missing_pasta,
+        :vpn_exec_unusable,
+        :mydia_is_root,
         {:reserved_variable, "HTTPPROXY"},
         {:vpn_auth_failed, "bad credentials"},
         :vpn_down,
@@ -123,6 +126,14 @@ defmodule Mydia.Vpn.StatusTest do
 
       assert Status.describe({:moved_config_key, "vpn_provider", "provider"}) ==
                "built_in_torrent.vpn_provider moved to vpn.provider in the YAML file."
+    end
+
+    test "the helper and root-user preflight reasons name their fix" do
+      assert Status.describe(:vpn_exec_unusable) ==
+               "The VPN helper cannot enter the VPN namespace. Remove `no-new-privileges` from the container's security options, and if you drop all capabilities and set PUID or PGID, also add `SETFCAP`. Then recreate the container. Torrents that go through the VPN are stopped until then."
+
+      assert Status.describe(:mydia_is_root) ==
+               "The built-in VPN cannot run while Mydia runs as root (PUID=0). Set PUID to a non-root user and recreate the container. Torrents that go through the VPN are stopped until then."
     end
 
     test "an unknown reason is nil from describe_known/1 and generic from describe/1" do

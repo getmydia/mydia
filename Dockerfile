@@ -219,16 +219,51 @@ RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     --mount=type=cache,target=/root/.cargo/git,sharing=locked \
     cargo install rqbit --version "${RQBIT_VERSION}" --locked --root /out
 
-# ── gluetun: patched for split tunnelling (vendor/gluetun/README.md) ─────────
+# ── vpn-exec: runs rqbit and curl inside the vpn netns ───────────────────────
+# Also vpn-netns-hold, the process that keeps that netns alive without a mount.
+FROM alpine:3.24 AS vpn-exec
+RUN apk add --no-cache gcc musl-dev linux-headers
+COPY docker/vpn-exec.c docker/vpn-netns-hold.c /src/
+RUN mkdir -p /out && \
+    gcc -static -O2 -Wall -Werror -o /out/vpn-exec /src/vpn-exec.c && \
+    gcc -static -O2 -Wall -Werror -o /out/vpn-netns-hold /src/vpn-netns-hold.c
+
+# ── gluetun: upstream, pinned by vendor/gluetun/VERSION ──────────────────────
+# With vendor/gluetun/patches/ applied: one patch, so gluetun can be told not
+# to write the container's /etc/resolv.conf (vendor/gluetun/README.md).
 FROM golang:1.26-alpine AS gluetun
 RUN apk add --no-cache git
 COPY vendor/gluetun /vendor-gluetun
 RUN set -eu; \
-    git clone --depth 1 --branch "$(cat /vendor-gluetun/VERSION)" \
+    git -c advice.detachedHead=false clone --depth 1 --branch "$(cat /vendor-gluetun/VERSION)" \
       https://github.com/qdm12/gluetun.git /src; \
     cd /src; \
-    git -c user.email=build@mydia -c user.name=build am /vendor-gluetun/patches/*.patch; \
+    git -c user.name=build -c user.email=build@localhost am /vendor-gluetun/patches/*.patch; \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gluetun ./cmd/gluetun
+
+# ── passt: pasta for the VPN netns, pinned by vendor/passt/VERSION ───────────
+# Built from source with vendor/passt/patches/ so pasta runs under Docker's
+# default seccomp profile, which denies the pivot_root() in its self-sandbox
+# (vendor/passt/README.md). Replaces Alpine's passt package, same version.
+FROM alpine:3.24 AS passt
+# seccomp.sh, which generates the seccomp filter, needs fmt (coreutils).
+RUN apk add --no-cache gcc make musl-dev linux-headers git coreutils
+COPY vendor/passt /vendor-passt
+RUN set -eu; \
+    git -c advice.detachedHead=false clone --depth 1 --branch "$(cat /vendor-passt/VERSION)" \
+      https://passt.top/passt /src; \
+    cd /src; \
+    version="$(cat /vendor-passt/VERSION)"; \
+    commit="$(git rev-parse --short=7 HEAD)"; \
+    if [ "$commit" != "${version##*.}" ]; then \
+      echo "passt tag $version is at $commit, not ${version##*.}" >&2; exit 1; \
+    fi; \
+    git -c user.name=build -c user.email=build@localhost am /vendor-passt/patches/*.patch; \
+    make passt pasta $(if [ "$(uname -m)" = x86_64 ]; then echo passt.avx2 pasta.avx2; fi); \
+    mkdir -p /out; \
+    for f in passt passt.avx2 pasta pasta.avx2; do \
+      if [ -e "$f" ]; then cp -P "$f" /out/; fi; \
+    done
 
 # ── deps: Hex dependencies on top of the toolchain ───────────────────────────
 FROM toolchain AS deps
@@ -408,6 +443,29 @@ RUN --mount=from=guest,target=/guest \
 FROM scratch AS cwasm-out
 COPY --from=cwasm /out/ /
 
+# ── vpn-netns-test: the VPN pieces alone, for the netns e2e (no Elixir release) ─
+# Same Alpine as the runtime stage. Built with
+# `docker build --target vpn-netns-test`; it is never the default target.
+FROM alpine:3.24 AS vpn-netns-test
+RUN apk add --no-cache nftables iproute2 curl su-exec libcap libcap-setcap \
+    openvpn iptables ip6tables ca-certificates && \
+    addgroup -g 1000 mydia && \
+    adduser -D -u 1000 -G mydia mydia
+COPY --from=gluetun /out/gluetun /usr/local/bin/gluetun
+COPY --from=passt /out/ /usr/local/bin/
+# As in the runtime stage: gluetun execs OpenVPN as openvpn2.6.
+RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
+COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
+RUN chown root:mydia /usr/local/bin/vpn-exec && \
+    chmod 0750 /usr/local/bin/vpn-exec && \
+    setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
+COPY --from=vpn-exec /out/vpn-netns-hold /usr/local/bin/vpn-netns-hold
+RUN chmod 0700 /usr/local/bin/vpn-netns-hold
+COPY docker/vpn-gluetun-post-rules.txt /iptables/post-rules.txt
+COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
+COPY docker/vpn-netns-e2e.sh /usr/local/bin/vpn-netns-e2e
+RUN chmod 755 /usr/local/bin/vpn-preflight /usr/local/bin/vpn-netns-e2e
+
 # ============================================
 # Runtime Stage
 # ============================================
@@ -482,7 +540,10 @@ RUN apk add --no-cache \
     openvpn \
     iptables \
     ip6tables \
-    iproute2 && \
+    iproute2 \
+    nftables \
+    libcap \
+    libcap-setcap && \
     if [ "$TARGETARCH" = "amd64" ]; then apk add --no-cache intel-media-driver; fi
 
 # Create app user with default UID/GID (will be updated by entrypoint if needed)
@@ -491,22 +552,22 @@ RUN addgroup -g 1000 mydia && \
 
 COPY --from=rqbit /out/bin/rqbit /usr/local/bin/rqbit
 COPY --from=gluetun /out/gluetun /usr/local/bin/gluetun
+# pasta links the VPN netns to the container's (the passt stage).
+COPY --from=passt /out/ /usr/local/bin/
 # gluetun execs OpenVPN as openvpn2.6 (or openvpn2.5), names upstream's image
 # provides and Alpine's package does not.
 RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
-# The built-in engine and the leak check's curl run as group mydia-torrent:
-# gluetun's split mode tunnels exactly the group SPLIT_TUNNEL_GID names.
-# setgid on the binaries is what switches the group, so the BEAM needs no
-# capabilities. With torrents through the VPN that is mydia-torrent; with
-# torrents direct it is mydia-vpn, which no binary is setgid to, so only
-# gluetun (and its HTTP proxy) is tunneled.
-# GIDs 65530 and 65531 are fixed so the entrypoint's PGID remap can tell these
-# groups from any other and never delete them. PGID=65530 or 65531 is refused.
-RUN addgroup -g 65530 mydia-torrent && \
-    addgroup -g 65531 mydia-vpn && \
-    cp /usr/bin/curl /usr/local/bin/torrent-curl && \
-    chgrp mydia-torrent /usr/local/bin/rqbit /usr/local/bin/torrent-curl && \
-    chmod 2755 /usr/local/bin/rqbit /usr/local/bin/torrent-curl
+# vpn-exec enters the vpn netns for rqbit and curl. Only group mydia may run it,
+# and its file capability is the only privilege the BEAM's children ever get.
+COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
+RUN chown root:mydia /usr/local/bin/vpn-exec && \
+    chmod 0750 /usr/local/bin/vpn-exec && \
+    setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
+# vpn-netns-hold creates and holds the vpn netns; only the root loop runs it.
+COPY --from=vpn-exec /out/vpn-netns-hold /usr/local/bin/vpn-netns-hold
+RUN chmod 0700 /usr/local/bin/vpn-netns-hold
+# gluetun's firewall lets the namespace's DNS redirect through (the file says why).
+COPY docker/vpn-gluetun-post-rules.txt /iptables/post-rules.txt
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
 RUN chmod 755 /usr/local/bin/vpn-preflight
 

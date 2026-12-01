@@ -88,6 +88,35 @@ defmodule MydiaWeb.HealthAlertsTest do
     end
   end
 
+  describe "fatal preflight banner" do
+    setup %{conn: conn} do
+      :persistent_term.put({Alerts, Alerts}, [
+        %Alert{
+          key: :vpn_down,
+          title: "x",
+          detail: Mydia.Vpn.Status.describe(:missing_sys_admin),
+          since: DateTime.utc_now(),
+          fix_path: "/admin/settings#vpn-settings-row"
+        }
+      ])
+
+      on_exit(fn -> :persistent_term.erase({Alerts, Alerts}) end)
+      %{conn: log_in_user(conn, admin_user_fixture())}
+    end
+
+    test "shows on the first render", %{conn: conn} do
+      {:ok, view, html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#sidebar-health-alert")
+      assert html =~ "The built-in VPN is not working"
+    end
+
+    test "the home card carries the SYS_ADMIN fix", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert view |> element("#home-health-alert-0") |> render() =~ "SYS_ADMIN"
+    end
+  end
+
   describe "home card" do
     setup %{conn: conn}, do: %{conn: log_in_user(conn, admin_user_fixture())}
 

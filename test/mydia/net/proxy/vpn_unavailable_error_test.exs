@@ -7,7 +7,10 @@ defmodule Mydia.Net.Proxy.VpnUnavailableErrorTest do
   @vpn_reasons [
     :missing_net_admin,
     :missing_tun,
-    :split_group_missing,
+    :missing_sys_admin,
+    :missing_pasta,
+    :vpn_exec_unusable,
+    :mydia_is_root,
     {:reserved_variable, "HTTPPROXY"},
     {:vpn_auth_failed, "bad credentials"},
     :vpn_down,

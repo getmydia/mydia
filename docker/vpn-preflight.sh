@@ -1,13 +1,32 @@
 #!/bin/sh
-# Checks what the experimental VPN (patched gluetun) needs, then supervises
-# gluetun from a background loop. Runs as root from the entrypoint. Never fails
-# the boot: problems go into /config/gluetun/preflight, which Mydia shows in
-# the admin UI.
+# Checks what the experimental VPN (gluetun) needs, then supervises it from a
+# background loop. Runs as root from the entrypoint. Never fails the boot:
+# problems go into /config/gluetun/preflight, which Mydia shows in the admin
+# UI.
 #
 # The VPN is configured from the admin UI, which writes
 # /config/gluetun/settings/settings.env, or from MYDIA_VPN_* in the container
 # environment, which wins. The loop polls the file every 2 seconds and starts,
-# restarts or stops gluetun to match.
+# restarts or stops the VPN to match.
+#
+# The VPN lives in its own network namespace, so the container's own
+# namespace (often the host's) is never touched. While the VPN is wanted the
+# loop keeps, in this order: the namespace, held open by vpn-netns-hold; the
+# nft kill switch inside it (killswitch_rules), which also sends every DNS
+# query to gluetun's resolver; pasta, which links the namespace to the outer
+# network and forwards the loopback ports Mydia uses to reach gluetun and
+# rqbit; and gluetun itself, run with `nsenter --net`. Gluetun restarts on its
+# own, leaving the rest in place, so the kill switch never lapses. Programs
+# Mydia runs in the namespace (rqbit, for one) enter it through vpn-exec as
+# user mydia.
+#
+# Nothing here mounts. Docker's default AppArmor profile (Ubuntu and Debian
+# hosts) denies every mount, CAP_SYS_ADMIN or not, which rules out
+# `ip netns add` (a bind mount under /run/netns), `ip netns exec` (a /sys
+# remount and a resolv.conf bind) and a private mount namespace. The
+# namespace is reached through /proc/<pid>/ns/net of its holders instead:
+# root's tools use the root holder's, and vpn-exec uses the mydia holder's,
+# through the symlink $netns_link.
 #
 # Trust boundary: Mydia runs as the unprivileged user mydia, and everything
 # under /config belongs to mydia, so a compromised Mydia can swap any path
@@ -25,20 +44,54 @@ set -u
 as_mydia=${VPN_AS_MYDIA:-su-exec mydia}
 
 auth_toml=/run/mydia-vpn/auth.toml
+# The HTTP proxy's credentials, `user:password`, generated at each boot
+# (write_proxy_auth). Mydia reads its own copy, /config/gluetun/proxyauth.
+proxy_auth_file=/run/mydia-vpn/proxyauth
+vpn_exec_bin=/usr/local/bin/vpn-exec
 gluetun_bin=/usr/local/bin/gluetun
 servers_json=/gluetun/servers.json
+netns_hold_bin=/usr/local/bin/vpn-netns-hold
+# Root's, mode 755, never under /config: the symlink vpn-exec opens (a path
+# compiled into vpn-exec) to reach the mydia holder's /proc/<pid>/ns/net.
+netns_dir=/run/mydia-netns
+netns_link=$netns_dir/vpn
+# Where gluetun points its own resolver instead of the container's
+# /etc/resolv.conf (vendor/gluetun/patches/0001). Nothing reads it.
+gluetun_resolv_conf=/run/mydia-vpn/resolv.conf
+# pasta's link inside the namespace. Must not match the kill switch's tunnel
+# globs (tun*, wg*, MYDIA_VPN_VPN_INTERFACE).
+pasta_ifname=mydia0
+# Set by netns_up: the holders' pids, and the path root's tools enter the
+# namespace by (/proc/<root holder>/ns/net). Empty while there is none.
+holder_pid=
+mydia_holder_pid=
+netns_path=
+
+# The loopback ports pasta forwards into the namespace, when nothing sets them.
+default_control_port=47800
+default_proxy_port=47801
+default_api_port=3030
 
 # The settings-file keys the loop accepts, by name, in the order Mydia writes
-# them. All but TUNNEL_TORRENTS are passed to gluetun; TUNNEL_TORRENTS, like
-# VPN_ENABLED, is read by the loop (split_gid) and never passed on.
+# them. All but the loop_only_key ones are passed to gluetun.
 settings_key_allowed() {
     case $1 in
         VPN_SERVICE_PROVIDER | VPN_TYPE | OPENVPN_USER | OPENVPN_PASSWORD | \
             WIREGUARD_PRIVATE_KEY | WIREGUARD_ADDRESSES | SERVER_COUNTRIES | \
             SERVER_REGIONS | SERVER_CITIES | SERVER_HOSTNAMES | VPN_PORT_FORWARDING | \
-            TUNNEL_TORRENTS)
+            TUNNEL_TORRENTS | CONTROL_PORT | PROXY_PORT | API_PORT)
             return 0
             ;;
+    esac
+    return 1
+}
+
+# Accepted keys that never reach gluetun. The ports and TUNNEL_TORRENTS are
+# read by read_ports: rqbit's API port is forwarded into the namespace only
+# while torrents are tunneled.
+loop_only_key() {
+    case $1 in
+        TUNNEL_TORRENTS | CONTROL_PORT | PROXY_PORT | API_PORT) return 0 ;;
     esac
     return 1
 }
@@ -49,8 +102,12 @@ blank() {
 }
 
 # Runs $1 with the environment gluetun gets, replacing this shell (exec), so
-# a background caller's $! is gluetun's pid. $2 is the split group's gid and
-# $3 the settings snapshot. In order, later ones winning under `env -i`:
+# a background caller's $! is gluetun's pid. $2 is the settings snapshot and
+# $3, when given, the path of the network namespace to run $1 in (through
+# `nsenter --net`, which keeps the environment and does not fork). The
+# listeners use
+# $control_port and $proxy_port (read_ports). In order, later ones winning
+# under `env -i`:
 #
 # 1. allowlisted KEY=value lines from the snapshot, passed byte for byte;
 # 2. the operator's MYDIA_VPN_FOO=bar as FOO=bar, plus
@@ -58,13 +115,22 @@ blank() {
 #    reads. A blank value for a key the UI also sets is skipped, so it does
 #    not erase the file's value (Mydia treats it as unset too);
 # 3. Mydia's own values, so they win over any user attempt to set them.
-#    DNS_SERVER stays on: split DNS needs gluetun's resolver, and so does the
-#    HTTP proxy, which Mydia uses as its "built-in VPN" proxy target: it runs
-#    in the split group, so it is tunneled, and patch 0003 sends its lookups
-#    to that resolver. It listens on loopback only. The control
-#    server's only role comes from the root-owned auth file, and the empty
-#    default role grants nothing, so a route that file does not list is
-#    refused.
+#    DNS_SERVER stays on: the kill switch redirects every DNS query made in
+#    the namespace to gluetun's resolver, and the HTTP proxy, which Mydia
+#    uses as its "built-in VPN" proxy target, resolves through it too.
+#    DNS_RESOLV_CONF_PATH keeps gluetun from rewriting the container's
+#    /etc/resolv.conf, which the namespace shares with everything outside
+#    it. The resolver and the proxy listen on the namespace's loopback,
+#    which pasta forwards to the outer loopback; the proxy takes only the
+#    credentials in $proxy_auth_file. The control server's only
+#    role comes from the root-owned auth file, and the empty default role
+#    grants nothing, so a route that file does not list is refused.
+#    Gluetun's own firewall is forced on. Inside the namespace it covers
+#    gluetun's root traffic (the proxy, DNS over TLS, the updater), which
+#    the nft table lets out on any interface: it allows only loopback, the
+#    tunnel and the VPN endpoint, so that traffic fails closed while the
+#    tunnel is down. The nft table (killswitch_rules) covers everything else
+#    and stays in place while gluetun restarts.
 #
 # Each value is passed as one argument, so spaces, quotes, $, * and ? reach
 # gluetun unchanged. Env names come from `env`, which cannot tell a newline
@@ -72,16 +138,18 @@ blank() {
 # actually set is skipped.
 run_with_gluetun_env() {
     bin=$1
-    split_gid=$2
-    settings=$3
+    settings=$2
+    netns=${3:-}
     isset=
     value=
     set --
     if [ -f "$settings" ]; then
         while IFS= read -r line || [ -n "$line" ]; do
             case $line in
-                TUNNEL_TORRENTS=*) ;;
-                *=*) settings_key_allowed "${line%%=*}" && set -- "$@" "$line" ;;
+                *=*)
+                    key=${line%%=*}
+                    settings_key_allowed "$key" && ! loop_only_key "$key" && set -- "$@" "$line"
+                    ;;
             esac
         done < "$settings"
     fi
@@ -90,6 +158,24 @@ run_with_gluetun_env() {
         [ -n "$isset" ] || continue
         eval "value=\${$name}"
         key=${name#MYDIA_VPN_}
+        # MYDIA_VPN_CONTROL_PORT and MYDIA_VPN_PROXY_PORT are read by
+        # read_ports and mean nothing to gluetun.
+        loop_only_key "$key" && continue
+        # Gluetun's firewall is forced on and its HTTP proxy set below, so
+        # none of their settings pass through: not the firewall switch (nor
+        # FIREWALL, the older name gluetun still reads for it), not a subnet
+        # or port list that would widen what gluetun's root traffic may reach,
+        # and not the proxy's address or credentials. The one exception is
+        # FIREWALL_VPN_INPUT_PORTS: gluetun's firewall drops new connections
+        # on the tunnel except on the ports it names, so a port forwarded by
+        # hand at the provider needs it. It only opens tunnel input, and
+        # passes only as a comma-separated list of ports.
+        case $key in
+            FIREWALL_VPN_INPUT_PORTS)
+                port_list "$value" || continue
+                ;;
+            FIREWALL | FIREWALL_* | HTTPPROXY | HTTPPROXY_*) continue ;;
+        esac
         if blank "$value" && { settings_key_allowed "$key" || [ "$key" = SERVICE_PROVIDER ]; }; then
             continue
         fi
@@ -103,94 +189,239 @@ run_with_gluetun_env() {
     done
     blank "${MYDIA_VPN_SERVICE_PROVIDER:-}" ||
         set -- "$@" "VPN_SERVICE_PROVIDER=$MYDIA_VPN_SERVICE_PROVIDER"
+    # The proxy needs the generated credentials: pasta forwards it to the
+    # outer loopback, which under host networking is the host's, so without
+    # them any local user could send traffic through the operator's VPN. No
+    # readable credentials means no proxy at all.
+    proxy_user=
+    proxy_password=
+    [ -r "$proxy_auth_file" ] && IFS=: read -r proxy_user proxy_password < "$proxy_auth_file"
+    if [ -n "$proxy_user" ] && [ -n "$proxy_password" ]; then
+        set -- "$@" HTTPPROXY=on HTTPPROXY_USER="$proxy_user" HTTPPROXY_PASSWORD="$proxy_password"
+    else
+        set -- "$@" HTTPPROXY=off
+    fi
+    # The firewall switch's name at gluetun v3.41.3
+    # (internal/configuration/settings/firewall.go).
+    set -- "$@" \
+        FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on \
+        HTTP_CONTROL_SERVER_ADDRESS="127.0.0.1:$control_port" \
+        HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH="$auth_toml" \
+        HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE='{}' \
+        DNS_ADDRESS=127.0.0.1 \
+        DNS_SERVER=on \
+        DNS_KEEP_NAMESERVER=off \
+        DNS_RESOLV_CONF_PATH="$gluetun_resolv_conf" \
+        HTTPPROXY_LISTENING_ADDRESS="127.0.0.1:$proxy_port" \
+        HTTPPROXY_STEALTH=on
+    [ -z "$netns" ] || set -- "$@" nsenter "--net=$netns"
     # gluetun has no code default for the two pprof rates (upstream's image
     # sets them as Dockerfile ENV) and panics on a nil pointer without them.
     # They come first so the operator's MYDIA_VPN_* can still override them.
     # UPDATER_PERIOD keeps the in-memory server list fresh while gluetun runs
-    # (see update_servers for the refresh before each start). It runs inside
-    # the split group, so it only gets through while the tunnel is up.
+    # (see update_servers for the refresh before each start).
     exec env -i PATH="$PATH" \
         PPROF_BLOCK_PROFILE_RATE=0 \
         PPROF_MUTEX_PROFILE_RATE=0 \
         UPDATER_PERIOD=24h \
         "$@" \
-        SPLIT_TUNNEL_GID="$split_gid" \
-        HTTP_CONTROL_SERVER_ADDRESS=127.0.0.1:8000 \
-        HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH="$auth_toml" \
-        HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE='{}' \
-        DNS_ADDRESS=127.0.0.1 \
-        DNS_SERVER=on \
-        HTTPPROXY=on \
-        HTTPPROXY_LISTENING_ADDRESS=127.0.0.1:8888 \
-        HTTPPROXY_STEALTH=on \
         "$bin"
 }
 
-# Prints the split group's gid for the snapshot $1: $vpn_gid (mydia-vpn)
-# when torrents go direct, else $torrent_gid (mydia-torrent). A
-# MYDIA_TORRENT_THROUGH_VPN that parses as a boolean, as Mydia parses it
-# (true/1/yes/on, false/0/no/off, any case, surrounding blanks ignored),
-# wins; otherwise the snapshot's last TUNNEL_TORRENTS line decides, and
-# only `0` sends torrents direct. Gluetun itself is in the group either way,
-# so its HTTP proxy is always tunneled.
-split_gid() {
-    through=$(printf '%s' "${MYDIA_TORRENT_THROUGH_VPN:-}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
-    case $through in
-        true | 1 | yes | on) through=1 ;;
-        false | 0 | no | off) through=0 ;;
-        *)
-            through=
-            [ -f "$1" ] && through=$(sed -n 's/^TUNNEL_TORRENTS=//p' "$1" | tail -n 1)
-            ;;
-    esac
-    if [ "$through" = 0 ]; then
-        printf '%s' "$vpn_gid"
-    else
-        printf '%s' "$torrent_gid"
-    fi
-}
-
-# Removes the marking rule (patch 0001's `--gid-owner` MARK) of the split
-# group that $1 is not. The namespace keeps a stopped gluetun's rules, and a
-# restarted gluetun only replaces the rules it is about to add, so after the
-# torrent toggle flips the previous group's sockets would stay marked:
-# torrents meant to go direct would stay tunneled. Only the other group's
-# rule goes, so the current group's marking and the kill switch (which
-# matches the mark, not the group) never lapse. Gluetun picks whichever
-# iptables backend works, so every installed variant is tried; -D removes
-# one copy per call, and a missing rule or binary is not an error.
-drop_stale_split_mark() {
-    if [ "$1" = "$torrent_gid" ]; then
-        stale=$vpn_gid
-    else
-        stale=$torrent_gid
-    fi
-    [ -n "$stale" ] || return 0
-    for bin in iptables iptables-nft iptables-legacy ip6tables ip6tables-nft ip6tables-legacy; do
-        command -v "$bin" > /dev/null 2>&1 || continue
-        i=0
-        while [ "$i" -lt 16 ] &&
-            "$bin" -t mangle -D OUTPUT -m owner --gid-owner "$stale" -j MARK --set-mark 0x5154 > /dev/null 2>&1; do
-            i=$((i + 1))
-        done
+# True when $1 is a non-empty comma-separated list of ports (valid_port's
+# rules: 1..65535, no leading zero, no blanks).
+port_list() {
+    [ -n "$1" ] || return 1
+    case $1 in ,* | *, | *,,*) return 1 ;; esac
+    rest=$1
+    while [ -n "$rest" ]; do
+        item=${rest%%,*}
+        [ -n "$item" ] && valid_port "$item" '' > /dev/null || return 1
+        case $rest in
+            *,*) rest=${rest#*,} ;;
+            *) rest= ;;
+        esac
     done
     return 0
 }
 
-# Prints the split groups that are unusable, space-separated, or nothing.
-# $1 is mydia-torrent's gid, $2 mydia-vpn's and $3 mydia's own. Each must
-# exist and differ from mydia's gid, or the setgid binaries (or gluetun
-# alone) would not be told apart from the rest of Mydia's traffic, and the
-# two must differ, or torrents could never go direct.
-bad_split_groups() {
-    bad=
-    if [ -z "$1" ] || [ "$1" = "$3" ]; then
-        bad=mydia-torrent
+# Prints a valid port: $1 when it is a decimal integer in 1..65535 with no
+# leading zero, else $2. A rejected nonblank $1 returns 1.
+valid_port() {
+    case $1 in
+        '')
+            printf '%s' "$2"
+            return 0
+            ;;
+        0* | *[!0-9]*) ;;
+        *)
+            if [ "${#1}" -le 5 ] && [ "$1" -le 65535 ]; then
+                printf '%s' "$1"
+                return 0
+            fi
+            ;;
+    esac
+    printf '%s' "$2"
+    return 1
+}
+
+# Sets control_port, proxy_port and api_port from the snapshot $1 (the last
+# CONTROL_PORT, PROXY_PORT and API_PORT lines), with a non-blank
+# MYDIA_VPN_CONTROL_PORT or MYDIA_VPN_PROXY_PORT winning over the file. A
+# value that is not a port falls back to the default and counts toward
+# $invalid, so run it after read_settings_file. Also sets tunnel_torrents
+# from the last TUNNEL_TORRENTS line: 0 only for an explicit 0, else 1, as
+# Mydia defaults to tunneling.
+read_ports() {
+    file_control=
+    file_proxy=
+    file_api=
+    tunnel_torrents=1
+    if [ -f "$1" ]; then
+        file_control=$(sed -n 's/^CONTROL_PORT=//p' "$1" | tail -n 1)
+        file_proxy=$(sed -n 's/^PROXY_PORT=//p' "$1" | tail -n 1)
+        file_api=$(sed -n 's/^API_PORT=//p' "$1" | tail -n 1)
+        [ "$(sed -n 's/^TUNNEL_TORRENTS=//p' "$1" | tail -n 1)" = 0 ] && tunnel_torrents=0
     fi
-    if [ -z "$2" ] || [ "$2" = "$3" ] || [ "$2" = "$1" ]; then
-        bad=${bad:+$bad }mydia-vpn
+    # Trimmed as Mydia's VpnEnv trims them, so " 50001 " is 50001 on both
+    # sides; whitespace alone counts as unset.
+    blank "${MYDIA_VPN_CONTROL_PORT:-}" || file_control=$(trim "$MYDIA_VPN_CONTROL_PORT")
+    blank "${MYDIA_VPN_PROXY_PORT:-}" || file_proxy=$(trim "$MYDIA_VPN_PROXY_PORT")
+    control_port=$(valid_port "$file_control" "$default_control_port") || invalid=$((invalid + 1))
+    proxy_port=$(valid_port "$file_proxy" "$default_proxy_port") || invalid=$((invalid + 1))
+    api_port=$(valid_port "$file_api" "$default_api_port") || invalid=$((invalid + 1))
+    return 0
+}
+
+# Prints $1 without leading or trailing whitespace.
+trim() {
+    printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
+# Prints the first conflict among the loopback ports the VPN uses, or nothing
+# when there is none. $1 control, $2 proxy, $3 rqbit's API, $4 tunnel_torrents.
+# Pasta forwards each from the outer loopback into the namespace's, so two
+# services on one port cannot both work. The API port counts only while
+# torrents are tunneled; a direct rqbit listens in the outer namespace, where
+# pasta then forwards nothing on its port.
+port_conflict() {
+    if [ "$1" = "$2" ]; then
+        printf 'the control port and the proxy port are both %s' "$1"
+    elif [ "${4:-1}" != 0 ] && [ "$3" = "$1" ]; then
+        printf "the control port and the built-in client's API port are both %s" "$1"
+    elif [ "${4:-1}" != 0 ] && [ "$3" = "$2" ]; then
+        printf "the proxy port and the built-in client's API port are both %s" "$2"
     fi
-    printf '%s' "$bad"
+}
+
+# Prints the nft script for the kill switch: one inet table (IPv4 and IPv6)
+# that exists only inside the namespace. The arguments are the tunnel
+# interface globs, `tun*` and `wg*` by default, plus MYDIA_VPN_VPN_INTERFACE
+# (gluetun's VPN_INTERFACE) when it names another interface: without it the
+# tunnel's own traffic would be dropped. A name that is not a plain
+# interface name (at most 15 of [A-Za-z0-9_.-]) is never written into the
+# rules. Output may leave by loopback or the tunnel; any other interface,
+# which can only be pasta's link, is open only to root and to WireGuard's
+# encapsulated packets. pasta would name that link after the outer
+# interface, which on a host whose default route is itself a tun* or wg*
+# device would match the tunnel globs and let everything out, so pasta_args
+# names it $pasta_ifname, outside them. Root there is gluetun, the
+# only root process in the namespace (vpn-exec children run as mydia, and
+# pasta's sockets live in the outer namespace), and gluetun's own firewall
+# keeps its root traffic to the VPN endpoint while the tunnel is down. Kernel
+# WireGuard sends its UDP with no owning socket, so skuid never matches it;
+# it carries gluetun's fwmark 51820 (0xca6c) instead, and setting a mark
+# (SO_MARK) needs CAP_NET_ADMIN, which mydia's children do not have.
+# Input takes loopback, replies, and new connections on the tunnel (the
+# provider's forwarded port). IPv6 neighbor discovery is accepted both ways:
+# the kernel sends it with no socket owner, and without it pasta's link loses
+# IPv6. The script replaces the table in one transaction, so reloading it
+# never leaves a gap.
+#
+# DNS: the namespace shares the container's /etc/resolv.conf, which names
+# whatever resolver the container uses (127.0.0.53 under systemd-resolved
+# host networking, 127.0.0.11 on a Docker bridge, a LAN address). The dns
+# chain rewrites every IPv4 query (UDP or TCP port 53) not made by root to
+# 127.0.0.1:53, gluetun's resolver, whatever address it was sent to. Root is
+# gluetun, whose own upstream queries must not loop back to itself. NAT runs
+# before the filter chain, but the filter chain still sees the interface the
+# query was first routed to, so a query rewritten from a LAN resolver would
+# match no oifname rule: the output chain accepts exactly those rewritten
+# queries (to 127.0.0.1:53, conntrack status dnat), which reach nothing but
+# the loopback. gluetun's own firewall needs the same exception
+# (docker/vpn-gluetun-post-rules.txt). IPv6 queries are not rewritten, since
+# gluetun's resolver listens on IPv4 only; for anyone but root they are
+# dropped, so a resolver configured by IPv6 alone fails closed.
+killswitch_rules() {
+    if [ "$#" -eq 0 ]; then
+        set -- 'tun*' 'wg*'
+        iface=${MYDIA_VPN_VPN_INTERFACE:-}
+        case $iface in
+            '' | tun* | wg* | *[!A-Za-z0-9_.-]*) ;;
+            # Never pasta's link, which would open the kill switch.
+            "$pasta_ifname") ;;
+            *) [ "${#iface}" -le 15 ] && set -- "$@" "$iface" ;;
+        esac
+    fi
+    nd='icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept'
+    printf '%s\n' \
+        'table inet mydia_vpn' \
+        'delete table inet mydia_vpn' \
+        'table inet mydia_vpn {' \
+        '    chain output {' \
+        '        type filter hook output priority filter; policy drop;' \
+        '        oifname "lo" accept'
+    for glob in "$@"; do
+        printf '        oifname "%s" accept\n' "$glob"
+    done
+    printf '%s\n' \
+        '        ip daddr 127.0.0.1 meta l4proto { tcp, udp } th dport 53 ct status dnat accept' \
+        '        meta skuid 0 accept' \
+        '        meta mark 0x0000ca6c accept' \
+        "        $nd" \
+        '    }' \
+        '    chain dns {' \
+        '        type nat hook output priority dstnat; policy accept;' \
+        '        meta skuid 0 return' \
+        '        meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53' \
+        '        meta nfproto ipv4 tcp dport 53 dnat ip to 127.0.0.1:53' \
+        '    }' \
+        '    chain input {' \
+        '        type filter hook input priority filter; policy drop;' \
+        '        iifname "lo" accept' \
+        '        ct state established,related accept'
+    for glob in "$@"; do
+        printf '        iifname "%s" ct state new accept\n' "$glob"
+    done
+    printf '%s\n' \
+        "        $nd" \
+        '    }' \
+        '}'
+}
+
+# Prints pasta's arguments: configure the namespace like the outer one, do
+# not map the gateway address to the outer host (so root in the namespace
+# cannot reach the outer loopback through it), stay in the foreground,
+# forward nothing automatically, and forward only the loopback TCP ports
+# ($1 control, $2 proxy, $3 rqbit's API) from the outer loopback into the
+# namespace's. rqbit's API port is forwarded only when $4 (tunnel_torrents)
+# is 1, the default: with torrents direct, rqbit listens on that port in
+# the outer namespace itself, and the two would fight over it.
+#
+# --host-lo-to-ns-lo: without it pasta delivers a loopback forward to the
+# namespace's interface address, where nothing listens (gluetun and rqbit
+# bind 127.0.0.1), and every connection is refused.
+# --runas 0: pasta started as root otherwise drops to nobody before it
+# joins the namespace, and nobody cannot setns into a namespace owned by the
+# container's user namespace ("Couldn't switch to pasta namespaces").
+# --netns is $netns_path, the root holder's /proc/<pid>/ns/net.
+# --no-netns-quit: pasta would otherwise watch that path's directory to exit
+# with the namespace; the loop stops it itself.
+# -I $pasta_ifname: the link's name in the namespace, never the outer
+# interface's, which could match the kill switch's tun*/wg* globs.
+pasta_args() {
+    printf '%s' "--config-net --netns $netns_path --no-netns-quit -I $pasta_ifname --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2"
+    [ "${4:-1}" = 0 ] || printf '%s' " -t 127.0.0.1/$3"
 }
 
 # Reads the snapshot $1 into settings_enabled (true only for VPN_ENABLED=true,
@@ -272,6 +503,40 @@ write_auth_toml() {
             'routes = ["GET /v1/vpn/status", "GET /v1/publicip/ip", "GET /v1/portforward"]' \
             > "$1"
     )
+}
+
+# Generates the HTTP proxy's credentials: user `mydia` and a random password.
+# Root's copy, $proxy_auth_file, is what gluetun is given
+# (run_with_gluetun_env); Mydia's copy, $dir/proxyauth (mode 400, written as
+# mydia), is what it sends as Proxy-Authorization.
+write_proxy_auth() {
+    password=$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')
+    rm -f "$proxy_auth_file"
+    (
+        umask 077
+        printf 'mydia:%s\n' "$password" > "$proxy_auth_file"
+    )
+    printf 'mydia:%s\n' "$password" | write_as_mydia "$dir/proxyauth" 400
+}
+
+# True when both copies of the proxy credentials exist and match, writing a
+# new pair first if they do not. Mydia's copy is read back as mydia, with a
+# timeout and a cap, as every read under /config is. gluetun never starts on
+# a pair Mydia does not hold: a proxy Mydia cannot authenticate to would
+# leave the VPN unready with nothing to repair it.
+ensure_proxy_auth() {
+    proxy_auth_match && return 0
+    write_proxy_auth
+    proxy_auth_match && return 0
+    log_line "Could not write the VPN proxy's credentials for Mydia; not starting gluetun, retrying"
+    return 1
+}
+
+proxy_auth_match() {
+    [ -s "$proxy_auth_file" ] || return 1
+    # shellcheck disable=SC2086 # $as_mydia is a command prefix
+    theirs=$($as_mydia timeout 5 head -c 512 "$dir/proxyauth" 2>/dev/null) || return 1
+    [ -n "$theirs" ] && [ "$theirs" = "$(cat "$proxy_auth_file")" ]
 }
 
 # Writes the loop status $1: the hash of the settings the loop last acted on
@@ -373,8 +638,9 @@ servers_update_due() {
 # reads in place of its built-in list when newer. The built-in list is
 # from gluetun's release and providers retire servers: PIA renumbered Montreal
 # and gluetun retried the dead addresses forever, never completing a
-# handshake. `gluetun update` returns before gluetun joins the split group, so
-# it reaches the provider directly even while the tunnel is down. A failure
+# handshake. `gluetun update` runs in the container's namespace, outside the
+# VPN's, so it reaches the provider (and a resolver) directly even while the
+# tunnel is down. A failure
 # only costs freshness: gluetun falls back to the list it has. The loop status
 # is written first, because the refresh can take a minute and Mydia gives up
 # on a settings change it sees unacknowledged for 30 seconds.
@@ -457,57 +723,286 @@ alive() {
     [ "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1)" != Z ]
 }
 
-# Starts gluetun in the background on the current snapshot. Its output goes
-# through a root-private FIFO to a writer running as mydia, which appends to
-# the log.
-start_gluetun() {
+# Reaps the exited child $1 into $code, then its log writer $2 on the FIFO
+# $3. A child that died before opening the FIFO leaves the writer blocked in
+# its open, so the FIFO is opened read-write (which never blocks) and closed,
+# which lets that open complete and hands the writer its EOF.
+#
+# The FIFO is opened again on every check, for a writer that reaches its own
+# open only after the first poke. A writer still there after 5 seconds is
+# killed: it can only be stuck in that open (as root, before it drops to
+# mydia), since one that got the FIFO reads EOF once nothing holds it open.
+reap_child() {
+    code=0
+    wait "$1" 2>/dev/null || code=$?
+    [ -n "$2" ] || return 0
+    i=0
+    while :; do
+        exec 3<>"$3"
+        exec 3>&-
+        alive "$2" && [ "$i" -lt 50 ] || break
+        sleep 0.1
+        i=$((i + 1))
+    done
+    kill -KILL "$2" 2>/dev/null
+    wait "$2" 2>/dev/null
+    return 0
+}
+
+# Stops the child $1 (TERM, then KILL after $4 seconds, 30 by default) and
+# reaps it and its log writer $2 on the FIFO $3.
+stop_child() {
+    [ -n "$1" ] || return 0
+    kill -TERM "$1" 2>/dev/null
+    i=0
+    while alive "$1" && [ "$i" -lt "${4:-30}" ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    kill -KILL "$1" 2>/dev/null
+    reap_child "$1" "$2" "$3"
+}
+
+# Makes the root-private FIFO $1 and starts a writer, running as mydia, that
+# appends what comes through it to the log $2 (gluetun's log by default).
+# Sets $log_writer to its pid.
+open_log_fifo() {
+    rm -f "$1"
+    mkfifo -m 600 "$1"
+    # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
+    $as_mydia sh -c 'exec cat >> "$1"' sh "${2:-$log}" < "$1" &
+    log_writer=$!
+}
+
+# Creates the namespace and loads the kill switch, then publishes the
+# namespace to vpn-exec. Fails if any step does, so the caller never starts
+# pasta or gluetun without the kill switch: gluetun's own firewall covers only
+# gluetun, and only while it runs. vpn-exec finds no namespace until the kill
+# switch is in it.
+#
+# No sysctl is set: /proc/sys is read-only in a container and remounting it
+# is a mount. A new namespace copies its IPv4 conf from the host's initial
+# namespace (net.core.devconf_inherit_init_net=0, the default), never from
+# the container's, so rp_filter there is the host's: off (the kernel's
+# default) or loose (systemd's) passes WireGuard's return traffic, which
+# arrives on pasta's link while the unmarked reverse route points at the
+# tunnel. Only a host set to strict rp_filter (1) would need
+# net.ipv4.conf.all.src_valid_mark=1, which can no longer be set here.
+netns_up() {
+    start_holders || return 1
+    killswitch_rules | nsenter "--net=$netns_path" nft -f - || return 1
+    mkdir -p "$netns_dir" && chmod 755 "$netns_dir" || return 1
+    rm -f "$netns_link.tmp"
+    ln -s "/proc/$mydia_holder_pid/ns/net" "$netns_link.tmp" &&
+        mv -f "$netns_link.tmp" "$netns_link"
+}
+
+# Starts vpn-netns-hold, which creates the namespace and holds it twice: as
+# root with no capabilities (its own pid, $holder_pid), and as mydia (the pid
+# it prints, $mydia_holder_pid). Sets $netns_path to the root holder's
+# /proc/<pid>/ns/net. Fails unless both holders are up within 5 seconds and
+# in one namespace that is not this one: root reads its holder's namespace
+# id, mydia reads its own (neither may read the other's).
+start_holders() {
+    holder_out=$run/holder.out
+    uid=$(id -u mydia) && gid=$(id -g mydia) || return 1
+    : > "$holder_out"
+    "$netns_hold_bin" "$uid" "$gid" > "$holder_out" 2>> "$run/holder.err" &
+    holder_pid=$!
+    tries=0
+    mydia_holder_pid=
+    while :; do
+        read -r mydia_holder_pid < "$holder_out" 2>/dev/null
+        case $mydia_holder_pid in
+            '' | *[!0-9]*) mydia_holder_pid= ;;
+            *) break ;;
+        esac
+        alive "$holder_pid" && [ "$tries" -lt 50 ] || return 1
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    netns_path=/proc/$holder_pid/ns/net
+    outer=$(readlink /proc/self/ns/net)
+    inner=$(readlink "$netns_path")
+    # shellcheck disable=SC2086 # $as_mydia is a command prefix
+    mine=$($as_mydia readlink "/proc/$mydia_holder_pid/ns/net")
+    [ -n "$inner" ] && [ "$inner" != "$outer" ] && [ "$mine" = "$inner" ]
+}
+
+# True while both holders run (a zombie counts as gone).
+holders_alive() {
+    [ -n "$holder_pid" ] && alive "$holder_pid" &&
+        [ -n "$mydia_holder_pid" ] && alive "$mydia_holder_pid"
+}
+
+# Unpublishes the namespace first, so new vpn-exec calls fail at once, then
+# kills the holders. The namespace, and with it the kill switch, goes once
+# nothing is left in it: the caller stops gluetun and pasta first, and a
+# vpn-exec child still running (rqbit) keeps it, kill switch included,
+# until it exits. Killing the root holder also kills the mydia holder
+# (PR_SET_PDEATHSIG), even when root lacks CAP_KILL for mydia's process.
+netns_down() {
+    rm -f "$netns_link" "$netns_link.tmp"
+    [ -z "$mydia_holder_pid" ] || kill -KILL "$mydia_holder_pid" 2>/dev/null
+    if [ -n "$holder_pid" ]; then
+        kill -KILL "$holder_pid" 2>/dev/null
+        wait "$holder_pid" 2>/dev/null
+    fi
+    holder_pid=
+    mydia_holder_pid=
+    netns_path=
+    return 0
+}
+
+# Starts pasta in the background on the current ports, its output going to
+# its own log, $pasta_log, rotated like gluetun's before each start. A
+# separate file because pasta outlives gluetun's restarts: a rotation of
+# gluetun's log would leave pasta's writer appending to the moved file. Sets
+# $pasta_pid and $pasta_writer. This pasta is the
+# image's own build (vendor/passt/): stock pasta exits when its self-sandbox's
+# mounts or pivot_root() are denied, which Docker's default seccomp and
+# AppArmor profiles do even with CAP_SYS_ADMIN, and the patch makes those
+# warnings, logged once per start.
+start_pasta() {
+    # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
+    VPN_PREFLIGHT_FUNCTIONS_ONLY=1 $as_mydia sh -c '. "$1" && rotate_log "$2"' sh "$self" "$pasta_log"
+    open_log_fifo "$pasta_fifo" "$pasta_log"
+    pasta_writer=$log_writer
+    # shellcheck disable=SC2046 # pasta_args prints words with no blanks or globs
+    pasta $(pasta_args "$control_port" "$proxy_port" "$api_port" "$tunnel_torrents") > "$pasta_fifo" 2>&1 &
+    pasta_pid=$!
+    pasta_ports="$control_port $proxy_port $api_port $tunnel_torrents"
+    await_link
+}
+
+# Waits up to 10 seconds for pasta to give the namespace a default route, so
+# gluetun does not start into a namespace with no way out. On a timeout it
+# logs and goes on: gluetun retries its connection on its own.
+await_link() {
+    tries=0
+    while [ -z "$(nsenter "--net=$netns_path" ip route show default 2>/dev/null)" ]; do
+        if [ "$tries" -ge 20 ]; then
+            log_line "pasta gave the VPN namespace no default route within 10s; starting gluetun anyway"
+            return 0
+        fi
+        sleep 0.5
+        tries=$((tries + 1))
+    done
+    return 0
+}
+
+stop_pasta() {
+    # pasta keeps no state worth a long shutdown, so turning the VPN off
+    # waits at most 5 seconds for it.
+    stop_child "$pasta_pid" "$pasta_writer" "$pasta_fifo" 5
+    pasta_pid=
+    pasta_writer=
+}
+
+# Starts gluetun in the namespace, in the background, on the current snapshot.
+# Its output goes through a root-private FIFO to a writer running as mydia,
+# which appends to the log. Sets $pid and $writer.
+#
+# Returns 1 without starting anything when the proxy credentials cannot be
+# installed in both copies (ensure_proxy_auth); the next pass retries.
+engine_start() {
+    ensure_proxy_auth || return 1
     # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
     VPN_PREFLIGHT_FUNCTIONS_ONLY=1 $as_mydia sh -c '. "$1" && rotate_log "$2"' sh "$self" "$log"
     restore_servers
     update_servers "$(vpn_provider "$snapshot")"
     persist_servers
-    rm -f "$fifo"
-    mkfifo -m 600 "$fifo"
-    # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
-    $as_mydia sh -c 'exec cat >> "$1"' sh "$log" < "$fifo" &
-    writer=$!
-    gid=$(split_gid "$snapshot")
-    drop_stale_split_mark "$gid"
-    run_with_gluetun_env "$gluetun_bin" "$gid" "$snapshot" > "$fifo" 2>&1 &
+    open_log_fifo "$fifo"
+    writer=$log_writer
+    run_with_gluetun_env "$gluetun_bin" "$snapshot" "$netns_path" > "$fifo" 2>&1 &
     pid=$!
 }
 
-# Stops gluetun: TERM, then KILL after 30 seconds.
-stop_gluetun() {
-    kill -TERM "$pid" 2>/dev/null
-    i=0
-    while alive "$pid" && [ "$i" -lt 30 ]; do
-        sleep 1
-        i=$((i + 1))
-    done
-    kill -KILL "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    wait "$writer" 2>/dev/null
+engine_stop() {
+    stop_child "$pid" "$writer" "$fifo"
     pid=
+    writer=
 }
 
-# Every 2 seconds: snapshot the settings, then start, restart or stop gluetun
+# Brings up what gluetun needs: the namespace with its kill switch, then
+# pasta. Either may be up already from an earlier pass. Fails, with the
+# namespace torn down, when the kill switch did not load.
+vpn_up() {
+    if [ "$netns_ready" != 1 ]; then
+        if ! netns_up; then
+            log_line "Could not set up the VPN network namespace and its kill switch; retrying"
+            netns_down
+            return 1
+        fi
+        netns_ready=1
+    fi
+    # Ports, or whether torrents are tunneled, changed while gluetun was
+    # down: pasta forwards the old ones.
+    if [ -n "$pasta_pid" ] && [ "$pasta_ports" != "$control_port $proxy_port $api_port $tunnel_torrents" ]; then
+        stop_pasta
+    fi
+    [ -n "$pasta_pid" ] || start_pasta
+    return 0
+}
+
+# Stops gluetun, then pasta, then lets the namespace go.
+vpn_down() {
+    engine_stop
+    stop_pasta
+    netns_down
+    netns_ready=0
+}
+
+# Logs a port conflict ($1, from port_conflict) once, not on every pass, and
+# forgets it once the ports are fixed.
+note_conflict() {
+    [ "$1" = "$last_conflict" ] ||
+        log_line "Not starting the VPN: $1. Give each its own port."
+    last_conflict=$1
+}
+
+# Every 2 seconds: snapshot the settings, then start, restart or stop the VPN
 # to match. loop-status is rewritten after every start or stop, and whenever
 # the settings change, so Mydia can tell its file was applied.
 supervise() {
     pid=
     writer=
+    pasta_pid=
+    pasta_writer=
+    netns_ready=0
     started=
     reported=
+    last_conflict=
     while :; do
         hash=$(snapshot_settings "$dir/settings/settings.env" "$snapshot")
         read_settings_file "$snapshot"
+        read_ports "$snapshot"
+        conflict=$(port_conflict "$control_port" "$proxy_port" "$api_port" "$tunnel_torrents")
+        [ -n "$conflict" ] || last_conflict=
+
+        # Mydia can kill its holder (it is mydia's process), which leaves
+        # vpn-exec failing closed; only root kills the root holder. Either
+        # way the namespace is rebuilt from scratch: gluetun and pasta stop,
+        # and the next pass starts everything again.
+        if [ "$netns_ready" = 1 ] && ! holders_alive; then
+            log_line "The VPN namespace's holder exited; rebuilding the namespace"
+            vpn_down
+            started=
+        fi
+
+        # Without pasta gluetun has no way out, so it restarts after pasta.
+        if [ -n "$pasta_pid" ] && ! alive "$pasta_pid"; then
+            reap_child "$pasta_pid" "$pasta_writer" "$pasta_fifo"
+            pasta_pid=
+            pasta_writer=
+            log_line "pasta exited with $code; restarting it and gluetun"
+            engine_stop
+        fi
 
         if [ -n "$pid" ] && ! alive "$pid"; then
-            code=0
-            wait "$pid" || code=$?
-            wait "$writer" 2>/dev/null
+            reap_child "$pid" "$writer" "$fifo"
             pid=
+            writer=
             log_line "gluetun exited with $code; restarting in 5s"
             sleep 5
             continue
@@ -515,22 +1010,40 @@ supervise() {
 
         running=0
         [ -n "$pid" ] && running=1
-        case $(loop_action "$running" "$(vpn_wanted "$settings_enabled")" "$started" "$hash") in
+        wanted=$(vpn_wanted "$settings_enabled")
+        case $(loop_action "$running" "$wanted" "$started" "$hash") in
             start)
-                start_gluetun
-                started=$hash
+                if [ -n "$conflict" ]; then
+                    stop_pasta
+                    note_conflict "$conflict"
+                elif ! vpn_up; then
+                    sleep 2
+                    continue
+                elif engine_start; then
+                    started=$hash
+                fi
                 ;;
             restart)
-                stop_gluetun
-                start_gluetun
-                started=$hash
+                engine_stop
+                stop_pasta
+                started=
+                if [ -n "$conflict" ]; then
+                    note_conflict "$conflict"
+                else
+                    start_pasta
+                    engine_start && started=$hash
+                fi
                 ;;
             stop)
-                stop_gluetun
+                vpn_down
                 started=
                 ;;
             *)
-                if [ "$hash" = "$reported" ]; then
+                # A gluetun that died while the VPN was being turned off
+                # leaves pasta and the namespace behind.
+                if [ "$wanted" != 1 ] && [ "$netns_ready" = 1 ]; then
+                    vpn_down
+                elif [ "$hash" = "$reported" ]; then
                     sleep 2
                     continue
                 fi
@@ -540,6 +1053,52 @@ supervise() {
         reported=$hash
         sleep 2
     done
+}
+
+# Writes the preflight file: net_admin and sys_admin (bits 12 and 21 of the
+# CapEff line in $1, normally /proc/self/status; sys_admin also needs
+# `unshare -n true` to create a throwaway network namespace, a syscall with
+# no mount, as the loop's own), tun, pasta, vpn_exec, mydia_uid and
+# src_valid_mark. Sets the same names.
+#
+# vpn_exec is missing when no_new_privs is set ($1's NoNewPrivs line: it is
+# inherited, so Mydia's children have it too, and the kernel then ignores
+# vpn-exec's file capability) or when vpn-exec lacks cap_sys_admin (a PGID
+# remap re-applies it, which needs SETFCAP). mydia_uid is missing when user
+# mydia is root (PUID=0): the kill switch lets root out on pasta's link,
+# since root there is meant to be gluetun alone.
+preflight() {
+    capeff=$(awk '/^CapEff/ {print $2}' "$1")
+    net_admin=missing
+    [ $(((0x${capeff:-0} >> 12) & 1)) -eq 1 ] && net_admin=ok
+    sys_admin=missing
+    if [ $(((0x${capeff:-0} >> 21) & 1)) -eq 1 ] && unshare -n true > /dev/null 2>&1; then
+        sys_admin=ok
+    fi
+    tun=ok
+    [ -c /dev/net/tun ] || tun=missing
+    pasta=ok
+    command -v pasta > /dev/null 2>&1 || pasta=missing
+    vpn_exec=missing
+    if [ "$(awk '/^NoNewPrivs/ {print $2}' "$1")" != 1 ]; then
+        case $(getcap "$vpn_exec_bin" 2>/dev/null) in
+            *cap_sys_admin*) vpn_exec=ok ;;
+        esac
+    fi
+    mydia_uid=ok
+    [ "$(id -u mydia 2>/dev/null)" = 0 ] && mydia_uid=missing
+
+    # Informational only. This is the container's own namespace; the tunnel
+    # lives in a fresh netns, which takes its IPv4 conf from the host's
+    # initial namespace (netns_up), not the container's, so a compose
+    # `sysctls:` entry does not reach it. Mydia does not parse this key and
+    # the VPN does not fail on it.
+    src_valid_mark=missing
+    [ "$(cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)" = 1 ] && src_valid_mark=ok
+
+    printf 'net_admin=%s\ntun=%s\nsys_admin=%s\npasta=%s\nvpn_exec=%s\nmydia_uid=%s\nsrc_valid_mark=%s\n' \
+        "$net_admin" "$tun" "$sys_admin" "$pasta" "$vpn_exec" "$mydia_uid" "$src_valid_mark" |
+        write_as_mydia "$dir/preflight" 644
 }
 
 # Tests source this file for the functions above and stop here.
@@ -553,57 +1112,42 @@ fi
 self=$0
 dir=/config/gluetun
 log=$dir/gluetun.log
+pasta_log=$dir/pasta.log
 run=${auth_toml%/*}
 snapshot=$run/settings.env
 fifo=$run/gluetun.fifo
+pasta_fifo=$run/pasta.fifo
 servers_stamp=$run/servers-updated
 
 # /run belongs to root, so mydia cannot plant anything here.
 mkdir -p "$run"
 chmod 700 "$run"
+# vpn-exec must traverse this one, but only root writes it. No namespace
+# survives a container restart, so neither may a link to one.
+mkdir -p "$netns_dir"
+chmod 755 "$netns_dir"
+rm -f "$netns_link" "$netns_link.tmp"
 # shellcheck disable=SC2086 # $as_mydia is a command prefix
 $as_mydia mkdir -p "$dir"
 
-# CAP_NET_ADMIN is bit 12 of the effective capability mask.
-net_admin=missing
-capeff=$(awk '/^CapEff/ {print $2}' /proc/self/status)
-[ $(( (0x$capeff >> 12) & 1 )) -eq 1 ] && net_admin=ok
-tun=ok
-[ -c /dev/net/tun ] || tun=missing
+preflight /proc/self/status
 
-# Informational: strict reverse path filtering (rp_filter=1) drops replies on
-# the tunnel unless this sysctl is 1. Docker mounts /proc/sys read-only, so
-# gluetun cannot set it; the container needs `sysctls:` in its compose file.
-# Mydia does not parse this key yet and the VPN does not fail on it.
-src_valid_mark=missing
-[ "$(cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)" = 1 ] && src_valid_mark=ok
-
-# Both split groups are checked, whichever the settings select now, so
-# flipping the torrent toggle later cannot pick a broken one.
-torrent_gid=$(getent group mydia-torrent | cut -d: -f3)
-vpn_gid=$(getent group mydia-vpn | cut -d: -f3)
-bad_groups=$(bad_split_groups "$torrent_gid" "$vpn_gid" "$(id -g mydia)")
-split_group=ok
-[ -z "$bad_groups" ] || split_group=missing
-
-printf 'net_admin=%s\ntun=%s\nsplit_group=%s\nsrc_valid_mark=%s\n' \
-    "$net_admin" "$tun" "$split_group" "$src_valid_mark" |
-    write_as_mydia "$dir/preflight" 644
-
-if [ "$net_admin" = missing ] || [ "$tun" = missing ] || [ "$split_group" = missing ]; then
+if [ "$net_admin" = missing ] || [ "$tun" = missing ] || [ "$sys_admin" = missing ] ||
+    [ "$pasta" = missing ] || [ "$vpn_exec" = missing ] || [ "$mydia_uid" = missing ]; then
     # A key left by an earlier boot would point Mydia at a gluetun that is gone.
     # shellcheck disable=SC2086 # $as_mydia is a command prefix
-    $as_mydia rm -f "$dir/apikey"
-    echo "VPN: preflight failed (net_admin=$net_admin tun=$tun split_group=$split_group); the VPN cannot start"
-    for group in $bad_groups; do
-        echo "VPN: group $group is missing or shares a gid with mydia (PGID) or the other VPN group; recreate the container or pick another PGID"
-    done
+    $as_mydia rm -f "$dir/apikey" "$dir/proxyauth"
+    echo "VPN: preflight failed (net_admin=$net_admin tun=$tun sys_admin=$sys_admin pasta=$pasta vpn_exec=$vpn_exec mydia_uid=$mydia_uid); the VPN cannot start"
+    [ "$pasta" = ok ] || echo "VPN: pasta is missing from the image; recreate the container"
+    [ "$vpn_exec" = ok ] || echo "VPN: vpn-exec cannot enter the VPN namespace; remove no-new-privileges, and add SETFCAP if you drop all capabilities and set PGID"
+    [ "$mydia_uid" = ok ] || echo "VPN: Mydia runs as root (PUID=0); set PUID to a non-root user"
     exit 0
 fi
 
 key=$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')
 printf '%s' "$key" | write_as_mydia "$dir/apikey" 400
 write_auth_toml "$auth_toml" "$key"
+write_proxy_auth
 
 supervise &
 
