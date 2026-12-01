@@ -21,6 +21,11 @@ defmodule MydiaWeb.GettextPoTest do
 
   defp translated?(str), do: IO.iodata_to_binary(str) != ""
 
+  defp fuzzy_translated?(%Expo.Message.Singular{msgstr: str}), do: translated?(str)
+
+  defp fuzzy_translated?(%Expo.Message.Plural{msgstr: forms}),
+    do: Enum.any?(forms, fn {_i, str} -> translated?(str) end)
+
   # Returns {msgid, extra_keys, missing_keys} for a msgstr that disagrees with
   # the keys it may use (allowed) and must use (required).
   defp problem(id, str, allowed, required) do
@@ -66,6 +71,23 @@ defmodule MydiaWeb.GettextPoTest do
         |> Enum.reject(&is_nil/1)
 
       assert bad == [], "placeholder mismatch {msgid, extra, missing}: #{inspect(bad)}"
+    end
+
+    # Gettext's compiler serves fuzzy messages like any other, so a msgmerge
+    # guess ("Grab anyway" filled with the msgstr of "Grab delayed") would
+    # reach users instead of the English fallback. Fuzzy entries must be empty.
+    test "#{Path.relative_to(path, @dir)} has no translated fuzzy message" do
+      messages = Expo.PO.parse_file!(@path)
+
+      fuzzy =
+        for message <- messages.messages,
+            not message.obsolete,
+            Expo.Message.has_flag?(message, "fuzzy"),
+            fuzzy_translated?(message),
+            do: IO.iodata_to_binary(message.msgid)
+
+      assert fuzzy == [],
+             "fuzzy msgstrs would be served as translations; clear them: #{inspect(fuzzy)}"
     end
 
     test "#{Path.relative_to(path, @dir)} has a parseable Plural-Forms header, if any" do
