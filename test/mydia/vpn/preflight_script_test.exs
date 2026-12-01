@@ -153,6 +153,25 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       end
     end
 
+    # The kill switch lets only root out over pasta's link, so OpenVPN must
+    # keep its socket as root; gluetun's default without upstream's image ENV
+    # drops it to nonrootuser right after the tunnel comes up.
+    test "OpenVPN always runs as root, whatever the operator sets" do
+      for vars <- [
+            [],
+            [{"MYDIA_VPN_OPENVPN_PROCESS_USER", "nonrootuser"}],
+            [{"MYDIA_VPN_OPENVPN_ROOT", "no"}]
+          ] do
+        lines = gluetun_env(vars)
+
+        assert Enum.filter(lines, &String.starts_with?(&1, "OPENVPN_PROCESS_USER=")) ==
+                 ["OPENVPN_PROCESS_USER=root"],
+               inspect(vars)
+
+        refute Enum.any?(lines, &String.starts_with?(&1, "OPENVPN_ROOT=")), inspect(vars)
+      end
+    end
+
     # A port forwarded by hand at the provider must be opened on the tunnel,
     # which gluetun's firewall otherwise drops. Nothing else firewall-related
     # passes, and only a list of ports does.
@@ -219,6 +238,18 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       assert last_value(gluetun_env([{"MYDIA_VPN_UPDATER_PERIOD", "0"}]), "UPDATER_PERIOD") ==
                "0"
+    end
+
+    # The startup health check runs before gluetun's DNS server, so its
+    # targets must need no lookup inside the namespace.
+    test "health-checks addresses, not hostnames, unless the operator overrides it" do
+      assert last_value(gluetun_env([]), "HEALTH_TARGET_ADDRESSES") ==
+               "1.1.1.1:443,8.8.8.8:443"
+
+      assert last_value(
+               gluetun_env([{"MYDIA_VPN_HEALTH_TARGET_ADDRESSES", "9.9.9.9:443"}]),
+               "HEALTH_TARGET_ADDRESSES"
+             ) == "9.9.9.9:443"
     end
 
     test "sets the pprof rates gluetun has no code default for" do
@@ -723,14 +754,26 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     end
 
     # The namespace shares the container's /etc/resolv.conf, so every query
-    # but root's (gluetun's upstream) is rewritten to gluetun's resolver, and
-    # the filter accepts exactly the rewritten ones, which the filter still
-    # sees on the interface they were first routed to.
-    test "sends every DNS query but root's to gluetun's resolver" do
+    # but root's is rewritten to gluetun's resolver. Root's (gluetun's) are
+    # rewritten only when they target a loopback resolver: its own lookups
+    # through resolv.conf, which under host networking names 127.0.0.53,
+    # served by nothing in the namespace. Its upstream forwarding and a VPN
+    # endpoint on port 53 are left alone. The filter accepts exactly the
+    # rewritten ones, which it still sees on the interface they were first
+    # routed to.
+    test "sends every DNS query to gluetun's resolver but root's non-loopback ones" do
       lines = rules() |> String.split("\n") |> Enum.map(&String.trim/1)
 
       assert "type nat hook output priority dstnat; policy accept;" in lines
-      assert "meta skuid 0 return" in lines
+      assert "meta skuid 0 ip daddr != 127.0.0.0/8 return" in lines
+      refute "meta skuid 0 return" in lines
+
+      assert Enum.find_index(lines, &(&1 == "meta skuid 0 ip daddr != 127.0.0.0/8 return")) <
+               Enum.find_index(
+                 lines,
+                 &(&1 == "meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53")
+               )
+
       assert "meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53" in lines
       assert "meta nfproto ipv4 tcp dport 53 dnat ip to 127.0.0.1:53" in lines
 

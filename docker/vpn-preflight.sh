@@ -169,12 +169,14 @@ run_with_gluetun_env() {
         # FIREWALL_VPN_INPUT_PORTS: gluetun's firewall drops new connections
         # on the tunnel except on the ports it names, so a port forwarded by
         # hand at the provider needs it. It only opens tunnel input, and
-        # passes only as a comma-separated list of ports.
+        # passes only as a comma-separated list of ports. OpenVPN's process
+        # user is forced to root below; OPENVPN_ROOT, the older name, would
+        # take precedence over it in gluetun, so it never passes either.
         case $key in
             FIREWALL_VPN_INPUT_PORTS)
                 port_list "$value" || continue
                 ;;
-            FIREWALL | FIREWALL_* | HTTPPROXY | HTTPPROXY_*) continue ;;
+            FIREWALL | FIREWALL_* | HTTPPROXY | HTTPPROXY_* | OPENVPN_PROCESS_USER | OPENVPN_ROOT) continue ;;
         esac
         if blank "$value" && { settings_key_allowed "$key" || [ "$key" = SERVICE_PROVIDER ]; }; then
             continue
@@ -203,7 +205,15 @@ run_with_gluetun_env() {
     fi
     # The firewall switch's name at gluetun v3.41.3
     # (internal/configuration/settings/firewall.go).
+    #
+    # OpenVPN stays root, as in upstream's image (which sets this in its
+    # Dockerfile ENV, gone under env -i): unset, gluetun writes
+    # `user nonrootuser` into the OpenVPN config, and once OpenVPN drops to
+    # that user its UDP socket is no longer root's, so the kill switch, which
+    # lets only root out over pasta's link, drops the tunnel's own packets and
+    # the connection dies right after it comes up.
     set -- "$@" \
+        OPENVPN_PROCESS_USER=root \
         FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on \
         HTTP_CONTROL_SERVER_ADDRESS="127.0.0.1:$control_port" \
         HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH="$auth_toml" \
@@ -220,10 +230,17 @@ run_with_gluetun_env() {
     # They come first so the operator's MYDIA_VPN_* can still override them.
     # UPDATER_PERIOD keeps the in-memory server list fresh while gluetun runs
     # (see update_servers for the refresh before each start).
+    # HEALTH_TARGET_ADDRESSES: gluetun's startup health check runs as soon as
+    # the tunnel comes up, before its own DNS server starts, and upstream's
+    # hostname targets then resolve through the container's resolver, which
+    # nothing serves inside the namespace (127.0.0.53 under host
+    # networking). Cloudflare's and Google's resolvers by address need no
+    # lookup; the operator can still override them.
     exec env -i PATH="$PATH" \
         PPROF_BLOCK_PROFILE_RATE=0 \
         PPROF_MUTEX_PROFILE_RATE=0 \
         UPDATER_PERIOD=24h \
+        HEALTH_TARGET_ADDRESSES=1.1.1.1:443,8.8.8.8:443 \
         "$@" \
         "$bin"
 }
@@ -343,7 +360,13 @@ port_conflict() {
 # host networking, 127.0.0.11 on a Docker bridge, a LAN address). The dns
 # chain rewrites every IPv4 query (UDP or TCP port 53) not made by root to
 # 127.0.0.1:53, gluetun's resolver, whatever address it was sent to. Root is
-# gluetun, whose own upstream queries must not loop back to itself. NAT runs
+# gluetun: its queries are rewritten only when they target a loopback
+# resolver, which is its own lookups through /etc/resolv.conf (upstream
+# gluetun points that file at its own resolver, but here it may not write it,
+# and under host networking it names 127.0.0.53, which nothing serves inside
+# the namespace). Root's other port 53 traffic is left alone: gluetun's
+# resolver forwarding upstream must not loop back to itself, and a VPN
+# endpoint on port 53 (OpenVPN or WireGuard) must reach the provider. NAT runs
 # before the filter chain, but the filter chain still sees the interface the
 # query was first routed to, so a query rewritten from a LAN resolver would
 # match no oifname rule: the output chain accepts exactly those rewritten
@@ -382,7 +405,7 @@ killswitch_rules() {
         '    }' \
         '    chain dns {' \
         '        type nat hook output priority dstnat; policy accept;' \
-        '        meta skuid 0 return' \
+        '        meta skuid 0 ip daddr != 127.0.0.0/8 return' \
         '        meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53' \
         '        meta nfproto ipv4 tcp dport 53 dnat ip to 127.0.0.1:53' \
         '    }' \
