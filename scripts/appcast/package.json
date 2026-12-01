@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1",
-    "marked": "^18.2.0"
+    "marked": "^18.3.0"
   }
 }
