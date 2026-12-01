@@ -64,13 +64,28 @@ Gluetun is not filtering iroh inside the container: chain policies are
 - **`CAP_SYS_ADMIN` is required whenever the built-in VPN is on.** Creating
   a netns needs it: in a container with only `NET_ADMIN`, both `unshare -n`
   and `unshare -U -r -n` fail with `EPERM` (Docker's default seccomp gates
-  them on `CAP_SYS_ADMIN`); with `--cap-add SYS_ADMIN`, `ip netns add`
+  them on `CAP_SYS_ADMIN`); with `--cap-add SYS_ADMIN`, `unshare -n`
   works. Verified 2026-11-30 with `alpine:3.23`. There is no fallback mode:
   an install without the capability gets a clear preflight error, not a
   second code path.
-- **Upstream gluetun, unpatched.** The netns makes all three patches
-  unnecessary: everything in the netns is tunneled, so there is no split to
-  mark, and the proxy's system resolver already points at gluetun's DNS.
+- **No mounts, anywhere.** Docker's default AppArmor profile
+  (`docker-default`, enforced on Ubuntu and Debian hosts and on GitHub's
+  `ubuntu-latest` runners) denies every mount and `pivot_root`, with
+  `CAP_SYS_ADMIN` or without. The first CI run on such a runner failed at
+  `ip netns add` (`mount --make-shared /var/run/netns failed: Permission
+  denied`). So nothing in the VPN path mounts: no `ip netns add` (a bind
+  mount of nsfs), no `ip netns exec` (a `/sys` remount and a `resolv.conf`
+  bind), no private mount namespace in `vpn-exec`, no `/proc/sys` remount.
+  See "Netns lifecycle" for what replaces each. The alternative,
+  asking operators for `apparmor=unconfined` or a custom profile, would be
+  configuration they should not need.
+- **Upstream gluetun, with one small patch.** The netns makes all three
+  split-mode patches unnecessary: everything in the netns is tunneled, so
+  there is no split to mark, and every DNS query in the netns is redirected
+  to gluetun's resolver. One new patch remains (`vendor/gluetun/`): gluetun
+  rewrites `/etc/resolv.conf`, and without a mount namespace that file is
+  the container's, so the patch lets the loop point the write at a
+  root-private file instead.
   gluetun is kept over vopono, raw `openvpn`/`wg`, or WireGuard-only
   configs because its provider server lists and port forwarding (PIA,
   Proton and others) are the part that is expensive to rebuild, and PIA's
@@ -89,23 +104,54 @@ Gluetun is not filtering iroh inside the container: chain policies are
 ```
 container (host netns, or a bridge: same code)
 ├─ BEAM: mydia, iroh            sees the real network
-├─ root loop (vpn-preflight)    creates netns "vpn", runs pasta and the engine
-└─ netns "vpn"
-   ├─ nft table mydia_vpn       the kill switch, loaded before any engine
+├─ root loop (vpn-preflight)    creates the VPN netns, runs pasta and the engine
+└─ VPN netns (no name, no mount)
+   ├─ vpn-netns-hold            root holder (no caps) + mydia holder
+   ├─ nft table mydia_vpn       the kill switch and DNS redirect, before any engine
    ├─ pasta link                userspace path to the outer namespace
    ├─ gluetun                   the engine (root)
-   └─ rqbit, torrent-curl       via vpn-exec, as user mydia
+   └─ rqbit, curl, ip           via vpn-exec, as user mydia
 ```
 
 ### Netns lifecycle (`docker/vpn-preflight.sh`)
 
+The namespace has no name and no mount. It lives as long as a process is
+in it, and `vpn-netns-hold` (`docker/vpn-netns-hold.c`, installed `0700
+root`) is that process, twice over:
+
+- It calls `unshare(CLONE_NEWNET)` (a syscall, not a mount), then forks.
+- The child drops to user mydia, marks itself dumpable again (a uid change
+  clears that) and sleeps: the **mydia holder**. vpn-exec enters through
+  its `/proc/<pid>/ns/net`.
+- The parent prints the child's pid, clears every capability set and
+  sleeps: the **root holder**. Root's tools enter through its
+  `/proc/<pid>/ns/net`.
+
+Two holders, because opening another process's `/proc/<pid>/ns/net` is a
+ptrace read check: the opener needs the target's uid and every capability
+the target has, or `CAP_SYS_PTRACE`, which no container has by default
+(verified: root cannot open a mydia holder's path, and pasta, which drops
+most capabilities before opening the path, cannot open one held by a root
+process that kept the container's set). A root holder with no capabilities
+passes every root opener's check. The root holder never reaps the mydia
+holder, and the mydia holder dies with it (`PR_SET_PDEATHSIG`).
+
+The loop publishes the mydia holder's path as the symlink
+`/run/mydia-netns/vpn` (directory root-owned, `0755`, never under
+`/config`), replaced with a rename. vpn-exec opens that fixed path.
+
 When the VPN is wanted, the root loop:
 
-1. `ip netns add vpn` (skipped if it exists from a previous loop pass).
-2. Writes `/etc/netns/vpn/resolv.conf` with `nameserver 127.0.0.1`
-   (gluetun's DNS inside the netns).
-3. Loads the kill switch table (below).
-4. Starts `pasta --config-net --netns /run/netns/vpn` with no automatic
+1. Starts `vpn-netns-hold <mydia uid> <mydia gid>` and waits up to 5 seconds
+   for the mydia holder's pid. It then checks that both holders share one
+   namespace that is not the loop's: root reads its holder's namespace id,
+   mydia reads its own. Any failure is a setup failure.
+2. Loads the kill switch table (below) with
+   `nsenter --net=/proc/<root holder>/ns/net nft -f -`.
+3. Publishes the symlink. vpn-exec finds no namespace until the kill switch
+   is in it.
+4. Starts `pasta --config-net --netns /proc/<root holder>/ns/net
+   --no-netns-quit` with no automatic
    port forwarding (`-T none -U none` and no inbound ports other than the
    loopback forwards listed under "Reaching services inside"), and
    `--no-map-gw`, so the gateway address does not lead to the outer
@@ -115,12 +161,35 @@ When the VPN is wanted, the root loop:
    root (dropping to nobody, its default, leaves it unable to join a
    namespace owned by the container's user namespace). pasta copies
    the outer addresses and routes, IPv6 included, into the netns.
-5. Starts the engine with `ip netns exec vpn`, which also bind-mounts the
-   netns `resolv.conf`.
+   `--no-netns-quit` because pasta would otherwise watch the path's
+   directory to exit with the namespace; the loop stops it itself.
+5. Starts the engine with `nsenter --net=/proc/<root holder>/ns/net`, which
+   enters the network namespace only (no mount namespace, no fork, the
+   environment kept).
 
 When the VPN is turned off, the loop stops the engine, then pasta, then
-deletes the netns. A restart of the engine leaves the netns, pasta and the
-nft table in place.
+removes the symlink and kills the root holder (which takes the mydia holder
+with it); the namespace, and its nft table, goes when nothing is left in
+it. A vpn-exec child still running (rqbit) keeps it, kill switch included,
+until it exits. A restart of the engine leaves the netns, pasta and the nft
+table in place. Every pass, the loop checks both holders: if either is gone
+(a zombie counts as gone) it tears everything down and the next pass
+rebuilds it on a new namespace.
+
+#### Sysctls
+
+None are set. `/proc/sys` is read-only in a container and remounting it
+is a mount. A new namespace copies its IPv4 conf from the host's initial
+namespace (`net.core.devconf_inherit_init_net=0`, the kernel default),
+never from the container's, so a compose `sysctls:` entry does not reach
+it. That matters for WireGuard: its encrypted return traffic arrives on
+pasta's link while the unmarked reverse route points at the tunnel, which
+passes a reverse-path filter that is off (the kernel's default) or loose
+(systemd's default, 2), and fails a strict one (1) unless
+`src_valid_mark=1`. A host with strict `rp_filter` needs
+`net.ipv4.conf.all.src_valid_mark=1` set on the host. The preflight's
+`src_valid_mark` key stays informational, and the e2e prints the values the
+namespace got.
 
 ### Kill switch
 
@@ -139,6 +208,33 @@ IPv6 and exists nowhere else:
 The table is loaded before the engine starts and stays across engine
 restarts, so a crashed or restarting gluetun fails closed. With PIA's
 IPv4-only OpenVPN, rqbit's IPv6 is dropped rather than sent direct.
+
+- **dns** (nat, output, `dstnat`): every IPv4 UDP or TCP query to port 53
+  not made by root is rewritten to `127.0.0.1:53`, gluetun's resolver.
+  Without a mount the netns shares the container's `/etc/resolv.conf`, which
+  names `127.0.0.53` (systemd-resolved under host networking), `127.0.0.11`
+  (a Docker bridge) or a LAN resolver; the redirect makes that irrelevant.
+  Root is exempt because root is gluetun, whose own upstream queries must
+  not loop back to itself. NAT runs before the filter, but the filter still
+  sees the interface the query was first routed to (`state->out` is fixed at
+  the hook), so a query rewritten from a LAN resolver matches no `oifname`
+  rule. The output chain therefore accepts exactly the rewritten queries
+  (`ip daddr 127.0.0.1`, port 53, `ct status dnat`), which go nowhere but
+  the loopback. gluetun's firewall drops them for the same reason, so the
+  image installs `/iptables/post-rules.txt`
+  (`docker/vpn-gluetun-post-rules.txt`), which gluetun runs after its own
+  rules, with the same two exceptions. IPv6 queries are not rewritten
+  (gluetun's resolver listens on IPv4) and stay dropped for everyone but
+  root, so a resolver configured by IPv6 alone fails closed.
+
+gluetun itself would write `/etc/resolv.conf` (at startup and when its DNS
+server comes up), which without a mount namespace is the container's file,
+breaking Mydia's own DNS outside the netns. `DNS_KEEP_NAMESERVER=on`, the
+only upstream switch that skips the write, also keeps the DNS server from
+starting. `vendor/gluetun/patches/0001` reads the path from
+`DNS_RESOLV_CONF_PATH`, which the loop sets to `/run/mydia-vpn/resolv.conf`
+(root-private, read by nothing), with `DNS_KEEP_NAMESERVER=off`; both are
+reserved values the operator cannot override.
 
 Both firewalls apply inside the netns. gluetun's own firewall stays on, and
 an operator setting cannot turn it off: it covers gluetun's root traffic
@@ -179,22 +275,33 @@ integers in 1..65535 there.
 
 A small static binary, built in the Dockerfile, installed
 `root:mydia 0750` with file capability `cap_sys_admin+ep`. Given an
-allowlisted program name (`rqbit`, `torrent-curl`) and its arguments it:
+allowlisted program name (`rqbit`, `curl`, `ip`) and its arguments it:
 
-1. opens `/run/netns/vpn` and calls `setns(CLONE_NEWNET)`;
-2. `unshare(CLONE_NEWNS)`, makes mounts private and bind-mounts
-   `/etc/netns/vpn/resolv.conf` over `/etc/resolv.conf`;
-3. clears the ambient set, then the inheritable, permitted and effective
+1. opens `/run/mydia-netns/vpn`, a path compiled in and never taken from
+   the caller, and calls `setns(CLONE_NEWNET)`. The symlink leads to the
+   mydia holder's `/proc/<pid>/ns/net`, which vpn-exec (uid mydia, holding
+   only `cap_sys_admin`) passes the ptrace check for;
+2. clears the ambient set, then the inheritable, permitted and effective
    sets, and sets `PR_SET_NO_NEW_PRIVS`. The bounding set is left as is:
    dropping it would need `CAP_SETPCAP` (another `cap_add` where all caps
    are dropped), and with the other sets empty and no-new-privs set,
    nothing can regain a capability through it;
-4. execs the program by absolute path.
+3. execs the program by absolute path.
 
-It refuses any other program name, and exits non-zero without exec when
-the netns is missing, so rqbit cannot start direct by accident. Like the
-setgid binaries it replaces, file capabilities need `no-new-privileges`
-off for the container.
+It mounts nothing: no private mount namespace and no `resolv.conf` bind,
+which AppArmor would deny; DNS reaches gluetun through the kill switch's
+redirect instead. It refuses any other program name, and exits 1 without
+exec when the path cannot be opened or entered, so rqbit cannot start
+direct by accident. Like the setgid binaries it replaces, file capabilities
+need `no-new-privileges` off for the container.
+
+The mydia holder is mydia's own process, so a compromised (or careless)
+Mydia can kill it. That fails closed: the root holder never reaps it, so it
+stays a zombie, whose `/proc/<pid>/ns/net` no longer opens and whose pid
+cannot be reused while the root holder lives. New vpn-exec calls exit 1, a
+running rqbit keeps the namespace and its kill switch, and the loop rebuilds
+the namespace on its next pass. Mydia cannot kill the root holder or change
+the symlink.
 
 When torrents are not tunneled (`built_in_torrent.through_vpn` false),
 rqbit is spawned exactly as it would be without a VPN.
@@ -214,8 +321,9 @@ rqbit is spawned exactly as it would be without a VPN.
 
 ## Removed
 
-- `vendor/gluetun/patches/` (all three) and the patched build; the
-  Dockerfile builds or copies upstream gluetun at the pinned version.
+- The three split-mode patches in `vendor/gluetun/patches/`; the
+  Dockerfile builds upstream gluetun at the pinned version with only the
+  `resolv.conf` path patch (see "Kill switch").
 - The `mydia-torrent` and `mydia-vpn` groups, the setgid bits on rqbit and
   `torrent-curl`, the PGID guard for those gids in
   `docker-entrypoint-prod.sh`, and `drop_stale_split_mark` /
@@ -223,8 +331,10 @@ rqbit is spawned exactly as it would be without a VPN.
 
 ## Failures
 
-- **No `CAP_SYS_ADMIN`.** Preflight probes `ip netns add` with a throwaway
-  name and writes `sys_admin=missing` to `/config/gluetun/preflight`, next
+- **No `CAP_SYS_ADMIN`.** Preflight checks the `CapEff` bit and probes
+  `unshare -n true` (a throwaway namespace, no mount, so AppArmor does not
+  turn it into a false alarm) and writes `sys_admin=missing` to
+  `/config/gluetun/preflight`, next
   to today's `net_admin` and `tun` keys. The old `split_group` key and its
   `:split_group_missing` reason are removed. `Mydia.Vpn.Preflight.blocking_reason/1`
   returns `:missing_sys_admin`, which `Mydia.Vpn.Status` reports like
@@ -263,9 +373,15 @@ recreating the container, so it must show in the health alert banner
 - **pasta exits.** The engine loses its upstream and the tunnel drops;
   the loop restarts pasta before the engine. Nothing leaks because the nft
   table still allows only the tunnel.
-- **Netns left over from a previous container.** Not possible across
-  container recreation (the mount lives in the container's mount
-  namespace); within one container the loop reuses or recreates it.
+- **Netns left over from a previous container.** Not possible: the
+  namespace lives only as long as its holders, which die with the
+  container, and the loop removes a stale symlink at boot.
+- **A holder dies.** See "vpn-exec": new entries fail closed, the loop
+  tears down and rebuilds.
+- **Setup fails** (no holder, holders in the wrong namespace, nft refusing
+  the table): the loop kills the holders, logs "Could not set up the VPN
+  network namespace and its kill switch" and retries; pasta and gluetun
+  never start without the table.
 
 ## Migration
 
@@ -325,10 +441,20 @@ so whoever writes the release finds it.
 - A new CI job runs the built image with `--network host --cap-add
   NET_ADMIN --cap-add SYS_ADMIN --device /dev/net/tun` and the VPN enabled
   but **no provider credentials**, so the engine never connects. It
-  asserts that `vpn-exec torrent-curl` cannot reach the internet over IPv4
+  asserts that `vpn-exec curl` cannot reach the internet over IPv4
   or IPv6, that the BEAM can, and that the host's routes, `ip rule` and nft
   ruleset are byte-identical before and after. That exercises the kill
-  switch without a VPN account.
+  switch without a VPN account. It runs on `ubuntu-latest` under Docker's
+  default seccomp and AppArmor profiles and prints the AppArmor
+  confinement first, so its log proves `docker-default (enforce)`; a machine
+  without AppArmor cannot stand in for it. It also asserts that mydia's DNS
+  to a loopback and an off-link resolver, over UDP and TCP, lands on
+  `127.0.0.1:53` with and without gluetun's firewall, that gluetun leaves
+  `/etc/resolv.conf` unchanged, that the container's mount table is
+  unchanged, and that a mydia holder killed by mydia makes vpn-exec exit 1
+  while mydia cannot kill the root holder. It adds `NET_BIND_SERVICE` (in
+  Docker's default set) because gluetun's resolver binds port 53, and the
+  DNS checks listen there in its place.
 - Manual, on galactica with PIA after the nixos change: rqbit's public IP
   is the VPN's, the forwarded port reaches rqbit, and
   `peer_connection_type` reaches `direct` for a paired player.

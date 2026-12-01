@@ -302,10 +302,27 @@ so routing never calls a process per request.
 
 ### The VPN network namespace
 
-The VPN lives in a network namespace named `vpn` inside the container, so
+The VPN lives in a network namespace of its own inside the container, so
 Mydia and iroh keep the container's own network (the host's, under
 `network_mode: host`) and the VPN rewrites none of it. The root loop creates
 it, so the built-in VPN needs `CAP_SYS_ADMIN` next to `CAP_NET_ADMIN`.
+
+- **No mounts.** Docker's default AppArmor profile (Ubuntu and Debian hosts)
+  denies every mount even with `CAP_SYS_ADMIN`, so the namespace is never
+  named with `ip netns add` (a bind mount) or entered with `ip netns exec`.
+  `vpn-netns-hold` (`docker/vpn-netns-hold.c`) creates it with
+  `unshare(CLONE_NEWNET)` and keeps it alive as two sleeping processes: a
+  root holder with every capability cleared, whose `/proc/<pid>/ns/net` root's
+  tools enter (`nsenter --net=` for nft and gluetun, `--netns` for pasta),
+  and a holder running as mydia, whose path the loop publishes as the
+  symlink `/run/mydia-netns/vpn` for vpn-exec. Opening another process's
+  `/proc/<pid>/ns/net` takes the same uid and no capability the opener
+  lacks (or `CAP_SYS_PTRACE`, which containers lack), hence one holder per
+  side, and a root holder with none, since pasta drops most of its own
+  before it opens the path. Mydia can kill its holder; vpn-exec then fails
+  closed (the dead holder stays a zombie, its path no longer opens and its
+  pid cannot be reused) and the loop rebuilds the namespace. Only root can
+  kill the root holder.
 
 - **pasta** (a locally patched Alpine `passt`, see `vendor/passt/README.md`)
   links the namespace to the outside in userspace and forwards the loopback
@@ -325,14 +342,26 @@ it, so the built-in VPN needs `CAP_SYS_ADMIN` next to `CAP_NET_ADMIN`.
   default and allows loopback, established traffic and new connections on the
   tunnel (the forwarded port). Both firewalls apply, so a crashed or
   restarting engine leaves nothing with a route out.
+- **DNS.** The namespace shares the container's `/etc/resolv.conf`, so the
+  table's `dns` chain rewrites every IPv4 query not made by root to
+  `127.0.0.1:53`, gluetun's resolver, whatever resolver the file names. The
+  filter still sees a rewritten query on the interface it was first routed
+  to, so both firewalls accept exactly those (to `127.0.0.1:53`, conntrack
+  status DNAT): ours in its output chain, gluetun's through
+  `/iptables/post-rules.txt` (`docker/vpn-gluetun-post-rules.txt`). IPv6
+  queries are not rewritten and are dropped. gluetun is built with a patch
+  (`vendor/gluetun/README.md`) and told to point its resolver at
+  `/run/mydia-vpn/resolv.conf`, since writing `/etc/resolv.conf` would
+  change Mydia's own DNS outside the namespace.
 - **`vpn-exec`** (`docker/vpn-exec.c`) is how rqbit and the leak check's
   `curl` enter the namespace as the unprivileged `mydia` user. It is
   `root:mydia 0750` with the file capability `cap_sys_admin+ep`, refuses any
   program not on its allowlist (`rqbit`, `curl`, and `ip` for the gate's
-  tunnel address read), enters the namespace with
-  `setns`, bind-mounts the namespace's `resolv.conf`, drops every capability
-  set and sets `no_new_privs`, then execs. It fails without exec when the
-  namespace is missing, so the engine can never start direct by accident. The
+  tunnel address read), enters the namespace with `setns` through the
+  compiled-in path `/run/mydia-netns/vpn`, drops every capability set and
+  sets `no_new_privs`, then execs. It fails without exec when the namespace
+  or its mydia holder is gone, so the engine can never start direct by
+  accident. The
   BEAM still owns rqbit as a port: `BuiltIn.Engine` only prefixes the command
   with `vpn-exec`. The file capability is why the container must not run
   with `no-new-privileges`. With `through_vpn` off, rqbit is spawned plainly.
@@ -370,8 +399,8 @@ gluetun in a loop, every 2 seconds:
    comma-separated list of ports: gluetun's firewall drops new connections on
    the tunnel except on the ports it names, so a port forwarded by hand at the
    provider needs it. gluetun runs
-   under `ip netns exec vpn`, so it never touches the container's own
-   network.
+   under `nsenter --net=/proc/<root holder>/ns/net`, so it never touches the
+   container's own network.
 2. The loop idles while neither `VPN_ENABLED=true` in the file nor
    `MYDIA_VPN_SERVICE_PROVIDER` enables the VPN.
 3. Before each start it refreshes the provider's server list with
@@ -433,7 +462,7 @@ OpenVPN options that run as root.
 
 **Preflight file.** The script writes `/config/gluetun/preflight` on every boot,
 whether or not the built-in client is enabled. It records `net_admin`,
-`sys_admin` (the capability bit plus a throwaway `ip netns add`), `tun`,
+`sys_admin` (the capability bit plus a throwaway `unshare -n true`), `tun`,
 `pasta`, `vpn_exec` (missing when the loop has `NoNewPrivs: 1` or `getcap`
 shows vpn-exec without `cap_sys_admin`, as after a PUID or PGID remap without
 `SETFCAP`), `mydia_uid` (missing when user mydia is uid 0, which the kill
@@ -443,10 +472,12 @@ All but the last fail the VPN (`Mydia.Vpn.Preflight`: `:missing_net_admin`,
 `:mydia_is_root`), and each raises the health banner at once, because only
 recreating the container can fix it. `src_valid_mark` measures the
 container's own namespace, not the tunnel's, so it is informational and Mydia
-does not read it. The loop sets `src_valid_mark=1` inside the VPN namespace
-itself after loading the kill switch (a remount of `/proc/sys` in a private
-mount namespace), best effort, logged to `gluetun.log`; a compose `sysctls:`
-entry is not needed.
+does not read it. Nothing sets sysctls in the VPN namespace (that would take
+a remount of `/proc/sys`): it copies its IPv4 conf from the host's initial
+namespace, so a compose `sysctls:` entry does not reach it. WireGuard's
+return traffic passes the host's usual reverse-path filter (off, or loose
+under systemd); a host set to strict `rp_filter=1` would need
+`src_valid_mark=1` on the host itself.
 
 **Proxy credentials.** pasta forwards gluetun's proxy to the outer loopback,
 which under host networking is the host's, so the proxy requires credentials.
