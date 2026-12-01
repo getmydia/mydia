@@ -548,7 +548,7 @@
     "@loginTotpCodeLabel": {
         "description": "Label of the two-factor code field."
     },
-    "loginTotpVerify": "Потврди",
+    "loginTotpVerify": "Провери",
     "@loginTotpVerify": {
         "description": "Button that submits the two-factor code."
     },
@@ -2444,7 +2444,7 @@
             }
         }
     },
-    "statsFramesDropped": "{dropped} испуштено – {total} укупно",
+    "statsFramesDropped": "{dropped} испуштено ове секунде – {total} укупно од почетка",
     "@statsFramesDropped": {
         "description": "Stats panel frames value: video frames dropped in the last second, then since playback started.",
         "placeholders": {
@@ -6351,8 +6351,164 @@
     "@sourcesAddSectionBackup": {
         "description": "Section label on the Add server screen above the entry that restores servers and watch history from an encrypted backup."
     },
-    "statsWhyMacSurfaceFallback": "Користи се стандардни видео излаз: HDR рендерер није могао да се покрене на овом Mac-у",
+    "statsWhyMacSurfaceFallback": "Користи се стандардни видео излаз: HDR рендерер није могао да се покрене на овом уређају",
     "@statsWhyMacSurfaceFallback": {
         "description": "Stats panel Why row, macOS only: the HDR video renderer failed to start on this app version, so the player fell back to the standard video output until the app is updated."
+    },
+    "settingsPlaybackVideoSection": "Видео",
+    "@settingsPlaybackVideoSection": {
+        "description": "Heading of the settings group holding default quality, subtitle size and the stats overlay."
+    },
+    "settingsPlaybackSkippingSection": "Прескакање",
+    "@settingsPlaybackSkippingSection": {
+        "description": "Heading of the settings group holding the switches that skip intros, credits and commercials."
+    },
+    "settingsRemoteControlSection": "Даљинско управљање",
+    "@settingsRemoteControlSection": {
+        "description": "Heading of the desktop settings group holding the switch that lets other devices control this one."
+    },
+    "settingsAutoSkipFooter": "Кад је искључено, уместо тога се појављује дугме за прескакање.",
+    "@settingsAutoSkipFooter": {
+        "description": "Note under the skipping switches: when a switch is off, the player shows a skip button instead."
+    },
+    "settingsBackupDescription": "Шифрована резервна копија ваших сервера и подешавања.",
+    "@settingsBackupDescription": {
+        "description": "One-line description under the Backup title in the desktop settings dialog."
+    },
+    "settingsPlaybackDescription": "Како се титлови репродукују на овом уређају.",
+    "@settingsPlaybackDescription": {
+        "description": "One-line description under the Playback title in the desktop settings dialog."
+    },
+    "settingsAppearanceDescription": "Изглед апликације Mydia на овом уређају.",
+    "@settingsAppearanceDescription": {
+        "description": "One-line description under the Appearance title in the desktop settings dialog."
+    },
+    "settingsDiagnosticsDescription": "Детаљи везе и логови за отклањање проблема.",
+    "@settingsDiagnosticsDescription": {
+        "description": "One-line description under the Diagnostics title in the desktop settings dialog."
+    },
+    "settingsAboutDescription": "Верзија и ажурирања.",
+    "@settingsAboutDescription": {
+        "description": "One-line description under the About title in the desktop settings dialog."
+    },
+    "settingsMaterialTitle": "Материјал",
+    "@settingsMaterialTitle": {
+        "description": "Heading above the Liquid Glass / Frosted picker in Appearance settings."
+    },
+    "statsRowColor": "Боја",
+    "@statsRowColor": {
+        "description": "Label of the stats panel row showing the video's color space and the color space the screen output uses."
+    },
+    "statsColorSourceToOutput": "{source} → {output}",
+    "@statsColorSourceToOutput": {
+        "description": "Value of the stats panel Color row: the video's color space, then what it is drawn as. Both are technical names that stay untranslated, for example 'bt.2020, pq, 1000 nits' and 'bt.709, bt.1886'.",
+        "placeholders": {
+            "source": {
+                "type": "String"
+            },
+            "output": {
+                "type": "String"
+            }
+        }
+    },
+    "statsColorOutputOnly": "→ {output}",
+    "@statsColorOutputOnly": {
+        "description": "Value of the stats panel Color row when only the output color space is known. {output} is a technical name such as 'bt.709, bt.1886'.",
+        "placeholders": {
+            "output": {
+                "type": "String"
+            }
+        }
+    },
+    "statsColorPeak": "{nits} нита",
+    "@statsColorPeak": {
+        "description": "Peak brightness of an HDR video in the stats panel Color row. {nits} is a whole number, for example 1000.",
+        "placeholders": {
+            "nits": {
+                "type": "String"
+            }
+        }
+    },
+    "statsRowDisplay": "Екран",
+    "@statsRowDisplay": {
+        "description": "Label of the stats panel row showing how much brighter than normal white the screen can currently show HDR highlights."
+    },
+    "statsDisplayHeadroom": "EDR резерва {headroom}x",
+    "@statsDisplayHeadroom": {
+        "description": "Value of the stats panel Display row. {headroom} is how many times brighter than SDR white the screen can draw right now, to one decimal, for example 3.5. EDR is Apple's name for its HDR range and stays untranslated.",
+        "placeholders": {
+            "headroom": {
+                "type": "String"
+            }
+        }
+    },
+    "statsDisplayHeadroomOf": "EDR резерва {headroom}x од {potential}x",
+    "@statsDisplayHeadroomOf": {
+        "description": "Value of the stats panel Display row. {headroom} is how many times brighter than SDR white the screen can draw right now and {potential} is the most it can ever draw, both to one decimal, for example 3.5 and 16.0. EDR is Apple's name for its HDR range and stays untranslated.",
+        "placeholders": {
+            "headroom": {
+                "type": "String"
+            },
+            "potential": {
+                "type": "String"
+            }
+        }
+    },
+    "statsRowRendering": "Рендеровање",
+    "@statsRowRendering": {
+        "description": "Label of the stats panel row saying whether video frames are drawn on the graphics card or the processor."
+    },
+    "backupManage": "Управљање резервном копијом",
+    "@backupManage": {
+        "description": "Row in the Backup & sync section that expands to show the devices in the backup, the recovery key, moving and deleting the backup."
+    },
+    "backupManageDevices": "{count, plural, one{{count} уређај} few{{count} уређаја} other{{count} уређаја}}",
+    "@backupManageDevices": {
+        "description": "Line under 'Manage backup' with how many devices are in the backup.",
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "settingsUpdateBadge": "Ажурирај",
+    "@settingsUpdateBadge": {
+        "description": "Small pill beside About in the desktop settings sidebar when an app update is available."
+    },
+    "subtitleSizeShortSmall": "S",
+    "@subtitleSizeShortSmall": {
+        "description": "One- or two-letter abbreviation of the Small subtitle size, on the inline size control in Settings, Playback. Four of these share one short row, so keep it as short as the English. Screen readers announce the full name instead."
+    },
+    "subtitleSizeShortMedium": "M",
+    "@subtitleSizeShortMedium": {
+        "description": "One- or two-letter abbreviation of the Medium subtitle size, on the inline size control in Settings, Playback. Keep it as short as the English."
+    },
+    "subtitleSizeShortLarge": "L",
+    "@subtitleSizeShortLarge": {
+        "description": "One- or two-letter abbreviation of the Large subtitle size, on the inline size control in Settings, Playback. Keep it as short as the English."
+    },
+    "subtitleSizeShortExtraLarge": "XL",
+    "@subtitleSizeShortExtraLarge": {
+        "description": "One- or two-letter abbreviation of the Extra large subtitle size, on the inline size control in Settings, Playback. Keep it as short as the English."
+    },
+    "statsRenderingGpu": "ГПУ",
+    "@statsRenderingGpu": {
+        "description": "Stats panel Rendering value when video frames are drawn by the graphics card, the normal case."
+    },
+    "statsRenderingSoftware": "ЦПУ (софтвер)",
+    "@statsRenderingSoftware": {
+        "description": "Stats panel Rendering value when the player could not use the graphics card and draws every video frame on the processor, which makes playback stutter."
+    },
+    "playerEpisodeCode": "С{season}, Е{episode}",
+    "@playerEpisodeCode": {
+        "description": "Season and episode code in the playback title block, such as S2, E4. Joined with the episode name by a middle dot when both are known.",
+        "placeholders": {
+            "season": {
+                "type": "int"
+            },
+            "episode": {
+                "type": "int"
+            }
+        }
     }
 }
