@@ -169,12 +169,14 @@ run_with_gluetun_env() {
         # FIREWALL_VPN_INPUT_PORTS: gluetun's firewall drops new connections
         # on the tunnel except on the ports it names, so a port forwarded by
         # hand at the provider needs it. It only opens tunnel input, and
-        # passes only as a comma-separated list of ports.
+        # passes only as a comma-separated list of ports. OpenVPN's process
+        # user is forced to root below; OPENVPN_ROOT, the older name, would
+        # take precedence over it in gluetun, so it never passes either.
         case $key in
             FIREWALL_VPN_INPUT_PORTS)
                 port_list "$value" || continue
                 ;;
-            FIREWALL | FIREWALL_* | HTTPPROXY | HTTPPROXY_*) continue ;;
+            FIREWALL | FIREWALL_* | HTTPPROXY | HTTPPROXY_* | OPENVPN_PROCESS_USER | OPENVPN_ROOT) continue ;;
         esac
         if blank "$value" && { settings_key_allowed "$key" || [ "$key" = SERVICE_PROVIDER ]; }; then
             continue
@@ -203,7 +205,15 @@ run_with_gluetun_env() {
     fi
     # The firewall switch's name at gluetun v3.41.3
     # (internal/configuration/settings/firewall.go).
+    #
+    # OpenVPN stays root, as in upstream's image (which sets this in its
+    # Dockerfile ENV, gone under env -i): unset, gluetun writes
+    # `user nonrootuser` into the OpenVPN config, and once OpenVPN drops to
+    # that user its UDP socket is no longer root's, so the kill switch, which
+    # lets only root out over pasta's link, drops the tunnel's own packets and
+    # the connection dies right after it comes up.
     set -- "$@" \
+        OPENVPN_PROCESS_USER=root \
         FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on \
         HTTP_CONTROL_SERVER_ADDRESS="127.0.0.1:$control_port" \
         HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH="$auth_toml" \
@@ -341,9 +351,15 @@ port_conflict() {
 # DNS: the namespace shares the container's /etc/resolv.conf, which names
 # whatever resolver the container uses (127.0.0.53 under systemd-resolved
 # host networking, 127.0.0.11 on a Docker bridge, a LAN address). The dns
-# chain rewrites every IPv4 query (UDP or TCP port 53) not made by root to
-# 127.0.0.1:53, gluetun's resolver, whatever address it was sent to. Root is
-# gluetun, whose own upstream queries must not loop back to itself. NAT runs
+# chain rewrites every IPv4 query (UDP or TCP port 53) to 127.0.0.1:53,
+# gluetun's resolver, whatever address it was sent to. That includes root's,
+# that is gluetun's own lookups (its health check resolves github.com, its
+# public IP check a hostname): upstream gluetun points /etc/resolv.conf at its
+# own resolver, but here it may not write that file, and under host
+# networking the file names 127.0.0.53, which nothing serves inside the
+# namespace. The one exception is root's queries routed out the tunnel, which
+# are gluetun's resolver forwarding to its upstream and must not loop back to
+# itself (nat output sees the interface the query was routed to). NAT runs
 # before the filter chain, but the filter chain still sees the interface the
 # query was first routed to, so a query rewritten from a LAN resolver would
 # match no oifname rule: the output chain accepts exactly those rewritten
@@ -381,8 +397,11 @@ killswitch_rules() {
         "        $nd" \
         '    }' \
         '    chain dns {' \
-        '        type nat hook output priority dstnat; policy accept;' \
-        '        meta skuid 0 return' \
+        '        type nat hook output priority dstnat; policy accept;'
+    for glob in "$@"; do
+        printf '        meta skuid 0 oifname "%s" return\n' "$glob"
+    done
+    printf '%s\n' \
         '        meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53' \
         '        meta nfproto ipv4 tcp dport 53 dnat ip to 127.0.0.1:53' \
         '    }' \
