@@ -58,6 +58,9 @@ netns_link=$netns_dir/vpn
 # Where gluetun points its own resolver instead of the container's
 # /etc/resolv.conf (vendor/gluetun/patches/0001). Nothing reads it.
 gluetun_resolv_conf=/run/mydia-vpn/resolv.conf
+# pasta's link inside the namespace. Must not match the kill switch's tunnel
+# globs (tun*, wg*, MYDIA_VPN_VPN_INTERFACE).
+pasta_ifname=mydia0
 # Set by netns_up: the holders' pids, and the path root's tools enter the
 # namespace by (/proc/<root holder>/ns/net). Empty while there is none.
 holder_pid=
@@ -280,12 +283,35 @@ read_ports() {
         file_api=$(sed -n 's/^API_PORT=//p' "$1" | tail -n 1)
         [ "$(sed -n 's/^TUNNEL_TORRENTS=//p' "$1" | tail -n 1)" = 0 ] && tunnel_torrents=0
     fi
-    blank "${MYDIA_VPN_CONTROL_PORT:-}" || file_control=$MYDIA_VPN_CONTROL_PORT
-    blank "${MYDIA_VPN_PROXY_PORT:-}" || file_proxy=$MYDIA_VPN_PROXY_PORT
+    # Trimmed as Mydia's VpnEnv trims them, so " 50001 " is 50001 on both
+    # sides; whitespace alone counts as unset.
+    blank "${MYDIA_VPN_CONTROL_PORT:-}" || file_control=$(trim "$MYDIA_VPN_CONTROL_PORT")
+    blank "${MYDIA_VPN_PROXY_PORT:-}" || file_proxy=$(trim "$MYDIA_VPN_PROXY_PORT")
     control_port=$(valid_port "$file_control" "$default_control_port") || invalid=$((invalid + 1))
     proxy_port=$(valid_port "$file_proxy" "$default_proxy_port") || invalid=$((invalid + 1))
     api_port=$(valid_port "$file_api" "$default_api_port") || invalid=$((invalid + 1))
     return 0
+}
+
+# Prints $1 without leading or trailing whitespace.
+trim() {
+    printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
+# Prints the first conflict among the loopback ports the VPN uses, or nothing
+# when there is none. $1 control, $2 proxy, $3 rqbit's API, $4 tunnel_torrents.
+# Pasta forwards each from the outer loopback into the namespace's, so two
+# services on one port cannot both work. The API port counts only while
+# torrents are tunneled; a direct rqbit listens in the outer namespace, where
+# pasta then forwards nothing on its port.
+port_conflict() {
+    if [ "$1" = "$2" ]; then
+        printf 'the control port and the proxy port are both %s' "$1"
+    elif [ "${4:-1}" != 0 ] && [ "$3" = "$1" ]; then
+        printf "the control port and the built-in client's API port are both %s" "$1"
+    elif [ "${4:-1}" != 0 ] && [ "$3" = "$2" ]; then
+        printf "the proxy port and the built-in client's API port are both %s" "$2"
+    fi
 }
 
 # Prints the nft script for the kill switch: one inet table (IPv4 and IPv6)
@@ -294,10 +320,12 @@ read_ports() {
 # (gluetun's VPN_INTERFACE) when it names another interface: without it the
 # tunnel's own traffic would be dropped. A name that is not a plain
 # interface name (at most 15 of [A-Za-z0-9_.-]) is never written into the
-# rules. Output may leave by loopback
-# or the tunnel; any other interface, which can only be pasta's link (named
-# after the outer interface, so it is never named here), is open only to
-# root and to WireGuard's encapsulated packets. Root there is gluetun, the
+# rules. Output may leave by loopback or the tunnel; any other interface,
+# which can only be pasta's link, is open only to root and to WireGuard's
+# encapsulated packets. pasta would name that link after the outer
+# interface, which on a host whose default route is itself a tun* or wg*
+# device would match the tunnel globs and let everything out, so pasta_args
+# names it $pasta_ifname, outside them. Root there is gluetun, the
 # only root process in the namespace (vpn-exec children run as mydia, and
 # pasta's sockets live in the outer namespace), and gluetun's own firewall
 # keeps its root traffic to the VPN endpoint while the tunnel is down. Kernel
@@ -330,6 +358,8 @@ killswitch_rules() {
         iface=${MYDIA_VPN_VPN_INTERFACE:-}
         case $iface in
             '' | tun* | wg* | *[!A-Za-z0-9_.-]*) ;;
+            # Never pasta's link, which would open the kill switch.
+            "$pasta_ifname") ;;
             *) [ "${#iface}" -le 15 ] && set -- "$@" "$iface" ;;
         esac
     fi
@@ -387,8 +417,10 @@ killswitch_rules() {
 # --netns is $netns_path, the root holder's /proc/<pid>/ns/net.
 # --no-netns-quit: pasta would otherwise watch that path's directory to exit
 # with the namespace; the loop stops it itself.
+# -I $pasta_ifname: the link's name in the namespace, never the outer
+# interface's, which could match the kill switch's tun*/wg* globs.
 pasta_args() {
-    printf '%s' "--config-net --netns $netns_path --no-netns-quit --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2"
+    printf '%s' "--config-net --netns $netns_path --no-netns-quit -I $pasta_ifname --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2"
     [ "${4:-1}" = 0 ] || printf '%s' " -t 127.0.0.1/$3"
 }
 
@@ -485,6 +517,26 @@ write_proxy_auth() {
         printf 'mydia:%s\n' "$password" > "$proxy_auth_file"
     )
     printf 'mydia:%s\n' "$password" | write_as_mydia "$dir/proxyauth" 400
+}
+
+# True when both copies of the proxy credentials exist and match, writing a
+# new pair first if they do not. Mydia's copy is read back as mydia, with a
+# timeout and a cap, as every read under /config is. gluetun never starts on
+# a pair Mydia does not hold: a proxy Mydia cannot authenticate to would
+# leave the VPN unready with nothing to repair it.
+ensure_proxy_auth() {
+    proxy_auth_match && return 0
+    write_proxy_auth
+    proxy_auth_match && return 0
+    log_line "Could not write the VPN proxy's credentials for Mydia; not starting gluetun, retrying"
+    return 1
+}
+
+proxy_auth_match() {
+    [ -s "$proxy_auth_file" ] || return 1
+    # shellcheck disable=SC2086 # $as_mydia is a command prefix
+    theirs=$($as_mydia timeout 5 head -c 512 "$dir/proxyauth" 2>/dev/null) || return 1
+    [ -n "$theirs" ] && [ "$theirs" = "$(cat "$proxy_auth_file")" ]
 }
 
 # Writes the loop status $1: the hash of the settings the loop last acted on
@@ -675,12 +727,24 @@ alive() {
 # $3. A child that died before opening the FIFO leaves the writer blocked in
 # its open, so the FIFO is opened read-write (which never blocks) and closed,
 # which lets that open complete and hands the writer its EOF.
+#
+# The FIFO is opened again on every check, for a writer that reaches its own
+# open only after the first poke. A writer still there after 5 seconds is
+# killed: it can only be stuck in that open (as root, before it drops to
+# mydia), since one that got the FIFO reads EOF once nothing holds it open.
 reap_child() {
     code=0
     wait "$1" 2>/dev/null || code=$?
     [ -n "$2" ] || return 0
-    exec 3<>"$3"
-    exec 3>&-
+    i=0
+    while :; do
+        exec 3<>"$3"
+        exec 3>&-
+        alive "$2" && [ "$i" -lt 50 ] || break
+        sleep 0.1
+        i=$((i + 1))
+    done
+    kill -KILL "$2" 2>/dev/null
     wait "$2" 2>/dev/null
     return 0
 }
@@ -832,7 +896,11 @@ stop_pasta() {
 # Starts gluetun in the namespace, in the background, on the current snapshot.
 # Its output goes through a root-private FIFO to a writer running as mydia,
 # which appends to the log. Sets $pid and $writer.
+#
+# Returns 1 without starting anything when the proxy credentials cannot be
+# installed in both copies (ensure_proxy_auth); the next pass retries.
 engine_start() {
+    ensure_proxy_auth || return 1
     # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
     VPN_PREFLIGHT_FUNCTIONS_ONLY=1 $as_mydia sh -c '. "$1" && rotate_log "$2"' sh "$self" "$log"
     restore_servers
@@ -879,6 +947,14 @@ vpn_down() {
     netns_ready=0
 }
 
+# Logs a port conflict ($1, from port_conflict) once, not on every pass, and
+# forgets it once the ports are fixed.
+note_conflict() {
+    [ "$1" = "$last_conflict" ] ||
+        log_line "Not starting the VPN: $1. Give each its own port."
+    last_conflict=$1
+}
+
 # Every 2 seconds: snapshot the settings, then start, restart or stop the VPN
 # to match. loop-status is rewritten after every start or stop, and whenever
 # the settings change, so Mydia can tell its file was applied.
@@ -890,10 +966,13 @@ supervise() {
     netns_ready=0
     started=
     reported=
+    last_conflict=
     while :; do
         hash=$(snapshot_settings "$dir/settings/settings.env" "$snapshot")
         read_settings_file "$snapshot"
         read_ports "$snapshot"
+        conflict=$(port_conflict "$control_port" "$proxy_port" "$api_port" "$tunnel_torrents")
+        [ -n "$conflict" ] || last_conflict=
 
         # Mydia can kill its holder (it is mydia's process), which leaves
         # vpn-exec failing closed; only root kills the root holder. Either
@@ -928,19 +1007,26 @@ supervise() {
         wanted=$(vpn_wanted "$settings_enabled")
         case $(loop_action "$running" "$wanted" "$started" "$hash") in
             start)
-                if ! vpn_up; then
+                if [ -n "$conflict" ]; then
+                    stop_pasta
+                    note_conflict "$conflict"
+                elif ! vpn_up; then
                     sleep 2
                     continue
+                elif engine_start; then
+                    started=$hash
                 fi
-                engine_start
-                started=$hash
                 ;;
             restart)
                 engine_stop
                 stop_pasta
-                start_pasta
-                engine_start
-                started=$hash
+                started=
+                if [ -n "$conflict" ]; then
+                    note_conflict "$conflict"
+                else
+                    start_pasta
+                    engine_start && started=$hash
+                fi
                 ;;
             stop)
                 vpn_down

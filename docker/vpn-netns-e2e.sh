@@ -14,6 +14,8 @@
 #   request below is the kill switch's doing;
 # - user mydia, entering through vpn-exec, reaches nothing over IPv4 or IPv6
 #   while no tunnel is up (tunneled-v4-blocked, tunneled-v6-blocked);
+# - pasta's link in the namespace is named mydia0, outside the kill switch's
+#   tunnel globs, whatever the outer interface is called (link-name);
 # - vpn-exec refuses programs off its allowlist (allowlist), and runs `ip`
 #   for user mydia, which is how Mydia reads the tunnel's address
 #   (vpn-exec-ip);
@@ -254,6 +256,15 @@ esac
 # WireGuard's return traffic needs a reverse-path filter that is off or
 # loose, or src_valid_mark=1; the namespace takes both from the host.
 info "namespace rp_filter=$(in_netns cat /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null) src_valid_mark=$(in_netns cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null) (copied from the host)"
+
+# pasta's link must carry the name pasta_args gives it, never the outer
+# interface's, which could match the kill switch's tun*/wg* globs.
+links=$(in_netns ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//' | grep -vx lo | tr '\n' ' ')
+if [ "$links" = "$pasta_ifname " ]; then
+    pass link-name "$pasta_ifname"
+else
+    fail link-name "links in the namespace besides lo: '$links', wanted '$pasta_ifname'"
+fi
 
 check_dns_all ''
 

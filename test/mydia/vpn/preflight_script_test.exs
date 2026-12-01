@@ -768,7 +768,15 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert length(default) == 4
 
       # Already covered, or not a plain interface name: never written.
-      for name <- ["tun1", "wg0", "  ", ~s(x" accept), "eth0; flush", "a23456789012345X"] do
+      for name <- [
+            "tun1",
+            "wg0",
+            "  ",
+            ~s(x" accept),
+            "eth0; flush",
+            "a23456789012345X",
+            "mydia0"
+          ] do
         assert iface_lines.([{"MYDIA_VPN_VPN_INTERFACE", name}]) == default, inspect(name)
       end
     end
@@ -783,7 +791,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
   end
 
   describe "pasta_args" do
-    @pasta_prefix "--config-net --netns /proc/42/ns/net --no-netns-quit --no-map-gw " <>
+    @pasta_prefix "--config-net --netns /proc/42/ns/net --no-netns-quit -I mydia0 --no-map-gw " <>
                     "--host-lo-to-ns-lo --runas 0 -f -u none -T none -U none "
 
     test "forwards only the three loopback ports, nothing automatic" do
@@ -811,6 +819,71 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       assert args.(1) == {prefix <> " -t 127.0.0.1/3030", 0}
       assert args.(0) == {prefix, 0}
+    end
+
+    # pasta would otherwise copy the outer interface's name, and a host whose
+    # default route is a tun*/wg* device would hand the link a name the kill
+    # switch accepts for everyone.
+    test "names the link mydia0, which no tunnel glob matches" do
+      {name, 0} = sh(~s(printf '%s' "$pasta_ifname"), [])
+      assert name == "mydia0"
+
+      {out, 0} = sh(~s(netns_path=/proc/42/ns/net; pasta_args 1 2 3), [])
+      assert out =~ " -I mydia0 "
+
+      refute String.starts_with?(name, ["tun", "wg"])
+    end
+  end
+
+  describe "reap_child" do
+    @describetag :tmp_dir
+
+    # The writer the loop starts opens the FIFO for reading; if the child
+    # exits before the writer reaches that open, nothing would ever hand it
+    # an EOF, and an unbounded wait would hang the loop.
+    test "a writer that never finishes is killed after a bounded wait", %{tmp_dir: dir} do
+      runner = ~S"""
+      mkfifo "$2/f"; sleep 60 & w=$!; true & c=$!
+      start=$(date +%s); reap_child "$c" "$w" "$2/f"
+      printf '%s ' "$(($(date +%s) - start))"; alive "$w" && echo alive || echo gone
+      """
+
+      {out, 0} = sh(runner, [dir])
+      [secs, state] = String.split(out)
+      assert state == "gone"
+      assert String.to_integer(secs) in 4..8
+    end
+
+    test "a writer that reads the FIFO is reaped as soon as it sees EOF", %{tmp_dir: dir} do
+      runner = ~S"""
+      mkfifo "$2/f"; cat < "$2/f" > /dev/null & w=$!; true & c=$!
+      start=$(date +%s); reap_child "$c" "$w" "$2/f"; echo "$(($(date +%s) - start))"
+      """
+
+      {out, 0} = sh(runner, [dir])
+      assert String.to_integer(String.trim(out)) <= 1
+    end
+  end
+
+  describe "port_conflict" do
+    defp conflict(args) do
+      {out, 0} = sh("port_conflict #{args}", [])
+      out
+    end
+
+    test "is empty when every port the VPN forwards is distinct" do
+      assert conflict("47800 47801 3030 1") == ""
+    end
+
+    test "names the clash between control and proxy" do
+      assert conflict("47800 47800 3030 1") ==
+               "the control port and the proxy port are both 47800"
+    end
+
+    test "counts the API port only while torrents are tunneled" do
+      assert conflict("47800 47801 47800 1") =~ "control port and the built-in client's API port"
+      assert conflict("47800 47801 47801 1") =~ "proxy port and the built-in client's API port"
+      assert conflict("47800 47801 47801 0") == ""
     end
   end
 
@@ -842,6 +915,18 @@ defmodule Mydia.Vpn.PreflightScriptTest do
              ]) == "50001 50011 50020 0"
 
       assert ports(path, [{"MYDIA_VPN_CONTROL_PORT", "  "}]) == "50000 50010 50020 0"
+    end
+
+    # Mydia's VpnEnv trims these, and leaves them out of the settings file
+    # when set, so the loop must read " 50001 " as 50001 too.
+    test "env values are trimmed as Mydia trims them", %{tmp_dir: dir} do
+      assert ports(Path.join(dir, "absent"), [
+               {"MYDIA_VPN_CONTROL_PORT", " 50001 "},
+               {"MYDIA_VPN_PROXY_PORT", "\t50011\n"}
+             ]) == "50001 50011 3030 0"
+
+      assert ports(Path.join(dir, "absent"), [{"MYDIA_VPN_PROXY_PORT", " 5 0 "}]) ==
+               "47800 47801 3030 1"
     end
 
     test "a value that is not a port falls back and counts as invalid", %{tmp_dir: dir} do
@@ -904,18 +989,24 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       calls = Path.join(dir, "calls.log")
       stop = Path.join(dir, "stop")
 
+      # The pid file and TERM handler come before the start line, so a test
+      # that sees the line can signal the daemon; the ready marker comes
+      # after it, so nothing waiting on it runs before the line is logged.
       daemon = fn name ->
         """
         #!/bin/sh
-        echo "#{name} start $*" >> "#{calls}"
         echo $$ > "#{dir}/#{name}.pid"
-        trap 'echo "#{name} stop" >> "#{calls}"; exit 0' TERM
+        trap 'echo "#{name} stop" >> "#{calls}"; rm -f "#{dir}/#{name}.ready"; exit 0' TERM
+        echo "#{name} start $*" >> "#{calls}"
+        : > "#{dir}/#{name}.ready"
         while [ ! -f "#{stop}" ]; do sleep 0.05; done
         """
       end
 
-      # `ip route show default` prints a route unless the noroute file
-      # exists. Nothing here ever touches this machine's network.
+      # `ip route show default` prints a route once pasta has logged its
+      # start, as the real link appears only once pasta runs, unless the
+      # noroute file exists. Nothing here ever touches this machine's
+      # network.
       stub = %{
         "vpn-netns-hold" => """
         #!/bin/sh
@@ -949,7 +1040,8 @@ defmodule Mydia.Vpn.PreflightScriptTest do
         "ip" => """
         #!/bin/sh
         echo "ip $*" >> "#{calls}"
-        if [ "$*" = "route show default" ] && [ ! -f "#{dir}/noroute" ]; then
+        if [ "$*" = "route show default" ] && [ -f "#{dir}/pasta.ready" ] &&
+          [ ! -f "#{dir}/noroute" ]; then
           echo "default via 192.0.2.1 dev eth0"
         fi
         exit 0
@@ -987,7 +1079,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
           ~s(snapshot="$3/run/settings.env"; fifo="$3/run/gluetun.fifo"; ) <>
           ~s(pasta_fifo="$3/run/pasta.fifo"; servers_stamp="$3/run/servers-updated"; ) <>
           ~s(servers_json="$3/run/servers.json"; netns_dir="$3/netns"; ) <>
-          ~s(netns_link="$3/netns/vpn"; gluetun_resolv_conf="$3/run/resolv.conf"; ) <>
+          ~s(netns_link="$3/netns/vpn"; gluetun_resolv_conf="$3/run/resolv.conf"; proxy_auth_file="$3/run/proxyauth"; ) <>
           ~s(stop_file="$3/stop"; ) <>
           ~s(sleep\(\) { [ ! -f "$stop_file" ] || exit 0; command sleep 0.05; }; ) <>
           ~s(supervise)
@@ -1067,7 +1159,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert order == Enum.sort(order)
 
       assert ("pasta start " <>
-                "--config-net --netns /proc/#{holder}/ns/net --no-netns-quit --no-map-gw " <>
+                "--config-net --netns /proc/#{holder}/ns/net --no-netns-quit -I mydia0 --no-map-gw " <>
                 "--host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
                 "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030") in lines
 
@@ -1133,6 +1225,8 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       task = start_supervise(dir, @enabled)
       wait_for(dir, &(count(&1, "gluetun start") >= 1))
 
+      # A killed pasta leaves its ready marker behind; the real link goes.
+      File.rm!(Path.join(dir, "pasta.ready"))
       System.cmd("kill", ["-KILL", pid_file(dir, "pasta.pid")])
 
       lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
@@ -1277,6 +1371,44 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert order == Enum.sort(order)
       assert unpublished
       assert holders == {false, false}
+    end
+
+    test "conflicting ports start nothing, say why once, and start once fixed", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled <> "CONTROL_PORT=47801\n")
+      wait_for(dir, fn _ -> File.exists?(Path.join(dir, "loop-status")) end)
+      Process.sleep(300)
+      assert calls(dir) |> count("pasta") == 0
+      refute Enum.any?(calls(dir), &(&1 =~ "gluetun"))
+
+      log = File.read!(Path.join(dir, "gluetun.log"))
+      assert log =~ "Not starting the VPN: the control port and the proxy port are both 47801"
+      assert length(String.split(log, "Not starting the VPN")) == 2
+
+      File.write!(Path.join(dir, "settings/settings.env"), @enabled)
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      stop_supervise(dir, task)
+      assert index(lines, "pasta start") < index(lines, "gluetun start")
+    end
+
+    # Mydia's copy cannot be read back while proxyauth is a directory.
+    test "gluetun waits until both copies of the proxy credentials match", %{tmp_dir: dir} do
+      File.mkdir_p!(Path.join(dir, "proxyauth"))
+      task = start_supervise(dir, @enabled)
+      wait_for(dir, &(count(&1, "pasta start") >= 1))
+      Process.sleep(300)
+      refute Enum.any?(calls(dir), &(&1 =~ "gluetun"))
+
+      assert File.read!(Path.join(dir, "gluetun.log")) =~
+               "Could not write the VPN proxy's credentials"
+
+      File.rm_rf!(Path.join(dir, "proxyauth"))
+      wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      stop_supervise(dir, task)
+
+      assert File.read!(Path.join(dir, "proxyauth")) ==
+               File.read!(Path.join(dir, "run/proxyauth"))
+
+      assert File.read!(Path.join(dir, "proxyauth")) =~ ~r/^mydia:\S+\n$/
     end
 
     test "a kill switch that does not load starts nothing and retries", %{tmp_dir: dir} do
