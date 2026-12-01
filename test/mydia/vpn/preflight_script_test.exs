@@ -754,23 +754,21 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     end
 
     # The namespace shares the container's /etc/resolv.conf, so every query
-    # is rewritten to gluetun's resolver, gluetun's own lookups included
-    # (under host networking resolv.conf names 127.0.0.53, which nothing
-    # serves in the namespace), except root's queries routed out the tunnel:
-    # gluetun's resolver forwarding upstream. The filter accepts exactly the
+    # but root's is rewritten to gluetun's resolver. Root's (gluetun's) are
+    # rewritten only when they target a loopback resolver: its own lookups
+    # through resolv.conf, which under host networking names 127.0.0.53,
+    # served by nothing in the namespace. Its upstream forwarding and a VPN
+    # endpoint on port 53 are left alone. The filter accepts exactly the
     # rewritten ones, which it still sees on the interface they were first
     # routed to.
-    test "sends every DNS query but gluetun's tunneled upstream to gluetun's resolver" do
+    test "sends every DNS query to gluetun's resolver but root's non-loopback ones" do
       lines = rules() |> String.split("\n") |> Enum.map(&String.trim/1)
 
       assert "type nat hook output priority dstnat; policy accept;" in lines
-      assert ~s(meta skuid 0 oifname "tun*" return) in lines
-      assert ~s(meta skuid 0 oifname "wg*" return) in lines
-      # Root's other queries (gluetun's health check, public IP lookup) are
-      # rewritten like everyone's.
+      assert "meta skuid 0 ip daddr != 127.0.0.0/8 return" in lines
       refute "meta skuid 0 return" in lines
 
-      assert Enum.find_index(lines, &(&1 == ~s(meta skuid 0 oifname "tun*" return))) <
+      assert Enum.find_index(lines, &(&1 == "meta skuid 0 ip daddr != 127.0.0.0/8 return")) <
                Enum.find_index(
                  lines,
                  &(&1 == "meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53")

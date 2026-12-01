@@ -358,15 +358,15 @@ port_conflict() {
 # DNS: the namespace shares the container's /etc/resolv.conf, which names
 # whatever resolver the container uses (127.0.0.53 under systemd-resolved
 # host networking, 127.0.0.11 on a Docker bridge, a LAN address). The dns
-# chain rewrites every IPv4 query (UDP or TCP port 53) to 127.0.0.1:53,
-# gluetun's resolver, whatever address it was sent to. That includes root's,
-# that is gluetun's own lookups (its health check resolves github.com, its
-# public IP check a hostname): upstream gluetun points /etc/resolv.conf at its
-# own resolver, but here it may not write that file, and under host
-# networking the file names 127.0.0.53, which nothing serves inside the
-# namespace. The one exception is root's queries routed out the tunnel, which
-# are gluetun's resolver forwarding to its upstream and must not loop back to
-# itself (nat output sees the interface the query was routed to). NAT runs
+# chain rewrites every IPv4 query (UDP or TCP port 53) not made by root to
+# 127.0.0.1:53, gluetun's resolver, whatever address it was sent to. Root is
+# gluetun: its queries are rewritten only when they target a loopback
+# resolver, which is its own lookups through /etc/resolv.conf (upstream
+# gluetun points that file at its own resolver, but here it may not write it,
+# and under host networking it names 127.0.0.53, which nothing serves inside
+# the namespace). Root's other port 53 traffic is left alone: gluetun's
+# resolver forwarding upstream must not loop back to itself, and a VPN
+# endpoint on port 53 (OpenVPN or WireGuard) must reach the provider. NAT runs
 # before the filter chain, but the filter chain still sees the interface the
 # query was first routed to, so a query rewritten from a LAN resolver would
 # match no oifname rule: the output chain accepts exactly those rewritten
@@ -404,11 +404,8 @@ killswitch_rules() {
         "        $nd" \
         '    }' \
         '    chain dns {' \
-        '        type nat hook output priority dstnat; policy accept;'
-    for glob in "$@"; do
-        printf '        meta skuid 0 oifname "%s" return\n' "$glob"
-    done
-    printf '%s\n' \
+        '        type nat hook output priority dstnat; policy accept;' \
+        '        meta skuid 0 ip daddr != 127.0.0.0/8 return' \
         '        meta nfproto ipv4 udp dport 53 dnat ip to 127.0.0.1:53' \
         '        meta nfproto ipv4 tcp dport 53 dnat ip to 127.0.0.1:53' \
         '    }' \
