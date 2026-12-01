@@ -33,15 +33,28 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     inherited ++ vars
   end
 
-  defp gluetun_env(vars, settings \\ "/nonexistent/settings.env") do
-    {out, 0} =
-      sh(
-        ~s(invalid=0; read_ports "$3"; run_with_gluetun_env "$2" "$3"),
-        [System.find_executable("env"), settings],
-        vars
-      )
+  @proxy_auth "mydia:s3cret-pass"
 
-    String.split(out, "\n")
+  # gluetun's environment, with the proxy credentials file holding `auth`
+  # (nil: no file).
+  defp gluetun_env(vars, settings \\ "/nonexistent/settings.env", auth \\ @proxy_auth) do
+    auth_file =
+      Path.join(System.tmp_dir!(), "mydia-proxyauth-#{System.unique_integer([:positive])}")
+
+    if auth, do: File.write!(auth_file, auth <> "\n")
+
+    try do
+      {out, 0} =
+        sh(
+          ~s(invalid=0; proxy_auth_file="$4"; read_ports "$3"; run_with_gluetun_env "$2" "$3"),
+          [System.find_executable("env"), settings, auth_file],
+          vars
+        )
+
+      String.split(out, "\n")
+    after
+      File.rm(auth_file)
+    end
   end
 
   defp settings_file(dir, content) do
@@ -105,13 +118,49 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       for vars <- [
             [],
             [{"MYDIA_VPN_FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT", "off"}],
-            [{"MYDIA_VPN_FIREWALL", "off"}]
+            [{"MYDIA_VPN_FIREWALL", "off"}],
+            [{"MYDIA_VPN_FIREWALL_OUTBOUND_SUBNETS", "0.0.0.0/0"}],
+            [{"MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS", "1234"}]
           ] do
         lines = gluetun_env(vars, path)
 
         assert Enum.filter(lines, &String.starts_with?(&1, "FIREWALL")) ==
                  ["FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on"],
                inspect(vars)
+      end
+    end
+
+    # pasta forwards the proxy to the outer loopback, the host's under host
+    # networking, so it must never run without the generated credentials.
+    test "the proxy gets the generated credentials, whatever the operator sets" do
+      for vars <- [
+            [],
+            [{"MYDIA_VPN_HTTPPROXY_USER", "op"}, {"MYDIA_VPN_HTTPPROXY_PASSWORD", "op"}],
+            [{"MYDIA_VPN_HTTPPROXY_USER", ""}, {"MYDIA_VPN_HTTPPROXY_PASSWORD", ""}]
+          ] do
+        lines = gluetun_env(vars)
+
+        assert Enum.filter(lines, &String.starts_with?(&1, "HTTPPROXY_USER=")) ==
+                 ["HTTPPROXY_USER=mydia"],
+               inspect(vars)
+
+        assert Enum.filter(lines, &String.starts_with?(&1, "HTTPPROXY_PASSWORD=")) ==
+                 ["HTTPPROXY_PASSWORD=s3cret-pass"],
+               inspect(vars)
+
+        assert last_value(lines, "HTTPPROXY") == "on"
+      end
+    end
+
+    test "without readable credentials the proxy is off, never open" do
+      for auth <- [nil, "", "mydia:", ":pass"] do
+        lines = gluetun_env([{"MYDIA_VPN_HTTPPROXY", "on"}], "/nonexistent/settings.env", auth)
+
+        assert Enum.filter(lines, &String.starts_with?(&1, "HTTPPROXY=")) == ["HTTPPROXY=off"],
+               inspect(auth)
+
+        refute Enum.any?(lines, &String.starts_with?(&1, "HTTPPROXY_USER=")), inspect(auth)
+        refute Enum.any?(lines, &String.starts_with?(&1, "HTTPPROXY_PASSWORD=")), inspect(auth)
       end
     end
 
@@ -275,6 +324,29 @@ defmodule Mydia.Vpn.PreflightScriptTest do
              """
 
       assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600
+    end
+  end
+
+  describe "write_proxy_auth" do
+    @describetag :tmp_dir
+
+    test "writes one random credential twice: root's copy and Mydia's, mode 400",
+         %{tmp_dir: dir} do
+      root = Path.join(dir, "root-proxyauth")
+      write = fn -> sh(~s(proxy_auth_file="$2"; dir="$3"; write_proxy_auth), [root, dir]) end
+
+      {_, 0} = write.()
+      first = File.read!(root)
+
+      assert [_, password] = Regex.run(~r/\Amydia:([A-Za-z0-9]{20,})\n\z/, first)
+      assert File.read!(Path.join(dir, "proxyauth")) == first
+      assert Bitwise.band(File.stat!(root).mode, 0o777) == 0o600
+      assert Bitwise.band(File.stat!(Path.join(dir, "proxyauth")).mode, 0o777) == 0o400
+
+      # A new boot, a new password, even over Mydia's read-only copy.
+      {_, 0} = write.()
+      refute File.read!(root) =~ password
+      assert File.read!(Path.join(dir, "proxyauth")) == File.read!(root)
     end
   end
 
@@ -601,6 +673,35 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert Enum.count(lines, &(&1 == nd)) == 2
     end
 
+    test "also opens MYDIA_VPN_VPN_INTERFACE when it is not tun* or wg*" do
+      iface_lines = fn vars ->
+        {out, 0} = sh("killswitch_rules", [], vars)
+
+        out
+        |> String.split("\n")
+        |> Enum.map(&String.trim/1)
+        |> Enum.filter(&(&1 =~ ~r/^(oif|iif)name "/))
+        |> Enum.reject(&(&1 =~ ~s("lo")))
+      end
+
+      assert iface_lines.([{"MYDIA_VPN_VPN_INTERFACE", "vpn7"}]) == [
+               ~s(oifname "tun*" accept),
+               ~s(oifname "wg*" accept),
+               ~s(oifname "vpn7" accept),
+               ~s(iifname "tun*" ct state new accept),
+               ~s(iifname "wg*" ct state new accept),
+               ~s(iifname "vpn7" ct state new accept)
+             ]
+
+      default = iface_lines.([])
+      assert length(default) == 4
+
+      # Already covered, or not a plain interface name: never written.
+      for name <- ["tun1", "wg0", "  ", ~s(x" accept), "eth0; flush", "a23456789012345X"] do
+        assert iface_lines.([{"MYDIA_VPN_VPN_INTERFACE", name}]) == default, inspect(name)
+      end
+    end
+
     test "is one inet table, never a family-specific one, and names no pasta interface" do
       out = rules()
       refute out =~ ~r/table ip6? /
@@ -623,6 +724,17 @@ defmodule Mydia.Vpn.PreflightScriptTest do
                  "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030"
 
       refute out =~ "0.0.0.0"
+    end
+
+    # With torrents direct, rqbit listens on its API port in the container's
+    # own namespace, so pasta must leave that port alone.
+    test "forwards rqbit's API port only while torrents are tunneled" do
+      prefix =
+        "--config-net --netns /run/netns/vpn --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
+          "-t 127.0.0.1/47800 -t 127.0.0.1/47801"
+
+      assert sh(~s(pasta_args 47800 47801 3030 1), []) == {prefix <> " -t 127.0.0.1/3030", 0}
+      assert sh(~s(pasta_args 47800 47801 3030 0), []) == {prefix, 0}
     end
   end
 
@@ -664,6 +776,21 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       assert ports(Path.join(dir, "absent"), [{"MYDIA_VPN_CONTROL_PORT", "99999999999999999999"}]) ==
                "47800 47801 3030 1"
+    end
+
+    test "TUNNEL_TORRENTS is 0 only when the file says 0, as Mydia defaults to on", %{
+      tmp_dir: dir
+    } do
+      tunnel = fn settings ->
+        {out, 0} = sh(~s(invalid=0; read_ports "$2"; printf '%s' "$tunnel_torrents"), [settings])
+        out
+      end
+
+      assert tunnel.(Path.join(dir, "absent")) == "1"
+      assert tunnel.(settings_file(dir, "VPN_ENABLED=true\n")) == "1"
+      assert tunnel.(settings_file(dir, "TUNNEL_TORRENTS=1\n")) == "1"
+      assert tunnel.(settings_file(dir, "TUNNEL_TORRENTS=0\n")) == "0"
+      assert tunnel.(settings_file(dir, "TUNNEL_TORRENTS=0\nTUNNEL_TORRENTS=1\n")) == "1"
     end
 
     test "reach gluetun only as its listen addresses", %{tmp_dir: dir} do
@@ -708,12 +835,23 @@ defmodule Mydia.Vpn.PreflightScriptTest do
         """
       end
 
+      # `ip route show default` prints a route unless the noroute file
+      # exists; unshare (the src_valid_mark step) fails while unshare_fails
+      # does. Neither ever touches this machine.
       stub = %{
         "ip" => """
         #!/bin/sh
         echo "ip $*" >> "#{calls}"
         if [ "$1 $2" = "netns exec" ]; then shift 3; exec "$@"; fi
+        if [ "$*" = "route show default" ] && [ ! -f "#{dir}/noroute" ]; then
+          echo "default via 192.0.2.1 dev eth0"
+        fi
         exit 0
+        """,
+        "unshare" => """
+        #!/bin/sh
+        echo "unshare $*" >> "#{calls}"
+        [ ! -f "#{dir}/unshare_fails" ]
         """,
         "nft" => """
         #!/bin/sh
@@ -882,6 +1020,85 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert count(lines, "ip netns add") == 1
     end
 
+    test "turning tunneling off restarts pasta without the API forward", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled <> "TUNNEL_TORRENTS=1\n")
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      assert Enum.at(lines, index(lines, "pasta start")) =~ ~r{-t 127\.0\.0\.1/3030$}
+
+      File.write!(Path.join(dir, "settings/settings.env"), @enabled <> "TUNNEL_TORRENTS=0\n")
+
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 2))
+      stop_supervise(dir, task)
+
+      restarted = Enum.drop(lines, index(lines, "gluetun stop"))
+      pasta_stop = index(restarted, "pasta stop")
+      pasta_start = index(restarted, "pasta start")
+      assert pasta_stop && pasta_start && pasta_stop < pasta_start, Enum.join(lines, "\n")
+      refute Enum.at(restarted, pasta_start) =~ "3030"
+      assert Enum.at(restarted, pasta_start) =~ ~r{-t 127\.0\.0\.1/47801$}
+    end
+
+    test "gluetun starts only once pasta has given the namespace a default route", %{
+      tmp_dir: dir
+    } do
+      File.write!(Path.join(dir, "noroute"), "")
+      task = start_supervise(dir, @enabled)
+
+      wait_for(dir, &(count(&1, "ip route show default") >= 3))
+      assert count(calls(dir), "gluetun start") == 0
+
+      File.rm!(Path.join(dir, "noroute"))
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      stop_supervise(dir, task)
+
+      checks = for {"ip route show default", i} <- Enum.with_index(lines), do: i
+      assert List.last(checks) < index(lines, "gluetun start")
+      refute File.read!(Path.join(dir, "gluetun.log")) =~ "no default route"
+    end
+
+    test "with no default route after 10s gluetun starts anyway, and says so", %{tmp_dir: dir} do
+      File.write!(Path.join(dir, "noroute"), "")
+      task = start_supervise(dir, @enabled)
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      stop_supervise(dir, task)
+
+      # The first check, then one after each of the 20 half-second waits.
+      assert count(lines, "ip route show default") == 21
+      assert File.read!(Path.join(dir, "gluetun.log")) =~ "no default route within 10s"
+    end
+
+    test "src_valid_mark is set in the netns, and a failure to set it is only logged", %{
+      tmp_dir: dir
+    } do
+      task = start_supervise(dir, @enabled)
+      lines = wait_for(dir, &(count(&1, "gluetun start") >= 1))
+      stop_supervise(dir, task)
+
+      # In the namespace (`ip netns exec vpn`), in a private mount namespace.
+      assert Enum.any?(lines, &String.starts_with?(&1, "ip netns exec vpn unshare -m sh -c"))
+
+      assert Enum.any?(
+               lines,
+               &String.starts_with?(&1, "unshare -m sh -c mount -o remount,rw /proc/sys")
+             )
+
+      assert Enum.any?(lines, &(&1 =~ "net.ipv4.conf.all.src_valid_mark=1"))
+      assert index(lines, "unshare -m") < index(lines, "pasta start")
+
+      assert File.read!(Path.join(dir, "gluetun.log")) =~
+               "Set net.ipv4.conf.all.src_valid_mark=1 in the VPN namespace"
+
+      dir2 = Path.join(dir, "failing")
+      File.mkdir_p!(dir2)
+      File.write!(Path.join(dir2, "unshare_fails"), "")
+      task = start_supervise(dir2, @enabled)
+      wait_for(dir2, &(count(&1, "gluetun start") >= 1))
+      stop_supervise(dir2, task)
+
+      assert File.read!(Path.join(dir2, "gluetun.log")) =~
+               "Could not set net.ipv4.conf.all.src_valid_mark=1"
+    end
+
     test "disabling the VPN stops gluetun, then pasta, then deletes the netns", %{tmp_dir: dir} do
       task = start_supervise(dir, @enabled)
       wait_for(dir, &(count(&1, "gluetun start") >= 1))
@@ -912,15 +1129,35 @@ defmodule Mydia.Vpn.PreflightScriptTest do
   describe "preflight file" do
     @describetag :tmp_dir
 
-    # Runs the preflight with CapEff from a fake status file and `ip`
-    # stubbed to exit with `ip_exit`; returns the preflight file.
-    defp preflight(dir, capeff, ip_exit) do
+    # Runs the preflight with CapEff (and NoNewPrivs) from a fake status
+    # file, `ip` stubbed to exit with `ip_exit`, `getcap` printing `:getcap`
+    # for vpn-exec and `id -u mydia` printing `:uid`; returns the preflight
+    # file.
+    defp preflight(dir, capeff, ip_exit, opts \\ []) do
       bin = Path.join(dir, "bin")
       File.mkdir_p!(bin)
-      File.write!(Path.join(bin, "ip"), "#!/bin/sh\nexit #{ip_exit}\n")
-      File.chmod!(Path.join(bin, "ip"), 0o755)
+      getcap = Keyword.get(opts, :getcap, "/usr/local/bin/vpn-exec cap_sys_admin=ep")
+
+      stubs = %{
+        "ip" => "#!/bin/sh\nexit #{ip_exit}\n",
+        "getcap" => """
+        #!/bin/sh
+        [ "$1" = /usr/local/bin/vpn-exec ] && printf '%s\\n' '#{getcap}'
+        """,
+        "id" => """
+        #!/bin/sh
+        [ "$*" = "-u mydia" ] && echo #{Keyword.get(opts, :uid, "1000")}
+        """
+      }
+
+      for {name, body} <- stubs do
+        File.write!(Path.join(bin, name), body)
+        File.chmod!(Path.join(bin, name), 0o755)
+      end
+
       status = Path.join(dir, "status")
-      File.write!(status, "Name:\tsh\nCapEff:\t#{capeff}\n")
+      no_new_privs = Keyword.get(opts, :no_new_privs, 0)
+      File.write!(status, "Name:\tsh\nCapEff:\t#{capeff}\nNoNewPrivs:\t#{no_new_privs}\n")
 
       {_, 0} =
         sh(~s(dir="$2"; preflight "$3"), [dir, status], [
@@ -948,6 +1185,30 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       out = preflight(dir, "0000000000001000", 0)
       assert out =~ "net_admin=ok\n"
       assert out =~ "sys_admin=missing\n"
+    end
+
+    test "vpn_exec and mydia_uid are ok in a normal container", %{tmp_dir: dir} do
+      out = preflight(dir, "000001ffffffffff", 0)
+      assert out =~ "vpn_exec=ok\n"
+      assert out =~ "mydia_uid=ok\n"
+    end
+
+    # The kernel ignores vpn-exec's file capability under no_new_privs.
+    test "no_new_privs means vpn_exec=missing", %{tmp_dir: dir} do
+      assert preflight(dir, "000001ffffffffff", 0, no_new_privs: 1) =~ "vpn_exec=missing\n"
+    end
+
+    # A PGID remap re-applies the capability, which fails without SETFCAP.
+    test "vpn-exec without cap_sys_admin means vpn_exec=missing", %{tmp_dir: dir} do
+      assert preflight(dir, "000001ffffffffff", 0, getcap: "") =~ "vpn_exec=missing\n"
+
+      assert preflight(dir, "000001ffffffffff", 0,
+               getcap: "/usr/local/bin/vpn-exec cap_net_raw=ep"
+             ) =~ "vpn_exec=missing\n"
+    end
+
+    test "mydia running as root (PUID=0) means mydia_uid=missing", %{tmp_dir: dir} do
+      assert preflight(dir, "000001ffffffffff", 0, uid: "0") =~ "mydia_uid=missing\n"
     end
   end
 

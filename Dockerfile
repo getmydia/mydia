@@ -247,6 +247,11 @@ RUN set -eu; \
     git -c advice.detachedHead=false clone --depth 1 --branch "$(cat /vendor-passt/VERSION)" \
       https://passt.top/passt /src; \
     cd /src; \
+    version="$(cat /vendor-passt/VERSION)"; \
+    commit="$(git rev-parse --short=7 HEAD)"; \
+    if [ "$commit" != "${version##*.}" ]; then \
+      echo "passt tag $version is at $commit, not ${version##*.}" >&2; exit 1; \
+    fi; \
     git -c user.name=build -c user.email=build@localhost am /vendor-passt/patches/*.patch; \
     make passt pasta $(if [ "$(uname -m)" = x86_64 ]; then echo passt.avx2 pasta.avx2; fi); \
     mkdir -p /out; \

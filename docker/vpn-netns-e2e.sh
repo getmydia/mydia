@@ -13,12 +13,20 @@
 #   request below is the kill switch's doing;
 # - user mydia, entering through vpn-exec, reaches nothing over IPv4 or IPv6
 #   while no tunnel is up (tunneled-v4-blocked, tunneled-v6-blocked);
-# - vpn-exec refuses programs off its allowlist (allowlist);
+# - vpn-exec refuses programs off its allowlist (allowlist), and runs `ip`
+#   for user mydia, which is how Mydia reads the tunnel's address
+#   (vpn-exec-ip);
+# - the loop set net.ipv4.conf.all.src_valid_mark=1 inside the namespace,
+#   which WireGuard needs (src-valid-mark; SKIP when the runtime refused it,
+#   since the loop treats that as best effort);
 # - pasta forwards the outer loopback ports into the namespace (forward);
 # - with gluetun running on bogus credentials, so the tunnel never comes up,
-#   its root HTTP proxy is reachable through pasta but reaches nothing
-#   outside (forward-proxy, proxy-no-leak), and both firewalls hold together
-#   (forward-gluetun, tunneled-v4-blocked-gluetun);
+#   its root HTTP proxy is reachable through pasta with the generated
+#   credentials, refuses a request without them (proxy-auth-required) and
+#   reaches nothing outside (forward-proxy, proxy-no-leak), and both
+#   firewalls hold together (forward-gluetun, tunneled-v4-blocked-gluetun).
+#   A gluetun that never listens fails these checks: they are the only proof
+#   that its firewall keeps its own traffic in;
 # - vpn-exec fails with 1 once the namespace is gone (netns-missing).
 #
 # Prints PASS, FAIL or SKIP per check and exits 1 if any check failed. Leaves
@@ -35,12 +43,14 @@ dir=/tmp/vpn-e2e
 log=$dir/gluetun.log
 run=${auth_toml%/*}
 snapshot=$run/settings.env
+proxy_auth_file=$run/proxyauth
 fifo=$run/gluetun.fifo
 pasta_fifo=$run/pasta.fifo
 servers_stamp=$run/servers-updated
 control_port=47800
 proxy_port=47801
 api_port=3030
+tunnel_torrents=1
 pid=
 writer=
 pasta_pid=
@@ -140,13 +150,8 @@ if ! netns_up; then
     fail netns-up "could not create the namespace and its kill switch"
     exit 1
 fi
+# start_pasta returns once the namespace has a default route (await_link).
 start_pasta
-# pasta has set up the link once the namespace has a default route.
-attempt=0
-while [ "$attempt" -lt 20 ] && [ -z "$(ip netns exec vpn ip route show default 2>/dev/null)" ]; do
-    sleep 0.5
-    attempt=$((attempt + 1))
-done
 
 # --- Without gluetun: only the nft kill switch ---------------------------
 
@@ -174,11 +179,29 @@ fi
 st=$(status_of su-exec mydia vpn-exec sh -c true)
 if [ "$st" = 126 ]; then pass allowlist; else fail allowlist "vpn-exec sh exited $st, wanted 126"; fi
 
+ip_out=$(su-exec mydia vpn-exec ip -4 -o addr show dev lo 2>&1)
+case $ip_out in
+    *"inet 127.0.0.1/"*) pass vpn-exec-ip ;;
+    *) fail vpn-exec-ip "vpn-exec ip as mydia printed: $ip_out" ;;
+esac
+
+# A new namespace can inherit 1 from the host, so only the loop's own log
+# line shows that it set the value.
+svm=$(ip netns exec vpn cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)
+if [ "$svm" = 1 ] && grep -q '^Set net.ipv4.conf.all.src_valid_mark=1' "$log" 2>/dev/null; then
+    pass src-valid-mark "set to 1 in the namespace by the loop"
+else
+    skip src-valid-mark "'$svm' in the namespace; log tail:"
+    log_tail 5
+fi
+
 check_forward forward "$proxy_port"
 
 # --- With gluetun: its firewall on, the tunnel never up ------------------
 
 write_auth_toml "$auth_toml" e2e-not-a-key
+write_proxy_auth
+proxy_creds=$(cat "$proxy_auth_file")
 printf '%s\n' \
     'VPN_SERVICE_PROVIDER=private internet access' \
     'VPN_TYPE=openvpn' \
@@ -206,20 +229,31 @@ if [ -n "$listening" ]; then
     # Through pasta to gluetun's proxy, asking for a port nothing listens on
     # in the namespace: an HTTP error status proves the round trip.
     http_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
-        -x "http://127.0.0.1:$proxy_port" http://127.0.0.1:9/ 2>/dev/null)
+        -x "http://127.0.0.1:$proxy_port" -U "$proxy_creds" http://127.0.0.1:9/ 2>/dev/null)
     case $http_code in
+        407) fail forward-proxy "the proxy refused the generated credentials (HTTP 407)" ;;
         [1-5][0-9][0-9]) pass forward-proxy "HTTP $http_code" ;;
         *) fail forward-proxy "no HTTP answer from the proxy through pasta (got '$http_code')" ;;
     esac
 
+    # Without credentials the proxy must refuse, never forward. A 407, or no
+    # answer at all, passes; anything else means it carried the request.
+    noauth_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+        -x "http://127.0.0.1:$proxy_port" http://127.0.0.1:9/ 2>/dev/null)
+    case $noauth_code in
+        407 | 000 | '') pass proxy-auth-required "HTTP ${noauth_code:-none} without credentials" ;;
+        *) fail proxy-auth-required "the proxy answered HTTP $noauth_code without credentials" ;;
+    esac
+
     leak_st=0
-    body=$(curl -sS --max-time 10 -x "http://127.0.0.1:$proxy_port" "$trace_v4" 2>/dev/null) || leak_st=$?
+    body=$(curl -sS --max-time 10 -x "http://127.0.0.1:$proxy_port" -U "$proxy_creds" \
+        "$trace_v4" 2>/dev/null) || leak_st=$?
     case $body in
         *ip=*) fail proxy-no-leak "the proxy fetched the trace with the tunnel down" ;;
         *) pass proxy-no-leak "curl through the proxy exited $leak_st" ;;
     esac
 else
-    skip proxy-no-leak "gluetun's proxy never listened on $proxy_port; gluetun log tail:"
+    fail proxy-no-leak "gluetun's proxy never listened on $proxy_port; gluetun log tail:"
     log_tail 20
 fi
 
@@ -227,8 +261,8 @@ if alive "$pid"; then
     check_forward forward-gluetun "$api_port"
     check_blocked tunneled-v4-blocked-gluetun -4 "$trace_v4"
 else
-    skip forward-gluetun "gluetun exited"
-    skip tunneled-v4-blocked-gluetun "gluetun exited"
+    fail forward-gluetun "gluetun exited"
+    fail tunneled-v4-blocked-gluetun "gluetun exited"
 fi
 
 engine_stop

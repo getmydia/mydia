@@ -1,5 +1,6 @@
 /*
- * vpn-exec: run an allowlisted program inside the "vpn" network namespace.
+ * vpn-exec: run an allowlisted program (rqbit, curl, ip) inside the "vpn"
+ * network namespace.
  *
  * Installed 0750 root:mydia with file capability cap_sys_admin+ep, so the
  * unprivileged BEAM can enter /run/netns/vpn (setns needs CAP_SYS_ADMIN)
@@ -9,7 +10,7 @@
  * one more cap_add for cap-drop-ALL deployments, and with every other set
  * empty and no_new_privs set, nothing can regain a capability through it.
  *
- * Usage: vpn-exec <rqbit|curl> [args...]
+ * Usage: vpn-exec <rqbit|curl|ip> [args...]
  * Exit:  126 program not on the allowlist, 1 setup failure, else the exec.
  */
 #define _GNU_SOURCE
@@ -36,6 +37,9 @@ struct entry {
 static const struct entry allowlist[] = {
 	{"rqbit", "/usr/local/bin/rqbit"},
 	{"curl", "/usr/bin/curl"},
+	/* Mydia reads the tunnel's address with `ip -4 -o addr show`. With every
+	 * capability dropped, ip can only read. */
+	{"ip", "/sbin/ip"},
 };
 
 static int fail(const char *what)
@@ -63,7 +67,7 @@ int main(int argc, char **argv)
 	int fd;
 
 	if (argc < 2) {
-		fprintf(stderr, "usage: vpn-exec <rqbit|curl> [args...]\n");
+		fprintf(stderr, "usage: vpn-exec <rqbit|curl|ip> [args...]\n");
 		return 126;
 	}
 

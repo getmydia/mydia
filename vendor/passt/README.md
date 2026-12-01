@@ -33,7 +33,9 @@ patch and running the e2e (see `.github/ci.md`).
 
 ## Updating
 
-Set `VERSION` to the new tag (`git ls-remote --tags https://passt.top/passt`),
-then rebase: clone at the tag, `git am vendor/passt/patches/*.patch`, fix any
+Set `VERSION` to the new tag (`git ls-remote --tags https://passt.top/passt`).
+The build fails unless the tag points at the commit in its suffix
+(`2026_05_26.038c51e` must be `038c51e`), so a moved tag cannot slip in. Then
+rebase: clone at the tag, `git am vendor/passt/patches/*.patch`, fix any
 conflict, and regenerate with `git format-patch --zero-commit -o
 vendor/passt/patches <tag>`.
