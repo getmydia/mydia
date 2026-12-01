@@ -764,12 +764,13 @@ stop_child() {
 }
 
 # Makes the root-private FIFO $1 and starts a writer, running as mydia, that
-# appends what comes through it to the log. Sets $log_writer to its pid.
+# appends what comes through it to the log $2 (gluetun's log by default).
+# Sets $log_writer to its pid.
 open_log_fifo() {
     rm -f "$1"
     mkfifo -m 600 "$1"
     # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
-    $as_mydia sh -c 'exec cat >> "$1"' sh "$log" < "$1" &
+    $as_mydia sh -c 'exec cat >> "$1"' sh "${2:-$log}" < "$1" &
     log_writer=$!
 }
 
@@ -854,13 +855,18 @@ netns_down() {
 }
 
 # Starts pasta in the background on the current ports, its output going to
-# the gluetun log. Sets $pasta_pid and $pasta_writer. This pasta is the
+# its own log, $pasta_log, rotated like gluetun's before each start. A
+# separate file because pasta outlives gluetun's restarts: a rotation of
+# gluetun's log would leave pasta's writer appending to the moved file. Sets
+# $pasta_pid and $pasta_writer. This pasta is the
 # image's own build (vendor/passt/): stock pasta exits when its self-sandbox's
 # mounts or pivot_root() are denied, which Docker's default seccomp and
 # AppArmor profiles do even with CAP_SYS_ADMIN, and the patch makes those
 # warnings, logged once per start.
 start_pasta() {
-    open_log_fifo "$pasta_fifo"
+    # shellcheck disable=SC2016,SC2086 # the script runs in mydia's shell
+    VPN_PREFLIGHT_FUNCTIONS_ONLY=1 $as_mydia sh -c '. "$1" && rotate_log "$2"' sh "$self" "$pasta_log"
+    open_log_fifo "$pasta_fifo" "$pasta_log"
     pasta_writer=$log_writer
     # shellcheck disable=SC2046 # pasta_args prints words with no blanks or globs
     pasta $(pasta_args "$control_port" "$proxy_port" "$api_port" "$tunnel_torrents") > "$pasta_fifo" 2>&1 &
@@ -1106,6 +1112,7 @@ fi
 self=$0
 dir=/config/gluetun
 log=$dir/gluetun.log
+pasta_log=$dir/pasta.log
 run=${auth_toml%/*}
 snapshot=$run/settings.env
 fifo=$run/gluetun.fifo

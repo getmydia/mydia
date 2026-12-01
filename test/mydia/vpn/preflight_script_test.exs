@@ -520,7 +520,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
     defp update(dir, bin, provider) do
       runner =
-        ~s(gluetun_bin="$2"; dir="$3"; run="$3"; log="$3/gluetun.log"; ) <>
+        ~s(gluetun_bin="$2"; dir="$3"; run="$3"; log="$3/gluetun.log"; pasta_log="$3/pasta.log"; ) <>
           ~s(servers_stamp="$3/servers-updated"; servers_json="$3/servers.json"; ) <>
           ~s(hash=h; dropped=; invalid=0; ) <>
           ~s(update_servers "$4")
@@ -576,7 +576,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       File.chmod!(bin, 0o755)
       # A failing cp, like one a full disk stops partway, leaving a partial copy.
       runner =
-        ~s(gluetun_bin="$2"; dir="$3"; run="$3"; log="$3/gluetun.log"; ) <>
+        ~s(gluetun_bin="$2"; dir="$3"; run="$3"; log="$3/gluetun.log"; pasta_log="$3/pasta.log"; ) <>
           ~s(servers_stamp="$3/servers-updated"; servers_json="$4/servers.json"; ) <>
           ~s(hash=h; dropped=; invalid=0; ) <>
           ~s(cp\(\) { printf partial > "$3"; return 1; }; update_servers mullvad)
@@ -998,6 +998,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
         echo $$ > "#{dir}/#{name}.pid"
         trap 'echo "#{name} stop" >> "#{calls}"; rm -f "#{dir}/#{name}.ready"; exit 0' TERM
         echo "#{name} start $*" >> "#{calls}"
+        echo "#{name} diagnostic line"
         : > "#{dir}/#{name}.ready"
         while [ ! -f "#{stop}" ]; do sleep 0.05; done
         """
@@ -1075,7 +1076,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       runner =
         ~s(self="$1"; gluetun_bin="$2/gluetun"; netns_hold_bin="$2/vpn-netns-hold"; ) <>
-          ~s(dir="$3"; run="$3/run"; log="$3/gluetun.log"; ) <>
+          ~s(dir="$3"; run="$3/run"; log="$3/gluetun.log"; pasta_log="$3/pasta.log"; ) <>
           ~s(snapshot="$3/run/settings.env"; fifo="$3/run/gluetun.fifo"; ) <>
           ~s(pasta_fifo="$3/run/pasta.fifo"; servers_stamp="$3/run/servers-updated"; ) <>
           ~s(servers_json="$3/run/servers.json"; netns_dir="$3/netns"; ) <>
@@ -1123,10 +1124,27 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     defp index(lines, prefix), do: Enum.find_index(lines, &String.starts_with?(&1, prefix))
     defp pid_file(dir, name), do: dir |> Path.join(name) |> File.read!() |> String.trim()
 
+    # As the loop's own `alive`: a zombie (state Z in /proc/<pid>/stat) or a
+    # missing process is dead. `kill -0` succeeds on a zombie.
     defp alive?(pid) do
-      {_, status} = System.cmd("kill", ["-0", pid], stderr_to_stdout: true)
-      status == 0
+      case File.read("/proc/#{pid}/stat") do
+        {:ok, stat} -> not String.match?(stat, ~r/\) Z /)
+        {:error, _} -> false
+      end
     end
+
+    # Polls until `pid` is dead, for up to 5 seconds; true when it died.
+    defp dies?(pid, tries \\ 100) do
+      cond do
+        not alive?(pid) -> true
+        tries == 0 -> false
+        true -> Process.sleep(50) && dies?(pid, tries - 1)
+      end
+    end
+
+    # The directory entry itself, not just its target: File.exists?/1 is
+    # false for a dangling symlink.
+    defp link_gone?(path), do: File.lstat(path) == {:error, :enoent}
 
     @enabled "VPN_ENABLED=true\n"
 
@@ -1192,7 +1210,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert count(lines, "nft") == 0
       assert count(lines, "pasta") == 0
       refute Enum.any?(lines, &(&1 =~ "gluetun"))
-      refute File.exists?(Path.join(dir, "netns/vpn"))
+      assert link_gone?(Path.join(dir, "netns/vpn"))
 
       dir2 = Path.join(dir, "failing")
       File.mkdir_p!(dir2)
@@ -1277,7 +1295,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       assert Enum.all?(order, & &1), Enum.join(lines, "\n")
       assert order == Enum.sort(order)
-      refute alive?(first_holder)
+      assert dies?(first_holder)
       assert link == {:ok, "/proc/#{second_mydia_holder}/ns/net"}
       assert File.read!(Path.join(dir, "gluetun.log")) =~ "holder exited"
     end
@@ -1316,7 +1334,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       pasta_stop = index(restarted, "pasta stop")
       pasta_start = index(restarted, "pasta start")
       assert pasta_stop && pasta_start && pasta_stop < pasta_start, Enum.join(lines, "\n")
-      refute Enum.at(restarted, pasta_start) =~ "3030"
+      refute Enum.at(restarted, pasta_start) =~ ~r{(^| )-t 127\.0\.0\.1/3030( |$)}
       assert Enum.at(restarted, pasta_start) =~ ~r{-t 127\.0\.0\.1/47801$}
     end
 
@@ -1361,16 +1379,31 @@ defmodule Mydia.Vpn.PreflightScriptTest do
 
       lines = wait_for(dir, &("pasta stop" in &1))
       # netns_down follows pasta's stop in the same pass.
-      Process.sleep(300)
-      unpublished = not File.exists?(Path.join(dir, "netns/vpn"))
-      holders = {alive?(holder), alive?(mydia_holder)}
+      holders_died = {dies?(holder), dies?(mydia_holder)}
+      unpublished = link_gone?(Path.join(dir, "netns/vpn"))
       stop_supervise(dir, task)
 
       order = Enum.map(["gluetun stop", "pasta stop"], &index(lines, &1))
       assert Enum.all?(order, & &1), Enum.join(lines, "\n")
       assert order == Enum.sort(order)
       assert unpublished
-      assert holders == {false, false}
+      assert holders_died == {true, true}
+    end
+
+    # pasta outlives gluetun's restarts, and gluetun's log rotates before
+    # each of them, so pasta writes a log of its own.
+    test "pasta's output goes to pasta.log, gluetun's to gluetun.log", %{tmp_dir: dir} do
+      task = start_supervise(dir, @enabled)
+      wait_for(dir, &(count(&1, "gluetun start") >= 1))
+
+      wait_for(dir, fn _ ->
+        File.read(Path.join(dir, "gluetun.log")) |> elem(1) |> to_string() =~ "gluetun diagnostic"
+      end)
+
+      stop_supervise(dir, task)
+
+      assert File.read!(Path.join(dir, "pasta.log")) =~ "pasta diagnostic line"
+      refute File.read!(Path.join(dir, "gluetun.log")) =~ "pasta diagnostic line"
     end
 
     test "conflicting ports start nothing, say why once, and start once fixed", %{tmp_dir: dir} do
@@ -1420,7 +1453,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       refute Enum.any?(lines, &(&1 =~ "gluetun"))
       # Each attempt made its own namespace, and none was published.
       assert count(lines, "vpn-netns-hold") >= 2
-      refute File.exists?(Path.join(dir, "netns/vpn"))
+      assert link_gone?(Path.join(dir, "netns/vpn"))
       assert File.read!(Path.join(dir, "gluetun.log")) =~ "kill switch"
     end
   end

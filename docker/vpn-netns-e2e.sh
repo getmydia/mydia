@@ -50,6 +50,7 @@ VPN_PREFLIGHT_FUNCTIONS_ONLY=1
 self=/usr/local/bin/vpn-preflight
 dir=/tmp/vpn-e2e
 log=$dir/gluetun.log
+pasta_log=$dir/pasta.log
 run=${auth_toml%/*}
 snapshot=$run/settings.env
 proxy_auth_file=$run/proxyauth
@@ -84,10 +85,10 @@ apparmor=$(cat /proc/self/attr/apparmor/current 2>/dev/null || cat /proc/self/at
 info "AppArmor confinement: ${apparmor:-none reported}"
 info "seccomp mode: $(awk '/^Seccomp:/ {print $2}' /proc/self/status) (2 is filtered)"
 
-# The last $1 lines of the gluetun log (pasta's output goes there too),
-# without gluetun's ASCII-art banner.
+# The last $1 lines of the gluetun log ($2 for another), without gluetun's
+# ASCII-art banner.
 log_tail() {
-    grep -v '^[ @.=*%#+:-]*$' "$log" 2>/dev/null | tail -n "$1" | sed 's/^/    /'
+    grep -v '^[ @.=*%#+:-]*$' "${2:-$log}" 2>/dev/null | tail -n "$1" | sed 's/^/    /'
 }
 
 cleanup() {
@@ -230,8 +231,8 @@ st=$(status_of in_netns curl -4 -fsS --max-time 10 "$trace_v4")
 if [ "$st" = 0 ]; then
     pass netns-link
 else
-    fail netns-link "root curl in the namespace exited $st; log tail:"
-    log_tail 20
+    fail netns-link "root curl in the namespace exited $st; pasta log tail:"
+    log_tail 20 "$pasta_log"
 fi
 
 check_blocked tunneled-v4-blocked -4 "$trace_v4"

@@ -14,9 +14,12 @@
  *    path as the symlink /run/mydia-netns/vpn). Opening another process's
  *    /proc/<pid>/ns/net needs a ptrace read check: the same uid and no
  *    capability the opener lacks, or CAP_SYS_PTRACE, which no container has
- *    by default. So mydia needs a holder of its own.
- * 3. The parent prints the mydia holder's pid on stdout, closes it, clears
- *    every capability set and sleeps. It is the root holder: root's tools
+ *    by default. So mydia needs a holder of its own. Once prepared, it says
+ *    so on a pipe.
+ * 3. The parent waits for that, clears every capability set, and only then
+ *    prints the mydia holder's pid on stdout and closes it, so a pid the
+ *    loop reads always names two ready holders. It sleeps as the root
+ *    holder: root's tools
  *    enter through /proc/<root holder>/ns/net. pasta drops most of its
  *    capabilities before it opens that path, so a holder that kept the
  *    container's full set would fail pasta's ptrace check; with none, any
@@ -32,6 +35,7 @@
  */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <fcntl.h>
 #include <grp.h>
 #include <linux/capability.h>
 #include <sched.h>
@@ -80,6 +84,9 @@ int main(int argc, char **argv)
 {
 	unsigned long uid, gid;
 	pid_t parent, child;
+	int ready[2];
+	char byte;
+	ssize_t got;
 
 	if (argc != 3 || !parse_id(argv[1], &uid) || !parse_id(argv[2], &gid)) {
 		fprintf(stderr, "usage: vpn-netns-hold UID GID (both non-zero)\n");
@@ -89,12 +96,18 @@ int main(int argc, char **argv)
 	if (unshare(CLONE_NEWNET) < 0)
 		return fail("unshare");
 
+	/* The child reports on this pipe once it is fully prepared, so the pid
+	 * is printed only when both holders' links are ready to open. */
+	if (pipe2(ready, O_CLOEXEC) < 0)
+		return fail("pipe");
+
 	parent = getpid();
 	child = fork();
 	if (child < 0)
 		return fail("fork");
 
 	if (child == 0) {
+		close(ready[0]);
 		if (setgroups(0, NULL) < 0 || setgid((gid_t)gid) < 0 ||
 		    setuid((uid_t)uid) < 0) {
 			fail("drop to mydia");
@@ -113,17 +126,34 @@ int main(int argc, char **argv)
 		if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) < 0 ||
 		    getppid() != parent)
 			_exit(1);
+		byte = 1;
+		if (write(ready[1], &byte, 1) != 1)
+			_exit(1);
+		close(ready[1]);
 		hold();
 	}
 
-	if (printf("%d\n", (int)child) < 0 || fclose(stdout) != 0) {
+	close(ready[1]);
+	do {
+		got = read(ready[0], &byte, 1);
+	} while (got < 0 && errno == EINTR);
+	close(ready[0]);
+	if (got != 1) {
+		/* The child failed, or exited, before it was ready. */
 		kill(child, SIGKILL);
-		return fail("print pid");
+		fprintf(stderr, "vpn-netns-hold: the mydia holder did not get ready\n");
+		return 1;
 	}
+
 	if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) < 0 ||
 	    clear_caps() < 0 || prctl(PR_SET_DUMPABLE, 1, 0, 0, 0) < 0) {
 		kill(child, SIGKILL);
 		return fail("root holder setup");
+	}
+	/* Both holders are ready: only now does the loop learn the pid. */
+	if (printf("%d\n", (int)child) < 0 || fclose(stdout) != 0) {
+		kill(child, SIGKILL);
+		return fail("print pid");
 	}
 	hold();
 	return 0;
