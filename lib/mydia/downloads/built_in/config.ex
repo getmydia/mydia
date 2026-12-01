@@ -125,22 +125,20 @@ defmodule Mydia.Downloads.BuiltIn.Config do
     name_taken? = Keyword.get(opts, :name_taken, false)
     state_dir = blank_to_nil(section.state_path) || @default_state_dir
     wanted? = wanted?(section.enabled, state_dir, other_client_types, opts)
-    name_warnings = if wanted? and name_taken?, do: [{:reserved_name_taken}], else: []
+    name_warnings = name_warnings(wanted?, name_taken?)
     tunnel = tunnel_interface(Keyword.get(opts, :vpn))
-    port = section.listen_port || @default_port
-    api_port = section.api_port || @default_api_port
-    low_port? = wanted? and tunnel != nil and min(port, api_port) < @first_unprivileged_port
-    low_port_warnings = if low_port?, do: [{:tunneled_low_port, port, api_port}], else: []
+    {port, api_port} = ports(section)
+    low_port_warnings = low_port_warnings(wanted?, tunnel, port, api_port)
 
     %__MODULE__{
-      enabled?: wanted? and not name_taken? and not low_port?,
+      enabled?: wanted? and name_warnings == [] and low_port_warnings == [],
       explicit: section.enabled,
       rqbit_missing?: rqbit_missing?(section.enabled, wanted?, other_client_types),
-      download_path: blank_to_nil(section.download_path) || @default_download_path,
+      download_path: download_path(section),
       state_dir: state_dir,
       port: port,
       api_port: api_port,
-      min_free_space_bytes: (section.min_free_space_gb || @default_min_free_space_gb) * @gb,
+      min_free_space_bytes: min_free_space_bytes(section),
       priority: priority(section.priority),
       download_limit_bps: kib_to_bps(section.download_limit_kib),
       upload_limit_bps: kib_to_bps(section.upload_limit_kib),
@@ -161,6 +159,26 @@ defmodule Mydia.Downloads.BuiltIn.Config do
           rate_limit_warnings(env["MYDIA_TORRENT_UPLOAD_LIMIT"], :invalid_upload_limit)
     }
   end
+
+  # The client stays off while its reserved name is taken, warning only when
+  # it would otherwise run.
+  defp name_warnings(true = _wanted?, true = _name_taken?), do: [{:reserved_name_taken}]
+  defp name_warnings(_wanted?, _name_taken?), do: []
+
+  # A wanted, tunneled client with a port below 1024 stays off with a warning.
+  defp low_port_warnings(true = _wanted?, tunnel, port, api_port)
+       when tunnel != nil and min(port, api_port) < @first_unprivileged_port,
+       do: [{:tunneled_low_port, port, api_port}]
+
+  defp low_port_warnings(_wanted?, _tunnel, _port, _api_port), do: []
+
+  defp ports(section),
+    do: {section.listen_port || @default_port, section.api_port || @default_api_port}
+
+  defp download_path(section), do: blank_to_nil(section.download_path) || @default_download_path
+
+  defp min_free_space_bytes(section),
+    do: (section.min_free_space_gb || @default_min_free_space_gb) * @gb
 
   @doc """
   What `BuiltIn.Manager` compares to decide whether a reload needs a restart:
