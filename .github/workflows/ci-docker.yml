@@ -183,9 +183,11 @@ jobs:
           ip netns list > netns.txt
           # shellcheck disable=SC2024 # only nft needs root; the file is ours
           sudo nft -s list ruleset > nft.txt
-          # An empty snapshot would make the diff pass vacuously. The netns
-          # list is legitimately empty; every other listing never is.
-          for f in ip-route.txt ip6-route.txt ip-rule.txt ip6-rule.txt nft.txt; do
+          # A failing command fails the step (bash -e). An empty snapshot
+          # would make the diff pass vacuously, but the netns list and the
+          # route tables are legitimately empty (the runner has no IPv6
+          # route); the rule lists and the ruleset never are.
+          for f in ip-rule.txt ip6-rule.txt nft.txt; do
             [ -s "$f" ] || { echo "empty snapshot: $f"; exit 1; }
           done
 
@@ -216,9 +218,11 @@ jobs:
           ip netns list > netns.txt
           # shellcheck disable=SC2024 # only nft needs root; the file is ours
           sudo nft -s list ruleset > nft.txt
-          # An empty snapshot would make the diff pass vacuously. The netns
-          # list is legitimately empty; every other listing never is.
-          for f in ip-route.txt ip6-route.txt ip-rule.txt ip6-rule.txt nft.txt; do
+          # A failing command fails the step (bash -e). An empty snapshot
+          # would make the diff pass vacuously, but the netns list and the
+          # route tables are legitimately empty (the runner has no IPv6
+          # route); the rule lists and the ruleset never are.
+          for f in ip-rule.txt ip6-rule.txt nft.txt; do
             [ -s "$f" ] || { echo "empty snapshot: $f"; exit 1; }
           done
           diff -ru "$RUNNER_TEMP/net-before" "$RUNNER_TEMP/net-after"
