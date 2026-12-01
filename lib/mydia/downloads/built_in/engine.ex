@@ -34,12 +34,15 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   end
 
   @doc """
-  Starts the child on `listen_port`, or restarts it when the port or the
-  listen address differs from the running one. `listen_ip` is the tunnel
-  address in VPN mode and `nil` otherwise.
+  Starts the child on `listen_port`, or restarts it when the port, the
+  listen address or the network namespace differs from the running one.
+  `listen_ip` is the tunnel address in VPN mode and `nil` otherwise. `netns`
+  identifies the VPN's network namespace (`Mydia.Vpn.Gate`); the root loop
+  rebuilds that namespace when a holder dies, and an rqbit left in the old
+  one has no tunnel, so a new identity restarts it like a new port.
   """
-  def start_engine(server \\ __MODULE__, listen_port, listen_ip \\ nil),
-    do: GenServer.call(server, {:start, listen_port, listen_ip}, @call_timeout_ms)
+  def start_engine(server \\ __MODULE__, listen_port, listen_ip \\ nil, netns \\ nil),
+    do: GenServer.call(server, {:start, listen_port, listen_ip, netns}, @call_timeout_ms)
 
   def stop_engine(server \\ __MODULE__, reason),
     do: GenServer.call(server, {:stop, reason}, @call_timeout_ms)
@@ -91,6 +94,7 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
       os_pid: nil,
       listen_port: nil,
       listen_ip: nil,
+      netns: nil,
       restarts: 0,
       desired: :stopped,
       crashed?: false,
@@ -109,24 +113,26 @@ defmodule Mydia.Downloads.BuiltIn.Engine do
   end
 
   # The VPN gate repeats its start every poll. While the engine is meant to
-  # run on this port and address, that is a no-op whether the child is up,
-  # waiting out a backoff or crashed: only a new target, or `restart/1` after a
-  # crash, resets the restart counter.
+  # run on this port, address and namespace, that is a no-op whether the child
+  # is up, waiting out a backoff or crashed: only a new target, or `restart/1`
+  # after a crash, resets the restart counter.
   @impl true
   def handle_call(
-        {:start, listen_port, listen_ip},
+        {:start, listen_port, listen_ip, netns},
         _from,
-        %{desired: :running, listen_port: listen_port, listen_ip: listen_ip} = state
+        %{desired: :running, listen_port: listen_port, listen_ip: listen_ip, netns: netns} =
+          state
       ),
       do: {:reply, :ok, state}
 
-  def handle_call({:start, listen_port, listen_ip}, _from, state) do
+  def handle_call({:start, listen_port, listen_ip, netns}, _from, state) do
     state = state |> cancel_timer() |> kill_child()
 
     state = %{
       state
       | listen_port: listen_port,
         listen_ip: listen_ip,
+        netns: netns,
         desired: :running,
         restarts: 0,
         crashed?: false

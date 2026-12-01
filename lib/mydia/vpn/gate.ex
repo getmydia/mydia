@@ -42,6 +42,14 @@ defmodule Mydia.Vpn.Gate do
 
   @unreachable_tags [:leak_check_unreachable, :proxy_leak_check_unreachable]
 
+  # The symlink the root loop points at the VPN namespace (the path compiled
+  # into vpn-exec). Its target's device and inode identify the namespace.
+  @netns_link "/run/mydia-netns/vpn"
+
+  # A tunneled rqbit runs capless in a namespace with the kernel's
+  # unprivileged port floor, so it cannot listen on a forwarded port below it.
+  @first_unprivileged_port 1024
+
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
 
@@ -76,6 +84,8 @@ defmodule Mydia.Vpn.Gate do
         end),
       tunnel_ip_fun:
         Keyword.get(opts, :tunnel_ip_fun, fn interface -> read_tunnel_ip(interface, vpn_exec) end),
+      netns_fun: Keyword.get(opts, :netns_fun, fn -> read_netns(@netns_link) end),
+      netns: nil,
       reverify_ms: Keyword.get(opts, :reverify_ms, @reverify_ms),
       expected_hash: Keyword.get(opts, :expected_hash),
       apply_timeout_ms: Keyword.get(opts, :apply_timeout_ms, @apply_timeout_ms),
@@ -207,12 +217,45 @@ defmodule Mydia.Vpn.Gate do
   # Torrents listen on the tunnel address, so an unreadable one gets the same
   # treatment as an unreadable public address. Both are read every poll, so a
   # changed address shows on the status and re-runs the leak check.
+  #
+  # The namespace is read too. The root loop rebuilds it when one of its
+  # holders dies, and gluetun can be back before the next poll on the same
+  # addresses and port, while rqbit still runs in the old namespace with no
+  # tunnel. A new namespace therefore counts as a reconnect: one poll
+  # connecting (torrents stopped, proxy unready), then a fresh leak check, and
+  # the identity reaches the engine, which restarts rqbit on a new one.
   defp up(req, state) do
-    with {:ok, ip} when is_binary(ip) and ip != "" <- GluetunClient.public_ip(req),
+    with {:ok, netns} <- state.netns_fun.(),
+         :ok <- same_netns(state, netns),
+         {:ok, ip} when is_binary(ip) and ip != "" <- GluetunClient.public_ip(req),
          {:ok, tunnel_ip} <- state.tunnel_ip_fun.(state.config.interface) do
-      verify(req, ip, tunnel_ip, state)
+      verify(req, ip, tunnel_ip, %{state | netns: netns})
     else
-      _ -> connecting(state)
+      {:moved, netns} ->
+        Logger.warning("The VPN's network namespace was rebuilt; reconnecting torrents")
+        %{connecting(state) | netns: netns}
+
+      _ ->
+        connecting(state)
+    end
+  end
+
+  defp same_netns(%{netns: nil}, _netns), do: :ok
+  defp same_netns(%{netns: netns}, netns), do: :ok
+  defp same_netns(_state, netns), do: {:moved, netns}
+
+  @doc false
+  # The VPN namespace's identity, `{major, minor, inode}` of what `link`
+  # points at (`/proc/<mydia holder>/ns/net`, which Mydia may stat: the holder
+  # is its own process). Missing or unreadable is `:error`, and the tunnel
+  # then counts as connecting, as vpn-exec would fail the same way.
+  def read_netns(link) do
+    case File.stat(link) do
+      {:ok, %File.Stat{major_device: major, minor_device: minor, inode: inode}} ->
+        {:ok, {major, minor, inode}}
+
+      {:error, _} ->
+        :error
     end
   end
 
@@ -292,7 +335,10 @@ defmodule Mydia.Vpn.Gate do
   end
 
   defp tunnel_up(req, ip, tunnel_ip, leak, state) do
-    vpn = {:up, %{provider: state.config.provider, public_ip: ip, tunnel_ip: tunnel_ip}}
+    vpn =
+      {:up,
+       %{provider: state.config.provider, public_ip: ip, tunnel_ip: tunnel_ip, netns: state.netns}}
+
     state = put_tunnel(state, vpn, leak)
 
     case leak.torrent do
@@ -319,8 +365,14 @@ defmodule Mydia.Vpn.Gate do
   # torrents on that port and reports the failure, instead of restarting rqbit
   # on the static port and back. The static port is only for a tunnel that
   # never had one forwarded.
-  defp listen_port({:ok, n}, state) when is_integer(n) and n > 0,
+  defp listen_port({:ok, n}, state) when is_integer(n) and n >= @first_unprivileged_port,
     do: {put_port(state, {:forwarded, n}), n}
+
+  # A forwarded port below 1024 is unusable for a tunneled rqbit: it fails
+  # like an unreadable forward, keeping the last forwarded port or falling
+  # back to the static one, and the reason names the port.
+  defp listen_port({:ok, n} = result, state) when is_integer(n) and n > 0,
+    do: forward_failed(result, last_forwarded(state) || state.config.port, state)
 
   defp listen_port(result, %{last_port: {:forwarded, last, _since}} = state),
     do: forward_failed(result, last, state)
@@ -331,8 +383,16 @@ defmodule Mydia.Vpn.Gate do
   defp listen_port(_result, state),
     do: {put_port(state, {:static, state.config.port}), state.config.port}
 
+  defp last_forwarded(%{last_port: {:forwarded, last, _since}}), do: last
+  defp last_forwarded(%{last_port: {:failed, _reason, last}}), do: last
+  defp last_forwarded(_state), do: nil
+
   defp forward_failed(result, last, state),
     do: {put_port(state, {:failed, {:port_forward_failed, forward_error(result)}, last}), last}
+
+  defp forward_error({:ok, n}) when is_integer(n) and n > 0,
+    do:
+      "the provider forwarded port #{n}, below 1024, which the built-in client cannot listen on inside the VPN"
 
   defp forward_error({:ok, _none}), do: "gluetun reports no forwarded port"
   defp forward_error({:error, {:http_status, status}}), do: "gluetun answered #{status}"
@@ -419,6 +479,10 @@ defmodule Mydia.Vpn.Gate do
   end
 
   defp put_port(state, value) do
+    with {:failed, reason, last} <- value do
+      Logger.warning("VPN port forwarding: #{Status.describe(reason)}; listening on #{last}")
+    end
+
     Status.put(state.status, :port, value)
     %{state | last_port: value}
   end

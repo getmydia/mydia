@@ -2,9 +2,11 @@ defmodule Mydia.Vpn.Status do
   @moduledoc """
   The built-in VPN's state, written by `Mydia.Vpn.Gate`:
 
-    * `vpn`: `:off`, `:connecting`, `{:up, %{provider, public_ip, tunnel_ip}}`
-      or `{:down, reason}`. Up means gluetun reports the tunnel running with
-      readable addresses; whether traffic may use it is `leak`.
+    * `vpn`: `:off`, `:connecting`,
+      `{:up, %{provider, public_ip, tunnel_ip, netns}}` or `{:down, reason}`.
+      Up means gluetun reports the tunnel running with readable addresses;
+      whether traffic may use it is `leak`. `netns` identifies the VPN's
+      network namespace, so the engine restarts rqbit when it is rebuilt.
     * `port`: the torrent listen port the gate chose, nil until it chose one
       or while torrents are not tunneled. `{:forwarded, n, since}`,
       `{:static, n}` or `{:failed, reason, last}`.

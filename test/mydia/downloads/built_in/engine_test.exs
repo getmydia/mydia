@@ -179,6 +179,23 @@ defmodule Mydia.Downloads.BuiltIn.EngineTest do
     end)
   end
 
+  # The root loop rebuilt the VPN namespace: rqbit runs in the old one, with
+  # no tunnel, though the port and address are unchanged.
+  @tag :tmp_dir
+  test "start_engine/4 with the same port and ip in a new namespace restarts the child", ctx do
+    name = start_engine(ctx, [])
+    :ok = Engine.start_engine(name, 6881, "10.2.0.2", {0, 4, 1})
+    wait_until(fn -> match?({:ok, _}, parse_pid(ctx.pid_file)) end)
+    first_pid = read_pid(ctx.pid_file)
+
+    :ok = Engine.start_engine(name, 6881, "10.2.0.2", {0, 4, 1})
+    assert read_pid(ctx.pid_file) == first_pid
+
+    :ok = Engine.start_engine(name, 6881, "10.2.0.2", {0, 4, 2})
+    assert gone?(first_pid)
+    wait_until(fn -> match?({:ok, pid} when pid != first_pid, parse_pid(ctx.pid_file)) end)
+  end
+
   @tag :tmp_dir
   @tag :capture_log
   test "a spawn failure is reported and the engine stays alive", ctx do

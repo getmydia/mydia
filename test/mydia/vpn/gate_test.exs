@@ -72,6 +72,7 @@ defmodule Mydia.Vpn.GateTest do
          headers_key: ctx.headers_key,
          verdict_fun: verdict_fun,
          reverify_ms: Map.get(ctx, :reverify_ms, 60_000),
+         netns_fun: Map.get(ctx, :netns_fun, fn -> {:ok, {0, 4, 1}} end),
          base_url: "http://localhost:#{ctx.bypass.port}",
          interval_ms: 50,
          leak_check: fn public_ip -> torrent_side(leak_fun.(public_ip)) end
@@ -395,6 +396,62 @@ defmodule Mydia.Vpn.GateTest do
     Agent.update(agent, fn _ -> "10.2.0.9" end)
     assert_receive {:leak_check, 2}, 1_000
     assert_receive {:torrents_listen, 51413, "10.2.0.9"}, 1_000
+  end
+
+  # The root loop rebuilt the namespace (a holder died) and gluetun came back
+  # on the same addresses and port before the next poll. rqbit is stranded in
+  # the old namespace, so torrents reconnect: one connecting poll, a fresh
+  # leak check, and the new identity on the status for the engine.
+  @tag :capture_log
+  test "a rebuilt namespace reconnects torrents and re-runs the leak check", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    agent = start_state({0, 4, 1})
+    ctx = Map.put(ctx, :netns_fun, fn -> {:ok, Agent.get(agent, & &1)} end)
+    start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
+
+    assert_receive {:leak_check, 1}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    assert %Status{vpn: {:up, %{netns: {0, 4, 1}}}} = Status.get(ctx.status)
+
+    Agent.update(agent, fn _ -> {0, 4, 2} end)
+    assert_receive {:torrents_blocked, :vpn_connecting}, 1_000
+    assert_receive {:leak_check, 2}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    assert %Status{vpn: {:up, %{netns: {0, 4, 2}}}} = Status.get(ctx.status)
+  end
+
+  test "an unreadable namespace keeps the tunnel connecting", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    ctx = Map.put(ctx, :netns_fun, fn -> :error end)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_blocked, :vpn_connecting}, 1_000
+    refute_received {:torrents_ready, _}
+  end
+
+  test "read_netns identifies what the link points at, and fails on a missing link", ctx do
+    target = Path.join(ctx.dir, "ns-target")
+    File.write!(target, "")
+    link = Path.join(ctx.dir, "ns-link")
+    File.ln_s!(target, link)
+
+    %File.Stat{inode: inode} = File.stat!(target)
+    assert {:ok, {_major, _minor, ^inode}} = Gate.read_netns(link)
+    assert Gate.read_netns(Path.join(ctx.dir, "absent")) == :error
+  end
+
+  # A tunneled rqbit cannot listen below 1024; such a forward is a failed
+  # one, and the engine keeps the static port.
+  @tag :capture_log
+  test "a forwarded port below 1024 is never handed to the engine", ctx do
+    gluetun(ctx.bypass, "running", 443)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    refute_received {:torrents_listen, 443, _}
+
+    assert {:failed, {:port_forward_failed, message}, 51413} = Status.get(ctx.status).port
+    assert message =~ "port 443, below 1024"
   end
 
   @tag :capture_log
