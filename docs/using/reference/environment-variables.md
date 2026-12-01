@@ -218,11 +218,8 @@ them only if something else already uses them:
 | `MYDIA_VPN_CONTROL_PORT` | `47800` | Port of gluetun's control server. |
 | `MYDIA_VPN_PROXY_PORT` | `47801` | Port of gluetun's HTTP proxy, used by the proxy target. |
 
-Mydia sets `HTTP_CONTROL_SERVER_ADDRESS`,
-`HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE`, `HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH`,
-`DNS_ADDRESS`, `DNS_SERVER`, `HTTPPROXY`, `HTTPPROXY_LISTENING_ADDRESS` and
-`HTTPPROXY_STEALTH` itself, and keeps gluetun's own firewall on.
-Setting them with the `MYDIA_VPN_` prefix is ignored and shown as a warning in
+Mydia manages gluetun's control server, DNS, HTTP proxy and firewall settings
+itself. Setting them with the `MYDIA_VPN_` prefix is ignored and shown as a warning in
 the admin UI. The VPN runs whether or not the built-in torrent client is
 enabled.
 Mydia also limits gluetun's control server to the three read-only calls it

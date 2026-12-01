@@ -110,16 +110,16 @@ applies to new grabs; torrents already running finish where they started.
 - **No web UI.** The engine has no web interface of its own, so the Downloads
   page shows no "Open" button for it. Mydia's Downloads page is where you
   manage its torrents.
-- **VPN (experimental).** Mydia runs gluetun in a network namespace of
-  its own that tunnels the built-in client by default. The VPN has its own row in Admin, Settings and
-  runs without the built-in client. To keep torrents on the direct connection
+- **VPN (experimental).** Mydia runs gluetun in a network namespace of its
+  own that tunnels the built-in client by default. The VPN has its own row in
+  Admin, Settings and runs without the built-in client. To keep torrents on the direct connection
   while the VPN stays up, turn off torrents through the VPN
   (`MYDIA_TORRENT_THROUGH_VPN=false`). With torrents through the VPN, the
   engine starts once the VPN is up and a leak check passes, and stops when it
   drops; changing any VPN setting runs the same checks again before the engine
   resumes. With torrents on the direct connection, the engine starts without
-  waiting for the VPN and keeps running when it drops. The panel shows the VPN state,
-  public IP, forwarded port and the reason for any failure.
+  waiting for the VPN and keeps running when it drops. The panel shows the VPN
+  state, public IP, forwarded port and the reason for any failure.
 
 ### Only the files Mydia needs
 

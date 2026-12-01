@@ -278,7 +278,8 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
       card = element(view, "#vpn-setup-card")
       assert render(card) =~ "NET_ADMIN"
       assert render(card) =~ "/dev/net/tun"
-      assert render(card) =~ "net.ipv4.conf.all.src_valid_mark=1"
+      assert render(card) =~ "SYS_ADMIN"
+      refute render(card) =~ "src_valid_mark"
       assert has_element?(view, "#vpn-field-enabled[disabled]")
     end
 

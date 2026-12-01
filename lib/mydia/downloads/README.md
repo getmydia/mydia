@@ -342,8 +342,9 @@ it, so the built-in VPN needs `CAP_SYS_ADMIN` next to `CAP_NET_ADMIN`.
 Mydia never talks to gluetun's settings API. `Mydia.Vpn.SettingsFile` renders
 `/config/gluetun/settings/settings.env` (the `settings/` subdirectory is
 mydia's own; see the trust boundary below): `VPN_ENABLED` plus the allowlisted
-gluetun keys and `TUNNEL_TORRENTS` (`1` or `0`, from
-`built_in_torrent.through_vpn`, meaning rqbit runs inside the namespace) and the two ports, one `KEY=value` per line, mode 600, written atomically (temp
+gluetun keys, `TUNNEL_TORRENTS` (`1` or `0`, from
+`built_in_torrent.through_vpn`, meaning rqbit runs inside the namespace) and
+the two ports, one `KEY=value` per line, mode 600, written atomically (temp
 file, rename) and only when the bytes changed. Fields whose env var is set are
 left out, since env reaches gluetun from the root loop's own environment and is
 never copied to disk. A value with a newline is rejected at save.
@@ -367,12 +368,13 @@ gluetun in a loop, every 2 seconds:
    (the updater hardcodes it) and root never opens a path under `/config`, so
    that file is a root-owned working copy: restored from the config dir as
    mydia when missing and copied back as mydia before each start. Gluetun
-   prefers it over its built-in list when newer. Gluetun's built-in list is frozen at its release, and providers
-   retire servers: PIA renumbered Montreal and gluetun retried the dead
-   addresses forever with `TLS key negotiation failed`. The updater runs
+   prefers it over its built-in list when newer. Gluetun's built-in list is
+   frozen at its release, and providers retire servers: PIA renumbered Montreal
+   and gluetun retried the dead addresses forever with `TLS key negotiation failed`. The updater runs
    inside the namespace before the tunnel is up, so it reaches the provider
-   over the pasta link, which gluetun's own firewall allows for it. It is skipped for a day after a success and an hour after
-   a failure (stamp in `/run/mydia-vpn/servers-updated`), and never for
+   over the pasta link, which gluetun's own firewall allows for it. It is
+   skipped for a day after a success and an hour after a failure (stamp in
+   `/run/mydia-vpn/servers-updated`), and never for
    `custom` or `protonvpn` (whose updater needs account credentials). A
    failure only logs; gluetun starts on the list it has. `UPDATER_PERIOD=24h`
    keeps the list fresh while gluetun runs, through the tunnel.
