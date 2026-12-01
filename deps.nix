@@ -75,12 +75,12 @@ let
 
     bandit = buildMix rec {
       name = "bandit";
-      version = "1.14.1";
+      version = "1.15.0";
 
       src = fetchHex {
         pkg = "bandit";
         version = "${version}";
-        sha256 = "87c7ee5e08fb5f22d4e072e681e1101266a21432889b08ef8d0cb0c1450f8bba";
+        sha256 = "e3b29c4a5107f4bf7dfaa263c50b9b97ddcc132622197c110e2e10a921641c44";
       };
 
       beamDeps = [ hpax plug telemetry thousand_island websock ];
@@ -296,12 +296,12 @@ let
 
     db_connection = buildMix rec {
       name = "db_connection";
-      version = "2.10.2";
+      version = "2.10.3";
 
       src = fetchHex {
         pkg = "db_connection";
         version = "${version}";
-        sha256 = "510b14482330f1af6490a2fa0efd8d4f1435d1529b165647df22ac0f2df0fa93";
+        sha256 = "ff441940bfd9ef5cced632e0e36d4ac823abeb9cae2767203fb9b4ccd1bd83cb";
       };
 
       beamDeps = [ telemetry ];
@@ -517,12 +517,12 @@ let
 
     finch = buildMix rec {
       name = "finch";
-      version = "0.24.0";
+      version = "0.25.0";
 
       src = fetchHex {
         pkg = "finch";
         version = "${version}";
-        sha256 = "33ba40069c3587c2f99f9125b766e19dad87d6d54be3c6961db2304df04cef00";
+        sha256 = "9fd9a2c47a9033f4d70fad6e7d656948c08bc6652699de20e609a5917c0bb0a5";
       };
 
       beamDeps = [ mime mint nimble_options nimble_pool telemetry ];
@@ -790,12 +790,12 @@ let
 
     nimble_pool = buildMix rec {
       name = "nimble_pool";
-      version = "1.1.0";
+      version = "1.2.0";
 
       src = fetchHex {
         pkg = "nimble_pool";
         version = "${version}";
-        sha256 = "af2e4e6b34197db81f7aad230c1118eac993acc0dae6bc83bac0126d4ae0813a";
+        sha256 = "bc442e72578c21842589fa8e5886b6175fa5245fdbbad35fc08db277ac2b2c0d";
       };
 
       beamDeps = [];
@@ -868,12 +868,12 @@ let
 
     phoenix = buildMix rec {
       name = "phoenix";
-      version = "1.8.16";
+      version = "1.8.17";
 
       src = fetchHex {
         pkg = "phoenix";
         version = "${version}";
-        sha256 = "e7355c35889305bc539eb09dae2393abcbaf0f65f6874a3f0dcb5f0ec53737fe";
+        sha256 = "21fd4d6a33c6af4e86b95156a49815a59140c2ba4ef8cf19565dbb7be881633e";
       };
 
       beamDeps = [ bandit jason phoenix_pubsub phoenix_template plug plug_cowboy plug_crypto telemetry websock_adapter ];
@@ -933,12 +933,12 @@ let
 
     phoenix_live_view = buildMix rec {
       name = "phoenix_live_view";
-      version = "1.2.13";
+      version = "1.2.15";
 
       src = fetchHex {
         pkg = "phoenix_live_view";
         version = "${version}";
-        sha256 = "a5cd2a3df10552bce6b7e68e5d376ff3b46cca3ca62d6c43bd4398d80c197fbe";
+        sha256 = "06de7d327a964c81e93a4d64f67088852bf3512f30c04af563101feaac1deaf1";
       };
 
       beamDeps = [ jason lazy_html phoenix phoenix_html phoenix_template plug telemetry ];
@@ -1011,12 +1011,12 @@ let
 
     postgrex = buildMix rec {
       name = "postgrex";
-      version = "0.22.4";
+      version = "0.23.0";
 
       src = fetchHex {
         pkg = "postgrex";
         version = "${version}";
-        sha256 = "4aae45a2d60e35b04eea2602440be152fae332901f1fc7a60fc7cb7f0f9a9c5a";
+        sha256 = "f001ab3fd56f5ef2b8b3cd4a512005614fcaeccca068ddb29e57d338a7f104ec";
       };
 
       beamDeps = [ db_connection decimal jason ];
