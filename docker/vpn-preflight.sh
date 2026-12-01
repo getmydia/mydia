@@ -230,10 +230,17 @@ run_with_gluetun_env() {
     # They come first so the operator's MYDIA_VPN_* can still override them.
     # UPDATER_PERIOD keeps the in-memory server list fresh while gluetun runs
     # (see update_servers for the refresh before each start).
+    # HEALTH_TARGET_ADDRESSES: gluetun's startup health check runs as soon as
+    # the tunnel comes up, before its own DNS server starts, and upstream's
+    # hostname targets then resolve through the container's resolver, which
+    # nothing serves inside the namespace (127.0.0.53 under host
+    # networking). Cloudflare's and Google's resolvers by address need no
+    # lookup; the operator can still override them.
     exec env -i PATH="$PATH" \
         PPROF_BLOCK_PROFILE_RATE=0 \
         PPROF_MUTEX_PROFILE_RATE=0 \
         UPDATER_PERIOD=24h \
+        HEALTH_TARGET_ADDRESSES=1.1.1.1:443,8.8.8.8:443 \
         "$@" \
         "$bin"
 }

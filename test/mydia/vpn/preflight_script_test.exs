@@ -240,6 +240,18 @@ defmodule Mydia.Vpn.PreflightScriptTest do
                "0"
     end
 
+    # The startup health check runs before gluetun's DNS server, so its
+    # targets must need no lookup inside the namespace.
+    test "health-checks addresses, not hostnames, unless the operator overrides it" do
+      assert last_value(gluetun_env([]), "HEALTH_TARGET_ADDRESSES") ==
+               "1.1.1.1:443,8.8.8.8:443"
+
+      assert last_value(
+               gluetun_env([{"MYDIA_VPN_HEALTH_TARGET_ADDRESSES", "9.9.9.9:443"}]),
+               "HEALTH_TARGET_ADDRESSES"
+             ) == "9.9.9.9:443"
+    end
+
     test "sets the pprof rates gluetun has no code default for" do
       lines = gluetun_env([{"MYDIA_VPN_SERVICE_PROVIDER", "mullvad"}])
 
