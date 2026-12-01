@@ -411,6 +411,8 @@ defmodule Mydia.Vpn.GateTest do
 
     assert_receive {:leak_check, 1}, 1_000
     assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    # The startup verdict, so the one asserted below is the rebuild's.
+    assert_received {:torrents_blocked, :vpn_connecting}
     assert %Status{vpn: {:up, %{netns: {0, 4, 1}}}} = Status.get(ctx.status)
 
     Agent.update(agent, fn _ -> {0, 4, 2} end)
@@ -418,6 +420,70 @@ defmodule Mydia.Vpn.GateTest do
     assert_receive {:leak_check, 2}, 1_000
     assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
     assert %Status{vpn: {:up, %{netns: {0, 4, 2}}}} = Status.get(ctx.status)
+  end
+
+  # A rebuild between the poll's first identity read and its address reads
+  # must not publish the old identity with the cached leak result: the two
+  # reads disagree, the poll counts as connecting, and the next pass runs a
+  # fresh leak check before torrents listen again.
+  @tag :capture_log
+  test "an identity that changes between reads publishes no cached pass", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    # {reads still to answer with the old identity, the identity after them}
+    agent = start_state({[], {0, 4, 1}})
+
+    netns_fun = fn ->
+      Agent.get_and_update(agent, fn
+        {[next | rest], current} -> {{:ok, next}, {rest, current}}
+        {[], current} = state -> {{:ok, current}, state}
+      end)
+    end
+
+    # Polls only when the test sends one, so each step is one poll.
+    ctx =
+      ctx
+      |> Map.put(:netns_fun, netns_fun)
+      |> Map.put(:vpn_opts, interval_ms: 60_000)
+
+    pid = start_vpn(ctx, counting_leak_check(fn _ -> :ok end))
+
+    assert_receive {:leak_check, 1}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    flush_verdicts()
+
+    # This poll's first read still sees the old namespace, its second read
+    # the new one: connecting, with no cached pass in between.
+    Agent.update(agent, fn _ -> {[{0, 4, 1}], {0, 4, 2}} end)
+    send(pid, :poll)
+    assert next_verdict() == {:torrents_blocked, :vpn_connecting}
+    refute match?(%Status{vpn: {:up, _}}, Status.get(ctx.status))
+
+    # The next poll sees the new namespace on both reads, after the one
+    # that recorded the move, and checks again before torrents listen.
+    send(pid, :poll)
+    send(pid, :poll)
+    assert_receive {:leak_check, 2}, 1_000
+    assert_receive {:torrents_listen, 51413, "10.2.0.2"}, 1_000
+    assert %Status{vpn: {:up, %{netns: {0, 4, 2}}}} = Status.get(ctx.status)
+  end
+
+  defp flush_verdicts do
+    receive do
+      {tag, _} when tag in [:torrents_ready, :torrents_blocked] -> flush_verdicts()
+      {:torrents_listen, _, _} -> flush_verdicts()
+    after
+      0 -> :ok
+    end
+  end
+
+  # The first verdict a poll sends: listening, or blocked.
+  defp next_verdict do
+    receive do
+      {:torrents_listen, _, _} = listen -> listen
+      {:torrents_blocked, _} = blocked -> blocked
+    after
+      1_000 -> flunk("no verdict from the poll")
+    end
   end
 
   test "an unreadable namespace keeps the tunnel connecting", ctx do

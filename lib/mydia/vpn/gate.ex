@@ -223,12 +223,17 @@ defmodule Mydia.Vpn.Gate do
   # addresses and port, while rqbit still runs in the old namespace with no
   # tunnel. A new namespace therefore counts as a reconnect: one poll
   # connecting (torrents stopped, proxy unready), then a fresh leak check, and
-  # the identity reaches the engine, which restarts rqbit on a new one.
+  # the identity reaches the engine, which restarts rqbit on a new one. It is
+  # read again after the addresses: a rebuild between the two reads would
+  # pair the old identity with addresses from the new namespace, so a
+  # mismatch counts as connecting and nothing is published. The leak-check
+  # cache is keyed on the identity too.
   defp up(req, state) do
     with {:ok, netns} <- state.netns_fun.(),
          :ok <- same_netns(state, netns),
          {:ok, ip} when is_binary(ip) and ip != "" <- GluetunClient.public_ip(req),
-         {:ok, tunnel_ip} <- state.tunnel_ip_fun.(state.config.interface) do
+         {:ok, tunnel_ip} <- state.tunnel_ip_fun.(state.config.interface),
+         {:ok, ^netns} <- state.netns_fun.() do
       verify(req, ip, tunnel_ip, %{state | netns: netns})
     else
       {:moved, netns} ->
@@ -266,13 +271,15 @@ defmodule Mydia.Vpn.Gate do
     %{state | verified: nil}
   end
 
-  # A new public or tunnel address means the tunnel restarted since the last
-  # leak check; so may an old check, see @reverify_ms.
+  # A new public or tunnel address, or a new namespace, means the tunnel
+  # restarted since the last leak check; so may an old check, see
+  # @reverify_ms.
   defp verify(req, ip, tunnel_ip, state) do
     now = System.monotonic_time(:millisecond)
+    netns = state.netns
 
     case state.verified do
-      {^ip, ^tunnel_ip, at} when now - at < state.reverify_ms ->
+      {^ip, ^tunnel_ip, ^netns, at} when now - at < state.reverify_ms ->
         tunnel_up(req, ip, tunnel_ip, state.last_leak, state)
 
       _ ->
@@ -288,7 +295,7 @@ defmodule Mydia.Vpn.Gate do
         unreachable(req, ip, tunnel_ip, leak, state)
 
       Enum.all?(Map.values(leak), &passed_or_skipped?/1) ->
-        state = %{state | verified: {ip, tunnel_ip, now}, unreachable: 0}
+        state = %{state | verified: {ip, tunnel_ip, state.netns, now}, unreachable: 0}
         tunnel_up(req, ip, tunnel_ip, leak, state)
 
       # A failed side is checked again on the next poll.
@@ -304,7 +311,12 @@ defmodule Mydia.Vpn.Gate do
   # tunnel goes; a relay that does not answer is not evidence of a leak. A
   # first check, a changed address, a side that answered wrong, or the limit
   # reached fails closed.
-  defp tolerated?(ip, tunnel_ip, leak, %{verified: {ip, tunnel_ip, _}} = state) do
+  defp tolerated?(
+         ip,
+         tunnel_ip,
+         leak,
+         %{verified: {ip, tunnel_ip, netns, _}, netns: netns} = state
+       ) do
     unanswered = for {side, {:error, {tag, _}}} <- leak, tag in @unreachable_tags, do: side
 
     unanswered != [] and state.unreachable + 1 < @unreachable_limit and
