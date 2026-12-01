@@ -130,7 +130,7 @@ defmodule Mydia.Vpn.StatusTest do
 
     test "the helper and root-user preflight reasons name their fix" do
       assert Status.describe(:vpn_exec_unusable) ==
-               "The VPN helper cannot enter the VPN namespace. Remove `no-new-privileges` from the container's security options, and if you drop all capabilities and set PGID, also add `SETFCAP`. Then recreate the container. Torrents that go through the VPN are stopped until then."
+               "The VPN helper cannot enter the VPN namespace. Remove `no-new-privileges` from the container's security options, and if you drop all capabilities and set PUID or PGID, also add `SETFCAP`. Then recreate the container. Torrents that go through the VPN are stopped until then."
 
       assert Status.describe(:mydia_is_root) ==
                "The built-in VPN cannot run while Mydia runs as root (PUID=0). Set PUID to a non-root user and recreate the container. Torrents that go through the VPN are stopped until then."

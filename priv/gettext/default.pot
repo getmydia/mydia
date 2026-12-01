@@ -23545,5 +23545,5 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:280
 #, elixir-autogen, elixir-format
-msgid "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PGID, add SETFCAP"
+msgid "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PUID or PGID, add SETFCAP"
 msgstr ""

@@ -365,7 +365,11 @@ gluetun in a loop, every 2 seconds:
    HTTP proxy on `127.0.0.1:<control_port>` and `:<proxy_port>`, gluetun's
    firewall forced on, the proxy's generated credentials). Every
    `MYDIA_VPN_FIREWALL*` and `MYDIA_VPN_HTTPPROXY*` variable is dropped, and
-   `Mydia.Vpn.Config` lists it as a reserved-variable warning. gluetun runs
+   `Mydia.Vpn.Config` lists it as a reserved-variable warning, except
+   `MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS`, which passes when it is a
+   comma-separated list of ports: gluetun's firewall drops new connections on
+   the tunnel except on the ports it names, so a port forwarded by hand at the
+   provider needs it. gluetun runs
    under `ip netns exec vpn`, so it never touches the container's own
    network.
 2. The loop idles while neither `VPN_ENABLED=true` in the file nor
@@ -431,7 +435,7 @@ OpenVPN options that run as root.
 whether or not the built-in client is enabled. It records `net_admin`,
 `sys_admin` (the capability bit plus a throwaway `ip netns add`), `tun`,
 `pasta`, `vpn_exec` (missing when the loop has `NoNewPrivs: 1` or `getcap`
-shows vpn-exec without `cap_sys_admin`, as after a PGID remap without
+shows vpn-exec without `cap_sys_admin`, as after a PUID or PGID remap without
 `SETFCAP`), `mydia_uid` (missing when user mydia is uid 0, which the kill
 switch's `meta skuid 0` rule cannot tell from gluetun) and `src_valid_mark`.
 All but the last fail the VPN (`Mydia.Vpn.Preflight`: `:missing_net_admin`,

@@ -278,7 +278,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnFormComponents do
           <li :if={@preflight[:pasta] == :missing}>{gettext("Missing: pasta")}</li>
           <li :if={@preflight[:vpn_exec] == :missing}>
             {gettext(
-              "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PGID, add SETFCAP"
+              "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PUID or PGID, add SETFCAP"
             )}
           </li>
           <li :if={@preflight[:mydia_uid] == :missing}>

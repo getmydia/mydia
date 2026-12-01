@@ -138,8 +138,15 @@ run_with_gluetun_env() {
         # none of their settings pass through: not the firewall switch (nor
         # FIREWALL, the older name gluetun still reads for it), not a subnet
         # or port list that would widen what gluetun's root traffic may reach,
-        # and not the proxy's address or credentials.
+        # and not the proxy's address or credentials. The one exception is
+        # FIREWALL_VPN_INPUT_PORTS: gluetun's firewall drops new connections
+        # on the tunnel except on the ports it names, so a port forwarded by
+        # hand at the provider needs it. It only opens tunnel input, and
+        # passes only as a comma-separated list of ports.
         case $key in
+            FIREWALL_VPN_INPUT_PORTS)
+                port_list "$value" || continue
+                ;;
             FIREWALL | FIREWALL_* | HTTPPROXY | HTTPPROXY_*) continue ;;
         esac
         if blank "$value" && { settings_key_allowed "$key" || [ "$key" = SERVICE_PROVIDER ]; }; then
@@ -190,6 +197,23 @@ run_with_gluetun_env() {
         UPDATER_PERIOD=24h \
         "$@" \
         "$bin"
+}
+
+# True when $1 is a non-empty comma-separated list of ports (valid_port's
+# rules: 1..65535, no leading zero, no blanks).
+port_list() {
+    [ -n "$1" ] || return 1
+    case $1 in ,* | *, | *,,*) return 1 ;; esac
+    rest=$1
+    while [ -n "$rest" ]; do
+        item=${rest%%,*}
+        [ -n "$item" ] && valid_port "$item" '' > /dev/null || return 1
+        case $rest in
+            *,*) rest=${rest#*,} ;;
+            *) rest= ;;
+        esac
+    done
+    return 0
 }
 
 # Prints a valid port: $1 when it is a decimal integer in 1..65535 with no

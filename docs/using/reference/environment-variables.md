@@ -167,7 +167,7 @@ blank value counts as unset.
 | `MYDIA_TORRENT_ENABLED` | auto | `true` or `false` (also `1`/`0`, `yes`/`no`, `on`/`off`, in any case) overrides the auto-enable rule and the UI. `true` turns it on even without `rqbit` on the `PATH`. `false` turns it off and clears the record that keeps a new install's client on. Any other value is ignored with a warning in the admin UI. |
 | `MYDIA_TORRENT_DOWNLOAD_PATH` | `/data/downloads` | Where the built-in client writes downloads. Must be writable by the Mydia user. |
 | `MYDIA_TORRENT_STATE_PATH` | `/config/rqbit` | Where the built-in client keeps its torrent state. Must be writable by the Mydia user. |
-| `MYDIA_TORRENT_PORT` | `51413` | Peer listening port. With the VPN, forward this port at your provider or let it forward one (see below). |
+| `MYDIA_TORRENT_PORT` | `51413` | Peer listening port. With the VPN, forward this port at your provider or let it forward one (see below). A port you forward by hand at the provider must also be opened in the VPN's firewall: set `MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS` to it (a comma-separated list of ports; any other value is ignored). |
 | `MYDIA_TORRENT_API_PORT` | `3030` | Port of the built-in client's HTTP API on `127.0.0.1`. Change it when something else on the host uses 3030. |
 | `MYDIA_TORRENT_MIN_FREE_SPACE_GB` | `5` | Free space, in GB, the built-in client keeps on the download volume. Grabs that would leave less are refused and downloads pause below it. `0` turns this off. |
 | `MYDIA_TORRENT_PRIORITY` | `10` | The built-in client's priority among the download clients. Grabs go to the enabled client with the lowest number, and the built-in client wins a tie, so `1` makes it the default. |
@@ -208,7 +208,7 @@ connections. A bridge network works as well.
 
 The built-in engine starts through a file-capability helper, so the container
 must not run with `no-new-privileges`. If you drop all capabilities
-(`cap_drop: ALL`) and set `PGID`, also add `SETFCAP`, which the container needs
+(`cap_drop: ALL`) and set `PUID` or `PGID`, also add `SETFCAP`, which the container needs
 to re-apply that helper's capability. Mydia must not run as root (`PUID=0`)
 with the VPN. The VPN stays off with a banner naming the fix in each case.
 
@@ -226,8 +226,9 @@ already uses them:
 
 Mydia manages gluetun's control server, DNS, HTTP proxy and firewall settings
 itself. Setting them with the `MYDIA_VPN_` prefix (including any
-`MYDIA_VPN_FIREWALL*` or `MYDIA_VPN_HTTPPROXY*` variable) is ignored and shown
-as a warning in the admin UI. The HTTP proxy only accepts the credentials
+`MYDIA_VPN_FIREWALL*` or `MYDIA_VPN_HTTPPROXY*` variable, except
+`MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS`) is ignored and shown as a warning in the
+admin UI. The HTTP proxy only accepts the credentials
 Mydia generates at each start, so nothing else on the host can use it. The VPN
 runs whether or not the built-in torrent client is enabled.
 Mydia also limits gluetun's control server to the three read-only calls it

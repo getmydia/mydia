@@ -21,8 +21,10 @@ defmodule Mydia.Vpn.Config do
   @reserved ~w(HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH HTTPPROXY_USER HTTPPROXY_PASSWORD FIREWALL FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT)
   # The root loop drops every MYDIA_VPN_ variable with these prefixes too
   # (docker/vpn-preflight.sh, run_with_gluetun_env): gluetun's firewall is
-  # forced on and its proxy is Mydia's.
+  # forced on and its proxy is Mydia's. FIREWALL_VPN_INPUT_PORTS (a port
+  # forwarded by hand at the provider) is the one the loop passes through.
   @reserved_prefixes ~w(FIREWALL_ HTTPPROXY_)
+  @passed_through ~w(FIREWALL_VPN_INPUT_PORTS)
   @default_port 51413
   @default_control_port %Vpn{}.control_port
   @default_proxy_port %Vpn{}.proxy_port
@@ -166,6 +168,7 @@ defmodule Mydia.Vpn.Config do
     prefixed =
       for "MYDIA_VPN_" <> name <- Map.keys(env),
           name not in @reserved,
+          name not in @passed_through,
           String.starts_with?(name, @reserved_prefixes),
           do: name
 

@@ -120,13 +120,39 @@ defmodule Mydia.Vpn.PreflightScriptTest do
             [{"MYDIA_VPN_FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT", "off"}],
             [{"MYDIA_VPN_FIREWALL", "off"}],
             [{"MYDIA_VPN_FIREWALL_OUTBOUND_SUBNETS", "0.0.0.0/0"}],
-            [{"MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS", "1234"}]
+            [{"MYDIA_VPN_FIREWALL_INPUT_PORTS", "1234"}]
           ] do
         lines = gluetun_env(vars, path)
 
         assert Enum.filter(lines, &String.starts_with?(&1, "FIREWALL")) ==
                  ["FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on"],
                inspect(vars)
+      end
+    end
+
+    # A port forwarded by hand at the provider must be opened on the tunnel,
+    # which gluetun's firewall otherwise drops. Nothing else firewall-related
+    # passes, and only a list of ports does.
+    test "FIREWALL_VPN_INPUT_PORTS passes when it is a list of ports" do
+      for value <- ["51413", "1,65535", "51413,6881,443"] do
+        lines =
+          gluetun_env([
+            {"MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS", value},
+            {"MYDIA_VPN_FIREWALL_OUTBOUND_SUBNETS", "0.0.0.0/0"}
+          ])
+
+        assert Enum.filter(lines, &String.starts_with?(&1, "FIREWALL")) == [
+                 "FIREWALL_VPN_INPUT_PORTS=#{value}",
+                 "FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT=on"
+               ],
+               inspect(value)
+      end
+
+      for value <- ["", " ", "0", "65536", "080", "1,,2", "1,", ",1", "1, 2", "1-2", "x", "1\n2"] do
+        lines = gluetun_env([{"MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS", value}])
+
+        refute Enum.any?(lines, &String.starts_with?(&1, "FIREWALL_VPN_INPUT_PORTS")),
+               inspect(value)
       end
     end
 

@@ -117,7 +117,8 @@ defmodule Mydia.Vpn.ConfigTest do
       "MYDIA_VPN_HTTPPROXY_USER" => "me",
       "MYDIA_VPN_HTTPPROXY_PASSWORD" => "pw",
       "MYDIA_VPN_HTTPPROXY_LOG" => "on",
-      "MYDIA_VPN_FIREWALLX" => "kept"
+      "MYDIA_VPN_FIREWALLX" => "kept",
+      "MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS" => "51413"
     }
 
     warnings = load([], env: env).warnings
@@ -128,6 +129,8 @@ defmodule Mydia.Vpn.ConfigTest do
     end
 
     refute {:reserved_variable, "FIREWALLX"} in warnings
+    # Passed through by the loop, for a port forwarded by hand.
+    refute {:reserved_variable, "FIREWALL_VPN_INPUT_PORTS"} in warnings
     assert length(warnings) == 6
   end
 
