@@ -6,8 +6,8 @@ on:
   # so release is an independent second net.
   push:
     branches: [master]
-  # Pull requests build only the flutter-builder stage, and only when one of
-  # its inputs changes. Full-image PR builds were dropped for costing 25
+  # Pull requests build only the flutter-builder stage and run the VPN netns
+  # e2e (vpn-netns-e2e), and only when one of their inputs changes. Full-image PR builds were dropped for costing 25
   # minutes per PR; nothing else builds this stage before merge (the player
   # checks and the player-e2e VM test use the Nix player tree, not the
   # Dockerfile), and #1444 merged a path dependency the stage did not copy,
@@ -31,6 +31,11 @@ on:
       - 'player/assets/**'
       - 'player/shaders/**'
       - 'priv/graphql/schema.graphql'
+      # The vpn-netns-e2e job's inputs: its script, the root loop it sources,
+      # vpn-exec, and the gluetun stage. A change here also runs the
+      # flutter-builder build, which the layer cache keeps short.
+      - 'docker/vpn-*'
+      - 'vendor/gluetun/**'
 
 # Keyed to the commit, not the ref. A concurrency group holds at most one
 # PENDING run and cancels the previous one when a new run enters, so a burst of
@@ -130,3 +135,73 @@ jobs:
           # The stage is shared by both databases; the sqlite cache is the one
           # the amd64 release build also writes.
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-sqlite
+
+  # The VPN kill switch end to end, on the runner's real kernel and with no
+  # VPN account: docker/vpn-netns-e2e.sh brings up the `vpn` namespace, its nft
+  # table and pasta through vpn-preflight's own functions and checks that
+  # nothing but root leaves it. Host networking, so the snapshots around the
+  # run prove the container left the runner's routes, rules and nft ruleset as
+  # it found them. Same read-only cache as flutter-builder-pr: no login, no
+  # push, no secrets.
+  vpn-netns-e2e:
+    name: Docker / VPN netns e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the vpn-netns-test stage
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: vpn-netns-test
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: mydia-vpn-test
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:buildcache-sqlite
+
+      # nft -s leaves out the counters, which move on their own.
+      - name: Snapshot the runner's network state
+        run: |
+          mkdir -p "$RUNNER_TEMP/net-before"
+          cd "$RUNNER_TEMP/net-before"
+          ip route > ip-route.txt
+          ip -6 route > ip6-route.txt
+          ip rule > ip-rule.txt
+          ip -6 rule > ip6-rule.txt
+          ip netns list > netns.txt
+          sudo nft -s list ruleset | tee nft.txt > /dev/null
+
+      # SETPCAP is in Docker's default capability set. Without it in the
+      # bounding set the kernel refuses to exec vpn-exec, whose file
+      # capabilities include cap_setpcap.
+      - name: Run the kill switch checks
+        run: >-
+          docker run --rm --network host
+          --cap-drop ALL --cap-add NET_ADMIN --cap-add SYS_ADMIN
+          --cap-add SETUID --cap-add SETGID --cap-add SETPCAP
+          --device /dev/net/tun
+          mydia-vpn-test /usr/local/bin/vpn-netns-e2e
+
+      - name: Check the runner's network state is unchanged
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/net-after"
+          cd "$RUNNER_TEMP/net-after"
+          ip route > ip-route.txt
+          ip -6 route > ip6-route.txt
+          ip rule > ip-rule.txt
+          ip -6 rule > ip6-rule.txt
+          ip netns list > netns.txt
+          sudo nft -s list ruleset | tee nft.txt > /dev/null
+          diff -ru "$RUNNER_TEMP/net-before" "$RUNNER_TEMP/net-after"

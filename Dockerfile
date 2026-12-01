@@ -422,12 +422,15 @@ RUN apk add --no-cache passt nftables iproute2 curl su-exec libcap libcap-setcap
     addgroup -g 1000 mydia && \
     adduser -D -u 1000 -G mydia mydia
 COPY --from=gluetun /out/gluetun /usr/local/bin/gluetun
+# As in the runtime stage: gluetun execs OpenVPN as openvpn2.6.
+RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
 COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
     setcap cap_sys_admin,cap_setpcap+ep /usr/local/bin/vpn-exec
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
-RUN chmod 755 /usr/local/bin/vpn-preflight
+COPY docker/vpn-netns-e2e.sh /usr/local/bin/vpn-netns-e2e
+RUN chmod 755 /usr/local/bin/vpn-preflight /usr/local/bin/vpn-netns-e2e
 
 # ============================================
 # Runtime Stage

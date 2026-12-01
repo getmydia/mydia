@@ -967,6 +967,28 @@ static-pie binary with no runtime library dependency. `gluetun` is
 `docker build --target rqbit .` or `--target gluetun .`. Rebasing the patches
 is in `vendor/gluetun/README.md`.
 
+`Docker / VPN netns e2e` (`vpn-netns-e2e` in `ci-docker.yml`) proves the VPN
+kill switch on the runner's real kernel with no VPN account, on pull requests
+that touch its inputs (`docker/vpn-*`, `vendor/gluetun/`, the `Dockerfile`)
+and on every master push. It builds the `vpn-netns-test` stage (Alpine with
+pasta, nftables, gluetun, vpn-exec and the root loop, no Elixir release)
+with the read-only `:buildcache-sqlite` cache, then runs
+`docker/vpn-netns-e2e.sh` in it with `--network host`, `--cap-drop ALL` and
+only `NET_ADMIN`, `SYS_ADMIN`, `SETUID`, `SETGID` and `SETPCAP` (the last is
+in Docker's default set, and without it the kernel refuses to exec vpn-exec).
+The script sources `vpn-preflight` with `VPN_PREFLIGHT_FUNCTIONS_ONLY=1` and
+uses its own `netns_up`, `start_pasta` and `engine_start`, so it tests the
+code that ships, and prints one `PASS`, `FAIL` or `SKIP` line per check: user
+mydia gets nothing out over IPv4 or IPv6 through vpn-exec while root does,
+pasta forwards the loopback ports, and gluetun started on bogus PIA
+credentials (so its tunnel never comes up) has an HTTP proxy that answers
+through pasta and still fetches nothing. Host networking means a bug could
+touch the runner itself, so the job snapshots `ip route`, `ip rule` (both
+families), `ip netns list` and `sudo nft -s list ruleset` (`-s` drops the
+counters) before the run and fails on any difference after it. Run it locally
+with `docker build --target vpn-netns-test -t mydia-vpn-test .` and the same
+`docker run` line.
+
 ## Docker tags
 
 `ci-docker.yml` pushes `:master` and `:master-pg` on every master push, which is

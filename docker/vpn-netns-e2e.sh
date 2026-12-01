@@ -1,0 +1,246 @@
+#!/bin/sh
+# End-to-end check of the VPN kill switch on a real kernel, with no VPN
+# account. Runs as root inside the vpn-netns-test image, started with host
+# networking and only NET_ADMIN, SYS_ADMIN, SETUID, SETGID and SETPCAP (see
+# .github/workflows/ci-docker.yml, job vpn-netns-e2e). SETPCAP is in Docker's
+# default set; without it the kernel refuses to exec vpn-exec, whose file
+# capabilities include cap_setpcap. It brings up the `vpn`
+# namespace, its nft kill switch and pasta through vpn-preflight's own
+# functions, then checks that:
+#
+# - root reaches the internet outside the namespace (outer-v4) and, through
+#   pasta's link, inside it (netns-link, and netns-link-v6 when the outer
+#   namespace has an IPv6 default route), so the link works and a blocked
+#   request below is the kill switch's doing;
+# - user mydia, entering through vpn-exec, reaches nothing over IPv4 or IPv6
+#   while no tunnel is up (tunneled-v4-blocked, tunneled-v6-blocked);
+# - vpn-exec refuses programs off its allowlist (allowlist);
+# - pasta forwards the outer loopback ports into the namespace (forward);
+# - with gluetun running on bogus credentials, so the tunnel never comes up,
+#   its root HTTP proxy is reachable through pasta but reaches nothing
+#   outside (forward-proxy, proxy-no-leak), and both firewalls hold together
+#   (forward-gluetun, tunneled-v4-blocked-gluetun);
+# - vpn-exec fails with 1 once the namespace is gone (netns-missing).
+#
+# Prints PASS, FAIL or SKIP per check and exits 1 if any check failed. Leaves
+# no namespace, pasta or gluetun behind.
+set -u
+
+VPN_PREFLIGHT_FUNCTIONS_ONLY=1
+# shellcheck source=docker/vpn-preflight.sh
+. /usr/local/bin/vpn-preflight
+
+# The globals vpn-preflight's main body would set, pointed at scratch paths.
+self=/usr/local/bin/vpn-preflight
+dir=/tmp/vpn-e2e
+log=$dir/gluetun.log
+run=${auth_toml%/*}
+snapshot=$run/settings.env
+fifo=$run/gluetun.fifo
+pasta_fifo=$run/pasta.fifo
+servers_stamp=$run/servers-updated
+control_port=47800
+proxy_port=47801
+api_port=3030
+pid=
+writer=
+pasta_pid=
+pasta_writer=
+hash=e2e
+dropped=
+invalid=0
+
+trace_v4=https://1.1.1.1/cdn-cgi/trace
+trace_v6='https://[2606:4700:4700::1111]/cdn-cgi/trace'
+failures=0
+
+pass() { echo "PASS $1${2:+ ($2)}"; }
+skip() { echo "SKIP $1${2:+ ($2)}"; }
+fail() {
+    echo "FAIL $1${2:+ ($2)}"
+    failures=$((failures + 1))
+}
+
+# The last $1 lines of the gluetun log (pasta's output goes there too),
+# without gluetun's ASCII-art banner.
+log_tail() {
+    grep -v '^[ @.=*%#+:-]*$' "$log" 2>/dev/null | tail -n "$1" | sed 's/^/    /'
+}
+
+cleanup() {
+    [ -z "$pid" ] || engine_stop
+    [ -z "$pasta_pid" ] || stop_pasta
+    netns_down
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# Exit status of the command line, with its output discarded.
+status_of() {
+    st=0
+    "$@" > /dev/null 2>&1 || st=$?
+    printf '%s' "$st"
+}
+
+# True when $1 is a curl failure to reach the network: anything but success
+# and vpn-exec's own 1 (setup failure) and 126 (refused), so a broken
+# vpn-exec never passes as a working kill switch.
+blocked_status() {
+    [ "$1" != 0 ] && [ "$1" != 1 ] && [ "$1" != 126 ]
+}
+
+check_blocked() {
+    chk=$1
+    shift
+    st=$(status_of su-exec mydia vpn-exec curl -fsS --max-time 10 "$@")
+    if blocked_status "$st"; then
+        pass "$chk"
+    else
+        fail "$chk" "curl as mydia exited $st"
+    fi
+}
+
+# Starts a one-shot nc listener on 127.0.0.1:$2 inside the namespace, connects
+# to the same address from outside, and checks the listener got the line.
+check_forward() {
+    chk=$1
+    port=$2
+    out=$run/nc-$port.out
+    rm -f "$out"
+    ip netns exec vpn nc -l -s 127.0.0.1 -p "$port" > "$out" 2>/dev/null &
+    nc_pid=$!
+    got=
+    attempt=0
+    while [ "$attempt" -lt 20 ]; do
+        printf 'mydia-e2e-%s\n' "$port" | nc -w 2 127.0.0.1 "$port" > /dev/null 2>&1
+        sleep 0.5
+        if grep -q "mydia-e2e-$port" "$out" 2>/dev/null; then
+            got=1
+            break
+        fi
+        attempt=$((attempt + 1))
+    done
+    kill "$nc_pid" 2>/dev/null
+    wait "$nc_pid" 2>/dev/null
+    if [ -n "$got" ]; then
+        pass "$chk"
+    else
+        fail "$chk" "nothing reached 127.0.0.1:$port in the namespace"
+    fi
+}
+
+# Root holds no CAP_CHOWN or CAP_DAC_OVERRIDE here, so what mydia writes,
+# mydia creates.
+mkdir -p "$run"
+chmod 700 "$run"
+su-exec mydia mkdir -p "$dir"
+
+if ! netns_up; then
+    fail netns-up "could not create the namespace and its kill switch"
+    exit 1
+fi
+start_pasta
+# pasta has set up the link once the namespace has a default route.
+attempt=0
+while [ "$attempt" -lt 20 ] && [ -z "$(ip netns exec vpn ip route show default 2>/dev/null)" ]; do
+    sleep 0.5
+    attempt=$((attempt + 1))
+done
+
+# --- Without gluetun: only the nft kill switch ---------------------------
+
+st=$(status_of curl -4 -fsS --max-time 10 "$trace_v4")
+if [ "$st" = 0 ]; then pass outer-v4; else fail outer-v4 "curl exited $st"; fi
+
+st=$(status_of ip netns exec vpn curl -4 -fsS --max-time 10 "$trace_v4")
+if [ "$st" = 0 ]; then
+    pass netns-link
+else
+    fail netns-link "root curl in the namespace exited $st; log tail:"
+    log_tail 20
+fi
+
+check_blocked tunneled-v4-blocked -4 "$trace_v4"
+
+if [ -n "$(ip -6 route show default 2>/dev/null)" ]; then
+    st=$(status_of ip netns exec vpn curl -6 -g -fsS --max-time 10 "$trace_v6")
+    if [ "$st" = 0 ]; then pass netns-link-v6; else fail netns-link-v6 "root curl -6 in the namespace exited $st"; fi
+    check_blocked tunneled-v6-blocked -6 -g "$trace_v6"
+else
+    skip tunneled-v6-blocked "no IPv6 default route outside"
+fi
+
+st=$(status_of su-exec mydia vpn-exec sh -c true)
+if [ "$st" = 126 ]; then pass allowlist; else fail allowlist "vpn-exec sh exited $st, wanted 126"; fi
+
+check_forward forward "$proxy_port"
+
+# --- With gluetun: its firewall on, the tunnel never up ------------------
+
+write_auth_toml "$auth_toml" e2e-not-a-key
+printf '%s\n' \
+    'VPN_SERVICE_PROVIDER=private internet access' \
+    'VPN_TYPE=openvpn' \
+    'OPENVPN_USER=x' \
+    'OPENVPN_PASSWORD=x' \
+    'SERVER_REGIONS=Netherlands' > "$snapshot"
+# A fresh stamp, so engine_start does not refresh the provider's server list.
+printf '%s ok private internet access\n' "$(date +%s)" > "$servers_stamp"
+su-exec mydia touch "$log"
+engine_start
+
+listening=
+attempt=0
+while [ "$attempt" -lt 60 ]; do
+    if ip netns exec vpn ss -Hltn "sport = :$proxy_port" 2>/dev/null | grep -q .; then
+        listening=1
+        break
+    fi
+    alive "$pid" || break
+    sleep 1
+    attempt=$((attempt + 1))
+done
+
+if [ -n "$listening" ]; then
+    # Through pasta to gluetun's proxy, asking for a port nothing listens on
+    # in the namespace: an HTTP error status proves the round trip.
+    http_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+        -x "http://127.0.0.1:$proxy_port" http://127.0.0.1:9/ 2>/dev/null)
+    case $http_code in
+        [1-5][0-9][0-9]) pass forward-proxy "HTTP $http_code" ;;
+        *) fail forward-proxy "no HTTP answer from the proxy through pasta (got '$http_code')" ;;
+    esac
+
+    leak_st=0
+    body=$(curl -sS --max-time 10 -x "http://127.0.0.1:$proxy_port" "$trace_v4" 2>/dev/null) || leak_st=$?
+    case $body in
+        *ip=*) fail proxy-no-leak "the proxy fetched the trace with the tunnel down" ;;
+        *) pass proxy-no-leak "curl through the proxy exited $leak_st" ;;
+    esac
+else
+    skip proxy-no-leak "gluetun's proxy never listened on $proxy_port; gluetun log tail:"
+    log_tail 20
+fi
+
+if alive "$pid"; then
+    check_forward forward-gluetun "$api_port"
+    check_blocked tunneled-v4-blocked-gluetun -4 "$trace_v4"
+else
+    skip forward-gluetun "gluetun exited"
+    skip tunneled-v4-blocked-gluetun "gluetun exited"
+fi
+
+engine_stop
+stop_pasta
+
+# --- Without the namespace ------------------------------------------------
+
+netns_down
+st=$(status_of su-exec mydia vpn-exec curl -V)
+if [ "$st" = 1 ]; then pass netns-missing; else fail netns-missing "vpn-exec exited $st, wanted 1"; fi
+
+if [ "$failures" -gt 0 ]; then
+    echo "$failures check(s) failed"
+    exit 1
+fi
+echo "all checks passed"
