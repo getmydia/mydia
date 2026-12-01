@@ -14465,7 +14465,7 @@ msgstr ""
 msgid "Disable Cloudflare bypass for %{name}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:259
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:262
 #: lib/mydia_web/live/admin_download_clients_live/components.ex:90
 #: lib/mydia_web/live/admin_indexers_live/components.ex:182
 #: lib/mydia_web/live/admin_indexers_live/components.ex:285
@@ -21798,7 +21798,7 @@ msgstr ""
 msgid "Engine"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:270
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:273
 #, elixir-autogen, elixir-format
 msgid "Not set yet"
 msgstr ""
@@ -21813,12 +21813,12 @@ msgstr ""
 msgid "Restarting the built-in torrent client"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:257
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:260
 #, elixir-autogen, elixir-format
 msgid "Running"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:258
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:261
 #, elixir-autogen, elixir-format
 msgid "Starting"
 msgstr ""
@@ -21923,7 +21923,7 @@ msgstr ""
 msgid "Missing: TUN device"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:253
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:256
 #, elixir-autogen, elixir-format
 msgid "Off."
 msgstr ""
@@ -22073,6 +22073,7 @@ msgid "Off: rqbit is not installed on this system, so the built-in client cannot
 msgstr ""
 
 #: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:251
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:254
 #, elixir-autogen, elixir-format
 msgid "Off: %{why}"
 msgstr ""
@@ -22082,12 +22083,12 @@ msgstr ""
 msgid "Server location"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:267
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:270
 #, elixir-autogen, elixir-format
 msgid "Crashed"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:264
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:267
 #, elixir-autogen, elixir-format
 msgid "Crashed after %{n} restarts"
 msgstr ""
@@ -22098,23 +22099,23 @@ msgstr ""
 msgid "Down"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:271
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:274
 #, elixir-autogen, elixir-format
 msgid "Fixed"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:276
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:279
 #, elixir-autogen, elixir-format
 msgid "Forwarded since %{since}"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:261
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:266
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:264
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:269
 #, elixir-autogen, elixir-format
 msgid "Not running"
 msgstr ""
 
-#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:260
+#: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:263
 #, elixir-autogen, elixir-format
 msgid "Stopped"
 msgstr ""

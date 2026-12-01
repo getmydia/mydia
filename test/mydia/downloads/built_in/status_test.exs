@@ -92,6 +92,7 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
         {:invalid_enabled, "maybe"},
         {:invalid_min_free_space, "lots"},
         {:reserved_name_taken},
+        {:tunneled_low_port, 443, 3030},
         {:path_unwritable, "/config/rqbit", :eacces, "MYDIA_TORRENT_STATE_PATH"},
         {:vpn_auth_failed, "bad credentials"},
         :vpn_down,

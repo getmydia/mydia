@@ -189,8 +189,9 @@ defmodule Mydia.Downloads.BuiltIn.Manager do
 
     # With the client off it is not listed anywhere, so the log is the only
     # place left to say why.
-    if {:reserved_name_taken} in config.warnings do
-      Logger.warning(Status.describe({:reserved_name_taken}))
+    for warning <- config.warnings,
+        match?({:reserved_name_taken}, warning) or match?({:tunneled_low_port, _, _}, warning) do
+      Logger.warning(Status.describe(warning))
     end
 
     if config.enabled?, do: start_instance(state, config), else: stopped(state)

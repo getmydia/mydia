@@ -20,6 +20,11 @@ defmodule Mydia.Downloads.BuiltIn.Config do
 
   @default_port 51413
   @default_api_port 3030
+  # A tunneled rqbit runs in the VPN's network namespace with every
+  # capability dropped (vpn-exec), and that namespace keeps the kernel's
+  # unprivileged port floor, which only a /proc/sys write (a mount, in a
+  # container) could lower. So its ports must be at least this.
+  @first_unprivileged_port 1024
   @default_min_free_space_gb 5
   @default_priority 10
   # `min_free_space_gb` is decimal gigabytes, like `DiskSpace.format_gb/1`.
@@ -104,6 +109,11 @@ defmodule Mydia.Downloads.BuiltIn.Config do
       Clients are looked up by name, so the two cannot coexist: the built-in
       client stays off, even with `enabled: true`, and a
       `{:reserved_name_taken}` warning is recorded.
+
+  With torrents going through the VPN, a listen or API port below 1024 keeps
+  the client off with a `{:tunneled_low_port, port, api_port}` warning
+  instead of letting rqbit fail to bind in a restart loop. A direct client
+  keeps whatever ports it is given.
   """
   @spec from_runtime(
           BuiltInTorrent.t(),
@@ -117,15 +127,19 @@ defmodule Mydia.Downloads.BuiltIn.Config do
     wanted? = wanted?(section.enabled, state_dir, other_client_types, opts)
     name_warnings = if wanted? and name_taken?, do: [{:reserved_name_taken}], else: []
     tunnel = tunnel_interface(Keyword.get(opts, :vpn))
+    port = section.listen_port || @default_port
+    api_port = section.api_port || @default_api_port
+    low_port? = wanted? and tunnel != nil and min(port, api_port) < @first_unprivileged_port
+    low_port_warnings = if low_port?, do: [{:tunneled_low_port, port, api_port}], else: []
 
     %__MODULE__{
-      enabled?: wanted? and not name_taken?,
+      enabled?: wanted? and not name_taken? and not low_port?,
       explicit: section.enabled,
       rqbit_missing?: rqbit_missing?(section.enabled, wanted?, other_client_types),
       download_path: blank_to_nil(section.download_path) || @default_download_path,
       state_dir: state_dir,
-      port: section.listen_port || @default_port,
-      api_port: section.api_port || @default_api_port,
+      port: port,
+      api_port: api_port,
       min_free_space_bytes: (section.min_free_space_gb || @default_min_free_space_gb) * @gb,
       priority: priority(section.priority),
       download_limit_bps: kib_to_bps(section.download_limit_kib),
@@ -138,6 +152,7 @@ defmodule Mydia.Downloads.BuiltIn.Config do
       warnings:
         enabled_warnings(env["MYDIA_TORRENT_ENABLED"]) ++
           name_warnings ++
+          low_port_warnings ++
           port_warnings(env["MYDIA_TORRENT_PORT"], :invalid_port) ++
           port_warnings(env["MYDIA_TORRENT_API_PORT"], :invalid_api_port) ++
           reserve_warnings(env["MYDIA_TORRENT_MIN_FREE_SPACE_GB"]) ++

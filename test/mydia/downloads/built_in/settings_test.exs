@@ -246,6 +246,10 @@ defmodule Mydia.Downloads.BuiltIn.SettingsTest do
   describe "off_reason/1" do
     test "names the cause of an off client" do
       assert Settings.off_reason(%Config{warnings: [{:reserved_name_taken}]}) == :name_taken
+
+      assert Settings.off_reason(%Config{warnings: [{:tunneled_low_port, 443, 3030}]}, @no_env) ==
+               {:tunneled_low_port, 443, 3030}
+
       assert Settings.off_reason(%Config{}, @no_env) == :automatic
       assert Settings.off_reason(nil, @no_env) == :automatic
 
