@@ -1,10 +1,9 @@
 #!/bin/sh
 # End-to-end check of the VPN kill switch on a real kernel, with no VPN
 # account. Runs as root inside the vpn-netns-test image, started with host
-# networking and only NET_ADMIN, SYS_ADMIN, SETUID, SETGID and SETPCAP (see
-# .github/workflows/ci-docker.yml, job vpn-netns-e2e). SETPCAP is in Docker's
-# default set; without it the kernel refuses to exec vpn-exec, whose file
-# capabilities include cap_setpcap. It brings up the `vpn`
+# networking, Docker's default seccomp profile and only NET_ADMIN,
+# SYS_ADMIN, SETUID and SETGID (see .github/workflows/ci-docker.yml, job
+# vpn-netns-e2e). It brings up the `vpn`
 # namespace, its nft kill switch and pasta through vpn-preflight's own
 # functions, then checks that:
 #

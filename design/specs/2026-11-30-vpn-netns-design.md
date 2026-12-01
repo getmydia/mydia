@@ -184,8 +184,11 @@ allowlisted program name (`rqbit`, `torrent-curl`) and its arguments it:
 1. opens `/run/netns/vpn` and calls `setns(CLONE_NEWNET)`;
 2. `unshare(CLONE_NEWNS)`, makes mounts private and bind-mounts
    `/etc/netns/vpn/resolv.conf` over `/etc/resolv.conf`;
-3. drops every capability from all sets, including the bounding set,
-   and sets `PR_SET_NO_NEW_PRIVS`;
+3. clears the ambient set, then the inheritable, permitted and effective
+   sets, and sets `PR_SET_NO_NEW_PRIVS`. The bounding set is left as is:
+   dropping it would need `CAP_SETPCAP` (another `cap_add` where all caps
+   are dropped), and with the other sets empty and no-new-privs set,
+   nothing can regain a capability through it;
 4. execs the program by absolute path.
 
 It refuses any other program name, and exits non-zero without exec when

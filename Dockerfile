@@ -235,6 +235,25 @@ RUN set -eu; \
     cd /src; \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gluetun ./cmd/gluetun
 
+# ── passt: pasta for the VPN netns, pinned by vendor/passt/VERSION ───────────
+# Built from source with vendor/passt/patches/ so pasta runs under Docker's
+# default seccomp profile, which denies the pivot_root() in its self-sandbox
+# (vendor/passt/README.md). Replaces Alpine's passt package, same version.
+FROM alpine:3.24 AS passt
+# seccomp.sh, which generates the seccomp filter, needs fmt (coreutils).
+RUN apk add --no-cache gcc make musl-dev linux-headers git coreutils
+COPY vendor/passt /vendor-passt
+RUN set -eu; \
+    git -c advice.detachedHead=false clone --depth 1 --branch "$(cat /vendor-passt/VERSION)" \
+      https://passt.top/passt /src; \
+    cd /src; \
+    git -c user.name=build -c user.email=build@localhost am /vendor-passt/patches/*.patch; \
+    make passt pasta $(if [ "$(uname -m)" = x86_64 ]; then echo passt.avx2 pasta.avx2; fi); \
+    mkdir -p /out; \
+    for f in passt passt.avx2 pasta pasta.avx2; do \
+      if [ -e "$f" ]; then cp -P "$f" /out/; fi; \
+    done
+
 # ── deps: Hex dependencies on top of the toolchain ───────────────────────────
 FROM toolchain AS deps
 
@@ -417,17 +436,18 @@ COPY --from=cwasm /out/ /
 # Same Alpine as the runtime stage. Built with
 # `docker build --target vpn-netns-test`; it is never the default target.
 FROM alpine:3.24 AS vpn-netns-test
-RUN apk add --no-cache passt nftables iproute2 curl su-exec libcap libcap-setcap \
+RUN apk add --no-cache nftables iproute2 curl su-exec libcap libcap-setcap \
     openvpn iptables ip6tables ca-certificates && \
     addgroup -g 1000 mydia && \
     adduser -D -u 1000 -G mydia mydia
 COPY --from=gluetun /out/gluetun /usr/local/bin/gluetun
+COPY --from=passt /out/ /usr/local/bin/
 # As in the runtime stage: gluetun execs OpenVPN as openvpn2.6.
 RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
 COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
-    setcap cap_sys_admin,cap_setpcap+ep /usr/local/bin/vpn-exec
+    setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
 COPY docker/vpn-netns-e2e.sh /usr/local/bin/vpn-netns-e2e
 RUN chmod 755 /usr/local/bin/vpn-preflight /usr/local/bin/vpn-netns-e2e
@@ -500,7 +520,6 @@ RUN apk add --no-cache \
     iptables \
     ip6tables \
     iproute2 \
-    passt \
     nftables \
     libcap \
     libcap-setcap && \
@@ -512,6 +531,8 @@ RUN addgroup -g 1000 mydia && \
 
 COPY --from=rqbit /out/bin/rqbit /usr/local/bin/rqbit
 COPY --from=gluetun /out/gluetun /usr/local/bin/gluetun
+# pasta links the VPN netns to the container's (the passt stage).
+COPY --from=passt /out/ /usr/local/bin/
 # gluetun execs OpenVPN as openvpn2.6 (or openvpn2.5), names upstream's image
 # provides and Alpine's package does not.
 RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
@@ -520,7 +541,7 @@ RUN ln -s /usr/sbin/openvpn /usr/local/bin/openvpn2.6
 COPY --from=vpn-exec /out/vpn-exec /usr/local/bin/vpn-exec
 RUN chown root:mydia /usr/local/bin/vpn-exec && \
     chmod 0750 /usr/local/bin/vpn-exec && \
-    setcap cap_sys_admin,cap_setpcap+ep /usr/local/bin/vpn-exec
+    setcap cap_sys_admin+ep /usr/local/bin/vpn-exec
 COPY docker/vpn-preflight.sh /usr/local/bin/vpn-preflight
 RUN chmod 755 /usr/local/bin/vpn-preflight
 

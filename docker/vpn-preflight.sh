@@ -603,7 +603,11 @@ netns_down() {
 }
 
 # Starts pasta in the background on the current ports, its output going to
-# the gluetun log. Sets $pasta_pid and $pasta_writer.
+# the gluetun log. Sets $pasta_pid and $pasta_writer. This pasta is the
+# image's own build (vendor/passt/): stock pasta exits when its self-sandbox's
+# pivot_root() is denied, which Docker's default seccomp profile does even
+# with CAP_SYS_ADMIN, and the patch makes that a warning. Its log then shows
+# "pivot_root() into empty tmpfs not permitted" once per start.
 start_pasta() {
     open_log_fifo "$pasta_fifo"
     pasta_writer=$log_writer

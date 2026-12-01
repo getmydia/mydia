@@ -3,8 +3,11 @@
  *
  * Installed 0750 root:mydia with file capability cap_sys_admin+ep, so the
  * unprivileged BEAM can enter /run/netns/vpn (setns needs CAP_SYS_ADMIN)
- * without holding any capability itself. The target runs with an empty
- * capability set, an empty bounding set and no_new_privs.
+ * without holding any capability itself. The target runs with empty
+ * inheritable, permitted, effective and ambient sets and no_new_privs. The
+ * bounding set is left alone: dropping it needs CAP_SETPCAP, which would be
+ * one more cap_add for cap-drop-ALL deployments, and with every other set
+ * empty and no_new_privs set, nothing can regain a capability through it.
  *
  * Usage: vpn-exec <rqbit|curl> [args...]
  * Exit:  126 program not on the allowlist, 1 setup failure, else the exec.
@@ -57,7 +60,7 @@ int main(int argc, char **argv)
 {
 	const char *path = NULL;
 	size_t i;
-	int fd, cap;
+	int fd;
 
 	if (argc < 2) {
 		fprintf(stderr, "usage: vpn-exec <rqbit|curl> [args...]\n");
@@ -89,13 +92,8 @@ int main(int argc, char **argv)
 	if (mount(RESOLV_SRC, RESOLV_DST, NULL, MS_BIND, NULL) < 0)
 		return fail("bind " RESOLV_SRC);
 
-	for (cap = 0;; cap++) {
-		if (prctl(PR_CAPBSET_DROP, cap, 0, 0, 0) < 0) {
-			if (errno == EINVAL)
-				break;
-			return fail("capbset drop");
-		}
-	}
+	if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) < 0)
+		return fail("clear ambient");
 	if (clear_caps() < 0)
 		return fail("capset");
 	if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0)

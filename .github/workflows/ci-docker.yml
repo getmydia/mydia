@@ -32,10 +32,11 @@ on:
       - 'player/shaders/**'
       - 'priv/graphql/schema.graphql'
       # The vpn-netns-e2e job's inputs: its script, the root loop it sources,
-      # vpn-exec, and the gluetun stage. A change here also runs the
+      # vpn-exec, and the gluetun and passt stages. A change here also runs the
       # flutter-builder build, which the layer cache keeps short.
       - 'docker/vpn-*'
       - 'vendor/gluetun/**'
+      - 'vendor/passt/**'
 
 # Keyed to the commit, not the ref. A concurrency group holds at most one
 # PENDING run and cancels the previous one when a new run enters, so a burst of
@@ -182,14 +183,13 @@ jobs:
           ip netns list > netns.txt
           sudo nft -s list ruleset | tee nft.txt > /dev/null
 
-      # SETPCAP is in Docker's default capability set. Without it in the
-      # bounding set the kernel refuses to exec vpn-exec, whose file
-      # capabilities include cap_setpcap.
+      # Docker's default seccomp profile, deliberately: pasta is patched to
+      # run under it (vendor/passt/README.md), and operators run it too.
       - name: Run the kill switch checks
         run: >-
           docker run --rm --network host
           --cap-drop ALL --cap-add NET_ADMIN --cap-add SYS_ADMIN
-          --cap-add SETUID --cap-add SETGID --cap-add SETPCAP
+          --cap-add SETUID --cap-add SETGID
           --device /dev/net/tun
           mydia-vpn-test /usr/local/bin/vpn-netns-e2e
 
