@@ -45,7 +45,14 @@ file. Untranslated messages fall back to English.
 
 - `priv/gettext/*.pot` are generated: run `./dev mix gettext.extract` after
   changing UI text and commit them. CI fails if they are stale.
-- Never edit or merge `.po` files by hand. Weblate runs msgmerge and opens PRs.
+- Never edit or merge `.po` files by hand. Weblate's "Update PO files to match
+  POT (msgmerge)" add-on, installed on the `default` and `errors` components,
+  merges new `.pot` strings into every language after each pull and opens PRs.
+  Without it a language never sees new strings.
+- Keep msgmerge's fuzzy matching off on both components (Settings, Files,
+  "File format parameters"). Gettext serves fuzzy entries as real
+  translations, so a guess reaches users instead of the English fallback.
+  `test/mydia_web/gettext_po_test.exs` fails on a fuzzy entry with a msgstr.
 - `test/mydia_web/untranslated_text_test.exs` fails on any literal English in
   `lib/mydia_web` templates and on `put_flash` with a literal string.
 - `test/mydia_web/gettext_po_test.exs` fails a translation whose placeholders
