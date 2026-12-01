@@ -467,15 +467,6 @@ defmodule Mydia.Vpn.GateTest do
     assert %Status{vpn: {:up, %{netns: {0, 4, 2}}}} = Status.get(ctx.status)
   end
 
-  defp flush_verdicts do
-    receive do
-      {tag, _} when tag in [:torrents_ready, :torrents_blocked] -> flush_verdicts()
-      {:torrents_listen, _, _} -> flush_verdicts()
-    after
-      0 -> :ok
-    end
-  end
-
   # The first verdict a poll sends: listening, or blocked.
   defp next_verdict do
     receive do
