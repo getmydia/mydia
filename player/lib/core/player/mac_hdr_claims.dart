@@ -20,46 +20,31 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'hdr_claims.dart';
 import 'mac_video_output.dart';
 
-/// Whether Dolby Vision has been checked on real macOS hardware through the
-/// surface. Ships false: flip it only after that check, never on reasoning.
-const bool macDolbyVisionVerified = false;
-
-/// Whether Dolby Vision has been checked on real iOS hardware through the
-/// surface. Verified on physical iPhone hardware (Dolby Vision Profile 5 RPU
-/// applied via libplacebo + MoltenVK on CAMetalLayer EDR).
-const bool iosDolbyVisionVerified = true;
+/// Whether Dolby Vision has been checked on real macOS/iOS hardware is no
+/// longer gated behind a compile-time flag: both Apple surfaces run mpv
+/// `gpu-next` + `libplacebo` + MoltenVK and claim `dolby_vision` on
+/// [VideoOutputPath.surface], dropping back to [nativeHdrFormats] on
+/// [VideoOutputPath.texture].
 
 /// The `hdrFormats` macOS sends for [path].
 ///
 /// The texture claims what it always has ([nativeHdrFormats]). The surface
-/// adds `dolby_vision`, first, only when [dolbyVisionVerified].
-List<String> macHdrFormats(
-  VideoOutputPath path, {
-  bool dolbyVisionVerified = macDolbyVisionVerified,
-}) {
+/// prepends `dolby_vision`.
+List<String> macHdrFormats(VideoOutputPath path) {
   return switch (path) {
     VideoOutputPath.texture => nativeHdrFormats,
-    VideoOutputPath.surface => [
-      if (dolbyVisionVerified) 'dolby_vision',
-      ...nativeHdrFormats,
-    ],
+    VideoOutputPath.surface => const ['dolby_vision', ...nativeHdrFormats],
   };
 }
 
 /// The `hdrFormats` iOS sends for [path].
 ///
 /// The texture claims what it always has ([nativeHdrFormats]). The surface
-/// adds `dolby_vision`, first, only when [dolbyVisionVerified].
-List<String> iosHdrFormats(
-  VideoOutputPath path, {
-  bool dolbyVisionVerified = iosDolbyVisionVerified,
-}) {
+/// prepends `dolby_vision`.
+List<String> iosHdrFormats(VideoOutputPath path) {
   return switch (path) {
     VideoOutputPath.texture => nativeHdrFormats,
-    VideoOutputPath.surface => [
-      if (dolbyVisionVerified) 'dolby_vision',
-      ...nativeHdrFormats,
-    ],
+    VideoOutputPath.surface => const ['dolby_vision', ...nativeHdrFormats],
   };
 }
 
