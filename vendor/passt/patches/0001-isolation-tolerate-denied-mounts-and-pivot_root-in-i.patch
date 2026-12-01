@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mydia <noreply@mydia.dev>
+Date: Mon, 30 Nov 2026 20:43:52 -0500
+Subject: [PATCH] isolation: tolerate denied mounts and pivot_root() in
+ isolate_prefork()
+
+Container runtimes' default security profiles deny the mount steps of
+pasta's self-sandbox even when the container has CAP_SYS_ADMIN. Docker's
+seccomp profile denies pivot_root() with EPERM, and its AppArmor profile
+(docker-default, on Ubuntu and Debian hosts) denies every mount and
+pivot_root() with EACCES, so pasta started inside such a container exits
+before it forwards anything.
+
+Make EPERM and EACCES from the unbindable remount of /, the empty tmpfs
+mount and pivot_root() warnings. Without the tmpfs, skip the chdir() and
+the pivot into it; without the pivot, keep the original root and skip
+its unmount. The other isolation steps (IPC, UTS and mount namespaces,
+the capability drop and the seccomp filter) are unchanged, and any other
+errno is still fatal.
+---
+ isolation.c | 54 ++++++++++++++++++++++++++++++++++-------------------
+ 1 file changed, 35 insertions(+), 19 deletions(-)
+
+diff --git a/isolation.c b/isolation.c
+index 7e6225d..9b08c3f 100644
+--- a/isolation.c
++++ b/isolation.c
+@@ -323,31 +323,47 @@ int isolate_prefork(const struct ctx *c)
+ 		return -errno;
+ 	}
+ 
++	/* Container runtimes' default security profiles may deny the mount
++	 * steps below even with CAP_SYS_ADMIN: Docker's seccomp profile denies
++	 * pivot_root() (EPERM), and its AppArmor profile denies every mount and
++	 * pivot_root() (EACCES). Keep the rest of the isolation (namespaces,
++	 * capability drop, seccomp filter) instead of refusing to run. Any
++	 * other error is still fatal.
++	 */
+ 	if (mount("", "/", "", MS_UNBINDABLE | MS_REC, NULL)) {
+-		err_perror("Failed to remount /");
+-		return -errno;
++		if (errno != EPERM && errno != EACCES) {
++			err_perror("Failed to remount /");
++			return -errno;
++		}
++		warn_perror("Remounting / unbindable not permitted");
+ 	}
+ 
+ 	if (mount("", TMPDIR, "tmpfs",
+ 		  MS_NODEV | MS_NOEXEC | MS_NOSUID | MS_RDONLY,
+ 		  "nr_inodes=2,nr_blocks=0")) {
+-		err_perror("Failed to mount empty tmpfs for pivot_root()");
+-		return -errno;
+-	}
+-
+-	if (chdir(TMPDIR)) {
+-		err_perror("Failed to change directory into empty tmpfs");
+-		return -errno;
+-	}
+-
+-	if (syscall(SYS_pivot_root, ".", ".")) {
+-		err_perror("Failed to pivot_root() into empty tmpfs");
+-		return -errno;
+-	}
+-
+-	if (umount2(".", MNT_DETACH | UMOUNT_NOFOLLOW)) {
+-		err_perror("Failed to unmount original root filesystem");
+-		return -errno;
++		if (errno != EPERM && errno != EACCES) {
++			err_perror("Failed to mount empty tmpfs for pivot_root()");
++			return -errno;
++		}
++		warn_perror("Mounting empty tmpfs for pivot_root() not permitted, "
++			    "keeping the original root filesystem");
++	} else {
++		if (chdir(TMPDIR)) {
++			err_perror("Failed to change directory into empty tmpfs");
++			return -errno;
++		}
++
++		if (syscall(SYS_pivot_root, ".", ".")) {
++			if (errno != EPERM && errno != EACCES) {
++				err_perror("Failed to pivot_root() into empty tmpfs");
++				return -errno;
++			}
++			warn_perror("pivot_root() into empty tmpfs not permitted, "
++				    "keeping the original root filesystem");
++		} else if (umount2(".", MNT_DETACH | UMOUNT_NOFOLLOW)) {
++			err_perror("Failed to unmount original root filesystem");
++			return -errno;
++		}
+ 	}
+ 
+ 	/* Now that initialization is more-or-less complete, we can
+-- 
+2.56.0
+
