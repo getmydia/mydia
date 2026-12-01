@@ -295,7 +295,13 @@ this, above every feature section and repeated under "Upgrade notes":
 > now run Mydia with `network_mode: host` and the VPN together, which
 > brings back direct remote-access connections. The VPN's control and proxy
 > ports moved from 8000/8888 to 47800/47801 (`MYDIA_VPN_CONTROL_PORT`,
-> `MYDIA_VPN_PROXY_PORT`). Installs that never enabled the VPN need no
+> `MYDIA_VPN_PROXY_PORT`). With `network_mode: host`, ports 47800 and
+> 47801 (and 3030 while torrents go through the VPN) must be free on the
+> host's loopback. Keep `no-new-privileges` off; with `cap_drop: ALL` and a
+> custom `PGID`, also add `SETFCAP`. Mydia must not run as root (`PUID=0`)
+> with the VPN. The old `sysctls: net.ipv4.conf.all.src_valid_mark=1` line
+> is no longer needed and can be removed, and `MYDIA_VPN_FIREWALL*`
+> overrides are now ignored. Installs that never enabled the VPN need no
 > change.
 
 The PR description carries the same block under a "Release note" heading,

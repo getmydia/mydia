@@ -207,11 +207,17 @@ options are needed. The VPN does not touch the container's own network, so
 connections. A bridge network works as well.
 
 The built-in engine starts through a file-capability helper, so the container
-must not run with `no-new-privileges`.
+must not run with `no-new-privileges`. If you drop all capabilities
+(`cap_drop: ALL`) and set `PGID`, also add `SETFCAP`, which the container needs
+to re-apply that helper's capability. Mydia must not run as root (`PUID=0`)
+with the VPN. The VPN stays off with a banner naming the fix in each case.
 
 The VPN listens on two loopback ports that Mydia reaches from outside its
-namespace. The defaults were chosen to stay clear of common host services; set
-them only if something else already uses them:
+namespace, plus the built-in client's API port (`MYDIA_TORRENT_API_PORT`,
+3030) while torrents go through the VPN. Under `network_mode: host` these are
+the host's loopback ports, so they must be free there. The defaults were
+chosen to stay clear of common host services; set them only if something else
+already uses them:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -219,9 +225,11 @@ them only if something else already uses them:
 | `MYDIA_VPN_PROXY_PORT` | `47801` | Port of gluetun's HTTP proxy, used by the proxy target. |
 
 Mydia manages gluetun's control server, DNS, HTTP proxy and firewall settings
-itself. Setting them with the `MYDIA_VPN_` prefix is ignored and shown as a warning in
-the admin UI. The VPN runs whether or not the built-in torrent client is
-enabled.
+itself. Setting them with the `MYDIA_VPN_` prefix (including any
+`MYDIA_VPN_FIREWALL*` or `MYDIA_VPN_HTTPPROXY*` variable) is ignored and shown
+as a warning in the admin UI. The HTTP proxy only accepts the credentials
+Mydia generates at each start, so nothing else on the host can use it. The VPN
+runs whether or not the built-in torrent client is enabled.
 Mydia also limits gluetun's control server to the three read-only calls it
 needs, so nothing in the Mydia process can change the VPN's settings through
 it.
