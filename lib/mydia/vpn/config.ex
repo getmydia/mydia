@@ -20,6 +20,8 @@ defmodule Mydia.Vpn.Config do
   # container environment would fight it.
   @reserved ~w(HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH)
   @default_port 51413
+  @default_control_port %Vpn{}.control_port
+  @default_proxy_port %Vpn{}.proxy_port
   @default_api_port 3030
   @default_gluetun_dir "/config/gluetun"
 
@@ -48,8 +50,8 @@ defmodule Mydia.Vpn.Config do
             gluetun_dir: @default_gluetun_dir,
             tunnel_torrents?: true,
             port: @default_port,
-            control_port: 47_800,
-            proxy_port: 47_801,
+            control_port: @default_control_port,
+            proxy_port: @default_proxy_port,
             api_port: @default_api_port,
             warnings: []
 
@@ -77,8 +79,8 @@ defmodule Mydia.Vpn.Config do
       env_vpn_names: env_vpn_names(env),
       tunnel_torrents?: through_vpn != false,
       port: Keyword.get(opts, :port) || @default_port,
-      control_port: section.control_port || 47_800,
-      proxy_port: section.proxy_port || 47_801,
+      control_port: section.control_port || @default_control_port,
+      proxy_port: section.proxy_port || @default_proxy_port,
       api_port: Keyword.get(opts, :api_port) || @default_api_port,
       warnings: reserved_warnings(env) ++ moved_warnings(Keyword.get(opts, :moved_keys, []))
     }

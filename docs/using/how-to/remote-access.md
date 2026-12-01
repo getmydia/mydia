@@ -28,6 +28,16 @@ Optionally set `P2P_BIND_PORT` to a fixed UDP port and forward it, which lets pe
 hole-punch a direct connection instead of falling back to a relay. See
 [Environment Variables](../reference/environment-variables.md) for all three.
 
+### Running with the built-in VPN
+
+The built-in VPN runs in its own network namespace inside the container, so it
+no longer forces Mydia into a separate network. Use `network_mode: host`
+together with the VPN and remote access keeps its direct paths (your host's
+public IPv6 addresses and port mapping on your router). The VPN needs
+`cap_add: [NET_ADMIN, SYS_ADMIN]` and `/dev/net/tun`; see
+[Download Clients](../reference/download-clients.md#set-it-up-with-environment-variables)
+for a compose example.
+
 ### Custom Relay
 
 If you run your own [iroh relay](https://www.iroh.computer/docs/concepts/relay),

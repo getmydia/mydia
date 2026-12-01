@@ -766,10 +766,10 @@ preflight() {
     pasta=ok
     command -v pasta > /dev/null 2>&1 || pasta=missing
 
-    # Informational: strict reverse path filtering (rp_filter=1) drops replies
-    # on the tunnel unless this sysctl is 1. Docker mounts /proc/sys read-only,
-    # so gluetun cannot set it; the container needs `sysctls:` in its compose
-    # file. Mydia does not parse this key yet and the VPN does not fail on it.
+    # Informational only. This is the container's own namespace; the tunnel
+    # lives in the fresh "vpn" netns, which does not inherit container sysctls,
+    # so a compose `sysctls:` entry no longer reaches it and none is needed.
+    # Mydia does not parse this key and the VPN does not fail on it.
     src_valid_mark=missing
     [ "$(cat /proc/sys/net/ipv4/conf/all/src_valid_mark 2>/dev/null)" = 1 ] && src_valid_mark=ok
 

@@ -185,8 +185,8 @@ blank value counts as unset.
 | `MYDIA_VPN_VPN_PORT_FORWARDING` | `off` | `on` asks the provider to forward a port. |
 | `MYDIA_VPN_*` | unset | Any other [gluetun variable](https://github.com/qdm12/gluetun-wiki) with the `MYDIA_VPN_` prefix, for settings the UI does not have (a provider's client certificate, for example). The prefix is stripped, so `MYDIA_VPN_VPN_TYPE=wireguard` reaches gluetun as `VPN_TYPE=wireguard`. The admin panel lists the names of these under "Also set from environment", never their values. |
 
-The VPN is **experimental**. It runs a patched gluetun that tunnels the
-built-in client (unless `MYDIA_TORRENT_THROUGH_VPN=false`) and, if you choose
+The VPN is **experimental**. It runs gluetun in a network namespace of its own
+that tunnels the built-in client (unless `MYDIA_TORRENT_THROUGH_VPN=false`) and, if you choose
 it as the proxy target, selected outbound requests. The rest of Mydia keeps its
 normal network. The VPN has its own section in Admin, Settings (the **VPN**
 row) and needs no built-in client. The `MYDIA_VPN_*` variables are unchanged. If the VPN is
@@ -196,29 +196,32 @@ outside the tunnel. Provider settings are in gluetun's wiki, under
 
 The container needs these for the VPN:
 
-- `cap_add: [NET_ADMIN]`
+- `cap_add: [NET_ADMIN, SYS_ADMIN]`. `SYS_ADMIN` is what lets Mydia create the
+  VPN's network namespace. Without it the VPN stays off, torrents that go
+  through it are stopped, and Mydia shows a banner with the fix.
 - `devices: ["/dev/net/tun:/dev/net/tun"]`
-- `sysctls: ["net.ipv4.conf.all.src_valid_mark=1"]`. Hosts with strict reverse
-  path filtering (`net.ipv4.conf.all.rp_filter=1`) drop the tunnel's replies
-  without it. Docker mounts `/proc/sys` read-only, so gluetun cannot set it
-  itself. It does no harm on other hosts.
 
-Two more things the VPN depends on:
+Docker's default seccomp profile is enough; no `privileged` or extra security
+options are needed. The VPN does not touch the container's own network, so
+`network_mode: host` works with it and keeps remote access's direct
+connections. A bridge network works as well.
 
-- The built-in engine is a setgid binary, so the container must not run with
-  `no-new-privileges`. Files the engine writes belong to group
-  `mydia-torrent`, with or without the VPN.
-- That group has the fixed GID 65530, and a second group, `mydia-vpn`, has
-  65531 (the VPN tunnels it instead when torrents go direct). `PGID=65530`
-  and `PGID=65531` are refused (the entrypoint ignores them and says so). If
-  either group is missing, they share a GID, or one shares the `mydia` GID,
-  the VPN stays off and the admin panel says so; recreate the container or
-  pick another `PGID`.
+The built-in engine starts through a file-capability helper, so the container
+must not run with `no-new-privileges`.
 
-Mydia sets `SPLIT_TUNNEL_GID`, `HTTP_CONTROL_SERVER_ADDRESS`,
+The VPN listens on two loopback ports that Mydia reaches from outside its
+namespace. The defaults were chosen to stay clear of common host services; set
+them only if something else already uses them:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MYDIA_VPN_CONTROL_PORT` | `47800` | Port of gluetun's control server. |
+| `MYDIA_VPN_PROXY_PORT` | `47801` | Port of gluetun's HTTP proxy, used by the proxy target. |
+
+Mydia sets `HTTP_CONTROL_SERVER_ADDRESS`,
 `HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE`, `HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH`,
 `DNS_ADDRESS`, `DNS_SERVER`, `HTTPPROXY`, `HTTPPROXY_LISTENING_ADDRESS` and
-`HTTPPROXY_STEALTH` itself.
+`HTTPPROXY_STEALTH` itself, and keeps gluetun's own firewall on.
 Setting them with the `MYDIA_VPN_` prefix is ignored and shown as a warning in
 the admin UI. The VPN runs whether or not the built-in torrent client is
 enabled.
