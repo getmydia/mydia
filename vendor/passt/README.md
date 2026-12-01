@@ -16,7 +16,11 @@ and the namespace never gets a link. `0001` makes that one `EPERM` a warning:
 pasta keeps the original root filesystem (and skips unmounting it) but still
 enters its own IPC, UTS and mount namespaces, drops capabilities and installs
 its seccomp filter. The alternative was asking every operator to run the
-container with `seccomp=unconfined` or a custom profile.
+container with `seccomp=unconfined` or a custom profile. pasta also runs as
+uid 0 (`--runas 0` in `pasta_args`), because as nobody it cannot join a
+namespace owned by the container's user namespace, so without the pivot it
+sees the container's filesystem as root, confined only by those remaining
+steps.
 
 `docker/vpn-netns-e2e.sh` (CI job `Docker / VPN netns e2e`) runs pasta under
 the default profile and fails if this regresses.

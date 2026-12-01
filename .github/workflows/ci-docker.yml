@@ -7,8 +7,8 @@ on:
   push:
     branches: [master]
   # Pull requests build only the flutter-builder stage and run the VPN netns
-  # e2e (vpn-netns-e2e), and only when one of their inputs changes. Full-image PR builds were dropped for costing 25
-  # minutes per PR; nothing else builds this stage before merge (the player
+  # e2e (vpn-netns-e2e), and only when one of their inputs changes.
+  # Full-image PR builds were dropped for costing 25 minutes per PR; nothing else builds this stage before merge (the player
   # checks and the player-e2e VM test use the Nix player tree, not the
   # Dockerfile), and #1444 merged a path dependency the stage did not copy,
   # which broke every release build after it.
@@ -181,7 +181,13 @@ jobs:
           ip rule > ip-rule.txt
           ip -6 rule > ip6-rule.txt
           ip netns list > netns.txt
-          sudo nft -s list ruleset | tee nft.txt > /dev/null
+          # shellcheck disable=SC2024 # only nft needs root; the file is ours
+          sudo nft -s list ruleset > nft.txt
+          # An empty snapshot would make the diff pass vacuously. The netns
+          # list is legitimately empty; every other listing never is.
+          for f in ip-route.txt ip6-route.txt ip-rule.txt ip6-rule.txt nft.txt; do
+            [ -s "$f" ] || { echo "empty snapshot: $f"; exit 1; }
+          done
 
       # Docker's default seccomp profile, deliberately: pasta is patched to
       # run under it (vendor/passt/README.md), and operators run it too.
@@ -203,5 +209,11 @@ jobs:
           ip rule > ip-rule.txt
           ip -6 rule > ip6-rule.txt
           ip netns list > netns.txt
-          sudo nft -s list ruleset | tee nft.txt > /dev/null
+          # shellcheck disable=SC2024 # only nft needs root; the file is ours
+          sudo nft -s list ruleset > nft.txt
+          # An empty snapshot would make the diff pass vacuously. The netns
+          # list is legitimately empty; every other listing never is.
+          for f in ip-route.txt ip6-route.txt ip-rule.txt ip6-rule.txt nft.txt; do
+            [ -s "$f" ] || { echo "empty snapshot: $f"; exit 1; }
+          done
           diff -ru "$RUNNER_TEMP/net-before" "$RUNNER_TEMP/net-after"

@@ -81,11 +81,13 @@ status_of() {
     printf '%s' "$st"
 }
 
-# True when $1 is a curl failure to reach the network: anything but success
-# and vpn-exec's own 1 (setup failure) and 126 (refused), so a broken
+# True when curl's exit status $1 means its packets never got out: 7
+# (couldn't connect: the nft drop answers EPERM) or 28 (timeout). Anything
+# else fails the check: 0 and most other codes (22, 35, 60, ...) mean a
+# server answered, and 1 and 126 are vpn-exec's own failures, so a broken
 # vpn-exec never passes as a working kill switch.
 blocked_status() {
-    [ "$1" != 0 ] && [ "$1" != 1 ] && [ "$1" != 126 ]
+    [ "$1" = 7 ] || [ "$1" = 28 ]
 }
 
 check_blocked() {
