@@ -86,7 +86,7 @@
       # Pre-fetch npm dependencies (required for sandbox build)
       npmDeps = pkgs.fetchNpmDeps {
         src = ../../assets;
-        hash = "sha256-gg5aNygAgJ34wMcd3Me0M/HMqdyKojv7GdpherkOEr8=";
+        hash = "sha256-Yg4jka8qjfT/7LaozW3UwnyGyziAGeOV1BZfjmxfD94=";
       };
 
       # Tailwind CSS v4 standalone binary. nixpkgs does ship tailwindcss_4, but
