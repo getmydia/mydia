@@ -201,16 +201,18 @@ The container needs these for the VPN:
   through it are stopped, and Mydia shows a banner with the fix.
 - `devices: ["/dev/net/tun:/dev/net/tun"]`
 
-Docker's default seccomp profile is enough; no `privileged` or extra security
-options are needed. The VPN does not touch the container's own network, so
+Docker's default seccomp and AppArmor profiles are enough, including the
+AppArmor profile Ubuntu and Debian hosts enforce; no `privileged` or extra
+security options are needed. The VPN does not touch the container's own network, so
 `network_mode: host` works with it and keeps remote access's direct
 connections. A bridge network works as well.
 
 The built-in engine starts through a file-capability helper, so the container
 must not run with `no-new-privileges`. If you drop all capabilities
 (`cap_drop: ALL`) and set `PUID` or `PGID`, also add `SETFCAP`, which the container needs
-to re-apply that helper's capability. Mydia must not run as root (`PUID=0`)
-with the VPN. The VPN stays off with a banner naming the fix in each case.
+to re-apply that helper's capability. With `cap_drop: ALL`, also add
+`NET_BIND_SERVICE`: the VPN's DNS resolver listens on port 53. Mydia must not
+run as root (`PUID=0`) with the VPN. The VPN stays off with a banner naming the fix in each case.
 
 The VPN listens on two loopback ports that Mydia reaches from outside its
 namespace, plus the built-in client's API port (`MYDIA_TORRENT_API_PORT`,

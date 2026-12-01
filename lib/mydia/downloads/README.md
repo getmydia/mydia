@@ -336,8 +336,10 @@ it, so the built-in VPN needs `CAP_SYS_ADMIN` next to `CAP_NET_ADMIN`.
   namespace before gluetun starts and leaves it in place across engine
   restarts. Output is drop by default and allows loopback, the tunnel
   interface (`tun*`, `wg*`, plus `MYDIA_VPN_VPN_INTERFACE` when it names
-  another), gluetun's WireGuard fwmark, and the pasta link
-  only for root (gluetun, whose own firewall, forced on, covers its proxy, DNS
+  another), gluetun's WireGuard fwmark, and the pasta link (named `mydia0`
+  with `-I`, since pasta would otherwise copy the outer interface's name, and
+  a host routing through its own `wg0` would hand the link a name the tunnel
+  globs accept) only for root (gluetun, whose own firewall, forced on, covers its proxy, DNS
   and updater and fails closed while the tunnel is down). Input is drop by
   default and allows loopback, established traffic and new connections on the
   tunnel (the forwarded port). Both firewalls apply, so a crashed or
@@ -365,6 +367,11 @@ it, so the built-in VPN needs `CAP_SYS_ADMIN` next to `CAP_NET_ADMIN`.
   BEAM still owns rqbit as a port: `BuiltIn.Engine` only prefixes the command
   with `vpn-exec`. The file capability is why the container must not run
   with `no-new-privileges`. With `through_vpn` off, rqbit is spawned plainly.
+  A tunneled rqbit has no capabilities and the namespace keeps the kernel's
+  unprivileged port floor (1024; lowering it is a `/proc/sys` write), so
+  `BuiltIn.Config` keeps a tunneled client with a listen or API port below
+  1024 off, with `{:tunneled_low_port, port, api_port}` shown as its off
+  reason, rather than letting rqbit fail to bind in a loop.
 
 | Service | Config | Env | Default |
 | --- | --- | --- | --- |
@@ -379,10 +386,17 @@ Mydia never talks to gluetun's settings API. `Mydia.Vpn.SettingsFile` renders
 mydia's own; see the trust boundary below): `VPN_ENABLED` plus the allowlisted
 gluetun keys, `TUNNEL_TORRENTS` (`1` or `0`, from
 `built_in_torrent.through_vpn`, meaning rqbit runs inside the namespace) and
-the two ports, one `KEY=value` per line, mode 600, written atomically (temp
-file, rename) and only when the bytes changed. Fields whose env var is set are
-left out, since env reaches gluetun from the root loop's own environment and is
-never copied to disk. A value with a newline is rejected at save.
+the three ports, `CONTROL_PORT`, `PROXY_PORT` and `API_PORT` (rqbit's), one
+`KEY=value` per line, mode 600, written atomically (temp file, rename) and
+only when the bytes changed. Fields whose env var is set are left out, since
+env reaches gluetun from the root loop's own environment and is never copied
+to disk; among the ports that applies to `CONTROL_PORT` and `PROXY_PORT`
+only. `API_PORT` is always written, even when `MYDIA_TORRENT_API_PORT`
+supplies it, because the loop does not read that variable. The loop trims
+`MYDIA_VPN_CONTROL_PORT` and `MYDIA_VPN_PROXY_PORT` as Mydia does, and starts
+neither pasta nor gluetun while two forwarded ports collide (control, proxy,
+and the API port while torrents are tunneled), logging which. A value with a
+newline is rejected at save.
 
 `docker/vpn-preflight.sh` runs as root from the entrypoint and supervises
 gluetun in a loop, every 2 seconds:

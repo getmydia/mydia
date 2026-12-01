@@ -151,7 +151,7 @@ When the VPN is wanted, the root loop:
 3. Publishes the symlink. vpn-exec finds no namespace until the kill switch
    is in it.
 4. Starts `pasta --config-net --netns /proc/<root holder>/ns/net
-   --no-netns-quit` with no automatic
+   --no-netns-quit -I mydia0` with no automatic
    port forwarding (`-T none -U none` and no inbound ports other than the
    loopback forwards listed under "Reaching services inside"), and
    `--no-map-gw`, so the gateway address does not lead to the outer
@@ -198,7 +198,11 @@ IPv6 and exists nowhere else:
 
 - **output:** policy drop. Accept `oif lo`, accept the tunnel interface
   (`tun*`, `wg*`), accept the pasta interface only for `meta skuid 0` and
-  gluetun's WireGuard mark (below).
+  gluetun's WireGuard mark (below). pasta names its link after the outer
+  interface unless told otherwise, and on a host whose default route is its
+  own `wg0` or `tun0` that name would match the tunnel globs and open the
+  link to everyone; `-I mydia0` names it outside them, and
+  `MYDIA_VPN_VPN_INTERFACE=mydia0` is never written into the rules.
   The engine is the only root process in the netns: `vpn-exec` children
   run as `mydia`, and pasta's own sockets belong to the outer namespace.
 - **input:** policy drop. Accept `iif lo`, established and related, and new
@@ -269,7 +273,26 @@ The defaults are moved off 8000 and 8888, which collide with common host
 services once the container shares the host namespace. gluetun's health
 server and DNS are not forwarded. The ports reach the root loop through the
 settings file, like the rest of the VPN settings, and are validated as
-integers in 1..65535 there.
+integers in 1..65535 there. `MYDIA_VPN_CONTROL_PORT` and
+`MYDIA_VPN_PROXY_PORT` are trimmed as Mydia's `VpnEnv` trims them (blank
+means unset). Ports that collide (control and proxy, or either with the API
+port while torrents are tunneled) start neither pasta nor gluetun; the loop
+logs which two collide, once.
+
+A tunneled rqbit runs with no capabilities in a namespace that keeps the
+kernel's unprivileged port floor of 1024 (lowering it is a `/proc/sys`
+write, so a mount), so it cannot bind below 1024. `BuiltIn.Config` keeps a
+tunneled client whose listen or API port is below 1024 off with
+`{:tunneled_low_port, port, api_port}`, which the admin panel shows as the
+reason ("With torrents going through the VPN, the built-in client's ports
+must be 1024 or higher") and the manager logs. A direct client is
+unchanged.
+
+gluetun starts only once both copies of the HTTP proxy's credentials (root's
+and Mydia's, read back as mydia) exist and match; otherwise the loop logs it
+and retries on the next pass. The loop's log writers are reaped with a
+bounded wait (5 seconds, re-poking the FIFO), so a writer that missed its
+FIFO cannot hang the loop.
 
 ### `vpn-exec`
 
@@ -365,7 +388,9 @@ recreating the container, so it must show in the health alert banner
   the evaluator raises it on first sight. `Observations` sets it when the
   blocking reason is one of the preflight reasons (`:missing_net_admin`,
   `:missing_tun`, `:missing_sys_admin`, `:missing_pasta`). The clear window
-  is unchanged.
+  is unchanged. An alert raised that way stays raised (the entry latches
+  it) until the entry completes the clear window, even if later
+  observations under the same key are not immediate.
 - With the VPN disabled no preflight reason is reported, so installs that
   never turned the VPN on see nothing.
 - **Engine crash.** The nft table is untouched, so nothing in the netns has
@@ -414,10 +439,12 @@ this, above every feature section and repeated under "Upgrade notes":
 > `MYDIA_VPN_PROXY_PORT`). With `network_mode: host`, ports 47800 and
 > 47801 (and 3030 while torrents go through the VPN) must be free on the
 > host's loopback. Keep `no-new-privileges` off; with `cap_drop: ALL` and a
-> custom `PUID` or `PGID`, also add `SETFCAP`. Mydia must not run as root
-> (`PUID=0`) with the VPN. The old
-> `sysctls: net.ipv4.conf.all.src_valid_mark=1` line is no longer needed and
-> can be removed, and `MYDIA_VPN_FIREWALL*` overrides other than
+> custom `PUID` or `PGID`, also add `SETFCAP`, and with `cap_drop: ALL`
+> also add `NET_BIND_SERVICE` (the VPN's DNS resolver listens on port 53).
+> While torrents go through the VPN, the built-in client's ports must be
+> 1024 or higher. Mydia must not run as root (`PUID=0`) with the VPN. The
+> old `sysctls: net.ipv4.conf.all.src_valid_mark=1` line is no longer
+> needed and can be removed, and `MYDIA_VPN_FIREWALL*` overrides other than
 > `MYDIA_VPN_FIREWALL_VPN_INPUT_PORTS` are now ignored. Installs that never
 > enabled the VPN need no change.
 
