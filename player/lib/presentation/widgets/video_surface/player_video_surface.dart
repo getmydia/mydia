@@ -336,11 +336,12 @@ Future<void> recordMacSurfaceFailure(WidgetRef ref) async {
   final readVersion = ref.read(installedVersionReaderProvider);
   final fetchLog = ref.read(fetchLogProvider);
   final version = await readInstalledVersion(readVersion);
-  if (version.isEmpty) return;
-  try {
-    await settings.setMacSurfaceFailedVersion(version);
-  } catch (e) {
-    debugPrint('[MpvSurface] Could not record the failure: $e');
+  if (version.isNotEmpty) {
+    try {
+      await settings.setMacSurfaceFailedVersion(version);
+    } catch (e) {
+      debugPrint('[MpvSurface] Could not record the failure: $e');
+    }
   }
   await syncAppleProfileHdrFormats(
     DeviceProfileHolder.instance,

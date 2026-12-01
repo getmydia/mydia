@@ -37,16 +37,20 @@ class LegacyMacVideoOutput extends _$LegacyMacVideoOutput {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
     final fetchLog = ref.read(fetchLogProvider);
+    var persisted = true;
     try {
       await settings.setLegacyMacVideoOutput(enabled);
     } catch (e) {
+      persisted = false;
       debugPrint('[LegacyMacVideoOutput] Could not persist: $e');
     }
+    if (!persisted || _chosen != enabled) return;
     final choice = await resolveVideoOutputChoice(
       readLegacyHatch: () async => enabled,
       readFailedVersion: settings.getMacSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
     );
+    if (_chosen != enabled) return;
     await syncAppleProfileHdrFormats(
       DeviceProfileHolder.instance,
       choice.path,

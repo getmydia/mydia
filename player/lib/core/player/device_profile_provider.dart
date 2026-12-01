@@ -114,10 +114,26 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
 Future<void> applyDetectedProfile(
   DeviceProfileHolder holder,
   DeviceProfile profile,
-  FetchLog fetchLog,
-) async {
+  FetchLog fetchLog, {
+  TargetPlatform? platform,
+  bool? isWeb,
+}) async {
   final wasUnset = holder.profile == null;
-  holder.profile = profile;
+  final pendingPath = holder.pendingAppleOutputPath;
+  holder.pendingAppleOutputPath = null;
+  var resolvedProfile = profile;
+  if (pendingPath != null && !(isWeb ?? kIsWeb)) {
+    final target = platform ?? defaultTargetPlatform;
+    final nextHdr = switch (target) {
+      TargetPlatform.iOS => iosHdrFormats(pendingPath),
+      TargetPlatform.macOS => macHdrFormats(pendingPath),
+      _ => null,
+    };
+    if (nextHdr != null) {
+      resolvedProfile = profile.copyWith(hdrFormats: nextHdr);
+    }
+  }
+  holder.profile = resolvedProfile;
   if (!wasUnset) return;
 
   try {
@@ -134,8 +150,10 @@ Future<void> applyDetectedProfile(
 /// [path], and clears [fetchLog] when the advertised HDR tokens change so
 /// cached `directPlaySupported` / `streamingCandidates` answers are refreshed.
 ///
-/// No-op before the initial probe settles (`holder.profile == null`), on
-/// non-Apple platforms, or when the HDR token list is unchanged.
+/// If called before the initial probe settles (`holder.profile == null`),
+/// records [path] on `holder.pendingAppleOutputPath` so [applyDetectedProfile]
+/// applies it as soon as the profile is assigned. No-op on non-Apple platforms
+/// or when the HDR token list is unchanged.
 Future<void> syncAppleProfileHdrFormats(
   DeviceProfileHolder holder,
   VideoOutputPath path,
@@ -143,17 +161,21 @@ Future<void> syncAppleProfileHdrFormats(
   TargetPlatform? platform,
   bool? isWeb,
 }) async {
-  final profile = holder.profile;
-  if (profile == null) return;
   if (isWeb ?? kIsWeb) return;
-
   final target = platform ?? defaultTargetPlatform;
   final nextHdr = switch (target) {
     TargetPlatform.iOS => iosHdrFormats(path),
     TargetPlatform.macOS => macHdrFormats(path),
     _ => null,
   };
-  if (nextHdr == null || listEquals(profile.hdrFormats, nextHdr)) return;
+  if (nextHdr == null) return;
+
+  final profile = holder.profile;
+  if (profile == null) {
+    holder.pendingAppleOutputPath = path;
+    return;
+  }
+  if (listEquals(profile.hdrFormats, nextHdr)) return;
 
   holder.profile = profile.copyWith(hdrFormats: nextHdr);
   try {

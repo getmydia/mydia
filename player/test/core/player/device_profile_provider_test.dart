@@ -167,7 +167,19 @@ void main() {
           isWeb: false,
         );
         expect(emptyHolder.profile, isNull);
+        expect(emptyHolder.pendingAppleOutputPath, VideoOutputPath.texture);
         expect(fetchLog.lastFetchedAt(QueryKeys.home), isNotNull);
+
+        await applyDetectedProfile(
+          emptyHolder,
+          surfaceProfile,
+          fetchLog,
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+        );
+        expect(emptyHolder.profile!.hdrFormats, nativeHdrFormats);
+        expect(emptyHolder.pendingAppleOutputPath, isNull);
+        expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
       },
     );
 
