@@ -1489,6 +1489,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#running-with-the-built-in-vpn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running with the built-in VPN
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#custom-relay" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3478,6 +3489,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#running-with-the-built-in-vpn" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running with the built-in VPN
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#custom-relay" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3614,6 +3636,14 @@ which then shows an <strong>ENV</strong> badge and cannot be changed.</p>
 <p>Optionally set <code>P2P_BIND_PORT</code> to a fixed UDP port and forward it, which lets peers
 hole-punch a direct connection instead of falling back to a relay. See
 <a href="../../reference/environment-variables/">Environment Variables</a> for all three.</p>
+<h3 id="running-with-the-built-in-vpn">Running with the built-in VPN</h3>
+<p>The built-in VPN runs in its own network namespace inside the container, so it
+no longer forces Mydia into a separate network. Use <code>network_mode: host</code>
+together with the VPN and remote access keeps its direct paths (your host's
+public IPv6 addresses and port mapping on your router). The VPN needs
+<code>cap_add: [NET_ADMIN, SYS_ADMIN]</code> and <code>/dev/net/tun</code>; see
+<a href="../../reference/download-clients/#set-it-up-with-environment-variables">Download Clients</a>
+for a compose example.</p>
 <h3 id="custom-relay">Custom Relay</h3>
 <p>If you run your own <a href="https://www.iroh.computer/docs/concepts/relay">iroh relay</a>,
 enter its URL under <strong>Admin › System › Remote Access › Custom relay</strong>. It
