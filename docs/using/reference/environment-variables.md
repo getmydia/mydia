@@ -210,9 +210,14 @@ connections. A bridge network works as well.
 The built-in engine starts through a file-capability helper, so the container
 must not run with `no-new-privileges`. If you drop all capabilities
 (`cap_drop: ALL`) and set `PUID` or `PGID`, also add `SETFCAP`, which the container needs
-to re-apply that helper's capability. With `cap_drop: ALL`, also add
-`NET_BIND_SERVICE`: the VPN's DNS resolver listens on port 53. Mydia must not
-run as root (`PUID=0`) with the VPN. The VPN stays off with a banner naming the fix in each case.
+to re-apply that helper's capability. Mydia must not run as root (`PUID=0`)
+with the VPN. With `no-new-privileges`, a helper missing its capability, or
+`PUID=0`, the VPN stays off with a banner naming the fix. With
+`cap_drop: ALL`, also add `NET_BIND_SERVICE`: the VPN's DNS resolver listens
+on port 53. Without it there is no named banner: the VPN never becomes
+usable, because nothing inside it can resolve names, and
+`/config/gluetun/gluetun.log` shows gluetun's DNS server failing to listen
+on port 53.
 
 The VPN listens on two loopback ports that Mydia reaches from outside its
 namespace, plus the built-in client's API port (`MYDIA_TORRENT_API_PORT`,

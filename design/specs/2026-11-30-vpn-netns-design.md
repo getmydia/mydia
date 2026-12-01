@@ -176,6 +176,26 @@ table in place. Every pass, the loop checks both holders: if either is gone
 (a zombie counts as gone) it tears everything down and the next pass
 rebuilds it on a new namespace.
 
+`vpn-netns-hold` prints the mydia holder's pid only after both holders
+are prepared (the child reports on a pipe once its uid change and
+dumpable flag are done, the parent then clears its own capabilities), so
+the loop's same-namespace check never races the child's setup.
+
+A rebuild must not strand rqbit, which the BEAM owns, in the old
+namespace: gluetun can be back before the gate notices, on the same
+addresses and port, and an identical start would leave rqbit where it is.
+`Mydia.Vpn.Gate` therefore reads the namespace identity (device and inode
+behind `/run/mydia-netns/vpn`) on every poll. A changed identity is a
+reconnect: one connecting poll (torrents stopped, proxy unready), then a
+fresh leak check. The identity is part of the up status, and
+`Engine.start_engine/4` treats a new one like a new port and restarts
+rqbit. An unreadable identity counts as connecting.
+
+pasta logs to `/config/gluetun/pasta.log`, rotated like `gluetun.log`
+before each pasta start. pasta outlives gluetun's restarts, so sharing
+`gluetun.log`, which rotates before each gluetun start, would leave
+pasta's writer appending to the rotated-away file.
+
 #### Sysctls
 
 None are set. `/proc/sys` is read-only in a container and remounting it
@@ -286,7 +306,10 @@ tunneled client whose listen or API port is below 1024 off with
 `{:tunneled_low_port, port, api_port}`, which the admin panel shows as the
 reason ("With torrents going through the VPN, the built-in client's ports
 must be 1024 or higher") and the manager logs. A direct client is
-unchanged.
+unchanged. A provider-forwarded port below 1024 is never handed to the
+engine: the gate treats it as a failed forward
+(`{:failed, {:port_forward_failed, "...port 443, below 1024..."}, last}`,
+logged), keeping the last forwarded port or the static one.
 
 gluetun starts only once both copies of the HTTP proxy's credentials (root's
 and Mydia's, read back as mydia) exist and match; otherwise the loop logs it

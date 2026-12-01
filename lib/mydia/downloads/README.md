@@ -322,7 +322,20 @@ it, so the built-in VPN needs `CAP_SYS_ADMIN` next to `CAP_NET_ADMIN`.
   before it opens the path. Mydia can kill its holder; vpn-exec then fails
   closed (the dead holder stays a zombie, its path no longer opens and its
   pid cannot be reused) and the loop rebuilds the namespace. Only root can
-  kill the root holder.
+  kill the root holder. The holder prints the mydia holder's pid only once
+  both holders are ready. A rebuilt namespace would strand a running rqbit
+  in the old one, so `Mydia.Vpn.Gate` reads the namespace's identity (device
+  and inode behind `/run/mydia-netns/vpn`) every poll: a new one is a
+  reconnect (a connecting poll, then a fresh leak check), and the identity
+  rides in the up status to `Engine.start_engine/4`, which restarts rqbit
+  on a new identity as on a new port.
+- **Logs.** gluetun and the loop write `/config/gluetun/gluetun.log`; pasta
+  writes `/config/gluetun/pasta.log`, rotated the same way, since pasta
+  outlives gluetun's restarts and its writer would keep appending to a
+  rotated-away `gluetun.log`.
+- **Forwarded ports.** A provider-forwarded port below 1024 is unusable for
+  a tunneled rqbit; the gate reports it as a failed forward (naming the
+  port, logged) and keeps the last forwarded or the static port.
 
 - **pasta** (a locally patched Alpine `passt`, see `vendor/passt/README.md`)
   links the namespace to the outside in userspace and forwards the loopback
