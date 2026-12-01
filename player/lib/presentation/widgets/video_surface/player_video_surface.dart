@@ -14,6 +14,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../../../core/cache/fetch_log.dart';
+import '../../../core/player/device_profile.dart';
+import '../../../core/player/device_profile_provider.dart';
 import '../../../core/player/mac_video_output.dart';
 import '../../../core/player/mpv_surface_channel.dart';
 import '../../../core/player/subtitle_size.dart';
@@ -331,6 +334,7 @@ Future<MacVideoOutputChoice> resolveMacVideoOutput(WidgetRef ref) async {
 Future<void> recordMacSurfaceFailure(WidgetRef ref) async {
   final settings = ref.read(coreSettingsServiceProvider);
   final readVersion = ref.read(installedVersionReaderProvider);
+  final fetchLog = ref.read(fetchLogProvider);
   final version = await readInstalledVersion(readVersion);
   if (version.isEmpty) return;
   try {
@@ -338,4 +342,9 @@ Future<void> recordMacSurfaceFailure(WidgetRef ref) async {
   } catch (e) {
     debugPrint('[MpvSurface] Could not record the failure: $e');
   }
+  await syncAppleProfileHdrFormats(
+    DeviceProfileHolder.instance,
+    VideoOutputPath.texture,
+    fetchLog,
+  );
 }

@@ -1,13 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, debugPrintStack, visibleForTesting;
+    show
+        TargetPlatform,
+        debugPrint,
+        debugPrintStack,
+        defaultTargetPlatform,
+        kIsWeb,
+        listEquals,
+        visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../cache/fetch_log.dart';
 import '../settings/settings_providers.dart';
 import '../update/update_provider.dart';
 import 'device_profile.dart';
+import 'mac_hdr_claims.dart';
 import 'mac_video_output.dart';
 
 /// This device's decode-capability profile, probed once per app session and
@@ -117,6 +125,42 @@ Future<void> applyDetectedProfile(
   } catch (error, stackTrace) {
     debugPrint(
       'Failed to clear fetch log after device profile resolved: $error',
+    );
+    debugPrintStack(stackTrace: stackTrace);
+  }
+}
+
+/// Updates [holder.profile]'s `hdrFormats` to match the active Apple output
+/// [path], and clears [fetchLog] when the advertised HDR tokens change so
+/// cached `directPlaySupported` / `streamingCandidates` answers are refreshed.
+///
+/// No-op before the initial probe settles (`holder.profile == null`), on
+/// non-Apple platforms, or when the HDR token list is unchanged.
+Future<void> syncAppleProfileHdrFormats(
+  DeviceProfileHolder holder,
+  VideoOutputPath path,
+  FetchLog fetchLog, {
+  TargetPlatform? platform,
+  bool? isWeb,
+}) async {
+  final profile = holder.profile;
+  if (profile == null) return;
+  if (isWeb ?? kIsWeb) return;
+
+  final target = platform ?? defaultTargetPlatform;
+  final nextHdr = switch (target) {
+    TargetPlatform.iOS => iosHdrFormats(path),
+    TargetPlatform.macOS => macHdrFormats(path),
+    _ => null,
+  };
+  if (nextHdr == null || listEquals(profile.hdrFormats, nextHdr)) return;
+
+  holder.profile = profile.copyWith(hdrFormats: nextHdr);
+  try {
+    await fetchLog.clearAll();
+  } catch (error, stackTrace) {
+    debugPrint(
+      'Failed to clear fetch log after Apple output path changed: $error',
     );
     debugPrintStack(stackTrace: stackTrace);
   }

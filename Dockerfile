@@ -442,9 +442,13 @@ LABEL org.opencontainers.image.title="Mydia" \
 # openssl is needed for self-signed certificate generation
 # libstdc++ and ncurses-libs came from the erlang base this image used to use;
 # the bundled ERTS and the Rust NIFs link against them
-# VA drivers for hardware transcoding. ffmpeg links libva unconditionally and
-# advertises `vaapi` in -hwaccels whether or not a driver exists, so without
-# these the feature detects as present and then fails at vaInitialize.
+# VA and Vulkan drivers for hardware transcoding and libplacebo tonemapping.
+# ffmpeg links libva unconditionally and advertises `vaapi` in -hwaccels
+# whether or not a driver exists, so without these the feature detects as
+# present and then fails at vaInitialize. Similarly, ffmpeg compiles in
+# libplacebo, which needs a Vulkan ICD at runtime (Intel ANV, AMD RADV, or
+# Mesa lavapipe software fallback) to tonemap Dolby Vision Profile 5 without
+# failing with VK_ERROR_INCOMPATIBLE_DRIVER.
 # mesa-va-gallium covers AMD and older Intel; intel-media-driver covers
 # Broadwell and newer; libva-utils provides vainfo, which the probe parses.
 # Adds roughly 250MB uncompressed (measured: 154MB -> 407MB on this package
@@ -465,6 +469,9 @@ RUN apk add --no-cache \
     chromaprint \
     fdk-aac \
     mesa-va-gallium \
+    mesa-vulkan-intel \
+    mesa-vulkan-ati \
+    mesa-vulkan-swrast \
     libva-utils \
     su-exec \
     tzdata \

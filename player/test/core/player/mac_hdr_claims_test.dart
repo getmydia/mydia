@@ -35,19 +35,22 @@ void main() {
   });
 
   group('iosHdrFormats', () {
-    test('matches nativeHdrFormats when iosDolbyVisionVerified is false', () {
-      expect(iosDolbyVisionVerified, isFalse);
-      expect(iosHdrFormats(VideoOutputPath.surface), nativeHdrFormats);
+    test('Dolby Vision is verified on iOS surface', () {
+      expect(iosDolbyVisionVerified, isTrue);
+      expect(iosHdrFormats(VideoOutputPath.surface), [
+        'dolby_vision',
+        ...nativeHdrFormats,
+      ]);
       expect(iosHdrFormats(VideoOutputPath.texture), nativeHdrFormats);
     });
 
-    test('adds dolby_vision on surface only when verified', () {
+    test('omits dolby_vision when dolbyVisionVerified is false', () {
       expect(
-        iosHdrFormats(VideoOutputPath.surface, dolbyVisionVerified: true),
-        ['dolby_vision', ...nativeHdrFormats],
+        iosHdrFormats(VideoOutputPath.surface, dolbyVisionVerified: false),
+        nativeHdrFormats,
       );
       expect(
-        iosHdrFormats(VideoOutputPath.texture, dolbyVisionVerified: true),
+        iosHdrFormats(VideoOutputPath.texture, dolbyVisionVerified: false),
         nativeHdrFormats,
       );
     });
