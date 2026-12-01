@@ -294,6 +294,32 @@ defmodule MydiaWeb.AdminSettingsLive.VpnSettingsTest do
     end
 
     @tag :tmp_dir
+    test "an unusable vpn-exec and a root Mydia are listed with their fixes", %{
+      conn: conn,
+      tmp_dir: tmp_dir
+    } do
+      File.write!(Path.join(tmp_dir, "preflight"), "vpn_exec=missing\nmydia_uid=missing\n")
+      start_supervised!({FakeManager, %VpnConfig{gluetun_dir: tmp_dir}})
+      view = open_modal(conn)
+
+      assert text(view, "#vpn-setup-card") =~ "no-new-privileges"
+      assert text(view, "#vpn-setup-card") =~ "SETFCAP"
+      assert text(view, "#vpn-setup-card") =~ "PUID=0"
+      assert has_element?(view, "#vpn-field-enabled[disabled]")
+    end
+
+    # src_valid_mark is informational: it measures the container's own
+    # namespace, not the VPN's.
+    @tag :tmp_dir
+    test "src_valid_mark=missing alone shows no setup card", %{conn: conn, tmp_dir: tmp_dir} do
+      File.write!(Path.join(tmp_dir, "preflight"), "net_admin=ok\nsrc_valid_mark=missing\n")
+      start_supervised!({FakeManager, %VpnConfig{gluetun_dir: tmp_dir}})
+      view = open_modal(conn)
+
+      refute has_element?(view, "#vpn-setup-card")
+    end
+
+    @tag :tmp_dir
     test "with capabilities missing and the VPN on, the toggle stays enabled", %{
       conn: conn,
       tmp_dir: tmp_dir

@@ -3,10 +3,30 @@ defmodule Mydia.Vpn.Preflight do
   Reads the entrypoint's `preflight` file: `key=ok|missing` lines describing
   what the container grants the VPN. A key that is absent reads as `:ok`;
   only an explicit `missing` blocks, and `src_valid_mark` never does.
+
+  `vpn_exec` is missing when the helper that enters the VPN's namespace
+  cannot gain its capability (`no-new-privileges`, or a PGID remap that could
+  not re-apply it), and `mydia_uid` when Mydia runs as root (PUID=0), which
+  the kill switch cannot tell apart from gluetun.
   """
 
-  @keys [:net_admin, :tun, :sys_admin, :pasta, :src_valid_mark]
-  @reasons [:missing_net_admin, :missing_tun, :missing_sys_admin, :missing_pasta]
+  @keys [:net_admin, :tun, :sys_admin, :pasta, :vpn_exec, :mydia_uid, :src_valid_mark]
+  @reasons [
+    :missing_net_admin,
+    :missing_tun,
+    :missing_sys_admin,
+    :missing_pasta,
+    :vpn_exec_unusable,
+    :mydia_is_root
+  ]
+
+  @type reason ::
+          :missing_net_admin
+          | :missing_tun
+          | :missing_sys_admin
+          | :missing_pasta
+          | :vpn_exec_unusable
+          | :mydia_is_root
 
   @doc """
   The parsed file, `:absent` when there is none (the entrypoint has not run
@@ -39,14 +59,15 @@ defmodule Mydia.Vpn.Preflight do
   end
 
   @doc "Every reason `blocking_reason/1` can return."
-  @spec reasons() :: [atom()]
+  @spec reasons() :: [reason()]
   def reasons, do: @reasons
 
-  @spec blocking_reason(map()) ::
-          nil | :missing_net_admin | :missing_tun | :missing_sys_admin | :missing_pasta
+  @spec blocking_reason(map()) :: nil | reason()
   def blocking_reason(%{net_admin: :missing}), do: :missing_net_admin
   def blocking_reason(%{tun: :missing}), do: :missing_tun
   def blocking_reason(%{sys_admin: :missing}), do: :missing_sys_admin
   def blocking_reason(%{pasta: :missing}), do: :missing_pasta
+  def blocking_reason(%{vpn_exec: :missing}), do: :vpn_exec_unusable
+  def blocking_reason(%{mydia_uid: :missing}), do: :mydia_is_root
   def blocking_reason(_), do: nil
 end

@@ -75,6 +75,19 @@ defmodule Mydia.Health.Alerts.ObservationsTest do
     assert detail =~ "SYS_ADMIN"
   end
 
+  test "an unusable vpn-exec and a root Mydia are immediate vpn_down with the fix" do
+    for {reason, fix} <- [vpn_exec_unusable: "no-new-privileges", mydia_is_root: "PUID"] do
+      obs =
+        gather(
+          vpn_status: fn -> %VpnStatus{vpn: {:down, reason}} end,
+          vpn_config: fn -> %VpnConfig{enabled?: true, tunnel_torrents?: false} end
+        )
+
+      assert %{immediate: true, detail: detail} = obs.vpn_down, inspect(reason)
+      assert detail =~ fix
+    end
+  end
+
   test "an unreachable VPN is not immediate" do
     obs =
       gather(

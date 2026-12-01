@@ -17779,7 +17779,7 @@ msgid "Reorganizing..."
 msgstr ""
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:409
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:389
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:397
 #, elixir-autogen, elixir-format
 msgid "Replace"
 msgstr ""
@@ -21848,7 +21848,7 @@ msgstr ""
 msgid "VPN experimental"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:432
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:440
 #, elixir-autogen, elixir-format
 msgid "%{provider} also needs these variables, which must be set in the container environment:"
 msgstr ""
@@ -21943,12 +21943,12 @@ msgstr ""
 msgid "Off: turned off in these settings."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:330
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:338
 #, elixir-autogen, elixir-format
 msgid "OpenVPN password"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:324
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:332
 #, elixir-autogen, elixir-format
 msgid "OpenVPN username"
 msgstr ""
@@ -21964,7 +21964,7 @@ msgstr ""
 msgid "Run the built-in client"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:380
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:388
 #, elixir-autogen, elixir-format
 msgid "Saved"
 msgstr ""
@@ -21994,7 +21994,7 @@ msgstr ""
 msgid "Set by %{variable}; change it in the container environment."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:376
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:384
 #, elixir-autogen, elixir-format
 msgid "Set in the environment"
 msgstr ""
@@ -22047,12 +22047,12 @@ msgstr ""
 msgid "VPN type"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:314
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:322
 #, elixir-autogen, elixir-format
 msgid "WireGuard addresses"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:303
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:311
 #, elixir-autogen, elixir-format
 msgid "WireGuard private key"
 msgstr ""
@@ -23517,7 +23517,7 @@ msgstr ""
 msgid "verified against the VPN's public address only (Mydia could not reach the relay directly)"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:454
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:462
 #, elixir-autogen, elixir-format
 msgid "Torrents will connect from this server's own address. Requests that use the built-in VPN as their proxy will be refused until you change the proxy target. Save again to turn the VPN off."
 msgstr ""
@@ -23536,4 +23536,14 @@ msgstr ""
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:278
 #, elixir-autogen, elixir-format
 msgid "Missing: pasta"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:285
+#, elixir-autogen, elixir-format
+msgid "Mydia runs as root (PUID=0): set PUID to a non-root user"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:280
+#, elixir-autogen, elixir-format
+msgid "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PGID, add SETFCAP"
 msgstr ""

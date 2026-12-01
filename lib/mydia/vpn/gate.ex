@@ -53,23 +53,29 @@ defmodule Mydia.Vpn.Gate do
     # terminate/2 clears proxy readiness when the tree is stopped.
     Process.flag(:trap_exit, true)
     config = Keyword.fetch!(opts, :config)
+    headers_key = Keyword.get(opts, :headers_key, Mydia.Vpn.headers_key())
+    vpn_exec = Keyword.get(opts, :vpn_exec, "vpn-exec")
 
     state = %{
       config: config,
       status: Keyword.get(opts, :status, Status),
       ready_key: Keyword.get(opts, :ready_key, Mydia.Vpn.ready_key()),
+      headers_key: headers_key,
       base_url: Keyword.get(opts, :base_url, Mydia.Vpn.Config.control_url(config)),
       interval_ms: Keyword.get(opts, :interval_ms, 10_000),
       verdict_fun: Keyword.get(opts, :verdict_fun, fn _verdict -> :ok end),
+      # The poll writes the proxy credentials before running the check.
       leak_check:
         Keyword.get(opts, :leak_check, fn public_ip ->
           LeakCheck.run(
             relay_url: Mydia.Metadata.metadata_relay_url(),
             expected_ip: public_ip,
+            proxy_headers: Mydia.Vpn.proxy_headers(headers_key),
             sides: if(config.tunnel_torrents?, do: [:torrent, :proxy], else: [:proxy])
           )
         end),
-      tunnel_ip_fun: Keyword.get(opts, :tunnel_ip_fun, &read_tunnel_ip/1),
+      tunnel_ip_fun:
+        Keyword.get(opts, :tunnel_ip_fun, fn interface -> read_tunnel_ip(interface, vpn_exec) end),
       reverify_ms: Keyword.get(opts, :reverify_ms, @reverify_ms),
       expected_hash: Keyword.get(opts, :expected_hash),
       apply_timeout_ms: Keyword.get(opts, :apply_timeout_ms, @apply_timeout_ms),
@@ -129,6 +135,7 @@ defmodule Mydia.Vpn.Gate do
     with :ok <- preflight(state.config.gluetun_dir),
          :ok <- loop_status(state),
          {:ok, req} <- client(state),
+         :ok <- proxy_auth(state),
          {:ok, "running"} <- status(req, state) do
       up(req, state)
     else
@@ -333,13 +340,21 @@ defmodule Mydia.Vpn.Gate do
   defp forward_error(other), do: inspect(other)
 
   @doc false
-  # The first IPv4 address of the tunnel interface, from `ip -4 -o addr show`.
-  def read_tunnel_ip(interface) do
-    case Mydia.BoundedCommand.run("ip", ["-4", "-o", "addr", "show", "dev", interface], 5_000) do
+  # The first IPv4 address of the tunnel interface, from
+  # `vpn-exec ip -4 -o addr show dev <interface>`: the tunnel exists only in
+  # the VPN's network namespace, which vpn-exec enters.
+  def read_tunnel_ip(interface, vpn_exec \\ "vpn-exec") do
+    {command, args} = tunnel_ip_command(interface, vpn_exec)
+
+    case Mydia.BoundedCommand.run(command, args, 5_000) do
       {:ok, output} -> parse_tunnel_ip(output)
       {:error, reason} -> {:error, reason}
     end
   end
+
+  @doc false
+  def tunnel_ip_command(interface, vpn_exec),
+    do: {vpn_exec, ["ip", "-4", "-o", "addr", "show", "dev", interface]}
 
   @doc false
   def parse_tunnel_ip(output) do
@@ -423,6 +438,20 @@ defmodule Mydia.Vpn.Gate do
     case File.read(Path.join(state.config.gluetun_dir, "apikey")) do
       {:ok, key} -> {:ok, GluetunClient.new(state.base_url, String.trim(key))}
       {:error, _} -> {:down, unreachable_reason(state.config.gluetun_dir)}
+    end
+  end
+
+  # The root loop writes gluetun's proxy credentials next to the API key at
+  # each boot. Routing and the leak check send them; without them the proxy
+  # refuses every request, so the VPN counts as unreachable.
+  defp proxy_auth(state) do
+    case Mydia.Vpn.Config.proxy_auth_headers(state.config.gluetun_dir) do
+      {:ok, headers} ->
+        Mydia.Vpn.put_proxy_headers(headers, state.headers_key)
+
+      :error ->
+        Mydia.Vpn.put_proxy_headers([], state.headers_key)
+        {:down, unreachable_reason(state.config.gluetun_dir)}
     end
   end
 

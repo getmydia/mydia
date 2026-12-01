@@ -7,7 +7,7 @@ defmodule Mydia.Test.ConnectProxy do
   the test. It accepts any number of connections, reads each request head and
   records its first line (`"CONNECT 203.0.113.10:443 HTTP/1.1"`,
   `"GET http://tracker.example.test:4000/x HTTP/1.1"`), readable with
-  `requests/1`.
+  `requests/1`, and its whole head, readable with `heads/1`.
 
   Options:
 
@@ -56,7 +56,17 @@ defmodule Mydia.Test.ConnectProxy do
 
   @doc "The request lines recorded so far, oldest first."
   @spec requests(pid()) :: [String.t()]
-  def requests(log), do: log |> Agent.get(& &1) |> Enum.reverse()
+  def requests(log), do: log |> heads_with_lines() |> Enum.map(&elem(&1, 0))
+
+  @doc """
+  The request heads recorded so far, oldest first: each request line with
+  its headers, so a test can check what the proxy was sent (for example
+  `proxy-authorization`).
+  """
+  @spec heads(pid()) :: [String.t()]
+  def heads(log), do: log |> heads_with_lines() |> Enum.map(&elem(&1, 1))
+
+  defp heads_with_lines(log), do: log |> Agent.get(& &1) |> Enum.reverse()
 
   defp listen(parent, ref, log, respond) do
     {:ok, listen} =
@@ -91,7 +101,7 @@ defmodule Mydia.Test.ConnectProxy do
     case read_head(socket, "") do
       {:ok, head, rest} ->
         [line | _] = String.split(head, "\r\n", parts: 2)
-        Agent.update(log, &[line | &1])
+        Agent.update(log, &[{line, head} | &1])
         respond(socket, respond, line, head, rest)
 
       :error ->

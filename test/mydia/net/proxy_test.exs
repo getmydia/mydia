@@ -370,8 +370,13 @@ defmodule Mydia.Net.ProxyTest do
   end
 
   describe "route/3 by category" do
+    @vpn_headers [{"proxy-authorization", "Basic " <> Base.encode64("mydia:pw")}]
+
     setup do
-      on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
+      on_exit(fn ->
+        Mydia.Vpn.put_proxy_ready(false)
+        Mydia.Vpn.put_proxy_headers([])
+      end)
     end
 
     defp vpn_ready(ready?), do: Mydia.Vpn.put_proxy_ready(ready?)
@@ -487,10 +492,21 @@ defmodule Mydia.Net.ProxyTest do
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 
-    test "the VPN target proxies through gluetun once ready" do
+    test "the VPN target proxies through gluetun once ready, with its credentials" do
       vpn_ready(true)
+      Mydia.Vpn.put_proxy_headers(@vpn_headers)
 
-      assert {:proxy, [proxy: {:http, "127.0.0.1", 47801, []}]} =
+      assert {:proxy, [proxy: {:http, "127.0.0.1", 47801, []}, proxy_headers: @vpn_headers]} =
+               Proxy.route("idx.example", :indexers, vpn_config())
+    end
+
+    # The gate publishes the credentials before readiness; a ready proxy with
+    # none would only get 407s, so it counts as not ready.
+    test "the VPN target without proxy credentials fails closed even when ready" do
+      vpn_ready(true)
+      Mydia.Vpn.put_proxy_headers([])
+
+      assert {:error, %Proxy.VpnUnavailableError{reason: :vpn_unreachable}} =
                Proxy.route("idx.example", :indexers, vpn_config())
     end
 

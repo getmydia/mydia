@@ -3,6 +3,8 @@ defmodule Mydia.Vpn.LeakCheckTest do
 
   alias Mydia.Vpn.LeakCheck
 
+  @proxy_headers [{"proxy-authorization", "Basic " <> Base.encode64("mydia:pw")}]
+
   # The torrent side alone, as before the proxy side existed.
   defp run(torrent, mydia) do
     LeakCheck.run(
@@ -357,15 +359,55 @@ defmodule Mydia.Vpn.LeakCheckTest do
                  sides: [:proxy],
                  relay_url: "https://relay.invalid",
                  expected_ip: "203.0.113.9",
+                 proxy_headers: @proxy_headers,
                  proxy_req_options: [plug: plug],
                  mydia_ip_fun: fn _url -> @direct end
                )
 
       assert_received {:proxied, _private}
 
-      request = LeakCheck.proxy_request()
+      request = LeakCheck.proxy_request(@proxy_headers)
       assert Mydia.Net.Egress.category(request) == :direct
       assert request.options.connect_options[:proxy] == {:http, "127.0.0.1", 47801, []}
+      assert request.options.connect_options[:proxy_headers] == @proxy_headers
+    end
+
+    # gluetun's proxy takes only the generated credentials.
+    test "without proxy credentials the proxy side fails without a request" do
+      plug = fn _conn -> flunk("the proxy side sent a request without credentials") end
+
+      for opts <- [[], [proxy_headers: []]] do
+        assert %{
+                 proxy: {:error, {:proxy_leak_check_failed, "no credentials for the VPN's proxy"}}
+               } =
+                 LeakCheck.run(
+                   [
+                     sides: [:proxy],
+                     relay_url: "https://relay.invalid",
+                     expected_ip: "203.0.113.9",
+                     proxy_req_options: [plug: plug],
+                     mydia_ip_fun: fn _url -> @direct end
+                   ] ++ opts
+                 )
+      end
+    end
+
+    test "the proxy-authorization header reaches the proxy" do
+      {:ok, proxy} = Mydia.Test.ConnectProxy.start(respond: {:status, 407})
+      request = LeakCheck.proxy_request(@proxy_headers)
+
+      connect =
+        Keyword.put(request.options.connect_options, :proxy, {:http, "127.0.0.1", proxy.port, []})
+
+      Req.get(request,
+        url: "https://relay.example.test/ip",
+        connect_options: connect,
+        retry: false
+      )
+
+      assert [head] = Mydia.Test.ConnectProxy.heads(proxy.log)
+      assert head =~ "CONNECT relay.example.test:443 HTTP/1.1\r\n"
+      assert head =~ ~r/^proxy-authorization: Basic #{Base.encode64("mydia:pw")}\r$/mi
     end
   end
 end

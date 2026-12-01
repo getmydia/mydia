@@ -34,7 +34,9 @@ defmodule Mydia.Vpn.LeakCheck do
   @doc """
   Runs the requested sides. Options: `:relay_url` (required), `:expected_ip`,
   `:sides` (`[:torrent, :proxy]` by default, `[:proxy]` while torrents are not
-  tunneled) and, for tests, `:vpn_exec`, `:torrent_ip_fun`,
+  tunneled), `:proxy_headers` (the `proxy-authorization` header for gluetun's
+  proxy, `Mydia.Vpn.Config.proxy_auth_headers/1`; without it the proxy side
+  fails) and, for tests, `:vpn_exec`, `:torrent_ip_fun`,
   `:proxy_ip_fun`, `:proxy_req_options`, `:mydia_ip_fun` and
   `:mydia_req_options`.
 
@@ -72,7 +74,8 @@ defmodule Mydia.Vpn.LeakCheck do
 
   defp side_ip(:proxy, url, opts) do
     options = Keyword.get(opts, :proxy_req_options, [])
-    Keyword.get(opts, :proxy_ip_fun, &proxy_ip(&1, options)).(url)
+    headers = Keyword.get(opts, :proxy_headers, [])
+    Keyword.get(opts, :proxy_ip_fun, &proxy_ip(&1, headers, options)).(url)
   end
 
   defp mydia_req_options(opts), do: Keyword.get(opts, :mydia_req_options, [])
@@ -208,18 +211,26 @@ defmodule Mydia.Vpn.LeakCheck do
   # names its proxy and is tagged :direct, so `Mydia.Net.ProxyAdapter` sends it
   # exactly as built: never through `Mydia.Net.Proxy`'s routing, whose `:vpn`
   # target waits for this very check.
-  defp proxy_ip(url, req_options) do
-    proxy_request()
+  # The proxy takes only the root loop's generated credentials, so without
+  # them there is nothing to check: a failed side, never an unanswered one.
+  defp proxy_ip(_url, [], _req_options), do: {:error, "no credentials for the VPN's proxy"}
+
+  defp proxy_ip(url, headers, req_options) do
+    headers
+    |> proxy_request()
     |> Req.merge(req_options)
     |> relay_ip(url)
   end
 
   @doc false
-  # The proxy side's request, for tests.
-  @spec proxy_request() :: Req.Request.t()
-  def proxy_request do
+  # The proxy side's request, sending `headers` (the proxy-authorization
+  # header) to gluetun's proxy. Public for tests.
+  @spec proxy_request([{String.t(), String.t()}]) :: Req.Request.t()
+  def proxy_request(headers) do
     options =
-      Keyword.update!(relay_options(), :connect_options, &Keyword.put(&1, :proxy, proxy_tuple()))
+      Keyword.update!(relay_options(), :connect_options, fn connect ->
+        connect |> Keyword.put(:proxy, proxy_tuple()) |> Keyword.put(:proxy_headers, headers)
+      end)
 
     Egress.new(:direct, options)
   end

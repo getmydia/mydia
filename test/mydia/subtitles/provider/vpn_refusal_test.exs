@@ -59,7 +59,12 @@ defmodule Mydia.Subtitles.Provider.VpnRefusalTest do
     # The VPN target goes through the recording proxy to Bypass while ready.
     Proxy.put_config(%{Proxy.current() | proxy: {:http, "127.0.0.1", proxy.port, []}})
     Mydia.Vpn.put_proxy_ready(true)
-    on_exit(fn -> Mydia.Vpn.put_proxy_ready(false) end)
+    Mydia.Vpn.put_proxy_headers([{"proxy-authorization", "Basic bXlkaWE6cHc="}])
+
+    on_exit(fn ->
+      Mydia.Vpn.put_proxy_ready(false)
+      Mydia.Vpn.put_proxy_headers([])
+    end)
 
     # The tunnel drops right after the show lookup.
     Bypass.expect_once(bypass, "GET", "/shows/external/tvdb/81189", fn conn ->

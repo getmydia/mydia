@@ -65,7 +65,7 @@ defmodule MydiaWeb.AdminSettingsLive.VpnFormComponents do
         </div>
 
         <.vpn_setup_card
-          :if={@preflight_map && Enum.any?(@preflight_map, fn {_k, v} -> v == :missing end)}
+          :if={@blocked?}
           preflight={@preflight_map}
         />
 
@@ -276,6 +276,14 @@ defmodule MydiaWeb.AdminSettingsLive.VpnFormComponents do
             {gettext("Missing: SYS_ADMIN capability")}
           </li>
           <li :if={@preflight[:pasta] == :missing}>{gettext("Missing: pasta")}</li>
+          <li :if={@preflight[:vpn_exec] == :missing}>
+            {gettext(
+              "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PGID, add SETFCAP"
+            )}
+          </li>
+          <li :if={@preflight[:mydia_uid] == :missing}>
+            {gettext("Mydia runs as root (PUID=0): set PUID to a non-root user")}
+          </li>
         </ul>
         <pre
           class="text-xs bg-base-100 text-base-content rounded-box p-3 whitespace-pre-wrap break-all"

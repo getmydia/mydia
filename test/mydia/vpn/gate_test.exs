@@ -16,12 +16,23 @@ defmodule Mydia.Vpn.GateTest do
     start_supervised!({Status, name: status, topic: topic})
     Phoenix.PubSub.subscribe(Mydia.PubSub, topic)
     File.write!(Path.join(dir, "apikey"), "k3y")
+    File.write!(Path.join(dir, "proxyauth"), "mydia:pr0xy\n")
     File.write!(Path.join(dir, "preflight"), "net_admin=ok\ntun=ok\n")
 
     config = %Config{enabled?: true, provider: "protonvpn", port: 51413, gluetun_dir: dir}
-    # Each gate writes its own readiness key, so async tests never share one.
+    # Each gate writes its own readiness and proxy-headers keys, so async
+    # tests never share one.
     ready_key = {__MODULE__, System.unique_integer([:positive])}
-    %{bypass: bypass, status: status, config: config, dir: dir, ready_key: ready_key}
+    headers_key = {__MODULE__, :headers, System.unique_integer([:positive])}
+
+    %{
+      bypass: bypass,
+      status: status,
+      config: config,
+      dir: dir,
+      ready_key: ready_key,
+      headers_key: headers_key
+    }
   end
 
   defp start_vpn(ctx, leak_result) when not is_function(leak_result),
@@ -44,23 +55,29 @@ defmodule Mydia.Vpn.GateTest do
         send(test_pid, {:torrents_blocked, reason})
     end
 
+    # `:gate_default` leaves the gate's own tunnel address reader in place.
+    tunnel_ip =
+      case Map.get(ctx, :tunnel_ip_fun, fn _interface -> {:ok, "10.2.0.2"} end) do
+        :gate_default -> []
+        fun -> [tunnel_ip_fun: fun]
+      end
+
     start_supervised!(
       {Gate,
-       Keyword.merge(
-         [
-           name: :"vpn_#{System.unique_integer([:positive])}",
-           config: ctx.config,
-           status: ctx.status,
-           ready_key: ctx.ready_key,
-           verdict_fun: verdict_fun,
-           tunnel_ip_fun: Map.get(ctx, :tunnel_ip_fun, fn _interface -> {:ok, "10.2.0.2"} end),
-           reverify_ms: Map.get(ctx, :reverify_ms, 60_000),
-           base_url: "http://localhost:#{ctx.bypass.port}",
-           interval_ms: 50,
-           leak_check: fn public_ip -> torrent_side(leak_fun.(public_ip)) end
-         ],
-         Map.get(ctx, :vpn_opts, [])
-       )}
+       [
+         name: :"vpn_#{System.unique_integer([:positive])}",
+         config: ctx.config,
+         status: ctx.status,
+         ready_key: ctx.ready_key,
+         headers_key: ctx.headers_key,
+         verdict_fun: verdict_fun,
+         reverify_ms: Map.get(ctx, :reverify_ms, 60_000),
+         base_url: "http://localhost:#{ctx.bypass.port}",
+         interval_ms: 50,
+         leak_check: fn public_ip -> torrent_side(leak_fun.(public_ip)) end
+       ]
+       |> Keyword.merge(tunnel_ip)
+       |> Keyword.merge(Map.get(ctx, :vpn_opts, []))}
     )
   end
 
@@ -578,6 +595,67 @@ defmodule Mydia.Vpn.GateTest do
     assert_receive {:torrents_listen, 40_123, "10.2.0.2"}, 1_000
     Agent.update(agent, fn _ -> "10.2.0.9" end)
     assert_receive {:torrents_listen, 40_123, "10.2.0.9"}, 1_000
+  end
+
+  # The tunnel exists only in the VPN's namespace, so the BEAM's own `ip`
+  # would never see it.
+  test "the tunnel address is read through vpn-exec, in the VPN's namespace", %{dir: dir} do
+    assert Gate.tunnel_ip_command("tun0", "vpn-exec") ==
+             {"vpn-exec", ["ip", "-4", "-o", "addr", "show", "dev", "tun0"]}
+
+    stub = Path.join(dir, "vpn-exec")
+
+    File.write!(stub, """
+    #!/bin/sh
+    [ "$*" = "ip -4 -o addr show dev wg0" ] || exit 2
+    echo "7: wg0    inet 10.64.1.2/32 scope global wg0\\\\       valid_lft forever"
+    """)
+
+    File.chmod!(stub, 0o755)
+
+    assert Gate.read_tunnel_ip("wg0", stub) == {:ok, "10.64.1.2"}
+    assert {:error, {:exit, 2, _}} = Gate.read_tunnel_ip("tun0", stub)
+  end
+
+  test "the gate reads the tunnel address with the vpn-exec it is given", ctx do
+    stub = Path.join(ctx.dir, "vpn-exec")
+
+    File.write!(stub, """
+    #!/bin/sh
+    [ "$1 $6 $7" = "ip dev tun0" ] && echo "7: tun0    inet 10.2.0.7/32 scope global tun0"
+    """)
+
+    File.chmod!(stub, 0o755)
+    gluetun(ctx.bypass, "running", 40_123)
+
+    ctx
+    |> Map.put(:tunnel_ip_fun, :gate_default)
+    |> Map.put(:vpn_opts, vpn_exec: stub)
+    |> Map.put(:config, %{ctx.config | interface: "tun0"})
+    |> start_vpn(:ok)
+
+    assert_receive {:torrents_listen, 40_123, "10.2.0.7"}, 1_000
+  end
+
+  test "missing proxy credentials keep the VPN down and the proxy unready", ctx do
+    File.rm!(Path.join(ctx.dir, "proxyauth"))
+    gluetun(ctx.bypass, "running", 0)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_blocked, :vpn_unreachable}, 1_000
+    refute Mydia.Vpn.proxy_ready?(ctx.ready_key)
+    assert Mydia.Vpn.proxy_headers(ctx.headers_key) == []
+  end
+
+  test "the proxy credentials are published before the proxy is ready", ctx do
+    gluetun(ctx.bypass, "running", 0)
+    start_vpn(ctx, :ok)
+
+    assert_receive {:torrents_ready, _}, 1_000
+    assert Mydia.Vpn.proxy_ready?(ctx.ready_key)
+
+    assert Mydia.Vpn.proxy_headers(ctx.headers_key) ==
+             [{"proxy-authorization", "Basic " <> Base.encode64("mydia:pr0xy")}]
   end
 
   test "the tunnel address is parsed from ip output" do

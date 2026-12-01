@@ -84,6 +84,8 @@ defmodule Mydia.Downloads.BuiltIn.StatusTest do
         :missing_tun,
         :missing_sys_admin,
         :missing_pasta,
+        :vpn_exec_unusable,
+        :mydia_is_root,
         {:reserved_variable, "DNS_ADDRESS"},
         {:invalid_port, "x"},
         {:invalid_api_port, "x"},

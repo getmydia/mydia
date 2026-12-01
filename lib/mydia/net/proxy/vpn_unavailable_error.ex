@@ -65,6 +65,11 @@ defmodule Mydia.Net.Proxy.VpnUnavailableError do
 
   def describe_reason(:missing_pasta), do: "the Mydia image is missing pasta"
 
+  def describe_reason(:vpn_exec_unusable),
+    do: "the VPN helper cannot enter the VPN namespace (no-new-privileges, or SETFCAP missing)"
+
+  def describe_reason(:mydia_is_root), do: "Mydia runs as root (PUID=0)"
+
   def describe_reason({:reserved_variable, name}),
     do: "MYDIA_VPN_#{name} is set by Mydia itself"
 

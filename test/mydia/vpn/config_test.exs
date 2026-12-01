@@ -108,6 +108,49 @@ defmodule Mydia.Vpn.ConfigTest do
     end
   end
 
+  # The root loop drops all of these; the warning is the only sign of it.
+  test "firewall and proxy credential overrides are reported, every FIREWALL_ name included" do
+    env = %{
+      "MYDIA_VPN_FIREWALL" => "off",
+      "MYDIA_VPN_FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT" => "off",
+      "MYDIA_VPN_FIREWALL_OUTBOUND_SUBNETS" => "0.0.0.0/0",
+      "MYDIA_VPN_HTTPPROXY_USER" => "me",
+      "MYDIA_VPN_HTTPPROXY_PASSWORD" => "pw",
+      "MYDIA_VPN_HTTPPROXY_LOG" => "on",
+      "MYDIA_VPN_FIREWALLX" => "kept"
+    }
+
+    warnings = load([], env: env).warnings
+
+    for name <-
+          ~w(FIREWALL FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT FIREWALL_OUTBOUND_SUBNETS HTTPPROXY_USER HTTPPROXY_PASSWORD HTTPPROXY_LOG) do
+      assert {:reserved_variable, name} in warnings
+    end
+
+    refute {:reserved_variable, "FIREWALLX"} in warnings
+    assert length(warnings) == 6
+  end
+
+  describe "proxy_auth_headers/1" do
+    @describetag :tmp_dir
+
+    test "reads user:password into a Basic proxy-authorization header", %{tmp_dir: dir} do
+      File.write!(Path.join(dir, "proxyauth"), "mydia:s3cret\n")
+
+      assert Config.proxy_auth_headers(dir) ==
+               {:ok, [{"proxy-authorization", "Basic " <> Base.encode64("mydia:s3cret")}]}
+    end
+
+    test "a missing or malformed file is an error", %{tmp_dir: dir} do
+      assert Config.proxy_auth_headers(dir) == :error
+
+      for body <- ["", "mydia", "mydia:", ":pw\n"] do
+        File.write!(Path.join(dir, "proxyauth"), body)
+        assert Config.proxy_auth_headers(dir) == :error, inspect(body)
+      end
+    end
+  end
+
   test "YAML keys moved out of built_in_torrent are warnings" do
     config = load([], moved_keys: [{"vpn_provider", "provider"}, {"vpn_type", "type"}])
 

@@ -400,17 +400,35 @@ defmodule Mydia.Net.Proxy do
   defp vpn_refusal(%__MODULE__{unavailable: reason}) when not is_nil(reason),
     do: %VpnUnavailableError{reason: reason}
 
+  # gluetun's proxy takes only the credentials the root loop generated, which
+  # the VPN gate publishes before it marks the proxy ready. Without them the
+  # VPN counts as not ready.
   defp vpn_refusal(%__MODULE__{target: :vpn}) do
-    if Mydia.Vpn.proxy_ready?() != true,
-      do: %VpnUnavailableError{reason: Mydia.Vpn.proxy_blocking_reason()}
+    cond do
+      Mydia.Vpn.proxy_ready?() != true ->
+        %VpnUnavailableError{reason: Mydia.Vpn.proxy_blocking_reason()}
+
+      Mydia.Vpn.proxy_headers() == [] ->
+        %VpnUnavailableError{reason: :vpn_unreachable}
+
+      true ->
+        nil
+    end
   end
 
   defp vpn_refusal(%__MODULE__{}), do: nil
 
-  defp proxy_opts(%__MODULE__{proxy: proxy, headers: []}), do: [proxy: proxy]
+  defp proxy_opts(%__MODULE__{proxy: proxy} = config) do
+    case headers(config) do
+      [] -> [proxy: proxy]
+      headers -> [proxy: proxy, proxy_headers: headers]
+    end
+  end
 
-  defp proxy_opts(%__MODULE__{proxy: proxy, headers: headers}),
-    do: [proxy: proxy, proxy_headers: headers]
+  # The VPN target's credentials are read at request time: they change with
+  # every container start.
+  defp headers(%__MODULE__{target: :vpn}), do: Mydia.Vpn.proxy_headers()
+  defp headers(%__MODULE__{headers: headers}), do: headers
 
   defp direct?("", _config), do: true
   defp direct?("localhost", _config), do: true
@@ -461,7 +479,10 @@ defmodule Mydia.Net.Proxy do
     connect = [proxy: proxy, timeout: @test_timeout]
 
     connect =
-      if config.headers == [], do: connect, else: connect ++ [proxy_headers: config.headers]
+      case headers(config) do
+        [] -> connect
+        headers -> connect ++ [proxy_headers: headers]
+      end
 
     started = System.monotonic_time(:millisecond)
 

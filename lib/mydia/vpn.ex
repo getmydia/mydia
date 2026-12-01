@@ -13,6 +13,7 @@ defmodule Mydia.Vpn do
   alias Mydia.Vpn.{Config, Manager, Status}
 
   @ready_key {__MODULE__, :proxy_ready}
+  @headers_key {__MODULE__, :proxy_headers}
 
   @doc "The config last evaluated by the manager, nil before the first one."
   @spec config() :: Config.t() | nil
@@ -63,6 +64,30 @@ defmodule Mydia.Vpn do
 
   @doc "The default readiness key, for the gate."
   def ready_key, do: @ready_key
+
+  @doc """
+  The `proxy-authorization` header for gluetun's proxy, or `[]` when the gate
+  has not read the credentials (`/config/gluetun/proxyauth`) yet. The gate
+  writes it before it marks the proxy ready, so a ready proxy always has it.
+  """
+  @spec proxy_headers(term()) :: [{String.t(), String.t()}]
+  def proxy_headers(key \\ @headers_key) do
+    case :persistent_term.get(key, []) do
+      [{"proxy-authorization", _}] = headers -> headers
+      _ -> []
+    end
+  end
+
+  @doc false
+  # Written by the gate on every poll, only when the value changed.
+  @spec put_proxy_headers([{String.t(), String.t()}], term()) :: :ok
+  def put_proxy_headers(headers, key \\ @headers_key) when is_list(headers) do
+    if :persistent_term.get(key, nil) != headers, do: :persistent_term.put(key, headers)
+    :ok
+  end
+
+  @doc "The default proxy-headers key, for the gate."
+  def headers_key, do: @headers_key
 
   @doc """
   Why torrents may not run right now because of the VPN, or nil: always nil

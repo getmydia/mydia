@@ -208,6 +208,38 @@ defmodule Mydia.Net.ProxyAdapterTest do
       assert ConnectProxy.requests(proxy.log) == []
       assert Proxy.describe_error(err, "tracker.example.test") == "Built-in VPN is not connected"
     end
+
+    # gluetun's proxy takes only the generated credentials, read at request
+    # time from what the VPN gate published.
+    test "the VPN target sends gluetun's proxy credentials", %{bypass: bypass} do
+      {:ok, proxy} = ConnectProxy.start(respond: :forward)
+      headers = [{"proxy-authorization", "Basic " <> Base.encode64("mydia:s3cret")}]
+      Mydia.Vpn.put_proxy_ready(true)
+      Mydia.Vpn.put_proxy_headers(headers)
+      on_exit(fn -> Mydia.Vpn.put_proxy_headers([]) end)
+
+      {:ok, config} =
+        Proxy.effective(
+          %Mydia.Config.Schema{
+            proxy: %ProxyConfig{target: :vpn},
+            vpn: %Mydia.Config.Schema.Vpn{enabled: true}
+          },
+          @no_env
+        )
+
+      Proxy.put_config(%{config | proxy: {:http, "127.0.0.1", proxy.port, []}})
+      expect_ok(bypass)
+
+      assert {:ok, %Req.Response{status: 200}} =
+               Egress.new(:indexers,
+                 url: "http://tracker.example.test:#{bypass.port}/x",
+                 retry: false
+               )
+               |> Req.get()
+
+      assert [head] = ConnectProxy.heads(proxy.log)
+      assert head =~ ~r/^proxy-authorization: Basic #{Base.encode64("mydia:s3cret")}\r$/mi
+    end
   end
 
   test "a 407 surfaces as a proxy authentication error" do

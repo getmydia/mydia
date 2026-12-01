@@ -146,6 +146,14 @@ defmodule Mydia.Vpn.Status do
     do:
       "The VPN needs pasta, which this image is missing. Recreate the container from the official image."
 
+  def describe_known(:vpn_exec_unusable),
+    do:
+      "The VPN helper cannot enter the VPN namespace. Remove `no-new-privileges` from the container's security options, and if you drop all capabilities and set PGID, also add `SETFCAP`. Then recreate the container. Torrents that go through the VPN are stopped until then."
+
+  def describe_known(:mydia_is_root),
+    do:
+      "The built-in VPN cannot run while Mydia runs as root (PUID=0). Set PUID to a non-root user and recreate the container. Torrents that go through the VPN are stopped until then."
+
   def describe_known({:reserved_variable, name}),
     do: "MYDIA_VPN_#{name} is set by Mydia itself. Remove it from the container environment."
 

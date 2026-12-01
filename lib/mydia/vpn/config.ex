@@ -18,7 +18,11 @@ defmodule Mydia.Vpn.Config do
 
   # Gluetun variables Mydia sets itself, so a `MYDIA_VPN_` copy of one in the
   # container environment would fight it.
-  @reserved ~w(HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH)
+  @reserved ~w(HTTP_CONTROL_SERVER_ADDRESS HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH DNS_ADDRESS DNS_SERVER HTTPPROXY HTTPPROXY_LISTENING_ADDRESS HTTPPROXY_STEALTH HTTPPROXY_USER HTTPPROXY_PASSWORD FIREWALL FIREWALL_ENABLED_DISABLING_IT_SHOOTS_YOU_IN_YOUR_FOOT)
+  # The root loop drops every MYDIA_VPN_ variable with these prefixes too
+  # (docker/vpn-preflight.sh, run_with_gluetun_env): gluetun's firewall is
+  # forced on and its proxy is Mydia's.
+  @reserved_prefixes ~w(FIREWALL_ HTTPPROXY_)
   @default_port 51413
   @default_control_port %Vpn{}.control_port
   @default_proxy_port %Vpn{}.proxy_port
@@ -113,6 +117,22 @@ defmodule Mydia.Vpn.Config do
   @spec proxy_tuple(t()) :: {:http, String.t(), pos_integer(), []}
   def proxy_tuple(%__MODULE__{proxy_port: port}), do: {:http, "127.0.0.1", port, []}
 
+  @doc """
+  The `proxy-authorization` header for gluetun's proxy, from
+  `<gluetun_dir>/proxyauth` (`user:password`, written by the root loop at
+  each boot), or `:error` when the file is missing, unreadable or malformed.
+  """
+  @spec proxy_auth_headers(Path.t()) :: {:ok, [{String.t(), String.t()}]} | :error
+  def proxy_auth_headers(gluetun_dir) do
+    with {:ok, body} <- File.read(Path.join(gluetun_dir, "proxyauth")),
+         [user, password] when user != "" and password != "" <-
+           String.split(String.trim(body), ":", parts: 2) do
+      {:ok, [{"proxy-authorization", "Basic " <> Base.encode64(user <> ":" <> password)}]}
+    else
+      _ -> :error
+    end
+  end
+
   @doc "The gluetun variables Mydia reserves, without the `MYDIA_VPN_` prefix."
   @spec reserved() :: [String.t()]
   def reserved, do: @reserved
@@ -141,7 +161,15 @@ defmodule Mydia.Vpn.Config do
   end
 
   defp reserved_warnings(env) do
-    for name <- @reserved, Map.has_key?(env, "MYDIA_VPN_" <> name), do: {:reserved_variable, name}
+    exact = for name <- @reserved, Map.has_key?(env, "MYDIA_VPN_" <> name), do: name
+
+    prefixed =
+      for "MYDIA_VPN_" <> name <- Map.keys(env),
+          name not in @reserved,
+          String.starts_with?(name, @reserved_prefixes),
+          do: name
+
+    for name <- exact ++ Enum.sort(prefixed), do: {:reserved_variable, name}
   end
 
   defp moved_warnings(pairs), do: for({old, new} <- pairs, do: {:moved_config_key, old, new})
