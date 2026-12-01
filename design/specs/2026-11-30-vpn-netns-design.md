@@ -109,7 +109,11 @@ When the VPN is wanted, the root loop:
    port forwarding (`-T none -U none` and no inbound ports other than the
    loopback forwards listed under "Reaching services inside"), and
    `--no-map-gw`, so the gateway address does not lead to the outer
-   host's loopback. pasta copies
+   host's loopback. `--host-lo-to-ns-lo` makes those loopback forwards land
+   on the namespace's loopback (by default pasta delivers them to the
+   interface address, where nothing listens), and `--runas 0` keeps pasta
+   root (dropping to nobody, its default, leaves it unable to join a
+   namespace owned by the container's user namespace). pasta copies
    the outer addresses and routes, IPv6 included, into the netns.
 5. Starts the engine with `ip netns exec vpn`, which also bind-mounts the
    netns `resolv.conf`.

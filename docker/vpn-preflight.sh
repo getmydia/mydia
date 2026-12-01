@@ -269,8 +269,15 @@ killswitch_rules() {
 # forward nothing automatically, and forward only the three loopback TCP
 # ports ($1 control, $2 proxy, $3 rqbit's API) from the outer loopback into
 # the namespace's.
+#
+# --host-lo-to-ns-lo: without it pasta delivers a loopback forward to the
+# namespace's interface address, where nothing listens (gluetun and rqbit
+# bind 127.0.0.1), and every connection is refused.
+# --runas 0: pasta started as root otherwise drops to nobody before it
+# joins the namespace, and nobody cannot setns into a namespace owned by the
+# container's user namespace ("Couldn't switch to pasta namespaces").
 pasta_args() {
-    printf '%s' "--config-net --netns $netns_file --no-map-gw -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2 -t 127.0.0.1/$3"
+    printf '%s' "--config-net --netns $netns_file --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none -t 127.0.0.1/$1 -t 127.0.0.1/$2 -t 127.0.0.1/$3"
 }
 # Reads the snapshot $1 into settings_enabled (true only for VPN_ENABLED=true,
 # last line wins), dropped (comma-separated keys outside the allowlist, each

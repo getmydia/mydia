@@ -614,8 +614,12 @@ defmodule Mydia.Vpn.PreflightScriptTest do
     test "forwards only the three loopback ports, nothing automatic" do
       {out, 0} = sh(~s(pasta_args 47800 47801 3030), [])
 
+      # --host-lo-to-ns-lo and --runas 0 were found missing by
+      # docker/vpn-netns-e2e.sh: without the first every forward lands on the
+      # namespace's interface address and is refused; without the second
+      # pasta drops to nobody and cannot join the namespace.
       assert out ==
-               "--config-net --netns /run/netns/vpn --no-map-gw -f -u none -T none -U none " <>
+               "--config-net --netns /run/netns/vpn --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
                  "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030"
 
       refute out =~ "0.0.0.0"
@@ -812,7 +816,7 @@ defmodule Mydia.Vpn.PreflightScriptTest do
       assert "ip netns exec vpn nft -f -" in lines
 
       assert ("pasta start " <>
-                "--config-net --netns #{dir}/netns/vpn --no-map-gw -f -u none -T none -U none " <>
+                "--config-net --netns #{dir}/netns/vpn --no-map-gw --host-lo-to-ns-lo --runas 0 -f -u none -T none -U none " <>
                 "-t 127.0.0.1/47800 -t 127.0.0.1/47801 -t 127.0.0.1/3030") in lines
 
       assert File.read!(Path.join(dir, "etc/netns/vpn/resolv.conf")) == "nameserver 127.0.0.1\n"
