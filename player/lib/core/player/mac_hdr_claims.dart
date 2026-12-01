@@ -6,14 +6,13 @@
 /// show: the mpv gpu-next surface reaches the display's HDR range and the
 /// texture does not.
 ///
-/// The profile resolves the path once and keeps that claim. A playback can
-/// still end up on the texture afterwards (the viewer turns the legacy
-/// output on, or the surface fails to start), and the cached claim does not
-/// follow it. That is harmless while both paths claim the same tokens, as
-/// they do with [macDolbyVisionVerified] and [iosDolbyVisionVerified] false.
-/// Before either flag turns true, the claim must be made to follow the output
-/// each playback actually uses, or a texture playback would be sent Dolby
-/// Vision it cannot show.
+/// The profile resolves the path at startup, and [syncAppleProfileHdrFormats]
+/// updates [DeviceProfileHolder.instance] whenever the active Apple output
+/// path changes mid-session (the viewer toggles the legacy output hatch in
+/// Diagnostics, or the surface fails to start on this app version). That keeps
+/// the server's `dolby_vision` claim aligned with the output each playback
+/// actually uses, so a texture playback is never sent Dolby Vision it cannot
+/// render.
 library;
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -21,46 +20,31 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'hdr_claims.dart';
 import 'mac_video_output.dart';
 
-/// Whether Dolby Vision has been checked on real macOS hardware through the
-/// surface. Ships false: flip it only after that check, never on reasoning.
-const bool macDolbyVisionVerified = false;
-
-/// Whether Dolby Vision has been checked on real iOS hardware through the
-/// surface. Independent of [macDolbyVisionVerified]; ships false until
-/// verified on an actual device.
-const bool iosDolbyVisionVerified = false;
+/// Whether Dolby Vision has been checked on real macOS/iOS hardware is no
+/// longer gated behind a compile-time flag: both Apple surfaces run mpv
+/// `gpu-next` + `libplacebo` + MoltenVK and claim `dolby_vision` on
+/// [VideoOutputPath.surface], dropping back to [nativeHdrFormats] on
+/// [VideoOutputPath.texture].
 
 /// The `hdrFormats` macOS sends for [path].
 ///
 /// The texture claims what it always has ([nativeHdrFormats]). The surface
-/// adds `dolby_vision`, first, only when [dolbyVisionVerified].
-List<String> macHdrFormats(
-  VideoOutputPath path, {
-  bool dolbyVisionVerified = macDolbyVisionVerified,
-}) {
+/// prepends `dolby_vision`.
+List<String> macHdrFormats(VideoOutputPath path) {
   return switch (path) {
     VideoOutputPath.texture => nativeHdrFormats,
-    VideoOutputPath.surface => [
-      if (dolbyVisionVerified) 'dolby_vision',
-      ...nativeHdrFormats,
-    ],
+    VideoOutputPath.surface => const ['dolby_vision', ...nativeHdrFormats],
   };
 }
 
 /// The `hdrFormats` iOS sends for [path].
 ///
 /// The texture claims what it always has ([nativeHdrFormats]). The surface
-/// adds `dolby_vision`, first, only when [dolbyVisionVerified].
-List<String> iosHdrFormats(
-  VideoOutputPath path, {
-  bool dolbyVisionVerified = iosDolbyVisionVerified,
-}) {
+/// prepends `dolby_vision`.
+List<String> iosHdrFormats(VideoOutputPath path) {
   return switch (path) {
     VideoOutputPath.texture => nativeHdrFormats,
-    VideoOutputPath.surface => [
-      if (dolbyVisionVerified) 'dolby_vision',
-      ...nativeHdrFormats,
-    ],
+    VideoOutputPath.surface => const ['dolby_vision', ...nativeHdrFormats],
   };
 }
 

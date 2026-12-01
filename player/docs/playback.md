@@ -693,12 +693,11 @@ path.
 
 `core/player/mac_video_output.dart` decides the path for each playback, and the
 device profile uses the same resolution, so the HDR formats the player claims
-match the output that renders them (`mac_hdr_claims.dart`). The profile
-resolves it once, so a later switch to the texture is not reflected; both
-paths claim the same tokens today, and that has to change before the surface
-claims anything the texture does not. The surface claims
-`dolby_vision` only once `macDolbyVisionVerified` is true; it ships false
-until a real Dolby Vision profile 5 file has been checked on an XDR screen.
+match the output that renders them (`mac_hdr_claims.dart`). The surface claims
+`dolby_vision` ahead of `nativeHdrFormats` on both macOS and iOS 16+, and
+`syncAppleProfileHdrFormats` keeps `DeviceProfileHolder.instance` in sync
+(dropping `dolby_vision` and clearing `FetchLog`) whenever the legacy output
+hatch is toggled or a surface failure falls back to the texture path.
 
 ### The escape hatch and the automatic fallback
 

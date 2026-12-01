@@ -1,13 +1,21 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, debugPrintStack, visibleForTesting;
+    show
+        TargetPlatform,
+        debugPrint,
+        debugPrintStack,
+        defaultTargetPlatform,
+        kIsWeb,
+        listEquals,
+        visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../cache/fetch_log.dart';
 import '../settings/settings_providers.dart';
 import '../update/update_provider.dart';
 import 'device_profile.dart';
+import 'mac_hdr_claims.dart';
 import 'mac_video_output.dart';
 
 /// This device's decode-capability profile, probed once per app session and
@@ -106,10 +114,26 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
 Future<void> applyDetectedProfile(
   DeviceProfileHolder holder,
   DeviceProfile profile,
-  FetchLog fetchLog,
-) async {
+  FetchLog fetchLog, {
+  TargetPlatform? platform,
+  bool? isWeb,
+}) async {
   final wasUnset = holder.profile == null;
-  holder.profile = profile;
+  final pendingPath = holder.pendingAppleOutputPath;
+  holder.pendingAppleOutputPath = null;
+  var resolvedProfile = profile;
+  if (pendingPath != null && !(isWeb ?? kIsWeb)) {
+    final target = platform ?? defaultTargetPlatform;
+    final nextHdr = switch (target) {
+      TargetPlatform.iOS => iosHdrFormats(pendingPath),
+      TargetPlatform.macOS => macHdrFormats(pendingPath),
+      _ => null,
+    };
+    if (nextHdr != null) {
+      resolvedProfile = profile.copyWith(hdrFormats: nextHdr);
+    }
+  }
+  holder.profile = resolvedProfile;
   if (!wasUnset) return;
 
   try {
@@ -117,6 +141,48 @@ Future<void> applyDetectedProfile(
   } catch (error, stackTrace) {
     debugPrint(
       'Failed to clear fetch log after device profile resolved: $error',
+    );
+    debugPrintStack(stackTrace: stackTrace);
+  }
+}
+
+/// Updates [holder.profile]'s `hdrFormats` to match the active Apple output
+/// [path], and clears [fetchLog] when the advertised HDR tokens change so
+/// cached `directPlaySupported` / `streamingCandidates` answers are refreshed.
+///
+/// If called before the initial probe settles (`holder.profile == null`),
+/// records [path] on `holder.pendingAppleOutputPath` so [applyDetectedProfile]
+/// applies it as soon as the profile is assigned. No-op on non-Apple platforms
+/// or when the HDR token list is unchanged.
+Future<void> syncAppleProfileHdrFormats(
+  DeviceProfileHolder holder,
+  VideoOutputPath path,
+  FetchLog fetchLog, {
+  TargetPlatform? platform,
+  bool? isWeb,
+}) async {
+  if (isWeb ?? kIsWeb) return;
+  final target = platform ?? defaultTargetPlatform;
+  final nextHdr = switch (target) {
+    TargetPlatform.iOS => iosHdrFormats(path),
+    TargetPlatform.macOS => macHdrFormats(path),
+    _ => null,
+  };
+  if (nextHdr == null) return;
+
+  final profile = holder.profile;
+  if (profile == null) {
+    holder.pendingAppleOutputPath = path;
+    return;
+  }
+  if (listEquals(profile.hdrFormats, nextHdr)) return;
+
+  holder.profile = profile.copyWith(hdrFormats: nextHdr);
+  try {
+    await fetchLog.clearAll();
+  } catch (error, stackTrace) {
+    debugPrint(
+      'Failed to clear fetch log after Apple output path changed: $error',
     );
     debugPrintStack(stackTrace: stackTrace);
   }

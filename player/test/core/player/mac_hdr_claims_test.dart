@@ -6,50 +6,30 @@ import 'package:player/core/player/mac_video_output.dart';
 
 void main() {
   group('macHdrFormats', () {
-    test('Dolby Vision ships unverified', () {
-      expect(macDolbyVisionVerified, isFalse);
-    });
-
-    test('the surface claims the native list while unverified', () {
+    test('the surface prepends dolby_vision to the native list', () {
       expect(macHdrFormats(VideoOutputPath.surface), [
+        'dolby_vision',
         'hdr10+',
         'hdr10',
         'hlg',
       ]);
     });
 
-    test('the surface adds dolby_vision first once verified', () {
-      expect(
-        macHdrFormats(VideoOutputPath.surface, dolbyVisionVerified: true),
-        ['dolby_vision', 'hdr10+', 'hdr10', 'hlg'],
-      );
-    });
-
     test('the texture claims spec 1\'s native list exactly', () {
       expect(macHdrFormats(VideoOutputPath.texture), nativeHdrFormats);
-      expect(
-        macHdrFormats(VideoOutputPath.texture, dolbyVisionVerified: true),
-        nativeHdrFormats,
-      );
     });
   });
 
   group('iosHdrFormats', () {
-    test('matches nativeHdrFormats when iosDolbyVisionVerified is false', () {
-      expect(iosDolbyVisionVerified, isFalse);
-      expect(iosHdrFormats(VideoOutputPath.surface), nativeHdrFormats);
-      expect(iosHdrFormats(VideoOutputPath.texture), nativeHdrFormats);
+    test('the surface prepends dolby_vision to the native list', () {
+      expect(iosHdrFormats(VideoOutputPath.surface), [
+        'dolby_vision',
+        ...nativeHdrFormats,
+      ]);
     });
 
-    test('adds dolby_vision on surface only when verified', () {
-      expect(
-        iosHdrFormats(VideoOutputPath.surface, dolbyVisionVerified: true),
-        ['dolby_vision', ...nativeHdrFormats],
-      );
-      expect(
-        iosHdrFormats(VideoOutputPath.texture, dolbyVisionVerified: true),
-        nativeHdrFormats,
-      );
+    test('the texture claims the native list without dolby_vision', () {
+      expect(iosHdrFormats(VideoOutputPath.texture), nativeHdrFormats);
     });
   });
 

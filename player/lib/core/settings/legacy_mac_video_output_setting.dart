@@ -5,6 +5,11 @@ library;
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../cache/fetch_log.dart';
+import '../player/device_profile.dart';
+import '../player/device_profile_provider.dart';
+import '../player/mac_video_output.dart';
+import '../update/update_provider.dart';
 import 'settings_providers.dart';
 
 part 'legacy_mac_video_output_setting.g.dart';
@@ -29,12 +34,27 @@ class LegacyMacVideoOutput extends _$LegacyMacVideoOutput {
   Future<void> set(bool enabled) async {
     _chosen = enabled;
     state = AsyncData(enabled);
+    final settings = ref.read(coreSettingsServiceProvider);
+    final readVersion = ref.read(installedVersionReaderProvider);
+    final fetchLog = ref.read(fetchLogProvider);
+    var persisted = true;
     try {
-      await ref
-          .read(coreSettingsServiceProvider)
-          .setLegacyMacVideoOutput(enabled);
+      await settings.setLegacyMacVideoOutput(enabled);
     } catch (e) {
+      persisted = false;
       debugPrint('[LegacyMacVideoOutput] Could not persist: $e');
     }
+    if (!persisted || _chosen != enabled) return;
+    final choice = await resolveVideoOutputChoice(
+      readLegacyHatch: () async => enabled,
+      readFailedVersion: settings.getMacSurfaceFailedVersion,
+      appVersion: await readInstalledVersion(readVersion),
+    );
+    if (_chosen != enabled) return;
+    await syncAppleProfileHdrFormats(
+      DeviceProfileHolder.instance,
+      choice.path,
+      fetchLog,
+    );
   }
 }
