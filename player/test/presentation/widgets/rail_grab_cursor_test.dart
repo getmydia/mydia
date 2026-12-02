@@ -86,6 +86,44 @@ void main() {
     );
   });
 
+  testWidgets('a mostly vertical swipe with some drift scrolls the page', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host());
+
+    // A web trackpad swipe arrives as wheel events that rarely have a dx of
+    // exactly zero. Left to Flutter, the rail claims any nonzero dx on its
+    // own axis and the page never moves.
+    await _wheelOverRail(tester, const Offset(3, 120));
+
+    expect(_page(tester).pixels, greaterThan(0));
+    expect(_rail(tester).pixels, 0);
+  });
+
+  testWidgets('a mostly horizontal swipe with some drift scrolls the rail', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host());
+
+    await _wheelOverRail(tester, const Offset(120, 3));
+
+    expect(_rail(tester).pixels, greaterThan(0));
+    expect(_page(tester).pixels, 0);
+  });
+
+  testWidgets('drift goes to the rail once the page cannot move', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host());
+
+    // Upward at the top: the page has nowhere to go, so the rail is not
+    // starved of the sideways part of the gesture.
+    await _wheelOverRail(tester, const Offset(30, -120));
+
+    expect(_page(tester).pixels, 0);
+    expect(_rail(tester).pixels, greaterThan(0));
+  });
+
   testWidgets('Shift+wheel over a rail scrolls the rail', (tester) async {
     await tester.pumpWidget(_host());
 
