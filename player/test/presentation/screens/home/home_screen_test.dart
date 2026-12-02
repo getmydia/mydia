@@ -68,7 +68,7 @@ Future<List<String>> pumpHome(
   List<MediaSource> sources, {
   HomeScope scope = const AllServers(),
   bool settle = true,
-  Size size = const Size(1280, 2400),
+  Size size = const Size(1280, 2600),
   List<Override> overrides = const [],
 }) async {
   final pushed = <String>[];

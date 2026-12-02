@@ -73,7 +73,6 @@ class _HomeContinueWatchingRowState
           (i) =>
               ContinueWatchingCard.hasCaptionFor(i, trailingLabel: _label(i)),
         ),
-        hasTimeLeft: items.any(ContinueWatchingCard.hasTimeLeftFor),
       ),
       onTitleTap: widget.onTitleTap,
       posterFor: (context, item) => ContinueWatchingCard(
