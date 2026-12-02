@@ -4,7 +4,7 @@ import '../../core/theme/palette.dart';
 import '../../domain/detail/detail_views.dart';
 import '../../l10n/l10n.dart';
 import 'detail_art_image.dart';
-import 'horizontal_wheel_scroll.dart';
+import 'rail_grab_cursor.dart';
 
 /// Horizontal rail of cast members below the detail hero. Renders nothing
 /// when [members] is empty — there is no empty state, the section just
@@ -45,9 +45,8 @@ class CastRail extends StatelessWidget {
         const SizedBox(height: 14),
         SizedBox(
           height: 128,
-          child: HorizontalWheelScroll(
-            builder: (context, controller) => ListView.builder(
-              controller: controller,
+          child: RailGrabCursor(
+            child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
               itemCount: members.length,

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/domain/detail/detail_views.dart';
 import 'package:player/l10n/l10n.dart';
@@ -52,7 +53,7 @@ void main() {
     expect(find.byIcon(Icons.person_rounded), findsOneWidget);
   });
 
-  testWidgets('a vertical wheel scrolls the cast rail', (tester) async {
+  testWidgets('Shift+wheel scrolls the cast rail', (tester) async {
     await tester.pumpWidget(
       _host(
         CastRail(
@@ -74,12 +75,16 @@ void main() {
     // the sole, unconstrained-height child of a Scaffold body, so its render
     // box stretches to the full 600px test surface even though the rail only
     // paints its top ~166px. getCenter(find.byType(CastRail)) then lands in
-    // that empty lower region and never reaches the wheel listener. In the
+    // that empty lower region and never reaches the rail. In the
     // real app CastRail sits inside a scrolling page body, where its box
     // hugs its content and this divergence does not occur.
     final pointer = TestPointer(1, PointerDeviceKind.mouse);
     pointer.hover(tester.getCenter(find.byType(ListView)));
+    // A plain vertical wheel is the page's (see RailGrabCursor); Shift turns
+    // it onto the rail's axis.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendEventToBinding(pointer.scroll(const Offset(0, 200)));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
 
     expect(position.pixels, greaterThan(0));

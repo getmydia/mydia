@@ -9,6 +9,7 @@
 //
 // Requires --dart-define=MYDIA_FORCE_TV=true.
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -174,6 +175,22 @@ void main() {
       await pumpRails(tester, a: reordered, b: _ids('b'), keyed: true);
 
       expect(focused(), 'a-5');
+    });
+
+    testWidgets('a hovering mouse shows no arrows on the television tier', (
+      tester,
+    ) async {
+      await pumpRails(tester, a: _ids('a'), b: _ids('b'));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(
+        tester.getCenter(find.byKey(const ValueKey('rail-a'))),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(HorizontalRail.nextArrowKey), findsNothing);
+      expect(find.byKey(HorizontalRail.previousArrowKey), findsNothing);
     });
   }, skip: skipReason);
 }

@@ -17,7 +17,7 @@ import '../../../l10n/l10n.dart';
 import '../../widgets/browse_grid.dart';
 import '../../widgets/browse_scaffold.dart';
 import '../../widgets/glass/glass_chip.dart';
-import '../../widgets/horizontal_wheel_scroll.dart';
+import '../../widgets/rail_grab_cursor.dart';
 import '../../widgets/source_artwork.dart';
 import '../detail/detail_links.dart';
 import 'scene_sequence_links.dart';
@@ -266,9 +266,8 @@ class _KindChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FocusMemoryRegion(
-      child: HorizontalWheelScroll(
-        builder: (context, controller) => SingleChildScrollView(
-          controller: controller,
+      child: RailGrabCursor(
+        child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: BackdropGroup(

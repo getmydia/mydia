@@ -40,6 +40,14 @@
   "@commonRefresh": {
     "description": "Tooltip of a button that reloads a list."
   },
+  "railScrollBack": "Scroll back",
+  "@railScrollBack": {
+    "description": "Tooltip of the arrow button that appears at the start of a horizontal row of posters when the mouse hovers it, and scrolls the row back toward its first items."
+  },
+  "railScrollForward": "Scroll forward",
+  "@railScrollForward": {
+    "description": "Tooltip of the arrow button that appears at the end of a horizontal row of posters when the mouse hovers it, and scrolls the row on to further items."
+  },
   "commonSend": "Send",
   "@commonSend": {
     "description": "Button that sends something (for example logs) to the developers."
