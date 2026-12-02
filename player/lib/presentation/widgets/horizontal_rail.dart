@@ -4,8 +4,9 @@ import '../../core/focus/focus_memory.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/player/input_capabilities.dart';
 import '../../core/theme/palette.dart';
+import '../../l10n/l10n.dart';
 import 'focus_emphasis.dart';
-import 'horizontal_wheel_scroll.dart';
+import 'rail_grab_cursor.dart';
 import 'rail_focus_scroller.dart';
 
 /// The scroll-and-fade shell shared by the app's horizontal rails.
@@ -62,6 +63,17 @@ class HorizontalRail extends StatefulWidget {
     return FocusEmphasis.bleed(height, focusSize).ceilToDouble();
   }
 
+  /// The hover arrows' keys. Keys need only be unique among siblings, so
+  /// every rail on a screen can share them; scope a finder to one rail with
+  /// `find.descendant`.
+  static const previousArrowKey = ValueKey('horizontal-rail-previous');
+  static const nextArrowKey = ValueKey('horizontal-rail-next');
+
+  /// How much of the visible width one arrow click moves. Less than a whole
+  /// page, so the card cut off at the edge stays in view and the viewer keeps
+  /// their place.
+  static const double arrowPageFraction = 0.8;
+
   @override
   State<HorizontalRail> createState() => _HorizontalRailState();
 }
@@ -96,6 +108,10 @@ class _HorizontalRailState extends State<HorizontalRail>
   // stranded over a rail whose items already fit on screen.
   bool _showLeftFade = false;
   bool _showRightFade = false;
+
+  /// Whether a mouse is over the rail. The arrows only show then, which keeps
+  /// them off touch screens entirely: a touch never hovers.
+  bool _hovered = false;
 
   @override
   void initState() {
@@ -172,12 +188,11 @@ class _HorizontalRailState extends State<HorizontalRail>
         : {for (var i = 0; i < widget.itemCount; i++) itemId(i): i};
     final slotId = indexById?.length == widget.itemCount ? itemId : null;
 
-    // The wrapper is what makes a plain mouse wheel move the rail; the
-    // controller stays owned here because the edge fades listen to it.
-    final list = HorizontalWheelScroll(
-      controller: _scrollController,
-      builder: (context, controller) => ListView.builder(
-        controller: controller,
+    // The controller stays owned here because the edge fades and the arrows
+    // listen to it.
+    final list = RailGrabCursor(
+      child: ListView.builder(
+        controller: _scrollController,
         scrollDirection: Axis.horizontal,
         scrollCacheExtent: directional
             ? const ScrollCacheExtent.pixels(_directionalCacheExtent)
@@ -213,15 +228,74 @@ class _HorizontalRailState extends State<HorizontalRail>
       ),
     );
 
-    return SizedBox(
+    // A vertical wheel scrolls the page, never a rail (see RailGrabCursor),
+    // so a mouse with no tilt wheel needs another way along: arrows on hover.
+    // Never on the television tier, where focus moves the rail.
+    final arrows = !directional && _hovered;
+
+    final rail = SizedBox(
       height: widget.height + bleed * 2,
       child: Stack(
         children: [
           if (directional) FocusMemoryRegion(child: list) else list,
           if (_showLeftFade) _buildFade(widget.leftFadeKey, atStart: true),
           if (_showRightFade) _buildFade(widget.rightFadeKey, atStart: false),
+          if (arrows && _showLeftFade) _buildArrow(forward: false),
+          if (arrows && _showRightFade) _buildArrow(forward: true),
         ],
       ),
+    );
+    if (directional) return rail;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: rail,
+    );
+  }
+
+  void _page({required bool forward}) {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final step = position.viewportDimension * HorizontalRail.arrowPageFraction;
+    final target = (position.pixels + (forward ? step : -step)).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    _scrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Widget _buildArrow({required bool forward}) {
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final button = Material(
+      color: palette.surfaceHigh.withValues(alpha: 0.92),
+      shape: CircleBorder(side: BorderSide(color: palette.border)),
+      elevation: 2,
+      child: IconButton(
+        key: forward
+            ? HorizontalRail.nextArrowKey
+            : HorizontalRail.previousArrowKey,
+        tooltip: forward ? l10n.railScrollForward : l10n.railScrollBack,
+        color: palette.textPrimary,
+        // Mirrored under RTL by the icon itself, as the list's axis is.
+        icon: Icon(
+          forward ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+        ),
+        onPressed: () => _page(forward: forward),
+      ),
+    );
+    // Start and end, not left and right, so RTL puts "forward" where the
+    // list continues.
+    return PositionedDirectional(
+      start: forward ? null : 4,
+      end: forward ? 4 : null,
+      top: 0,
+      bottom: 0,
+      child: Center(child: button),
     );
   }
 

@@ -15,7 +15,7 @@ import '../../widgets/freshness_header.dart';
 import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/glass/glass_sheet.dart';
 import '../../widgets/glass_surface.dart';
-import '../../widgets/horizontal_wheel_scroll.dart';
+import '../../widgets/rail_grab_cursor.dart';
 import '../../widgets/toast/toaster.dart';
 import '../../widgets/window_chrome/window_title_row.dart';
 import '../../../core/downloads/download_providers.dart';
@@ -369,36 +369,41 @@ class DownloadsScreen extends ConsumerWidget {
         ),
         SizedBox(
           height: 160,
-          child: HorizontalWheelScroll(
-            builder: (context, controller) {
-              final directional = InputCapabilities.directionalPrimary;
-              final list = ListView.builder(
-                controller: controller,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: failed.length,
-                itemBuilder: (context, index) {
-                  final task = failed[index];
-                  final card = Container(
-                    key: ValueKey('failed-download-${task.id}'),
-                    width: 300,
-                    margin: const EdgeInsets.only(right: 12),
-                    child: _buildFailedDownloadCard(context, ref, task),
-                  );
-                  return directional
-                      ? FocusMemoryItem(id: task.id, index: index, child: card)
-                      : card;
-                },
-              );
-              // A row: entering it from the grid below returns to the card
-              // that left it.
-              return directional
-                  ? FocusMemoryRegion(
-                      debugLabel: 'downloads-failed',
-                      child: list,
-                    )
-                  : list;
-            },
+          child: RailGrabCursor(
+            child: Builder(
+              builder: (context) {
+                final directional = InputCapabilities.directionalPrimary;
+                final list = ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: failed.length,
+                  itemBuilder: (context, index) {
+                    final task = failed[index];
+                    final card = Container(
+                      key: ValueKey('failed-download-${task.id}'),
+                      width: 300,
+                      margin: const EdgeInsets.only(right: 12),
+                      child: _buildFailedDownloadCard(context, ref, task),
+                    );
+                    return directional
+                        ? FocusMemoryItem(
+                            id: task.id,
+                            index: index,
+                            child: card,
+                          )
+                        : card;
+                  },
+                );
+                // A row: entering it from the grid below returns to the card
+                // that left it.
+                return directional
+                    ? FocusMemoryRegion(
+                        debugLabel: 'downloads-failed',
+                        child: list,
+                      )
+                    : list;
+              },
+            ),
           ),
         ),
       ],

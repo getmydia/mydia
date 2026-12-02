@@ -13,7 +13,7 @@ import '../../../l10n/l10n.dart';
 import '../../widgets/episode_rail.dart';
 import '../../widgets/focus_highlight.dart';
 import '../../widgets/glass_surface.dart';
-import '../../widgets/horizontal_wheel_scroll.dart';
+import '../../widgets/rail_grab_cursor.dart';
 import '../../widgets/toast/toaster.dart';
 import '../../widgets/watch_indicator.dart';
 import '../detail/detail_providers.dart';
@@ -132,47 +132,48 @@ class ShowSeasonSection extends ConsumerWidget {
         const SizedBox(height: 16),
         SizedBox(
           height: 44,
-          child: HorizontalWheelScroll(
-            builder: (context, controller) {
-              final list = ListView.builder(
-                controller: controller,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: availableSeasons.length,
-                itemBuilder: (context, index) {
-                  final season = availableSeasons[index];
-                  final unwatched =
-                      season.watchStatus?.unwatchedEpisodeCount ?? 0;
-                  final isSelected = season.number == selectedSeason;
+          child: RailGrabCursor(
+            child: Builder(
+              builder: (context) {
+                final list = ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: availableSeasons.length,
+                  itemBuilder: (context, index) {
+                    final season = availableSeasons[index];
+                    final unwatched =
+                        season.watchStatus?.unwatchedEpisodeCount ?? 0;
+                    final isSelected = season.number == selectedSeason;
 
-                  final chip = _SeasonChip(
-                    label: context.l10n.downloadsSeasonNumber(season.number),
-                    unwatched: unwatched,
-                    watchStatus: season.watchStatus,
-                    isSelected: isSelected,
-                    onTap: () {
-                      ref
-                          .read(selectedSeasonProvider(key).notifier)
-                          .select(season.number);
-                    },
-                  );
-                  return Padding(
-                    key: ValueKey('season-chip-${season.number}'),
-                    padding: const EdgeInsets.only(right: 10),
-                    child: directional
-                        ? FocusMemoryItem(
-                            id: season.number,
-                            index: index,
-                            child: chip,
-                          )
-                        : chip,
-                  );
-                },
-              );
-              // The season selector is a button bar: entering it from the
-              // episodes below returns to the season that left it.
-              return directional ? FocusMemoryRegion(child: list) : list;
-            },
+                    final chip = _SeasonChip(
+                      label: context.l10n.downloadsSeasonNumber(season.number),
+                      unwatched: unwatched,
+                      watchStatus: season.watchStatus,
+                      isSelected: isSelected,
+                      onTap: () {
+                        ref
+                            .read(selectedSeasonProvider(key).notifier)
+                            .select(season.number);
+                      },
+                    );
+                    return Padding(
+                      key: ValueKey('season-chip-${season.number}'),
+                      padding: const EdgeInsets.only(right: 10),
+                      child: directional
+                          ? FocusMemoryItem(
+                              id: season.number,
+                              index: index,
+                              child: chip,
+                            )
+                          : chip,
+                    );
+                  },
+                );
+                // The season selector is a button bar: entering it from the
+                // episodes below returns to the season that left it.
+                return directional ? FocusMemoryRegion(child: list) : list;
+              },
+            ),
           ),
         ),
       ],
