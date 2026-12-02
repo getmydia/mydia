@@ -98,7 +98,7 @@ void main() {
       expect(tester.getCenter(poster).dx, 200);
     });
 
-    testWidgets('the first rail draws 280-wide landscape cards', (
+    testWidgets('the first rail draws 320-wide landscape cards', (
       tester,
     ) async {
       await _pump(tester, const Size(1280, 3000));
@@ -107,7 +107,7 @@ void main() {
       final card = find.descendant(
         of: first,
         matching: find.byWidgetPredicate(
-          (w) => w is SizedBox && w.width == 280,
+          (w) => w is SizedBox && w.width == 320,
         ),
       );
       expect(card, findsWidgets);

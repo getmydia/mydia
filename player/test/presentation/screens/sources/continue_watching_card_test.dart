@@ -8,8 +8,10 @@ import 'package:player/presentation/screens/sources/continue_watching_card.dart'
 import 'package:player/l10n/gen/app_localizations.dart';
 import 'package:player/presentation/widgets/focus_emphasis.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
+import 'package:player/presentation/widgets/poster_frame.dart';
 import 'package:player/presentation/widgets/source_artwork.dart';
 
+import '../../../test_utils/poster_contract.dart';
 import 'fake_media_source.dart';
 
 ItemSummary _item({int duration = 3600, int progress = 2280}) => ItemSummary(
@@ -54,10 +56,21 @@ Future<void> _pump(
 }
 
 void main() {
+  runPosterDepthContract(
+    description: 'ContinueWatchingCard',
+    // No duration, so no localized time left: the contract's host has no
+    // localizations.
+    build: () => ContinueWatchingCard(
+      item: _item(duration: 0, progress: 0),
+      onTap: () {},
+    ),
+  );
+
   testWidgets('shows the title, progress and time left', (tester) async {
     await _pump(tester, _item());
 
     expect(find.text('Night Ferry'), findsOneWidget);
+    // A movie's caption is its time left.
     expect(find.text('22m left'), findsOneWidget);
     final bar = tester.widget<LinearProgressIndicator>(
       find.byKey(const Key('continue-card-progress')),
@@ -88,7 +101,7 @@ void main() {
   ) async {
     await _pump(tester, episode());
     expect(find.text('Saltmarsh'), findsOneWidget);
-    expect(find.text('S1 · E2 · The Low Tide'), findsOneWidget);
+    expect(find.text('S1 · E2 · The Low Tide · 50m left'), findsOneWidget);
 
     await _pump(tester, _item());
     expect(find.text('Night Ferry'), findsOneWidget);
@@ -113,7 +126,7 @@ void main() {
         ),
       );
       expect(find.text('The Low Tide'), findsOneWidget);
-      expect(find.text('S1 · E2'), findsOneWidget);
+      expect(find.text('S1 · E2 · 50m left'), findsOneWidget);
     },
   );
 
@@ -146,7 +159,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Server a +2'), findsOneWidget);
+    expect(find.text('22m left · Server a +2'), findsOneWidget);
   });
 
   Future<void> pumpScaled(
@@ -189,7 +202,6 @@ void main() {
                         item,
                         trailingLabel: label,
                       ),
-                      hasTimeLeft: ContinueWatchingCard.hasTimeLeftFor(item),
                     ),
                     child: card,
                   );
@@ -203,29 +215,38 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('the body ends 12 px under the progress row, movie and episode', (
+  testWidgets('heightFor fits the content exactly, movie and episode', (
     tester,
   ) async {
-    // A card with no duration shows no time-left label and reserves no line
-    // for it.
-    final noDuration = _item(duration: 0, progress: 0);
-    expect(ContinueWatchingCard.hasTimeLeftFor(noDuration), isFalse);
-    for (final item in [_item(), episode(), noDuration]) {
-      // Sized the way a rail sizes it, so the gap below the progress row is
-      // exactly the body padding only if heightFor matches the content.
-      await pumpScaled(tester, item, fixedHeight: true);
-      final cardBottom = tester
-          .getBottomLeft(find.byType(ContinueWatchingCard))
-          .dy;
-      final progressRow = find.ancestor(
-        of: find.byKey(const Key('continue-card-progress')),
-        matching: find.byType(Row),
-      );
+    // No duration and no label: no time left, so no caption line.
+    final bare = _item(duration: 0, progress: 0);
+    expect(ContinueWatchingCard.hasCaptionFor(bare), isFalse);
+    expect(ContinueWatchingCard.hasCaptionFor(_item()), isTrue);
+    for (final item in [_item(), episode(), bare]) {
+      await pumpScaled(tester, item);
+      final context = tester.element(find.byType(ContinueWatchingCard));
       expect(
-        cardBottom - tester.getBottomLeft(progressRow.last).dy,
-        closeTo(12, 0.01),
+        tester.getSize(find.byType(ContinueWatchingCard)).height,
+        closeTo(
+          ContinueWatchingCard.heightFor(
+            context,
+            hasCaption: ContinueWatchingCard.hasCaptionFor(item),
+          ),
+          0.01,
+        ),
       );
     }
+  });
+
+  testWidgets('the progress bar sits inside the artwork bottom edge', (
+    tester,
+  ) async {
+    await _pump(tester, _item());
+    final art = tester.getRect(find.byType(PosterFrame));
+    final bar = tester.getRect(find.byKey(const Key('continue-card-progress')));
+    expect(bar.bottom, art.bottom);
+    expect(bar.width, art.width);
+    expect(art.size, ContinueWatchingCard.artSize);
   });
 
   testWidgets('an episode card is taller than a movie card by its caption', (
@@ -239,7 +260,7 @@ void main() {
     );
     expect(
       ContinueWatchingCard.heightFor(context, hasCaption: true),
-      lessThan(232),
+      lessThan(250),
     );
   });
 

@@ -1,20 +1,18 @@
-/// One landscape Continue Watching card: artwork over a title and a progress
-/// bar with the time left.
+/// One landscape Continue Watching card: 16:9 artwork with its progress along
+/// the bottom edge, and the title and a caption line beneath it.
 library;
-
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/depth_tokens.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/sources/item.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/ambient_backdrop_provider.dart';
 import '../../widgets/focus_emphasis.dart';
 import '../../widgets/focus_highlight.dart';
-import '../../widgets/glass_surface.dart';
+import '../../widgets/poster_frame.dart';
 import '../../widgets/source_artwork.dart';
 
 class ContinueWatchingCard extends ConsumerWidget {
@@ -26,48 +24,29 @@ class ContinueWatchingCard extends ConsumerWidget {
     this.trailingLabel,
   });
 
-  /// Muted text after the episode caption, on the same single line, such as
-  /// the server name on All servers. Null on a source's own home.
+  /// Muted text at the end of the caption line, such as the server name on
+  /// All servers. Null on a source's own home.
   final String? trailingLabel;
 
-  static const Size artSize = Size(280, 120);
+  /// The artwork's size. The card is this wide; its height adds the text
+  /// beneath (see [heightFor]).
+  static const Size artSize = Size(320, 180);
 
-  static const double _padTop = 12;
-  static const double _padSide = 14;
-  static const double _padBottom = 12;
-  static const double _captionGap = 6;
-  static const double _progressGap = 8;
-  static const double _barHeight = 4;
+  static const double _titleGap = 8;
+  static const double _captionGap = 2;
+  static const double _barHeight = 3;
 
-  /// Whether the card shows a caption line: an episode's place in its series and
-  /// its title, or a [trailingLabel] such as a server name.
+  /// Whether the card shows a caption line: an episode's place in its series
+  /// and its title, the time left, or a [trailingLabel] such as a server name.
   static bool hasCaptionFor(ItemSummary item, {String? trailingLabel}) =>
-      _captionOf(item, trailingLabel).isNotEmpty;
+      _episodeCaption(item).isNotEmpty ||
+      _timeLeft(item) != null ||
+      (trailingLabel?.isNotEmpty ?? false);
 
-  /// Whether the card shows a time-left label next to its progress bar.
-  static bool hasTimeLeftFor(ItemSummary item) => _timeLeft(item) != null;
-
-  static String _captionOf(ItemSummary item, String? trailingLabel) => [
-    if (item.ref.kind == ItemKind.episode) ...[
-      item.subtitle,
-      // The first line is the show title only when the item has one.
-      if (item.showTitle != null) item.title,
-    ],
-    trailingLabel,
-  ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
-
-  /// The card's height, computed from its content: the artwork, the body
-  /// padding, the title line, the caption line when [hasCaption], and the
-  /// progress row, all measured with the theme's text styles at the current
+  /// The card's height: the artwork, the title line and, when [hasCaption],
+  /// the caption line, measured with the theme's text styles at the current
   /// text scale. A row of cards uses the tallest.
-  ///
-  /// [hasTimeLeft] is whether any card shows the "22m left" label; without it
-  /// the progress row is just the 4 px bar.
-  static double heightFor(
-    BuildContext context, {
-    required bool hasCaption,
-    bool hasTimeLeft = true,
-  }) {
+  static double heightFor(BuildContext context, {required bool hasCaption}) {
     final textTheme = Theme.of(context).textTheme;
     // Text merges its style into the ambient DefaultTextStyle, so measure the
     // same way or the font family and weight would differ from what renders.
@@ -88,17 +67,23 @@ class ContinueWatchingCard extends ConsumerWidget {
       return height;
     }
 
-    final progressRow = hasTimeLeft
-        ? math.max(_barHeight, line(textTheme.bodySmall))
-        : _barHeight;
     return artSize.height +
-        _padTop +
-        line(textTheme.titleSmall) +
-        (hasCaption ? _captionGap + line(textTheme.bodySmall) : 0) +
-        _progressGap +
-        progressRow +
-        _padBottom;
+        _titleGap +
+        line(_titleStyle(textTheme)) +
+        (hasCaption ? _captionGap + line(textTheme.bodySmall) : 0);
   }
+
+  static TextStyle? _titleStyle(TextTheme textTheme) =>
+      textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
+
+  /// An episode's place in its series and, under a show title, its own title.
+  static List<String> _episodeCaption(ItemSummary item) => [
+    if (item.ref.kind == ItemKind.episode) ...[
+      ?item.subtitle,
+      // The title line is the show title only when the item has one.
+      if (item.showTitle != null) item.title,
+    ],
+  ].where((s) => s.isNotEmpty).toList();
 
   final ItemSummary item;
   final VoidCallback onTap;
@@ -109,6 +94,7 @@ class ContinueWatchingCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
+    final textTheme = Theme.of(context).textTheme;
     final status = watchStatusFor(item.userState, item.durationSeconds);
     final left = _timeLeft(item);
     final art = item.backdrop ?? item.poster;
@@ -123,23 +109,40 @@ class ContinueWatchingCard extends ConsumerWidget {
                 )),
               )
               .value;
-    final hoverSource = request == null
-        ? null
-        : BackdropSource(
-            imageUrl: request.url,
-            id: request.url,
-            headers: request.headers,
-            cacheKey: request.cacheKey,
-          );
-    const radius = BorderRadius.all(Radius.circular(AppTheme.radiusCard));
-    final textTheme = Theme.of(context).textTheme;
-    final caption = _captionOf(item, trailingLabel);
+    final caption = [
+      ..._episodeCaption(item),
+      if (left != null) _timeLeftText(context.l10n, left),
+      trailingLabel,
+    ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    final menu = onContextMenu;
+    final placeholder = ColoredBox(
+      color: palette.surfaceVariant,
+      child: Center(
+        child: Icon(
+          Icons.movie_outlined,
+          size: 36,
+          color: palette.textSecondary,
+        ),
+      ),
+    );
 
-    // Hovering the card drives the shell's ambient backdrop to its artwork,
-    // the way a poster does.
+    // PosterFrame publishes hovered artwork to the ambient backdrop only when
+    // it loads without headers; this region covers artwork that needs them
+    // (a Plex or Jellyfin credential), which BackdropSource can carry.
     return MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) {
-        if (hoverSource != null) publishBackdropHover(ref, hoverSource);
+        if (request != null) {
+          publishBackdropHover(
+            ref,
+            BackdropSource(
+              imageUrl: request.url,
+              id: request.url,
+              headers: request.headers,
+              cacheKey: request.cacheKey,
+            ),
+          );
+        }
       },
       onExit: (_) => clearBackdropHover(ref),
       // On the television tier it grows by the tile class, the room
@@ -148,94 +151,66 @@ class ContinueWatchingCard extends ConsumerWidget {
         onActivate: onTap,
         emphasis: true,
         emphasisSize: FocusSize.tile,
-        borderRadius: radius,
+        borderRadius: BorderRadius.circular(DepthTokens.radiusPoster),
         child: GestureDetector(
           onTap: onTap,
-          onLongPress: onContextMenu == null
-              ? null
-              : () => onContextMenu!(context),
-          onSecondaryTap: onContextMenu == null
-              ? null
-              : () => onContextMenu!(context),
+          onLongPress: menu == null ? null : () => menu(context),
+          onSecondaryTap: menu == null ? null : () => menu(context),
           child: SizedBox(
             width: artSize.width,
-            child: GlassSurface.faux(
-              fillColor: Colors.white.withValues(alpha: 0.07),
-              borderRadius: radius,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: artSize.height,
-                    child: art == null
-                        ? ColoredBox(color: palette.surfaceVariant)
-                        : SourceArtworkImage(
-                            sourceId: item.ref.sourceId,
-                            art: art,
-                            fallback: ColoredBox(color: palette.surfaceVariant),
-                          ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      _padSide,
-                      _padTop,
-                      _padSide,
-                      _padBottom,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.fromSize(
+                  size: artSize,
+                  child: PosterFrame(
+                    imageUrl: request?.url,
+                    imageHeaders: request?.headers,
+                    imageCacheKey: request?.cacheKey,
+                    placeholder: placeholder,
+                    loadingPlaceholder: ColoredBox(
+                      color: palette.surfaceVariant,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.showTitle ?? item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleSmall,
+                    overlays: [
+                      // Inside the artwork's bottom edge, clipped by its
+                      // corners. The dark track keeps the bar readable over
+                      // bright artwork.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: LinearProgressIndicator(
+                          key: const Key('continue-card-progress'),
+                          value: (status?.percentage ?? 0) / 100,
+                          minHeight: _barHeight,
+                          color: palette.primary,
+                          backgroundColor: Colors.black.withValues(alpha: 0.45),
                         ),
-                        // An episode names its place in the series; the
-                        // label (a server name) shares that one line, so
-                        // the card never grows.
-                        if (caption.isNotEmpty) ...[
-                          const SizedBox(height: _captionGap),
-                          Text(
-                            caption,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: palette.textSecondary,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: _progressGap),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  key: const Key('continue-card-progress'),
-                                  value: (status?.percentage ?? 0) / 100,
-                                  minHeight: _barHeight,
-                                  color: palette.primary,
-                                  backgroundColor: Colors.white.withValues(
-                                    alpha: 0.16,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (left != null) ...[
-                              const SizedBox(width: 10),
-                              Text(
-                                _timeLeftText(context.l10n, left),
-                                style: textTheme.bodySmall,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: _titleGap),
+                Text(
+                  item.showTitle ?? item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _titleStyle(textTheme),
+                ),
+                // One line whatever it carries, so the card never grows.
+                if (caption.isNotEmpty) ...[
+                  const SizedBox(height: _captionGap),
+                  Text(
+                    caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: palette.textSecondary,
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
           ),
         ),

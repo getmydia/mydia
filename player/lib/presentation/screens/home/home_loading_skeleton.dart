@@ -3,6 +3,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/depth_tokens.dart';
 import '../../../core/theme/palette.dart';
 import '../sources/continue_watching_card.dart';
 import '../sources/source_home_hero.dart';
@@ -245,10 +246,9 @@ class _ShimmerRail extends StatelessWidget {
     final itemWidth = landscape
         ? ContinueWatchingCard.artSize.width
         : SourcePosterRow.posterWidth;
-    // The loaded rail sizes to its tallest card; Continue Watching mixes
-    // episodes (with a caption line) and movies, so the skeleton assumes the
-    // caption, which is also what All servers always shows (server name),
-    // and a time-left label (heightFor's default).
+    // The loaded rail sizes to its tallest card. Almost every card has a
+    // caption line (an episode's place, the time left, or on All servers the
+    // server name), so the skeleton assumes one.
     final railHeight = landscape
         ? ContinueWatchingCard.heightFor(context, hasCaption: true)
         : SourcePosterRow.rowHeight;
@@ -258,7 +258,6 @@ class _ShimmerRail extends StatelessWidget {
       railHeight,
       landscape ? SourcePosterRow.landscapeFocusSize : FocusSize.poster,
     );
-    final radius = landscape ? AppTheme.radiusCard : 8.0;
     // Overflow the viewport so the rail has no empty tail that fills in later.
     final count =
         (MediaQuery.sizeOf(context).width / (itemWidth + cardSpacing)).ceil() +
@@ -296,7 +295,12 @@ class _ShimmerRail extends StatelessWidget {
                 ),
                 child: SizedBox(
                   width: itemWidth,
-                  child: _bar(color: palette.shimmerBase, radius: radius),
+                  child: landscape
+                      ? _landscapeCard(palette.shimmerBase)
+                      : _bar(
+                          color: palette.shimmerBase,
+                          radius: DepthTokens.radiusPoster,
+                        ),
                 ),
               ),
             ),
@@ -305,6 +309,23 @@ class _ShimmerRail extends StatelessWidget {
       ),
     );
   }
+
+  /// A Continue Watching card's shape: the artwork, then title and caption
+  /// lines beneath it.
+  static Widget _landscapeCard(Color color) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _bar(
+        color: color,
+        height: ContinueWatchingCard.artSize.height,
+        radius: DepthTokens.radiusPoster,
+      ),
+      const SizedBox(height: 10),
+      _bar(color: color, width: 180, height: 12, radius: 4),
+      const SizedBox(height: 6),
+      _bar(color: color, width: 120, height: 10, radius: 4),
+    ],
+  );
 
   static Widget _bar({
     required Color color,
