@@ -29,17 +29,19 @@ spec:
           # Pinned by digest as well as tag: a re-published tag cannot swap the
           # binary underneath us.
           #
-          # v1.5.0 matches the iroh the server and player link. It closes a
-          # connection leak during the relay handshake, drops unencodable
-          # packets instead of disconnecting the receiver, and keeps proxy
-          # credentials out of the debug log. It carries everything from
-          # v1.4.2 (the relay security release) and the rustls fixes
-          # (RUSTSEC-2026-0346 to 0349) that arrived in v1.4.0.
+          # v1.6.0 matches the iroh the server and player link. It adds relay
+          # protocol v3, which binds a client's handshake signature to the relay
+          # URL it dialed (GHSA-6c8f-xpqm-ff3v), and carries the noq fix for a
+          # server crash from two forged Initial packets (GHSA-58v7-prvq-5462).
+          # v3 turns on by itself because relay_urls defaults to tls.hostname;
+          # min_protocol_version is left at its default so pre-1.6 players
+          # still connect. It carries everything from v1.5.0, v1.4.2 (the relay
+          # security release) and the rustls fixes (RUSTSEC-2026-0346 to 0349).
           #
           # Before changing this line, run ./verify-image.sh <image>. A plain
           # boot test cannot catch a panic on received traffic (see README.md,
           # the v1.0.3 musl noq-udp incident).
-          image: n0computer/iroh-relay:v1.5.0@sha256:50a2f5697d8f69537037503c81b989be17eeb694dbb2d3fdfd5418c9a71c8ec6
+          image: n0computer/iroh-relay:v1.6.0@sha256:2afcc01c0176e61667f31e9f7e9f4bee6b9255132001e5f267ec2d78e409b8a8
           args: ["--config-path", "/config/config.toml"]
           ports:
             - name: http
