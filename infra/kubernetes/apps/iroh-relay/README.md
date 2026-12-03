@@ -39,7 +39,33 @@ Mydia's own crates are not affected, since all three `Cargo.lock` files already
 resolve `noq-udp 1.4.0`. This is purely a property of the prebuilt relay image,
 so do not change anything in `native/` or `player/rust/` in response to it.
 
-## v1.5.0 is live (2026-11-20)
+## v1.6.0 is live (2026-12-03)
+
+Both relays moved from v1.5.0 to v1.6.0 on 2026-12-03, alongside the iroh 1.6.0
+bump in `native/mydia_p2p_core`, after `verify-image.sh` passed against the
+multi-platform digest. v1.6.0 adds relay protocol v3, which binds a client's
+handshake signature to the relay URL it dialed so a malicious relay cannot
+replay it to ours (GHSA-6c8f-xpqm-ff3v), and carries noq's fix for a crash from
+two forged Initial packets in one datagram (GHSA-58v7-prvq-5462).
+
+v3 is on without config changes here: `relay_urls` defaults to `https://` plus
+`tls.hostname`, which is the name clients dial, and `https_bind_addr` is 443.
+`min_protocol_version` is left at its default so pre-1.6 players still connect.
+TLS is passed through, so native clients authenticate by TLS keying material
+and the signature path only matters for clients that cannot (the web player).
+
+**cae1-2 (basestar) needs an explicit `relay_urls`, and has one.** Caddy
+terminates TLS there, so every client authenticates by signature, and the URL
+the relay would derive is `https://cae1-1.relay.mydia.dev:8443/`: the loopback
+port, and not the cae1-2 name clients dial. Every 1.6 client would be refused.
+The nixos module (`modules/hosts/basestar/services/iroh-relay.nix`) sets
+`relay_urls = ["https://cae1-2.relay.mydia.dev/", "https://cae1-1.relay.mydia.dev/"]`
+alongside the pin; keep the two in step with the names on its certificate.
+
+After the rollout, iroh 1.5.0 and 1.6.0 clients both reached each relay, and
+each had its pre-rollout connected-node count back.
+
+## v1.5.0 (2026-11-20)
 
 Both relays moved from v1.4.2 to v1.5.0 on 2026-11-20, alongside the iroh 1.5.0
 bump in `native/mydia_p2p_core`, after `verify-image.sh` passed against the
