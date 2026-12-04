@@ -903,7 +903,12 @@ The client does not compile the app. `ciInternal.player-e2e-bundle`
 (`/build/source/player`) and with the client's dart-defines, and
 `run-tests.sh` lays its `build/` and `.dart_tool/` over the client's tree
 (`E2E_PREBUILT`) before its own `flutter build linux`, which then has next to
-nothing to do. Inside nested QEMU on a hosted runner that build, plus a second
+nothing to do. The bundle also runs `flutter test -d linux` once under
+`xvfb-run` (the app cannot start without a server, which is expected),
+because `flutter test` builds a generated entrypoint,
+`build/test/listener_0.dart`, not the test file, and only it writes that
+cache entry. Flutter's build cache compares content hashes, so the client's
+identical listener hits it. Inside nested QEMU on a hosted runner that build, plus a second
 compile in `flutter test` for the claim-code define, took about 8 minutes. The
 claim code and the clips directory are environment variables for the same
 reason (`integration_test/helpers/e2e_env.dart`): a define the bundle could

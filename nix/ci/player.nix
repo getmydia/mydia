@@ -315,7 +315,7 @@
       # design/specs/2026-12-03-faster-pr-ci-design.md).
       e2eBundle = (mkPlayerCheck {
         name = "player-e2e-bundle";
-        nativeBuildInputs = linuxBuildInputs;
+        nativeBuildInputs = linuxBuildInputs ++ [ pkgs.xvfb-run ];
         script = ''
           export MYDIA_PLAYER_P2P_PREBUILT=${p2pPrebuilt}
           flutter build linux --debug \
@@ -329,6 +329,26 @@
               exit 1
             fi
           done
+
+          # `flutter test -d linux` does not build the test file: it builds
+          # a generated entrypoint, build/test/listener_0.dart, whose path
+          # Flutter keeps fixed so later runs reuse the build cache. Only
+          # flutter test itself writes that file and the cache entry, so it
+          # runs here too, with the client's target and defines. There is
+          # no server here, so the app fails (or never starts) once the
+          # build is done; that is expected, and only the "Built" line
+          # matters. Without this the client spent about 2.5 minutes in
+          # flutter test's own build on a hosted runner.
+          set +e
+          timeout -k 10 600 xvfb-run -a -s "-screen 0 1280x720x24" \
+            flutter test integration_test/all_tests.dart -d linux \
+              --dart-define=RELAY_URL=${e2eRelayUrl} 2>&1 \
+            | tee flutter-test-warm.log
+          set -e
+          if ! grep -q "Built build/linux/${flutterLinuxArch}/debug/bundle/mydia-player" flutter-test-warm.log; then
+            echo "flutter test did not finish building the app; nothing to warm the client with" >&2
+            exit 1
+          fi
 
           cp -a build $out/build
           cp -a .dart_tool $out/dart_tool
