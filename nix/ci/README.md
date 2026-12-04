@@ -81,7 +81,10 @@ niks3 binary cache. Design: `design/specs/2026-11-20-nix-ci-checks-design.md`.
   `ciInternal.player-pub-cache`, `ciInternal.player-codegen` and the checks
   `player-analyze`, `player-l10n-test`, `player-icons`, `player-test`,
   `player-test-web`, `player-web` and `player-linux`. `player-linux` takes
-  `ciInternal.player-p2p-so` from `rust.nix`.
+  `ciInternal.player-p2p-so` from `rust.nix`. `ciInternal.player-e2e-bundle`
+  is the integration suite's Linux debug build (`player/build` and
+  `player/.dart_tool`), which the `player-e2e` client lays over its tree so
+  it does not compile the app inside the VM.
 - `../checks/flake-module.nix`: the NixOS module VM tests `nixos-module` and
   `nixos-module-postgres`, `player-e2e` (x86_64-linux only,
   `../tests/player-e2e.nix`: relay, server and Flutter client VMs running
@@ -153,6 +156,7 @@ its inputs changes. The intermediate derivations are `ciInternal` entries.
                                              player-web
     player-codegen, platform files, rustfs ─► player-test
     player-codegen, player-p2p-so         ─► player-linux
+    player-codegen, player-p2p-so         ─► player-e2e-bundle
     metadata-relay/                       ─► relayDepsCompiled ─► relay-test
     package-{default,postgres}            ─► nixos-module{,-postgres}
     package-default, metadata-relay,
