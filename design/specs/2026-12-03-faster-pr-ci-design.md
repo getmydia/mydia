@@ -194,3 +194,45 @@ nor `.#android` finds `libsecret-1` through pkg-config, so a local Linux
 debug build fails at CMake configure. The VM run in the implementation task
 measures it instead. The `player-e2e` target stays at 6 minutes or less, and
 the results section records the measured incremental build time.
+
+## Results (2026-12-04)
+
+Measured on `ci.yml` dispatches of throwaway branches cut from this branch.
+
+Backend `lib/` edit, run 47376504014: 14.5 minutes from dispatch to the last
+required job (target 15, was 30-35). `Nix / Input (package-default)` took 5.9
+minutes, building only the app; `e2e-browser` (7.2 minutes, after the inputs
+wave) is now the critical path, and `player-e2e` took 4.4 minutes on the cached
+bundle. The run before the dependency fix, 47371005044, took 22.6 minutes: the
+package input spent 8 of its 13.5 minutes recompiling every production Mix
+dependency, because `mixRelease` builds each as its own derivation and only the
+package itself was ever pushed. Design A assumed those were cached. They are
+now: `packages.default.mixDeps` links them all, `ciInternal.package-mix-deps`
+exposes it, and the planner's `also` field has the `package-default` input
+build and push it alongside the package.
+
+`player-e2e` with the bundle cached: 5.4 minutes (run 47369396127) and 4.4
+minutes (run 47376504014), against 26.3 on the baseline backend run. The
+integration subtest itself went from 245 seconds on the in-VM build path to
+108 seconds locally.
+
+`integration_test/` edit, run 47371011112: `player-e2e` took 7.3 minutes,
+including the cold bundle build (the two negative probes below, which also
+rebuild it, took 7.9 and 9.3). That misses the 6-minute target, but on a
+player pull request the critical path is `player-test` (11.1 minutes in the
+same run), so `player-e2e` gates nothing. Forcing the bundle into the inputs
+wave would bring the job under 6 minutes by making every other check wait for
+it, so it stays where it is. A `player/lib` edit was not dispatched
+separately: it invalidates the same `player-codegen` -> bundle chain as the
+`integration_test/` edit.
+
+Negative checks: an `expect(1, 2)` in `simple_test.dart` (run 47376618727)
+turned `player-e2e` red with `Expected: <2> Actual: <1>`. Removing the
+`playback` group from `all_tests.dart` (run 47376625137) left `flutter test`
+at "All tests passed!" (`+9 ~4`), and `assert-test-count.sh` failed the job:
+"0 tests named 'playback *' passed, fewer than the pinned minimum of 7". The
+full suite still reports `+16 ~4`.
+
+No check was removed and no non-blocking context was added. `Build / Android`
+failed on two of these runs on a Gradle plugin-portal network error, unrelated
+and not required.
