@@ -100,6 +100,19 @@ dart_defines=(
 # cold build (CMake, the native plugins, the Dart kernel) is most of that on
 # a slow runner. `flutter test -d linux` runs with the same defines, so it
 # reuses this build.
+#
+# E2E_PREBUILT names a store copy of player/build and player/.dart_tool from
+# the same build made outside the VM (ciInternal.player-e2e-bundle, in
+# nix/ci/player.nix), at this same absolute path. Laid over the tree, it
+# leaves this build with nothing or next to nothing to do, instead of the
+# whole CMake, native plugin and kernel build inside nested QEMU.
+if [ -n "${E2E_PREBUILT:-}" ]; then
+    echo "Restoring the prebuilt build from ${E2E_PREBUILT}..."
+    mkdir -p build .dart_tool
+    cp -a "${E2E_PREBUILT}/build/." build/
+    cp -a "${E2E_PREBUILT}/dart_tool/." .dart_tool/
+    chmod -R u+w build .dart_tool
+fi
 echo "Pre-building the Linux debug app..."
 flutter build linux --debug --target "$TEST_TARGET" "${dart_defines[@]}"
 
@@ -134,13 +147,22 @@ while [ "$claim_attempt" -lt 30 ]; do
     CLAIM_RESPONSE=$(curl -sf "${MYDIA_URL}/api/graphql" \
         -H "Content-Type: application/json" \
         -H "Authorization: Bearer $AUTH_TOKEN" \
-        -d '{"query": "mutation { generateClaimCode { code expiresAt } }"}' 2>&1) || true
+        -d '{"query": "mutation { generateClaimCode { code expiresAt relayRegistered } }"}' 2>&1) || true
 
-    CLAIM_CODE=$(echo "$CLAIM_RESPONSE" | jq -r '.data.generateClaimCode.code // empty' 2>/dev/null || true)
+    # A code the relay never received is still returned, with
+    # relayRegistered false (remote_access.ex logs the registration error),
+    # and pairing with it fails as "invalid or expired". With the app
+    # prebuilt, the code is minted seconds after the server comes up, while
+    # iroh is still giving up on its relays, so a failed registration is
+    # retried here like a failed mint.
+    CLAIM_CODE=$(echo "$CLAIM_RESPONSE" \
+        | jq -r '.data.generateClaimCode | select(.relayRegistered == true) | .code // empty' 2>/dev/null || true)
     [ -n "$CLAIM_CODE" ] && break
 
     claim_attempt=$((claim_attempt + 1))
-    claim_error=$(echo "$CLAIM_RESPONSE" | jq -r '.errors[0].message // "unknown error"' 2>/dev/null || true)
+    claim_error=$(echo "$CLAIM_RESPONSE" | jq -r '
+        if .data.generateClaimCode.relayRegistered == false then "not registered with the relay"
+        else .errors[0].message // "unknown error" end' 2>/dev/null || true)
     echo "  Claim code attempt ${claim_attempt}/30 failed: ${claim_error:-empty or unparseable response}"
     sleep 2
 done

@@ -897,6 +897,31 @@ and a failure reruns on the next push. Run it locally with
 `nix build .#checks.x86_64-linux.player-e2e -L` (or `./dev player e2e`); it
 needs KVM. `nix/ci/README.md` covers the client's environment.
 
+The client does not compile the app. `ciInternal.player-e2e-bundle`
+(`nix/ci/player.nix`) runs `flutter build linux --debug` of
+`integration_test/all_tests.dart` in the sandbox, at the client's path
+(`/build/source/player`) and with the client's dart-defines, and
+`run-tests.sh` lays its `build/` and `.dart_tool/` over the client's tree
+(`E2E_PREBUILT`) before its own `flutter build linux`, which then has next to
+nothing to do. Inside nested QEMU on a hosted runner that build, plus a second
+compile in `flutter test` for the claim-code define, took about 8 minutes. The
+claim code and the clips directory are environment variables for the same
+reason (`integration_test/helpers/e2e_env.dart`): a define the bundle could
+not know would force a recompile. `nix build
+.#legacyPackages.x86_64-linux.ciInternal.player-e2e-bundle -L` rebuilds the
+bundle alone.
+
+`RELAY_URL` is the one define left, and the bundle bakes it in, so
+`ciPlayer.e2eRelayUrl` must be the address `nixosTest` gives the relay node.
+The test fails to evaluate, naming both addresses, when they differ (adding a
+node that sorts before `relay` would shift it). Running `flutter drive
+--use-application-binary` on the bundle instead was ruled out: only
+`flutter test` writes the per-test JSON report `assert-test-count.sh` reads.
+
+`package-default` is a forced `Nix / Input` (`ci-plan.sh`), so on a backend
+PR the release package builds from plan time, in parallel with the test
+builds, instead of inside this job after them.
+
 The VM test boots the Nix package, not the release image, so it cannot catch
 a `Dockerfile` that fails to build. The Docker-compose workflow it replaced
 built that image on pull requests touching the player inputs the `Dockerfile`

@@ -160,7 +160,8 @@ its inputs changes. The intermediate derivations are `ciInternal` entries.
     metadata-relay/                       ─► relayDepsCompiled ─► relay-test
     package-{default,postgres}            ─► nixos-module{,-postgres}
     package-default, metadata-relay,
-      player-codegen, player-p2p-so       ─► player-e2e
+      player-codegen, player-p2p-so,
+      player-e2e-bundle                   ─► player-e2e
     plain files                           ─► rust-<crate>-fmt, guards,
                                              ci-crate-list, ci-fileset-coverage
 
