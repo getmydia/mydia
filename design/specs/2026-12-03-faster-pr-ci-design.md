@@ -162,3 +162,35 @@ Revisit with the new numbers:
 - Dialyzer's 7-minute floor.
 - `Build / Android`, which is not required.
 - Paid or self-hosted runners.
+
+## Probe outcome (2026-12-04)
+
+Path B. Read from Flutter 3.50.1's `flutter_tools` and `integration_test`:
+
+1. `flutter test` has no `--use-application-binary` option. Ruled out.
+2. `flutter drive --use-application-binary` does accept a Linux executable
+   (`LinuxApp.fromPrebuiltApp` returns a `PrebuiltLinuxApp`), so check (a)
+   would likely pass. But `integrationDriver` reports only `allTestsPassed`
+   and the failure details, and exits 0 or 1. It writes no per-test events,
+   so `assert-test-count.sh` (the playback floor and the skipped-test report)
+   would have nothing to read. Check (b) fails, and keeping the guard would
+   mean re-implementing the reporter inside the app.
+3. Running the bundle directly reports through the same binding, with the
+   same gap, and the app does not exit on its own when the suite ends.
+
+Path B keeps `flutter test -d linux` and its JSON reporter, and starts it from
+a warm build. The bundle derivation builds in the sandbox at
+`/build/source/player`, the same absolute path the client VM uses, with the
+same dart-defines (only `RELAY_URL`, once the claim code and clips directory
+are runtime environment variables), and ships `build/linux` plus
+`.dart_tool/flutter_build`. The VM copies both into its tree before
+`flutter build linux --debug`, which should then rebuild nothing or only the
+kernel. Today `flutter test` also recompiled for about 4 minutes, because its
+claim-code define differed from the prebuild's. With the define gone, it
+should reuse the same build.
+
+The local timing measurement was not taken: neither the default devenv shell
+nor `.#android` finds `libsecret-1` through pkg-config, so a local Linux
+debug build fails at CMake configure. The VM run in the implementation task
+measures it instead. The `player-e2e` target stays at 6 minutes or less, and
+the results section records the measured incremental build time.
