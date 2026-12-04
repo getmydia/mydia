@@ -594,7 +594,12 @@ The jobs, in order:
   it, so the check jobs substitute it instead of each building its own copy.
   It is skipped for fork PRs, which cannot push, and for Dependabot runs,
   which may not get an OIDC token: inputs built where a push may fail only
-  duplicate what each check job then builds for itself.
+  duplicate what each check job then builds for itself. A few inputs are
+  forced (the `$forced` list in `ci-plan.sh`): they become inputs with a
+  single consumer. `package-default` is one, because `player-e2e` is its
+  only blocking consumer and, built inside that job, it started only after
+  the test builds, about 15 minutes of package build in front of the VM
+  test. As an input it builds from plan time, in parallel with them.
 - `Nix / <check>` is one job per uncached check: `scripts/ci-nix-build.sh`,
   then a push of the output.
 - `Nix / NixOS (<name>)` builds the uncached NixOS module VM tests the same

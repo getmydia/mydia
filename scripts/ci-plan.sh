@@ -60,6 +60,14 @@
 #   under the alphabetically first. A ciInternal entry without a drvPath is
 #   ignored rather than allowed to break the map.
 #
+#   A forced input is an input with a single consumer, when that consumer
+#   sits at the end of the critical path. `package-default` (the release
+#   package) is the one: player-e2e is its only blocking consumer, and
+#   built inside that job it starts only after the test builds, which put
+#   about 15 minutes of package build in front of the VM test. As an input
+#   it builds from plan time, in parallel with them. A NixOS-only need
+#   still never forces it.
+#
 # group: the check family, from the name prefix (sqlite, postgres, lint,
 #   rust, relay, server, nixos, other), for aggregators that filter results.
 #
@@ -110,7 +118,9 @@ jq -c -n --arg system "$system" \
 
   def out_path: .outputs.out // ((.outputs // {}) | to_entries | first | .value?);
 
-  ($android | map(select(.attr == "stamp")) | first) as $stamp
+  # Forced inputs: see "inputs" in the header.
+  ["package-default"] as $forced
+  | ($android | map(select(.attr == "stamp")) | first) as $stamp
   | if $stamp == null then error("legacyPackages.\($system).ciAndroid has no stamp") else . end
   | ($checks | map(select(.cacheStatus != "cached"))) as $uncached
   | ($internal
@@ -123,7 +133,7 @@ jq -c -n --arg system "$system" \
       | map(.neededBuilds // [] | map(select($nameOf[.] != null)) | unique)
       | add // []
       | group_by(.)
-      | map(select(length >= 2) | $nameOf[first])
+      | map(select(length >= 2 or ($nameOf[first] | IN($forced[]))) | $nameOf[first])
       | sort) as $inputs
   | ($uncached | map(.attr) | sort
       | map({name: ., attr: "checks.\($system).\(.)", group: group})) as $built
