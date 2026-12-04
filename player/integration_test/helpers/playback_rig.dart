@@ -44,9 +44,15 @@ import '../../test/presentation/screens/player/session/fake_playback_session.dar
 import '../../test/test_utils/mock_auth_storage.dart';
 import '../../test/test_utils/scripted_mydia_transport.dart';
 import '../../test/test_utils/toast_harness.dart';
+import 'e2e_env.dart';
 
-/// Where the clips are, or empty when the run was given none.
-const e2eClipsDir = String.fromEnvironment('MYDIA_E2E_CLIPS');
+/// Where the clips are, or empty when the run was given none. From the
+/// environment, or a define for local runs (see e2e_env.dart).
+final e2eClipsDir = e2eSetting(
+  Platform.environment,
+  'MYDIA_E2E_CLIPS',
+  const String.fromEnvironment('MYDIA_E2E_CLIPS'),
+);
 
 /// testsrc2, 1280x720, 24 fps, 10 s, H.264 with a sine audio track.
 const sdrClip = 'e2e_sdr.mp4';

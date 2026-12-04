@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'helpers/e2e_env.dart';
 import 'helpers/login_helpers.dart';
 import 'helpers/test_bootstrap.dart';
 
@@ -25,8 +28,12 @@ void main() {
   // test files so all_tests.dart can run them in one process.
   setUpAll(ensureTestBootstrap);
 
-  // Get the pre-generated claim code from dart-define
-  const claimCode = String.fromEnvironment('E2E_CLAIM_CODE');
+  // The claim code run-tests.sh minted, from the environment (or a define).
+  final claimCode = e2eSetting(
+    Platform.environment,
+    'E2E_CLAIM_CODE',
+    const String.fromEnvironment('E2E_CLAIM_CODE'),
+  );
 
   /// Wait for the app to navigate away from the login screen after pairing.
   /// Uses a longer timeout (120s) to account for Flutter web startup time.

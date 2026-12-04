@@ -83,20 +83,23 @@ ffmpeg -hide_banner -loglevel error -y \
     -metadata:s:s:0 language=eng \
     "${CLIPS_DIR}/e2e_subs.mkv"
 
-# The dart-defines every build below shares. The claim code is added only to
-# `flutter test`'s.
+# The tests read the clips directory and the claim code from the environment
+# (integration_test/helpers/e2e_env.dart), not from dart-defines, so every
+# build below has the same defines as the prebuilt bundle CI starts from
+# (ciInternal.player-e2e-bundle) and the claim code, minted after the build,
+# never forces a recompile.
+export MYDIA_E2E_CLIPS="$CLIPS_DIR"
+
+# The one define the app reads at compile time (metadataRelayBaseUrl).
 dart_defines=(
-    "--dart-define=MYDIA_URL=${MYDIA_URL}"
     "--dart-define=RELAY_URL=${RELAY_URL}"
-    --dart-define=E2E_MODE=true
-    "--dart-define=MYDIA_E2E_CLIPS=${CLIPS_DIR}"
 )
 
 # Build the Linux debug app for the test target before minting the claim
 # code. The code is single-use and expires 300 s after it is minted, and a
 # cold build (CMake, the native plugins, the Dart kernel) is most of that on
-# a slow runner. `flutter test -d linux` then only recompiles the kernel for
-# the extra define.
+# a slow runner. `flutter test -d linux` runs with the same defines, so it
+# reuses this build.
 echo "Pre-building the Linux debug app..."
 flutter build linux --debug --target "$TEST_TARGET" "${dart_defines[@]}"
 
@@ -147,6 +150,7 @@ if [ -z "$CLAIM_CODE" ]; then
     exit 1
 fi
 echo "  Claim code generated: $CLAIM_CODE"
+export E2E_CLAIM_CODE="$CLAIM_CODE"
 
 REPORT_DIR=$(mktemp -d)
 REPORT_FILE="${REPORT_DIR}/e2e-report.json"
@@ -158,7 +162,6 @@ flutter_cmd=(
     --reporter expanded
     --file-reporter "json:${REPORT_FILE}"
     "${dart_defines[@]}"
-    "--dart-define=E2E_CLAIM_CODE=${CLAIM_CODE}"
 )
 
 test_exit=0
