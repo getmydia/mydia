@@ -599,7 +599,13 @@ The jobs, in order:
   single consumer. `package-default` is one, because `player-e2e` is its
   only blocking consumer and, built inside that job, it started only after
   the test builds, about 15 minutes of package build in front of the VM
-  test. As an input it builds from plan time, in parallel with them.
+  test. As an input it builds from plan time, in parallel with them. A
+  forced input can name attributes its job builds and pushes with it (the
+  plan's `also`): `package-default` takes `package-mix-deps`, a link farm
+  of the release's compiled Mix dependencies. `mixRelease` builds each as
+  its own derivation, a build-time input the package's push never uploads,
+  so until they were pushed this way every package build recompiled all of
+  them, about 8 of its 13 minutes.
 - `Nix / <check>` is one job per uncached check: `scripts/ci-nix-build.sh`,
   then a push of the output.
 - `Nix / NixOS (<name>)` builds the uncached NixOS module VM tests the same

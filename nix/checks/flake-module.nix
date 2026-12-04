@@ -30,6 +30,9 @@
     # pushing the test result would never upload them.
     ciInternal = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
       package-default = self'.packages.default;
+      # The forced package-default input pushes this with it
+      # (scripts/ci-plan.sh, `also`).
+      package-mix-deps = self'.packages.default.mixDeps;
       package-postgres = self'.packages.postgres;
       package-metadata-relay = self'.packages.metadata-relay;
     };

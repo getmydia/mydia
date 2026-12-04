@@ -92,7 +92,9 @@ niks3 binary cache. Design: `design/specs/2026-11-20-nix-ci-checks-design.md`.
   `ciInternal.package-default`, `ciInternal.package-postgres` and
   `ciInternal.package-metadata-relay` (`packages.metadata-relay`, a
   `mixRelease` on the relay's BEAM pair and `deps.nix` from `relay.nix`'s
-  `_module.args.ciRelay`).
+  `_module.args.ciRelay`), plus `ciInternal.package-mix-deps`, the
+  package's compiled Mix dependencies (`packages.default.mixDeps`), which
+  the `package-default` input pushes with it.
 - `relay.nix`: `relay-test`, the old `Relay / Test` job for
   `metadata-relay/` (its own Mix project): `deps.unlock --check-unused`,
   `compile --warnings-as-errors`, `format --check-formatted`, `ecto.create`
