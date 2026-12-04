@@ -84,7 +84,9 @@ whatever else the build reads, so an edit to an integration test invalidates
 it.
 
 The client VM receives the bundle from the store and `scripts/e2e/run-tests.sh`
-runs it without building. On a player pull request the app compiles once, on
+runs it without building (as shipped, Path B: it lays the bundle over the tree
+and runs an incremental build that reuses it; see "Probe outcome" and
+"Deviations as shipped"). On a player pull request the app compiles once, on
 the runner itself rather than in nested QEMU. On a backend pull request the
 bundle is a cache hit.
 
@@ -119,15 +121,18 @@ off backend pull requests.
 - `player-e2e` stays in the blocking `Nix / Checks` matrix and `Test / Player
   E2E` stays a required context.
 - The integration subtest timeout drops from 1200 to 600 seconds, so a hang
-  costs 10 minutes instead of 20.
+  costs 10 minutes instead of 20. (Not shipped: it stays at 1200. See
+  "Deviations as shipped".)
 
 ## Failure modes
 
 - A compile error in the player now fails the `player-e2e-bundle` input with a
   plain build log, instead of surfacing inside the VM log.
 - A fileset that misses a file the bundle reads would let a stale bundle pass.
-  A guard test asserts that
-  `player/integration_test/**` and `player/lib/**` are in the bundle's source.
+  The bundle builds from the same codegen tree (`player-codegen`) as every
+  other player check, which holds `player/lib/**` and
+  `player/integration_test/**`, so no separate guard test was added; and the
+  VM's own incremental build compiles any file the bundle missed.
 
 ## Verification
 
@@ -236,3 +241,21 @@ full suite still reports `+16 ~4`.
 No check was removed and no non-blocking context was added. `Build / Android`
 failed on two of these runs on a Gradle plugin-portal network error, unrelated
 and not required.
+
+## Deviations as shipped
+
+- Path B replaced "runs without building": the VM lays `player-e2e-bundle`
+  (all of `player/build` and `player/.dart_tool`, plus a warmed `flutter test`
+  entrypoint) over the tree and runs `flutter build linux`, which reuses it.
+  `player-e2e-client-env` stays, since that build still needs the toolchain.
+  `run-tests.sh` warns when that build takes over a minute, the sign it was
+  not reused.
+- The integration subtest limit stays at 1200 seconds, not 600. The suite's
+  own watchdog fires at 600 seconds of `flutter test` and prints the app's
+  native stacks; the VM limit must outlast that, and also a full native build
+  in the VM when the prebuilt tree is not reused.
+- The guard test on the bundle's file set was not written: the bundle reads
+  the shared `player-codegen` tree, as the Failure modes section now says.
+- The release package's compiled Mix dependencies are pushed with the forced
+  `package-default` input (the planner's `also`), which Design A assumed were
+  already cached.

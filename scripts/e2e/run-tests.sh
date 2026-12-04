@@ -114,7 +114,24 @@ if [ -n "${E2E_PREBUILT:-}" ]; then
     chmod -R u+w build .dart_tool
 fi
 echo "Pre-building the Linux debug app..."
+build_started=$SECONDS
 flutter build linux --debug --target "$TEST_TARGET" "${dart_defines[@]}"
+build_seconds=$((SECONDS - build_started))
+
+# A prebuilt tree that this build did not reuse (the VM's environment or the
+# defines drifted from the bundle's) costs minutes of native build here and a
+# recompile in `flutter test`, which can outlast the VM test's limit. Say so
+# up front, so a slow or timed-out run points at the cache miss. Reused, the
+# build takes about 10 s (it still relinks, so the binary itself is no
+# signal); a cold one takes minutes.
+if [ -n "${E2E_PREBUILT:-}" ]; then
+    if [ "$build_seconds" -gt 60 ]; then
+        echo "WARNING: the build took ${build_seconds}s, so it did not reuse ${E2E_PREBUILT};" \
+            "this run compiles in the VM (see nix/ci/player.nix, player-e2e-bundle)" >&2
+    else
+        echo "  Reused the prebuilt build (${build_seconds}s)"
+    fi
+fi
 
 echo "Logging in as test admin..."
 LOGIN_RESPONSE=$(curl -sf "${MYDIA_URL}/api/graphql" \
