@@ -163,6 +163,34 @@ expect_json "nixos-only input" '{
   ]
 }' "$(matrices "$out")"
 
+# 2c. A forced input (package-default, the release package player-e2e boots)
+#     is an input with a single consumer, so it builds from plan time rather
+#     than inside player-e2e after the test builds, and carries the
+#     attributes its job builds and pushes alongside it (`also`): the
+#     package's Mix dependencies, which are build-time inputs only and so
+#     never reach the cache with the package itself. A NixOS-only need still
+#     never forces it into the blocking wave.
+internal package-default mydia-package >> "$FIXTURES/internal.jsonl"
+{
+  job player-e2e notBuilt player-e2e mydia-package
+  job elixir-format notBuilt elixir-format
+} > "$FIXTURES/checks.jsonl"
+out="$("$SCRIPT")" || note_failure "forced input: exited non-zero"
+expect_json "forced input, one consumer" '{
+  "inputs": [{"name":"package-default","attr":"ciInternal.package-default","group":"other",
+              "also":["ciInternal.package-mix-deps"]}],
+  "checks": [
+    {"name":"elixir-format","attr":"checks.x86_64-linux.elixir-format","group":"lint"},
+    {"name":"player-e2e","attr":"checks.x86_64-linux.player-e2e","group":"other"}
+  ],
+  "nixos": []
+}' "$(matrices "$out")"
+
+{ job nixos-module notBuilt nixos-module mydia-package; } > "$FIXTURES/checks.jsonl"
+out="$("$SCRIPT")" || note_failure "forced input, nixos-only: exited non-zero"
+expect_json "forced input, nixos-only need" '[]' "$(jq -c .inputs <<<"$out")"
+write_internal
+
 # 3. Everything cached: both matrices empty, printed as [] so the workflow's
 #    empty-matrix guards match; `all` still lists every check and every
 #    ciInternal attribute (aliases included) with its output path, for pins,

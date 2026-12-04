@@ -81,7 +81,10 @@ niks3 binary cache. Design: `design/specs/2026-11-20-nix-ci-checks-design.md`.
   `ciInternal.player-pub-cache`, `ciInternal.player-codegen` and the checks
   `player-analyze`, `player-l10n-test`, `player-icons`, `player-test`,
   `player-test-web`, `player-web` and `player-linux`. `player-linux` takes
-  `ciInternal.player-p2p-so` from `rust.nix`.
+  `ciInternal.player-p2p-so` from `rust.nix`. `ciInternal.player-e2e-bundle`
+  is the integration suite's Linux debug build (`player/build` and
+  `player/.dart_tool`), which the `player-e2e` client lays over its tree so
+  it does not compile the app inside the VM.
 - `../checks/flake-module.nix`: the NixOS module VM tests `nixos-module` and
   `nixos-module-postgres`, `player-e2e` (x86_64-linux only,
   `../tests/player-e2e.nix`: relay, server and Flutter client VMs running
@@ -89,7 +92,9 @@ niks3 binary cache. Design: `design/specs/2026-11-20-nix-ci-checks-design.md`.
   `ciInternal.package-default`, `ciInternal.package-postgres` and
   `ciInternal.package-metadata-relay` (`packages.metadata-relay`, a
   `mixRelease` on the relay's BEAM pair and `deps.nix` from `relay.nix`'s
-  `_module.args.ciRelay`).
+  `_module.args.ciRelay`), plus `ciInternal.package-mix-deps`, the
+  package's compiled Mix dependencies (`packages.default.mixDeps`), which
+  the `package-default` input pushes with it.
 - `relay.nix`: `relay-test`, the old `Relay / Test` job for
   `metadata-relay/` (its own Mix project): `deps.unlock --check-unused`,
   `compile --warnings-as-errors`, `format --check-formatted`, `ecto.create`
@@ -153,10 +158,12 @@ its inputs changes. The intermediate derivations are `ciInternal` entries.
                                              player-web
     player-codegen, platform files, rustfs ─► player-test
     player-codegen, player-p2p-so         ─► player-linux
+    player-codegen, player-p2p-so         ─► player-e2e-bundle
     metadata-relay/                       ─► relayDepsCompiled ─► relay-test
     package-{default,postgres}            ─► nixos-module{,-postgres}
     package-default, metadata-relay,
-      player-codegen, player-p2p-so       ─► player-e2e
+      player-codegen, player-p2p-so,
+      player-e2e-bundle                   ─► player-e2e
     plain files                           ─► rust-<crate>-fmt, guards,
                                              ci-crate-list, ci-fileset-coverage
 

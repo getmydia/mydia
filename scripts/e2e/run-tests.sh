@@ -83,22 +83,55 @@ ffmpeg -hide_banner -loglevel error -y \
     -metadata:s:s:0 language=eng \
     "${CLIPS_DIR}/e2e_subs.mkv"
 
-# The dart-defines every build below shares. The claim code is added only to
-# `flutter test`'s.
+# The tests read the clips directory and the claim code from the environment
+# (integration_test/helpers/e2e_env.dart), not from dart-defines, so every
+# build below has the same defines as the prebuilt bundle CI starts from
+# (ciInternal.player-e2e-bundle) and the claim code, minted after the build,
+# never forces a recompile.
+export MYDIA_E2E_CLIPS="$CLIPS_DIR"
+
+# The one define the app reads at compile time (metadataRelayBaseUrl).
 dart_defines=(
-    "--dart-define=MYDIA_URL=${MYDIA_URL}"
     "--dart-define=RELAY_URL=${RELAY_URL}"
-    --dart-define=E2E_MODE=true
-    "--dart-define=MYDIA_E2E_CLIPS=${CLIPS_DIR}"
 )
 
 # Build the Linux debug app for the test target before minting the claim
 # code. The code is single-use and expires 300 s after it is minted, and a
 # cold build (CMake, the native plugins, the Dart kernel) is most of that on
-# a slow runner. `flutter test -d linux` then only recompiles the kernel for
-# the extra define.
+# a slow runner. `flutter test -d linux` runs with the same defines, so it
+# reuses this build.
+#
+# E2E_PREBUILT names a store copy of player/build and player/.dart_tool from
+# the same build made outside the VM (ciInternal.player-e2e-bundle, in
+# nix/ci/player.nix), at this same absolute path. Laid over the tree, it
+# leaves this build with nothing or next to nothing to do, instead of the
+# whole CMake, native plugin and kernel build inside nested QEMU.
+if [ -n "${E2E_PREBUILT:-}" ]; then
+    echo "Restoring the prebuilt build from ${E2E_PREBUILT}..."
+    mkdir -p build .dart_tool
+    cp -a "${E2E_PREBUILT}/build/." build/
+    cp -a "${E2E_PREBUILT}/dart_tool/." .dart_tool/
+    chmod -R u+w build .dart_tool
+fi
 echo "Pre-building the Linux debug app..."
+build_started=$SECONDS
 flutter build linux --debug --target "$TEST_TARGET" "${dart_defines[@]}"
+build_seconds=$((SECONDS - build_started))
+
+# A prebuilt tree that this build did not reuse (the VM's environment or the
+# defines drifted from the bundle's) costs minutes of native build here and a
+# recompile in `flutter test`, which can outlast the VM test's limit. Say so
+# up front, so a slow or timed-out run points at the cache miss. Reused, the
+# build takes about 10 s (it still relinks, so the binary itself is no
+# signal); a cold one takes minutes.
+if [ -n "${E2E_PREBUILT:-}" ]; then
+    if [ "$build_seconds" -gt 60 ]; then
+        echo "WARNING: the build took ${build_seconds}s, so it did not reuse ${E2E_PREBUILT};" \
+            "this run compiles in the VM (see nix/ci/player.nix, player-e2e-bundle)" >&2
+    else
+        echo "  Reused the prebuilt build (${build_seconds}s)"
+    fi
+fi
 
 echo "Logging in as test admin..."
 LOGIN_RESPONSE=$(curl -sf "${MYDIA_URL}/api/graphql" \
@@ -131,13 +164,22 @@ while [ "$claim_attempt" -lt 30 ]; do
     CLAIM_RESPONSE=$(curl -sf "${MYDIA_URL}/api/graphql" \
         -H "Content-Type: application/json" \
         -H "Authorization: Bearer $AUTH_TOKEN" \
-        -d '{"query": "mutation { generateClaimCode { code expiresAt } }"}' 2>&1) || true
+        -d '{"query": "mutation { generateClaimCode { code expiresAt relayRegistered } }"}' 2>&1) || true
 
-    CLAIM_CODE=$(echo "$CLAIM_RESPONSE" | jq -r '.data.generateClaimCode.code // empty' 2>/dev/null || true)
+    # A code the relay never received is still returned, with
+    # relayRegistered false (remote_access.ex logs the registration error),
+    # and pairing with it fails as "invalid or expired". With the app
+    # prebuilt, the code is minted seconds after the server comes up, while
+    # iroh is still giving up on its relays, so a failed registration is
+    # retried here like a failed mint.
+    CLAIM_CODE=$(echo "$CLAIM_RESPONSE" \
+        | jq -r '.data.generateClaimCode | select(.relayRegistered == true) | .code // empty' 2>/dev/null || true)
     [ -n "$CLAIM_CODE" ] && break
 
     claim_attempt=$((claim_attempt + 1))
-    claim_error=$(echo "$CLAIM_RESPONSE" | jq -r '.errors[0].message // "unknown error"' 2>/dev/null || true)
+    claim_error=$(echo "$CLAIM_RESPONSE" | jq -r '
+        if .data.generateClaimCode.relayRegistered == false then "not registered with the relay"
+        else .errors[0].message // "unknown error" end' 2>/dev/null || true)
     echo "  Claim code attempt ${claim_attempt}/30 failed: ${claim_error:-empty or unparseable response}"
     sleep 2
 done
@@ -147,6 +189,7 @@ if [ -z "$CLAIM_CODE" ]; then
     exit 1
 fi
 echo "  Claim code generated: $CLAIM_CODE"
+export E2E_CLAIM_CODE="$CLAIM_CODE"
 
 REPORT_DIR=$(mktemp -d)
 REPORT_FILE="${REPORT_DIR}/e2e-report.json"
@@ -158,7 +201,6 @@ flutter_cmd=(
     --reporter expanded
     --file-reporter "json:${REPORT_FILE}"
     "${dart_defines[@]}"
-    "--dart-define=E2E_CLAIM_CODE=${CLAIM_CODE}"
 )
 
 test_exit=0

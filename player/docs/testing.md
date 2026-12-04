@@ -140,9 +140,13 @@ the real `PlayerScreen` on a real media_kit `Player`, then reads mpv's own
 properties. It does not use the server's seeded movie: `scripts/e2e/run-tests.sh`
 writes two clips with ffmpeg on the client VM (a 10 s 1280x720 `testsrc2` mp4
 and the same video with one English SRT cue muxed in) and passes their
-directory as `--dart-define=MYDIA_E2E_CLIPS`. The rig that does the mounting
-is `integration_test/helpers/playback_rig.dart`. With no define the file
-registers one skipped test; with the define and a clip missing it fails naming
+directory in the `MYDIA_E2E_CLIPS` environment variable (a
+`--dart-define=MYDIA_E2E_CLIPS` still works when the variable is unset; the
+claim code reaches `pairing_flow_test.dart` the same way, as `E2E_CLAIM_CODE`).
+Run-time values are environment variables so CI can start from a prebuilt
+build whose defines were fixed before the claim code existed. The rig that does the mounting
+is `integration_test/helpers/playback_rig.dart`. With neither the variable nor
+the define the file registers one skipped test; with the define and a clip missing it fails naming
 the path.
 
 The group has seven tests: a clip decodes and advances, the video output does
@@ -194,8 +198,8 @@ Adding a playback test means raising that constant at the top of
 
 **Running only the playback file.** `E2E_TEST_TARGET=integration_test/playback_test.dart`
 runs only that file through `run-tests.sh`, and so does plain
-`flutter test integration_test/playback_test.dart -d linux
---dart-define=MYDIA_E2E_CLIPS=<dir>` with clips you generated yourself. Outside
+`MYDIA_E2E_CLIPS=<dir> flutter test integration_test/playback_test.dart -d linux`
+with clips you generated yourself. Outside
 `all_tests.dart` the tests have no `playback` group in front of their names,
 so `run-tests.sh` runs the guard only when the target is
 `integration_test/all_tests.dart` and prints a one-line notice that it skipped

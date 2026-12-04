@@ -594,7 +594,18 @@ The jobs, in order:
   it, so the check jobs substitute it instead of each building its own copy.
   It is skipped for fork PRs, which cannot push, and for Dependabot runs,
   which may not get an OIDC token: inputs built where a push may fail only
-  duplicate what each check job then builds for itself.
+  duplicate what each check job then builds for itself. A few inputs are
+  forced (the `$forced` list in `ci-plan.sh`): they become inputs with a
+  single consumer. `package-default` is one, because `player-e2e` is its
+  only blocking consumer and, built inside that job, it started only after
+  the test builds, about 15 minutes of package build in front of the VM
+  test. As an input it builds from plan time, in parallel with them. A
+  forced input can name attributes its job builds and pushes with it (the
+  plan's `also`): `package-default` takes `package-mix-deps`, a link farm
+  of the release's compiled Mix dependencies. `mixRelease` builds each as
+  its own derivation, a build-time input the package's push never uploads,
+  so until they were pushed this way every package build recompiled all of
+  them, about 8 of its 13 minutes.
 - `Nix / <check>` is one job per uncached check: `scripts/ci-nix-build.sh`,
   then a push of the output.
 - `Nix / NixOS (<name>)` builds the uncached NixOS module VM tests the same
@@ -891,6 +902,36 @@ job enables KVM for it, and a red run reds every aggregator, not only
 and a failure reruns on the next push. Run it locally with
 `nix build .#checks.x86_64-linux.player-e2e -L` (or `./dev player e2e`); it
 needs KVM. `nix/ci/README.md` covers the client's environment.
+
+The client does not compile the app. `ciInternal.player-e2e-bundle`
+(`nix/ci/player.nix`) runs `flutter build linux --debug` of
+`integration_test/all_tests.dart` in the sandbox, at the client's path
+(`/build/source/player`) and with the client's dart-defines, and
+`run-tests.sh` lays its `build/` and `.dart_tool/` over the client's tree
+(`E2E_PREBUILT`) before its own `flutter build linux`, which then has next to
+nothing to do. The bundle also runs `flutter test -d linux` once under
+`xvfb-run` (the app cannot start without a server, which is expected),
+because `flutter test` builds a generated entrypoint,
+`build/test/listener_0.dart`, not the test file, and only it writes that
+cache entry. Flutter's build cache compares content hashes, so the client's
+identical listener hits it. Inside nested QEMU on a hosted runner that build, plus a second
+compile in `flutter test` for the claim-code define, took about 8 minutes. The
+claim code and the clips directory are environment variables for the same
+reason (`integration_test/helpers/e2e_env.dart`): a define the bundle could
+not know would force a recompile. `nix build
+.#legacyPackages.x86_64-linux.ciInternal.player-e2e-bundle -L` rebuilds the
+bundle alone.
+
+`RELAY_URL` is the one define left, and the bundle bakes it in, so
+`ciPlayer.e2eRelayUrl` must be the address `nixosTest` gives the relay node.
+The test fails to evaluate, naming both addresses, when they differ (adding a
+node that sorts before `relay` would shift it). Running `flutter drive
+--use-application-binary` on the bundle instead was ruled out: only
+`flutter test` writes the per-test JSON report `assert-test-count.sh` reads.
+
+`package-default` is a forced `Nix / Input` (`ci-plan.sh`), so on a backend
+PR the release package builds from plan time, in parallel with the test
+builds, instead of inside this job after them.
 
 The VM test boots the Nix package, not the release image, so it cannot catch
 a `Dockerfile` that fails to build. The Docker-compose workflow it replaced

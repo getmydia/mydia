@@ -8,7 +8,7 @@
 #
 # Output (stdout, one compact line):
 #
-#   {"inputs":[{"name","attr","group"}...],"checks":[{"name","attr","group"}...],
+#   {"inputs":[{"name","attr","group"[,"also"]}...],"checks":[{"name","attr","group"}...],
 #    "nixos":[{"name","attr","group"}...],"android":true|false,
 #    "all":[{"name","out"}...]}
 #
@@ -60,6 +60,22 @@
 #   under the alphabetically first. A ciInternal entry without a drvPath is
 #   ignored rather than allowed to break the map.
 #
+#   A forced input is an input with a single consumer, when that consumer
+#   sits at the end of the critical path. `package-default` (the release
+#   package) is the one: player-e2e is its only blocking consumer, and
+#   built inside that job it starts only after the test builds, which put
+#   about 15 minutes of package build in front of the VM test. As an input
+#   it builds from plan time, in parallel with them. A NixOS-only need
+#   still never forces it.
+#
+#   also: attributes a forced input's job builds and pushes with it, as
+#   `ciInternal.<name>`, present only when non-empty. The release package
+#   compiles every production Mix dependency as its own derivation, and
+#   those are build-time inputs only, so pushing the package never uploads
+#   them and every package build recompiled all of them (about 8 minutes).
+#   `package-mix-deps` links them all, so its push carries them, and the
+#   next package build substitutes them.
+#
 # group: the check family, from the name prefix (sqlite, postgres, lint,
 #   rust, relay, server, nixos, other), for aggregators that filter results.
 #
@@ -110,7 +126,9 @@ jq -c -n --arg system "$system" \
 
   def out_path: .outputs.out // ((.outputs // {}) | to_entries | first | .value?);
 
-  ($android | map(select(.attr == "stamp")) | first) as $stamp
+  # Forced inputs and what each builds alongside: see "inputs" in the header.
+  {"package-default": ["package-mix-deps"]} as $forced
+  | ($android | map(select(.attr == "stamp")) | first) as $stamp
   | if $stamp == null then error("legacyPackages.\($system).ciAndroid has no stamp") else . end
   | ($checks | map(select(.cacheStatus != "cached"))) as $uncached
   | ($internal
@@ -123,12 +141,14 @@ jq -c -n --arg system "$system" \
       | map(.neededBuilds // [] | map(select($nameOf[.] != null)) | unique)
       | add // []
       | group_by(.)
-      | map(select(length >= 2) | $nameOf[first])
+      | map($nameOf[first] as $name | select(length >= 2 or ($forced | has($name))) | $name)
       | sort) as $inputs
   | ($uncached | map(.attr) | sort
       | map({name: ., attr: "checks.\($system).\(.)", group: group})) as $built
   | {
-      inputs: ($inputs | map({name: ., attr: "ciInternal.\(.)", group: group})),
+      inputs: ($inputs | map({name: ., attr: "ciInternal.\(.)", group: group}
+                 + (($forced[.] // []) as $also
+                    | if $also == [] then {} else {also: ($also | map("ciInternal.\(.)"))} end))),
       checks: ($built | map(select(.group != "nixos"))),
       nixos: ($built | map(select(.group == "nixos"))),
       android: ($stamp.cacheStatus != "cached"),

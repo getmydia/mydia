@@ -190,10 +190,14 @@ jobs:
         with:
           pin: master-${{ matrix.name }}
 
+      # ALSO: what a forced input builds and pushes with it (ci-plan.sh).
       - name: Build
         env:
           ATTR: ${{ matrix.attr }}
-        run: ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths"
+          ALSO: ${{ join(matrix.also, ' ') }}
+        run: |
+          read -ra also <<< "$ALSO"
+          ./scripts/ci-nix-build.sh "$ATTR" "$RUNNER_TEMP/out-paths" "${also[@]}"
 
       - name: Push to the cache
         run: |

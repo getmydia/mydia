@@ -289,6 +289,72 @@
         '';
       }).overrideAttrs { dontFixup = true; };
 
+      # The metadata-relay URL the player-e2e client reaches, baked into the
+      # E2E bundle: RELAY_URL is a compile-time define of the app
+      # (metadataRelayBaseUrl). nix/tests/player-e2e.nix asserts it matches
+      # the relay node's address, which nixosTest assigns by node name.
+      e2eRelayUrl = "http://192.168.1.2:4001";
+
+      # ciInternal.player-e2e-bundle: the player-e2e client's warm start.
+      # `flutter build linux --debug` of the integration suite, with the same
+      # target and defines scripts/e2e/run-tests.sh uses, at the same absolute
+      # path the client VM builds in (/build/source/player), so the client's
+      # own `flutter build linux` and `flutter test -d linux` find it up to
+      # date instead of compiling CMake, the native plugins and the kernel
+      # inside nested QEMU (about 8 minutes on a hosted runner).
+      #
+      # $out/build is player/build and $out/dart_tool is player/.dart_tool:
+      # Flutter's build system keeps its stamps and depfiles in the latter,
+      # and without them it rebuilds. The source is player-codegen's tree,
+      # which holds player/lib and player/integration_test, so an edit to
+      # either invalidates this derivation.
+      #
+      # A prebuilt binary run without `flutter test` was ruled out: only
+      # `flutter test` writes the per-test JSON report assert-test-count.sh
+      # reads ("Probe outcome" in
+      # design/specs/2026-12-03-faster-pr-ci-design.md).
+      e2eBundle = (mkPlayerCheck {
+        name = "player-e2e-bundle";
+        nativeBuildInputs = linuxBuildInputs ++ [ pkgs.xvfb-run ];
+        script = ''
+          export MYDIA_PLAYER_P2P_PREBUILT=${p2pPrebuilt}
+          flutter build linux --debug \
+            --target integration_test/all_tests.dart \
+            --dart-define=RELAY_URL=${e2eRelayUrl}
+
+          bundle=build/linux/${flutterLinuxArch}/debug/bundle
+          for f in "$bundle/mydia-player" "$bundle/lib/libmydia_player_p2p.so"; do
+            if [ ! -f "$f" ]; then
+              echo "$f is missing" >&2
+              exit 1
+            fi
+          done
+
+          # `flutter test -d linux` does not build the test file: it builds
+          # a generated entrypoint, build/test/listener_0.dart, whose path
+          # Flutter keeps fixed so later runs reuse the build cache. Only
+          # flutter test itself writes that file and the cache entry, so it
+          # runs here too, with the client's target and defines. There is
+          # no server here, so the app fails (or never starts) once the
+          # build is done; that is expected, and only the "Built" line
+          # matters. Without this the client spent about 2.5 minutes in
+          # flutter test's own build on a hosted runner.
+          set +e
+          timeout -k 10 600 xvfb-run -a -s "-screen 0 1280x720x24" \
+            flutter test integration_test/all_tests.dart -d linux \
+              --dart-define=RELAY_URL=${e2eRelayUrl} 2>&1 \
+            | tee flutter-test-warm.log
+          set -e
+          if ! grep -q "Built build/linux/${flutterLinuxArch}/debug/bundle/mydia-player" flutter-test-warm.log; then
+            echo "flutter test did not finish building the app; nothing to warm the client with" >&2
+            exit 1
+          fi
+
+          cp -a build $out/build
+          cp -a .dart_tool $out/dart_tool
+        '';
+      }).overrideAttrs { dontFixup = true; };
+
       # Analyze / Player: zero issues, infos included. The pre-commit hook
       # enforces the same bar, but it only runs inside devenv.
       #
@@ -579,6 +645,7 @@
         inherit flutter pubCache codegen mkPlayerCheck;
         # For the player-e2e VM client, outside mkPlayerCheck.
         inherit flutterShim setupPlayerTree linuxBuildInputs p2pPrebuilt;
+        inherit e2eBundle e2eRelayUrl;
       };
 
       ciChecks.player-linux = playerLinux;
@@ -592,6 +659,7 @@
       ciInternal = {
         player-pub-cache = pubCache;
         player-codegen = codegen;
+        player-e2e-bundle = e2eBundle;
       };
     };
 }

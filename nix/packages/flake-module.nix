@@ -205,6 +205,15 @@
 
           mixNixDeps = mixNixDeps;
 
+          # Every production Mix dependency, compiled, behind one store path.
+          # mixRelease builds each dependency as its own derivation, a
+          # build-time input only, so pushing the package never uploads them
+          # and each package build on CI recompiled all of them. CI pushes
+          # this alongside the package (ciInternal.package-mix-deps, the
+          # `also` of scripts/ci-plan.sh) so the next build substitutes them.
+          passthru.mixDeps = pkgs.linkFarm "mydia-mix-deps"
+            (lib.filterAttrs (_: lib.isDerivation) mixNixDeps);
+
           # Build-time dependencies. rustToolchain (not pkgs.rustc/cargo)
           # carries the wasm32-wasip2 std for the bundled plugin guests.
           nativeBuildInputs = [

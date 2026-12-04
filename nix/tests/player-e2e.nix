@@ -8,7 +8,10 @@
 #            runs scripts/e2e/seed.sh and then writes /run/mydia-e2e-seeded.
 #   client   `flutter test -d linux integration_test/all_tests.dart` under
 #            Xvfb, through scripts/e2e/run-tests.sh, on a copy of
-#            player-codegen with the crane-built p2p library.
+#            player-codegen with the crane-built p2p library. The app is
+#            built outside the VM (ciInternal.player-e2e-bundle) and laid
+#            over the tree as E2E_PREBUILT, so the client compiles next to
+#            nothing in nested QEMU.
 #
 # iroh: the player connects to the server directly over the VLAN (the
 # "Spike 2, iroh between VM nodes" section of
@@ -89,6 +92,7 @@ let
 
     ${ciPlayer.setupPlayerTree { }}
     export MYDIA_PLAYER_P2P_PREBUILT=${ciPlayer.p2pPrebuilt}
+    export E2E_PREBUILT=${ciPlayer.e2eBundle}
 
     export MYDIA_URL=http://${serverIp}:4000
     export RELAY_URL=http://${relayIp}:4001
@@ -224,7 +228,13 @@ pkgs.testers.nixosTest {
 
   testScript = { nodes, ... }:
     let
-      clientRunLogged = mkClientRunLogged {
+      # The E2E bundle bakes the relay URL in (RELAY_URL is a compile-time
+      # define), so it must be the address nixosTest gives the relay node.
+      relayUrl = "http://${nodes.relay.networking.primaryIPAddress}:4001";
+      checkedRelayUrl =
+        if relayUrl == ciPlayer.e2eRelayUrl then relayUrl
+        else throw "player-e2e: the relay node is ${relayUrl}, but ciPlayer.e2eRelayUrl (baked into player-e2e-bundle) is ${ciPlayer.e2eRelayUrl}; update nix/ci/player.nix";
+      clientRunLogged = builtins.seq checkedRelayUrl mkClientRunLogged {
         serverIp = nodes.server.networking.primaryIPAddress;
         relayIp = nodes.relay.networking.primaryIPAddress;
       };
@@ -267,10 +277,12 @@ pkgs.testers.nixosTest {
         client.wait_for_unit("multi-user.target", timeout=left())
 
         with subtest("player integration tests"):
-            # Locally (2026-11-28) this subtest took 250 s: about 85 s of app
-            # build, then about 165 s of `flutter test` (run-tests.sh's 600 s
-            # watchdog covers that part). Hosted runners are slower. A hang
-            # costs 20 minutes, not an hour.
+            # The app arrives prebuilt (E2E_PREBUILT), so this subtest is
+            # mostly `flutter test` itself, about 2 minutes. run-tests.sh's
+            # watchdog stops the suite at 600 s and prints the app's native
+            # stacks; this limit leaves room for that plus a full native build
+            # in the VM when the prebuilt tree is not reused (run-tests.sh
+            # warns when that happens).
             rc, _ = client.execute("${clientRunLogged}", timeout=1200)
             assert rc == 0, f"player integration tests failed (exit {rc})"
     except Exception:
