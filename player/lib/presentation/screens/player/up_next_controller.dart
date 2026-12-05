@@ -94,9 +94,20 @@ class UpNextController {
   /// a [reset] must not clear the flag of a navigation started since.
   Object? _sequenceNavigation;
 
-  /// The scene's time left and its prompt window, from [trackScene].
-  Duration? _sceneRemaining;
+  /// The file's time left and a scene's prompt window, from [trackEnd].
+  Duration? _endRemaining;
   Duration _sceneWindow = kUpNextCountdown;
+
+  /// Whether the file has a detected credits segment, from the last
+  /// [onPositionTick]. Without one the prompt opened on a guess (the last
+  /// [upNextFallbackWindow]), so it rides to the real end of the file instead
+  /// of leaving on a timer that would cut off whatever plays after the guess.
+  bool _creditsKnown = true;
+
+  /// Whether the prompt on screen waits for the file to end, set in [_show]:
+  /// an episode with no credits segment, whose ring tracks the time left and
+  /// whose next episode starts in [onPlaybackCompleted].
+  bool _awaitingEnd = false;
 
   /// The resolved next episode, or null when nothing is on offer. Non-null
   /// implies playable: `UpNextTarget` cannot be built without a file id.
@@ -167,29 +178,30 @@ class UpNextController {
     _nextSeasonResolved = false;
   }
 
-  /// Feeds a scene's playback position to the prompt, on every position tick
-  /// while a sequence is set. A scene never auto-advances on a timer: its
-  /// ring shows the scene's own time left, and [onPlaybackCompleted] is what
-  /// moves on.
-  void trackScene({required Duration position, required Duration duration}) {
+  /// Feeds the playback position to the prompt, on every position tick.
+  /// Neither a scene nor an episode without a credits segment advances on a
+  /// timer: the ring shows the file's own time left, and
+  /// [onPlaybackCompleted] is what moves on.
+  void trackEnd({required Duration position, required Duration duration}) {
     if (duration <= Duration.zero) return;
     _sceneWindow = sceneUpNextWindow(duration);
     final remaining = duration - position;
-    _sceneRemaining = remaining;
-    if (_sequence != null) _countdown?.setRemaining(remaining);
+    _endRemaining = remaining;
+    if (_sequence != null || _awaitingEnd) _countdown?.setRemaining(remaining);
   }
 
-  /// The player reached the end of the file. For a scene of a sequence this
-  /// is the only automatic way to the next scene, so it can never leave
-  /// before the scene ends. A dismissed prompt blocks it; an episode is left
-  /// to its credits countdown.
+  /// The player reached the end of the file. For a scene of a sequence, and
+  /// for an episode with no credits segment, this is the only automatic way
+  /// to the next item, so it can never leave before the file ends. A
+  /// dismissed prompt blocks it; an episode with credits is left to its
+  /// credits countdown.
   void onPlaybackCompleted() {
     if (_completionHandled || _navigatingSequence) return;
-    final next = _sequence?.next;
-    if (next == null) return;
+    final sequence = _sequence;
+    if (sequence != null ? sequence.next == null : !_awaitingEnd) return;
     // mpv also reports the end of a stream that died mid-file. Only a known
-    // position near the end counts as the scene finishing.
-    final remaining = _sceneRemaining;
+    // position near the end counts as the file finishing.
+    final remaining = _endRemaining;
     if (remaining != null && remaining > sceneEndTolerance) return;
     _completionHandled = true;
     playNext(fromAutoCountdown: true);
@@ -197,7 +209,12 @@ class UpNextController {
 
   /// Show the "Up Next" overlay if conditions are met. Called on position
   /// ticks once [shouldOfferUpNext] says the credits have started.
-  void onPositionTick() {
+  ///
+  /// [creditsKnown] is whether the file has a detected credits segment (see
+  /// [hasCreditsSegment]). Without one, the prompt waits for the end of the
+  /// file rather than counting down.
+  void onPositionTick({bool creditsKnown = true}) {
+    _creditsKnown = creditsKnown;
     if (_showing || _cancelled) return;
 
     // A sequence has no season to cross and is never downloaded playback
@@ -295,9 +312,12 @@ class UpNextController {
   void _show(UpNextTarget target, {bool scene = false}) {
     _countdown?.dispose();
     final UpNextCountdown countdown;
-    if (scene) {
-      countdown = UpNextCountdown.tracking(total: _sceneWindow);
-      final remaining = _sceneRemaining;
+    _awaitingEnd = !scene && !_creditsKnown;
+    if (scene || _awaitingEnd) {
+      countdown = UpNextCountdown.tracking(
+        total: scene ? _sceneWindow : upNextFallbackWindow,
+      );
+      final remaining = _endRemaining;
       if (remaining != null) countdown.setRemaining(remaining);
     } else {
       countdown = UpNextCountdown(
@@ -346,8 +366,10 @@ class UpNextController {
     _cancelled = false;
     _completionHandled = false;
     _sequenceNavigation = null;
-    _sceneRemaining = null;
+    _endRemaining = null;
     _sceneWindow = kUpNextCountdown;
+    _creditsKnown = true;
+    _awaitingEnd = false;
   }
 
   /// Cancel the prompt and the countdown, for the rest of this file.
@@ -517,7 +539,7 @@ class UpNextController {
 }
 
 /// How close to the end the last position must be for a completion to
-/// count as a scene finishing rather than its stream dying.
+/// count as the file finishing rather than its stream dying.
 @visibleForTesting
 const sceneEndTolerance = Duration(seconds: 3);
 

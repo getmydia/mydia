@@ -3327,13 +3327,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _mediaSessionSubscriptions.addAll([
       player.stream.buffering.listen(announce),
       player.stream.completed.listen(announce),
-      // A scene of a sequence moves on only here, at the real end of the
-      // file; see [UpNextController.onPlaybackCompleted].
+      // A scene of a sequence, and an episode with no credits segment, move
+      // on only here, at the real end of the file; see
+      // [UpNextController.onPlaybackCompleted].
       player.stream.completed.listen((completed) {
         if (!completed || !mounted || _switchingSource) return;
         // Fresh from the player: a position event still queued behind this
         // one must not leave the controller judging a stale position.
-        _trackScene(player);
+        _trackEnd(player);
         _upNext.onPlaybackCompleted();
       }),
       player.stream.volume.listen(announce),
@@ -4030,9 +4031,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _publishNowPlaying();
   }
 
-  void _trackScene(Player player) {
-    if (!_upNext.hasSequence) return;
-    _upNext.trackScene(
+  void _trackEnd(Player player) {
+    _upNext.trackEnd(
       position: _timeline.toReal(player.state.position),
       duration: _timeline.resolveDuration(player.state.duration),
     );
@@ -4059,18 +4059,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       seekToReal,
     );
 
-    _trackScene(player);
+    _trackEnd(player);
 
     // Offer the next episode once real credits are known to have started;
     // only a file with no detected credits segment falls back to a fixed
-    // window before the real end. See [shouldOfferUpNext].
+    // window before the real end, and then waits for the file to end rather
+    // than counting down. See [shouldOfferUpNext].
+    final segments = _segmentSkipper.segments;
     if (shouldOfferUpNext(
-      segments: _segmentSkipper.segments,
+      segments: segments,
       position: _timeline.toReal(player.state.position),
       duration: _timeline.resolveDuration(player.state.duration),
       sequence: _upNext.hasSequence,
     )) {
-      _upNext.onPositionTick();
+      _upNext.onPositionTick(creditsKnown: hasCreditsSegment(segments));
     }
 
     final isWatched = _progressService?.isWatched(player) == true;

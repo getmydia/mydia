@@ -8,6 +8,8 @@ import 'package:player/domain/sources/playback_sequence.dart';
 import 'package:player/presentation/screens/player/session/playback_session_types.dart';
 import 'package:player/presentation/screens/player/up_next_controller.dart';
 import 'package:player/presentation/widgets/video_controls/up_next_countdown.dart';
+import 'package:player/presentation/widgets/video_controls/up_next_policy.dart'
+    show upNextFallbackWindow;
 
 SequenceNeighbour _scene(String id, int position) => SequenceNeighbour(
   item: ItemSummary(
@@ -166,6 +168,103 @@ void main() {
     expect(h.navigations, isEmpty);
   });
 
+  group('episode without a credits segment', () {
+    // A 438s episode with no detected credits: the prompt opens in the last
+    // upNextFallbackWindow, and only the real end of the file moves on.
+    const duration = Duration(milliseconds: 437984);
+
+    _Harness offered({Duration position = const Duration(seconds: 380)}) {
+      final h = _Harness();
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      h.controller.trackEnd(position: position, duration: duration);
+      h.controller.onPositionTick(creditsKnown: false);
+      return h;
+    }
+
+    test('no amount of wall-clock time advances before the file ends', () {
+      fakeAsync((async) {
+        final h = offered();
+        expect(h.controller.showing, isTrue);
+        expect(h.controller.target?.episodeId, 's1e2');
+        async.elapse(const Duration(minutes: 5));
+        async.flushMicrotasks();
+        expect(h.navigations, isEmpty);
+        h.controller.dispose();
+      });
+    });
+
+    test('the ring tracks the time left over the fallback window', () {
+      final h = offered(position: duration - upNextFallbackWindow);
+      expect(h.controller.countdown?.fraction, 1.0);
+      h.controller.trackEnd(
+        position: duration - upNextFallbackWindow * 0.5,
+        duration: duration,
+      );
+      expect(h.controller.countdown?.fraction, closeTo(0.5, 0.001));
+      h.controller.dispose();
+    });
+
+    test('completion at the end advances to the next episode, once', () {
+      final h = offered();
+      h.controller.trackEnd(
+        position: duration - const Duration(milliseconds: 500),
+        duration: duration,
+      );
+      h.controller.onPlaybackCompleted();
+      h.controller.onPlaybackCompleted();
+      expect(h.navigations.single.$1, 's1e2');
+      h.controller.dispose();
+    });
+
+    test('a completion well before the end is a dead stream, not an end', () {
+      final h = offered(position: const Duration(seconds: 120));
+      h.controller.onPlaybackCompleted();
+      expect(h.navigations, isEmpty);
+      h.controller.dispose();
+    });
+
+    test('after a cancel completion does not navigate', () {
+      final h = offered();
+      h.controller.cancel();
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted();
+      expect(h.navigations, isEmpty);
+      h.controller.dispose();
+    });
+
+    test('a downloaded next episode also waits for the end', () async {
+      final h = _Harness(downloadedSource: true, downloaded: {'s1e2'});
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      h.controller.trackEnd(
+        position: const Duration(seconds: 380),
+        duration: duration,
+      );
+      h.controller.onPositionTick(creditsKnown: false);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.controller.showing, isTrue);
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted();
+      expect(h.navigations.single.$1, 's1e2');
+      h.controller.dispose();
+    });
+
+    test('an episode with credits still leaves on its countdown', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.controller.setSeason(season, currentEpisodeId: 's1e1');
+        h.controller.trackEnd(
+          position: const Duration(seconds: 421),
+          duration: duration,
+        );
+        h.controller.onPositionTick(creditsKnown: true);
+        async.elapse(kUpNextCountdown + const Duration(seconds: 2));
+        async.flushMicrotasks();
+        expect(h.navigations.single.$1, 's1e2');
+        h.controller.dispose();
+      });
+    });
+  });
+
   test('cancel stops the countdown synchronously and blocks auto-play', () {
     fakeAsync((async) {
       final h = _Harness();
@@ -305,7 +404,7 @@ void main() {
       fakeAsync((async) {
         final h = _Harness(episode: false);
         h.controller.setSequence(SequenceNeighbours(next: next));
-        h.controller.trackScene(
+        h.controller.trackEnd(
           position: const Duration(seconds: 270),
           duration: const Duration(seconds: 300),
         );
@@ -322,13 +421,13 @@ void main() {
       final h = _Harness(episode: false);
       h.controller.setSequence(SequenceNeighbours(next: next));
       // 300s scene: a 30s window.
-      h.controller.trackScene(
+      h.controller.trackEnd(
         position: const Duration(seconds: 270),
         duration: const Duration(seconds: 300),
       );
       h.controller.onPositionTick();
       expect(h.controller.countdown?.fraction, 1.0);
-      h.controller.trackScene(
+      h.controller.trackEnd(
         position: const Duration(seconds: 285),
         duration: const Duration(seconds: 300),
       );
@@ -379,14 +478,14 @@ void main() {
     test('a completion well before the end is a dead stream, not an end', () {
       final h = _Harness(episode: false);
       h.controller.setSequence(SequenceNeighbours(next: next));
-      h.controller.trackScene(
+      h.controller.trackEnd(
         position: const Duration(seconds: 120),
         duration: const Duration(seconds: 300),
       );
       h.controller.onPlaybackCompleted();
       expect(h.sceneNavigations, isEmpty);
 
-      h.controller.trackScene(
+      h.controller.trackEnd(
         position: const Duration(milliseconds: 298500),
         duration: const Duration(seconds: 300),
       );
