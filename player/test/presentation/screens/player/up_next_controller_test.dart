@@ -232,7 +232,7 @@ void main() {
       final h = offered();
       h.controller.cancel();
       h.controller.trackEnd(position: duration, duration: duration);
-      h.controller.onPlaybackCompleted();
+      h.controller.onPlaybackCompleted(creditsKnown: false);
       expect(h.navigations, isEmpty);
       h.controller.dispose();
     });
@@ -275,6 +275,73 @@ void main() {
       h.controller.onPlaybackCompleted();
       expect(h.navigations.map((n) => n.$1), ['s1e1', 's1e3']);
       h.controller.dispose();
+    });
+
+    test('the end advances even when the prompt never opened', () async {
+      // A server runtime longer than the file keeps the fallback window from
+      // ever opening; the real end of the file still moves on.
+      final h = _Harness();
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations.single.$1, 's1e2');
+      h.controller.dispose();
+    });
+
+    test('the end of a season fetches the premiere, then advances', () async {
+      final h = _Harness(nextSeason: [_ep(1, season: 2)]);
+      h.controller.setSeason(season, currentEpisodeId: 's1e3');
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations.single.$1, 's2e1');
+      h.controller.dispose();
+    });
+
+    test('an end while the download check is pending still advances', () async {
+      final h = _Harness(downloadedSource: true, downloaded: {'s1e2'});
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      h.controller.trackEnd(
+        position: duration - const Duration(seconds: 1),
+        duration: duration,
+      );
+      h.controller.onPositionTick(creditsKnown: false);
+      expect(h.controller.showing, isFalse);
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations.single.$1, 's1e2');
+      h.controller.dispose();
+    });
+
+    test('an end with the next episode not downloaded does nothing', () async {
+      final h = _Harness(downloadedSource: true);
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations, isEmpty);
+      h.controller.dispose();
+    });
+
+    test('an end after a dismiss does nothing, even with no prompt', () {
+      final h = offered();
+      h.controller.cancel();
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      expect(h.navigations, isEmpty);
+      h.controller.dispose();
+    });
+
+    test('an episode with credits ignores the end of the file', () {
+      final h = _Harness();
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: true);
+      expect(h.navigations, isEmpty);
     });
 
     test('a downloaded next episode also waits for the end', () async {

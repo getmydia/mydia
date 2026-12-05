@@ -3335,7 +3335,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         // Fresh from the player: a position event still queued behind this
         // one must not leave the controller judging a stale position.
         _trackEnd(player, measured: true);
-        _upNext.onPlaybackCompleted();
+        _upNext.onPlaybackCompleted(
+          creditsKnown: hasCreditsSegment(_segmentSkipper.segments),
+        );
       }),
       player.stream.volume.listen(announce),
       player.stream.duration.listen(announce),

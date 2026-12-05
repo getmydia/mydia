@@ -109,6 +109,12 @@ class UpNextController {
   /// whose next episode starts in [onPlaybackCompleted].
   bool _awaitingEnd = false;
 
+  /// Set when the file ended before the prompt for a no-credits episode
+  /// could open: the next-season fetch or the download check was still in
+  /// flight, or the fallback window never opened at all because the runtime
+  /// the screen was given overshoots the file. [_show] then advances at once.
+  bool _advanceWhenShown = false;
+
   /// The resolved next episode, or null when nothing is on offer. Non-null
   /// implies playable: `UpNextTarget` cannot be built without a file id.
   UpNextTarget? _target;
@@ -195,16 +201,29 @@ class UpNextController {
   /// to the next item, so it can never leave before the file ends. A
   /// dismissed prompt blocks it; an episode with credits is left to its
   /// credits countdown.
-  void onPlaybackCompleted() {
+  ///
+  /// [creditsKnown] is whether the file has a detected credits segment, as
+  /// for [onPositionTick]. An episode without one advances here even when
+  /// its prompt has not opened yet: the prompt is resolved first, and [_show]
+  /// moves on as soon as it has a target.
+  void onPlaybackCompleted({bool creditsKnown = true}) {
     if (_completionHandled || _navigating) return;
     final sequence = _sequence;
-    if (sequence != null ? sequence.next == null : !_awaitingEnd) return;
+    if (sequence != null && sequence.next == null) return;
+    if (sequence == null && creditsKnown && !_awaitingEnd) return;
     // mpv also reports the end of a stream that died mid-file. Only a known
     // position near the end counts as the file finishing.
     final remaining = _endRemaining;
     if (remaining != null && remaining > sceneEndTolerance) return;
+    if (sequence != null || (_showing && _target != null)) {
+      _completionHandled = true;
+      playNext(fromAutoCountdown: true);
+      return;
+    }
+    if (_cancelled) return;
     _completionHandled = true;
-    playNext(fromAutoCountdown: true);
+    _advanceWhenShown = true;
+    onPositionTick(creditsKnown: false);
   }
 
   /// Show the "Up Next" overlay if conditions are met. Called on position
@@ -283,6 +302,9 @@ class UpNextController {
     final episodes = await fetchSeason(season + 1);
     if (episodes == null || !mounted()) return;
     _nextSeasonEpisodes = episodes;
+    // No position tick follows the end of the file, so an end that arrived
+    // while this fetch ran resolves the premiere here.
+    if (_advanceWhenShown) onPositionTick(creditsKnown: _creditsKnown);
   }
 
   /// The download-gated half of [onPositionTick].
@@ -346,6 +368,11 @@ class UpNextController {
       });
     }
     countdown.start();
+
+    if (_advanceWhenShown) {
+      _advanceWhenShown = false;
+      playNext(fromAutoCountdown: true);
+    }
   }
 
   /// Stops the up-next countdown and its play/pause listener.
@@ -370,6 +397,7 @@ class UpNextController {
     _sceneWindow = kUpNextCountdown;
     _creditsKnown = true;
     _awaitingEnd = false;
+    _advanceWhenShown = false;
   }
 
   /// Cancel the prompt and the countdown, for the rest of this file.
@@ -377,6 +405,7 @@ class UpNextController {
     // Synchronous, before any setState: a dismiss that only lands next frame
     // can lose to a fire scheduled this one.
     _stopTimers();
+    _advanceWhenShown = false;
     if (!mounted()) return;
     _showing = false;
     _cancelled = true;
