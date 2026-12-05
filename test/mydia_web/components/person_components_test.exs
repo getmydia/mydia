@@ -199,6 +199,36 @@ defmodule MydiaWeb.PersonComponentsTest do
       assert LazyHTML.attribute(button, "phx-value-profile_path") == ["/a.jpg"]
     end
 
+    test "a linked portrait morphs into the full photo on hover" do
+      doc =
+        render_cast(
+          %{name: "An Actor", character: nil, profile_path: "/a.jpg", tmdb_person_id: 7},
+          "show_person"
+        )
+
+      [class] =
+        doc
+        |> LazyHTML.query("#cast-person-7-0 [data-cast-portrait] img")
+        |> LazyHTML.attribute("class")
+
+      assert class =~ "group-hover:h-[150%]"
+      assert class =~ "group-hover:rounded-box"
+      assert class =~ "group-focus-visible:h-[150%]"
+    end
+
+    test "a portrait with no link keeps its circle" do
+      doc =
+        render_cast(
+          %{name: "An Actor", character: nil, profile_path: "/a.jpg", tmdb_person_id: 7},
+          nil
+        )
+
+      [class] = doc |> LazyHTML.query("[data-cast-portrait] img") |> LazyHTML.attribute("class")
+
+      assert class =~ "rounded-[50%]"
+      refute class =~ "group-hover:h-[150%]"
+    end
+
     test "an actor listed twice gets a distinct id per entry" do
       member = %{name: "An Actor", character: nil, profile_path: nil, tmdb_person_id: 7}
 
