@@ -3327,14 +3327,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _mediaSessionSubscriptions.addAll([
       player.stream.buffering.listen(announce),
       player.stream.completed.listen(announce),
-      // A scene of a sequence moves on only here, at the real end of the
-      // file; see [UpNextController.onPlaybackCompleted].
+      // A scene of a sequence, and an episode with no credits segment, move
+      // on only here, at the real end of the file; see
+      // [UpNextController.onPlaybackCompleted].
       player.stream.completed.listen((completed) {
         if (!completed || !mounted || _switchingSource) return;
         // Fresh from the player: a position event still queued behind this
         // one must not leave the controller judging a stale position.
-        _trackScene(player);
-        _upNext.onPlaybackCompleted();
+        _trackEnd(player, measured: true);
+        _upNext.onPlaybackCompleted(
+          creditsKnown: hasCreditsSegment(_segmentSkipper.segments),
+        );
       }),
       player.stream.volume.listen(announce),
       player.stream.duration.listen(announce),
@@ -4030,11 +4033,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _publishNowPlaying();
   }
 
-  void _trackScene(Player player) {
-    if (!_upNext.hasSequence) return;
-    _upNext.trackScene(
+  /// Feeds the time left to Up Next. [measured] judges the end against the
+  /// player's own duration rather than the server's total: at the end of the
+  /// file that is the real length, while the server's figure can come from a
+  /// catalog runtime that overshoots it by more than [sceneEndTolerance] and
+  /// would make a genuine end read as a dead stream.
+  void _trackEnd(Player player, {bool measured = false}) {
+    final playerDuration = player.state.duration;
+    _upNext.trackEnd(
       position: _timeline.toReal(player.state.position),
-      duration: _timeline.resolveDuration(player.state.duration),
+      duration: measured && playerDuration > Duration.zero
+          ? _timeline.startOffset + playerDuration
+          : _timeline.resolveDuration(playerDuration),
     );
   }
 
@@ -4059,18 +4069,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       seekToReal,
     );
 
-    _trackScene(player);
+    _trackEnd(player);
 
     // Offer the next episode once real credits are known to have started;
     // only a file with no detected credits segment falls back to a fixed
-    // window before the real end. See [shouldOfferUpNext].
+    // window before the real end, and then waits for the file to end rather
+    // than counting down. See [shouldOfferUpNext].
+    final segments = _segmentSkipper.segments;
     if (shouldOfferUpNext(
-      segments: _segmentSkipper.segments,
+      segments: segments,
       position: _timeline.toReal(player.state.position),
       duration: _timeline.resolveDuration(player.state.duration),
       sequence: _upNext.hasSequence,
     )) {
-      _upNext.onPositionTick();
+      _upNext.onPositionTick(creditsKnown: hasCreditsSegment(segments));
     }
 
     final isWatched = _progressService?.isWatched(player) == true;
@@ -4492,9 +4504,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     // A viewer who scrubs back into the episode is plainly not finished with
     // it. Free to read here, since every seek already routes through this.
-    if (_upNext.showing) {
-      final current = _timeline.toReal(player.state.position);
-      if (clamped < current) _upNext.cancel();
+    final current = _timeline.toReal(player.state.position);
+    if (clamped < current) {
+      if (_upNext.showing) {
+        _upNext.cancel();
+      } else {
+        // An end that is still resolving its next episode must not carry the
+        // viewer off once they have scrubbed back.
+        _upNext.dropDeferredAdvance();
+      }
     }
 
     final local = _timeline.toPlayer(clamped);

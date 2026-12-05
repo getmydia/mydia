@@ -39,6 +39,12 @@ Duration sceneUpNextWindow(Duration duration) {
   return tenth;
 }
 
+/// Whether [segments] carry a detected credits segment, which is what lets
+/// Up Next trust the credits start rather than guess with
+/// [upNextFallbackWindow].
+bool hasCreditsSegment(List<MediaSegment> segments) =>
+    segments.any((segment) => segment.type == SegmentType.credits);
+
 /// Decides whether the "Up Next" overlay should be offered at [position],
 /// given a [duration] for the file.
 ///

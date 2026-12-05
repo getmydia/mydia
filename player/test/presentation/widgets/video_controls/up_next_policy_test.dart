@@ -178,6 +178,29 @@ void main() {
       });
     });
   });
+  group('hasCreditsSegment', () {
+    test('is true only when a credits segment is present', () {
+      expect(hasCreditsSegment(const []), isFalse);
+      expect(
+        hasCreditsSegment(const [
+          MediaSegment(type: SegmentType.intro, startMs: 0, endMs: 25000),
+        ]),
+        isFalse,
+      );
+      expect(
+        hasCreditsSegment(const [
+          MediaSegment(type: SegmentType.intro, startMs: 0, endMs: 25000),
+          MediaSegment(
+            type: SegmentType.credits,
+            startMs: 421421,
+            endMs: 437984,
+          ),
+        ]),
+        isTrue,
+      );
+    });
+  });
+
   group('shouldBlockAutoPlayNext', () {
     test('blocks auto countdown after the viewer dismissed up-next', () {
       expect(

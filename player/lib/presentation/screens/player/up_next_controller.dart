@@ -84,19 +84,36 @@ class UpNextController {
   /// Whether [onPlaybackCompleted] already advanced out of this file.
   bool _completionHandled = false;
 
-  /// Whether a sequence navigation has started for this file (see
-  /// [_goSequence]). The screen saves progress before it routes, and a scene
-  /// ending meanwhile must not start a second navigation that lands somewhere
-  /// the viewer did not ask for.
-  bool get _navigatingSequence => _sequenceNavigation != null;
+  /// Whether a navigation has started for this file (see [_go]). The screen
+  /// saves progress before it routes, and the file ending meanwhile must not
+  /// start a second navigation that lands somewhere the viewer did not ask
+  /// for.
+  bool get _navigating => _navigation != null;
 
   /// The navigation in flight, as an identity token: one settling late after
   /// a [reset] must not clear the flag of a navigation started since.
-  Object? _sequenceNavigation;
+  Object? _navigation;
 
-  /// The scene's time left and its prompt window, from [trackScene].
-  Duration? _sceneRemaining;
+  /// The file's time left and a scene's prompt window, from [trackEnd].
+  Duration? _endRemaining;
   Duration _sceneWindow = kUpNextCountdown;
+
+  /// Whether the file has a detected credits segment, from the last
+  /// [onPositionTick]. Without one the prompt opened on a guess (the last
+  /// [upNextFallbackWindow]), so it rides to the real end of the file instead
+  /// of leaving on a timer that would cut off whatever plays after the guess.
+  bool _creditsKnown = true;
+
+  /// Whether the prompt on screen waits for the file to end, set in [_show]:
+  /// an episode with no credits segment, whose ring tracks the time left and
+  /// whose next episode starts in [onPlaybackCompleted].
+  bool _awaitingEnd = false;
+
+  /// Set when the file ended before the prompt for a no-credits episode
+  /// could open: the next-season fetch or the download check was still in
+  /// flight, or the fallback window never opened at all because the runtime
+  /// the screen was given overshoots the file. [_show] then advances at once.
+  bool _advanceWhenShown = false;
 
   /// The resolved next episode, or null when nothing is on offer. Non-null
   /// implies playable: `UpNextTarget` cannot be built without a file id.
@@ -153,6 +170,14 @@ class UpNextController {
   }) {
     _seasonEpisodes = episodes;
     _currentIndex = episodes.indexWhere((ep) => ep.id == currentEpisodeId);
+    // No position tick follows the end of the file, so an end that arrived
+    // before the season did resolves its target now. In a microtask, outside
+    // the caller's `setState`, since resolving may rebuild and navigate.
+    if (_advanceWhenShown) {
+      scheduleMicrotask(() {
+        if (_advanceWhenShown) onPositionTick(creditsKnown: _creditsKnown);
+      });
+    }
   }
 
   /// Pure; the screen wraps it in `setState`.
@@ -167,37 +192,69 @@ class UpNextController {
     _nextSeasonResolved = false;
   }
 
-  /// Feeds a scene's playback position to the prompt, on every position tick
-  /// while a sequence is set. A scene never auto-advances on a timer: its
-  /// ring shows the scene's own time left, and [onPlaybackCompleted] is what
-  /// moves on.
-  void trackScene({required Duration position, required Duration duration}) {
+  /// Feeds the playback position to the prompt, on every position tick.
+  /// Neither a scene nor an episode without a credits segment advances on a
+  /// timer: the ring shows the file's own time left, and
+  /// [onPlaybackCompleted] is what moves on.
+  void trackEnd({required Duration position, required Duration duration}) {
     if (duration <= Duration.zero) return;
     _sceneWindow = sceneUpNextWindow(duration);
     final remaining = duration - position;
-    _sceneRemaining = remaining;
-    if (_sequence != null) _countdown?.setRemaining(remaining);
+    _endRemaining = remaining;
+    // Back away from the end (a seek): the end that deferred an advance is no
+    // longer where the viewer is, and a later real end must be able to
+    // advance again.
+    if (remaining > sceneEndTolerance) dropDeferredAdvance();
+    if (_sequence != null || _awaitingEnd) _countdown?.setRemaining(remaining);
   }
 
-  /// The player reached the end of the file. For a scene of a sequence this
-  /// is the only automatic way to the next scene, so it can never leave
-  /// before the scene ends. A dismissed prompt blocks it; an episode is left
-  /// to its credits countdown.
-  void onPlaybackCompleted() {
-    if (_completionHandled || _navigatingSequence) return;
-    final next = _sequence?.next;
-    if (next == null) return;
+  /// Forgets an end of the file that is still resolving its next episode
+  /// (see [_advanceWhenShown]), for a seek back into the file. A later real
+  /// end advances again.
+  void dropDeferredAdvance() {
+    if (!_advanceWhenShown) return;
+    _advanceWhenShown = false;
+    _completionHandled = false;
+  }
+
+  /// The player reached the end of the file. For a scene of a sequence, and
+  /// for an episode with no credits segment, this is the only automatic way
+  /// to the next item, so it can never leave before the file ends. A
+  /// dismissed prompt blocks it; an episode with credits is left to its
+  /// credits countdown.
+  ///
+  /// [creditsKnown] is whether the file has a detected credits segment, as
+  /// for [onPositionTick]. An episode without one advances here even when
+  /// its prompt has not opened yet: the prompt is resolved first, and [_show]
+  /// moves on as soon as it has a target.
+  void onPlaybackCompleted({bool creditsKnown = true}) {
+    if (_completionHandled || _navigating) return;
+    final sequence = _sequence;
+    if (sequence != null && sequence.next == null) return;
+    if (sequence == null && creditsKnown && !_awaitingEnd) return;
     // mpv also reports the end of a stream that died mid-file. Only a known
-    // position near the end counts as the scene finishing.
-    final remaining = _sceneRemaining;
+    // position near the end counts as the file finishing.
+    final remaining = _endRemaining;
     if (remaining != null && remaining > sceneEndTolerance) return;
+    if (sequence != null || (_showing && _target != null)) {
+      _completionHandled = true;
+      playNext(fromAutoCountdown: true);
+      return;
+    }
+    if (_cancelled) return;
     _completionHandled = true;
-    playNext(fromAutoCountdown: true);
+    _advanceWhenShown = true;
+    onPositionTick(creditsKnown: false);
   }
 
   /// Show the "Up Next" overlay if conditions are met. Called on position
   /// ticks once [shouldOfferUpNext] says the credits have started.
-  void onPositionTick() {
+  ///
+  /// [creditsKnown] is whether the file has a detected credits segment (see
+  /// [hasCreditsSegment]). Without one, the prompt waits for the end of the
+  /// file rather than counting down.
+  void onPositionTick({bool creditsKnown = true}) {
+    _creditsKnown = creditsKnown;
     if (_showing || _cancelled) return;
 
     // A sequence has no season to cross and is never downloaded playback
@@ -266,6 +323,9 @@ class UpNextController {
     final episodes = await fetchSeason(season + 1);
     if (episodes == null || !mounted()) return;
     _nextSeasonEpisodes = episodes;
+    // No position tick follows the end of the file, so an end that arrived
+    // while this fetch ran resolves the premiere here.
+    if (_advanceWhenShown) onPositionTick(creditsKnown: _creditsKnown);
   }
 
   /// The download-gated half of [onPositionTick].
@@ -295,9 +355,12 @@ class UpNextController {
   void _show(UpNextTarget target, {bool scene = false}) {
     _countdown?.dispose();
     final UpNextCountdown countdown;
-    if (scene) {
-      countdown = UpNextCountdown.tracking(total: _sceneWindow);
-      final remaining = _sceneRemaining;
+    _awaitingEnd = !scene && !_creditsKnown;
+    if (scene || _awaitingEnd) {
+      countdown = UpNextCountdown.tracking(
+        total: scene ? _sceneWindow : upNextFallbackWindow,
+      );
+      final remaining = _endRemaining;
       if (remaining != null) countdown.setRemaining(remaining);
     } else {
       countdown = UpNextCountdown(
@@ -326,6 +389,11 @@ class UpNextController {
       });
     }
     countdown.start();
+
+    if (_advanceWhenShown) {
+      _advanceWhenShown = false;
+      playNext(fromAutoCountdown: true);
+    }
   }
 
   /// Stops the up-next countdown and its play/pause listener.
@@ -345,9 +413,12 @@ class UpNextController {
     _showing = false;
     _cancelled = false;
     _completionHandled = false;
-    _sequenceNavigation = null;
-    _sceneRemaining = null;
+    _navigation = null;
+    _endRemaining = null;
     _sceneWindow = kUpNextCountdown;
+    _creditsKnown = true;
+    _awaitingEnd = false;
+    _advanceWhenShown = false;
   }
 
   /// Cancel the prompt and the countdown, for the rest of this file.
@@ -355,6 +426,7 @@ class UpNextController {
     // Synchronous, before any setState: a dismiss that only lands next frame
     // can lose to a fire scheduled this one.
     _stopTimers();
+    _advanceWhenShown = false;
     if (!mounted()) return;
     _showing = false;
     _cancelled = true;
@@ -390,7 +462,7 @@ class UpNextController {
     final target = _target;
     if (target != null) {
       unawaited(
-        navigate(
+        _goEpisode(
           target.episodeId,
           target.fileId,
           target.routeTitle,
@@ -408,7 +480,7 @@ class UpNextController {
     final resolved = resolveInSeasonNext(_candidates(episodes), index);
     if (resolved == null) return;
     unawaited(
-      navigate(
+      _goEpisode(
         resolved.episodeId,
         resolved.fileId,
         resolved.routeTitle,
@@ -453,7 +525,7 @@ class UpNextController {
     final title =
         'S${previousEpisode.seasonNumber}E${previousEpisode.episodeNumber}${previousEpisode.title != null ? ' - ${previousEpisode.title}' : ''}';
     unawaited(
-      navigate(
+      _goEpisode(
         previousEpisode.id,
         firstFileId,
         title,
@@ -469,15 +541,30 @@ class UpNextController {
   /// not start a second navigation. Only a failure clears the mark, so a
   /// later end of this file can still advance; the end that already passed
   /// is not replayed.
-  Future<void> _goSequence(SequenceNeighbour neighbour) async {
+  Future<void> _goSequence(SequenceNeighbour neighbour) =>
+      _go(() => navigateSequence(neighbour));
+
+  /// Navigates to an episode, blocking [onPlaybackCompleted] the same way
+  /// [_goSequence] does: an episode with no credits segment advances at the
+  /// end of the file, and that must not override a Previous or Next the
+  /// viewer chose while the screen was still saving progress.
+  Future<void> _goEpisode(
+    String episodeId,
+    String fileId,
+    String title, {
+    required int seasonNumber,
+  }) =>
+      _go(() => navigate(episodeId, fileId, title, seasonNumber: seasonNumber));
+
+  Future<void> _go(Future<void> Function() navigation) async {
     final token = Object();
-    _sequenceNavigation = token;
+    _navigation = token;
     try {
-      await navigateSequence(neighbour);
+      await navigation();
     } catch (e, stack) {
-      debugPrint('[UpNext] Sequence navigation failed: $e');
+      debugPrint('[UpNext] Navigation failed: $e');
       debugPrintStack(stackTrace: stack);
-      if (identical(_sequenceNavigation, token)) _sequenceNavigation = null;
+      if (identical(_navigation, token)) _navigation = null;
     }
   }
 
@@ -517,7 +604,7 @@ class UpNextController {
 }
 
 /// How close to the end the last position must be for a completion to
-/// count as a scene finishing rather than its stream dying.
+/// count as the file finishing rather than its stream dying.
 @visibleForTesting
 const sceneEndTolerance = Duration(seconds: 3);
 
