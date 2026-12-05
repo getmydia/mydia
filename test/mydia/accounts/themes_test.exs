@@ -1,8 +1,64 @@
 defmodule Mydia.Accounts.ThemesTest do
-  use ExUnit.Case, async: true
+  use Mydia.DataCase, async: false
 
+  alias Mydia.Accounts.CustomThemes
   alias Mydia.Accounts.Themes
   alias Mydia.Accounts.Themes.{Selection, Theme}
+
+  @dark_css """
+  @plugin "daisyui/theme" {
+    name: "Harbor Dusk";
+    default: false;
+    prefersdark: false;
+    color-scheme: dark;
+    --color-base-100: oklch(25% 0.02 240);
+    --color-base-200: oklch(22% 0.03 240);
+    --color-base-300: oklch(19% 0.04 240);
+    --color-base-content: oklch(90% 0.05 240);
+    --color-primary: oklch(65% 0.2 240);
+    --color-primary-content: oklch(98% 0.01 240);
+    --radius-selector: 1rem;
+    --radius-field: 0.25rem;
+    --border: 1px;
+    --depth: 1;
+    --noise: 0;
+  }
+  """
+
+  @light_css String.replace(@dark_css, "color-scheme: dark;", "color-scheme: light;")
+
+  setup do
+    CustomThemes.reset_cache()
+    on_exit(&CustomThemes.reset_cache/0)
+    :ok
+  end
+
+  test "custom themes join their scheme's list" do
+    {:ok, _} = CustomThemes.import(@dark_css)
+    assert %Theme{custom: true, scheme: :dark} = Themes.get("custom-harbor-dusk")
+    assert List.last(Themes.dark()).id == "custom-harbor-dusk"
+    refute Enum.any?(Themes.light(), & &1.custom)
+    refute Enum.any?(Themes.builtin(), & &1.custom)
+  end
+
+  test "a selected custom theme resolves, and falls back once deleted" do
+    {:ok, t} = CustomThemes.import(@dark_css)
+
+    assert Themes.selection("dark", nil, "custom-harbor-dusk", nil).dark.id ==
+             "custom-harbor-dusk"
+
+    CustomThemes.delete(t)
+    assert Themes.selection("dark", nil, "custom-harbor-dusk", nil).dark.id == "mydia-dark"
+  end
+
+  test "a theme replaced with the other scheme falls back in its old slot" do
+    {:ok, _} = CustomThemes.import(@dark_css)
+    {:ok, _} = CustomThemes.import(@light_css, replace: true)
+    assert Themes.selection("dark", nil, "custom-harbor-dusk", nil).dark.id == "mydia-dark"
+
+    assert Themes.selection("light", "custom-harbor-dusk", nil, nil).light.id ==
+             "custom-harbor-dusk"
+  end
 
   test "ids are unique and every theme is light or dark" do
     ids = Enum.map(Themes.all(), & &1.id)

@@ -1,11 +1,48 @@
 defmodule Mydia.Accounts.ThemePreferenceTest do
-  use Mydia.DataCase, async: true
+  use Mydia.DataCase, async: false
 
   import Mydia.AccountsFixtures
 
   alias Mydia.Accounts
+  alias Mydia.Accounts.CustomThemes
   alias Mydia.Accounts.UserPreference
   alias Mydia.Repo
+
+  setup do
+    CustomThemes.reset_cache()
+    on_exit(&CustomThemes.reset_cache/0)
+    :ok
+  end
+
+  test "a custom theme is accepted for its own slot only" do
+    {:ok, _} =
+      CustomThemes.import("""
+      @plugin "daisyui/theme" {
+        name: "Harbor Dusk";
+        default: false;
+        prefersdark: false;
+        color-scheme: dark;
+        --color-base-100: oklch(25% 0.02 240);
+        --color-base-200: oklch(22% 0.03 240);
+        --color-base-300: oklch(19% 0.04 240);
+        --color-base-content: oklch(90% 0.05 240);
+        --color-primary: oklch(65% 0.2 240);
+        --color-primary-content: oklch(98% 0.01 240);
+        --radius-selector: 1rem;
+        --radius-field: 0.25rem;
+        --border: 1px;
+        --depth: 1;
+        --noise: 0;
+      }
+      """)
+
+    pref = user_fixture() |> Accounts.get_user_preference!()
+
+    assert {:ok, _} = Accounts.update_preference(pref, %{"dark_theme" => "custom-harbor-dusk"})
+
+    assert {:error, _} =
+             Accounts.update_preference(pref, %{"light_theme" => "custom-harbor-dusk"})
+  end
 
   test "a new user resolves to the default selection" do
     pref = user_fixture() |> Accounts.get_user_preference!()
