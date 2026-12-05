@@ -25,7 +25,7 @@ Mydia instances accept.
 - Per-user themes.
 - Exporting built-in themes (their variables live only in compiled CSS, and
   they are already public as daisyUI or Catppuccin themes).
-- Pushing new CSS into open pages; they pick it up on next navigation.
+- Pushing new CSS into open pages; they see a new theme after a full page load.
 - The Flutter player, which has its own theme system.
 - The hover animations suggested in the discussion's comment.
 
@@ -57,7 +57,7 @@ Table `custom_themes` (all text columns `:text`):
 | --- | --- |
 | `id` | primary key |
 | `slug` | unique, `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 40 chars |
-| `label` | display name, 1..60 chars |
+| `label` | display name, 1..60 chars, no `;`, `{`, `}`, `\` or control characters (they would break the exported block) |
 | `scheme` | `light` or `dark` |
 | `variables` | JSON map, only validated entries |
 | `base` | `--color-base-100` as `#rrggbb` |
@@ -87,13 +87,22 @@ Pick a real migration timestamp and run the duplicate check from `AGENTS.md`.
    allowlist below. A known variable with a bad value is an error naming the
    variable.
 8. Any other key is dropped and listed in `Result.ignored` so the UI can say so.
-9. `--color-base-100` and `--color-base-content` are required.
+9. All 20 `--color-*` variables are required; one error lists every missing
+   color. Our daisyUI build has no `:root` fallback, so a missing color would
+   be unset on the page (transparent controls), and the import preview would
+   hide it by inheriting the admin's own theme.
+10. The 8 non-color variables default to daisyUI's values when absent:
+    `--radius-selector: 0.5rem`, `--radius-field: 0.25rem`,
+    `--radius-box: 0.5rem`, `--size-selector: 0.25rem`,
+    `--size-field: 0.25rem`, `--border: 1px`, `--depth: 1`, `--noise: 0`.
+    A stored theme always carries all 28 variables.
 
 Value allowlist, anchored, case-insensitive:
 
 - Colors: `oklch(` / `oklab(` / `rgb(` / `rgba(` / `hsl(` / `hsla(` followed by
   only digits, `.`, `%`, `deg`, spaces, `,` and `/` then `)`; or `#` with 3, 4,
-  6 or 8 hex digits.
+  6 or 8 hex digits. Each number must be a plain decimal (no exponent) of at
+  most 1,000,000 in magnitude, and the color must convert to hex.
 - Radius and size: a non-negative number with `rem` or `px`, or `0`.
 - `--border`: a non-negative number with `px` or `rem`.
 - `--depth`, `--noise`: `0` or `1`.
@@ -109,7 +118,9 @@ injection (`}`, `;`, `url(`, `expression(`, `</style>`, `@import`).
 
 - `list/0`, `get_by_slug/1`
 - `import(css, opts)` parses and inserts. A slug that already exists returns
-  `{:error, :exists, result}` unless `replace: true`.
+  `{:error, :exists, result}` unless `replace: true`. A new slug is refused
+  with `{:error, [message]}` once 50 themes exist (`max_themes/0`); replacing
+  an existing one still works. The layout's render cap of 50 is a backstop.
 - `rename(theme, label)` changes the label only; the slug and so the stored
   selections stay put.
 - `delete(theme)`
@@ -139,8 +150,12 @@ refresh theirs.
 
 - `builtin/0` holds today's static list.
 - `all/0`, `light/0`, `dark/0` and `get/1` return built-ins followed by custom
-  themes, read from a `:persistent_term` cache that `CustomThemes` loads at
-  boot and on change. A render never queries the database.
+  themes, read from a `:persistent_term` cache. `CustomThemes.list/0` loads it
+  lazily on the first read after boot or after a write erased it, and serves
+  the cached list after that. If the load fails (a database outage), `list/0`
+  logs a warning and returns `[]` without caching, so the next read retries.
+- `default/1` looks up `mydia-light` and `mydia-dark` in `builtin/0` directly,
+  so a default resolves even when custom themes cannot load.
 - `Theme` gains `custom: false`. A custom theme's `base` is its
   `--color-base-100` converted to six-digit hex at import and stored in a
   `base` column. It must be hex: the pre-paint script in `root.html.heex`
@@ -163,7 +178,15 @@ one `<style>` with a rule per custom theme:
 
 It is in the root layout so logged-out pages, the inline pre-paint script
 (which may restore a `custom-*` id from localStorage) and the profile previews
-(elements with their own `data-theme`) all see it. Values are already
+(elements with their own `data-theme`) all see it.
+
+`theme_html_attrs/1` also writes `data-custom-themes` on `<html>`: the
+space-separated ids of the custom themes that got a rule (the same set, after
+the slug check and the cap). The pre-paint script ignores the whole mirror
+when its light or dark id starts with `custom-` and is not in that list, and
+keeps the server defaults instead, so a theme deleted since the mirror was
+written never leaves a logged-out page with every `--color-*` unset.
+`assets/js/theme.mjs` only writes the mirror, so it needs no such check. Values are already
 validated and names are fixed, so the output is safe; the component still
 refuses anything not in the cache's validated shape.
 
@@ -193,7 +216,8 @@ Stable DOM ids for tests: `#custom-themes`, `#custom-theme-<slug>`,
 ## Testing
 
 - Parser: the generator's sample block, the bare and CDN forms, comments,
-  missing optional variables, missing required variables, unknown keys ignored,
+  defaults for missing non-color variables, missing colors, exponent notation
+  refused, unknown keys ignored,
   and injection attempts rejected (`}` and `;` in values, `url(`,
   `expression(`, `</style>`, `@import`, an unknown property).
 - Round trip: `export |> parse` reproduces label, scheme and variables.
