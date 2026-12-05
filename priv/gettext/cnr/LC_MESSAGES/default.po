@@ -10,7 +10,7 @@
 #
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-05 01:21+0000\n"
+"PO-Revision-Date: 2026-12-05 22:52+0000\n"
 "Last-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Montenegrin <https://hosted.weblate.org/projects/mydia/default/cnr/>\n"
 "Language: cnr\n"
@@ -2398,7 +2398,7 @@ msgstr "Redosljed emitovanja"
 msgid "Airing Today"
 msgstr "Emituje se danas"
 
-#: lib/mydia_web/components/person_components.ex:394
+#: lib/mydia_web/components/person_components.ex:409
 #: lib/mydia_web/live/activity_live/index.ex:184
 #: lib/mydia_web/live/activity_live/index.html.heex:60
 #: lib/mydia_web/live/admin_indexers_live/library_browser_components.ex:106
@@ -13006,7 +13006,7 @@ msgstr "Za 365 dana"
 msgid "In 90 days"
 msgstr "Za 90 dana"
 
-#: lib/mydia_web/components/person_components.ex:402
+#: lib/mydia_web/components/person_components.ex:417
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:640
 #: lib/mydia_web/live/admin_import_lists_live/items_components.ex:49
 msgid "In library"
@@ -17944,14 +17944,14 @@ msgstr "Zatvori filtere"
 msgid "Show filters"
 msgstr "Prikaži filtere"
 
-#: lib/mydia_web/components/person_components.ex:503
+#: lib/mydia_web/components/person_components.ex:518
 msgid "%{count} credit"
 msgid_plural "%{count} credits"
 msgstr[0] "%{count} zasluga"
 msgstr[1] "%{count} zasluge"
 msgstr[2] "%{count} zasluga"
 
-#: lib/mydia_web/components/person_components.ex:476
+#: lib/mydia_web/components/person_components.ex:491
 msgid "%{count} ep"
 msgid_plural "%{count} eps"
 msgstr[0] "%{count} epizoda"
@@ -17965,15 +17965,15 @@ msgstr[0] "%{count} stavka u vašoj biblioteci"
 msgstr[1] "%{count} stavke u vašoj biblioteci"
 msgstr[2] "%{count} stavki u vašoj biblioteci"
 
-#: lib/mydia_web/components/person_components.ex:493
+#: lib/mydia_web/components/person_components.ex:508
 msgid "Born %{year}"
 msgstr "Rođen/a %{year}. godine"
 
-#: lib/mydia_web/components/person_components.ex:487
+#: lib/mydia_web/components/person_components.ex:502
 msgid "Born %{year} in %{place}"
 msgstr "Rođen/a %{year}. godine u mjestu %{place}"
 
-#: lib/mydia_web/components/person_components.ex:496
+#: lib/mydia_web/components/person_components.ex:511
 msgid "Born in %{place}"
 msgstr "Rođen/a u mjestu %{place}"
 
@@ -17985,7 +17985,7 @@ msgstr "Učitavanje detalja za %{name} nije uspjelo."
 msgid "Read more"
 msgstr "Pročitaj više"
 
-#: lib/mydia_web/components/person_components.ex:445
+#: lib/mydia_web/components/person_components.ex:460
 msgid "Show all %{count}"
 msgstr "Prikaži sve (%{count})"
 
@@ -19503,136 +19503,136 @@ msgstr "VPN pomoćnik ne može da uđe u VPN namespace: ukloni no-new-privileges
 
 #: lib/mydia_web/live/admin_settings_live/theme_events.ex:238
 msgid "%{field}: %{message}"
-msgstr ""
+msgstr "%{field}: %{message}"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:226
 msgid "A daisyUI theme, pasted or as a .css file"
-msgstr ""
+msgstr "DaisyUI tema, nalijepljena ili kao .css fajl"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:304
 msgid "A theme called %{label} already exists. Replace it with this one?"
-msgstr ""
+msgstr "Tema pod nazivom %{label} već postoji. Želiš li da je zamijeniš ovom?"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:360
 msgid "Accent"
-msgstr ""
+msgstr "Akcent"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:261
 msgid "An uploaded file is used instead of the pasted text. 64 KB at most."
-msgstr ""
+msgstr "Koristi se otpremljeni fajl umjesto zalijepljenog teksta. Najviše 64 KB."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:355
 msgid "Body text sits on the base colour. Buttons, badges and links use the accents."
-msgstr ""
+msgstr "Glavni tekst ide preko osnovne boje. Dugmad, bedževi i linkovi koriste akcente."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:386
 msgid "Choose one file."
-msgstr ""
+msgstr "Izaberi jedan fajl."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:159
 msgid "Delete %{label}? %{count} user has picked it and will go back to the default theme."
 msgid_plural "Delete %{label}? %{count} users have picked it and will go back to the default theme."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Obriši %{label}? %{count} korisnik je odabrao ovu temu i vratiće se na zadanu."
+msgstr[1] "Obriši %{label}? %{count} korisnika su odabrala ovu temu i vratiće se na zadanu."
+msgstr[2] "Obriši %{label}? %{count} korisnika je odabralo ovu temu i vratiće se na zadanu."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:155
 msgid "Delete %{label}? Nobody has picked it."
-msgstr ""
+msgstr "Obriši %{label}? Niko je nije odabrao."
 
 #: lib/mydia_web/live/admin_settings_live/theme_events.ex:125
 msgid "Deleted %{label}"
-msgstr ""
+msgstr "Obrisano %{label}"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:102
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:103
 msgid "Export as CSS"
-msgstr ""
+msgstr "Izvezi kao CSS"
 
 #: lib/mydia_web/live/admin_settings_live/theme_events.ex:243
 msgid "Identifier"
-msgstr ""
+msgstr "Identifikator"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:35
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:225
 msgid "Import theme"
-msgstr ""
+msgstr "Uvezi temu"
 
 #: lib/mydia_web/live/admin_settings_live/theme_events.ex:218
 msgid "Imported %{label}"
-msgstr ""
+msgstr "Uvezeno %{label}"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:40
 msgid "Make a theme in the daisyUI theme generator, then paste its CSS here."
-msgstr ""
+msgstr "Napravi temu u generatoru daisyUI tema, pa ovdje zalijepi njen CSS."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:58
 msgid "No custom themes yet. Imported themes appear in everyone's theme picker beside the built-in ones."
-msgstr ""
+msgstr "Još uvijek nema prilagođenih tema. Uvezene teme se pojavljuju u svačijem biraču tema pored ugrađenih."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:385
 msgid "Only .css files can be imported."
-msgstr ""
+msgstr "Mogu se uvesti samo .css fajlovi."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:374
 msgid "Only daisyUI theme variables are imported. These were ignored: %{names}"
-msgstr ""
+msgstr "Uvoze se samo promjenljive daisyUI tema. Sljedeće su zanemarene: %{names}"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:48
 msgid "Open the theme generator"
-msgstr ""
+msgstr "Otvori generator tema"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:254
 msgid "Or upload a .css file"
-msgstr ""
+msgstr "Ili otpremi .css fajl"
 
 #: lib/mydia_web/live/admin_settings_live/theme_events.ex:75
 msgid "Paste a theme's CSS or choose a .css file."
-msgstr ""
+msgstr "Nalijepi CSS teme ili izaberi .css fajl."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:339
 msgid "Preview"
-msgstr ""
+msgstr "Pregled"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:358
 msgid "Primary"
-msgstr ""
+msgstr "Primarna"
 
 #: lib/mydia_web/live/admin_settings_live/theme_events.ex:101
 msgid "Renamed to %{label}"
-msgstr ""
+msgstr "Preimenovano u %{label}"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:359
 msgid "Secondary"
-msgstr ""
+msgstr "Sekundarna"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:387
 msgid "The file could not be uploaded."
-msgstr ""
+msgstr "Fajl nije mogao biti otpremljen."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:384
 msgid "The file is larger than 64 KB."
-msgstr ""
+msgstr "Fajl je veći od 64 KB."
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:243
 msgid "Theme CSS"
-msgstr ""
+msgstr "CSS tema"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:23
 msgid "Themes"
-msgstr ""
+msgstr "Teme"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:294
 msgid "This theme cannot be imported"
-msgstr ""
+msgstr "Ova tema ne može biti uvezena"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:80
 msgid "picked by %{count} user"
 msgid_plural "picked by %{count} users"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "izabrao %{count} korisnik"
+msgstr[1] "izabrala %{count} korisnika"
+msgstr[2] "izabralo %{count} korisnika"
 
 #: lib/mydia_web/live/admin_settings_live/theme_events.ex:199
 msgid "The file is not UTF-8 text."
-msgstr ""
+msgstr "Fajl nije UTF-8 tekst."
