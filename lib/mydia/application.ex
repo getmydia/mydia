@@ -212,6 +212,7 @@ defmodule Mydia.Application do
         Mydia.Jobs.ImportQueueReconciler,
         {DNSCluster, query: Application.get_env(:mydia, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: Mydia.PubSub},
+        Mydia.Accounts.CustomThemes.CacheListener,
         # Decides which executing jobs the sidebar shows. Uses PubSub, and must
         # be up before the Oban child below: a job-start event cast to a
         # tracker that is not running yet is dropped. Starts empty and touches
