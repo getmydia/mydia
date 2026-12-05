@@ -100,7 +100,7 @@ defmodule MydiaWeb.DashboardLive.Components do
       :if={@navigate}
       id={@id}
       navigate={@navigate}
-      class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow"
+      class={["card bg-base-100 shadow-sm", lift_class()]}
     >
       <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
     </.link>
@@ -148,7 +148,8 @@ defmodule MydiaWeb.DashboardLive.Components do
       id={@id}
       navigate={@navigate}
       class={[
-        "card bg-base-100 shadow-sm hover:shadow-md transition-shadow",
+        "card bg-base-100 shadow-sm",
+        lift_class(),
         @border_class
       ]}
     >
@@ -167,6 +168,17 @@ defmodule MydiaWeb.DashboardLive.Components do
       </div>
     </.link>
     """
+  end
+
+  # The hover cue every clickable Home card shares: a 2px lift and a deeper
+  # shadow, repeated on keyboard focus. Motion only where the viewer allows it;
+  # with reduced motion the card keeps the shadow change alone.
+  defp lift_class do
+    [
+      "transition-[translate,box-shadow] duration-200 ease-out",
+      "hover:shadow-lg motion-safe:hover:-translate-y-0.5",
+      "focus-visible:shadow-lg motion-safe:focus-visible:-translate-y-0.5"
+    ]
   end
 
   defp color_bg_class("primary"), do: "bg-primary/10"

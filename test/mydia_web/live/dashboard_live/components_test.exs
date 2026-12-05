@@ -26,6 +26,47 @@ defmodule MydiaWeb.DashboardLive.ComponentsTest do
     assert html =~ "hero-film"
   end
 
+  describe "hover lift" do
+    @lift "motion-safe:hover:-translate-y-0.5"
+
+    defp tile_classes(navigate) do
+      render_component(&Components.stat_tile/1,
+        id: "tile-lift",
+        icon: "hero-film",
+        label: "Movies",
+        value: 3,
+        caption: "in library",
+        navigate: navigate
+      )
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#tile-lift")
+      |> LazyHTML.attribute("class")
+      |> List.first()
+    end
+
+    test "a linked stat tile lifts on hover and a plain one stays still" do
+      assert tile_classes("/media") =~ @lift
+      refute tile_classes(nil) =~ @lift
+    end
+
+    test "a quick action card lifts on hover and on keyboard focus" do
+      [class] =
+        render_component(&Components.quick_action_card/1,
+          id: "qa-lift",
+          navigate: "/test",
+          icon: "hero-star",
+          title: "Starred",
+          description: "Starred items"
+        )
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#qa-lift")
+        |> LazyHTML.attribute("class")
+
+      assert class =~ @lift
+      assert class =~ "motion-safe:focus-visible:-translate-y-0.5"
+    end
+  end
+
   test "quick_action_card renders badge and border class when provided" do
     html =
       render_component(&Components.quick_action_card/1,
