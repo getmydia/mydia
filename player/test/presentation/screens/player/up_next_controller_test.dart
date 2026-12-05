@@ -348,6 +348,20 @@ void main() {
       h.controller.dispose();
     });
 
+    test(
+      'dropDeferredAdvance stops an end still resolving its target',
+      () async {
+        final h = _Harness();
+        h.controller.trackEnd(position: duration, duration: duration);
+        h.controller.onPlaybackCompleted(creditsKnown: false);
+        h.controller.dropDeferredAdvance();
+        h.controller.setSeason(season, currentEpisodeId: 's1e1');
+        await Future<void>.delayed(Duration.zero);
+        expect(h.navigations, isEmpty);
+        h.controller.dispose();
+      },
+    );
+
     test('an end with the next episode not downloaded does nothing', () async {
       final h = _Harness(downloadedSource: true);
       h.controller.setSeason(season, currentEpisodeId: 's1e1');

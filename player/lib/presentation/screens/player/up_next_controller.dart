@@ -204,11 +204,17 @@ class UpNextController {
     // Back away from the end (a seek): the end that deferred an advance is no
     // longer where the viewer is, and a later real end must be able to
     // advance again.
-    if (_advanceWhenShown && remaining > sceneEndTolerance) {
-      _advanceWhenShown = false;
-      _completionHandled = false;
-    }
+    if (remaining > sceneEndTolerance) dropDeferredAdvance();
     if (_sequence != null || _awaitingEnd) _countdown?.setRemaining(remaining);
+  }
+
+  /// Forgets an end of the file that is still resolving its next episode
+  /// (see [_advanceWhenShown]), for a seek back into the file. A later real
+  /// end advances again.
+  void dropDeferredAdvance() {
+    if (!_advanceWhenShown) return;
+    _advanceWhenShown = false;
+    _completionHandled = false;
   }
 
   /// The player reached the end of the file. For a scene of a sequence, and

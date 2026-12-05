@@ -4504,9 +4504,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     // A viewer who scrubs back into the episode is plainly not finished with
     // it. Free to read here, since every seek already routes through this.
-    if (_upNext.showing) {
-      final current = _timeline.toReal(player.state.position);
-      if (clamped < current) _upNext.cancel();
+    final current = _timeline.toReal(player.state.position);
+    if (clamped < current) {
+      if (_upNext.showing) {
+        _upNext.cancel();
+      } else {
+        // An end that is still resolving its next episode must not carry the
+        // viewer off once they have scrubbed back.
+        _upNext.dropDeferredAdvance();
+      }
     }
 
     final local = _timeline.toPlayer(clamped);
