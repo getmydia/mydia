@@ -52,7 +52,11 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
 
   def handle_event("validate_theme_import", params, socket) do
     css = css_param(params)
-    socket = assign(socket, :theme_form, form(css))
+
+    socket =
+      socket
+      |> assign(:theme_form, form(css))
+      |> forget_upload_unless_same(css)
 
     case String.trim(css) do
       "" -> preview(socket, nil, [])
@@ -61,7 +65,9 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
   end
 
   def handle_event("save_theme_import", params, socket) do
-    css = css_param(params)
+    # After an upload the server's copy is what was previewed; a focused
+    # textarea can still submit the text it held before the upload.
+    css = socket.assigns.theme_uploaded_css || css_param(params)
 
     if String.trim(css) == "" do
       preview(socket, nil, [gettext("Paste a theme's CSS or choose a .css file.")])
@@ -135,6 +141,14 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
     |> assign(:theme_preview, nil)
     |> assign(:theme_errors, [])
     |> assign(:theme_collision, nil)
+    |> assign(:theme_uploaded_css, nil)
+  end
+
+  # Edits after an upload win: the admin's text is what gets previewed and saved.
+  defp forget_upload_unless_same(socket, css) do
+    if socket.assigns.theme_uploaded_css == css,
+      do: socket,
+      else: assign(socket, :theme_uploaded_css, nil)
   end
 
   defp form(css), do: to_form(%{"css" => css}, as: :theme)
@@ -163,7 +177,7 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
   """
   def handle_upload_progress(:theme_file, %{done?: true} = entry, socket) do
     css = consume_uploaded_entry(socket, entry, fn %{path: path} -> File.read(path) end)
-    socket = assign(socket, :theme_form, form(css))
+    socket = socket |> assign(:theme_form, form(css)) |> assign(:theme_uploaded_css, css)
     {:noreply, preview_parse(socket, css)}
   end
 

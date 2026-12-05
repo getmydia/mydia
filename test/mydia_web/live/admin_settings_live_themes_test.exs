@@ -146,6 +146,45 @@ defmodule MydiaWeb.AdminSettingsLive.ThemesTest do
     assert [%CustomTheme{slug: "harbor-dusk"}] = CustomThemes.list()
   end
 
+  test "an upload wins over a stale textarea value the browser still submits",
+       %{conn: conn} do
+    view = open_import(conn)
+    pasted = String.replace(@css, "Harbor Dusk", "Quay Night")
+
+    view |> form("#import-theme-form", theme: %{css: pasted}) |> render_change()
+
+    file =
+      file_input(view, "#import-theme-form", :theme_file, [
+        %{name: "harbor.css", content: @css, type: "text/css"}
+      ])
+
+    render_upload(file, "harbor.css")
+    assert has_element?(view, ~s(#import-theme-preview[data-theme="custom-harbor-dusk"]))
+
+    # A focused textarea keeps its old browser value, so the submit carries it.
+    view |> form("#import-theme-form", theme: %{css: pasted}) |> render_submit()
+
+    assert [%CustomTheme{slug: "harbor-dusk"}] = CustomThemes.list()
+  end
+
+  test "text edited after an upload is what gets previewed and saved", %{conn: conn} do
+    view = open_import(conn)
+    edited = String.replace(@css, "Harbor Dusk", "Quay Night")
+
+    file =
+      file_input(view, "#import-theme-form", :theme_file, [
+        %{name: "harbor.css", content: @css, type: "text/css"}
+      ])
+
+    render_upload(file, "harbor.css")
+    view |> form("#import-theme-form", theme: %{css: edited}) |> render_change()
+    assert has_element?(view, ~s(#import-theme-preview[data-theme="custom-quay-night"]))
+
+    view |> form("#import-theme-form", theme: %{css: edited}) |> render_submit()
+
+    assert [%CustomTheme{slug: "quay-night"}] = CustomThemes.list()
+  end
+
   test "a rejected upload shows its error and does not break saving", %{conn: conn} do
     view = open_import(conn)
 
