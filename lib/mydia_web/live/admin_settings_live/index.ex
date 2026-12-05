@@ -9,6 +9,8 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   alias MydiaWeb.AdminSettingsLive.ProxyComponents
   alias MydiaWeb.AdminSettingsLive.ProxyEvents
   alias MydiaWeb.AdminSettingsLive.ProxySettings
+  alias MydiaWeb.AdminSettingsLive.ThemeComponents
+  alias MydiaWeb.AdminSettingsLive.ThemeEvents
   alias MydiaWeb.AdminSettingsLive.VpnFormComponents
   alias MydiaWeb.AdminSettingsLive.VpnSettings
 
@@ -17,6 +19,7 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
 
   @vpn_events VpnSettings.events()
   @proxy_events ProxyEvents.events()
+  @theme_events ThemeEvents.events()
 
   @impl true
   def mount(_params, _session, socket) do
@@ -27,6 +30,7 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
      |> assign(:proxy_form, nil)
      |> assign(:proxy_test_result, nil)
      |> VpnSettings.mount()
+     |> ThemeEvents.mount()
      |> load_data()}
   end
 
@@ -225,6 +229,13 @@ defmodule MydiaWeb.AdminSettingsLive.Index do
   @impl true
   def handle_event(event, params, socket) when event in @proxy_events do
     {:noreply, ProxyEvents.handle_event(event, params, socket, &after_config_write/2)}
+  end
+
+  ## Custom themes (section + import modal)
+
+  @impl true
+  def handle_event(event, params, socket) when event in @theme_events do
+    {:noreply, ThemeEvents.handle_event(event, params, socket)}
   end
 
   @impl true

@@ -1,0 +1,201 @@
+defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
+  @moduledoc """
+  The socket side of the Themes section of Admin Settings: the import modal
+  (paste or upload, live preview, collision prompt), rename and delete. Split
+  out of `MydiaWeb.AdminSettingsLive.Index` to keep that file readable; storing
+  themes is `Mydia.Accounts.CustomThemes`.
+  """
+  use Gettext, backend: MydiaWeb.Gettext
+
+  import Phoenix.Component, only: [assign: 3, to_form: 2]
+
+  import Phoenix.LiveView,
+    only: [
+      allow_upload: 3,
+      cancel_upload: 3,
+      consume_uploaded_entries: 3,
+      put_flash: 3,
+      uploaded_entries: 2
+    ]
+
+  alias Mydia.Accounts.CustomThemes
+  alias Mydia.Accounts.Themes.Import
+
+  @events ~w(open_theme_import close_theme_import validate_theme_import save_theme_import replace_theme rename_theme delete_theme)
+
+  @doc "The events `handle_event/3` answers."
+  def events, do: @events
+
+  @doc "Assigns the theme list, the closed modal and the `:theme_file` upload."
+  def mount(socket) do
+    socket
+    |> allow_upload(:theme_file, accept: ~w(.css), max_entries: 1, max_file_size: 65_536)
+    |> reset_modal()
+    |> assign(:show_theme_modal, false)
+    |> assign_themes()
+  end
+
+  @doc "Handles a theme event and returns the socket."
+  def handle_event("open_theme_import", _params, socket) do
+    socket |> reset_modal() |> assign(:show_theme_modal, true)
+  end
+
+  def handle_event("close_theme_import", _params, socket) do
+    socket |> cancel_uploads() |> reset_modal() |> assign(:show_theme_modal, false)
+  end
+
+  def handle_event("validate_theme_import", params, socket) do
+    css = css_param(params)
+    socket = assign(socket, :theme_form, form(css))
+
+    case String.trim(css) do
+      "" -> preview(socket, nil, [])
+      _ -> preview_parse(socket, css)
+    end
+  end
+
+  def handle_event("save_theme_import", params, socket) do
+    css = uploaded_css(socket) || css_param(params)
+
+    if String.trim(css) == "" do
+      preview(socket, nil, [gettext("Paste a theme's CSS or choose a .css file.")])
+    else
+      socket |> assign(:theme_form, form(css)) |> store(css, [])
+    end
+  end
+
+  def handle_event("replace_theme", _params, socket) do
+    case socket.assigns.theme_collision do
+      nil -> socket
+      %{css: css} -> store(socket, css, replace: true)
+    end
+  end
+
+  def handle_event("rename_theme", %{"slug" => slug} = params, socket) do
+    label = params |> Map.get("theme", %{}) |> Map.get("label", "") |> String.trim()
+
+    with %{} = theme <- CustomThemes.get_by_slug(slug),
+         {:ok, renamed} <- CustomThemes.rename(theme, label) do
+      socket
+      |> assign_themes()
+      |> put_flash(:info, gettext("Renamed to %{label}", label: renamed.label))
+    else
+      nil ->
+        assign_themes(socket)
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        socket
+        |> assign_themes()
+        |> put_flash(:error, Enum.join(changeset_errors(changeset), " "))
+    end
+  end
+
+  def handle_event("delete_theme", %{"slug" => slug}, socket) do
+    case CustomThemes.get_by_slug(slug) do
+      nil ->
+        assign_themes(socket)
+
+      theme ->
+        {:ok, _} = CustomThemes.delete(theme)
+
+        socket
+        |> assign_themes()
+        |> put_flash(:info, gettext("Deleted %{label}", label: theme.label))
+    end
+  end
+
+  # Households have a handful of users, so counting every theme's selections
+  # once per list change is cheap and keeps the delete prompt honest.
+  defp assign_themes(socket) do
+    themes = CustomThemes.list()
+
+    socket
+    |> assign(:custom_themes, themes)
+    |> assign(
+      :custom_theme_selections,
+      Map.new(themes, &{&1.slug, CustomThemes.selection_count(&1)})
+    )
+  end
+
+  defp reset_modal(socket) do
+    socket
+    |> assign(:theme_form, form(""))
+    |> assign(:theme_preview, nil)
+    |> assign(:theme_errors, [])
+    |> assign(:theme_collision, nil)
+  end
+
+  defp form(css), do: to_form(%{"css" => css}, as: :theme)
+
+  defp css_param(params), do: params |> Map.get("theme", %{}) |> Map.get("css", "")
+
+  defp preview_parse(socket, css) do
+    case Import.parse(css) do
+      {:ok, result} -> preview(socket, result, [])
+      {:error, errors} -> preview(socket, nil, errors)
+    end
+  end
+
+  defp preview(socket, result, errors) do
+    socket
+    |> assign(:theme_preview, result)
+    |> assign(:theme_errors, errors)
+    |> assign(:theme_collision, nil)
+  end
+
+  # An uploaded file wins over the textarea. A rejected file (too large, not
+  # .css) never completes, and consuming beside it raises, so it is skipped
+  # and its error stays on screen.
+  defp uploaded_css(socket) do
+    case uploaded_entries(socket, :theme_file) do
+      {[_ | _], []} ->
+        socket
+        |> consume_uploaded_entries(:theme_file, fn %{path: path}, _entry -> File.read(path) end)
+        |> List.first()
+
+      _ ->
+        nil
+    end
+  end
+
+  defp cancel_uploads(socket) do
+    Enum.reduce(socket.assigns.uploads.theme_file.entries, socket, fn entry, socket ->
+      cancel_upload(socket, :theme_file, entry.ref)
+    end)
+  end
+
+  defp store(socket, css, opts) do
+    case CustomThemes.import(css, opts) do
+      {:ok, theme} ->
+        socket
+        |> reset_modal()
+        |> assign(:show_theme_modal, false)
+        |> assign_themes()
+        |> put_flash(:info, gettext("Imported %{label}", label: theme.label))
+
+      {:error, :exists, result} ->
+        socket
+        |> preview(result, [])
+        # The upload is consumed by now, so keep the CSS for Replace.
+        |> assign(:theme_collision, %{result: result, css: css})
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        preview(socket, nil, changeset_errors(changeset))
+
+      {:error, errors} when is_list(errors) ->
+        preview(socket, nil, errors)
+    end
+  end
+
+  defp changeset_errors(changeset) do
+    for {field, messages} <-
+          Ecto.Changeset.traverse_errors(changeset, &MydiaWeb.CoreComponents.translate_error/1),
+        message <- messages do
+      gettext("%{field}: %{message}", field: field_label(field), message: message)
+    end
+  end
+
+  defp field_label(:label), do: gettext("Name")
+  defp field_label(:slug), do: gettext("Identifier")
+  defp field_label(field), do: to_string(field)
+end

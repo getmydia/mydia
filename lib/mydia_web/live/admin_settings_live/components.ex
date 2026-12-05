@@ -6,6 +6,7 @@ defmodule MydiaWeb.AdminSettingsLive.Components do
   alias MydiaWeb.AdminSettingsLive.LanguageComponents
   alias MydiaWeb.AdminSettingsLive.ProxyComponents
   alias MydiaWeb.AdminSettingsLive.SmartSpaceComponents
+  alias MydiaWeb.AdminSettingsLive.ThemeComponents
   alias MydiaWeb.AdminSettingsLive.VpnComponents
 
   attr :config_settings_with_sources, :map, required: true
@@ -22,6 +23,8 @@ defmodule MydiaWeb.AdminSettingsLive.Components do
   attr :smart_space_settings, :map, required: true
   attr :smart_space_usernames, :list, required: true
   attr :smart_space_error, :string, default: nil
+  attr :custom_themes, :list, default: []
+  attr :custom_theme_selections, :map, default: %{}
 
   def general_settings_tab(assigns) do
     ~H"""
@@ -61,6 +64,11 @@ defmodule MydiaWeb.AdminSettingsLive.Components do
     <LanguageComponents.language_section
       settings={@language_settings}
       player_enabled?={@player_enabled?}
+    />
+
+    <ThemeComponents.themes_section
+      themes={@custom_themes}
+      selections={@custom_theme_selections}
     />
 
     <ProxyComponents.proxy_section settings={@proxy_settings} test_result={@proxy_test_result} />
