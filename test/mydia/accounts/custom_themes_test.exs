@@ -157,6 +157,19 @@ defmodule Mydia.Accounts.CustomThemesTest do
     assert CustomThemes.list() == []
   end
 
+  test "an entry cached under an older generation is a miss" do
+    {:ok, _} = CustomThemes.import(@css)
+    sync_listener()
+    assert length(CustomThemes.list()) == 1
+
+    # What a write does before it erases: bump the generation. The entry that a
+    # slower loader put afterwards stays in the cache, tagged with the old one.
+    Repo.delete_all(CustomTheme)
+    :persistent_term.put({CustomThemes, :generation}, System.unique_integer([:monotonic]))
+
+    assert CustomThemes.list() == []
+  end
+
   test "list reloads after the cache is reset without a write" do
     {:ok, _} = CustomThemes.import(@css)
     sync_listener()

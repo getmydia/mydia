@@ -29,9 +29,11 @@ defmodule Mydia.Accounts.CustomThemes do
   @doc "All custom themes ordered by label, from the cache."
   @spec list() :: [CustomTheme.t()]
   def list do
+    generation = :persistent_term.get(@generation_key, nil)
+
     case :persistent_term.get(@cache_key, nil) do
-      nil -> load()
-      themes -> themes
+      {^generation, themes} -> themes
+      _missing_or_stale -> load(generation)
     end
   end
 
@@ -39,19 +41,13 @@ defmodule Mydia.Accounts.CustomThemes do
   # must not be cached, so the next call retries.
   #
   # A write can commit after the query read its rows but before the put. Every
-  # erase bumps the generation first, so a load that sees the generation move
-  # takes its rows back out. Checking after the put, not before, closes the gap
-  # a check-then-put would leave: either the erase lands after the put, or the
-  # bump is visible to the check.
-  defp load do
-    generation = :persistent_term.get(@generation_key, nil)
+  # erase bumps the generation first, and the entry is tagged with the
+  # generation read before the query, so `list/0` treats an entry from an older
+  # generation as a miss. A stale put that lands after an erase, or survives a
+  # killed loader, is therefore never served.
+  defp load(generation) do
     themes = Repo.all(from t in CustomTheme, order_by: [asc: t.label, asc: t.slug])
-    :persistent_term.put(@cache_key, themes)
-
-    if :persistent_term.get(@generation_key, nil) != generation do
-      :persistent_term.erase(@cache_key)
-    end
-
+    :persistent_term.put(@cache_key, {generation, themes})
     themes
   rescue
     error ->
