@@ -225,6 +225,9 @@ defmodule Mydia.Accounts.Themes.ImportTest do
   test "valid_value?/2" do
     assert Import.valid_value?("--color-primary", "#abc")
     refute Import.valid_value?("--color-primary", "red")
+    refute Import.valid_value?("--color-primary", "rgb(255 0 0 0 0)")
+    assert Import.valid_value?("--color-primary", "oklab(50% 10% -10%)")
+    assert Import.valid_value?("--color-primary", "hsl(0 100 50)")
     refute Import.valid_value?("--color-nope", "#abc")
     assert Import.valid_value?("--depth", "1")
     refute Import.valid_value?("--unknown", "1")

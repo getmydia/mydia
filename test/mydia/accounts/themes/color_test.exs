@@ -52,6 +52,48 @@ defmodule Mydia.Accounts.Themes.ColorTest do
     end
   end
 
+  test "extra components and stray separators are refused" do
+    for value <- [
+          "rgb(255 0 0 0 0)",
+          "rgb(255 0 0 0)",
+          "rgb(255 0)",
+          "rgb(255, 0, 0, 0.5, 1)",
+          "rgb(255 0 0 / 0.5 / 1)",
+          "rgb(255 0 0 / 0.5 1)",
+          "rgb(255, 0 0)",
+          "rgb(255, 0, 0 / 0.5)",
+          "rgb(255 0 0 /)",
+          "oklch(0.5 0.1 240 0.5)",
+          "oklch(0.5, 0.1, 240)",
+          "hsl(0 100% 50% 1)"
+        ] do
+      assert Color.to_hex(value) == :error, "expected :error for #{value}"
+    end
+  end
+
+  test "alpha forms stay accepted" do
+    assert Color.to_hex("rgb(255 0 0 / 0.5)") == {:ok, "#ff0000"}
+    assert Color.to_hex("rgb(255 0 0 / 50%)") == {:ok, "#ff0000"}
+    assert Color.to_hex("rgba(255, 0, 0, 0.5)") == {:ok, "#ff0000"}
+    assert Color.to_hex("hsla(0, 100%, 50%, 0.5)") == {:ok, "#ff0000"}
+    assert Color.to_hex("oklch(0.5 0.1 240/0.5)") == Color.to_hex("oklch(0.5 0.1 240)")
+  end
+
+  test "oklab accepts percentage a and b" do
+    assert Color.to_hex("oklab(50% 0% 0%)") == Color.to_hex("oklab(0.5 0 0)")
+    assert Color.to_hex("oklab(62.8% 25% -50%)") == Color.to_hex("oklab(0.628 0.1 -0.2)")
+  end
+
+  test "modern hsl accepts numeric saturation and lightness, legacy hsl does not" do
+    assert Color.to_hex("hsl(0 100 50)") == {:ok, "#ff0000"}
+    assert Color.to_hex("hsl(120 100% 25)") == {:ok, "#008000"}
+    assert Color.to_hex("hsl(0, 100, 50)") == :error
+  end
+
+  test "negative hsl saturation clamps to gray" do
+    assert Color.to_hex("hsl(0 -100% 50%)") == {:ok, "#808080"}
+  end
+
   test "garbage" do
     assert Color.to_hex("blue") == :error
     assert Color.to_hex("oklch(a b c)") == :error

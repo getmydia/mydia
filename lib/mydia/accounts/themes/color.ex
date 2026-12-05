@@ -32,14 +32,55 @@ defmodule Mydia.Accounts.Themes.Color do
 
   defp convert(value) do
     with [_, fun, args] <- Regex.run(~r/^([a-z]+)\(([^()]*)\)$/, value),
-         tokens when tokens != [] <- String.split(args, ~r/[\s,\/]+/, trim: true) do
-      convert_function(fun, tokens)
+         {:ok, syntax, [x, y, z | alpha]} <- components(args),
+         :ok <- check_alpha(alpha) do
+      convert_function(fun, syntax, x, y, z)
     else
       _ -> :error
     end
   end
 
-  defp convert_function("oklch", [l, c, h | _]) do
+  # Splits the arguments into three components plus an optional alpha, and
+  # refuses anything else, so no input token is ever silently dropped. Legacy
+  # syntax is `a, b, c[, alpha]`; modern syntax is `a b c[ / alpha]`.
+  defp components(args) do
+    if String.contains?(args, ",") do
+      parts = args |> String.split(",") |> Enum.map(&String.trim/1)
+
+      if length(parts) in [3, 4] and Enum.all?(parts, &(&1 =~ ~r/\A[^\s\/]+\z/)) do
+        {:ok, :legacy, parts}
+      else
+        :error
+      end
+    else
+      case String.split(args, "/") do
+        [main] -> modern(main, [])
+        [main, alpha] -> modern(main, [String.trim(alpha)])
+        _ -> :error
+      end
+    end
+  end
+
+  defp modern(main, alpha) do
+    case String.split(main) do
+      [_, _, _] = parts -> {:ok, :modern, parts ++ alpha}
+      _ -> :error
+    end
+  end
+
+  # Alpha is ignored, but must still be a number or a percentage.
+  defp check_alpha([]), do: :ok
+
+  defp check_alpha([alpha]) do
+    case if(String.ends_with?(alpha, "%"), do: percent(alpha), else: number(alpha)) do
+      {:ok, _} -> :ok
+      :error -> :error
+    end
+  end
+
+  defp check_alpha(_), do: :error
+
+  defp convert_function("oklch", :modern, l, c, h) do
     with {:ok, l} <- lightness(l),
          {:ok, c} <- chroma(c),
          {:ok, h} <- number(h, "deg") do
@@ -48,15 +89,16 @@ defmodule Mydia.Accounts.Themes.Color do
     end
   end
 
-  defp convert_function("oklab", [l, a, b | _]) do
+  # Percentage a and b use the same 100% = 0.4 reference range as chroma.
+  defp convert_function("oklab", :modern, l, a, b) do
     with {:ok, l} <- lightness(l),
-         {:ok, a} <- number(a),
-         {:ok, b} <- number(b) do
+         {:ok, a} <- chroma(a),
+         {:ok, b} <- chroma(b) do
       oklab_to_hex(l, a, b)
     end
   end
 
-  defp convert_function(fun, [r, g, b | _]) when fun in ["rgb", "rgba"] do
+  defp convert_function(fun, _syntax, r, g, b) when fun in ["rgb", "rgba"] do
     with {:ok, r} <- rgb_channel(r),
          {:ok, g} <- rgb_channel(g),
          {:ok, b} <- rgb_channel(b) do
@@ -64,15 +106,15 @@ defmodule Mydia.Accounts.Themes.Color do
     end
   end
 
-  defp convert_function(fun, [h, s, l | _]) when fun in ["hsl", "hsla"] do
+  defp convert_function(fun, syntax, h, s, l) when fun in ["hsl", "hsla"] do
     with {:ok, h} <- number(h, "deg"),
-         {:ok, s} <- percent(s),
-         {:ok, l} <- percent(l) do
+         {:ok, s} <- hsl_component(syntax, s),
+         {:ok, l} <- hsl_component(syntax, l) do
       {:ok, h |> hsl_to_rgb(s, l) |> to_hex_string()}
     end
   end
 
-  defp convert_function(_, _), do: :error
+  defp convert_function(_, _, _, _, _), do: :error
 
   defp oklab_to_hex(l, a, b) do
     l_ = l + 0.3963377774 * a + 0.2158037573 * b
@@ -98,6 +140,8 @@ defmodule Mydia.Accounts.Themes.Color do
   # HSL to RGB, all outputs in 0..1.
   defp hsl_to_rgb(h, s, l) do
     h = h - 360 * Float.floor(h / 360)
+    # CSS clamps negative saturation to zero.
+    s = max(s, 0.0)
     c = (1 - abs(2 * l - 1)) * s
     x = c * (1 - abs(fmod(h / 60, 2) - 1))
     m = l - c / 2
@@ -144,6 +188,17 @@ defmodule Mydia.Accounts.Themes.Color do
       with {:ok, p} <- percent(token), do: {:ok, p * 0.4}
     else
       number(token)
+    end
+  end
+
+  # Modern syntax also takes a bare number on the 0..100 scale; legacy needs `%`.
+  defp hsl_component(:legacy, token), do: percent(token)
+
+  defp hsl_component(:modern, token) do
+    if String.ends_with?(token, "%") do
+      percent(token)
+    else
+      with {:ok, n} <- number(token), do: {:ok, n / 100}
     end
   end
 
