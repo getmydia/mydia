@@ -444,6 +444,62 @@ defmodule MydiaWeb.Layouts do
     ]
   end
 
+  @max_custom_themes 50
+  @custom_slug ~r/\A[a-z0-9]+(-[a-z0-9]+)*\z/
+
+  @doc """
+  The stylesheet for every imported custom theme, or nothing when there are none.
+
+  Values are re-validated on every render, the names come from a fixed list and
+  the slug from its format check, so nothing else reaches the page.
+  """
+  def custom_theme_styles(assigns) do
+    css =
+      Mydia.Accounts.CustomThemes.list()
+      |> Enum.take(@max_custom_themes)
+      |> Enum.map(&custom_theme_rule/1)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.join("\n")
+
+    assigns = assign(assigns, :css, css)
+
+    ~H"""
+    <style :if={@css != ""} id="custom-themes-css">
+      <%= Phoenix.HTML.raw(@css) %>
+    </style>
+    """
+  end
+
+  defp custom_theme_rule(%{slug: slug, scheme: scheme, variables: variables}) do
+    if is_binary(slug) and Regex.match?(@custom_slug, slug) and is_map(variables) do
+      rule =
+        ~s([data-theme="custom-#{slug}"]{) <>
+          custom_theme_declarations(scheme, variables) <> "}"
+
+      if String.contains?(rule, "<"), do: nil, else: rule
+    end
+  end
+
+  @doc """
+  The declarations for one custom theme, `color-scheme:dark;--name:value;...`.
+
+  Variables follow the canonical order and only validated values are emitted.
+  """
+  @spec custom_theme_declarations(String.t() | nil, map()) :: String.t()
+  def custom_theme_declarations(scheme, variables) when is_map(variables) do
+    scheme_css = if scheme in ["light", "dark"], do: "color-scheme:#{scheme};", else: ""
+
+    vars_css =
+      for name <- Mydia.Accounts.Themes.Import.variables(),
+          value = Map.get(variables, name),
+          is_binary(value),
+          Mydia.Accounts.Themes.Import.valid_value?(name, value),
+          into: "",
+          do: "#{name}:#{value};"
+
+    scheme_css <> vars_css
+  end
+
   @doc "The browser chrome colour: one per OS scheme in system mode, else the active theme's."
   attr :selection, :any, default: nil
 

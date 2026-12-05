@@ -175,5 +175,9 @@ defmodule Mydia.Accounts.Themes.ImportTest do
     refute Import.valid_value?("--color-nope", "#abc")
     assert Import.valid_value?("--depth", "1")
     refute Import.valid_value?("--unknown", "1")
+    refute Import.valid_value?("--depth", "1\n")
+    refute Import.valid_value?("--color-primary", "#abc\n")
+    refute Import.valid_value?("--border", "1px\n")
+    refute Import.valid_value?("--radius-box", "1rem\n")
   end
 end

@@ -29,11 +29,11 @@ defmodule Mydia.Accounts.Themes.Import do
 
   @ignored_flags ~w(default prefersdark themecontroller)
 
-  @color_fn ~r/^(oklch|oklab|rgba?|hsla?)\(\s*[0-9.%deg ,\/+-]+\)$/i
-  @color_hex ~r/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
-  @length ~r/^(0|\d*\.?\d+(rem|px))$/i
-  @border ~r/^\d*\.?\d+(px|rem)$/i
-  @flag ~r/^[01]$/
+  @color_fn ~r/\A(oklch|oklab|rgba?|hsla?)\(\s*[0-9.%deg ,\/+-]+\)\z/i
+  @color_hex ~r/\A#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})\z/i
+  @length ~r/\A(0|\d*\.?\d+(rem|px))\z/i
+  @border ~r/\A\d*\.?\d+(px|rem)\z/i
+  @flag ~r/\A[01]\z/
 
   @doc "The 28 theme variable names, in canonical order."
   @spec variables() :: [String.t()]
