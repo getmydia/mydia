@@ -5,7 +5,7 @@ The built-in VPN runs gluetun inside its own network namespace
 the upstream tag in `VERSION` with the patches in `patches/` applied by
 `git am`.
 
-## Why
+## 0001: the resolv.conf path
 
 gluetun points `/etc/resolv.conf` at its own DNS server: at startup (a
 plaintext upstream) and again once that server runs. The namespace is
@@ -28,10 +28,29 @@ substitute.
 `docker/vpn-netns-e2e.sh` (CI job `Docker / VPN netns e2e`) fails if
 gluetun changes `/etc/resolv.conf`.
 
-## When to drop it
-
-When upstream gluetun can run its DNS server without writing
+Drop it when upstream gluetun can run its DNS server without writing
 `/etc/resolv.conf`.
+
+## 0002: public IP lookups after a ban
+
+Upstream commit `769ca760` (#3506), unchanged. In v3.41.3 the public IP
+fetcher indexes its fetchers by the count it has started rather than the one
+it is iterating over, so once the first one (ipinfo) is banned no fetcher
+runs at all. Every lookup then fails at once with
+`all fetchers failed: %!w(<nil>)`. A fetcher is banned for 30 days on a 429
+(ipinfo also on a 403), held in memory until gluetun restarts, and gluetun
+only looks the address up when the tunnel comes up. A tunnel that keeps
+reconnecting therefore rate-limits ipinfo and leaves gluetun reporting
+`running` with no public IP, which `Mydia.Vpn.Gate` correctly reads as
+connecting: torrents stay stopped while the tunnel works. With the fix the
+other fetchers (cloudflare, ifconfigco, ip2location) still answer.
+
+The patch carries upstream's tests, which need `go.uber.org/mock`, absent
+from v3.41.3's `go.mod`. The image only runs `go build`, which skips them;
+to run them, `go get go.uber.org/mock` in the patched clone first.
+
+Drop it when `VERSION` names a tag that contains `769ca760`
+(`git merge-base --is-ancestor 769ca760 <tag>`). v3.41.4-rc2 does not.
 
 ## Updating
 
