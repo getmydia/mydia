@@ -2346,7 +2346,7 @@ msgstr "Ordem de exibição"
 msgid "Airing Today"
 msgstr "No ar hoje"
 
-#: lib/mydia_web/components/person_components.ex:394
+#: lib/mydia_web/components/person_components.ex:409
 #: lib/mydia_web/live/activity_live/index.ex:184
 #: lib/mydia_web/live/activity_live/index.html.heex:60
 #: lib/mydia_web/live/admin_indexers_live/library_browser_components.ex:106
@@ -12858,7 +12858,7 @@ msgstr "Em 365 dias"
 msgid "In 90 days"
 msgstr "Em 90 dias"
 
-#: lib/mydia_web/components/person_components.ex:402
+#: lib/mydia_web/components/person_components.ex:417
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:640
 #: lib/mydia_web/live/admin_import_lists_live/items_components.ex:49
 msgid "In library"
@@ -17742,13 +17742,13 @@ msgstr ""
 msgid "Show filters"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:503
+#: lib/mydia_web/components/person_components.ex:518
 msgid "%{count} credit"
 msgid_plural "%{count} credits"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/components/person_components.ex:476
+#: lib/mydia_web/components/person_components.ex:491
 msgid "%{count} ep"
 msgid_plural "%{count} eps"
 msgstr[0] ""
@@ -17760,15 +17760,15 @@ msgid_plural "%{count} in your library"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/components/person_components.ex:493
+#: lib/mydia_web/components/person_components.ex:508
 msgid "Born %{year}"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:487
+#: lib/mydia_web/components/person_components.ex:502
 msgid "Born %{year} in %{place}"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:496
+#: lib/mydia_web/components/person_components.ex:511
 msgid "Born in %{place}"
 msgstr ""
 
@@ -17780,7 +17780,7 @@ msgstr ""
 msgid "Read more"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:445
+#: lib/mydia_web/components/person_components.ex:460
 msgid "Show all %{count}"
 msgstr ""
 
