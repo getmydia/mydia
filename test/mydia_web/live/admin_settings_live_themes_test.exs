@@ -118,10 +118,32 @@ defmodule MydiaWeb.AdminSettingsLive.ThemesTest do
       ])
 
     render_upload(file, "harbor.css")
-    html = view |> form("#import-theme-form", theme: %{css: ""}) |> render_submit()
+    html = view |> form("#import-theme-form") |> render_submit()
 
     assert html =~ "Imported Harbor Dusk"
     assert has_element?(view, "#custom-theme-harbor-dusk")
+  end
+
+  test "a chosen file replaces the pasted text in both the preview and the save",
+       %{conn: conn} do
+    view = open_import(conn)
+    pasted = String.replace(@css, "Harbor Dusk", "Quay Night")
+
+    view |> form("#import-theme-form", theme: %{css: pasted}) |> render_change()
+    assert has_element?(view, ~s(#import-theme-preview[data-theme="custom-quay-night"]))
+
+    file =
+      file_input(view, "#import-theme-form", :theme_file, [
+        %{name: "harbor.css", content: @css, type: "text/css"}
+      ])
+
+    render_upload(file, "harbor.css")
+    assert has_element?(view, ~s(#import-theme-preview[data-theme="custom-harbor-dusk"]))
+
+    html = view |> form("#import-theme-form") |> render_submit()
+
+    assert html =~ "Imported Harbor Dusk"
+    assert [%CustomTheme{slug: "harbor-dusk"}] = CustomThemes.list()
   end
 
   test "a rejected upload shows its error and does not break saving", %{conn: conn} do

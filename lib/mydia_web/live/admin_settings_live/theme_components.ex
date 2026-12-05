@@ -211,7 +211,7 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeComponents do
   attr :upload, Phoenix.LiveView.UploadConfig, required: true
   attr :preview, :any, default: nil, doc: "an Import.Result or nil"
   attr :errors, :list, default: []
-  attr :collision, :map, default: nil, doc: "%{result: Import.Result, css: String.t()} or nil"
+  attr :collision, MydiaWeb.AdminSettingsLive.ThemeCollision, default: nil
 
   def import_modal(assigns) do
     ~H"""

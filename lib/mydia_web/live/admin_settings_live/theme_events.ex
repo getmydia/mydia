@@ -13,13 +13,13 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
     only: [
       allow_upload: 3,
       cancel_upload: 3,
-      consume_uploaded_entries: 3,
-      put_flash: 3,
-      uploaded_entries: 2
+      consume_uploaded_entry: 3,
+      put_flash: 3
     ]
 
   alias Mydia.Accounts.CustomThemes
   alias Mydia.Accounts.Themes.Import
+  alias MydiaWeb.AdminSettingsLive.ThemeCollision
 
   @events ~w(open_theme_import close_theme_import validate_theme_import save_theme_import replace_theme rename_theme delete_theme)
 
@@ -29,7 +29,13 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
   @doc "Assigns the theme list, the closed modal and the `:theme_file` upload."
   def mount(socket) do
     socket
-    |> allow_upload(:theme_file, accept: ~w(.css), max_entries: 1, max_file_size: 65_536)
+    |> allow_upload(:theme_file,
+      accept: ~w(.css),
+      max_entries: 1,
+      max_file_size: 65_536,
+      auto_upload: true,
+      progress: &__MODULE__.handle_upload_progress/3
+    )
     |> reset_modal()
     |> assign(:show_theme_modal, false)
     |> assign_themes()
@@ -55,7 +61,7 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
   end
 
   def handle_event("save_theme_import", params, socket) do
-    css = uploaded_css(socket) || css_param(params)
+    css = css_param(params)
 
     if String.trim(css) == "" do
       preview(socket, nil, [gettext("Paste a theme's CSS or choose a .css file.")])
@@ -67,7 +73,7 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
   def handle_event("replace_theme", _params, socket) do
     case socket.assigns.theme_collision do
       nil -> socket
-      %{css: css} -> store(socket, css, replace: true)
+      %ThemeCollision{css: css} -> store(socket, css, replace: true)
     end
   end
 
@@ -149,20 +155,19 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
     |> assign(:theme_collision, nil)
   end
 
-  # An uploaded file wins over the textarea. A rejected file (too large, not
-  # .css) never completes, and consuming beside it raises, so it is skipped
-  # and its error stays on screen.
-  defp uploaded_css(socket) do
-    case uploaded_entries(socket, :theme_file) do
-      {[_ | _], []} ->
-        socket
-        |> consume_uploaded_entries(:theme_file, fn %{path: path}, _entry -> File.read(path) end)
-        |> List.first()
-
-      _ ->
-        nil
-    end
+  @doc """
+  Upload progress for `:theme_file`. A finished file replaces the textarea's
+  contents and is previewed, so the preview and the save read the same CSS.
+  A rejected file (too large, not .css) never finishes, so its error stays on
+  screen and the textarea is left alone.
+  """
+  def handle_upload_progress(:theme_file, %{done?: true} = entry, socket) do
+    css = consume_uploaded_entry(socket, entry, fn %{path: path} -> File.read(path) end)
+    socket = assign(socket, :theme_form, form(css))
+    {:noreply, preview_parse(socket, css)}
   end
+
+  def handle_upload_progress(:theme_file, _entry, socket), do: {:noreply, socket}
 
   defp cancel_uploads(socket) do
     Enum.reduce(socket.assigns.uploads.theme_file.entries, socket, fn entry, socket ->
@@ -183,7 +188,7 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
         socket
         |> preview(result, [])
         # The upload is consumed by now, so keep the CSS for Replace.
-        |> assign(:theme_collision, %{result: result, css: css})
+        |> assign(:theme_collision, %ThemeCollision{result: result, css: css})
 
       {:error, %Ecto.Changeset{} = changeset} ->
         preview(socket, nil, changeset_errors(changeset))
