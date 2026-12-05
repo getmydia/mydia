@@ -96,11 +96,17 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
         assign_themes(socket)
 
       theme ->
-        {:ok, _} = CustomThemes.delete(theme)
+        # Another admin may delete it between the lookup and here; either way
+        # it is gone, so refresh the list.
+        case CustomThemes.delete(theme) do
+          {:ok, _} ->
+            socket
+            |> assign_themes()
+            |> put_flash(:info, gettext("Deleted %{label}", label: theme.label))
 
-        socket
-        |> assign_themes()
-        |> put_flash(:info, gettext("Deleted %{label}", label: theme.label))
+          {:error, _} ->
+            assign_themes(socket)
+        end
     end
   end
 

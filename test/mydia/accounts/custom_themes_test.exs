@@ -118,8 +118,49 @@ defmodule Mydia.Accounts.CustomThemesTest do
     assert CustomThemes.list() == []
   end
 
+  test "deleting a row someone else already deleted returns an error, not a raise" do
+    {:ok, t} = CustomThemes.import(@css)
+    Repo.delete_all(CustomTheme)
+    assert {:error, %Ecto.Changeset{}} = CustomThemes.delete(t)
+  end
+
+  test "a load that raced a write never publishes its older rows" do
+    {:ok, _} = CustomThemes.import(@css)
+    sync_listener()
+    CustomThemes.erase_cache()
+
+    # Simulates a write that commits after this load's query has read its rows
+    # but before the load stores them: the handler runs in the loading process
+    # straight after the custom_themes query.
+    test_pid = self()
+    handler = "custom-themes-race-#{System.unique_integer()}"
+
+    :telemetry.attach(
+      handler,
+      [:mydia, :repo, :query],
+      fn _event, _measurements, %{source: "custom_themes"}, _config ->
+        if self() == test_pid and Process.delete(:raced) == nil do
+          Process.put(:raced, true)
+          Repo.delete_all(CustomTheme)
+          CustomThemes.erase_cache()
+        end
+      end,
+      nil
+    )
+
+    try do
+      assert [%{slug: "harbor-dusk"}] = CustomThemes.list()
+    after
+      :telemetry.detach(handler)
+    end
+
+    assert CustomThemes.list() == []
+  end
+
   test "list reloads after the cache is reset without a write" do
     {:ok, _} = CustomThemes.import(@css)
+    sync_listener()
+    _ = CustomThemes.list()
     Repo.delete_all(CustomTheme)
     assert length(CustomThemes.list()) == 1
     CustomThemes.reset_cache()
@@ -128,14 +169,19 @@ defmodule Mydia.Accounts.CustomThemesTest do
 
   test "the cache listener erases the key on a broadcast" do
     {:ok, _} = CustomThemes.import(@css)
+    sync_listener()
+    _ = CustomThemes.list()
     Repo.delete_all(CustomTheme)
     assert length(CustomThemes.list()) == 1
 
     Phoenix.PubSub.broadcast(Mydia.PubSub, "custom_themes", {:custom_themes_changed})
-    # synchronous round trip so the listener has processed the message
-    _ = :sys.get_state(Mydia.Accounts.CustomThemes.CacheListener)
+    sync_listener()
     assert CustomThemes.list() == []
   end
+
+  # A synchronous round trip, so the listener has processed every broadcast
+  # sent before it (import broadcasts one too).
+  defp sync_listener, do: _ = :sys.get_state(Mydia.Accounts.CustomThemes.CacheListener)
 
   test "selection_count counts both slots" do
     {:ok, t} = CustomThemes.import(@css)

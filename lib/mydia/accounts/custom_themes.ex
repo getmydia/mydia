@@ -16,6 +16,7 @@ defmodule Mydia.Accounts.CustomThemes do
   alias Mydia.Repo
 
   @cache_key {__MODULE__, :themes}
+  @generation_key {__MODULE__, :generation}
   @topic "custom_themes"
   @max_themes 50
 
@@ -36,9 +37,21 @@ defmodule Mydia.Accounts.CustomThemes do
 
   # A failed load (outage, no sandbox access) must not break every page, and
   # must not be cached, so the next call retries.
+  #
+  # A write can commit after the query read its rows but before the put. Every
+  # erase bumps the generation first, so a load that sees the generation move
+  # takes its rows back out. Checking after the put, not before, closes the gap
+  # a check-then-put would leave: either the erase lands after the put, or the
+  # bump is visible to the check.
   defp load do
+    generation = :persistent_term.get(@generation_key, nil)
     themes = Repo.all(from t in CustomTheme, order_by: [asc: t.label, asc: t.slug])
     :persistent_term.put(@cache_key, themes)
+
+    if :persistent_term.get(@generation_key, nil) != generation do
+      :persistent_term.erase(@cache_key)
+    end
+
     themes
   rescue
     error ->
@@ -101,11 +114,12 @@ defmodule Mydia.Accounts.CustomThemes do
     theme |> CustomTheme.changeset(%{label: label}) |> write()
   end
 
-  @spec delete(CustomTheme.t()) :: {:ok, CustomTheme.t()}
+  @doc "Deletes a theme. A row already deleted elsewhere is an error, not a raise."
+  @spec delete(CustomTheme.t()) :: {:ok, CustomTheme.t()} | {:error, Ecto.Changeset.t()}
   def delete(%CustomTheme{} = theme) do
-    {:ok, deleted} = Repo.delete(theme)
+    result = Repo.delete(theme, stale_error_field: :id, stale_error_message: "no longer exists")
     reset_cache()
-    {:ok, deleted}
+    result
   end
 
   @doc "How many users have this theme selected in either slot."
@@ -149,6 +163,7 @@ defmodule Mydia.Accounts.CustomThemes do
 
   @doc false
   def erase_cache do
+    :persistent_term.put(@generation_key, System.unique_integer([:monotonic]))
     :persistent_term.erase(@cache_key)
     :ok
   end
