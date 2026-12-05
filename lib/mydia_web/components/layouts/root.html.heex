@@ -21,6 +21,7 @@
     <meta name="apple-mobile-web-app-title" content="Mydia" />
     <link rel="apple-touch-icon" sizes="180x180" href={~p"/images/icons/apple-touch-icon.png"} />
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
+    <.custom_theme_styles />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
     <script>
@@ -36,8 +37,15 @@
             const m = JSON.parse(localStorage.getItem('mydia-theme') || 'null');
             const id = /^[a-z0-9-]+$/;
             const hex = /^#[0-9a-fA-F]{6}$/;
+            // A custom theme deleted since the mirror was written has no CSS
+            // here, and daisyUI has no fallback, so keep the server defaults.
+            // One replaced by a theme of the other scheme is refused too.
+            const lightIds = (root.getAttribute('data-custom-light-themes') || '').split(' ');
+            const darkIds = (root.getAttribute('data-custom-dark-themes') || '').split(' ');
             if (m && ['system', 'light', 'dark'].includes(m.mode) &&
                 id.test(m.light) && id.test(m.dark) &&
+                (!m.light.startsWith('custom-') || lightIds.includes(m.light)) &&
+                (!m.dark.startsWith('custom-') || darkIds.includes(m.dark)) &&
                 hex.test(m.lightBase) && hex.test(m.darkBase)) {
               root.setAttribute('data-theme-mode', m.mode);
               root.setAttribute('data-light-theme', m.light);

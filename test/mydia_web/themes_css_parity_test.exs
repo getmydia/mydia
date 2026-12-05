@@ -11,7 +11,7 @@ defmodule MydiaWeb.ThemesCssParityTest do
   @css_dir Path.expand("../../assets/css", __DIR__)
 
   test "catalogue ids match the themes the CSS defines" do
-    assert MapSet.new(Enum.map(Themes.all(), & &1.id)) == css_theme_ids()
+    assert MapSet.new(Enum.map(Themes.builtin(), & &1.id)) == css_theme_ids()
   end
 
   test "every radius preset has a data-radius rule" do

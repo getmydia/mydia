@@ -98,6 +98,9 @@ defmodule MydiaWeb.UnrestrictedRouteCrawlTest do
       "/collections/:id" => "/collections/#{s.collection.id}",
       "/play/:type/:id" => "/play/movie/#{s.movie.id}",
       "/admin/config/*slug" => "/admin/config/general",
+      # No custom theme with this slug exists, so this is a 404; the crawl only
+      # needs it not to raise.
+      "/admin/themes/:slug/export.css" => "/admin/themes/crawl-no-such-theme/export.css",
       # No candidate exists for the seeded movie, so this is a 404; the crawl
       # only needs it not to raise.
       "/media/:id/poster-candidates/:library_path_id/*path" =>

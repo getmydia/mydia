@@ -61,17 +61,19 @@ defmodule MydiaWeb.AdminPluginsLive.CapabilitySummary do
         host_field_entries(Keyword.get(opts, :settings_schema, []))
 
     groups =
-      Enum.flat_map(@groups, fn {key, emphasized?} ->
-        case for({^key, line} <- entries, do: line) do
-          [] ->
-            []
-
-          lines ->
-            [%Group{key: key, title: group_title(key), emphasized?: emphasized?, lines: lines}]
-        end
-      end)
+      Enum.flat_map(@groups, fn {key, emphasized?} -> build_group(key, emphasized?, entries) end)
 
     %__MODULE__{groups: groups, also: for({:also, line} <- entries, do: line)}
+  end
+
+  defp build_group(key, emphasized?, entries) do
+    case for({^key, line} <- entries, do: line) do
+      [] ->
+        []
+
+      lines ->
+        [%Group{key: key, title: group_title(key), emphasized?: emphasized?, lines: lines}]
+    end
   end
 
   @doc "Number of lines (group and footer) marked new."

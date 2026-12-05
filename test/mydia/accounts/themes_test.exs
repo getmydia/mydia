@@ -1,8 +1,46 @@
 defmodule Mydia.Accounts.ThemesTest do
-  use ExUnit.Case, async: true
+  use Mydia.DataCase, async: false
 
+  alias Mydia.Accounts.CustomThemes
   alias Mydia.Accounts.Themes
   alias Mydia.Accounts.Themes.{Selection, Theme}
+
+  @dark_css Mydia.ThemeFixtures.theme_css()
+
+  @light_css String.replace(@dark_css, "color-scheme: dark;", "color-scheme: light;")
+
+  setup do
+    CustomThemes.reset_cache()
+    on_exit(&CustomThemes.reset_cache/0)
+    :ok
+  end
+
+  test "custom themes join their scheme's list" do
+    {:ok, _} = CustomThemes.import(@dark_css)
+    assert %Theme{custom: true, scheme: :dark} = Themes.get("custom-harbor-dusk")
+    assert List.last(Themes.dark()).id == "custom-harbor-dusk"
+    refute Enum.any?(Themes.light(), & &1.custom)
+    refute Enum.any?(Themes.builtin(), & &1.custom)
+  end
+
+  test "a selected custom theme resolves, and falls back once deleted" do
+    {:ok, t} = CustomThemes.import(@dark_css)
+
+    assert Themes.selection("dark", nil, "custom-harbor-dusk", nil).dark.id ==
+             "custom-harbor-dusk"
+
+    CustomThemes.delete(t)
+    assert Themes.selection("dark", nil, "custom-harbor-dusk", nil).dark.id == "mydia-dark"
+  end
+
+  test "a theme replaced with the other scheme falls back in its old slot" do
+    {:ok, _} = CustomThemes.import(@dark_css)
+    {:ok, _} = CustomThemes.import(@light_css, replace: true)
+    assert Themes.selection("dark", nil, "custom-harbor-dusk", nil).dark.id == "mydia-dark"
+
+    assert Themes.selection("light", "custom-harbor-dusk", nil, nil).light.id ==
+             "custom-harbor-dusk"
+  end
 
   test "ids are unique and every theme is light or dark" do
     ids = Enum.map(Themes.all(), & &1.id)
@@ -23,6 +61,18 @@ defmodule Mydia.Accounts.ThemesTest do
 
     assert %Selection{mode: "system", light: %{id: "mydia-light"}, dark: %{id: "mydia-dark"}} =
              Themes.default_selection()
+  end
+
+  test "defaults resolve from the built-ins without reading custom themes" do
+    # A cache value list/0 cannot enumerate: anything that goes through all/0 raises.
+    :persistent_term.put({CustomThemes, :themes}, :not_a_list)
+
+    try do
+      assert %Theme{id: "mydia-light"} = Themes.default(:light)
+      assert %Theme{id: "mydia-dark"} = Themes.default(:dark)
+    after
+      CustomThemes.erase_cache()
+    end
   end
 
   test "get/2 only returns a theme of the asked scheme" do

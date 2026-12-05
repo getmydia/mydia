@@ -11,7 +11,7 @@ defmodule MydiaWeb.Components.DarkVariantTest do
   `applySelection`, like `data-theme`).
   """
 
-  use ExUnit.Case, async: true
+  use Mydia.DataCase, async: true
 
   alias Mydia.Accounts.Themes
   alias MydiaWeb.Layouts

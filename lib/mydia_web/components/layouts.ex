@@ -420,6 +420,10 @@ defmodule MydiaWeb.Layouts do
   background defaults to the dark slot there, matching the old launch colour.
   `data-theme-source="default"` tells that script no user was resolved, so
   it may use the browser's last-known choice instead.
+  `data-custom-light-themes` and `data-custom-dark-themes` list the custom
+  theme ids that have CSS on this page, by scheme, so that script can refuse
+  a remembered custom theme that has since been deleted, or replaced by one
+  of the other scheme.
   """
   def theme_html_attrs(selection) do
     {source, selection} =
@@ -430,7 +434,11 @@ defmodule MydiaWeb.Layouts do
 
     active = Themes.active(selection)
 
+    rules = custom_theme_rules()
+
     [
+      "data-custom-light-themes": custom_ids(rules, "light"),
+      "data-custom-dark-themes": custom_ids(rules, "dark"),
       "data-theme-source": source,
       "data-theme-mode": selection.mode,
       "data-light-theme": selection.light.id,
@@ -442,6 +450,73 @@ defmodule MydiaWeb.Layouts do
       "data-radius": if(selection.radius != "theme", do: selection.radius),
       style: "background-color: #{(active || selection.dark).base}"
     ]
+  end
+
+  defp custom_ids(rules, scheme) do
+    case for({id, ^scheme, _rule} <- rules, do: id) do
+      [] -> nil
+      ids -> Enum.join(ids, " ")
+    end
+  end
+
+  @custom_slug ~r/\A[a-z0-9]+(-[a-z0-9]+)*\z/
+
+  @doc """
+  The stylesheet for every imported custom theme, or nothing when there are none.
+
+  Values are re-validated on every render, the names come from a fixed list and
+  the slug from its format check, so nothing else reaches the page.
+  """
+  def custom_theme_styles(assigns) do
+    css = custom_theme_rules() |> Enum.map_join("\n", &elem(&1, 2))
+
+    assigns = assign(assigns, :css, css)
+
+    ~H"""
+    <style :if={@css != ""} id="custom-themes-css">
+      <%= Phoenix.HTML.raw(@css) %>
+    </style>
+    """
+  end
+
+  # `{theme_id, scheme, css_rule}` for every custom theme that gets CSS. The import cap
+  # keeps the list at `CustomThemes.max_themes/0`; the `take` is a backstop.
+  # theme_html_attrs/1 lists these ids so the pre-paint script never restores
+  # a theme that has no rule.
+  defp custom_theme_rules do
+    Mydia.Accounts.CustomThemes.list()
+    |> Enum.take(Mydia.Accounts.CustomThemes.max_themes())
+    |> Enum.map(&custom_theme_rule/1)
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp custom_theme_rule(%{slug: slug, scheme: scheme, variables: variables}) do
+    if is_binary(slug) and Regex.match?(@custom_slug, slug) and is_map(variables) do
+      id = "custom-" <> slug
+      rule = ~s([data-theme="#{id}"]{) <> custom_theme_declarations(scheme, variables) <> "}"
+
+      if String.contains?(rule, "<"), do: nil, else: {id, scheme, rule}
+    end
+  end
+
+  @doc """
+  The declarations for one custom theme, `color-scheme:dark;--name:value;...`.
+
+  Variables follow the canonical order and only validated values are emitted.
+  """
+  @spec custom_theme_declarations(String.t() | nil, map()) :: String.t()
+  def custom_theme_declarations(scheme, variables) when is_map(variables) do
+    scheme_css = if scheme in ["light", "dark"], do: "color-scheme:#{scheme};", else: ""
+
+    vars_css =
+      for name <- Mydia.Accounts.Themes.Import.variables(),
+          value = Map.get(variables, name),
+          is_binary(value),
+          Mydia.Accounts.Themes.Import.valid_value?(name, value),
+          into: "",
+          do: "#{name}:#{value};"
+
+    scheme_css <> vars_css
   end
 
   @doc "The browser chrome colour: one per OS scheme in system mode, else the active theme's."

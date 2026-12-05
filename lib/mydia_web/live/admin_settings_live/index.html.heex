@@ -15,6 +15,8 @@
       smart_space_settings={@smart_space_settings}
       smart_space_usernames={@smart_space_usernames}
       smart_space_error={@smart_space_error}
+      custom_themes={@custom_themes}
+      custom_theme_selections={@custom_theme_selections}
     />
   </.admin_page>
 
@@ -28,6 +30,17 @@
       confirm={@vpn_confirm}
       preflight={@vpn_preflight}
       env_vpn_names={@vpn_env_names}
+    />
+  <% end %>
+
+  <%= if @show_theme_modal do %>
+    <ThemeComponents.import_modal
+      form={@theme_form}
+      upload={@uploads.theme_file}
+      preview={@theme_preview}
+      errors={@theme_errors}
+      collision={@theme_collision}
+      upload_rev={@theme_upload_rev}
     />
   <% end %>
 

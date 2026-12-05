@@ -1,11 +1,30 @@
 defmodule Mydia.Accounts.ThemePreferenceTest do
-  use Mydia.DataCase, async: true
+  use Mydia.DataCase, async: false
 
   import Mydia.AccountsFixtures
 
   alias Mydia.Accounts
+  alias Mydia.Accounts.CustomThemes
   alias Mydia.Accounts.UserPreference
   alias Mydia.Repo
+
+  setup do
+    CustomThemes.reset_cache()
+    on_exit(&CustomThemes.reset_cache/0)
+    :ok
+  end
+
+  test "a custom theme is accepted for its own slot only" do
+    {:ok, _} =
+      CustomThemes.import(Mydia.ThemeFixtures.theme_css())
+
+    pref = user_fixture() |> Accounts.get_user_preference!()
+
+    assert {:ok, _} = Accounts.update_preference(pref, %{"dark_theme" => "custom-harbor-dusk"})
+
+    assert {:error, _} =
+             Accounts.update_preference(pref, %{"light_theme" => "custom-harbor-dusk"})
+  end
 
   test "a new user resolves to the default selection" do
     pref = user_fixture() |> Accounts.get_user_preference!()

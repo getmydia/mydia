@@ -297,6 +297,9 @@ defmodule MydiaWeb.Router do
 
     # The transcode list lives on the Dashboard; this page duplicated it.
     get "/transcodes", RedirectController, :transcodes
+
+    # Custom theme export (daisyUI CSS download)
+    get "/themes/:slug/export.css", CustomThemeController, :export
   end
 
   # Admin LiveView routes
