@@ -1,0 +1,44 @@
+defmodule Mydia.Accounts.Themes.ColorTest do
+  use ExUnit.Case, async: true
+
+  alias Mydia.Accounts.Themes.Color
+
+  test "hex forms normalise to six lowercase digits" do
+    assert Color.to_hex("#FFF") == {:ok, "#ffffff"}
+    assert Color.to_hex("#11223344") == {:ok, "#112233"}
+  end
+
+  test "oklch white and black" do
+    assert {Color.to_hex("oklch(100% 0 0)"), Color.to_hex("oklch(0% 0 0)")} ==
+             {{:ok, "#ffffff"}, {:ok, "#000000"}}
+  end
+
+  test "oklch matches known values" do
+    # sRGB red and blue primaries expressed in oklch, and Tailwind v4's blue-500.
+    assert Color.to_hex("oklch(62.8% 0.2577 29.23)") == {:ok, "#ff0000"}
+    assert Color.to_hex("oklch(45.2% 0.313 264.05)") == {:ok, "#0000ff"}
+    assert Color.to_hex("oklch(62.3% 0.214 259.815)") == {:ok, "#2b7fff"}
+  end
+
+  test "oklch out of gamut clamps" do
+    assert {:ok, "#" <> _} = Color.to_hex("oklch(100% 0.4 30)")
+  end
+
+  test "oklch with decimal lightness and alpha" do
+    assert {:ok, _} = Color.to_hex("oklch(0.5 0.1 240 / 0.5)")
+    assert {:ok, _} = Color.to_hex("oklch(0.5 0.1 240deg)")
+  end
+
+  test "rgb, hsl and oklab" do
+    assert Color.to_hex("rgb(59 130 246)") == {:ok, "#3b82f6"}
+    assert Color.to_hex("rgb(59, 130, 246)") == {:ok, "#3b82f6"}
+    assert Color.to_hex("hsl(0 100% 50%)") == {:ok, "#ff0000"}
+    assert {:ok, _} = Color.to_hex("oklab(0.628 -0.03 -0.2)")
+    assert {:ok, _} = Color.to_hex("oklab(0.628 -.03 .2)")
+  end
+
+  test "garbage" do
+    assert Color.to_hex("blue") == :error
+    assert Color.to_hex("oklch(a b c)") == :error
+  end
+end
