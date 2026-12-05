@@ -9,12 +9,20 @@
 # # effect: edit them in PO (.po) files instead.
 #
 msgid ""
-msgstr "PO-Revision-Date: 2026-12-05 01:21+0000\nLast-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\nLanguage-Team: Serbian <https://hosted.weblate.org/projects/mydia/default/sr/>\nLanguage: sr\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 2026.12.2.dev0\n"
+msgstr ""
+"PO-Revision-Date: 2026-12-05 01:21+0000\n"
+"Last-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\n"
+"Language-Team: Serbian <https://hosted.weblate.org/projects/mydia/default/sr/>\n"
+"Language: sr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"X-Generator: Weblate 2026.12.2.dev0\n"
 
 #: lib/mydia_web/components/admin_list_components.ex:235
 #: lib/mydia_web/components/core_components.ex:332
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:228
-#: lib/mydia_web/live/admin_settings_live/components.ex:208
+#: lib/mydia_web/live/admin_settings_live/components.ex:216
 #: lib/mydia_web/live/search_live/index.html.heex:260
 msgid "Actions"
 msgstr "Радње"
@@ -179,6 +187,8 @@ msgstr "Календар"
 #: lib/mydia_web/live/admin_requests_live/components.ex:343
 #: lib/mydia_web/live/admin_requests_live/components.ex:413
 #: lib/mydia_web/live/admin_settings_live/proxy_components.ex:211
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:145
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:322
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:239
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:163
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:243
@@ -253,7 +263,7 @@ msgid "Close sidebar"
 msgstr "Затвори бочни мени"
 
 #: lib/mydia_web/components/layouts.ex:253
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:100
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:102
 #: lib/mydia_web/live/collection_live/index.ex:60
 #: lib/mydia_web/live/collection_live/index.ex:72
 #: lib/mydia_web/status_labels.ex:212
@@ -270,7 +280,7 @@ msgstr "Настави"
 msgid "Could not send feedback. Please try again later."
 msgstr "Слање утисака није успело. Покушајте поново касније."
 
-#: lib/mydia_web/components/layouts.ex:506
+#: lib/mydia_web/components/layouts.ex:581
 #: lib/mydia_web/live/profile_live/index.html.heex:233
 msgid "Dark theme"
 msgstr "Тамна тема"
@@ -283,7 +293,7 @@ msgid "Devices"
 msgstr "Уређаји"
 
 #: lib/mydia_web/components/layouts.ex:198
-#: lib/mydia_web/components/layouts.ex:557
+#: lib/mydia_web/components/layouts.ex:632
 #: lib/mydia_web/live/discover_live/index.ex:50
 #: lib/mydia_web/live/discover_live/index.html.heex:5
 msgid "Discover"
@@ -301,10 +311,10 @@ msgid "Dismiss"
 msgstr "Одбаци"
 
 #: lib/mydia_web/components/layouts.ex:283
-#: lib/mydia_web/components/layouts.ex:579
+#: lib/mydia_web/components/layouts.ex:654
 #: lib/mydia_web/controllers/page_html/home.html.heex:34
 #: lib/mydia_web/live/activity_live/index.ex:186
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:99
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:101
 #: lib/mydia_web/live/admin_settings_live/labels.ex:18
 #: lib/mydia_web/live/dashboard_live/index.html.heex:84
 #: lib/mydia_web/live/downloads_live/index.ex:75
@@ -325,12 +335,13 @@ msgid "Feedback service is temporarily unavailable. Please try again later."
 msgstr "Сервис за слање утисака је привремено недоступан. Покушајте поново касније."
 
 #: lib/mydia_web/components/layouts.ex:190
-#: lib/mydia_web/components/layouts.ex:550
+#: lib/mydia_web/components/layouts.ex:625
 #: lib/mydia_web/live/dashboard_live/index.ex:315
 msgid "Home"
 msgstr "Почетна"
 
 #: lib/mydia_web/components/layouts.ex:291
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:325
 #: lib/mydia_web/live/import_media_live/index.html.heex:5
 msgid "Import"
 msgstr "Увоз"
@@ -362,7 +373,7 @@ msgstr "Интеграције"
 msgid "Library"
 msgstr "Библиотека"
 
-#: lib/mydia_web/components/layouts.ex:496
+#: lib/mydia_web/components/layouts.ex:571
 #: lib/mydia_web/live/profile_live/index.html.heex:225
 msgid "Light theme"
 msgstr "Светла тема"
@@ -396,7 +407,7 @@ msgid "Movie"
 msgstr "Филм"
 
 #: lib/mydia_web/components/layouts.ex:227
-#: lib/mydia_web/components/layouts.ex:572
+#: lib/mydia_web/components/layouts.ex:647
 #: lib/mydia_web/components/person_components.ex:179
 #: lib/mydia_web/controllers/page_html/home.html.heex:12
 #: lib/mydia_web/live/admin_dashboard_live/plays_chart_components.ex:124
@@ -434,6 +445,7 @@ msgstr "Моји захтеви"
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:71
 #: lib/mydia_web/live/admin_plugins_live/components.ex:447
 #: lib/mydia_web/live/admin_quality_profiles_live/components.ex:167
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:352
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:127
 #: lib/mydia_web/live/changelog_live/index.html.heex:35
 msgid "New"
@@ -492,10 +504,10 @@ msgstr "Профил"
 msgid "Quality"
 msgstr "Квалитет"
 
-#: lib/mydia_web/admin_nav.ex:78 lib/mydia_web/components/layouts.ex:565
+#: lib/mydia_web/admin_nav.ex:78 lib/mydia_web/components/layouts.ex:640
 #: lib/mydia_web/live/activity_live/index.ex:187
 #: lib/mydia_web/live/admin_indexers_live/search_stats_components.ex:100
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:98
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:100
 msgid "Requests"
 msgstr "Захтеви"
 
@@ -541,12 +553,12 @@ msgstr "Премотај унапред 10 секунди"
 msgid "Speed"
 msgstr "Брзина"
 
-#: lib/mydia_web/components/layouts.ex:486
+#: lib/mydia_web/components/layouts.ex:561
 msgid "System theme"
 msgstr "Системска тема"
 
 #: lib/mydia_web/components/core_components.ex:753
-#: lib/mydia_web/components/layouts.ex:574
+#: lib/mydia_web/components/layouts.ex:649
 #: lib/mydia_web/live/components/library_search_form.ex:73
 #: lib/mydia_web/live/downloads_live/components.ex:205
 #: lib/mydia_web/live/downloads_live/components.ex:257
@@ -786,6 +798,7 @@ msgstr "Тренутна лозинка"
 msgid "Current password is incorrect"
 msgstr "Тренутна лозинка је нетачна"
 
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:198
 #: lib/mydia_web/live/profile_live/index.ex:303
 msgid "Dark"
 msgstr "Тамна"
@@ -876,6 +889,7 @@ msgstr "Неважећи код"
 msgid "Last Login"
 msgstr "Последње пријављивање"
 
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:198
 #: lib/mydia_web/live/profile_live/index.ex:302
 msgid "Light"
 msgstr "Светла"
@@ -916,6 +930,8 @@ msgstr "Библиотека филмова"
 #: lib/mydia_web/live/admin_plugins_live/sources_component.ex:109
 #: lib/mydia_web/live/admin_plugins_live/sources_component.ex:191
 #: lib/mydia_web/live/admin_quality_profiles_live/profile_form_tabs.ex:26
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:132
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:242
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:117
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:188
 #: lib/mydia_web/live/collection_live/index.ex:196
@@ -973,7 +989,7 @@ msgid "OR PROVIDE AN IMAGE URL"
 msgstr "ИЛИ УНЕСИТЕ URL СЛИКЕ"
 
 #: lib/mydia_web/live/admin_download_clients_live/built_in_form_components.ex:88
-#: lib/mydia_web/live/admin_settings_live/components.ex:228
+#: lib/mydia_web/live/admin_settings_live/components.ex:236
 #: lib/mydia_web/live/profile_live/two_factor_component.ex:173
 msgid "On"
 msgstr "Активно"
@@ -1021,7 +1037,8 @@ msgstr "Профил квалитета"
 #: lib/mydia_web/live/admin_plugins_live/components.ex:276
 #: lib/mydia_web/live/admin_plugins_live/sources_component.ex:142
 #: lib/mydia_web/live/admin_release_blacklist_live/components.ex:117
-#: lib/mydia_web/live/admin_settings_live/components.ex:51
+#: lib/mydia_web/live/admin_settings_live/components.ex:54
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:286
 #: lib/mydia_web/live/admin_smart_space_live/components.ex:105
 #: lib/mydia_web/live/devices_live/components.ex:195
 #: lib/mydia_web/live/discover_live/regional_components.ex:206
@@ -1044,6 +1061,7 @@ msgstr "Уклони Профилну Слику"
 msgid "Remove passkey"
 msgstr "Уклони пасскеy"
 
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:91
 #: lib/mydia_web/live/media_live/show/rename_modal.ex:108
 #: lib/mydia_web/live/profile_live/passkeys_component.ex:230
 msgid "Rename"
@@ -1072,6 +1090,7 @@ msgstr "Заобљено"
 #: lib/mydia_web/live/admin_remote_access_live/components.ex:259
 #: lib/mydia_web/live/admin_settings_live/proxy_components.ex:213
 #: lib/mydia_web/live/admin_settings_live/smart_space_components.ex:147
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:139
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:247
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:166
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:361
@@ -1475,7 +1494,7 @@ msgstr[0] "Преостао је %{count} резервни код"
 msgstr[1] "Преостала су %{count} резервна кода"
 msgstr[2] "Преостало је %{count} резервних кодова"
 
-#: lib/mydia_web/components/layouts.ex:617
+#: lib/mydia_web/components/layouts.ex:692
 msgid "and %{count} earlier release"
 msgid_plural "and %{count} earlier releases"
 msgstr[0] "и %{count} раније издање"
@@ -1553,7 +1572,7 @@ msgstr[0] "%{count} преузимање се односи на '%{client}', к�
 msgstr[1] "%{count} преузимања се односе на '%{client}', које Mydia више не прати"
 msgstr[2] "%{count} преузимања се односи на '%{client}', које Mydia више не прати"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:193
+#: lib/mydia_web/live/admin_settings_live/components.ex:201
 #: lib/mydia_web/live/media_live/show/rescan_results.ex:241
 msgid "%{count} error"
 msgid_plural "%{count} errors"
@@ -3613,7 +3632,7 @@ msgstr "Деценије"
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:623
 #: lib/mydia_web/live/admin_import_lists_live/modal_components.ex:146
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:133
-#: lib/mydia_web/live/admin_settings_live/components.ex:162
+#: lib/mydia_web/live/admin_settings_live/components.ex:170
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:49
 msgid "Default"
 msgstr "Задато"
@@ -3638,6 +3657,7 @@ msgstr "Ослабљен рад"
 #: lib/mydia_web/live/admin_media_servers_live/components.ex:197
 #: lib/mydia_web/live/admin_path_mappings_live/components.ex:74
 #: lib/mydia_web/live/admin_quality_profiles_live/components.ex:105
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:110
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:75
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:102
 #: lib/mydia_web/live/downloads_live/index.html.heex:189
@@ -5780,7 +5800,7 @@ msgstr "Није повезано"
 msgid "Not media (%{detail})"
 msgstr "Није медијски садржај (%{detail})"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:254
+#: lib/mydia_web/live/admin_settings_live/components.ex:262
 #: lib/mydia_web/live/media_live/show/modals.ex:933
 msgid "Not set"
 msgstr "Није подешено"
@@ -10050,7 +10070,7 @@ msgctxt "date format"
 msgid "%b %d, %Y"
 msgstr "%d. %б %Y."
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:91
+#: lib/mydia_web/live/admin_settings_live/components.ex:99
 msgid "%{backend} on %{device}"
 msgstr "%{backend} на %{device}"
 
@@ -10305,7 +10325,7 @@ msgstr "%{healthy}/%{total} исправан/на"
 msgid "%{healthy}/%{total} healthy, %{unknown} checking"
 msgstr "%{healthy}/%{total} исправан/на, %{unknown} у провери"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:150
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:152
 msgid "%{host} (private network)"
 msgstr "%{host} (приватна мрежа)"
 
@@ -10326,7 +10346,7 @@ msgstr "%{label} (%{count})"
 msgid "%{label}: %{movies}, %{episodes}"
 msgstr "%{label}: %{movies}, %{episodes}"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:236
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:238
 msgid "%{list} and %{last}"
 msgstr "%{list} и %{last}"
 
@@ -10606,7 +10626,7 @@ msgstr "AWS (%{region})"
 msgid "About Tailscale"
 msgstr "О сервису Таилсцале"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:110
+#: lib/mydia_web/live/admin_settings_live/components.ex:118
 msgid "Accelerated"
 msgstr "Убрзано"
 
@@ -10630,7 +10650,7 @@ msgstr "Мапирање налога захтева сервер којим у�
 msgid "Accounts (%{count})"
 msgstr "Налози (%{count})"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:160
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:162
 msgid "Accounts people link to it"
 msgstr "Налози које корисници повезују са њим"
 
@@ -10756,7 +10776,7 @@ msgstr "Прво додајте индексере у своју Prowlarr инс
 msgid "Add mapping"
 msgstr "Додај мапирање"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:108
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:110
 msgid "Add media"
 msgstr "Додај медије"
 
@@ -11250,7 +11270,7 @@ msgstr "Уграђени систем наставља да опслужује �
 msgid "Built-in names are fixed. Saving stores a local override of the shipped definition."
 msgstr "Уграђени називи су фиксни. Чувањем се складишти локална измена испоручене дефиниције."
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:162
+#: lib/mydia_web/live/admin_settings_live/components.ex:170
 msgid "Built-in value"
 msgstr "Уграђена вредност"
 
@@ -11440,7 +11460,7 @@ msgstr "Изаберите које Prowlarr индексере желите п�
 msgid "Circuit open"
 msgstr "Коло је отворено (заштита активна)"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:203
+#: lib/mydia_web/live/admin_settings_live/components.ex:211
 msgid "Clear all pending crash reports?"
 msgstr "Очистити све извештаје о падовима на чекању?"
 
@@ -11448,7 +11468,7 @@ msgstr "Очистити све извештаје о падовима на че
 msgid "Clear filter"
 msgstr "Очисти филтер"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:209
+#: lib/mydia_web/live/admin_settings_live/components.ex:217
 msgid "Clear pending reports"
 msgstr "Очисти извештаје на чекању"
 
@@ -11494,7 +11514,7 @@ msgstr "Фасцикла за завршена преузимања"
 msgid "Config > General > API Key in SABnzbd, not the NZB Key"
 msgstr "Подешавања > Опште > API кључ у SABnzbd-у, не NZB кључ"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:159
+#: lib/mydia_web/live/admin_settings_live/components.ex:167
 msgid "Config file"
 msgstr "Конфигурациони фајл"
 
@@ -11543,7 +11563,7 @@ msgstr "Подешавања — Профили квалитета"
 msgid "Configuration - Remote Access"
 msgstr "Подешавања — Даљински приступ"
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:25
+#: lib/mydia_web/live/admin_settings_live/index.ex:28
 msgid "Configuration - Settings"
 msgstr "Подешавања — Општа подешавања"
 
@@ -11810,11 +11830,11 @@ msgstr "Није могуће ажурирати кључ"
 msgid "Crash Reporting"
 msgstr "Пријављивање падова система"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:179
+#: lib/mydia_web/live/admin_settings_live/components.ex:187
 msgid "Crash Reports"
 msgstr "Извештаји о падовима система"
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:237
+#: lib/mydia_web/live/admin_settings_live/index.ex:248
 msgid "Crash report queue cleared"
 msgstr "Ред чекања извештаја о падовима је очишћен"
 
@@ -11884,7 +11904,7 @@ msgstr "База података"
 msgid "Database Path"
 msgstr "Путања базе података"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:156
+#: lib/mydia_web/live/admin_settings_live/components.ex:164
 msgid "Database stored"
 msgstr "Сачувано у бази података"
 
@@ -12050,7 +12070,7 @@ msgstr "Онемогући заобилажење Cloudflare заштите за
 #: lib/mydia_web/live/admin_indexers_live/components.ex:285
 #: lib/mydia_web/live/admin_indexers_live/flaresolverr_components.ex:50
 #: lib/mydia_web/live/admin_plugins_live/sources_component.ex:130
-#: lib/mydia_web/live/admin_settings_live/components.ex:246
+#: lib/mydia_web/live/admin_settings_live/components.ex:254
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:62
 msgid "Disabled"
 msgstr "Онемогућено"
@@ -12247,7 +12267,7 @@ msgstr "Уреди провајдер титлова"
 msgid "Edit User Role"
 msgstr "Уреди корисничку улогу"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:109
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:111
 msgid "Edit collections"
 msgstr "Уреди колекције"
 
@@ -12328,7 +12348,7 @@ msgstr "Омогући синхронизацију одгледаног"
 #: lib/mydia_web/live/admin_indexers_live/flaresolverr_components.ex:133
 #: lib/mydia_web/live/admin_indexers_live/modal_components.ex:74
 #: lib/mydia_web/live/admin_media_servers_live/media_server_modal_components.ex:45
-#: lib/mydia_web/live/admin_settings_live/components.ex:246
+#: lib/mydia_web/live/admin_settings_live/components.ex:254
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:62
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:157
 msgid "Enabled"
@@ -12374,7 +12394,7 @@ msgstr "Унесите вашу лозинку"
 msgid "Enter your username"
 msgstr "Унесите ваше корисничко име"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:153
+#: lib/mydia_web/live/admin_settings_live/components.ex:161
 msgid "Environment (read-only)"
 msgstr "Окружење (само за читање)"
 
@@ -12584,7 +12604,7 @@ msgstr "Учитавање индексера није успело"
 msgid "Failed to reject request: %{reason}"
 msgstr "Одбијање захтева није успело: %{reason}"
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:329
+#: lib/mydia_web/live/admin_settings_live/index.ex:340
 msgid "Failed to remove %{key}"
 msgstr "Уклањање %{key} није успело"
 
@@ -12701,7 +12721,7 @@ msgstr "Резервна опција"
 msgid "Fastest searches"
 msgstr "Најбрже претраге"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:107
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:109
 msgid "Favorite items"
 msgstr "Омиљене ставке"
 
@@ -12892,7 +12912,7 @@ msgstr "Гост"
 msgid "HTTP error: %{status}"
 msgstr "HTTP грешка: %{status}"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:85
+#: lib/mydia_web/live/admin_settings_live/components.ex:93
 msgid "Hardware transcoding"
 msgstr "Хардверско транскодовање"
 
@@ -13080,12 +13100,12 @@ msgstr "Неважећи директоријум: %{reason}"
 msgid "Invalid or expired authentication token"
 msgstr "Неважећи или истекао token за аутентификацију"
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:174
-#: lib/mydia_web/live/admin_settings_live/index.ex:364
+#: lib/mydia_web/live/admin_settings_live/index.ex:178
+#: lib/mydia_web/live/admin_settings_live/index.ex:375
 msgid "Invalid setting value"
 msgstr "Неважећа вредност подешавања"
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:188
+#: lib/mydia_web/live/admin_settings_live/index.ex:192
 #: lib/mydia_web/live/admin_settings_live/smart_space_settings.ex:182
 msgid "Invalid value for %{key}"
 msgstr "Неважећа вредност за %{key}"
@@ -13110,7 +13130,7 @@ msgstr "Ставке ће бити означене као „на чекању�
 msgid "Items with more than one file to review"
 msgstr "Ставке са више од једног фајла за преглед"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:166
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:168
 msgid "Its own page"
 msgstr "Сопствена страница"
 
@@ -13261,7 +13281,7 @@ msgstr "Приступ библиотеци за %{user}"
 msgid "Library folders for movies and TV"
 msgstr "Фасцикле библиотеке за филмове и серије"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:97
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:99
 msgid "Library items"
 msgstr "Ставке библиотеке"
 
@@ -13394,7 +13414,7 @@ msgstr "Означи све за корпу за отпатке"
 msgid "Mark flagged"
 msgstr "Означи издвојено"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:106
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:108
 msgid "Mark items watched"
 msgstr "Означи ставке као одгледане"
 
@@ -13445,7 +13465,7 @@ msgstr "Медијски сервери"
 msgid "Media Type"
 msgstr "Тип медија"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:95
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:97
 msgid "Media items"
 msgstr "Медијске ставке"
 
@@ -13873,7 +13893,7 @@ msgstr "Нису подешени заказани задаци."
 msgid "No searches yet"
 msgstr "Још увек нема претрага"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:133
+#: lib/mydia_web/live/admin_settings_live/components.ex:141
 msgid "No settings in this category."
 msgstr "Нема подешавања у овој категорији."
 
@@ -14019,7 +14039,7 @@ msgstr "OIDC аутентификација није подешена."
 #: lib/mydia_web/components/vpn_status_components.ex:24
 #: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:103
 #: lib/mydia_web/live/admin_download_clients_live/built_in_form_components.ex:89
-#: lib/mydia_web/live/admin_settings_live/components.ex:228
+#: lib/mydia_web/live/admin_settings_live/components.ex:236
 #: lib/mydia_web/live/media_live/show/smart_space_components.ex:61
 msgid "Off"
 msgstr "Искључено"
@@ -14458,7 +14478,7 @@ msgstr "Профил квалитета је успешно сачуван"
 msgid "Quality profile saved, but custom format settings could not be saved: %{reason}"
 msgstr "Профил квалитета је сачуван, али подешавања прилагођених формата нису могла бити сачувана: %{reason}"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:181
+#: lib/mydia_web/live/admin_settings_live/components.ex:189
 msgid "Queued"
 msgstr "У реду чекања"
 
@@ -14685,8 +14705,8 @@ msgstr "Уклонити ово издање са црне листе?"
 msgid "Remove this source? Plugins installed from it keep running but stop receiving updates."
 msgstr "Уклонити овај извор? Додаци инсталирани са њега настављају са радом, али престају да примају ажурирања."
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:318
-#: lib/mydia_web/live/admin_settings_live/index.ex:334
+#: lib/mydia_web/live/admin_settings_live/index.ex:329
+#: lib/mydia_web/live/admin_settings_live/index.ex:345
 msgid "Removed %{key}"
 msgstr "Уклоњено %{key}"
 
@@ -14730,6 +14750,7 @@ msgid "Reorganizing..."
 msgstr "Реорганизација..."
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:409
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:314
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:397
 msgid "Replace"
 msgstr "Замени"
@@ -15039,7 +15060,7 @@ msgstr "Претрага је започета"
 msgid "Search users"
 msgstr "Претражи кориснике"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:157
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:159
 msgid "Search your library as the person using it"
 msgstr "Претражујте своју библиотеку као особа која је користи"
 
@@ -15174,18 +15195,18 @@ msgstr "Подешено у окружењу или конфигурационо
 msgid "Setting any limit also hides titles with no rating. %{count} of your library items currently have none."
 msgstr "Постављање било ког ограничења такође скрива наслове без оцене. %{count} ставки у вашој библиотеци тренутно нема оцену."
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:296
+#: lib/mydia_web/live/admin_settings_live/index.ex:307
 msgid "Setting saved, but the runtime config could not be reloaded because the merged configuration is invalid. The change will take effect once the configuration is valid. Check the logs for the validation error."
 msgstr "Подешавање је сачувано, али рунтиме конфигурација није могла бити поново учитана јер је спојена конфигурација неважећа. Промена ће ступити на снагу када конфигурација буде исправна. Проверите евиденције (логове) за грешку при валидацији."
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:152
-#: lib/mydia_web/live/admin_settings_live/index.ex:185
-#: lib/mydia_web/live/admin_settings_live/index.ex:208
-#: lib/mydia_web/live/admin_settings_live/index.ex:395
+#: lib/mydia_web/live/admin_settings_live/index.ex:156
+#: lib/mydia_web/live/admin_settings_live/index.ex:189
+#: lib/mydia_web/live/admin_settings_live/index.ex:212
+#: lib/mydia_web/live/admin_settings_live/index.ex:406
 msgid "Setting updated successfully"
 msgstr "Подешавање је успешно ажурирано"
 
-#: lib/mydia_web/live/admin_settings_live/index.ex:86
+#: lib/mydia_web/live/admin_settings_live/index.ex:90
 msgid "Settings updated successfully"
 msgstr "Подешавања су успешно ажурирана"
 
@@ -15235,11 +15256,11 @@ msgstr[2] "Прескочено %{count}, или су превише скоро 
 msgid "Skipped: %{reason}"
 msgstr "Прескочено: %{reason}"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:109
+#: lib/mydia_web/live/admin_settings_live/components.ex:117
 msgid "Software"
 msgstr "Софтвер"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:35
+#: lib/mydia_web/live/admin_settings_live/components.ex:38
 msgid "Some saved settings are not being applied"
 msgstr "Нека сачувана подешавања се не примењују"
 
@@ -15351,7 +15372,7 @@ msgstr[0] "Предлози не успевају за %{count} особу"
 msgstr[1] "Предлози не успевају за %{count} особе"
 msgstr[2] "Предлози не успевају за %{count} особа"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:169
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:171
 msgid "Suggestions on each person's Home page"
 msgstr "Предлози на почетној страници сваке особе"
 
@@ -15663,7 +15684,7 @@ msgstr "Тражена ставка није пронађена"
 msgid "The scan failed. Check the server logs, then try again."
 msgstr "Скенирање није успело. Проверите серверске евиденције (логове), па покушајте поново."
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:212
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:214
 msgid "The server you enter in %{field}"
 msgstr "Сервер који унесете у поље %{field}"
 
@@ -15687,7 +15708,7 @@ msgstr "Ово су проблеми са упаривањем или скени
 msgid "These files are %{spread} apart in length, more than the %{tolerance} allowed, so they are not the same content. This is usually bonus features or a file matched to the wrong item."
 msgstr "Ови фајлови се разликују у трајању за %{spread}, што је више од дозвољених %{tolerance}, тако да нису исти садржај. Ово су обично додатни материјали или фајл упарен са погрешном ставком."
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:37
+#: lib/mydia_web/live/admin_settings_live/components.ex:40
 msgid "These rows name a setting that no longer exists, or hold a value of the wrong type. They are skipped so the rest of your configuration still applies. Removing them is safe."
 msgstr "Ови редови наводе подешавање које више не постоји или садрже вредност погрешног типа. Прескачу се како би се остатак ваше конфигурације и даље примењивао. Њихово уклањање је безбедно."
 
@@ -15839,7 +15860,7 @@ msgstr "Торент, Усенет и дебрид клијенти за пре�
 msgid "Total %{size}."
 msgstr "Укупно %{size}."
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:191
+#: lib/mydia_web/live/admin_settings_live/components.ex:199
 msgid "Tracked"
 msgstr "Праћено"
 
@@ -15969,7 +15990,7 @@ msgstr "Шема URL-а"
 msgid "Unable to check health"
 msgstr "Није могуће проверити стање система"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:89
+#: lib/mydia_web/live/admin_settings_live/components.ex:97
 msgid "Unavailable: %{reason}"
 msgstr "Недоступно: %{reason}"
 
@@ -16175,7 +16196,7 @@ msgstr "Видео"
 msgid "View"
 msgstr "Прикажи"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:195
+#: lib/mydia_web/live/admin_settings_live/components.ex:203
 msgid "View all →"
 msgstr "Прикажи све →"
 
@@ -16203,12 +16224,12 @@ msgstr "Упозорење (Wарн+)"
 msgid "Watch Folder"
 msgstr "Надзирана фасцикла"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:101
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:103
 #: lib/mydia_web/status_labels.ex:210
 msgid "Watch history"
 msgstr "Историја гледања"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:96
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:98
 msgid "Watch progress"
 msgstr "Напредак гледања"
 
@@ -16343,7 +16364,7 @@ msgstr "Морате бити пријављени да бисте присту�
 msgid "Your new API key"
 msgstr "Ваш нови API кључ"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:207
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:209
 msgid "also reacts to %{events}"
 msgstr "такође реагује на %{events}"
 
@@ -16435,7 +16456,7 @@ msgstr "цондитионс[%{index}]: вредност мора бити ли�
 msgid "conditions[%{index}]: within_last is only valid on date fields"
 msgstr "цондитионс[%{index}]: wитхин_ласт важи само за поља датума"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:96
+#: lib/mydia_web/live/admin_settings_live/components.ex:104
 msgid "decodes %{profiles}"
 msgstr "декодира %{profiles}"
 
@@ -16471,7 +16492,7 @@ msgstr "нпр. https://example.com/feed.json"
 msgid "expired"
 msgstr "истекло"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:119
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:121
 msgid "failed downloads"
 msgstr "неуспела преузимања"
 
@@ -16479,11 +16500,11 @@ msgstr "неуспела преузимања"
 msgid "file %{id}"
 msgstr "фајл %{id}"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:118
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:120
 msgid "finished downloads"
 msgstr "завршена преузимања"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:123
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:125
 msgid "finished playback"
 msgstr "завршена репродукција"
 
@@ -16543,11 +16564,11 @@ msgstr[2] "за %{count} година"
 msgid "it could not be deleted"
 msgstr "није могао бити обрисан"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:124
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:126
 msgid "items marked unwatched"
 msgstr "ставке означене као неодгледане"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:184
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:186
 msgid "keeps its own storage"
 msgstr "задржава сопствено складиште"
 
@@ -16569,11 +16590,11 @@ msgstr "н/д"
 msgid "needs re-approval"
 msgstr "захтева поновно одобрење"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:117
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:119
 msgid "new imports"
 msgstr "нови увози"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:114
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:116
 msgid "new titles"
 msgstr "нови наслови"
 
@@ -16602,19 +16623,19 @@ msgstr "путања не може бити празна"
 msgid "path is not a directory"
 msgstr "путања није директоријум"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:122
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:124
 msgid "paused playback"
 msgstr "паузирана репродукција"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:121
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:123
 msgid "playback progress"
 msgstr "напредак репродукције"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:120
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:122
 msgid "playback starting"
 msgstr "почетак репродукције"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:204
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:206
 msgid "reacts to %{events}"
 msgstr "реагује на %{events}"
 
@@ -16628,11 +16649,11 @@ msgstr "само за читање (подешено путем окружења
 msgid "rejected"
 msgstr "одбијено"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:116
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:118
 msgid "removed titles"
 msgstr "уклоњени наслови"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:181
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:183
 msgid "runs on a schedule"
 msgstr "покреће се по распореду"
 
@@ -16676,7 +16697,7 @@ msgstr "додатак није могао бити сачуван"
 msgid "the plugin source was removed. Reopen the store and try again"
 msgstr "извор додатка је уклоњен. Поново отворите продавницу и покушајте поново"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:115
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:117
 msgid "title updates"
 msgstr "ажурирања наслова"
 
@@ -16701,7 +16722,7 @@ msgstr "за мање од минута"
 msgid "unknown"
 msgstr "непознато"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:93
+#: lib/mydia_web/live/admin_settings_live/components.ex:101
 msgid "unknown device"
 msgstr "непознат уређај"
 
@@ -16826,7 +16847,7 @@ msgctxt "connection type"
 msgid "Relay"
 msgstr "Релеј"
 
-#: lib/mydia_web/live/admin_settings_live/components.ex:205
+#: lib/mydia_web/live/admin_settings_live/components.ex:213
 msgctxt "crash reports"
 msgid "Clear"
 msgstr "Обриши"
@@ -18778,15 +18799,15 @@ msgstr "Тај фајл није део ове ставке"
 msgid "That subtitle is not part of this item"
 msgstr "Тај титл није део ове ставке"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:126
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:128
 msgid "approved requests"
 msgstr "одобрени захтеви"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:125
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:127
 msgid "new requests"
 msgstr "нови захтеви"
 
-#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:127
+#: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:129
 msgid "rejected requests"
 msgstr "Одбијени захтеви"
 
@@ -19479,3 +19500,139 @@ msgstr "Mydia се покреће као root (PUID=0): постави PUID на
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:280
 msgid "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PUID or PGID, add SETFCAP"
 msgstr "VPN помоћник не може да уђе у VPN namespace: уклони no-new-privileges из сигурносних опција, а уз cap_drop: ALL и прилагођени PUID или PGID додај SETFCAP"
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:238
+msgid "%{field}: %{message}"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:226
+msgid "A daisyUI theme, pasted or as a .css file"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:304
+msgid "A theme called %{label} already exists. Replace it with this one?"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:360
+msgid "Accent"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:261
+msgid "An uploaded file is used instead of the pasted text. 64 KB at most."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:355
+msgid "Body text sits on the base colour. Buttons, badges and links use the accents."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:386
+msgid "Choose one file."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:159
+msgid "Delete %{label}? %{count} user has picked it and will go back to the default theme."
+msgid_plural "Delete %{label}? %{count} users have picked it and will go back to the default theme."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:155
+msgid "Delete %{label}? Nobody has picked it."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:125
+msgid "Deleted %{label}"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:102
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:103
+msgid "Export as CSS"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:243
+msgid "Identifier"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:35
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:225
+msgid "Import theme"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:218
+msgid "Imported %{label}"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:40
+msgid "Make a theme in the daisyUI theme generator, then paste its CSS here."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:58
+msgid "No custom themes yet. Imported themes appear in everyone's theme picker beside the built-in ones."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:385
+msgid "Only .css files can be imported."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:374
+msgid "Only daisyUI theme variables are imported. These were ignored: %{names}"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:48
+msgid "Open the theme generator"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:254
+msgid "Or upload a .css file"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:75
+msgid "Paste a theme's CSS or choose a .css file."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:339
+msgid "Preview"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:358
+msgid "Primary"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:101
+msgid "Renamed to %{label}"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:359
+msgid "Secondary"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:387
+msgid "The file could not be uploaded."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:384
+msgid "The file is larger than 64 KB."
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:243
+msgid "Theme CSS"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:23
+msgid "Themes"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:294
+msgid "This theme cannot be imported"
+msgstr ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_components.ex:80
+msgid "picked by %{count} user"
+msgid_plural "picked by %{count} users"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:199
+msgid "The file is not UTF-8 text."
+msgstr ""
