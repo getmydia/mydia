@@ -1069,7 +1069,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_plugins_live/sources_component.ex:191
 #: lib/mydia_web/live/admin_quality_profiles_live/profile_form_tabs.ex:26
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:132
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:236
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:242
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:117
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:188
 #: lib/mydia_web/live/collection_live/index.ex:196
@@ -23562,7 +23562,7 @@ msgstr ""
 msgid "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PUID or PGID, add SETFCAP"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:232
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:238
 #, elixir-autogen, elixir-format
 msgid "%{field}: %{message}"
 msgstr ""
@@ -23620,7 +23620,7 @@ msgstr ""
 msgid "Export as CSS"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:237
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:243
 #, elixir-autogen, elixir-format
 msgid "Identifier"
 msgstr ""
@@ -23631,7 +23631,7 @@ msgstr ""
 msgid "Import theme"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:212
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:218
 #, elixir-autogen, elixir-format
 msgid "Imported %{label}"
 msgstr ""
@@ -23722,3 +23722,8 @@ msgid "picked by %{count} user"
 msgid_plural "picked by %{count} users"
 msgstr[0] ""
 msgstr[1] ""
+
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:199
+#, elixir-autogen, elixir-format
+msgid "The file is not UTF-8 text."
+msgstr ""

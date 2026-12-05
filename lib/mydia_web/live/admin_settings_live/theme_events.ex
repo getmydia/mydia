@@ -186,13 +186,18 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
   def handle_upload_progress(:theme_file, %{done?: true} = entry, socket) do
     css = consume_uploaded_entry(socket, entry, fn %{path: path} -> File.read(path) end)
 
-    socket =
-      socket
-      |> assign(:theme_form, form(css))
-      |> assign(:theme_uploaded_css, css)
-      |> assign(:theme_upload_rev, socket.assigns.theme_upload_rev + 1)
+    # Rendering a non-UTF-8 binary into the textarea would crash the LiveView.
+    if String.valid?(css) do
+      socket =
+        socket
+        |> assign(:theme_form, form(css))
+        |> assign(:theme_uploaded_css, css)
+        |> assign(:theme_upload_rev, socket.assigns.theme_upload_rev + 1)
 
-    {:noreply, preview_parse(socket, css)}
+      {:noreply, preview_parse(socket, css)}
+    else
+      {:noreply, preview(socket, nil, [gettext("The file is not UTF-8 text.")])}
+    end
   end
 
   def handle_upload_progress(:theme_file, _entry, socket), do: {:noreply, socket}

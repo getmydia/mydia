@@ -206,6 +206,21 @@ defmodule MydiaWeb.AdminSettingsLive.ThemesTest do
     assert html =~ "Imported Harbor Dusk"
   end
 
+  test "a file that is not UTF-8 is refused without touching the textarea", %{conn: conn} do
+    view = open_import(conn)
+
+    file =
+      file_input(view, "#import-theme-form", :theme_file, [
+        %{name: "bad.css", content: <<0xFF, 0xFE, 0x00>>, type: "text/css"}
+      ])
+
+    render_upload(file, "bad.css")
+
+    assert has_element?(view, "#import-theme-errors", "not UTF-8")
+    assert has_element?(view, "textarea#import-theme-css-0")
+    refute has_element?(view, "#import-theme-preview")
+  end
+
   test "rename changes the label", %{conn: conn} do
     {:ok, _} = CustomThemes.import(@css)
     {:ok, view, _html} = live(conn, ~p"/admin/settings")
