@@ -6510,5 +6510,13 @@
                 "type": "int"
             }
         }
+    },
+    "railScrollBack": "Скролуј назад",
+    "@railScrollBack": {
+        "description": "Tooltip of the arrow button that appears at the start of a horizontal row of posters when the mouse hovers it, and scrolls the row back toward its first items."
+    },
+    "railScrollForward": "Скролуј напред",
+    "@railScrollForward": {
+        "description": "Tooltip of the arrow button that appears at the end of a horizontal row of posters when the mouse hovers it, and scrolls the row on to further items."
     }
 }

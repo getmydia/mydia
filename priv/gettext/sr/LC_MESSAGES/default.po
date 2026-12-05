@@ -9,7 +9,7 @@
 # # effect: edit them in PO (.po) files instead.
 #
 msgid ""
-msgstr "PO-Revision-Date: 2026-12-04 11:07+0000\nLast-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\nLanguage-Team: Serbian <https://hosted.weblate.org/projects/mydia/default/sr/>\nLanguage: sr\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 2026.12.1.dev0\n"
+msgstr "PO-Revision-Date: 2026-12-05 01:21+0000\nLast-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\nLanguage-Team: Serbian <https://hosted.weblate.org/projects/mydia/default/sr/>\nLanguage: sr\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 2026.12.2.dev0\n"
 
 #: lib/mydia_web/components/admin_list_components.ex:235
 #: lib/mydia_web/components/core_components.ex:332
@@ -19474,8 +19474,8 @@ msgstr "Missing: pasta"
 
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:285
 msgid "Mydia runs as root (PUID=0): set PUID to a non-root user"
-msgstr ""
+msgstr "Mydia се покреће као root (PUID=0): постави PUID на корисника који није root"
 
 #: lib/mydia_web/live/admin_settings_live/vpn_form_components.ex:280
 msgid "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PUID or PGID, add SETFCAP"
-msgstr ""
+msgstr "VPN помоћник не може да уђе у VPN namespace: уклони no-new-privileges из сигурносних опција, а уз cap_drop: ALL и прилагођени PUID или PGID додај SETFCAP"
