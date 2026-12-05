@@ -180,12 +180,14 @@ It is in the root layout so logged-out pages, the inline pre-paint script
 (which may restore a `custom-*` id from localStorage) and the profile previews
 (elements with their own `data-theme`) all see it.
 
-`theme_html_attrs/1` also writes `data-custom-themes` on `<html>`: the
-space-separated ids of the custom themes that got a rule (the same set, after
-the slug check and the cap). The pre-paint script ignores the whole mirror
-when its light or dark id starts with `custom-` and is not in that list, and
-keeps the server defaults instead, so a theme deleted since the mirror was
-written never leaves a logged-out page with every `--color-*` unset.
+`theme_html_attrs/1` also writes `data-custom-light-themes` and
+`data-custom-dark-themes` on `<html>`: the space-separated ids of the custom
+themes that got a rule (the same set, after the slug check and the cap), split
+by scheme. The pre-paint script ignores the whole mirror when its light or
+dark id starts with `custom-` and is not in that slot's list, and keeps the
+server defaults instead, so a theme deleted since the mirror was written never
+leaves a logged-out page with every `--color-*` unset, and a theme replaced by
+one of the other scheme never lands in the wrong slot.
 `assets/js/theme.mjs` only writes the mirror, so it needs no such check. Values are already
 validated and names are fixed, so the output is safe; the component still
 refuses anything not in the cache's validated shape.

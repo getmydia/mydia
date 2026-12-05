@@ -419,9 +419,11 @@ defmodule MydiaWeb.Layouts do
   so the inline script in root.html.heex picks a slot before paint. The
   background defaults to the dark slot there, matching the old launch colour.
   `data-theme-source="default"` tells that script no user was resolved, so
-  it may use the browser's last-known choice instead. `data-custom-themes`
-  lists the custom theme ids that have CSS on this page, so that script can
-  refuse a remembered custom theme that has since been deleted.
+  it may use the browser's last-known choice instead.
+  `data-custom-light-themes` and `data-custom-dark-themes` list the custom
+  theme ids that have CSS on this page, by scheme, so that script can refuse
+  a remembered custom theme that has since been deleted, or replaced by one
+  of the other scheme.
   """
   def theme_html_attrs(selection) do
     {source, selection} =
@@ -432,14 +434,11 @@ defmodule MydiaWeb.Layouts do
 
     active = Themes.active(selection)
 
-    custom_ids =
-      case custom_theme_rules() do
-        [] -> nil
-        rules -> Enum.map_join(rules, " ", &elem(&1, 0))
-      end
+    rules = custom_theme_rules()
 
     [
-      "data-custom-themes": custom_ids,
+      "data-custom-light-themes": custom_ids(rules, "light"),
+      "data-custom-dark-themes": custom_ids(rules, "dark"),
       "data-theme-source": source,
       "data-theme-mode": selection.mode,
       "data-light-theme": selection.light.id,
@@ -453,6 +452,13 @@ defmodule MydiaWeb.Layouts do
     ]
   end
 
+  defp custom_ids(rules, scheme) do
+    case for({id, ^scheme, _rule} <- rules, do: id) do
+      [] -> nil
+      ids -> Enum.join(ids, " ")
+    end
+  end
+
   @custom_slug ~r/\A[a-z0-9]+(-[a-z0-9]+)*\z/
 
   @doc """
@@ -462,7 +468,7 @@ defmodule MydiaWeb.Layouts do
   the slug from its format check, so nothing else reaches the page.
   """
   def custom_theme_styles(assigns) do
-    css = custom_theme_rules() |> Enum.map_join("\n", &elem(&1, 1))
+    css = custom_theme_rules() |> Enum.map_join("\n", &elem(&1, 2))
 
     assigns = assign(assigns, :css, css)
 
@@ -473,7 +479,7 @@ defmodule MydiaWeb.Layouts do
     """
   end
 
-  # `{theme_id, css_rule}` for every custom theme that gets CSS. The import cap
+  # `{theme_id, scheme, css_rule}` for every custom theme that gets CSS. The import cap
   # keeps the list at `CustomThemes.max_themes/0`; the `take` is a backstop.
   # theme_html_attrs/1 lists these ids so the pre-paint script never restores
   # a theme that has no rule.
@@ -489,7 +495,7 @@ defmodule MydiaWeb.Layouts do
       id = "custom-" <> slug
       rule = ~s([data-theme="#{id}"]{) <> custom_theme_declarations(scheme, variables) <> "}"
 
-      if String.contains?(rule, "<"), do: nil, else: {id, rule}
+      if String.contains?(rule, "<"), do: nil, else: {id, scheme, rule}
     end
   end
 

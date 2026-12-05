@@ -38,26 +38,42 @@ defmodule MydiaWeb.CustomThemeStylesTest do
     {:ok, _} = CustomThemes.delete(gone)
 
     html = conn |> get(~p"/auth/login") |> html_response(200)
-    assert html_attr(html, "data-custom-themes") == ["custom-harbor-dusk"]
+    assert html_attr(html, "data-custom-dark-themes") == ["custom-harbor-dusk"]
+    assert html_attr(html, "data-custom-light-themes") == []
+  end
+
+  test "<html> lists custom themes under their own scheme", %{conn: conn} do
+    {:ok, _} = CustomThemes.import(@css)
+
+    light =
+      @css
+      |> String.replace("Harbor Dusk", "Quay Morning")
+      |> String.replace("color-scheme: dark;", "color-scheme: light;")
+
+    {:ok, _} = CustomThemes.import(light)
+
+    html = conn |> get(~p"/auth/login") |> html_response(200)
+    assert html_attr(html, "data-custom-dark-themes") == ["custom-harbor-dusk"]
+    assert html_attr(html, "data-custom-light-themes") == ["custom-quay-morning"]
   end
 
   test "<html> omits the list without custom themes, and skips a malformed slug", %{conn: conn} do
     html = conn |> get(~p"/auth/login") |> html_response(200)
-    assert html_attr(html, "data-custom-themes") == []
+    assert html_attr(html, "data-custom-dark-themes") == []
 
     {:ok, t} = CustomThemes.import(@css)
     Repo.update!(Ecto.Changeset.change(t, slug: "Bad Slug"))
     CustomThemes.reset_cache()
     html = build_conn() |> get(~p"/auth/login") |> html_response(200)
-    assert html_attr(html, "data-custom-themes") == []
+    assert html_attr(html, "data-custom-dark-themes") == []
   end
 
-  test "the pre-paint script discards a mirror naming an unlisted custom theme", %{conn: conn} do
+  test "the pre-paint script checks each remembered slot against its own scheme", %{conn: conn} do
     html = conn |> get(~p"/auth/login") |> html_response(200)
-    assert html =~ "data-custom-themes"
-    assert html =~ "custom-"
-    assert html =~ "listed.includes(m.light)"
-    assert html =~ "listed.includes(m.dark)"
+    assert html =~ "data-custom-light-themes"
+    assert html =~ "data-custom-dark-themes"
+    assert html =~ "lightIds.includes(m.light)"
+    assert html =~ "darkIds.includes(m.dark)"
   end
 
   test "renders nothing without custom themes", %{conn: conn} do
