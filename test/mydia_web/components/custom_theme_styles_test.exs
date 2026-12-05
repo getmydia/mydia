@@ -8,17 +8,7 @@ defmodule MydiaWeb.CustomThemeStylesTest do
   alias Mydia.Repo
   alias MydiaWeb.Layouts
 
-  @css """
-  @plugin "daisyui/theme" {
-    name: "Harbor Dusk";
-    color-scheme: dark;
-    --color-base-100: oklch(25% 0.02 240);
-    --color-base-200: oklch(22% 0.03 240);
-    --color-base-content: oklch(90% 0.05 240);
-    --color-primary: oklch(65% 0.2 240);
-    --depth: 1;
-  }
-  """
+  @css Mydia.ThemeFixtures.theme_css()
 
   setup do
     CustomThemes.reset_cache()
@@ -54,7 +44,7 @@ defmodule MydiaWeb.CustomThemeStylesTest do
     html = render_component(&Layouts.custom_theme_styles/1, %{})
     refute html =~ "body{"
     assert html =~ "--color-base-100"
-    refute html =~ "--color-primary"
+    refute html =~ "--color-primary:"
   end
 
   test "skips a theme with a malformed slug" do

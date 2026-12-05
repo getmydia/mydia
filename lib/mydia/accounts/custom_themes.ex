@@ -17,8 +17,13 @@ defmodule Mydia.Accounts.CustomThemes do
 
   @cache_key {__MODULE__, :themes}
   @topic "custom_themes"
+  @max_themes 50
 
   def topic, do: @topic
+
+  @doc "How many custom themes an instance may hold."
+  @spec max_themes() :: pos_integer()
+  def max_themes, do: @max_themes
 
   @doc "All custom themes ordered by label, from the cache."
   @spec list() :: [CustomTheme.t()]
@@ -69,9 +74,21 @@ defmodule Mydia.Accounts.CustomThemes do
     }
 
     case {Repo.get_by(CustomTheme, slug: result.slug), replace?} do
-      {nil, _} -> write(CustomTheme.changeset(%CustomTheme{}, attrs))
+      {nil, _} -> insert(attrs)
       {existing, true} -> write(CustomTheme.changeset(existing, attrs))
       {_existing, false} -> {:error, :exists, result}
+    end
+  end
+
+  defp insert(attrs) do
+    if Repo.aggregate(CustomTheme, :count) >= @max_themes do
+      {:error,
+       [
+         "This server already has #{@max_themes} custom themes, the most it can hold. " <>
+           "Delete one, or replace an existing theme by importing one with the same name."
+       ]}
+    else
+      write(CustomTheme.changeset(%CustomTheme{}, attrs))
     end
   end
 

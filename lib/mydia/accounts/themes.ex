@@ -72,8 +72,9 @@ defmodule Mydia.Accounts.Themes do
 
   def valid_id?(id, scheme), do: get(id, scheme) != nil
 
-  def default(:light), do: get("mydia-light")
-  def default(:dark), do: get("mydia-dark")
+  # Built-ins only: a default must resolve even when custom themes cannot load.
+  def default(:light), do: Enum.find(builtin(), &(&1.id == "mydia-light"))
+  def default(:dark), do: Enum.find(builtin(), &(&1.id == "mydia-dark"))
 
   def default_selection, do: selection(nil, nil, nil, nil)
 

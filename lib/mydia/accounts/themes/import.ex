@@ -22,9 +22,23 @@ defmodule Mydia.Accounts.Themes.Import do
 
   @other_names ~w(radius-selector radius-field radius-box size-selector size-field border depth noise)
 
-  @required ["--color-base-100", "--color-base-content"]
+  # With no `:root` fallback in our daisyUI build, a missing color is unset on
+  # the page, so all 20 are required.
+  @required Enum.map(@color_names, &("--color-" <> &1))
 
-  @variables Enum.map(@color_names, &("--color-" <> &1)) ++ Enum.map(@other_names, &("--" <> &1))
+  # daisyUI's own defaults, filled in when a theme leaves one out.
+  @defaults %{
+    "--radius-selector" => "0.5rem",
+    "--radius-field" => "0.25rem",
+    "--radius-box" => "0.5rem",
+    "--size-selector" => "0.25rem",
+    "--size-field" => "0.25rem",
+    "--border" => "1px",
+    "--depth" => "1",
+    "--noise" => "0"
+  }
+
+  @variables @required ++ Enum.map(@other_names, &("--" <> &1))
   @variables_set MapSet.new(@variables)
 
   @ignored_flags ~w(default prefersdark themecontroller)
@@ -192,7 +206,7 @@ defmodule Mydia.Accounts.Themes.Import do
            label: label,
            slug: slug,
            scheme: state.scheme || :light,
-           variables: state.variables,
+           variables: Map.merge(@defaults, state.variables),
            base: base,
            ignored: Enum.reverse(state.ignored)
          }}
@@ -214,10 +228,16 @@ defmodule Mydia.Accounts.Themes.Import do
 
   # A required variable that was present but invalid already has its own error.
   defp missing_errors(variables, existing_errors) do
-    for name <- @required,
-        not Map.has_key?(variables, name),
-        not Enum.any?(existing_errors, &String.starts_with?(&1, name)) do
-      "#{name} is required."
+    missing =
+      for name <- @required,
+          not Map.has_key?(variables, name),
+          not Enum.any?(existing_errors, &String.starts_with?(&1, name <> " ")) do
+        name
+      end
+
+    case missing do
+      [] -> []
+      names -> ["Missing required colors: #{Enum.join(names, ", ")}."]
     end
   end
 

@@ -9,6 +9,9 @@ defmodule Mydia.Accounts.Themes.Color do
   @spec to_hex(String.t()) :: {:ok, String.t()} | :error
   def to_hex(value) when is_binary(value) do
     value |> String.trim() |> String.downcase() |> convert()
+  rescue
+    # number/1 bounds every input, so this is a backstop, never the plan.
+    ArithmeticError -> :error
   end
 
   def to_hex(_), do: :error
@@ -162,12 +165,18 @@ defmodule Mydia.Accounts.Themes.Color do
     end
   end
 
+  # Plain decimals only: no exponent, and at most @max_number in magnitude, so
+  # the arithmetic below can never overflow a float.
+  @max_number 1_000_000.0
+
   defp number(token, unit \\ nil) do
     token = if unit, do: String.trim_trailing(token, unit), else: token
     token = token |> String.trim_leading("+") |> normalize_leading_dot()
 
-    case Float.parse(token) do
-      {n, ""} -> {:ok, n}
+    with true <- Regex.match?(~r/\A-?\d{1,7}(\.\d+)?\z/, token),
+         {n, ""} when abs(n) <= @max_number <- Float.parse(token) do
+      {:ok, n}
+    else
       _ -> :error
     end
   end

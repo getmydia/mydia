@@ -9,25 +9,7 @@ defmodule Mydia.Accounts.CustomThemesTest do
   alias Mydia.Accounts.UserPreference
   alias Mydia.Repo
 
-  @css """
-  @plugin "daisyui/theme" {
-    name: "Harbor Dusk";
-    default: false;
-    prefersdark: false;
-    color-scheme: dark;
-    --color-base-100: oklch(25% 0.02 240);
-    --color-base-200: oklch(22% 0.03 240);
-    --color-base-300: oklch(19% 0.04 240);
-    --color-base-content: oklch(90% 0.05 240);
-    --color-primary: oklch(65% 0.2 240);
-    --color-primary-content: oklch(98% 0.01 240);
-    --radius-selector: 1rem;
-    --radius-field: 0.25rem;
-    --border: 1px;
-    --depth: 1;
-    --noise: 0;
-  }
-  """
+  @css Mydia.ThemeFixtures.theme_css()
 
   @css_light_variant String.replace(@css, "color-scheme: dark;", "color-scheme: light;")
 
@@ -77,6 +59,57 @@ defmodule Mydia.Accounts.CustomThemesTest do
     {:ok, t} = CustomThemes.import(@css)
     assert {:error, %Ecto.Changeset{}} = CustomThemes.rename(t, "")
     assert {:error, %Ecto.Changeset{}} = CustomThemes.rename(t, String.duplicate("a", 61))
+  end
+
+  test "rename and import refuse a label that would break the export" do
+    {:ok, t} = CustomThemes.import(@css)
+
+    for bad <- ["Ocean; Night", "Ocean {Night}", "Ocean \\ Night", "Ocean\tNight"] do
+      assert {:error, %Ecto.Changeset{} = cs} = CustomThemes.rename(t, bad)
+      assert %{label: [msg]} = errors_on(cs)
+      assert msg =~ "can't contain"
+    end
+
+    css = String.replace(@css, "Harbor Dusk", "Pier \\ Night")
+    assert {:error, %Ecto.Changeset{} = cs} = CustomThemes.import(css)
+    assert %{label: [_]} = errors_on(cs)
+  end
+
+  test "an apostrophe in the label survives the export round trip" do
+    {:ok, t} = CustomThemes.import(@css)
+    {:ok, t} = CustomThemes.rename(t, "Captain's Harbor")
+    assert {:ok, r} = t |> CustomThemes.export() |> Import.parse()
+    assert r.label == "Captain's Harbor"
+    assert r.variables == t.variables
+  end
+
+  test "import refuses a new theme once the cap is reached, but still replaces" do
+    now = DateTime.utc_now(:second)
+
+    rows =
+      for n <- 1..CustomThemes.max_themes() do
+        %{
+          id: Ecto.UUID.generate(),
+          slug: "filler-#{n}",
+          label: "Filler #{n}",
+          scheme: "dark",
+          variables: %{"--color-base-100" => "#000000"},
+          base: "#000000",
+          inserted_at: now,
+          updated_at: now
+        }
+      end
+
+    Repo.insert_all(CustomTheme, rows)
+    CustomThemes.reset_cache()
+
+    assert {:error, [msg]} = CustomThemes.import(@css)
+    assert msg =~ "50"
+    assert length(CustomThemes.list()) == 50
+
+    css = String.replace(@css, "Harbor Dusk", "Filler 1")
+    assert {:ok, %CustomTheme{slug: "filler-1"}} = CustomThemes.import(css, replace: true)
+    assert length(CustomThemes.list()) == 50
   end
 
   test "delete removes it from list" do

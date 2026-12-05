@@ -5,25 +5,7 @@ defmodule Mydia.Accounts.ThemesTest do
   alias Mydia.Accounts.Themes
   alias Mydia.Accounts.Themes.{Selection, Theme}
 
-  @dark_css """
-  @plugin "daisyui/theme" {
-    name: "Harbor Dusk";
-    default: false;
-    prefersdark: false;
-    color-scheme: dark;
-    --color-base-100: oklch(25% 0.02 240);
-    --color-base-200: oklch(22% 0.03 240);
-    --color-base-300: oklch(19% 0.04 240);
-    --color-base-content: oklch(90% 0.05 240);
-    --color-primary: oklch(65% 0.2 240);
-    --color-primary-content: oklch(98% 0.01 240);
-    --radius-selector: 1rem;
-    --radius-field: 0.25rem;
-    --border: 1px;
-    --depth: 1;
-    --noise: 0;
-  }
-  """
+  @dark_css Mydia.ThemeFixtures.theme_css()
 
   @light_css String.replace(@dark_css, "color-scheme: dark;", "color-scheme: light;")
 
@@ -79,6 +61,18 @@ defmodule Mydia.Accounts.ThemesTest do
 
     assert %Selection{mode: "system", light: %{id: "mydia-light"}, dark: %{id: "mydia-dark"}} =
              Themes.default_selection()
+  end
+
+  test "defaults resolve from the built-ins without reading custom themes" do
+    # A cache value list/0 cannot enumerate: anything that goes through all/0 raises.
+    :persistent_term.put({CustomThemes, :themes}, :not_a_list)
+
+    try do
+      assert %Theme{id: "mydia-light"} = Themes.default(:light)
+      assert %Theme{id: "mydia-dark"} = Themes.default(:dark)
+    after
+      CustomThemes.erase_cache()
+    end
   end
 
   test "get/2 only returns a theme of the asked scheme" do

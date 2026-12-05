@@ -5,25 +5,7 @@ defmodule MydiaWeb.CustomThemeControllerTest do
 
   alias Mydia.Accounts.CustomThemes
 
-  @css """
-  @plugin "daisyui/theme" {
-    name: "Harbor Dusk";
-    default: false;
-    prefersdark: false;
-    color-scheme: dark;
-    --color-base-100: oklch(25% 0.02 240);
-    --color-base-200: oklch(22% 0.03 240);
-    --color-base-300: oklch(19% 0.04 240);
-    --color-base-content: oklch(90% 0.05 240);
-    --color-primary: oklch(65% 0.2 240);
-    --color-primary-content: oklch(98% 0.01 240);
-    --radius-selector: 1rem;
-    --radius-field: 0.25rem;
-    --border: 1px;
-    --depth: 1;
-    --noise: 0;
-  }
-  """
+  @css Mydia.ThemeFixtures.theme_css()
 
   setup do
     CustomThemes.reset_cache()

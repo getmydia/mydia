@@ -45,6 +45,11 @@ defmodule Mydia.Accounts.CustomTheme do
     |> validate_format(:slug, ~r/^[a-z0-9]+(-[a-z0-9]+)*$/)
     |> validate_length(:slug, min: 1, max: 40)
     |> validate_length(:label, min: 1, max: 60)
+    # The label is written back out as `name: "<label>";` on export, so these
+    # would break the block. `"` is not here: export swaps it for `'`.
+    |> validate_format(:label, ~r/\A[^;{}\\\x00-\x1f\x7f]*\z/u,
+      message: ~S(can't contain ; { } \ or control characters)
+    )
     |> validate_inclusion(:scheme, @schemes)
     |> validate_format(:base, ~r/^#[0-9a-f]{6}$/)
     |> unique_constraint(:slug)

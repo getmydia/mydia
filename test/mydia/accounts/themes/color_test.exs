@@ -37,6 +37,21 @@ defmodule Mydia.Accounts.Themes.ColorTest do
     assert {:ok, _} = Color.to_hex("oklab(0.628 -.03 .2)")
   end
 
+  test "exponent notation and huge numbers are refused, not raised" do
+    for value <- [
+          "oklch(1e200 0 0)",
+          "oklch(50% 1e200 0)",
+          "oklch(0.5 0.1 1e308deg)",
+          "oklch(1E2 0 0)",
+          "rgb(1e2 0 0)",
+          "hsl(1e308 50% 50%)",
+          "oklch(#{String.duplicate("9", 120)} 0 0)",
+          "oklab(0.5 #{String.duplicate("9", 120)} 0)"
+        ] do
+      assert Color.to_hex(value) == :error, "expected :error for #{value}"
+    end
+  end
+
   test "garbage" do
     assert Color.to_hex("blue") == :error
     assert Color.to_hex("oklch(a b c)") == :error

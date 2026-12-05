@@ -2,6 +2,7 @@ defmodule Mydia.Accounts.Themes.ImportTest do
   use ExUnit.Case, async: true
 
   alias Mydia.Accounts.Themes.Import
+  alias Mydia.ThemeFixtures
 
   @generator_block """
   @plugin "daisyui/theme" {
@@ -40,7 +41,15 @@ defmodule Mydia.Accounts.Themes.ImportTest do
   }
   """
 
-  @base ~s(name: "A"; --color-base-100: #fff; --color-base-content: #000; )
+  # Every color but base-100, so a test can supply its own base-100 value.
+  @colors_but_base ThemeFixtures.color_declarations()
+                   |> String.split("\n")
+                   |> Enum.reject(&String.starts_with?(&1, "--color-base-100:"))
+                   |> Enum.join(" ")
+
+  @colors "--color-base-100: #fff; " <> @colors_but_base
+
+  @base ~s(name: "A"; ) <> @colors <> " "
 
   test "variables/0 lists the 28 names in canonical order" do
     vars = Import.variables()
@@ -66,20 +75,20 @@ defmodule Mydia.Accounts.Themes.ImportTest do
 
   test "accepts a bare body and the CDN selector form" do
     assert {:ok, %{slug: "harbor-dusk"}} =
-             Import.parse(
-               ~s(name: "Harbor Dusk"; --color-base-100: #fff; --color-base-content: #111;)
-             )
+             Import.parse(~s(name: "Harbor Dusk"; ) <> @colors)
 
     assert {:ok, %{slug: "night-pier", scheme: :dark, label: "night-pier"}} =
              Import.parse(
-               ~s|:root:has(input.theme-controller[value=night-pier]:checked),[data-theme="night-pier"] { color-scheme: dark; --color-base-100: #000; --color-base-content: #eee; }|
+               ~s|:root:has(input.theme-controller[value=night-pier]:checked),[data-theme="night-pier"] { color-scheme: dark; | <>
+                 @colors <> " }"
              )
   end
 
   test "strips comments and ignores daisyUI flags" do
     assert {:ok, r} =
              Import.parse(
-               ~s(/* x */ name: "A"; default: true; prefersdark: false; themecontroller: true; --color-base-100: #fff; /* y */ --color-base-content: #000;)
+               ~s(/* x */ name: "A"; default: true; prefersdark: false; themecontroller: true; /* y */ ) <>
+                 @colors
              )
 
     assert r.ignored == []
@@ -99,14 +108,60 @@ defmodule Mydia.Accounts.Themes.ImportTest do
     assert r.ignored == ["--color-custom", "font-family"]
   end
 
-  test "requires base-100 and base-content" do
-    assert {:error, [msg | _] = errors} = Import.parse(~s(name: "A"; --color-primary: #fff;))
+  test "requires every color and lists each missing one" do
+    assert {:error, [msg]} =
+             Import.parse(
+               ~s(name: "A"; --color-base-100: #fff; --color-base-content: #000; --color-primary: #fff;)
+             )
+
+    missing =
+      Import.variables()
+      |> Enum.filter(&String.starts_with?(&1, "--color-"))
+      |> Kernel.--(~w(--color-base-100 --color-base-content --color-primary))
+
+    assert length(missing) == 17
+    for name <- missing, do: assert(msg =~ name)
+    refute msg =~ "--color-primary,"
+    refute msg =~ "--color-base-100"
+  end
+
+  test "a missing color with an invalid sibling still reports both" do
+    assert {:error, errors} =
+             Import.parse(~s(name: "A"; --color-base-100: red; ) <> @colors_but_base)
+
+    assert [invalid] = errors
+    assert invalid =~ "--color-base-100 has an unsupported value"
+  end
+
+  test "absent non-color variables take daisyUI's defaults" do
+    assert {:ok, r} = Import.parse(@base)
+    assert map_size(r.variables) == 28
+
+    assert Map.take(r.variables, Enum.take(Import.variables(), -8)) == %{
+             "--radius-selector" => "0.5rem",
+             "--radius-field" => "0.25rem",
+             "--radius-box" => "0.5rem",
+             "--size-selector" => "0.25rem",
+             "--size-field" => "0.25rem",
+             "--border" => "1px",
+             "--depth" => "1",
+             "--noise" => "0"
+           }
+
+    assert {:ok, r} = Import.parse(@base <> "--radius-box: 1rem; --noise: 1;")
+    assert r.variables["--radius-box"] == "1rem"
+    assert r.variables["--noise"] == "1"
+  end
+
+  test "a color in exponent notation is an error naming the variable" do
+    assert {:error, [msg]} =
+             Import.parse(~s|name: "A"; --color-base-100: oklch(1e200 0 0); | <> @colors_but_base)
+
     assert msg =~ "--color-base-100"
-    assert Enum.any?(errors, &(&1 =~ "--color-base-content"))
   end
 
   test "requires a name" do
-    assert {:error, [msg]} = Import.parse("--color-base-100: #fff; --color-base-content: #000;")
+    assert {:error, [msg]} = Import.parse(@colors)
     assert msg =~ "name"
   end
 
@@ -118,7 +173,7 @@ defmodule Mydia.Accounts.Themes.ImportTest do
 
   test "rejects a name with no letters or digits" do
     assert {:error, [msg]} =
-             Import.parse(~s(name: "!!!"; --color-base-100: #fff; --color-base-content: #000;))
+             Import.parse(~s(name: "!!!"; ) <> @colors)
 
     assert msg =~ "name"
   end
@@ -127,9 +182,7 @@ defmodule Mydia.Accounts.Themes.ImportTest do
     name = String.duplicate("ab ", 30)
 
     assert {:ok, %{slug: slug}} =
-             Import.parse(
-               ~s(name: "#{name}"; --color-base-100: #fff; --color-base-content: #000;)
-             )
+             Import.parse(~s(name: "#{name}"; ) <> @colors)
 
     assert String.length(slug) <= 40
     refute String.ends_with?(slug, "-")
@@ -152,7 +205,7 @@ defmodule Mydia.Accounts.Themes.ImportTest do
     test "rejects #{inspect(bad)}" do
       assert {:error, [_ | _]} =
                Import.parse(
-                 ~s(name: "A"; --color-base-100: #{unquote(bad)}; --color-base-content: #000;)
+                 ~s(name: "A"; --color-base-100: #{unquote(bad)}; ) <> @colors_but_base
                )
     end
   end
