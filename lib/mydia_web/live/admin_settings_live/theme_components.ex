@@ -43,7 +43,7 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeComponents do
           href={@generator_url}
           target="_blank"
           rel="noopener noreferrer"
-          class="link link-primary inline-flex items-center gap-1"
+          class="link link-primary inline-flex min-h-6 items-center gap-1"
         >
           {gettext("Open the theme generator")}
           <.icon name="hero-arrow-top-right-on-square" class="w-3.5 h-3.5" />
