@@ -304,7 +304,7 @@ msgstr ""
 msgid "Could not send feedback. Please try again later."
 msgstr ""
 
-#: lib/mydia_web/components/layouts.ex:562
+#: lib/mydia_web/components/layouts.ex:581
 #: lib/mydia_web/live/profile_live/index.html.heex:233
 #, elixir-autogen, elixir-format
 msgid "Dark theme"
@@ -319,7 +319,7 @@ msgid "Devices"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:198
-#: lib/mydia_web/components/layouts.ex:613
+#: lib/mydia_web/components/layouts.ex:632
 #: lib/mydia_web/live/discover_live/index.ex:50
 #: lib/mydia_web/live/discover_live/index.html.heex:5
 #, elixir-autogen, elixir-format
@@ -339,7 +339,7 @@ msgid "Dismiss"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:283
-#: lib/mydia_web/components/layouts.ex:635
+#: lib/mydia_web/components/layouts.ex:654
 #: lib/mydia_web/controllers/page_html/home.html.heex:34
 #: lib/mydia_web/live/activity_live/index.ex:186
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:99
@@ -367,7 +367,7 @@ msgid "Feedback service is temporarily unavailable. Please try again later."
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:190
-#: lib/mydia_web/components/layouts.ex:606
+#: lib/mydia_web/components/layouts.ex:625
 #: lib/mydia_web/live/dashboard_live/index.ex:315
 #, elixir-autogen, elixir-format
 msgid "Home"
@@ -411,7 +411,7 @@ msgstr ""
 msgid "Library"
 msgstr ""
 
-#: lib/mydia_web/components/layouts.ex:552
+#: lib/mydia_web/components/layouts.ex:571
 #: lib/mydia_web/live/profile_live/index.html.heex:225
 #, elixir-autogen, elixir-format
 msgid "Light theme"
@@ -449,7 +449,7 @@ msgid "Movie"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:227
-#: lib/mydia_web/components/layouts.ex:628
+#: lib/mydia_web/components/layouts.ex:647
 #: lib/mydia_web/components/person_components.ex:179
 #: lib/mydia_web/controllers/page_html/home.html.heex:12
 #: lib/mydia_web/live/admin_dashboard_live/plays_chart_components.ex:124
@@ -561,7 +561,7 @@ msgid "Quality"
 msgstr ""
 
 #: lib/mydia_web/admin_nav.ex:78
-#: lib/mydia_web/components/layouts.ex:621
+#: lib/mydia_web/components/layouts.ex:640
 #: lib/mydia_web/live/activity_live/index.ex:187
 #: lib/mydia_web/live/admin_indexers_live/search_stats_components.ex:100
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:98
@@ -620,13 +620,13 @@ msgstr ""
 msgid "Speed"
 msgstr ""
 
-#: lib/mydia_web/components/layouts.ex:542
+#: lib/mydia_web/components/layouts.ex:561
 #, elixir-autogen, elixir-format
 msgid "System theme"
 msgstr ""
 
 #: lib/mydia_web/components/core_components.ex:753
-#: lib/mydia_web/components/layouts.ex:630
+#: lib/mydia_web/components/layouts.ex:649
 #: lib/mydia_web/live/components/library_search_form.ex:73
 #: lib/mydia_web/live/downloads_live/components.ex:205
 #: lib/mydia_web/live/downloads_live/components.ex:257
@@ -1069,7 +1069,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_plugins_live/sources_component.ex:191
 #: lib/mydia_web/live/admin_quality_profiles_live/profile_form_tabs.ex:26
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:132
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:198
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:209
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:117
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:188
 #: lib/mydia_web/live/collection_live/index.ex:196
@@ -1742,7 +1742,7 @@ msgid_plural "%{count} recovery codes left"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/components/layouts.ex:673
+#: lib/mydia_web/components/layouts.ex:692
 #, elixir-autogen, elixir-format
 msgid "and %{count} earlier release"
 msgid_plural "and %{count} earlier releases"
@@ -23561,7 +23561,7 @@ msgstr ""
 msgid "The VPN helper cannot enter the VPN namespace: remove no-new-privileges from the security options, and with cap_drop: ALL and a custom PUID or PGID, add SETFCAP"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:194
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:205
 #, elixir-autogen, elixir-format
 msgid "%{field}: %{message}"
 msgstr ""
@@ -23608,7 +23608,7 @@ msgstr[1] ""
 msgid "Delete %{label}? Nobody has picked it."
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:103
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:111
 #, elixir-autogen, elixir-format
 msgid "Deleted %{label}"
 msgstr ""
@@ -23619,7 +23619,7 @@ msgstr ""
 msgid "Export as CSS"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:199
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:210
 #, elixir-autogen, elixir-format
 msgid "Identifier"
 msgstr ""
@@ -23630,7 +23630,7 @@ msgstr ""
 msgid "Import theme"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:174
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:185
 #, elixir-autogen, elixir-format
 msgid "Imported %{label}"
 msgstr ""
@@ -23665,7 +23665,7 @@ msgstr ""
 msgid "Or upload a .css file"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:61
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:67
 #, elixir-autogen, elixir-format
 msgid "Paste a theme's CSS or choose a .css file."
 msgstr ""
@@ -23680,7 +23680,7 @@ msgstr ""
 msgid "Primary"
 msgstr ""
 
-#: lib/mydia_web/live/admin_settings_live/theme_events.ex:81
+#: lib/mydia_web/live/admin_settings_live/theme_events.ex:87
 #, elixir-autogen, elixir-format
 msgid "Renamed to %{label}"
 msgstr ""
