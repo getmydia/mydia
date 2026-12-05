@@ -42,6 +42,7 @@ class _Harness {
     this.playing,
     this.episode = true,
     this.sceneNavigation,
+    this.episodeNavigation,
   }) {
     controller = UpNextController(
       fetchSeason: (season) async {
@@ -51,6 +52,7 @@ class _Harness {
       isDownloaded: (id) async => downloaded.contains(id),
       navigate: (episodeId, fileId, title, {required seasonNumber}) async {
         navigations.add((episodeId, fileId, title, seasonNumber));
+        await episodeNavigation?.call();
       },
       navigateSequence: (n) async {
         sceneNavigations.add(n);
@@ -74,6 +76,9 @@ class _Harness {
 
   /// Awaited by each sequence navigation, to hold one in flight.
   final Future<void> Function()? sceneNavigation;
+
+  /// Awaited by each episode navigation, to hold one in flight.
+  final Future<void> Function()? episodeNavigation;
   late final UpNextController controller;
   final sceneNavigations = <SequenceNeighbour>[];
   final fetchedSeasons = <int>[];
@@ -229,6 +234,46 @@ void main() {
       h.controller.trackEnd(position: duration, duration: duration);
       h.controller.onPlaybackCompleted();
       expect(h.navigations, isEmpty);
+      h.controller.dispose();
+    });
+
+    test('completion does not override a Previous still in flight', () async {
+      final inFlight = Completer<void>();
+      final h = _Harness(episodeNavigation: () => inFlight.future);
+      h.controller.setSeason(season, currentEpisodeId: 's1e2');
+      h.controller.trackEnd(
+        position: const Duration(seconds: 380),
+        duration: duration,
+      );
+      h.controller.onPositionTick(creditsKnown: false);
+      h.controller.playPrevious();
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted();
+      inFlight.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations.map((n) => n.$1), ['s1e1']);
+      h.controller.dispose();
+    });
+
+    test('a failed Previous lets the end of the file advance', () async {
+      var fail = true;
+      final h = _Harness(
+        episodeNavigation: () async {
+          if (fail) throw StateError('route refused');
+        },
+      );
+      h.controller.setSeason(season, currentEpisodeId: 's1e2');
+      h.controller.trackEnd(
+        position: const Duration(seconds: 380),
+        duration: duration,
+      );
+      h.controller.onPositionTick(creditsKnown: false);
+      h.controller.playPrevious();
+      await Future<void>.delayed(Duration.zero);
+      fail = false;
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted();
+      expect(h.navigations.map((n) => n.$1), ['s1e1', 's1e3']);
       h.controller.dispose();
     });
 

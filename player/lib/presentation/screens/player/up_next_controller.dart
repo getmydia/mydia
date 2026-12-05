@@ -84,15 +84,15 @@ class UpNextController {
   /// Whether [onPlaybackCompleted] already advanced out of this file.
   bool _completionHandled = false;
 
-  /// Whether a sequence navigation has started for this file (see
-  /// [_goSequence]). The screen saves progress before it routes, and a scene
-  /// ending meanwhile must not start a second navigation that lands somewhere
-  /// the viewer did not ask for.
-  bool get _navigatingSequence => _sequenceNavigation != null;
+  /// Whether a navigation has started for this file (see [_go]). The screen
+  /// saves progress before it routes, and the file ending meanwhile must not
+  /// start a second navigation that lands somewhere the viewer did not ask
+  /// for.
+  bool get _navigating => _navigation != null;
 
   /// The navigation in flight, as an identity token: one settling late after
   /// a [reset] must not clear the flag of a navigation started since.
-  Object? _sequenceNavigation;
+  Object? _navigation;
 
   /// The file's time left and a scene's prompt window, from [trackEnd].
   Duration? _endRemaining;
@@ -196,7 +196,7 @@ class UpNextController {
   /// dismissed prompt blocks it; an episode with credits is left to its
   /// credits countdown.
   void onPlaybackCompleted() {
-    if (_completionHandled || _navigatingSequence) return;
+    if (_completionHandled || _navigating) return;
     final sequence = _sequence;
     if (sequence != null ? sequence.next == null : !_awaitingEnd) return;
     // mpv also reports the end of a stream that died mid-file. Only a known
@@ -365,7 +365,7 @@ class UpNextController {
     _showing = false;
     _cancelled = false;
     _completionHandled = false;
-    _sequenceNavigation = null;
+    _navigation = null;
     _endRemaining = null;
     _sceneWindow = kUpNextCountdown;
     _creditsKnown = true;
@@ -412,7 +412,7 @@ class UpNextController {
     final target = _target;
     if (target != null) {
       unawaited(
-        navigate(
+        _goEpisode(
           target.episodeId,
           target.fileId,
           target.routeTitle,
@@ -430,7 +430,7 @@ class UpNextController {
     final resolved = resolveInSeasonNext(_candidates(episodes), index);
     if (resolved == null) return;
     unawaited(
-      navigate(
+      _goEpisode(
         resolved.episodeId,
         resolved.fileId,
         resolved.routeTitle,
@@ -475,7 +475,7 @@ class UpNextController {
     final title =
         'S${previousEpisode.seasonNumber}E${previousEpisode.episodeNumber}${previousEpisode.title != null ? ' - ${previousEpisode.title}' : ''}';
     unawaited(
-      navigate(
+      _goEpisode(
         previousEpisode.id,
         firstFileId,
         title,
@@ -491,15 +491,30 @@ class UpNextController {
   /// not start a second navigation. Only a failure clears the mark, so a
   /// later end of this file can still advance; the end that already passed
   /// is not replayed.
-  Future<void> _goSequence(SequenceNeighbour neighbour) async {
+  Future<void> _goSequence(SequenceNeighbour neighbour) =>
+      _go(() => navigateSequence(neighbour));
+
+  /// Navigates to an episode, blocking [onPlaybackCompleted] the same way
+  /// [_goSequence] does: an episode with no credits segment advances at the
+  /// end of the file, and that must not override a Previous or Next the
+  /// viewer chose while the screen was still saving progress.
+  Future<void> _goEpisode(
+    String episodeId,
+    String fileId,
+    String title, {
+    required int seasonNumber,
+  }) =>
+      _go(() => navigate(episodeId, fileId, title, seasonNumber: seasonNumber));
+
+  Future<void> _go(Future<void> Function() navigation) async {
     final token = Object();
-    _sequenceNavigation = token;
+    _navigation = token;
     try {
-      await navigateSequence(neighbour);
+      await navigation();
     } catch (e, stack) {
-      debugPrint('[UpNext] Sequence navigation failed: $e');
+      debugPrint('[UpNext] Navigation failed: $e');
       debugPrintStack(stackTrace: stack);
-      if (identical(_sequenceNavigation, token)) _sequenceNavigation = null;
+      if (identical(_navigation, token)) _navigation = null;
     }
   }
 

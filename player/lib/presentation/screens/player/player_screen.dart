@@ -3334,7 +3334,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         if (!completed || !mounted || _switchingSource) return;
         // Fresh from the player: a position event still queued behind this
         // one must not leave the controller judging a stale position.
-        _trackEnd(player);
+        _trackEnd(player, measured: true);
         _upNext.onPlaybackCompleted();
       }),
       player.stream.volume.listen(announce),
@@ -4031,10 +4031,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _publishNowPlaying();
   }
 
-  void _trackEnd(Player player) {
+  /// Feeds the time left to Up Next. [measured] judges the end against the
+  /// player's own duration rather than the server's total: at the end of the
+  /// file that is the real length, while the server's figure can come from a
+  /// catalog runtime that overshoots it by more than [sceneEndTolerance] and
+  /// would make a genuine end read as a dead stream.
+  void _trackEnd(Player player, {bool measured = false}) {
+    final playerDuration = player.state.duration;
     _upNext.trackEnd(
       position: _timeline.toReal(player.state.position),
-      duration: _timeline.resolveDuration(player.state.duration),
+      duration: measured && playerDuration > Duration.zero
+          ? _timeline.startOffset + playerDuration
+          : _timeline.resolveDuration(playerDuration),
     );
   }
 
