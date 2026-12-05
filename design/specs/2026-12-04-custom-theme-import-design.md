@@ -60,6 +60,7 @@ Table `custom_themes` (all text columns `:text`):
 | `label` | display name, 1..60 chars |
 | `scheme` | `light` or `dark` |
 | `variables` | JSON map, only validated entries |
+| `base` | `--color-base-100` as `#rrggbb` |
 | timestamps | |
 
 The theme id used in `data-theme` and in user preferences is
@@ -141,7 +142,11 @@ refresh theirs.
   themes, read from a `:persistent_term` cache that `CustomThemes` loads at
   boot and on change. A render never queries the database.
 - `Theme` gains `custom: false`. A custom theme's `base` is its
-  `--color-base-100` value, used for `<meta name="theme-color">`.
+  `--color-base-100` converted to six-digit hex at import and stored in a
+  `base` column. It must be hex: the pre-paint script in `root.html.heex`
+  discards a localStorage mirror whose bases fail `^#[0-9a-fA-F]{6}$`, and
+  `base` also paints the launch background and `<meta name="theme-color">`.
+  The generator emits `oklch()`, so import converts every allowed color form.
 
 A deleted theme needs no cleanup. `Themes.selection/4` already resolves a
 stored id that is no longer listed to the default for its slot, and
