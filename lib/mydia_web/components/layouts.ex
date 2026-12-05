@@ -419,7 +419,9 @@ defmodule MydiaWeb.Layouts do
   so the inline script in root.html.heex picks a slot before paint. The
   background defaults to the dark slot there, matching the old launch colour.
   `data-theme-source="default"` tells that script no user was resolved, so
-  it may use the browser's last-known choice instead.
+  it may use the browser's last-known choice instead. `data-custom-themes`
+  lists the custom theme ids that have CSS on this page, so that script can
+  refuse a remembered custom theme that has since been deleted.
   """
   def theme_html_attrs(selection) do
     {source, selection} =
@@ -430,7 +432,14 @@ defmodule MydiaWeb.Layouts do
 
     active = Themes.active(selection)
 
+    custom_ids =
+      case custom_theme_rules() do
+        [] -> nil
+        rules -> Enum.map_join(rules, " ", &elem(&1, 0))
+      end
+
     [
+      "data-custom-themes": custom_ids,
       "data-theme-source": source,
       "data-theme-mode": selection.mode,
       "data-light-theme": selection.light.id,
@@ -444,7 +453,6 @@ defmodule MydiaWeb.Layouts do
     ]
   end
 
-  @max_custom_themes 50
   @custom_slug ~r/\A[a-z0-9]+(-[a-z0-9]+)*\z/
 
   @doc """
@@ -454,12 +462,7 @@ defmodule MydiaWeb.Layouts do
   the slug from its format check, so nothing else reaches the page.
   """
   def custom_theme_styles(assigns) do
-    css =
-      Mydia.Accounts.CustomThemes.list()
-      |> Enum.take(@max_custom_themes)
-      |> Enum.map(&custom_theme_rule/1)
-      |> Enum.reject(&is_nil/1)
-      |> Enum.join("\n")
+    css = custom_theme_rules() |> Enum.map_join("\n", &elem(&1, 1))
 
     assigns = assign(assigns, :css, css)
 
@@ -470,13 +473,23 @@ defmodule MydiaWeb.Layouts do
     """
   end
 
+  # `{theme_id, css_rule}` for every custom theme that gets CSS. The import cap
+  # keeps the list at `CustomThemes.max_themes/0`; the `take` is a backstop.
+  # theme_html_attrs/1 lists these ids so the pre-paint script never restores
+  # a theme that has no rule.
+  defp custom_theme_rules do
+    Mydia.Accounts.CustomThemes.list()
+    |> Enum.take(Mydia.Accounts.CustomThemes.max_themes())
+    |> Enum.map(&custom_theme_rule/1)
+    |> Enum.reject(&is_nil/1)
+  end
+
   defp custom_theme_rule(%{slug: slug, scheme: scheme, variables: variables}) do
     if is_binary(slug) and Regex.match?(@custom_slug, slug) and is_map(variables) do
-      rule =
-        ~s([data-theme="custom-#{slug}"]{) <>
-          custom_theme_declarations(scheme, variables) <> "}"
+      id = "custom-" <> slug
+      rule = ~s([data-theme="#{id}"]{) <> custom_theme_declarations(scheme, variables) <> "}"
 
-      if String.contains?(rule, "<"), do: nil, else: rule
+      if String.contains?(rule, "<"), do: nil, else: {id, rule}
     end
   end
 

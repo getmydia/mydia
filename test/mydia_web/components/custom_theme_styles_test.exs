@@ -28,6 +28,38 @@ defmodule MydiaWeb.CustomThemeStylesTest do
     assert html =~ ~s(id="custom-themes-css")
   end
 
+  defp html_attr(html, name) do
+    html |> LazyHTML.from_document() |> LazyHTML.query("html") |> LazyHTML.attribute(name)
+  end
+
+  test "<html> lists the custom themes that have CSS, and drops a deleted one", %{conn: conn} do
+    {:ok, _} = CustomThemes.import(@css)
+    {:ok, gone} = CustomThemes.import(String.replace(@css, "Harbor Dusk", "Quay Night"))
+    {:ok, _} = CustomThemes.delete(gone)
+
+    html = conn |> get(~p"/auth/login") |> html_response(200)
+    assert html_attr(html, "data-custom-themes") == ["custom-harbor-dusk"]
+  end
+
+  test "<html> omits the list without custom themes, and skips a malformed slug", %{conn: conn} do
+    html = conn |> get(~p"/auth/login") |> html_response(200)
+    assert html_attr(html, "data-custom-themes") == []
+
+    {:ok, t} = CustomThemes.import(@css)
+    Repo.update!(Ecto.Changeset.change(t, slug: "Bad Slug"))
+    CustomThemes.reset_cache()
+    html = build_conn() |> get(~p"/auth/login") |> html_response(200)
+    assert html_attr(html, "data-custom-themes") == []
+  end
+
+  test "the pre-paint script discards a mirror naming an unlisted custom theme", %{conn: conn} do
+    html = conn |> get(~p"/auth/login") |> html_response(200)
+    assert html =~ "data-custom-themes"
+    assert html =~ "custom-"
+    assert html =~ "listed.includes(m.light)"
+    assert html =~ "listed.includes(m.dark)"
+  end
+
   test "renders nothing without custom themes", %{conn: conn} do
     html = conn |> get(~p"/auth/login") |> html_response(200)
     refute html =~ "custom-themes-css"

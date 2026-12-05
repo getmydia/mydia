@@ -37,8 +37,13 @@
             const m = JSON.parse(localStorage.getItem('mydia-theme') || 'null');
             const id = /^[a-z0-9-]+$/;
             const hex = /^#[0-9a-fA-F]{6}$/;
+            // A custom theme deleted since the mirror was written has no CSS
+            // here, and daisyUI has no fallback, so keep the server defaults.
+            const listed = (root.getAttribute('data-custom-themes') || '').split(' ');
             if (m && ['system', 'light', 'dark'].includes(m.mode) &&
                 id.test(m.light) && id.test(m.dark) &&
+                (!m.light.startsWith('custom-') || listed.includes(m.light)) &&
+                (!m.dark.startsWith('custom-') || listed.includes(m.dark)) &&
                 hex.test(m.lightBase) && hex.test(m.darkBase)) {
               root.setAttribute('data-theme-mode', m.mode);
               root.setAttribute('data-light-theme', m.light);
