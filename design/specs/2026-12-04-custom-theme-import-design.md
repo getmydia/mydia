@@ -102,7 +102,9 @@ Value allowlist, anchored, case-insensitive:
 - Colors: `oklch(` / `oklab(` / `rgb(` / `rgba(` / `hsl(` / `hsla(` followed by
   only digits, `.`, `%`, `deg`, spaces, `,` and `/` then `)`; or `#` with 3, 4,
   6 or 8 hex digits. Each number must be a plain decimal (no exponent) of at
-  most 1,000,000 in magnitude, and the color must convert to hex.
+  most 1,000,000 in magnitude, and the color must convert to hex, which needs
+  exactly three components plus an optional numeric alpha: `a b c` or
+  `a b c / alpha`, or the legacy `a, b, c[, alpha]` for rgb and hsl.
 - Radius and size: a non-negative number with `rem` or `px`, or `0`.
 - `--border`: a non-negative number with `px` or `rem`.
 - `--depth`, `--noise`: `0` or `1`.
@@ -200,7 +202,9 @@ A "Themes" section in Admin › Settings, as `theme_settings.ex` and
 - List: a swatch strip (base-100, primary, secondary, accent), label, a
   light/dark badge, and Export, Rename and Delete actions.
 - Import modal: a textarea, an optional `.css` upload (`allow_upload`, one
-  file, 64 KB), a link to the daisyUI theme generator, and a preview card
+  file, 64 KB, uploaded as soon as it is chosen; its contents replace the
+  textarea's, so the preview and the save read the same CSS), a link to the
+  daisyUI theme generator, and a preview card
   rendered with `data-theme` set to the parsed theme as soon as the input
   parses. Parse errors and ignored keys are listed under the textarea. A slug
   collision asks whether to replace.
