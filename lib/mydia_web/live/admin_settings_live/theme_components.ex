@@ -213,6 +213,10 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeComponents do
   attr :errors, :list, default: []
   attr :collision, MydiaWeb.AdminSettingsLive.ThemeCollision, default: nil
 
+  attr :upload_rev, :integer,
+    default: 0,
+    doc: "bumped per finished upload; a new textarea id makes a focused textarea take the file"
+
   def import_modal(assigns) do
     ~H"""
     <.admin_modal
@@ -229,8 +233,12 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeComponents do
         phx-submit="save_theme_import"
         class="space-y-4"
       >
+        <%!-- LiveView never patches the value of a focused input, so the id
+             changes per upload: the browser gets a fresh textarea holding the
+             uploaded CSS instead of keeping the text it had. --%>
         <.input
           field={@form[:css]}
+          id={"import-theme-css-#{@upload_rev}"}
           type="textarea"
           label={gettext("Theme CSS")}
           rows="9"
@@ -255,11 +263,29 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeComponents do
           <p :for={err <- upload_errors(@upload)} class="text-xs text-error">
             {upload_error_message(err)}
           </p>
-          <%= for entry <- @upload.entries do %>
-            <p :for={err <- upload_errors(@upload, entry)} class="text-xs text-error">
-              {entry.client_name}: {upload_error_message(err)}
+          <div
+            :for={entry <- @upload.entries}
+            :if={upload_errors(@upload, entry) != []}
+            id={"theme-upload-entry-#{entry.ref}"}
+            class="flex items-center justify-between gap-2"
+          >
+            <p class="text-xs text-error">
+              {entry.client_name}: {Enum.map_join(
+                upload_errors(@upload, entry),
+                " ",
+                &upload_error_message/1
+              )}
             </p>
-          <% end %>
+            <button
+              type="button"
+              id={"cancel-theme-upload-#{entry.ref}"}
+              class="btn btn-ghost btn-xs"
+              phx-click="cancel_theme_upload"
+              phx-value-ref={entry.ref}
+            >
+              {gettext("Remove")}
+            </button>
+          </div>
         </div>
 
         <div :if={@errors != []} id="import-theme-errors" class="alert alert-error items-start">

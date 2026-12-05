@@ -212,6 +212,26 @@ defmodule Mydia.Accounts.CustomThemesTest do
     assert CustomThemes.selection_count(t) == 3
   end
 
+  test "selection_counts counts a user with the theme in both slots once" do
+    {:ok, t} = CustomThemes.import(@css)
+    id = CustomTheme.theme_id(t)
+
+    Repo.insert!(%UserPreference{
+      user_id: user_fixture().id,
+      preferences: %{"light_theme" => id, "dark_theme" => id}
+    })
+
+    assert CustomThemes.selection_counts()[id] == 1
+  end
+
+  test "renaming a theme deleted elsewhere returns an error instead of raising" do
+    {:ok, t} = CustomThemes.import(@css)
+    {:ok, _} = CustomThemes.delete(t)
+
+    assert {:error, %Ecto.Changeset{} = changeset} = CustomThemes.rename(t, "Quay Night")
+    assert {"no longer exists", _} = changeset.errors[:slug]
+  end
+
   test "export round-trips" do
     {:ok, t} = CustomThemes.import(@css)
     out = CustomThemes.export(t)

@@ -117,7 +117,10 @@ defmodule MydiaWeb.AdminSettingsLive.ThemesTest do
         %{name: "harbor.css", content: @css, type: "text/css"}
       ])
 
+    assert has_element?(view, "textarea#import-theme-css-0")
     render_upload(file, "harbor.css")
+    # A new id, so a focused textarea is replaced and shows the file.
+    assert has_element?(view, "textarea#import-theme-css-1")
     html = view |> form("#import-theme-form") |> render_submit()
 
     assert html =~ "Imported Harbor Dusk"
@@ -195,6 +198,9 @@ defmodule MydiaWeb.AdminSettingsLive.ThemesTest do
 
     assert {:error, [[_ref, :too_large]]} = render_upload(file, "huge.css")
     assert render(view) =~ "larger than 64 KB"
+
+    view |> element(~s(button[id^="cancel-theme-upload-"])) |> render_click()
+    refute render(view) =~ "larger than 64 KB"
 
     html = view |> form("#import-theme-form", theme: %{css: @css}) |> render_submit()
     assert html =~ "Imported Harbor Dusk"

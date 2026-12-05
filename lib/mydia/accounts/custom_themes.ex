@@ -121,14 +121,25 @@ defmodule Mydia.Accounts.CustomThemes do
   @doc "How many users have this theme selected in either slot."
   @spec selection_count(CustomTheme.t()) :: non_neg_integer()
   def selection_count(%CustomTheme{} = theme) do
-    id = CustomTheme.theme_id(theme)
+    Map.get(selection_counts(), CustomTheme.theme_id(theme), 0)
+  end
 
+  @doc """
+  Users per selected theme id, from one read of every preference row. A user
+  with the same theme in both slots counts once.
+  """
+  @spec selection_counts() :: %{String.t() => pos_integer()}
+  def selection_counts do
     from(p in UserPreference, select: p.preferences)
     |> Repo.all()
-    |> Enum.count(fn prefs ->
+    |> Enum.flat_map(fn prefs ->
       prefs = prefs || %{}
-      prefs["light_theme"] == id or prefs["dark_theme"] == id
+
+      [prefs["light_theme"], prefs["dark_theme"]]
+      |> Enum.filter(&is_binary/1)
+      |> Enum.uniq()
     end)
+    |> Enum.frequencies()
   end
 
   @doc "The theme as a daisyUI `@plugin` block that `Import.parse/1` accepts."
@@ -165,7 +176,13 @@ defmodule Mydia.Accounts.CustomThemes do
   end
 
   defp write(changeset) do
-    with {:ok, theme} <- Repo.insert_or_update(changeset) do
+    # Another admin can delete the row between the lookup and this update;
+    # report that as a changeset error instead of raising.
+    with {:ok, theme} <-
+           Repo.insert_or_update(changeset,
+             stale_error_field: :slug,
+             stale_error_message: "no longer exists"
+           ) do
       reset_cache()
       # Warm the cache so the next page render does not pay for the query.
       _ = list()

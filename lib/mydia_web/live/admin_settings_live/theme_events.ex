@@ -17,11 +17,12 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
       put_flash: 3
     ]
 
+  alias Mydia.Accounts.CustomTheme
   alias Mydia.Accounts.CustomThemes
   alias Mydia.Accounts.Themes.Import
   alias MydiaWeb.AdminSettingsLive.ThemeCollision
 
-  @events ~w(open_theme_import close_theme_import validate_theme_import save_theme_import replace_theme rename_theme delete_theme)
+  @events ~w(open_theme_import close_theme_import validate_theme_import save_theme_import cancel_theme_upload replace_theme rename_theme delete_theme)
 
   @doc "The events `handle_event/3` answers."
   def events, do: @events
@@ -38,6 +39,7 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
     )
     |> reset_modal()
     |> assign(:show_theme_modal, false)
+    |> assign(:theme_upload_rev, 0)
     |> assign_themes()
   end
 
@@ -74,6 +76,12 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
     else
       socket |> assign(:theme_form, form(css)) |> store(css, [])
     end
+  end
+
+  # A rejected file keeps its error on the form, and the browser refuses to
+  # submit a form whose upload has errors, so the admin needs a way to drop it.
+  def handle_event("cancel_theme_upload", %{"ref" => ref}, socket) do
+    cancel_upload(socket, :theme_file, ref)
   end
 
   def handle_event("replace_theme", _params, socket) do
@@ -122,16 +130,16 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
     end
   end
 
-  # Households have a handful of users, so counting every theme's selections
-  # once per list change is cheap and keeps the delete prompt honest.
+  # One preference read per list change keeps the delete prompt honest.
   defp assign_themes(socket) do
     themes = CustomThemes.list()
+    counts = CustomThemes.selection_counts()
 
     socket
     |> assign(:custom_themes, themes)
     |> assign(
       :custom_theme_selections,
-      Map.new(themes, &{&1.slug, CustomThemes.selection_count(&1)})
+      Map.new(themes, &{&1.slug, Map.get(counts, CustomTheme.theme_id(&1), 0)})
     )
   end
 
@@ -177,7 +185,13 @@ defmodule MydiaWeb.AdminSettingsLive.ThemeEvents do
   """
   def handle_upload_progress(:theme_file, %{done?: true} = entry, socket) do
     css = consume_uploaded_entry(socket, entry, fn %{path: path} -> File.read(path) end)
-    socket = socket |> assign(:theme_form, form(css)) |> assign(:theme_uploaded_css, css)
+
+    socket =
+      socket
+      |> assign(:theme_form, form(css))
+      |> assign(:theme_uploaded_css, css)
+      |> assign(:theme_upload_rev, socket.assigns.theme_upload_rev + 1)
+
     {:noreply, preview_parse(socket, css)}
   end
 
