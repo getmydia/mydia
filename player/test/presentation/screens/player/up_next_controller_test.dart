@@ -317,6 +317,37 @@ void main() {
       h.controller.dispose();
     });
 
+    test('an end before the season loads advances once it does', () async {
+      final h = _Harness();
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      expect(h.navigations, isEmpty);
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations.single.$1, 's1e2');
+      h.controller.dispose();
+    });
+
+    test('a seek back from the end drops a deferred advance', () async {
+      final h = _Harness();
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      h.controller.trackEnd(
+        position: const Duration(seconds: 100),
+        duration: duration,
+      );
+      h.controller.setSeason(season, currentEpisodeId: 's1e1');
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations, isEmpty);
+
+      // A later genuine end still advances.
+      h.controller.trackEnd(position: duration, duration: duration);
+      h.controller.onPlaybackCompleted(creditsKnown: false);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.navigations.single.$1, 's1e2');
+      h.controller.dispose();
+    });
+
     test('an end with the next episode not downloaded does nothing', () async {
       final h = _Harness(downloadedSource: true);
       h.controller.setSeason(season, currentEpisodeId: 's1e1');

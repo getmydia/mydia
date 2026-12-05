@@ -170,6 +170,14 @@ class UpNextController {
   }) {
     _seasonEpisodes = episodes;
     _currentIndex = episodes.indexWhere((ep) => ep.id == currentEpisodeId);
+    // No position tick follows the end of the file, so an end that arrived
+    // before the season did resolves its target now. In a microtask, outside
+    // the caller's `setState`, since resolving may rebuild and navigate.
+    if (_advanceWhenShown) {
+      scheduleMicrotask(() {
+        if (_advanceWhenShown) onPositionTick(creditsKnown: _creditsKnown);
+      });
+    }
   }
 
   /// Pure; the screen wraps it in `setState`.
@@ -193,6 +201,13 @@ class UpNextController {
     _sceneWindow = sceneUpNextWindow(duration);
     final remaining = duration - position;
     _endRemaining = remaining;
+    // Back away from the end (a seek): the end that deferred an advance is no
+    // longer where the viewer is, and a later real end must be able to
+    // advance again.
+    if (_advanceWhenShown && remaining > sceneEndTolerance) {
+      _advanceWhenShown = false;
+      _completionHandled = false;
+    }
     if (_sequence != null || _awaitingEnd) _countdown?.setRemaining(remaining);
   }
 
