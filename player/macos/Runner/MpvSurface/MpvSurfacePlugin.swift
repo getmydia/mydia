@@ -199,11 +199,18 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       // Reattaching this view to a different handle simply overwrites
       // `attachedHandle`: the previous handle's output is the caller's to
       // detach first, and leaving the window only detaches the latest.
-      forgetAttachment(handleValue)
+      //
+      // A previous host for this handle stops detaching when it leaves, but
+      // stays retained until the replacement `wid` write succeeds (or for
+      // good if it fails), so mpv cannot reach a freed view in the handoff.
+      let replacedHosts = forgetAttachment(handleValue).filter { $0 !== view }
+      let handoffToken = UUID()
+      if !replacedHosts.isEmpty { pendingDetach[handoffToken] = replacedHosts }
       view.attachedHandle = handleValue
       updateDisplayRefresh()
-      attach(handle, wid: wid, options: options) { ok in
+      attach(handle, wid: wid, options: options) { [weak self] ok in
         if ok {
+          self?.pendingDetach[handoffToken] = nil
           result(nil)
         } else {
           result(
