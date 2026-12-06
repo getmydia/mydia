@@ -12,6 +12,7 @@ import 'android_codec_capabilities.dart';
 import 'device_profile.dart';
 import 'hdr_claims.dart';
 import 'ios_codec_capabilities.dart';
+import 'mpv_surface_channel.dart' show SurfaceEligibility;
 import 'surface_hdr_claims.dart';
 import 'video_output.dart';
 
@@ -99,18 +100,21 @@ const DeviceProfile _staticNativeProfile = DeviceProfile(
 /// keeps the unconstrained claim: mpv software-decodes 10-bit HEVC there
 /// perfectly well.
 Future<DeviceProfile> detectDeviceProfile({
-  Future<VideoOutputPath> Function()? resolveMacOutputPath,
+  Future<VideoOutputPath> Function()? resolveOutputPath,
+  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
 }) async {
   var profile = await _probeMpvProfile();
 
-  // macOS and iOS claim HDR from the output that will render it, not the
-  // desktop set: see [macHdrFormats] and [iosHdrFormats].
-  if (Platform.isMacOS || Platform.isIOS) {
+  // macOS, iOS and Linux claim HDR from the output that will render it, not
+  // the desktop set: see [macHdrFormats], [iosHdrFormats], [linuxHdrFormats].
+  if (Platform.isMacOS || Platform.isIOS || Platform.isLinux) {
     profile = profile.copyWith(
       hdrFormats: await nativeProfileHdrFormats(
         isMacOS: Platform.isMacOS,
         isIOS: Platform.isIOS,
-        resolvePath: resolveMacOutputPath,
+        isLinux: Platform.isLinux,
+        resolveLinuxEligibility: resolveLinuxEligibility,
+        resolvePath: resolveOutputPath,
       ),
     );
   }

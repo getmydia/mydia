@@ -32,6 +32,9 @@ class _FakeSurface implements MpvSurface {
   Future<void> detach(int handle) async {}
 
   @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
   Stream<DisplayInfo> get display => const Stream.empty();
 }
 

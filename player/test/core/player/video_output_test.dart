@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/video_output.dart';
 
 VideoOutputPath _choose({
@@ -8,13 +9,17 @@ VideoOutputPath _choose({
   bool legacyHatch = false,
   String? failedVersion,
   String appVersion = '1.5.0',
+  SurfaceEligibility linux = SurfaceEligibility.none,
 }) => chooseVideoOutputPath(
   platform: platform,
   isWeb: isWeb,
   legacyHatch: legacyHatch,
   failedVersion: failedVersion,
   appVersion: appVersion,
+  linux: linux,
 );
+
+const _eligibleLinux = SurfaceEligibility(surface: true, gpuNextRenderer: true);
 
 void main() {
   test('macOS with nothing against it uses the surface', () {
@@ -43,6 +48,47 @@ void main() {
 
   test('recordedFailureForOtherVersionIsIgnored', () {
     expect(_choose(failedVersion: '1.4.0'), VideoOutputPath.surface);
+  });
+
+  test('linux takes the surface when eligible', () {
+    expect(
+      _choose(platform: TargetPlatform.linux, linux: _eligibleLinux),
+      VideoOutputPath.surface,
+    );
+  });
+
+  test('linux keeps the texture when ineligible', () {
+    expect(_choose(platform: TargetPlatform.linux), VideoOutputPath.texture);
+    expect(
+      _choose(
+        platform: TargetPlatform.linux,
+        linux: const SurfaceEligibility(
+          surface: false,
+          gpuNextRenderer: true,
+          reason: SurfaceIneligibleReason.notWayland,
+        ),
+      ),
+      VideoOutputPath.texture,
+    );
+  });
+
+  test('linux respects the legacy hatch and the recorded failure', () {
+    expect(
+      _choose(
+        platform: TargetPlatform.linux,
+        linux: _eligibleLinux,
+        legacyHatch: true,
+      ),
+      VideoOutputPath.texture,
+    );
+    expect(
+      _choose(
+        platform: TargetPlatform.linux,
+        linux: _eligibleLinux,
+        failedVersion: '1.5.0',
+      ),
+      VideoOutputPath.texture,
+    );
   });
 
   group('resolveVideoOutputChoice', () {
@@ -108,14 +154,14 @@ void main() {
     });
   });
 
-  group('supportsAppleSurface', () {
+  group('supportsSurface', () {
     test('returns true on native macOS and iOS 16+', () {
       expect(
-        supportsAppleSurface(platform: TargetPlatform.macOS, isWeb: false),
+        supportsSurface(platform: TargetPlatform.macOS, isWeb: false),
         isTrue,
       );
       expect(
-        supportsAppleSurface(
+        supportsSurface(
           platform: TargetPlatform.iOS,
           isWeb: false,
           iosMajorVersion: 16,
@@ -123,7 +169,7 @@ void main() {
         isTrue,
       );
       expect(
-        supportsAppleSurface(
+        supportsSurface(
           platform: TargetPlatform.iOS,
           isWeb: false,
           iosMajorVersion: 18,
@@ -136,11 +182,11 @@ void main() {
       'returns false on web, iOS < 16, unknown iOS, and other platforms',
       () {
         expect(
-          supportsAppleSurface(platform: TargetPlatform.macOS, isWeb: true),
+          supportsSurface(platform: TargetPlatform.macOS, isWeb: true),
           isFalse,
         );
         expect(
-          supportsAppleSurface(
+          supportsSurface(
             platform: TargetPlatform.iOS,
             isWeb: true,
             iosMajorVersion: 17,
@@ -148,7 +194,7 @@ void main() {
           isFalse,
         );
         expect(
-          supportsAppleSurface(
+          supportsSurface(
             platform: TargetPlatform.iOS,
             isWeb: false,
             iosMajorVersion: 15,
@@ -156,7 +202,7 @@ void main() {
           isFalse,
         );
         expect(
-          supportsAppleSurface(
+          supportsSurface(
             platform: TargetPlatform.iOS,
             isWeb: false,
             iosMajorVersion: null,
@@ -164,7 +210,7 @@ void main() {
           isFalse,
         );
         expect(
-          supportsAppleSurface(platform: TargetPlatform.android, isWeb: false),
+          supportsSurface(platform: TargetPlatform.android, isWeb: false),
           isFalse,
         );
       },

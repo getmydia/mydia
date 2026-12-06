@@ -123,6 +123,9 @@ class _RecordingSurface implements MpvSurface {
   }
 
   @override
+  Future<SurfaceEligibility> eligibility() => _inner.eligibility();
+
+  @override
   Future<void> attach(int handle, int viewId) =>
       _traced('attach $handle', () => _inner.attach(handle, viewId));
 

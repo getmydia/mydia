@@ -112,6 +112,9 @@ class _FakeSurface implements MpvSurface {
   final displays = StreamController<DisplayInfo>.broadcast();
 
   @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
   Stream<DisplayInfo> get display => displays.stream;
 }
 

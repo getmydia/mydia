@@ -310,7 +310,7 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
 /// auto-dispose and has no listener here. The decision itself is
 /// [resolveVideoOutputChoice], shared with the device profile.
 Future<VideoOutputChoice> resolveVideoOutput(WidgetRef ref) async {
-  if (!supportsAppleSurface(
+  if (!supportsSurface(
     platform: defaultTargetPlatform,
     isWeb: kIsWeb,
     iosMajorVersion: currentIosMajorVersion(),

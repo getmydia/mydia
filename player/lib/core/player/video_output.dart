@@ -1,7 +1,9 @@
-/// Which video output Apple (macOS and iOS 16+) playback uses.
+/// Which video output playback uses on macOS, iOS 16+ and eligible Linux.
 library;
 
 import 'package:flutter/foundation.dart';
+
+import 'mpv_surface_channel.dart' show SurfaceEligibility;
 
 import 'ios_os_version_stub.dart'
     if (dart.library.io) 'ios_os_version_native.dart'
@@ -30,15 +32,18 @@ int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
 ///
 /// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
 /// resolving the live host OS version should pass [currentIosMajorVersion].
-bool supportsAppleSurface({
+/// Linux follows the plugin's probe, [linux].
+bool supportsSurface({
   required TargetPlatform platform,
   required bool isWeb,
   int? iosMajorVersion,
+  SurfaceEligibility linux = SurfaceEligibility.none,
 }) {
   if (isWeb) return false;
   return switch (platform) {
     TargetPlatform.macOS => true,
     TargetPlatform.iOS => (iosMajorVersion ?? 0) >= minIosHdrMajorVersion,
+    TargetPlatform.linux => linux.surface,
     _ => false,
   };
 }
@@ -53,7 +58,7 @@ typedef VideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
 
 /// Decides the output for one playback.
 ///
-/// The surface is used only on native macOS or iOS 16+, with the legacy
+/// The surface is used only on native macOS, iOS 16+ or eligible Linux, with the legacy
 /// escape hatch off, and unless the surface failed to start on this very app
 /// version. A failure recorded by an older version is ignored, so an update
 /// gets one more try.
@@ -64,12 +69,14 @@ VideoOutputPath chooseVideoOutputPath({
   required String? failedVersion,
   required String appVersion,
   int? iosMajorVersion,
+  SurfaceEligibility linux = SurfaceEligibility.none,
 }) {
   final eligible =
-      supportsAppleSurface(
+      supportsSurface(
         platform: platform,
         isWeb: isWeb,
         iosMajorVersion: iosMajorVersion,
+        linux: linux,
       ) &&
       !legacyHatch &&
       failedVersion != appVersion;
@@ -105,6 +112,7 @@ Future<VideoOutputChoice> resolveVideoOutputChoice({
   TargetPlatform? platform,
   bool? isWeb,
   int? iosMajorVersion,
+  SurfaceEligibility linux = SurfaceEligibility.none,
 }) async {
   final target = platform ?? defaultTargetPlatform;
   final web = isWeb ?? kIsWeb;
@@ -130,6 +138,7 @@ Future<VideoOutputChoice> resolveVideoOutputChoice({
     failedVersion: failedVersion,
     appVersion: appVersion,
     iosMajorVersion: resolvedIosMajorVersion,
+    linux: linux,
   );
   return (
     path: path,

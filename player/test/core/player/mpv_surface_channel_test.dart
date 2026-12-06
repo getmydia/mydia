@@ -22,6 +22,48 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
+  group('MpvSurfaceChannel.eligibility', () {
+    Future<SurfaceEligibility> ask(Future<Object?> Function() reply) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            expect(call.method, 'eligibility');
+            return reply();
+          });
+      return const MpvSurfaceChannel().eligibility();
+    }
+
+    test('eligibility parses the plugin map', () async {
+      final e = await ask(
+        () async => {'surface': true, 'gpuNextRenderer': true},
+      );
+      expect(e.surface, isTrue);
+      expect(e.gpuNextRenderer, isTrue);
+      expect(e.reason, isNull);
+    });
+
+    test('eligibility maps a missing plugin to none', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      final e = await const MpvSurfaceChannel().eligibility();
+      expect(e.surface, isFalse);
+      expect(e.gpuNextRenderer, isFalse);
+      final failed = await ask(() async => throw PlatformException(code: 'x'));
+      expect(failed.surface, isFalse);
+    });
+
+    test('eligibility parses reason noColorManagement', () async {
+      final e = await ask(
+        () async => {
+          'surface': false,
+          'gpuNextRenderer': true,
+          'reason': 'noColorManagement',
+        },
+      );
+      expect(e.surface, isFalse);
+      expect(e.reason, SurfaceIneligibleReason.noColorManagement);
+    });
+  });
+
   group('MpvSurfaceChannel.awaitVideoOutput', () {
     test('started', () async {
       expect(

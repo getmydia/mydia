@@ -7,10 +7,14 @@
 /// must not be sent.
 library;
 
-/// Desktop and iOS: mpv's `gpu` output renders PQ and HLG transfer curves
-/// correctly (HDR10+ plays as HDR10 with its dynamic metadata ignored).
-/// Dolby Vision is not claimed: mpv only reaches the HDR10 base layer of
-/// profile 8 and renders profile 5 with wrong colours.
+import 'video_output.dart';
+
+/// What macOS, iOS and Linux claim with the texture output, and Linux when
+/// the libmpv renderer is not gpu-next: mpv's `gpu` output renders PQ and HLG
+/// transfer curves correctly (HDR10+ plays as HDR10 with its dynamic metadata
+/// ignored). Dolby Vision is not claimed: mpv only reaches the HDR10 base
+/// layer of profile 8 and renders profile 5 with wrong colours. See
+/// [linuxHdrFormats] for the Linux gpu-next claim.
 const List<String> nativeHdrFormats = ['hdr10+', 'hdr10', 'hlg'];
 
 /// Android: claims what the native mpv path claims until an on-device check
@@ -34,4 +38,25 @@ List<String> webHdrFormats({
     if (pq) ...['hdr10+', 'hdr10'],
     if (hlg) 'hlg',
   ];
+}
+
+/// Whether Dolby Vision has been checked on real Linux hardware with the
+/// gpu-next render API. Until it is, Linux claims [nativeHdrFormats] only.
+const bool linuxDolbyVisionVerified = false;
+
+/// The `hdrFormats` Linux sends for [path].
+///
+/// Dolby Vision is claimed only on a libmpv with the gpu-next render API
+/// ([gpuNextRenderer]) once [dolbyVisionVerified]; the texture and the surface
+/// both render through it, so [path] does not change the answer. Anything
+/// else claims [nativeHdrFormats], which is what Linux claimed before.
+List<String> linuxHdrFormats(
+  VideoOutputPath path, {
+  required bool gpuNextRenderer,
+  bool dolbyVisionVerified = linuxDolbyVisionVerified,
+}) {
+  if (gpuNextRenderer && dolbyVisionVerified) {
+    return const ['dolby_vision', ...nativeHdrFormats];
+  }
+  return nativeHdrFormats;
 }

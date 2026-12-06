@@ -18,6 +18,7 @@ library;
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'hdr_claims.dart';
+import 'mpv_surface_channel.dart' show SurfaceEligibility;
 import 'video_output.dart';
 
 /// Whether Dolby Vision has been checked on real macOS/iOS hardware is no
@@ -49,8 +50,9 @@ List<String> iosHdrFormats(VideoOutputPath path) {
 }
 
 /// The HDR claim for a native profile: [macHdrFormats] on macOS,
-/// [iosHdrFormats] on iOS, resolving the path with [resolvePath], and
-/// [nativeHdrFormats] anywhere else.
+/// [iosHdrFormats] on iOS, [linuxHdrFormats] on Linux, resolving the path with [resolvePath], and
+/// [nativeHdrFormats] anywhere else. A Linux without a resolver for
+/// [resolveLinuxEligibility] claims [nativeHdrFormats].
 ///
 /// A resolver that throws falls back to [nativeHdrFormats]. Without a
 /// [resolvePath] macOS and iOS claim the texture's list, which is what they
@@ -58,13 +60,23 @@ List<String> iosHdrFormats(VideoOutputPath path) {
 Future<List<String>> nativeProfileHdrFormats({
   required bool isMacOS,
   bool isIOS = false,
+  bool isLinux = false,
+  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
   Future<VideoOutputPath> Function()? resolvePath,
 }) async {
-  if (!isMacOS && !isIOS) return nativeHdrFormats;
+  if (!isMacOS && !isIOS && !isLinux) return nativeHdrFormats;
   // Never throws: profile detection is fire-and-forget, and a throw here
   // would leave Apple platforms with no profile at all.
   try {
     final path = await resolvePath?.call() ?? VideoOutputPath.texture;
+    if (isLinux) {
+      final eligibility =
+          await resolveLinuxEligibility?.call() ?? SurfaceEligibility.none;
+      return linuxHdrFormats(
+        path,
+        gpuNextRenderer: eligibility.gpuNextRenderer,
+      );
+    }
     return isIOS ? iosHdrFormats(path) : macHdrFormats(path);
   } catch (e) {
     debugPrint('[DeviceProfile] Could not resolve the Apple output path: $e');

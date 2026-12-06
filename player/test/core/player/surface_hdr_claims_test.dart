@@ -33,6 +33,47 @@ void main() {
     });
   });
 
+  group('linuxHdrFormats', () {
+    test('linux surface claims dolby_vision once verified', () {
+      expect(
+        linuxHdrFormats(
+          VideoOutputPath.surface,
+          gpuNextRenderer: true,
+          dolbyVisionVerified: true,
+        ),
+        ['dolby_vision', 'hdr10+', 'hdr10', 'hlg'],
+      );
+    });
+
+    test('linux texture on gpu-next claims the same once verified', () {
+      expect(
+        linuxHdrFormats(
+          VideoOutputPath.texture,
+          gpuNextRenderer: true,
+          dolbyVisionVerified: true,
+        ),
+        ['dolby_vision', 'hdr10+', 'hdr10', 'hlg'],
+      );
+    });
+
+    test('linux claims nativeHdrFormats until verified', () {
+      for (final path in VideoOutputPath.values) {
+        expect(linuxHdrFormats(path, gpuNextRenderer: true), nativeHdrFormats);
+      }
+    });
+
+    test('pre-gpu-next libmpv claims nativeHdrFormats', () {
+      expect(
+        linuxHdrFormats(
+          VideoOutputPath.surface,
+          gpuNextRenderer: false,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
+  });
+
   group('nativeProfileHdrFormats', () {
     test('macOS follows the resolved path', () async {
       for (final path in VideoOutputPath.values) {

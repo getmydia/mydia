@@ -15,6 +15,8 @@ import '../cache/fetch_log.dart';
 import '../settings/settings_providers.dart';
 import '../update/update_provider.dart';
 import 'device_profile.dart';
+import 'hdr_claims.dart';
+import 'mpv_surface_channel.dart';
 import 'surface_hdr_claims.dart';
 import 'video_output.dart';
 
@@ -64,23 +66,36 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   // Notifier's `state =`. applyDetectedProfile preserves that contract: its
   // own fetch-log clear is awaited inside this same continuation, never by
   // the provider body above.
-  // macOS and iOS claim HDR from their output path, decided the way the player
+  // macOS, iOS and Linux claim HDR from their output path, decided the way the player
   // screen decides it. Read lazily, only on macOS/iOS, and never through
   // `watch`.
-  Future<VideoOutputPath> resolveMacOutputPath() async {
+  final eligibility = _LinuxEligibility();
+  Future<VideoOutputPath> resolveOutputPath() async {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
     final choice = await resolveVideoOutputChoice(
       readLegacyHatch: settings.getLegacyVideoOutput,
       readFailedVersion: settings.getSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
+      linux: defaultTargetPlatform == TargetPlatform.linux
+          ? await eligibility.resolve()
+          : SurfaceEligibility.none,
     );
     return choice.path;
   }
 
   unawaited(
-    detectDeviceProfile(resolveMacOutputPath: resolveMacOutputPath)
-        .then((profile) => applyDetectedProfile(holder, profile, fetchLog)),
+    detectDeviceProfile(
+      resolveOutputPath: resolveOutputPath,
+      resolveLinuxEligibility: eligibility.resolve,
+    ).then(
+      (profile) => applyDetectedProfile(
+        holder,
+        profile,
+        fetchLog,
+        gpuNextRenderer: eligibility.gpuNextRenderer,
+      ),
+    ),
   );
   return holder;
 });
@@ -117,6 +132,7 @@ Future<void> applyDetectedProfile(
   FetchLog fetchLog, {
   TargetPlatform? platform,
   bool? isWeb,
+  bool gpuNextRenderer = false,
 }) async {
   final wasUnset = holder.profile == null;
   final pendingPath = holder.pendingSurfaceOutputPath;
@@ -127,6 +143,10 @@ Future<void> applyDetectedProfile(
     final nextHdr = switch (target) {
       TargetPlatform.iOS => iosHdrFormats(pendingPath),
       TargetPlatform.macOS => macHdrFormats(pendingPath),
+      TargetPlatform.linux => linuxHdrFormats(
+        pendingPath,
+        gpuNextRenderer: gpuNextRenderer,
+      ),
       _ => null,
     };
     if (nextHdr != null) {
@@ -160,12 +180,17 @@ Future<void> syncSurfaceProfileHdrFormats(
   FetchLog fetchLog, {
   TargetPlatform? platform,
   bool? isWeb,
+  bool gpuNextRenderer = false,
 }) async {
   if (isWeb ?? kIsWeb) return;
   final target = platform ?? defaultTargetPlatform;
   final nextHdr = switch (target) {
     TargetPlatform.iOS => iosHdrFormats(path),
     TargetPlatform.macOS => macHdrFormats(path),
+    TargetPlatform.linux => linuxHdrFormats(
+      path,
+      gpuNextRenderer: gpuNextRenderer,
+    ),
     _ => null,
   };
   if (nextHdr == null) return;
@@ -185,5 +210,22 @@ Future<void> syncSurfaceProfileHdrFormats(
       'Failed to clear fetch log after Apple output path changed: $error',
     );
     debugPrintStack(stackTrace: stackTrace);
+  }
+}
+
+/// The Linux plugin's probe, asked at most once for the profile and the output
+/// path that claim from it.
+class _LinuxEligibility {
+  Future<SurfaceEligibility>? _future;
+  SurfaceEligibility _answer = SurfaceEligibility.none;
+
+  bool get gpuNextRenderer => _answer.gpuNextRenderer;
+
+  Future<SurfaceEligibility> resolve() async {
+    if (defaultTargetPlatform != TargetPlatform.linux) {
+      return SurfaceEligibility.none;
+    }
+    return _answer = await (_future ??= const MpvSurfaceChannel()
+        .eligibility());
   }
 }

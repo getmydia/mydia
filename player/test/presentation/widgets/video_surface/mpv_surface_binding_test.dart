@@ -49,6 +49,9 @@ class _Surface implements MpvSurface {
   }
 
   @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
   Stream<DisplayInfo> get display => const Stream.empty();
 }
 

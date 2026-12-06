@@ -96,6 +96,29 @@ void main() {
       hdrFormats: nativeHdrFormats,
     );
 
+    test('syncSurfaceProfileHdrFormats updates linux', () async {
+      final holder = DeviceProfileHolder()..profile = surfaceProfile;
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.texture,
+        fetchLog,
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+      );
+
+      expect(
+        holder.profile!.hdrFormats,
+        linuxHdrFormats(VideoOutputPath.texture, gpuNextRenderer: true),
+      );
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
+
     test(
       'drops dolby_vision and clears fetchLog when iOS switches to texture',
       () async {
@@ -183,7 +206,7 @@ void main() {
       },
     );
 
-    test('is a no-op on non-Apple platforms and web', () async {
+    test('is a no-op on platforms that never sync and web', () async {
       final holder = DeviceProfileHolder()..profile = surfaceProfile;
       final fetchLog = InMemoryFetchLog({
         QueryKeys.home: DateTime(2026, 8, 22),
@@ -193,7 +216,7 @@ void main() {
         holder,
         VideoOutputPath.texture,
         fetchLog,
-        platform: TargetPlatform.linux,
+        platform: TargetPlatform.android,
         isWeb: false,
       );
       await syncSurfaceProfileHdrFormats(

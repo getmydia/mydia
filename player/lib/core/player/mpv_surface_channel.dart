@@ -1,7 +1,9 @@
 /// The Dart side of `MpvSurfacePlugin` (`macos/Runner/MpvSurface/`).
 library;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'surface_attach_options.dart';
 
@@ -29,6 +31,52 @@ class DisplayInfo {
     potentialHeadroom: (map['potentialHeadroom'] as num?)?.toDouble() ?? 1,
     screenName: map['screenName'] as String? ?? '',
   );
+}
+
+/// Why the Linux plugin cannot take the surface.
+enum SurfaceIneligibleReason {
+  /// The session is not Wayland.
+  notWayland,
+
+  /// The compositor has no colour-management protocol.
+  noColorManagement,
+
+  /// EGL cannot create a 10-bit surface.
+  no10BitEgl;
+
+  static SurfaceIneligibleReason? parse(Object? name) => switch (name) {
+    'notWayland' => notWayland,
+    'noColorManagement' => noColorManagement,
+    'no10BitEgl' => no10BitEgl,
+    _ => null,
+  };
+}
+
+/// What the Linux plugin's probe found: whether the surface can run here, and
+/// whether the bundled libmpv has the gpu-next render API.
+class SurfaceEligibility {
+  const SurfaceEligibility({
+    required this.surface,
+    required this.gpuNextRenderer,
+    this.reason,
+  });
+
+  final bool surface;
+  final bool gpuNextRenderer;
+  final SurfaceIneligibleReason? reason;
+
+  /// No plugin, or a plugin that failed: neither the surface nor gpu-next.
+  static const none = SurfaceEligibility(
+    surface: false,
+    gpuNextRenderer: false,
+  );
+
+  static SurfaceEligibility fromMap(Map<Object?, Object?> map) =>
+      SurfaceEligibility(
+        surface: map['surface'] == true,
+        gpuNextRenderer: map['gpuNextRenderer'] == true,
+        reason: SurfaceIneligibleReason.parse(map['reason']),
+      );
 }
 
 /// What [MpvSurface.awaitVideoOutput] found.
@@ -70,6 +118,10 @@ abstract interface class MpvSurface {
   /// the plugin keeps the host view alive for good, so disposing the player
   /// afterwards is still safe.
   Future<void> detach(int handle);
+
+  /// What the Linux plugin's probe found. [SurfaceEligibility.none] when the
+  /// plugin is absent or fails.
+  Future<SurfaceEligibility> eligibility();
 
   /// The host window's screen, on every change of screen or headroom.
   Stream<DisplayInfo> get display;
@@ -116,7 +168,29 @@ class MpvSurfaceChannel implements MpvSurface {
       _methods.invokeMethod<void>('detach', {'handle': handle});
 
   @override
+  Future<SurfaceEligibility> eligibility() async {
+    try {
+      final result = await _methods.invokeMapMethod<Object?, Object?>(
+        'eligibility',
+      );
+      return result == null
+          ? SurfaceEligibility.none
+          : SurfaceEligibility.fromMap(result);
+    } on MissingPluginException {
+      return SurfaceEligibility.none;
+    } on PlatformException catch (e) {
+      debugPrint('[MpvSurface] eligibility probe failed: $e');
+      return SurfaceEligibility.none;
+    }
+  }
+
+  @override
   Stream<DisplayInfo> get display => _display.receiveBroadcastStream().map(
     (event) => DisplayInfo.fromMap(event as Map<Object?, Object?>),
   );
 }
+
+/// The Linux plugin's probe, asked once per session.
+final surfaceEligibilityProvider = FutureProvider<SurfaceEligibility>(
+  (ref) => const MpvSurfaceChannel().eligibility(),
+);
