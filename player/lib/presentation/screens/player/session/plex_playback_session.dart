@@ -71,9 +71,13 @@ class PlexPlaybackSession extends SourcePlaybackSession {
   DeviceProfile? _profile;
   final DeviceProfileHolder? _profiles;
 
-  Future<void> _settleProfile() async {
+  /// Shared by every call of one playback, so a slow probe is waited out
+  /// once rather than per request.
+  late final Future<void> _settled = () async {
     _profile ??= await _profiles?.settled();
-  }
+  }();
+
+  Future<void> _settleProfile() => _settled;
 
   @override
   Future<CandidatesFetch> candidates(CandidateScope scope) async {

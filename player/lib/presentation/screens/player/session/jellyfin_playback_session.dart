@@ -69,6 +69,12 @@ class JellyfinPlaybackSession extends SourcePlaybackSession {
   DeviceProfile? _profile;
   final DeviceProfileHolder? _profiles;
 
+  /// Once per playback: a retried `PlaybackInfo` does not wait out a slow
+  /// probe again.
+  late final Future<void> _settled = () async {
+    _profile ??= await _profiles?.settled();
+  }();
+
   Future<JellyfinPlaybackInfo>? _info;
   JellyfinPlaybackInfo? _loaded;
   String? _mediaSourceId;
@@ -89,7 +95,7 @@ class JellyfinPlaybackSession extends SourcePlaybackSession {
           detail.versions.firstOrNull;
       if (version == null) throw const SourceException.notFound();
       _mediaSourceId = version.id;
-      _profile ??= await _profiles?.settled();
+      await _settled;
       final info = await _jellyfin.playbackInfo(
         item.externalId,
         mediaSourceId: version.id,
