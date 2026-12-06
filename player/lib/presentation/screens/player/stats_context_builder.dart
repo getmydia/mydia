@@ -12,6 +12,8 @@ import 'package:media_kit/media_kit.dart';
 import '../../../core/format/bitrate.dart';
 import '../../../core/playback/playback_memory.dart';
 import '../../../core/playback/playback_plan.dart';
+import '../../../core/player/mpv_surface_channel.dart'
+    show DisplayInfo, SurfaceIneligibleReason;
 import '../../../core/playback/playback_planner.dart' show PlanInputs;
 import '../../../core/playback/stats/playback_stats.dart';
 import '../../../domain/models/quality_rung.dart';
@@ -50,6 +52,9 @@ StatsContext buildStatsContext({
   bool videoOutputFellBack = false,
   double? outputHeadroom,
   double? outputPotentialHeadroom,
+  OutputDescriptionInfo? outputDescription,
+  String? appliedTransfer,
+  SurfaceIneligibleReason? surfaceIneligibleReason,
 }) {
   final mode = _mode(plan, isDownloadedSource);
   // A fallback only explains the *active* plan when the active plan is
@@ -67,16 +72,24 @@ StatsContext buildStatsContext({
   final why = activeFallback == null && videoOutputFellBack
       ? const StatsWhyPlain(StatsWhyKind.macSurfaceFallback)
       : _why(
-          plan: plan,
-          mode: mode,
-          lastFallback: activeFallback,
-          selectedQuality: selectedQuality,
-          knownFailures: knownFailures,
-          sourceHeight: sourceHeight,
-          sourceCodec: sourceCodec,
-          recentStall: recentStall,
-          now: now,
-        );
+              plan: plan,
+              mode: mode,
+              lastFallback: activeFallback,
+              selectedQuality: selectedQuality,
+              knownFailures: knownFailures,
+              sourceHeight: sourceHeight,
+              sourceCodec: sourceCodec,
+              recentStall: recentStall,
+              now: now,
+            ) ??
+            // Only an HDR source loses anything to a compositor without
+            // colour management, and a delivery reason is the more useful
+            // thing to say when there is one.
+            (sourceHdr != null &&
+                    surfaceIneligibleReason ==
+                        SurfaceIneligibleReason.noColorManagement
+                ? const StatsWhyPlain(StatsWhyKind.noHdrColorManagement)
+                : null);
 
   return StatsContext(
     mode: mode,
@@ -116,6 +129,8 @@ StatsContext buildStatsContext({
           ),
     outputHeadroom: outputHeadroom,
     outputPotentialHeadroom: outputPotentialHeadroom,
+    outputDescription: outputDescription,
+    appliedTransfer: appliedTransfer,
     decoderLabel: videoTrack?.decoder,
     hardwareDecode: _hardwareDecode(videoTrack?.decoder),
     audioLabel: _audioLabel(audioTrack),
@@ -123,6 +138,16 @@ StatsContext buildStatsContext({
     linkHealthy: linkHealthy,
   );
 }
+
+/// The Linux plugin's report of the output, as the stats panel keeps it.
+OutputDescriptionInfo outputDescriptionOf(DisplayInfo info) =>
+    OutputDescriptionInfo(
+      hdr: info.hdr,
+      transfer: info.transfer,
+      primaries: info.primaries,
+      maxLuminance: info.maxLuminance,
+      referenceLuminance: info.referenceLuminance,
+    );
 
 PlaybackMode _mode(PlaybackPlan? plan, bool isDownloadedSource) {
   if (isDownloadedSource || plan == null) return PlaybackMode.localFile;

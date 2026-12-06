@@ -544,6 +544,13 @@ extension AppFormatters on AppLocalizations {
       HdrTonemapper.player => statsHdrByPlayer(source),
       HdrTonemapper.server => statsHdrByServer(source),
       HdrTonemapper.playerLibplacebo => statsHdrByPlayerLibplacebo(source),
+      HdrTonemapper.hdrOutput => statsHdrSourceThenOutput(
+        source,
+        statsHdrOutputPeak(
+          hdr.transfer ?? '',
+          NumberFormat('0', localeName).format(hdr.peakNits ?? 0),
+        ),
+      ),
       HdrTonemapper.edr => () {
         final output = statsHdrOutput(
           hdr.transfer ?? '',
@@ -566,6 +573,27 @@ extension AppFormatters on AppLocalizations {
     ].join(', ');
   }
 
+  /// The Display row on the Linux surface: `PQ bt.2020, ref 406 nits, max
+  /// 1000 nits`, or `SDR` for an output in SDR mode. Names are mpv's, so the
+  /// plugin's `bt2020` reads `bt.2020`.
+  String _displayDescriptionText(OutputDescriptionInfo description) {
+    if (!description.hdr) return statsDisplaySdr;
+    final primaries = switch (description.primaries) {
+      'bt2020' => 'bt.2020',
+      final other => other,
+    };
+    final head = [?description.transfer?.toUpperCase(), ?primaries].join(' ');
+    final reference = description.referenceLuminance;
+    final peak = description.maxLuminance;
+    if (reference == null || peak == null) return head;
+    final nits = NumberFormat('0', localeName);
+    return statsDisplayDescription(
+      head,
+      nits.format(reference),
+      nits.format(peak),
+    );
+  }
+
   String statsValue(StatsValue value) => switch (value) {
     StatsText(:final text) => text,
     StatsWhyValue(:final why) => statsWhyText(why),
@@ -579,12 +607,15 @@ extension AppFormatters on AppLocalizations {
       (null, final o?) => statsColorOutputOnly(_colorText(o)),
       (null, null) => '',
     },
+    StatsDisplayValue(:final description?) => _displayDescriptionText(
+      description,
+    ),
     StatsDisplayValue(:final headroom, :final potential) => () {
       final number = NumberFormat('0.0', localeName);
       return potential == null
-          ? statsDisplayHeadroom(number.format(headroom))
+          ? statsDisplayHeadroom(number.format(headroom ?? 1))
           : statsDisplayHeadroomOf(
-              number.format(headroom),
+              number.format(headroom ?? 1),
               number.format(potential),
             );
     }(),
@@ -760,6 +791,7 @@ extension AppFormatters on AppLocalizations {
       StatsWhyKind.switchedEarlier => statsWhySwitchedEarlier,
       StatsWhyKind.recentStall => statsWhyRecentStall,
       StatsWhyKind.macSurfaceFallback => statsWhyMacSurfaceFallback,
+      StatsWhyKind.noHdrColorManagement => statsWhyNoHdrColorManagement,
     },
     StatsWhyCapped(:final rung) => statsWhyQualityCapped(qualityName(rung)),
     StatsWhyRemembered(:final codec) => statsWhyRememberedFailure(codec),

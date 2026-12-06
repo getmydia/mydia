@@ -50,6 +50,7 @@ class StatsSample {
     this.throughputKbps,
     this.targetGamma,
     this.colormatrix,
+    this.outputColormatrix,
     this.sourceColor,
     this.outputColor,
     this.softwareRendering,
@@ -75,6 +76,10 @@ class StatsSample {
   /// mpv's `video-params/colormatrix` (`dolbyvision` when an RPU is in
   /// use). Null off native or when unset.
   final String? colormatrix;
+
+  /// mpv's `video-out-params/colormatrix` (`dolbyvision` once the RPU has
+  /// been applied). Null off native or when unset.
+  final String? outputColormatrix;
 
   /// Frames dropped since the previous sample. Null on the first sample of
   /// a source, and null wherever the engine reports no counters.
@@ -107,6 +112,10 @@ enum StatsWhyKind {
   /// macOS: the HDR video surface failed to start on this app version, so
   /// playback uses media_kit's texture.
   macSurfaceFallback,
+
+  /// Linux: Wayland is up but the compositor has no colour management, so an
+  /// HDR source cannot reach the HDR surface.
+  noHdrColorManagement,
 }
 
 /// Why the panel says the current delivery is not the obvious one, as data.
@@ -195,8 +204,9 @@ class StatsQuality {
 ///
 /// [player] and [server] are spec 1's two cases. The macOS video surface
 /// adds [playerLibplacebo] (libplacebo maps it down to SDR) and [edr] (no
-/// mapping: the HDR picture goes to the screen in EDR).
-enum HdrTonemapper { player, server, playerLibplacebo, edr }
+/// mapping: the HDR picture goes to the screen in EDR). The Linux surface
+/// adds [hdrOutput] (no mapping: the HDR picture goes to an HDR output).
+enum HdrTonemapper { player, server, playerLibplacebo, edr, hdrOutput }
 
 /// The source's HDR format and who tonemaps it.
 class StatsHdr {
@@ -205,6 +215,7 @@ class StatsHdr {
     this.by,
     this.transfer,
     this.headroom,
+    this.peakNits,
     this.rpuApplied = false,
   });
 
@@ -215,11 +226,15 @@ class StatsHdr {
   final HdrTonemapper? by;
 
   /// The output transfer, `PQ` or `HLG`. Only set when [by] is
-  /// [HdrTonemapper.edr].
+  /// [HdrTonemapper.edr] or [HdrTonemapper.hdrOutput].
   final String? transfer;
 
   /// The screen's EDR headroom. Only set when [by] is [HdrTonemapper.edr].
   final double? headroom;
+
+  /// The output's peak luminance in nits. Only set when [by] is
+  /// [HdrTonemapper.hdrOutput].
+  final double? peakNits;
 
   /// mpv reports the `dolbyvision` color matrix: the RPU is in use.
   final bool rpuApplied;
@@ -231,10 +246,49 @@ class StatsHdr {
       other.by == by &&
       other.transfer == transfer &&
       other.headroom == headroom &&
+      other.peakNits == peakNits &&
       other.rpuApplied == rpuApplied;
 
   @override
-  int get hashCode => Object.hash(format, by, transfer, headroom, rpuApplied);
+  int get hashCode =>
+      Object.hash(format, by, transfer, headroom, peakNits, rpuApplied);
+}
+
+/// What the Linux compositor says the output is: its image description, as
+/// the plugin parses it. Names are the plugin's (`pq`, `bt2020`).
+class OutputDescriptionInfo {
+  const OutputDescriptionInfo({
+    required this.hdr,
+    this.transfer,
+    this.primaries,
+    this.maxLuminance,
+    this.referenceLuminance,
+  });
+
+  /// Whether the output is in HDR mode.
+  final bool hdr;
+  final String? transfer;
+  final String? primaries;
+
+  /// The panel's peak in nits, or the description's when the compositor does
+  /// not know the panel's.
+  final double? maxLuminance;
+
+  /// The output's reference (SDR white) luminance in nits.
+  final double? referenceLuminance;
+
+  @override
+  bool operator ==(Object other) =>
+      other is OutputDescriptionInfo &&
+      other.hdr == hdr &&
+      other.transfer == transfer &&
+      other.primaries == primaries &&
+      other.maxLuminance == maxLuminance &&
+      other.referenceLuminance == referenceLuminance;
+
+  @override
+  int get hashCode =>
+      Object.hash(hdr, transfer, primaries, maxLuminance, referenceLuminance);
 }
 
 /// What the screen knows without measuring.
@@ -251,6 +305,8 @@ class StatsContext {
     this.hdr,
     this.outputHeadroom,
     this.outputPotentialHeadroom,
+    this.outputDescription,
+    this.appliedTransfer,
     this.decoderLabel,
     this.hardwareDecode,
     this.audioLabel,
@@ -296,6 +352,16 @@ class StatsContext {
   /// The most headroom the screen can ever offer, beside [outputHeadroom]
   /// in the Display row. Null wherever [outputHeadroom] is.
   final double? outputPotentialHeadroom;
+
+  /// The output's description on the Linux surface. Null everywhere else,
+  /// and on the surface until the plugin reports the output.
+  final OutputDescriptionInfo? outputDescription;
+
+  /// The transfer the Linux plugin applied to the surface (`pq`, `hlg`,
+  /// `auto`...), as it names it. The render API has no
+  /// `video-target-params`, so this is where the output side comes from.
+  /// Null off the Linux surface and until the plugin has answered.
+  final String? appliedTransfer;
 
   /// mpv's `decoder-desc`. Null on web.
   final String? decoderLabel;

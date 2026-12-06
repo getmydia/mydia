@@ -461,6 +461,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   double? _edrHeadroom;
   double? _edrPotentialHeadroom;
   StreamSubscription<DisplayInfo>? _displaySubscription;
+
+  /// The Linux surface's output description and applied transfer for the
+  /// stats panel, kept only while the stats collector runs.
+  OutputDescriptionInfo? _outputDescription;
+  String? _appliedTransfer;
+  bool _refreshingAppliedTarget = false;
   ProgressReporter? _progressService;
 
   /// Play-to-first-frame marks for this screen's current load. Replaced on
@@ -2931,6 +2937,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _displaySubscription = _surfaceBinding?.surface.display.listen((info) {
       _edrHeadroom = info.edrHeadroom;
       _edrPotentialHeadroom = info.potentialHeadroom;
+      if (defaultTargetPlatform == TargetPlatform.linux) {
+        _outputDescription = outputDescriptionOf(info);
+      }
     }, onError: (Object e) => debugPrint('[PlayerScreen] display stream: $e'));
   }
 
@@ -2939,6 +2948,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _displaySubscription = null;
     _edrHeadroom = null;
     _edrPotentialHeadroom = null;
+    _outputDescription = null;
+    _appliedTransfer = null;
     unawaited(_statsCollector?.dispose());
     _statsCollector = null;
   }
@@ -6775,7 +6786,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Whether this session can hand playback to a cast device.
   bool get _castSupported => _session.features.contains(PlaybackFeature.cast);
 
+  /// Reads the transfer the Linux plugin applied, for the panel's next
+  /// reading: the plugin answers over a channel, and the context is built
+  /// synchronously. One read in flight at a time.
+  void _refreshAppliedTransfer() {
+    final binding = _surfaceBinding;
+    if (binding == null ||
+        defaultTargetPlatform != TargetPlatform.linux ||
+        _refreshingAppliedTarget) {
+      return;
+    }
+    _refreshingAppliedTarget = true;
+    binding
+        .appliedTarget()
+        .then((target) {
+          if (mounted && identical(binding, _surfaceBinding)) {
+            _appliedTransfer = target?.transfer;
+          }
+        })
+        .whenComplete(() => _refreshingAppliedTarget = false);
+  }
+
   StatsContext _statsContext() {
+    _refreshAppliedTransfer();
     final player = _player;
     // A session without a Mydia connection is plain HTTP: do not read the
     // p2p providers just to describe a link it is not using.
@@ -6822,6 +6855,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       outputPotentialHeadroom: _surfaceBinding == null
           ? null
           : _edrPotentialHeadroom,
+      outputDescription: _surfaceBinding == null ? null : _outputDescription,
+      appliedTransfer: _surfaceBinding == null ? null : _appliedTransfer,
+      // Only the texture path has something to explain.
+      surfaceIneligibleReason: _surfaceBinding == null
+          ? ref.read(surfaceEligibilityProvider).value?.reason
+          : null,
     );
   }
 

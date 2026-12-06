@@ -47,6 +47,9 @@ class NativeFrameStatsSampler implements FrameStatsSampler {
             ? await _optional('video-target-params/gamma')
             : null,
         colormatrix: panel ? await _optional('video-params/colormatrix') : null,
+        outputColormatrix: panel
+            ? await _optional('video-out-params/colormatrix')
+            : null,
         sourceColor: panel ? await _color('video-params') : null,
         outputColor: panel ? await _color('video-target-params') : null,
         softwareRendering: panel ? await _softwareRendering() : null,

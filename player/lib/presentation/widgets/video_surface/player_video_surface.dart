@@ -242,6 +242,15 @@ class MpvSurfaceBinding {
     return isLost ? VideoOutputStart.lost : start;
   }
 
+  /// Linux: the colour target the plugin last applied to this surface, for
+  /// the stats panel. Null before the attach, after a loss, and when the
+  /// plugin does not answer.
+  Future<AppliedTarget?> appliedTarget() async {
+    final handle = _handle;
+    if (handle == null || isLost) return null;
+    return surface.appliedTarget(handle);
+  }
+
   /// Sends `panscan` for [scaling] now, or on attach.
   void applyScaling(VideoScaling scaling) {
     if (scaling == _scaling) return;
