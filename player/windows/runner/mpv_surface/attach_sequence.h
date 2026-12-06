@@ -47,7 +47,7 @@ constexpr double kDetachTimeoutSeconds = 3;
 constexpr double kPollIntervalSeconds = 0.05;
 // How long a deselected video track must stay deselected before it reads as a
 // failed output: mpv lists tracks a moment before it sets `selected`.
-constexpr double kDeselectGraceSeconds = 0.5;
+constexpr double kDeselectGraceSeconds = 1;
 
 // Writes `wid` (|wid|, the host window's HWND as a decimal integer), each of
 // |options| in order, then `vid=auto`. mpv creates the output when `vid`

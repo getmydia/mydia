@@ -112,6 +112,23 @@ TEST(AwaitVideoOutput, ATransientDeselectedReadIsNotAFailure) {
   EXPECT_EQ(AwaitVideoOutput(mpv, 1, clock), VideoOutputStart::kStarted);
 }
 
+TEST(AwaitVideoOutput, ASelectionLaterThanHalfASecondIsNotAFailure) {
+  ScriptedMpv mpv;
+  FakeClock clock;
+  // mpv is slow to select the listed track, but selects it inside the grace.
+  ListVideoTrack(mpv, false);
+  mpv.values["vid"] = "auto";
+  clock.on_sleep = [&] {
+    if (clock.now > 100.8) {
+      ListVideoTrack(mpv, true);
+      mpv.values["vid"] = "1";
+      mpv.values["current-vo"] = "gpu-next";
+    }
+  };
+
+  EXPECT_EQ(AwaitVideoOutput(mpv, 1, clock), VideoOutputStart::kStarted);
+}
+
 TEST(AwaitVideoOutput, APersistentDeselectedStateFailsAfterTheGracePeriod) {
   ScriptedMpv mpv;
   FakeClock clock;

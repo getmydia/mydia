@@ -46,10 +46,16 @@ corresponding source, not only the build recipe. For release `20261204` that is:
   (github.com/shinchiro/mpv-winbuild-cmake). Its package list pins the FFmpeg,
   libplacebo and other library versions the DLL was built from.
 
-Procedure: when shipping a release that bundles this DLL, attach the
-corresponding source archives (or a link to those exact tags and commits) to the
-release, and answer any request for the source. The build recipe is how the DLL
-is reproduced and does not replace the source. macOS and iOS use their own libmpv
+Each library's exact source (git URL and commit, or tarball URL and hash) is in
+that tag's `packages/*.cmake`, and `ninja download` in the recipe's build
+directory fetches all of them without compiling.
+
+Procedure: when shipping a release that bundles this DLL, check out the recipe
+at the tag, configure an `x86_64` build directory as its README describes, run
+`ninja download`, pack the mpv checkout and every fetched package source into
+one archive, and attach it to the release. Answer any request for the source
+with the same archive. The build recipe is how the DLL is reproduced and does
+not replace the source. macOS and iOS use their own libmpv
 (`playback.md`, "The libmpv build").
 
 ## Getting a Windows VM for player testing
