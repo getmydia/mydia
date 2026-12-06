@@ -56,6 +56,7 @@ import '../test/presentation/screens/player/session/fake_playback_session.dart';
 import '../test/test_utils/mock_auth_storage.dart';
 import '../test/test_utils/scripted_mydia_transport.dart';
 import '../test/test_utils/toast_harness.dart';
+import 'helpers/playback_rig.dart' show pumpBounded, waitFor;
 import 'helpers/test_bootstrap.dart';
 
 const _appVersion = '0.0.0-surface-it';
@@ -294,42 +295,34 @@ Future<_Rig> _rig({_RecordingSurface? surface}) async {
 }
 
 Future<void> _mount(WidgetTester tester, _Rig rig, String clip) async {
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: rig.container,
-      child: MaterialApp(
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: toastLayerBuilder,
-        home: PlayerScreen(
-          mediaId: 'movie-1',
-          mediaType: 'movie',
-          fileId: 'file-1',
-          title: 'The Lantern Field',
-          session: _LocalSession(_clip(clip)),
-          createPlayer: rig.create,
-          surface: rig.surface,
+  await pumpBounded(
+    tester,
+    'mounting the player screen',
+    () => tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: rig.container,
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: toastLayerBuilder,
+          home: PlayerScreen(
+            mediaId: 'movie-1',
+            mediaType: 'movie',
+            fileId: 'file-1',
+            title: 'The Lantern Field',
+            session: _LocalSession(_clip(clip)),
+            createPlayer: rig.create,
+            surface: rig.surface,
+          ),
         ),
       ),
     ),
   );
-  await tester.pump();
-}
-
-/// Pumps real frames until [condition] holds; fails after [timeout].
-Future<void> _waitFor(
-  WidgetTester tester,
-  String what,
-  FutureOr<bool> Function() condition, {
-  Duration timeout = const Duration(seconds: 20),
-}) async {
-  final deadline = DateTime.now().add(timeout);
-  while (!await condition()) {
-    if (DateTime.now().isAfter(deadline)) {
-      fail('timed out after $timeout waiting for $what; log: $_log');
-    }
-    await tester.pump(const Duration(milliseconds: 100));
-  }
+  await pumpBounded(
+    tester,
+    'the first frame after mounting',
+    () => tester.pump(),
+  );
 }
 
 bool _hasVideoTrack(Player p) =>
@@ -356,7 +349,7 @@ Future<String> _settledProp(
   _TracedPlayer p,
   String name,
 ) async {
-  await _waitFor(
+  await waitFor(
     tester,
     '$name to be set',
     () async => (await _prop(p, name)).isNotEmpty,
@@ -379,7 +372,11 @@ Future<void> _holdOnScreen(WidgetTester tester, String what) async {
   );
   final watch = Stopwatch()..start();
   while (watch.elapsed < _onScreenHold) {
-    await tester.pump(const Duration(milliseconds: 200));
+    await pumpBounded(
+      tester,
+      'holding $what on screen',
+      () => tester.pump(const Duration(milliseconds: 200)),
+    );
   }
   debugPrint(
     '[windows_surface_test] on screen until ${DateTime.now().toUtc()}: $what',
@@ -390,8 +387,12 @@ Future<void> _holdOnScreen(WidgetTester tester, String what) async {
 /// disposed.
 Future<Duration> _close(WidgetTester tester, _Rig rig) async {
   final watch = Stopwatch()..start();
-  await tester.pumpWidget(const SizedBox());
-  await _waitFor(
+  await pumpBounded(
+    tester,
+    'unmounting the player screen',
+    () => tester.pumpWidget(const SizedBox()),
+  );
+  await waitFor(
     tester,
     'players disposed',
     () => rig.players.every((p) => p.disposed),
@@ -444,7 +445,7 @@ void main() {
   testWidgets('SDR plays through gpu-next on the surface', (tester) async {
     final rig = await _rig();
     await _mount(tester, rig, _sdr);
-    await _waitFor(tester, 'SDR tracks', () => _playing(rig));
+    await waitFor(tester, 'SDR tracks', () => _playing(rig));
     final p = rig.last;
 
     final vo = await _prop(p, 'current-vo');
@@ -472,13 +473,13 @@ void main() {
       'monitor', (tester) async {
     final rig = await _rig();
     await _mount(tester, rig, _hdr10);
-    await _waitFor(tester, 'HDR10 tracks', () => _playing(rig));
+    await waitFor(tester, 'HDR10 tracks', () => _playing(rig));
     final p = rig.last;
     expect(await _prop(p, 'current-vo'), 'gpu-next');
 
     // The binding turns the hint on once mpv knows the source's gamma.
     expect(await _settledProp(tester, p, 'video-params/gamma'), 'pq');
-    await _waitFor(
+    await waitFor(
       tester,
       'target-colorspace-hint=yes',
       () async => await _prop(p, 'target-colorspace-hint') == 'yes',
@@ -487,7 +488,7 @@ void main() {
 
     // No report at all fails: without one, an SDR monitor and a plugin
     // that stopped reporting look the same.
-    await _waitFor(
+    await waitFor(
       tester,
       'a display report',
       () => _lastDisplay != null,
@@ -496,7 +497,11 @@ void main() {
     final display = _lastDisplay!;
     final hdrMonitor = display.edrHeadroom > 1;
     // Gives the output time to rebuild its swapchain for the hint.
-    await tester.pump(const Duration(seconds: 2));
+    await pumpBounded(
+      tester,
+      'the display hint to apply',
+      () => tester.pump(const Duration(seconds: 2)),
+    );
     final gamma = await _settledProp(tester, p, 'video-target-params/gamma');
     final prim = await _prop(p, 'video-target-params/primaries');
     debugPrint(
@@ -519,8 +524,12 @@ void main() {
   ) async {
     final rig = await _rig();
     await _mount(tester, rig, _sdr);
-    await _waitFor(tester, 'tracks', () => _playing(rig));
-    await tester.pump(const Duration(seconds: 1));
+    await waitFor(tester, 'tracks', () => _playing(rig));
+    await pumpBounded(
+      tester,
+      'the first seconds of playback',
+      () => tester.pump(const Duration(seconds: 1)),
+    );
     final h = rig.last.handleValue;
 
     final took = await _close(tester, rig);
@@ -550,7 +559,7 @@ void main() {
       ),
     );
     await _mount(tester, rig, _sdr);
-    await _waitFor(
+    await waitFor(
       tester,
       'texture playback',
       () =>
@@ -576,14 +585,14 @@ void main() {
     );
     expect(refused || rejected, isTrue, reason: 'log: $_log');
     // Written without being awaited, as the screen falls back.
-    await _waitFor(
+    await waitFor(
       tester,
       'the failure recorded',
       () async => await rig.settings.getSurfaceFailedVersion() == _appVersion,
       timeout: const Duration(seconds: 5),
     );
 
-    await _waitFor(
+    await waitFor(
       tester,
       'texture output',
       () async => (await _prop(rig.last, 'current-vo')).isNotEmpty,

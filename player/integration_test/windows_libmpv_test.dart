@@ -47,7 +47,15 @@ void main() {
       final player = Player();
       addTearDown(player.dispose);
 
-      await (player.platform as NativePlayer).setProperty('vo', 'gpu-next');
+      final native = player.platform as NativePlayer;
+
+      expect(
+        await native.getProperty('vo'),
+        isNot('gpu-next'),
+        reason: 'the test proves nothing if gpu-next was already selected',
+      );
+      await native.setProperty('vo', 'gpu-next');
+      expect(await native.getProperty('vo'), 'gpu-next');
     },
     skip: skip != null,
     timeout: const Timeout(Duration(minutes: 3)),

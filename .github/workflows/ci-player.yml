@@ -462,6 +462,13 @@ jobs:
             --dart-define=MYDIA_HDR_FIXTURES=C:/mydia-hdr/fixtures \
             --dart-define=MYDIA_MPV_LOG=C:/mydia-hdr/logs
 
+      # The Profile build links the same VC++ runtime as Release, so the
+      # artifact needs the same app-local DLLs to start on a clean machine.
+      - name: Bundle VC++ runtime into the surface test app
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: pwsh ${{ env.PLAYER_PATH }}/tool/bundle_windows_runtime.ps1 -ReleaseDir ${{ env.PLAYER_PATH }}/build/windows/x64/runner/Profile
+
       - name: Upload the surface test app
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
