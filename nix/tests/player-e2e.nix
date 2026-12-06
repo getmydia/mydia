@@ -260,6 +260,9 @@ pkgs.testers.nixosTest {
     };
     virtualisation.memorySize = 2048;
     virtualisation.cores = 2;
+    # Jellyfin refuses to start with under 2 GiB free in its data
+    # directory, and the default disk leaves about 800 MiB.
+    virtualisation.diskSize = 4096;
   };
 
   nodes.client = { ... }: {

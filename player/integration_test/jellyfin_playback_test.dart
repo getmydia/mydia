@@ -12,6 +12,7 @@
 // the probe it waits on is the one the session's own provider read starts.
 // Without JELLYFIN_URL it registers one skipped test.
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -130,32 +131,67 @@ void main() {
           );
       expect(Uri.parse(stream.url).path, endsWith('/stream'));
 
-      final player = Player();
+      // mpv's properties, read directly as playback_rig.dart does: what the
+      // decoder and demuxer see, not media_kit's view of them.
+      final log = <String>[];
+      final player = Player(
+        configuration: const PlayerConfiguration(logLevel: MPVLogLevel.warn),
+      );
       addTearDown(player.dispose);
+      final logs = player.stream.log.listen(
+        (l) => log.add('${l.prefix}: ${l.level}: ${l.text.trimRight()}'),
+      );
+      addTearDown(logs.cancel);
+      final native = player.platform as NativePlayer;
+      Future<String> prop(String name) async =>
+          (await native.getProperty(name)).trim();
+      Future<String> state() async =>
+          'time-pos=${await prop('time-pos')} '
+          'duration=${await prop('duration')} '
+          'idle=${await prop('idle-active')} '
+          'eof=${await prop('eof-reached')} '
+          'paused-for-cache=${await prop('paused-for-cache')}\n'
+          'mpv log:\n${log.join('\n')}';
+
+      // The VM has no sound card and this player no video surface, so
+      // nothing paces playback: mpv runs the 10 s file out at once and goes
+      // idle. A null audio output plays in real time, and keep-open holds
+      // the last frame instead of unloading the file.
+      await native.setProperty('ao', 'null');
+      await native.setProperty('keep-open', 'yes');
       await player.open(Media(stream.url, httpHeaders: stream.headers));
       await _until(
         'playback past 2 s',
-        () => player.state.position > const Duration(seconds: 2),
+        () async => (double.tryParse(await prop('time-pos')) ?? 0) > 2.0,
+        describe: state,
       );
 
-      final audio = player.state.tracks.audio
-          .where((t) => t.id != 'auto' && t.id != 'no')
-          .toList();
-      expect(audio.map((t) => t.language), ['ita', 'eng']);
-      final subtitles = player.state.tracks.subtitle
-          .where((t) => t.id != 'auto' && t.id != 'no')
-          .toList();
+      // What the demuxer found in the bytes Jellyfin sent: the original
+      // HEVC and EAC3, where a transcode would carry h264. (Without a video
+      // surface media_kit leaves the video track off, so nothing decodes
+      // it here; playback_test.dart covers decoding and rendering.)
+      final tracks = (jsonDecode(await prop('track-list')) as List)
+          .cast<Map<String, dynamic>>();
+      expect(tracks.where((t) => t['type'] == 'video').map((t) => t['codec']), [
+        'hevc',
+      ], reason: 'Jellyfin did not send the original HEVC stream');
+      final audio = tracks.where((t) => t['type'] == 'audio').toList();
+      expect(audio.map((t) => t['lang']), ['ita', 'eng']);
+      expect(audio.map((t) => t['codec']), ['eac3', 'eac3']);
       expect(
-        subtitles.map((t) => t.language),
-        contains('eng'),
+        tracks
+            .where((t) => t['type'] == 'sub' && t['external'] != true)
+            .map((t) => t['lang']),
+        ['eng'],
         reason: 'the embedded SubRip track is missing',
       );
 
-      final english = audio.firstWhere((t) => t.language == 'eng');
-      await player.setAudioTrack(english);
+      final english = audio.firstWhere((t) => t['lang'] == 'eng');
+      await native.setProperty('aid', '${english['id']}');
       await _until(
         'the English track selected',
-        () => player.state.track.audio.id == english.id,
+        () async => await prop('aid') == '${english['id']}',
+        describe: state,
       );
     });
   });
@@ -216,12 +252,15 @@ Future<ItemRef> _findMovie(JellyfinMediaSource source) async {
 
 Future<void> _until(
   String what,
-  bool Function() done, {
-  Duration timeout = const Duration(seconds: 30),
+  Future<bool> Function() done, {
+  required Future<String> Function() describe,
+  Duration timeout = const Duration(seconds: 60),
 }) async {
   final deadline = DateTime.now().add(timeout);
-  while (!done()) {
-    if (DateTime.now().isAfter(deadline)) fail('timed out waiting for $what');
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+  while (!await done()) {
+    if (DateTime.now().isAfter(deadline)) {
+      fail('timed out waiting for $what; ${await describe()}');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
   }
 }

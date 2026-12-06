@@ -85,15 +85,26 @@ if ! api GET /Library/VirtualFolders | jq -e '.[] | select(.Name=="Movies")' >/d
     "$(jq -nc --arg p "$LIBRARY_DIR" '{LibraryOptions:{PathInfos:[{Path:$p}]}}')" >/dev/null
 fi
 
+# The scan the library's creation starts can come and go without finding the
+# file (seen in the VM, which has no network, about one run in two), so the
+# library is refreshed again every 20 s until the movie lists.
 echo "[seed-jellyfin] waiting for the scan to probe the movie"
-for _ in $(seq 1 180); do
-  audio="$(api GET "/Items?userId=$user_id&Recursive=true&IncludeItemTypes=Movie&Fields=MediaSources" \
-    | jq '[.Items[]?.MediaSources[]?.MediaStreams[]? | select(.Type=="Audio")] | length' || echo 0)"
+items='{}'
+for i in $(seq 1 180); do
+  items="$(api GET "/Items?userId=$user_id&Recursive=true&IncludeItemTypes=Movie&Fields=MediaSources,Path" || echo '{}')"
+  audio="$(jq '[.Items[]?.MediaSources[]?.MediaStreams[]? | select(.Type=="Audio")] | length' <<<"$items" || echo 0)"
   if [ "${audio:-0}" -ge 2 ]; then
     echo "[seed-jellyfin] seeded"
     exit 0
   fi
+  if [ $((i % 20)) -eq 0 ]; then
+    echo "[seed-jellyfin] no movie yet after ${i}s; refreshing the library"
+    api POST /Library/Refresh >/dev/null || true
+  fi
   sleep 1
 done
 echo "[seed-jellyfin] the movie never appeared with both audio tracks" >&2
+echo "[seed-jellyfin] last /Items answer: $(jq -c '[.Items[]? | {Name, Path, streams: [.MediaSources[]?.MediaStreams[]?.Type]}]' <<<"$items")" >&2
+echo "[seed-jellyfin] library folders: $(api GET /Library/VirtualFolders | jq -c '[.[] | {Name, Locations}]')" >&2
+ls -laR "$JELLYFIN_MEDIA_DIR" >&2 || true
 exit 1
