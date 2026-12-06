@@ -1224,7 +1224,7 @@
   "@navSourceSignInAgain": {"description": "Caption under the current server name when its sign-in expired."},
   "signInAgainTitle": "Sign in to your servers",
   "@signInAgainTitle": {"description": "Title of the sheet that opens on launch when one or more servers have lost their saved sign-in, for example after moving to a new phone."},
-  "signInAgainBody": "This device no longer has the saved sign-in for these servers. Sign in again to keep using them.",
+  "signInAgainBody": "These servers need you to sign in again before you can keep using them.",
   "@signInAgainBody": {"description": "Explanation under the title of the sign-in-again sheet, above the list of servers."},
   "signInAgainAction": "Sign in",
   "@signInAgainAction": {"description": "Button on each server row of the sign-in-again sheet; opens that server's sign-in screen."},

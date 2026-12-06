@@ -5,6 +5,7 @@ library;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/router/page_cover_observer.dart';
 import '../../core/sources/credential_audit.dart';
 import '../../core/sources/source.dart';
 import '../../core/sources/sources_providers.dart';
@@ -48,6 +49,24 @@ class SignInAgainPrompt extends ConsumerStatefulWidget {
 
 class _SignInAgainPromptState extends ConsumerState<SignInAgainPrompt> {
   bool _showing = false;
+  late final ShellPopupObserver _popups;
+
+  @override
+  void initState() {
+    super.initState();
+    _popups = ref.read(shellPopupObserverProvider)..addListener(_retry);
+  }
+
+  @override
+  void dispose() {
+    _popups.removeListener(_retry);
+    super.dispose();
+  }
+
+  /// A popup on the shell's navigator closed (or opened): look again.
+  void _retry() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,13 +80,17 @@ class _SignInAgainPromptState extends ConsumerState<SignInAgainPrompt> {
 
   Future<void> _maybeShow() async {
     if (!mounted || _showing) return;
+    // A page or popup on the root navigator makes the shell's route not
+    // current, and the shell rebuilds this when it closes. A sheet on the
+    // shell's own navigator leaves the route current, so that one is asked
+    // separately, and [_retry] looks again when it closes.
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (_popups.hasPopup) return;
     final pending = ref.read(signInAgainSourcesProvider);
     final offered = ref.read(signInAgainOfferedProvider);
     if (pending.every((s) => offered.contains(s.account.id))) return;
-    ref
-        .read(signInAgainOfferedProvider.notifier)
-        .add(pending.map((s) => s.account.id));
+    final notifier = ref.read(signInAgainOfferedProvider.notifier)
+      ..add(pending.map((s) => s.account.id));
     _showing = true;
     final nav = SettingsNavScope.of(context);
     final picked = await showGlassSheet<ProviderAccount>(
@@ -76,6 +99,8 @@ class _SignInAgainPromptState extends ConsumerState<SignInAgainPrompt> {
       builder: (_) => const SignInAgainSheet(),
     );
     if (!mounted) return;
+    // Accounts flagged while the sheet was open were shown in it too.
+    notifier.add(ref.read(signInAgainSourcesProvider).map((s) => s.account.id));
     _showing = false;
     if (picked != null) nav.reauth(picked.kind, picked.id);
   }

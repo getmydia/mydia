@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:player/core/router/page_cover_observer.dart';
 import 'package:player/core/sources/credential_audit.dart';
 import 'package:player/core/sources/source.dart';
 import 'package:player/core/sources/sources_providers.dart';
@@ -58,8 +59,9 @@ void main() {
 
   Future<void> pump(
     WidgetTester tester,
-    List<SourceAccountRecord> records,
-  ) async {
+    List<SourceAccountRecord> records, {
+    ShellPopupObserver? popups,
+  }) async {
     final store = InMemorySourceStore();
     for (final r in records) {
       await store.putAccount(r);
@@ -73,6 +75,8 @@ void main() {
           SourceSecrets(MockAuthStorage()),
         ),
         credentialAuditProvider.overrideWith((ref) async {}),
+        if (popups != null)
+          shellPopupObserverProvider.overrideWithValue(popups),
       ],
     );
     addTearDown(container.dispose);
@@ -151,6 +155,44 @@ void main() {
     await container
         .read(sourceRecordsProvider.notifier)
         .markNeedsReauth('mgone', false);
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+  });
+
+  testWidgets('waits while a sheet is open on the shell navigator', (
+    tester,
+  ) async {
+    final popups = ShellPopupObserver();
+    final popup = RawDialogRoute<void>(
+      pageBuilder: (_, _, _) => const SizedBox(),
+    );
+    popups.didPush(popup, null);
+    await pump(tester, [
+      _record('mgone', SourceKind.mydia, needsReauth: true),
+    ], popups: popups);
+    expect(sheet, findsNothing);
+
+    popups.didPop(popup, null);
+    await tester.pumpAndSettle();
+    expect(sheet, findsOneWidget);
+  });
+
+  testWidgets('Later also covers accounts flagged while it was open', (
+    tester,
+  ) async {
+    await pump(tester, [
+      _record('mgone', SourceKind.mydia, needsReauth: true),
+      _record('stok', SourceKind.stash),
+    ]);
+    await container
+        .read(sourceRecordsProvider.notifier)
+        .markNeedsReauth('stok', true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sign-in-again-stok')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sign-in-again-later')));
+    await tester.pumpAndSettle();
+    await container.read(sourceRecordsProvider.notifier).setActive(null);
     await tester.pumpAndSettle();
     expect(sheet, findsNothing);
   });

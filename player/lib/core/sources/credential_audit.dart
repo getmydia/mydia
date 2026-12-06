@@ -78,7 +78,17 @@ final credentialAuditProvider = FutureProvider<void>((ref) async {
       ),
     );
     final records = ref.read(sourceRecordsProvider.notifier);
+    final secrets = ref.read(sourceSecretsProvider);
     for (final id in missing) {
+      final account = snapshot.accounts
+          .where((r) => r.account.id == id)
+          .firstOrNull
+          ?.account;
+      // The viewer may have signed in again while a slower check (a Stash
+      // probe) ran, so ask once more right before flagging.
+      if (account == null || await secrets.hasAccountToken(account) != false) {
+        continue;
+      }
       await records.markNeedsReauth(id, true);
     }
   } catch (e) {
