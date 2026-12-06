@@ -95,11 +95,13 @@ class DeviceProfile {
 /// profile since there is nothing to probe. See `device_profile_native.dart`
 /// and `device_profile_web.dart`.
 ///
-/// [resolveMacOutputPath] decides the macOS output path, which the HDR claim
+/// [resolveSurfaceOutputPath] decides the macOS, iOS or Windows output path, which the HDR claim
 /// follows; it is ignored on every other platform.
 Future<DeviceProfile> detectDeviceProfile({
-  Future<VideoOutputPath> Function()? resolveMacOutputPath,
-}) => platform.detectDeviceProfile(resolveMacOutputPath: resolveMacOutputPath);
+  Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
+}) => platform.detectDeviceProfile(
+  resolveSurfaceOutputPath: resolveSurfaceOutputPath,
+);
 
 /// A mutable, session-lived slot for the profile [detectDeviceProfile]
 /// eventually resolves to.
@@ -130,11 +132,11 @@ class DeviceProfileHolder {
   /// the global.
   static final DeviceProfileHolder instance = DeviceProfileHolder();
 
-  /// Null until the probe resolves, then kept in sync with the active Apple
-  /// output path when [syncAppleProfileHdrFormats] runs.
+  /// Null until the probe resolves, then kept in sync with the active surface
+  /// output path when [syncSurfaceProfileHdrFormats] runs.
   DeviceProfile? profile;
 
-  /// Latest Apple output path requested before [profile] was populated by the
+  /// Latest surface output path requested before [profile] was populated by the
   /// startup probe, applied as soon as [applyDetectedProfile] assigns it.
-  VideoOutputPath? pendingAppleOutputPath;
+  VideoOutputPath? pendingSurfaceOutputPath;
 }

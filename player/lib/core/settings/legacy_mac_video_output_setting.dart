@@ -51,7 +51,7 @@ class LegacyMacVideoOutput extends _$LegacyMacVideoOutput {
       appVersion: await readInstalledVersion(readVersion),
     );
     if (_chosen != enabled) return;
-    await syncAppleProfileHdrFormats(
+    await syncSurfaceProfileHdrFormats(
       DeviceProfileHolder.instance,
       choice.path,
       fetchLog,

@@ -354,7 +354,7 @@ Future<void> recordSurfaceFailure(WidgetRef ref) async {
       debugPrint('[MpvSurface] Could not record the failure: $e');
     }
   }
-  await syncAppleProfileHdrFormats(
+  await syncSurfaceProfileHdrFormats(
     DeviceProfileHolder.instance,
     VideoOutputPath.texture,
     fetchLog,

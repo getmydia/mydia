@@ -14,7 +14,7 @@ import 'mac_video_output.dart';
 const _hevcMain10 = 'video/mp4; codecs="hvc1.2.4.L153.B0"';
 
 Future<DeviceProfile> detectDeviceProfile({
-  Future<VideoOutputPath> Function()? resolveMacOutputPath,
+  Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
 }) async {
   final highDynamicRange = _displayIsHdr();
   final pq = highDynamicRange && await _decodesTransfer('pq');

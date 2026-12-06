@@ -82,7 +82,7 @@ void main() {
     });
   });
 
-  group('syncAppleProfileHdrFormats', () {
+  group('syncSurfaceProfileHdrFormats', () {
     const surfaceProfile = DeviceProfile(
       containers: ['mkv'],
       videoCodecs: ['hevc'],
@@ -104,7 +104,7 @@ void main() {
           QueryKeys.home: DateTime(2026, 8, 22),
         });
 
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           holder,
           VideoOutputPath.texture,
           fetchLog,
@@ -125,7 +125,7 @@ void main() {
           QueryKeys.home: DateTime(2026, 8, 22),
         });
 
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           holder,
           VideoOutputPath.surface,
           fetchLog,
@@ -149,7 +149,7 @@ void main() {
           QueryKeys.home: DateTime(2026, 8, 22),
         });
 
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           holder,
           VideoOutputPath.surface,
           fetchLog,
@@ -159,7 +159,7 @@ void main() {
         expect(fetchLog.lastFetchedAt(QueryKeys.home), isNotNull);
 
         final emptyHolder = DeviceProfileHolder();
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           emptyHolder,
           VideoOutputPath.texture,
           fetchLog,
@@ -167,7 +167,7 @@ void main() {
           isWeb: false,
         );
         expect(emptyHolder.profile, isNull);
-        expect(emptyHolder.pendingAppleOutputPath, VideoOutputPath.texture);
+        expect(emptyHolder.pendingSurfaceOutputPath, VideoOutputPath.texture);
         expect(fetchLog.lastFetchedAt(QueryKeys.home), isNotNull);
 
         await applyDetectedProfile(
@@ -178,25 +178,75 @@ void main() {
           isWeb: false,
         );
         expect(emptyHolder.profile!.hdrFormats, nativeHdrFormats);
-        expect(emptyHolder.pendingAppleOutputPath, isNull);
+        expect(emptyHolder.pendingSurfaceOutputPath, isNull);
         expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
       },
     );
 
-    test('is a no-op on non-Apple platforms and web', () async {
+    test('drops dolby_vision and clears fetchLog once when Windows falls to texture', () async {
+      final holder = DeviceProfileHolder()
+        ..profile = const DeviceProfile(
+          containers: ['mkv'],
+          videoCodecs: ['hevc'],
+          audioCodecs: ['aac'],
+          hdrFormats: ['dolby_vision', 'hdr10+', 'hdr10', 'hlg'],
+        );
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.texture,
+        fetchLog,
+        platform: TargetPlatform.windows,
+        isWeb: false,
+      );
+
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
+
+    test('Windows surface claim is recorded for a late profile', () async {
+      final holder = DeviceProfileHolder();
+      final fetchLog = InMemoryFetchLog({});
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.surface,
+        fetchLog,
+        platform: TargetPlatform.windows,
+        isWeb: false,
+      );
+      expect(holder.pendingSurfaceOutputPath, VideoOutputPath.surface);
+      await applyDetectedProfile(
+        holder,
+        textureProfile,
+        fetchLog,
+        platform: TargetPlatform.windows,
+        isWeb: false,
+      );
+      expect(holder.profile!.hdrFormats, [
+        'dolby_vision',
+        'hdr10+',
+        'hdr10',
+        'hlg',
+      ]);
+    });
+
+    test('is a no-op on Linux and web', () async {
       final holder = DeviceProfileHolder()..profile = surfaceProfile;
       final fetchLog = InMemoryFetchLog({
         QueryKeys.home: DateTime(2026, 8, 22),
       });
 
-      await syncAppleProfileHdrFormats(
+      await syncSurfaceProfileHdrFormats(
         holder,
         VideoOutputPath.texture,
         fetchLog,
         platform: TargetPlatform.linux,
         isWeb: false,
       );
-      await syncAppleProfileHdrFormats(
+      await syncSurfaceProfileHdrFormats(
         holder,
         VideoOutputPath.texture,
         fetchLog,
