@@ -338,8 +338,11 @@ subtitles and the OSD rendered by mpv into the surface.
 joins it:
 
 - Linux on the surface: `dolby_vision`, `hdr10+`, `hdr10`, `hlg`.
-- Linux on the texture with libmpv's render API on `gpu-next`: the same set,
-  because libplacebo applies the RPU before tonemapping to SDR.
+- Linux on the texture: `nativeHdrFormats`, even with a libmpv whose render
+  API takes `gpu-next`. media_kit creates the texture's render context
+  without `MPV_RENDER_PARAM_RENDERER`, so mpv renders it with `gpu`, which
+  ignores the RPU. (Amended after the final review; an earlier revision
+  claimed the full set here.)
 - `dolby_vision` is claimed on Linux only after a real profile 5 file (not
   only the synthetic fixture) has played with correct colour on raider. Until
   then both Linux paths claim `nativeHdrFormats`.
@@ -373,7 +376,9 @@ on Linux on the same triggers (hatch toggled, surface fallback).
 | --- | --- |
 | Not Wayland, no `wp_color_manager_v1`, no PQ/BT.2020, no 10-bit EGL config | texture path, no record |
 | libmpv rejects `MPV_RENDER_PARAM_RENDERER` | attach fails: texture path, failure recorded for this version |
-| attach error, or `awaitVideoOutput` = `failed` | texture path, failure recorded for this version |
+| attach error | texture path, failure recorded for this version |
+| attach after the window was destroyed (`window-gone`) | texture path for this playback only |
+| `awaitVideoOutput` = `failed` | texture path for this playback only: the render context already exists, so a deselected track is almost always the file (amended after the final review) |
 | `awaitVideoOutput` = `timeout` | texture path for this playback only |
 | output switches between HDR and SDR mode during playback | surface and mpv target reconfigure; no fallback |
 | render thread loses the EGL context or a swap fails | detach, texture path for this playback only, logged |

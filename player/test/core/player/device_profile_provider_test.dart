@@ -124,27 +124,21 @@ void main() {
       expect(holder.profile!.hdrFormats, nativeHdrFormats);
     });
 
-    test(
-      'the shipped claim includes dolby_vision on gpu-next, texture too',
-      () async {
-        final holder = DeviceProfileHolder()
-          ..pendingSurfaceOutputPath = VideoOutputPath.texture;
+    test('a pending texture path claims the native list on gpu-next', () async {
+      final holder = DeviceProfileHolder()
+        ..pendingSurfaceOutputPath = VideoOutputPath.texture;
 
-        await applyDetectedProfile(
-          holder,
-          probed,
-          InMemoryFetchLog(),
-          platform: TargetPlatform.linux,
-          isWeb: false,
-          gpuNextRenderer: true,
-        );
+      await applyDetectedProfile(
+        holder,
+        probed,
+        InMemoryFetchLog(),
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+      );
 
-        expect(holder.profile!.hdrFormats, [
-          'dolby_vision',
-          ...nativeHdrFormats,
-        ]);
-      },
-    );
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+    });
   });
 
   group('syncSurfaceProfileHdrFormats', () {
@@ -185,9 +179,10 @@ void main() {
       expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
     });
 
-    test('linux on gpu-next keeps dolby_vision on the texture', () async {
-      // libplacebo applies the RPU on both outputs, so the hatch or a
-      // fallback changes nothing the server needs to hear.
+    test('linux on gpu-next drops dolby_vision on the texture', () async {
+      // media_kit's texture render context passes no renderer parameter, so
+      // mpv renders it with `gpu`, which ignores the RPU: the hatch or a
+      // fallback must stop the server sending Dolby Vision.
       final holder = DeviceProfileHolder()..profile = surfaceProfile;
       final fetchLog = InMemoryFetchLog({
         QueryKeys.home: DateTime(2026, 8, 22),
@@ -202,8 +197,27 @@ void main() {
         gpuNextRenderer: true,
       );
 
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
+
+    test('linux on gpu-next restores dolby_vision on the surface', () async {
+      final holder = DeviceProfileHolder()..profile = textureProfile;
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.surface,
+        fetchLog,
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+      );
+
       expect(holder.profile!.hdrFormats, ['dolby_vision', ...nativeHdrFormats]);
-      expect(fetchLog.lastFetchedAt(QueryKeys.home), DateTime(2026, 8, 22));
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
     });
 
     test(

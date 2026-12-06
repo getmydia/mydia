@@ -10,7 +10,7 @@ library;
 import 'video_output.dart';
 
 /// What macOS, iOS and Linux claim with the texture output, and Linux when
-/// the libmpv renderer is not gpu-next: mpv's `gpu` output renders PQ and HLG
+/// the libmpv render API has no gpu-next: mpv's `gpu` output renders PQ and HLG
 /// transfer curves correctly (HDR10+ plays as HDR10 with its dynamic metadata
 /// ignored). Dolby Vision is not claimed: mpv only reaches the HDR10 base
 /// layer of profile 8 and renders profile 5 with wrong colours. See
@@ -51,16 +51,21 @@ const bool linuxDolbyVisionVerified = true;
 
 /// The `hdrFormats` Linux sends for [path].
 ///
-/// Dolby Vision is claimed only on a libmpv with the gpu-next render API
-/// ([gpuNextRenderer]) once [dolbyVisionVerified]; the texture and the surface
-/// both render through it, so [path] does not change the answer. Anything
-/// else claims [nativeHdrFormats], which is what Linux claimed before.
+/// Dolby Vision is claimed only on [VideoOutputPath.surface], with a libmpv
+/// that has the gpu-next render API ([gpuNextRenderer]), once
+/// [dolbyVisionVerified]. The texture claims [nativeHdrFormats] even on a
+/// gpu-next libmpv: media_kit creates its render context without
+/// `MPV_RENDER_PARAM_RENDERER`, so mpv renders it with `gpu`, which ignores
+/// the Dolby Vision metadata. Anything else claims [nativeHdrFormats], which
+/// is what Linux claimed before.
 List<String> linuxHdrFormats(
   VideoOutputPath path, {
   required bool gpuNextRenderer,
   bool dolbyVisionVerified = linuxDolbyVisionVerified,
 }) {
-  if (gpuNextRenderer && dolbyVisionVerified) {
+  if (path == VideoOutputPath.surface &&
+      gpuNextRenderer &&
+      dolbyVisionVerified) {
     return const ['dolby_vision', ...nativeHdrFormats];
   }
   return nativeHdrFormats;

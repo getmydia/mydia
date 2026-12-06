@@ -991,6 +991,80 @@ void main() {
       await _unmount(tester);
     });
 
+    testWidgets('a deselected video track falls back without recording', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 74 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      // On Linux the attach already built the gpu-next render context, so a
+      // deselected track is the file's: unlike macOS, nothing is recorded.
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: _FakeSurface(start: VideoOutputStart.failed),
+      );
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(_log, containsAllInOrder(['detach 74', 'dispose 74']));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('an attach after the window went falls back without '
+        'recording', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 75 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: _FakeSurface(
+          attachError: PlatformException(code: 'window-gone'),
+        ),
+      );
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(_log, containsAllInOrder(['attach 75', 'detach 75']));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
     testWidgets('a surface lost during the start check falls back without '
         'recording', (tester) async {
       onLinux();

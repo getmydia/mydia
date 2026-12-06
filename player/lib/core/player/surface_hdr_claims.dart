@@ -25,9 +25,9 @@ import 'video_output.dart';
 /// longer gated behind a compile-time flag: both Apple surfaces run mpv
 /// `gpu-next` + `libplacebo` + MoltenVK and claim `dolby_vision` on
 /// [VideoOutputPath.surface], dropping back to [nativeHdrFormats] on
-/// [VideoOutputPath.texture]. Linux claims it on both paths whenever libmpv
-/// has the gpu-next render API, gated on [linuxDolbyVisionVerified] (see
-/// [linuxHdrFormats]).
+/// [VideoOutputPath.texture]. Linux claims it on the surface only, when
+/// libmpv has the gpu-next render API, gated on [linuxDolbyVisionVerified]
+/// (see [linuxHdrFormats]).
 
 /// The `hdrFormats` macOS sends for [path].
 ///

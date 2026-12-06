@@ -3291,12 +3291,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // media_kit's, with `vo`, `hwdec` and `vid=auto` set by its controller.
     // Nothing has played yet when it runs, unless [lostMidPlayback].
     //
-    // [record] only when mpv rejected gpu-next (it deselected the video
-    // track), or the Linux plugin refused the attach
+    // [record] only when mpv rejected gpu-next on macOS (it deselected the
+    // video track), or the Linux plugin refused the attach
     // ([MpvSurfaceBinding.attachRefused]): those hold for this app version.
     // A view that never appeared, a refused attach on macOS, a surface the
-    // plugin lost or an output still not up after 2 seconds costs this
-    // playback only, and the next one tries the surface again.
+    // plugin lost, an output still not up after 2 seconds, or a deselected
+    // video track on Linux costs this playback only, and the next one tries
+    // the surface again. On Linux the attach already built the gpu-next
+    // render context, so a later deselection is this file's, not the
+    // machine's.
     //
     // A transcode the policy asked for during the start check is dropped:
     // the texture player arms its own verification, which sees again
@@ -3542,7 +3545,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 fallBackToTexture(record: false, lostMidPlayback: true),
           );
         case VideoOutputStart.failed:
-          return fallBackToTexture(record: true);
+          return fallBackToTexture(
+            record: defaultTargetPlatform != TargetPlatform.linux,
+          );
         case VideoOutputStart.timedOut:
         case VideoOutputStart.lost:
           return fallBackToTexture(record: false);

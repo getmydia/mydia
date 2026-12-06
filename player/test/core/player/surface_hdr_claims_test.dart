@@ -46,25 +46,26 @@ void main() {
       );
     });
 
-    test('linux texture on gpu-next claims the same once verified', () {
+    test('linux texture on gpu-next claims nativeHdrFormats', () {
+      // media_kit's texture render context passes no renderer parameter, so
+      // mpv renders it with `gpu`, which ignores the RPU.
       expect(
         linuxHdrFormats(
           VideoOutputPath.texture,
           gpuNextRenderer: true,
           dolbyVisionVerified: true,
         ),
-        ['dolby_vision', 'hdr10+', 'hdr10', 'hlg'],
+        nativeHdrFormats,
       );
     });
 
-    test('linux claims dolby_vision on gpu-next now that it is verified', () {
+    test('linux surface claims dolby_vision by default now that it is '
+        'verified', () {
       expect(linuxDolbyVisionVerified, isTrue);
-      for (final path in VideoOutputPath.values) {
-        expect(linuxHdrFormats(path, gpuNextRenderer: true), [
-          'dolby_vision',
-          ...nativeHdrFormats,
-        ]);
-      }
+      expect(linuxHdrFormats(VideoOutputPath.surface, gpuNextRenderer: true), [
+        'dolby_vision',
+        ...nativeHdrFormats,
+      ]);
     });
 
     test('an unverified build claims nativeHdrFormats', () {
@@ -169,24 +170,31 @@ void main() {
     const gpuNext = SurfaceEligibility(surface: true, gpuNextRenderer: true);
     const oldMpv = SurfaceEligibility(surface: true, gpuNextRenderer: false);
 
-    test(
-      'claims dolby_vision with gpu-next once verified, on either path',
-      () async {
-        for (final path in VideoOutputPath.values) {
-          expect(
-            await nativeProfileHdrFormats(
-              isMacOS: false,
-              isLinux: true,
-              resolvePath: () async => path,
-              resolveLinuxEligibility: () async => gpuNext,
-              dolbyVisionVerified: true,
-            ),
-            ['dolby_vision', ...nativeHdrFormats],
-            reason: '$path',
-          );
-        }
-      },
-    );
+    test('claims dolby_vision on the gpu-next surface once verified', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => gpuNext,
+          dolbyVisionVerified: true,
+        ),
+        ['dolby_vision', ...nativeHdrFormats],
+      );
+    });
+
+    test('the texture claims the native list on gpu-next', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.texture,
+          resolveLinuxEligibility: () async => gpuNext,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
 
     test('a libmpv without gpu-next claims the native list', () async {
       expect(
