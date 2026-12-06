@@ -9,8 +9,8 @@ in the plugin, 120 in the host view) and `player/macos/Runner/MpvSurface/`
 platform code laid over a common core: channel dispatch, every mpv call on the
 serial queue, the video output poll, detach with host retention, the headroom
 timer and the display event channel. `MpvApi.swift` is identical apart from
-lock style. The tests are copied the same way: 915 and 744 lines, 27 tests with
-the same name in both.
+lock style. The tests are copied the same way: 915 and 744 lines, most tests
+named the same in both.
 
 The copies have already drifted. iOS keeps the host views it replaces on
 `attach` alive until the new `wid` write succeeds, so mpv cannot reach a freed
@@ -44,7 +44,9 @@ copy's logic is exercised nowhere before a release build.
 
 ```
 player/darwin/MpvSurface/              shared, in both Runner targets
-  MpvApi.swift                         unchanged API; keeps `lock.withLock`
+  MpvApi.swift                         unchanged API; `lock()`/`defer` (iOS copy):
+                                       `NSLocking.withLock` needs iOS 16, the
+                                       iOS target is 15.0
   MpvSurfacePlugin.swift               the core
 player/darwin/RunnerTests/             shared, in both RunnerTests targets
   MpvSurfaceTestSupport.swift          FakeMpvApi, DisplayHarness, immediate timer
@@ -175,7 +177,7 @@ for a detach that times out.
 
 ## Tests
 
-- `MpvSurfacePluginCoreTests.swift`, in both RunnerTests targets: the 27 tests
+- `MpvSurfacePluginCoreTests.swift`, in both RunnerTests targets: the tests
   common to both suites today. They differ only in how a host view is made,
   which a per-platform `makeHostView(plugin:id:)` in each platform test file
   absorbs. `testAttachSetsWidToMetalLayerFirstAndVidAutoLast` (iOS) and
