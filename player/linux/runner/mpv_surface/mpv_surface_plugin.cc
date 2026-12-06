@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -675,6 +676,16 @@ void MpvSurfacePlugin::HandleAttach(FlMethodCall* call, int64_t handle,
     g_warning("mpv_surface: attach failed: %s", step.c_str());
     RespondError(call, "attach-failed", "attach: " + step);
   };
+#ifndef NDEBUG
+  // Debug builds only: fail every attach before anything is created, to
+  // drive the texture fallback and the failure record by hand
+  // (player/docs/playback.md, "Linux video output").
+  if (const char* force = getenv("MYDIA_FORCE_SURFACE_FAIL");
+      force && *force && std::strcmp(force, "0") != 0) {
+    failed("forced by MYDIA_FORCE_SURFACE_FAIL");
+    return;
+  }
+#endif
   if (Find(handle)) {
     failed("already attached");
     return;
@@ -818,17 +829,16 @@ void MpvSurfacePlugin::HandleAppliedTarget(FlMethodCall* call,
                                            int64_t handle) {
   Attachment* a = Find(handle);
   ColorTarget t = a && a->has_applied ? a->applied : ResetTarget();
-  // The display event's names ("bt2020", "pq"), not mpv's spelling of them;
-  // "auto" while mpv picks the target itself.
+  // The mpv options as set, in mpv's spelling ("bt.2020", "pq", a whole
+  // number of nits), the way the Color row names the source side; "auto"
+  // while mpv picks the target itself.
   g_autoptr(FlValue) map = fl_value_new_map();
   fl_value_set_string_take(
       map, "primaries",
-      fl_value_new_string(t.tag.tagged ? PrimariesName(t.tag.primaries)
-                                       : "auto"));
+      fl_value_new_string(OptionValue(t, "target-prim").c_str()));
   fl_value_set_string_take(
       map, "transfer",
-      fl_value_new_string(t.tag.tagged ? TransferName(t.tag.transfer)
-                                       : "auto"));
+      fl_value_new_string(OptionValue(t, "target-trc").c_str()));
   const std::string peak = OptionValue(t, "target-peak");
   fl_value_set_string_take(map, "peak",
                            peak == "auto"

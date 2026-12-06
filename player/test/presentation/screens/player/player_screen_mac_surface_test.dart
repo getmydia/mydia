@@ -940,6 +940,57 @@ void main() {
       await _unmount(tester);
     });
 
+    testWidgets('a refused attach falls back and records this version', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 73 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      // What the Linux plugin answers when it could not build the subsurface,
+      // the EGL surface or the gpu-next render context.
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: _FakeSurface(
+          attachError: PlatformException(code: 'attach-failed'),
+        ),
+      );
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(
+        _log,
+        containsAllInOrder(['attach 73', 'detach 73', 'dispose 73']),
+      );
+      // The record is written without awaiting the fallback.
+      await tester.runAsync(() async {
+        String? recorded;
+        for (var i = 0; i < 50 && recorded == null; i++) {
+          recorded = await rig.settings.getSurfaceFailedVersion();
+          if (recorded == null) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        }
+        expect(recorded, _appVersion);
+      });
+
+      await _unmount(tester);
+    });
+
     testWidgets('a surface lost during the start check falls back without '
         'recording', (tester) async {
       onLinux();

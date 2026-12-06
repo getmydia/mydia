@@ -90,6 +90,15 @@ class MpvSurfaceBinding {
   /// Whether [lost] has completed.
   bool get isLost => _lost.isCompleted;
 
+  /// Linux: the plugin answered the attach with `attach-failed`, so it could
+  /// not build the subsurface, its 10-bit EGL surface or the gpu-next render
+  /// context. Like mpv rejecting gpu-next, that holds for this app version.
+  /// Stays false on macOS and iOS, whose refused `wid` or `vid` costs only
+  /// the one playback, and for a view that never appeared or a reply that
+  /// never came.
+  bool get attachRefused => _attachRefused;
+  bool _attachRefused = false;
+
   /// The `target-colorspace-hint` mpv has: the attach options' until the
   /// source's gamma is known.
   String _colorspaceHint = surfaceAttachOptions()
@@ -180,6 +189,9 @@ class MpvSurfaceBinding {
           .timeout(_attachReplyTimeout);
     } on PlatformException catch (e) {
       debugPrint('[MpvSurface] attach failed: ${e.code} ${e.message}');
+      _attachRefused =
+          defaultTargetPlatform == TargetPlatform.linux &&
+          e.code == 'attach-failed';
       return false;
     } on TimeoutException {
       // The caller's teardown detaches whatever the writes got to.

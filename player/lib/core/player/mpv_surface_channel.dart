@@ -80,12 +80,12 @@ class AppliedTarget {
     required this.tagged,
   });
 
-  /// The plugin's name for the primaries, passed through as sent; `auto`
-  /// while mpv picks the target itself.
+  /// `target-prim` as set, in mpv's spelling (`bt.2020`); `auto` while mpv
+  /// picks the target itself.
   final String primaries;
 
-  /// The plugin's name for the transfer function, passed through as sent;
-  /// `auto` while mpv picks the target itself.
+  /// `target-trc` as set, in mpv's spelling (`pq`); `auto` while mpv picks
+  /// the target itself.
   final String transfer;
 
   /// `target-peak` in nits, or null while it is `auto`.

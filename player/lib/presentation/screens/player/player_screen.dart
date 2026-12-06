@@ -3292,10 +3292,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // Nothing has played yet when it runs, unless [lostMidPlayback].
     //
     // [record] only when mpv rejected gpu-next (it deselected the video
-    // track): that failure holds for this app version. A view that never
-    // appeared, a refused attach, a surface the plugin lost or an output
-    // still not up after 2 seconds costs this playback only, and the next
-    // one tries the surface again.
+    // track), or the Linux plugin refused the attach
+    // ([MpvSurfaceBinding.attachRefused]): those hold for this app version.
+    // A view that never appeared, a refused attach on macOS, a surface the
+    // plugin lost or an output still not up after 2 seconds costs this
+    // playback only, and the next one tries the surface again.
     //
     // A transcode the policy asked for during the start check is dropped:
     // the texture player arms its own verification, which sees again
@@ -3350,7 +3351,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
       }
-      if (!attached) return fallBackToTexture(record: false);
+      if (!attached) {
+        return fallBackToTexture(record: surfaceBinding.attachRefused);
+      }
     }
     // Hands the backend the media_kit player so the web backend can reach the
     // underlying HTMLVideoElement. A no-op on native.
