@@ -59,6 +59,9 @@ export PATH="/usr/local/bin:$PATH"
 eval "$("$ROOT/player/appimage/pins.sh")"
 export PKG_CONFIG_PATH="$MPV_PREFIX/lib/pkgconfig:$MPV_PREFIX/share/pkgconfig"
 export LD_LIBRARY_PATH="$MPV_PREFIX/lib"
+# mpv's meson finds wayland-scanner on PATH with a >= 1.23 floor; 22.04's
+# /usr/bin/wayland-scanner is 1.20, so the bundled one has to come first.
+export PATH="$MPV_PREFIX/bin:$PATH"
 
 # Shallow-clones a release tag (--branch takes a tag name). Only for the tagged
 # sources: mpv is pinned to a commit, which --branch cannot name, and is fetched
