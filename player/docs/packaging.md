@@ -187,8 +187,10 @@ the manifest changes shape. FFmpeg is pinned in `pins.sh` itself, because the
 Flatpak takes it from the GNOME runtime. mpv at the pinned commit needs FFmpeg
 6.1 or newer (libavcodec 60.31.102), meson 1.3 or newer and libplacebo 7.387.0
 or newer, which is why all three come from outside apt. So is Wayland: it needs
-libwayland-client 1.23 and wayland-protocols 1.38 to configure (1.41 for the
-colour-management helpers its sources call), against 22.04's 1.20 and 1.25.
+libwayland-client 1.23 and wayland-protocols 1.38 to configure, against
+22.04's 1.20 and 1.25. The AppImage bundles protocols 1.48: below 1.44 the
+pinned commit does not compile, because it calls a colour-representation
+destructor under a 1.41 guard.
 
 mpv is the one exception to "tags in the manifest": both Linux packages pin
 it to a master commit, not a release tag. The commit carries the gpu-next

@@ -104,9 +104,11 @@ else
 
   # mpv at the pinned commit needs >= 1.38 to configure; its sources call
   # color-management-v1 helpers, which meson only generates from protocols
-  # >= 1.41. 22.04 ships 1.25.
+  # >= 1.41, and its color handling calls a color-representation-v1 (1.44)
+  # destructor under a 1.41 guard. 1.48 is the newest version it gates on.
+  # 22.04 ships 1.25.
   rm -rf "$SRC_DIR/wayland-protocols"
-  fetch https://gitlab.freedesktop.org/wayland/wayland-protocols.git 1.41 wayland-protocols
+  fetch https://gitlab.freedesktop.org/wayland/wayland-protocols.git 1.48 wayland-protocols
   rm -rf "$SRC_DIR/wayland-protocols/build"
   meson setup "$SRC_DIR/wayland-protocols/build" "$SRC_DIR/wayland-protocols" \
     --prefix="$MPV_PREFIX" --libdir=lib -Dtests=false
