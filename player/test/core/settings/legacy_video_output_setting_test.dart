@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:player/core/settings/legacy_mac_video_output_setting.dart';
+import 'package:player/core/settings/legacy_video_output_setting.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
 
@@ -16,10 +16,10 @@ class _HeldRead extends SettingsService {
   final writes = <bool>[];
 
   @override
-  Future<bool> getLegacyMacVideoOutput() => read.future;
+  Future<bool> getLegacyVideoOutput() => read.future;
 
   @override
-  Future<void> setLegacyMacVideoOutput(bool enabled) async {
+  Future<void> setLegacyVideoOutput(bool enabled) async {
     writes.add(enabled);
   }
 }
@@ -32,18 +32,18 @@ void main() {
     );
     addTearDown(container.dispose);
     final sub = container.listen(
-      legacyMacVideoOutputProvider,
+      legacyVideoOutputProvider,
       (previous, next) {},
     );
     addTearDown(sub.close);
 
-    await container.read(legacyMacVideoOutputProvider.notifier).set(true);
+    await container.read(legacyVideoOutputProvider.notifier).set(true);
     // The read started before the write, so it answers the old value.
     settings.read.complete(false);
-    await container.read(legacyMacVideoOutputProvider.future);
+    await container.read(legacyVideoOutputProvider.future);
     await Future<void>.delayed(Duration.zero);
 
-    expect(container.read(legacyMacVideoOutputProvider).value, isTrue);
+    expect(container.read(legacyVideoOutputProvider).value, isTrue);
     expect(settings.writes, [true]);
   });
 
@@ -54,12 +54,12 @@ void main() {
     );
     addTearDown(container.dispose);
     final sub = container.listen(
-      legacyMacVideoOutputProvider,
+      legacyVideoOutputProvider,
       (previous, next) {},
     );
     addTearDown(sub.close);
 
     settings.read.complete(true);
-    expect(await container.read(legacyMacVideoOutputProvider.future), isTrue);
+    expect(await container.read(legacyVideoOutputProvider.future), isTrue);
   });
 }

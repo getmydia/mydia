@@ -374,7 +374,7 @@ void main() {
       reason: 'an audio-only source is no surface failure',
     );
     await tester.runAsync(() async {
-      expect(await rig.settings.getMacSurfaceFailedVersion(), isNull);
+      expect(await rig.settings.getSurfaceFailedVersion(), isNull);
     });
 
     await _unmount(tester);
@@ -597,7 +597,7 @@ void main() {
     expect(_log, containsAllInOrder(['detach 31', 'dispose 31']));
     expect(players[1].isVideoControllerAttached, isTrue);
     await tester.runAsync(() async {
-      expect(await rig.settings.getMacSurfaceFailedVersion(), _appVersion);
+      expect(await rig.settings.getSurfaceFailedVersion(), _appVersion);
     });
     expect(
       find.text(
@@ -642,7 +642,7 @@ void main() {
       expect(_log, containsAllInOrder(['detach 61', 'dispose 61']));
       await tester.runAsync(() async {
         expect(
-          await rig.settings.getMacSurfaceFailedVersion(),
+          await rig.settings.getSurfaceFailedVersion(),
           isNull,
           reason: 'an output that is only slow to start is no failure',
         );
@@ -698,7 +698,7 @@ void main() {
       expect(_log, isNot(contains('awaitVideoOutput 71')));
       await tester.runAsync(() async {
         expect(
-          await rig.settings.getMacSurfaceFailedVersion(),
+          await rig.settings.getSurfaceFailedVersion(),
           windows ? _appVersion : isNull,
           reason: windows
               ? 'on Windows any refused attach option fails every attach'
@@ -818,7 +818,7 @@ void main() {
       reason: 'the start check runs once mpv has listed the tracks',
     );
     await tester.runAsync(() async {
-      expect(await rig.settings.getMacSurfaceFailedVersion(), isNull);
+      expect(await rig.settings.getSurfaceFailedVersion(), isNull);
     });
 
     await _unmount(tester);

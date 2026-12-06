@@ -71,8 +71,8 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
     final choice = await resolveVideoOutputChoice(
-      readLegacyHatch: settings.getLegacyMacVideoOutput,
-      readFailedVersion: settings.getMacSurfaceFailedVersion,
+      readLegacyHatch: settings.getLegacyVideoOutput,
+      readFailedVersion: settings.getSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
     );
     return choice.path;

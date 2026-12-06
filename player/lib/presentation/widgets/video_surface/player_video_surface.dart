@@ -331,8 +331,8 @@ Future<VideoOutputChoice> resolveSurfaceVideoOutput(WidgetRef ref) async {
   final settings = ref.read(coreSettingsServiceProvider);
   final readVersion = ref.read(installedVersionReaderProvider);
   return resolveVideoOutputChoice(
-    readLegacyHatch: settings.getLegacyMacVideoOutput,
-    readFailedVersion: settings.getMacSurfaceFailedVersion,
+    readLegacyHatch: settings.getLegacyVideoOutput,
+    readFailedVersion: settings.getSurfaceFailedVersion,
     appVersion: await readInstalledVersion(readVersion),
   );
 }
@@ -349,7 +349,7 @@ Future<void> recordSurfaceFailure(WidgetRef ref) async {
   final version = await readInstalledVersion(readVersion);
   if (version.isNotEmpty) {
     try {
-      await settings.setMacSurfaceFailedVersion(version);
+      await settings.setSurfaceFailedVersion(version);
     } catch (e) {
       debugPrint('[MpvSurface] Could not record the failure: $e');
     }

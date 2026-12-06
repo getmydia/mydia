@@ -460,7 +460,7 @@ void main() {
     // the texture path builds.
     expect(find.byType(PlayerVideoSurface), findsOneWidget);
     expect(find.byType(Video), findsNothing);
-    expect(await rig.settings.getMacSurfaceFailedVersion(), isNull);
+    expect(await rig.settings.getSurfaceFailedVersion(), isNull);
     // SDR keeps the hint off.
     expect(await _prop(p, 'target-colorspace-hint'), 'no');
 
@@ -579,8 +579,7 @@ void main() {
     await _waitFor(
       tester,
       'the failure recorded',
-      () async =>
-          await rig.settings.getMacSurfaceFailedVersion() == _appVersion,
+      () async => await rig.settings.getSurfaceFailedVersion() == _appVersion,
       timeout: const Duration(seconds: 5),
     );
 
