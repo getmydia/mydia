@@ -126,6 +126,7 @@ final class VirtualClock {
 }
 
 /// A timer the test fires by hand.
+final class FakeTimer {
   var interval: TimeInterval?
   var tick: (() -> Void)?
   var starts = 0

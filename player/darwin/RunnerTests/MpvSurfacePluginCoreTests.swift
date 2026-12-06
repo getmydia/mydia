@@ -363,7 +363,7 @@ final class MpvSurfacePluginCoreTests: MpvSurfaceTestCase {
       weakView = view
       call(plugin, "attach", attachArgs())
       if viaLeaveWindow {
-        view.map(leaveWindow)
+        if let view { leaveWindow(view) }
       } else {
         plugin.handle(FlutterMethodCall(methodName: "detach", arguments: ["handle": handle])) {
           _ in
