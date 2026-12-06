@@ -1,19 +1,27 @@
-import Cocoa
-import FlutterMacOS
+#if os(iOS)
+  import Flutter
+  import UIKit
+#elseif os(macOS)
+  import Cocoa
+  import FlutterMacOS
+#endif
 
-/// Hosts mpv's video output in a Flutter `AppKitView` on macOS, and makes
-/// every mpv write that creates, changes or destroys that output.
+/// Hosts mpv's video output in a Flutter platform view (`UiKitView` on iOS,
+/// `AppKitView` on macOS), and makes every mpv write that creates, changes or
+/// destroys that output.
 ///
-/// mpv's mac video output does `DispatchQueue.main.sync` while it is created
-/// and torn down, and Dart can run on the main thread, so a synchronous write
-/// from Dart would deadlock. Every mpv call here runs on one serial
-/// background queue, in arrival order, and replies hop back to main.
+/// This file is compiled into both Runner targets. What UIKit and AppKit do
+/// differently lives in `MpvSurfacePlugin+iOS.swift` and
+/// `MpvSurfacePlugin+macOS.swift`, next to each platform's `MpvHostView`.
+///
+/// Every mpv call runs on one serial background queue, in arrival order, and
+/// replies hop back to main, so mpv never blocks or deadlocks the UI thread.
 ///
 /// Method channel `mydia/mpv-surface`:
 /// - `attach({handle, viewId, options}) -> null`: sets `wid` to the host
-///   view, each `[name, value]` option in order, then `vid=auto`. An error
-///   (`attach-failed`) when mpv refuses `wid` or `vid`; a refused option is
-///   only logged.
+///   view's `mpvWid`, each `[name, value]` option in order, then `vid=auto`.
+///   An error (`attach-failed`) when mpv refuses `wid` or `vid`; a refused
+///   option is only logged.
 /// - `setOption({handle, name, value}) -> null`
 /// - `awaitVideoOutput({handle}) -> {started, failed}`: polls for up to 2 s.
 ///   Once `track-list` lists a video track, until `current-vo` is set
@@ -25,13 +33,11 @@ import FlutterMacOS
 ///   for good: mpv may still draw into them.
 ///
 /// Event channel `mydia/mpv-surface/display`:
-/// `{edrHeadroom, potentialHeadroom, screenName}` for the window's screen,
-/// sent on listen, on a screen change, and, while any host view is
-/// attached, whenever a once-a-second re-read finds it changed. macOS moves
-/// the current headroom on its own (it rises once EDR content is on screen
-/// and follows brightness) without posting any notification. The same tick
-/// re-commits each attached view's EDR layer state from the main thread
-/// (`MpvHostView.commitEdrState`), without which macOS never sees it.
+/// `{edrHeadroom, potentialHeadroom, screenName}` for the screen the video
+/// is on, sent on listen, on the platform's screen notifications, and, while
+/// any host view is attached, whenever a once-a-second re-read finds it
+/// changed. The same tick re-commits each attached view's EDR layer state
+/// from the main thread (`MpvHostView.commitEdrState`).
 final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStreamHandler {
   static let channelName = "mydia/mpv-surface"
   static let displayChannelName = "mydia/mpv-surface/display"
@@ -68,29 +74,37 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   /// stops it.
   typealias ScheduleTimer = (TimeInterval, @escaping () -> Void) -> () -> Void
 
-  private let api: MpvApi
-  private let queue: DispatchQueue
+  let api: MpvApi
+  let queue: DispatchQueue
   private let now: () -> TimeInterval
   private let sleep: (TimeInterval) -> Void
   private let pollInterval: TimeInterval
-  private let log: (String) -> Void
+  let log: (String) -> Void
 
   /// Host views by platform view id, held weakly: Flutter owns them.
-  private let views = NSMapTable<NSNumber, MpvHostView>.strongToWeakObjects()
+  let views = NSMapTable<NSNumber, MpvHostView>.strongToWeakObjects()
 
-  /// Host views kept alive until their detach clears the output, and for
-  /// good when it never does. Main thread only.
+  /// Host views kept alive until their detach clears the output, or until a
+  /// replacing attach's `wid` lands, and for good when neither happens.
+  /// Main thread only.
   private var pendingDetach: [UUID: [MpvHostView]] = [:]
 
-  private var methodChannel: FlutterMethodChannel?
-  private var displayChannel: FlutterEventChannel?
+  var methodChannel: FlutterMethodChannel?
+  var displayChannel: FlutterEventChannel?
   private var displaySink: FlutterEventSink?
-  private weak var window: NSWindow?
-  /// Flutter's view, where a host view returns keyboard focus it holds.
-  weak var focusFallback: NSView?
-  private var observers: [NSObjectProtocol] = []
+  var observers: [NSObjectProtocol] = []
 
-  /// Reads the display info; nil falls back to the window's screen.
+  #if os(iOS)
+    /// Which handles are suspended while the app is in the background.
+    let suspension: BackgroundSuspension
+  #elseif os(macOS)
+    /// The window the video is shown in, whose screen is reported.
+    weak var window: NSWindow?
+    /// Flutter's view, where a host view returns keyboard focus it holds.
+    weak var focusFallback: NSView?
+  #endif
+
+  /// Reads the display info; nil falls back to `currentScreenInfo()`.
   private let displayInfoOverride: (() -> DisplayInfo?)?
   private let scheduleTimer: ScheduleTimer
   /// Stops the headroom refresh timer; non-nil while it runs. Main only.
@@ -98,26 +112,61 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   /// The last info sent, so the timer only sends changes. Main only.
   private var lastDisplayInfo: DisplayInfo?
 
-  init(
-    api: MpvApi = LiveMpvApi.shared,
-    queue: DispatchQueue = DispatchQueue(label: MpvSurfacePlugin.queueLabel),
-    now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-    sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
-    pollInterval: TimeInterval = MpvSurfacePlugin.defaultPollInterval,
-    log: @escaping (String) -> Void = { NSLog("MpvSurface: %@", $0) },
-    displayInfo: (() -> DisplayInfo?)? = nil,
-    scheduleTimer: @escaping ScheduleTimer = MpvSurfacePlugin.mainRunLoopTimer
-  ) {
-    self.api = api
-    self.queue = queue
-    self.now = now
-    self.sleep = sleep
-    self.pollInterval = pollInterval
-    self.log = log
-    self.displayInfoOverride = displayInfo
-    self.scheduleTimer = scheduleTimer
-    super.init()
-  }
+  #if os(iOS)
+    init(
+      api: MpvApi = LiveMpvApi.shared,
+      queue: DispatchQueue = DispatchQueue(label: MpvSurfacePlugin.queueLabel),
+      now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+      sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
+      pollInterval: TimeInterval = MpvSurfacePlugin.defaultPollInterval,
+      log: @escaping (String) -> Void = { NSLog("MpvSurface: %@", $0) },
+      displayInfo: (() -> DisplayInfo?)? = nil,
+      scheduleTimer: @escaping ScheduleTimer = MpvSurfacePlugin.mainRunLoopTimer,
+      beginBackgroundTask: @escaping BeginBackgroundTask = { name, handler in
+        UIApplication.shared.beginBackgroundTask(withName: name, expirationHandler: handler)
+      },
+      endBackgroundTask: @escaping EndBackgroundTask = { taskId in
+        UIApplication.shared.endBackgroundTask(taskId)
+      },
+      isAppInBackground: @escaping () -> Bool = {
+        UIApplication.shared.applicationState == .background
+      }
+    ) {
+      self.api = api
+      self.queue = queue
+      self.now = now
+      self.sleep = sleep
+      self.pollInterval = pollInterval
+      self.log = log
+      self.displayInfoOverride = displayInfo
+      self.scheduleTimer = scheduleTimer
+      self.suspension = BackgroundSuspension(
+        beginBackgroundTask: beginBackgroundTask, endBackgroundTask: endBackgroundTask,
+        isAppInBackground: isAppInBackground)
+      super.init()
+    }
+  #elseif os(macOS)
+    init(
+      api: MpvApi = LiveMpvApi.shared,
+      queue: DispatchQueue = DispatchQueue(label: MpvSurfacePlugin.queueLabel),
+      now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+      sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
+      pollInterval: TimeInterval = MpvSurfacePlugin.defaultPollInterval,
+      log: @escaping (String) -> Void = { NSLog("MpvSurface: %@", $0) },
+      displayInfo: (() -> DisplayInfo?)? = nil,
+      scheduleTimer: @escaping ScheduleTimer = MpvSurfacePlugin.mainRunLoopTimer
+    ) {
+      self.api = api
+      self.queue = queue
+      self.now = now
+      self.sleep = sleep
+      self.pollInterval = pollInterval
+      self.log = log
+      self.displayInfoOverride = displayInfo
+      self.scheduleTimer = scheduleTimer
+      super.init()
+    }
+  #endif
 
   deinit {
     observers.forEach(NotificationCenter.default.removeObserver)
@@ -125,7 +174,8 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   }
 
   /// A `Timer` on the main run loop in common modes, so it keeps ticking
-  /// while a menu is open or the window is being resized.
+  /// during scroll tracking, modal transitions, an open menu or a window
+  /// resize.
   static func mainRunLoopTimer(_ interval: TimeInterval, _ tick: @escaping () -> Void)
     -> () -> Void
   {
@@ -134,16 +184,10 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     return { timer.invalidate() }
   }
 
-  /// Registers the view factory and both channels. The caller holds the
-  /// returned plugin; the channels only hold it through their handlers.
-  static func register(
-    with registrar: FlutterPluginRegistrar, window: NSWindow, flutterView: NSView?
-  ) -> MpvSurfacePlugin {
-    let plugin = MpvSurfacePlugin()
-    plugin.focusFallback = flutterView
-    registrar.register(plugin, withId: viewType)
-
-    let methods = FlutterMethodChannel(name: channelName, binaryMessenger: registrar.messenger)
+  /// Wires both channels to `plugin`. Each platform's `register` calls this
+  /// after registering the view factory.
+  static func connectChannels(_ plugin: MpvSurfacePlugin, messenger: FlutterBinaryMessenger) {
+    let methods = FlutterMethodChannel(name: channelName, binaryMessenger: messenger)
     methods.setMethodCallHandler { [weak plugin] call, result in
       guard let plugin else {
         result(FlutterMethodNotImplemented)
@@ -153,17 +197,35 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
     }
     plugin.methodChannel = methods
 
-    let display = FlutterEventChannel(
-      name: displayChannelName, binaryMessenger: registrar.messenger)
+    let display = FlutterEventChannel(name: displayChannelName, binaryMessenger: messenger)
     display.setStreamHandler(plugin)
     plugin.displayChannel = display
-
-    plugin.observeDisplay(of: window)
-    return plugin
   }
 
   /// The queue every mpv call runs on, for tests that need to drain it.
   var queueForTesting: DispatchQueue { queue }
+
+  // MARK: Background suspension
+
+  /// Whether the app is in the background now. Always false on macOS.
+  /// Main only.
+  private func isInBackgroundNow() -> Bool {
+    #if os(iOS)
+      return suspension.isInBackgroundNow()
+    #else
+      return false
+    #endif
+  }
+
+  /// Whether `handleValue`'s output is suspended for the background. Always
+  /// false on macOS. Any thread.
+  private func isSuspended(_ handleValue: Int) -> Bool {
+    #if os(iOS)
+      return suspension.isSuspended(handleValue)
+    #else
+      return false
+    #endif
+  }
 
   // MARK: Method channel
 
@@ -189,12 +251,13 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
         result(FlutterError(code: "bad-args", message: "attach: bad options", details: nil))
         return
       }
-      // Read on main, before the hop: the view belongs to AppKit.
+      // Read on main, before the hop: the view and its layer belong to the
+      // UI framework.
       let wid = view.mpvWid
       // The newest view is the sole owner of the handle. Flutter can build
-      // the replacement AppKitView (route change, fullscreen rebuild) before
-      // it disposes the old one, and the old one leaving its window must not
-      // detach the output that now lives in the new one.
+      // the replacement platform view (route change, fullscreen rebuild)
+      // before it disposes the old one, and the old one leaving its window
+      // must not detach the output that now lives in the new one.
       //
       // Reattaching this view to a different handle simply overwrites
       // `attachedHandle`: the previous handle's output is the caller's to
@@ -202,13 +265,18 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       //
       // A previous host for this handle stops detaching when it leaves, but
       // stays retained until the replacement `wid` write succeeds (or for
-      // good if it fails), so mpv cannot reach a freed view in the handoff.
+      // good if it fails), so mpv cannot reach a freed view or layer in the
+      // handoff.
+      let inBackground = isInBackgroundNow()
       let replacedHosts = forgetAttachment(handleValue).filter { $0 !== view }
       let handoffToken = UUID()
       if !replacedHosts.isEmpty { pendingDetach[handoffToken] = replacedHosts }
       view.attachedHandle = handleValue
+      #if os(iOS)
+        if inBackground { suspension.mark(handleValue) }
+      #endif
       updateDisplayRefresh()
-      attach(handle, wid: wid, options: options) { [weak self] ok in
+      attach(handle, wid: wid, options: options, startVideo: !inBackground) { [weak self] ok in
         if ok {
           self?.pendingDetach[handoffToken] = nil
           result(nil)
@@ -227,7 +295,12 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       onQueue(reply: { result(nil) }) { _ = self.set(handle, name, value) }
 
     case "awaitVideoOutput":
-      awaitVideoOutput(handle) { outcome in result(outcome.reply) }
+      if isSuspended(handleValue) || isInBackgroundNow() {
+        log("video output check skipped while backgrounded")
+        result(VideoOutputStart.timedOut.reply)
+        return
+      }
+      awaitVideoOutput(handle, handleValue: handleValue) { outcome in result(outcome.reply) }
 
     case "detach":
       let hosts = forgetAttachment(handleValue)
@@ -253,16 +326,19 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
 
   // MARK: mpv operations (all on `queue`)
 
-  /// Replies false when mpv refused `wid` or `vid`: without either there is
-  /// no output in the view. The caller's detach still clears what was set.
+  /// Replies false when mpv refused `wid` or (when `startVideo` is true)
+  /// `vid`: without either there is no output in the view. The caller's
+  /// detach still clears what was set.
   private func attach(
-    _ handle: OpaquePointer, wid: String, options: [(String, String)],
+    _ handle: OpaquePointer, wid: String, options: [(String, String)], startVideo: Bool,
     reply: @escaping (Bool) -> Void
   ) {
     queue.async {
       var ok = self.set(handle, "wid", wid)
       for (name, value) in options { self.set(handle, name, value) }
-      ok = self.set(handle, "vid", "auto") && ok
+      if startVideo && !self.isSuspended(Int(bitPattern: handle)) {
+        ok = self.set(handle, "vid", "auto") && ok
+      }
       DispatchQueue.main.async { reply(ok) }
     }
   }
@@ -281,11 +357,15 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   }
 
   private func awaitVideoOutput(
-    _ handle: OpaquePointer, reply: @escaping (VideoOutputStart) -> Void
+    _ handle: OpaquePointer, handleValue: Int, reply: @escaping (VideoOutputStart) -> Void
   ) {
     queue.async {
       var outcome = VideoOutputStart.timedOut
       let settled = self.poll(timeout: Self.startTimeout) {
+        if self.isSuspended(handleValue) {
+          outcome = .timedOut
+          return true
+        }
         // An empty or unreadable list says nothing yet: mpv may not have
         // listed the tracks. Only a list with tracks and no video is audio.
         guard let tracks = self.trackList(handle), !tracks.isEmpty else { return false }
@@ -298,7 +378,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
           return true
         }
         if self.videoDeselected(handle) {
-          outcome = .failed
+          outcome = self.isSuspended(handleValue) ? .timedOut : .failed
           return true
         }
         return false
@@ -330,11 +410,12 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   /// Detaches while holding `hosts` strongly until the detach completes.
   ///
   /// `wid` is an unretained pointer and `views` is weak, so without this
-  /// Flutter could free a host view while mpv's output teardown, which runs
-  /// on main and removes mpv's subview from the `wid` view, is still queued.
-  /// When the output never went away, mpv may still reach the view through
-  /// `wid` (and does when the player is destroyed), so the hosts are kept
-  /// for the life of the app: a leaked view is the safe failure.
+  /// Flutter could free a host view while mpv's output teardown is still
+  /// queued (on macOS that teardown runs on main and removes mpv's subview
+  /// from the `wid` view). When the output never went away, mpv may still
+  /// reach the view or layer through `wid` (and does when the player is
+  /// destroyed), so the hosts are kept for the life of the app: a leaked view
+  /// is the safe failure.
   private func detach(
     _ handle: OpaquePointer, keepingAlive hosts: [MpvHostView], reply: @escaping () -> Void
   ) {
@@ -358,7 +439,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   }
 
   @discardableResult
-  private func set(_ handle: OpaquePointer, _ name: String, _ value: String) -> Bool {
+  func set(_ handle: OpaquePointer, _ name: String, _ value: String) -> Bool {
     let code = api.setOption(handle, name, value)
     if code != 0 { log("set \(name)=\(value) failed: \(code)") }
     return code == 0
@@ -387,7 +468,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
   }
 
   /// Checks `done` every `pollInterval` until it holds or `timeout` passes.
-  private func poll(timeout: TimeInterval, until done: () -> Bool) -> Bool {
+  func poll(timeout: TimeInterval, until done: () -> Bool) -> Bool {
     let deadline = now() + timeout
     while true {
       if done() { return true }
@@ -398,26 +479,33 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
 
   // MARK: Host views
 
-  func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
-    let view = MpvHostView(frame: .zero)
-    view.focusFallback = focusFallback
+  /// Tracks a host view each platform's `create` made: a view that leaves
+  /// its window while still attached detaches its handle.
+  func adopt(_ view: MpvHostView, viewId: Int64) {
     view.onLeaveWindow = { [weak self, weak view] handleValue in
       guard let self, let handle = OpaquePointer(bitPattern: handleValue) else { return }
       let hosts = self.forgetAttachment(handleValue) + [view].compactMap { $0 }
       self.detach(handle, keepingAlive: hosts) {}
     }
     views.setObject(view, forKey: NSNumber(value: viewId))
-    return view
   }
 
-  func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {
-    FlutterStandardMessageCodec.sharedInstance()
+  /// The host views that currently hold an attachment. Main only.
+  var attachedViews: [MpvHostView] {
+    (views.objectEnumerator()?.allObjects ?? []).compactMap {
+      guard let view = $0 as? MpvHostView, view.attachedHandle != nil else { return nil }
+      return view
+    }
   }
 
   /// Clears `handleValue` from every view that holds it, so no view starts
-  /// a detach for it later, and returns those views.
+  /// a detach for it later, and returns those views. Ends any background
+  /// suspension of the handle: whoever owns it next decides that afresh.
   @discardableResult
   private func forgetAttachment(_ handleValue: Int) -> [MpvHostView] {
+    #if os(iOS)
+      suspension.clear(handleValue)
+    #endif
     var cleared: [MpvHostView] = []
     for case let view as MpvHostView in views.objectEnumerator()?.allObjects ?? []
     where view.attachedHandle == handleValue {
@@ -430,31 +518,14 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
 
   // MARK: Display reporting
 
-  private func observeDisplay(of window: NSWindow) {
-    self.window = window
-    let center = NotificationCenter.default
-    observers.append(
-      center.addObserver(
-        forName: NSWindow.didChangeScreenNotification, object: window, queue: .main
-      ) { [weak self] _ in self?.reportDisplay() })
-    observers.append(
-      center.addObserver(
-        forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-      ) { [weak self] _ in self?.reportDisplay() })
-  }
-
   private func currentDisplayInfo() -> DisplayInfo? {
     if let displayInfoOverride { return displayInfoOverride() }
-    guard let screen = window?.screen ?? NSScreen.main else { return nil }
-    return DisplayInfo(
-      edrHeadroom: Double(screen.maximumExtendedDynamicRangeColorComponentValue),
-      potentialHeadroom: Double(screen.maximumPotentialExtendedDynamicRangeColorComponentValue),
-      screenName: screen.localizedName)
+    return currentScreenInfo()
   }
 
   /// Sends the current info. `onlyIfChanged` is the timer's path: it stays
   /// quiet unless the screen or a headroom moved past the tolerance.
-  private func reportDisplay(onlyIfChanged: Bool = false) {
+  func reportDisplay(onlyIfChanged: Bool = false) {
     guard let sink = displaySink, let info = currentDisplayInfo() else { return }
     if onlyIfChanged, let last = lastDisplayInfo, !info.differs(from: last) { return }
     lastDisplayInfo = info
@@ -463,9 +534,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
 
   /// Runs the refresh timer while any host view holds an attachment.
   private func updateDisplayRefresh() {
-    let attached = (views.objectEnumerator()?.allObjects ?? []).contains {
-      ($0 as? MpvHostView)?.attachedHandle != nil
-    }
+    let attached = !attachedViews.isEmpty
     if attached, stopDisplayRefresh == nil {
       stopDisplayRefresh = scheduleTimer(Self.displayRefreshInterval) { [weak self] in
         guard let self else { return }
@@ -474,10 +543,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
         self.updateDisplayRefresh()
         guard self.stopDisplayRefresh != nil else { return }
         // Before the report, so a headroom the commit raises is read next tick.
-        for case let view as MpvHostView in self.views.objectEnumerator()?.allObjects ?? []
-        where view.attachedHandle != nil {
-          view.commitEdrState()
-        }
+        for view in self.attachedViews { view.commitEdrState() }
         self.reportDisplay(onlyIfChanged: true)
       }
     } else if !attached, let stop = stopDisplayRefresh {

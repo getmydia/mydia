@@ -35,7 +35,8 @@
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		D1A0B0000000000000000002 /* MpvApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000001 /* MpvApi.swift */; };
 		D1A0B0000000000000000004 /* MpvHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000003 /* MpvHostView.swift */; };
-		D1A0B0000000000000000006 /* MpvSurfacePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000005 /* MpvSurfacePlugin.swift */; };
+		D1A0B0000000000000000013 /* MpvSurfacePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000012 /* MpvSurfacePlugin.swift */; };
+		D1A0B0000000000000000015 /* MpvSurfacePlugin+macOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0B0000000000000000014 /* MpvSurfacePlugin+macOS.swift */; };
 		DB1D492815371EB6D1A895FC /* NativeTabBarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDD6C4E9DB1D492815371EB6 /* NativeTabBarPlugin.swift */; };
 		A7C3D9E1F2B4058617293A4C /* WindowPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3D9E1F2B4058617293A4B /* WindowPlugin.swift */; };
 		90D2346A848FEEC4E0049A26 /* MydiaSidebarViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B39D7F9E90D2346A848FEEC4 /* MydiaSidebarViewController.swift */; };
@@ -94,7 +95,8 @@
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		D1A0B0000000000000000001 /* MpvApi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MpvApi.swift; sourceTree = "<group>"; };
 		D1A0B0000000000000000003 /* MpvHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MpvHostView.swift; sourceTree = "<group>"; };
-		D1A0B0000000000000000005 /* MpvSurfacePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MpvSurfacePlugin.swift; sourceTree = "<group>"; };
+		D1A0B0000000000000000012 /* MpvSurfacePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MpvSurfacePlugin.swift"; sourceTree = "<group>"; };
+		D1A0B0000000000000000014 /* MpvSurfacePlugin+macOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MpvSurfacePlugin+macOS.swift"; sourceTree = "<group>"; };
 		EDD6C4E9DB1D492815371EB6 /* NativeTabBarPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTabBarPlugin.swift; sourceTree = "<group>"; };
 		A7C3D9E1F2B4058617293A4B /* WindowPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPlugin.swift; sourceTree = "<group>"; };
 		B39D7F9E90D2346A848FEEC4 /* MydiaSidebarViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MydiaSidebarViewController.swift; sourceTree = "<group>"; };
@@ -211,6 +213,7 @@
 			isa = PBXGroup;
 			children = (
 				D1A0B0000000000000000001 /* MpvApi.swift */,
+				D1A0B0000000000000000012 /* MpvSurfacePlugin.swift */,
 			);
 			name = Shared;
 			path = ../../darwin/MpvSurface;
@@ -230,7 +233,7 @@
 			isa = PBXGroup;
 			children = (
 				D1A0B0000000000000000003 /* MpvHostView.swift */,
-				D1A0B0000000000000000005 /* MpvSurfacePlugin.swift */,
+				D1A0B0000000000000000014 /* MpvSurfacePlugin+macOS.swift */,
 			);
 			path = MpvSurface;
 			sourceTree = "<group>";
@@ -525,7 +528,8 @@
 				A7C3D9E1F2B4058617293A4C /* WindowPlugin.swift in Sources */,
 				D1A0B0000000000000000002 /* MpvApi.swift in Sources */,
 				D1A0B0000000000000000004 /* MpvHostView.swift in Sources */,
-				D1A0B0000000000000000006 /* MpvSurfacePlugin.swift in Sources */,
+				D1A0B0000000000000000013 /* MpvSurfacePlugin.swift in Sources */,
+				D1A0B0000000000000000015 /* MpvSurfacePlugin+macOS.swift in Sources */,
 				90D2346A848FEEC4E0049A26 /* MydiaSidebarViewController.swift in Sources */,
 				163054AA33AA206F975A977C /* MydiaSplitViewController.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,

@@ -22,6 +22,8 @@
 		7AB0C0DE0000000000000011 /* MpvApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE0000000000000010 /* MpvApi.swift */; };
 		7AB0C0DE0000000000000013 /* MpvHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE0000000000000012 /* MpvHostView.swift */; };
 		7AB0C0DE0000000000000015 /* MpvSurfacePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE0000000000000014 /* MpvSurfacePlugin.swift */; };
+		7AB0C0DE0000000000000022 /* BackgroundSuspension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE0000000000000021 /* BackgroundSuspension.swift */; };
+		7AB0C0DE0000000000000024 /* MpvSurfacePlugin+iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE0000000000000023 /* MpvSurfacePlugin+iOS.swift */; };
 		7AB0C0DE000000000000001C /* MpvSurfaceTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE000000000000001B /* MpvSurfaceTestSupport.swift */; };
 		7AB0C0DE000000000000001E /* MpvSurfacePluginCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE000000000000001D /* MpvSurfacePluginCoreTests.swift */; };
 		7AB0C0DE0000000000000020 /* MpvSurfacePluginIOSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB0C0DE000000000000001F /* MpvSurfacePluginIOSTests.swift */; };
@@ -78,6 +80,8 @@
 		7AB0C0DE0000000000000010 /* MpvApi.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MpvApi.swift; sourceTree = "<group>"; };
 		7AB0C0DE0000000000000012 /* MpvHostView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MpvHostView.swift; sourceTree = "<group>"; };
 		7AB0C0DE0000000000000014 /* MpvSurfacePlugin.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MpvSurfacePlugin.swift; sourceTree = "<group>"; };
+		7AB0C0DE0000000000000021 /* BackgroundSuspension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BackgroundSuspension.swift"; sourceTree = "<group>"; };
+		7AB0C0DE0000000000000023 /* MpvSurfacePlugin+iOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MpvSurfacePlugin+iOS.swift"; sourceTree = "<group>"; };
 		7AB0C0DE000000000000001B /* MpvSurfaceTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MpvSurfaceTestSupport.swift; sourceTree = "<group>"; };
 		7AB0C0DE000000000000001D /* MpvSurfacePluginCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MpvSurfacePluginCoreTests.swift; sourceTree = "<group>"; };
 		7AB0C0DE000000000000001F /* MpvSurfacePluginIOSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MpvSurfacePluginIOSTests.swift; sourceTree = "<group>"; };
@@ -131,6 +135,7 @@
 			isa = PBXGroup;
 			children = (
 				7AB0C0DE0000000000000010 /* MpvApi.swift */,
+				7AB0C0DE0000000000000014 /* MpvSurfacePlugin.swift */,
 			);
 			name = Shared;
 			path = ../../darwin/MpvSurface;
@@ -150,7 +155,8 @@
 			isa = PBXGroup;
 			children = (
 				7AB0C0DE0000000000000012 /* MpvHostView.swift */,
-				7AB0C0DE0000000000000014 /* MpvSurfacePlugin.swift */,
+				7AB0C0DE0000000000000021 /* BackgroundSuspension.swift */,
+				7AB0C0DE0000000000000023 /* MpvSurfacePlugin+iOS.swift */,
 			);
 			path = MpvSurface;
 			sourceTree = "<group>";
@@ -497,6 +503,8 @@
 				7AB0C0DE0000000000000011 /* MpvApi.swift in Sources */,
 				7AB0C0DE0000000000000013 /* MpvHostView.swift in Sources */,
 				7AB0C0DE0000000000000015 /* MpvSurfacePlugin.swift in Sources */,
+				7AB0C0DE0000000000000022 /* BackgroundSuspension.swift in Sources */,
+				7AB0C0DE0000000000000024 /* MpvSurfacePlugin+iOS.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
