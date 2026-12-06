@@ -194,7 +194,7 @@ void main() {
       expect(surface.calls, ['attach(42, 0)']);
 
       surface.attachReply.complete();
-      expect(await attached, isTrue);
+      expect(await attached, SurfaceAttach.attached);
       await binding.detach();
     });
 
@@ -216,7 +216,7 @@ void main() {
       final detached = binding.detach();
       surface.attachReply.complete();
       await detached;
-      expect(await attached, isFalse);
+      expect(await attached, SurfaceAttach.cancelled);
       expect(surface.calls, ['attach(42, 0)', 'detach(42)']);
     });
   });

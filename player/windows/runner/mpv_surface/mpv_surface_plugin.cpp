@@ -336,7 +336,10 @@ void MpvSurfacePlugin::Attach(int64_t handle, std::vector<MpvOption> options,
   if (!host_) {
     host_ = HostWindow::Create(owner_);
     if (!host_) {
-      result->Error("attach-failed", "attach: could not create the host window");
+      // Not `attach-failed`: that code means mpv refused a write, which Dart
+      // records against the app version. A window that could not be created
+      // says nothing about this libmpv.
+      result->Error("host-failed", "attach: could not create the host window");
       return;
     }
   }

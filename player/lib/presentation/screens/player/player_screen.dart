@@ -3271,11 +3271,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // position, a fresh `Player`. Nothing has played yet when it runs.
     //
     // [record] when mpv rejected gpu-next (it deselected the video track):
-    // that failure holds for this app version. So does a refused attach on
-    // Windows, where any option mpv refuses fails the attach and would fail
-    // the next one the same way. Anywhere else a view that never appeared, a
-    // refused attach or an output still not up after 2 seconds costs this
-    // playback only, and the next one tries the surface again.
+    // that failure holds for this app version. So does an attach mpv refused
+    // on Windows, where any option mpv refuses fails the attach and would
+    // fail the next one the same way (see [surfaceAttachFailureRecords]).
+    // Anything else costs this playback only, and the next one tries the
+    // surface again: a view that never appeared, an attach with no reply in
+    // time, a refused attach on macOS, or an output still not up after 2
+    // seconds.
     //
     // A transcode the policy asked for during the start check is dropped:
     // the texture player arms its own verification, which sees again
@@ -3313,13 +3315,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
 
     if (surfaceBinding != null) {
-      final attached = await surfaceBinding.attach();
+      final outcome = await surfaceBinding.attach();
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
       }
-      if (!attached) {
+      if (outcome != SurfaceAttach.attached) {
         return fallBackToTexture(
-          record: defaultTargetPlatform == TargetPlatform.windows,
+          record: surfaceAttachFailureRecords(outcome, defaultTargetPlatform),
         );
       }
     }

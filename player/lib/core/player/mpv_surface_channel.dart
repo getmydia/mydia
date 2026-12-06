@@ -66,7 +66,9 @@ abstract interface class MpvSurface {
   /// Throws a [PlatformException] (`attach-failed`) when mpv refuses a
   /// write: on macOS only `wid` or `vid` (a refused option is logged), on
   /// Windows any of them, the first refusal stopping the sequence. `wid` may
-  /// already be set, so the caller still detaches.
+  /// already be set, so the caller still detaches. Windows throws
+  /// `host-failed` when it could not create the host window: a failure
+  /// outside mpv, not a refusal.
   Future<void> attach(int handle, int viewId);
 
   /// How the output came up after `vid=auto`, checked for up to 2 seconds.

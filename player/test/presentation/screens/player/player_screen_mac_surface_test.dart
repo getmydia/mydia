@@ -67,7 +67,7 @@ class _FakeSurface implements MpvSurface {
   /// Holds every [detach] until completed, when set.
   Completer<void>? detachGate;
 
-  /// Thrown by [attach] when set, the way the plugin refuses (`no-view`).
+  /// Thrown by [attach] when set, the way the plugin fails one.
   final PlatformException? attachError;
 
   final setOptions = <(int, String, String)>[];
@@ -652,30 +652,99 @@ void main() {
     },
   );
 
+  Future<void> attachFailureFallsBack(
+    WidgetTester tester, {
+    required String code,
+    required bool records,
+  }) async {
+    final windows = defaultTargetPlatform == TargetPlatform.windows;
+    _mockPlatformViews(tester);
+    final rig = _rig();
+    final players = <_FakePlayer>[];
+    Player next() {
+      final p = _FakePlayer(handleValue: players.isEmpty ? 71 : null);
+      players.add(p);
+      return Player(platformPlayer: p);
+    }
+
+    await _mount(
+      tester,
+      rig,
+      createPlayer: next,
+      surface: _FakeSurface(attachError: PlatformException(code: code)),
+    );
+    await tester.runAsync(
+      () =>
+          pumpUntilReal(tester, () => players.length == 2 && players[1].opened),
+    );
+    await pumpUntil(tester, _playing);
+
+    expect(find.byType(Video), findsOneWidget);
+    expect(find.byType(PlayerVideoSurface), findsNothing);
+    expect(
+      players[0].opened,
+      isFalse,
+      reason: 'the fallback happens before the surface player opens',
+    );
+    expect(_log, containsAllInOrder(['attach 71', 'detach 71', 'dispose 71']));
+    expect(_log, isNot(contains('awaitVideoOutput 71')));
+    await tester.runAsync(() async {
+      expect(
+        await rig.settings.getSurfaceFailedVersion(),
+        records && windows ? _appVersion : isNull,
+        reason: '$code on ${windows ? 'Windows' : 'macOS'}',
+      );
+    });
+
+    await _unmount(tester);
+  }
+
   testWidgets(
-    'a refused attach falls back to texture, and records the failure only '
-    'on Windows',
+    'an attach mpv refused falls back to texture, and records the failure '
+    'only on Windows',
     variant: const TargetPlatformVariant({
       TargetPlatform.macOS,
       TargetPlatform.windows,
     }),
+    // On Windows any refused attach option fails every attach on this
+    // libmpv; on macOS only gpu-next not starting is version-wide.
+    (tester) =>
+        attachFailureFallsBack(tester, code: 'attach-failed', records: true),
+  );
+
+  testWidgets(
+    'an attach that failed outside mpv falls back for this playback only',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+    // A host window that could not be created says nothing about the
+    // libmpv, so it must not pin the texture path until the next update.
+    (tester) =>
+        attachFailureFallsBack(tester, code: 'host-failed', records: false),
+  );
+
+  testWidgets(
+    'on Windows an attach with no reply falls back without recording',
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
     (tester) async {
-      final windows = defaultTargetPlatform == TargetPlatform.windows;
       _mockPlatformViews(tester);
       final rig = _rig();
       final players = <_FakePlayer>[];
       Player next() {
-        final p = _FakePlayer(handleValue: players.isEmpty ? 71 : null);
+        final p = _FakePlayer(handleValue: players.isEmpty ? 72 : null);
         players.add(p);
         return Player(platformPlayer: p);
       }
 
-      await _mount(
-        tester,
-        rig,
-        createPlayer: next,
-        surface: _FakeSurface(attachError: PlatformException(code: 'no-view')),
+      // Never completed: the plugin's queue is stuck behind something else.
+      final surface = _FakeSurface()..attachGate = Completer<void>();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await tester.runAsync(
+        () => pumpUntilReal(tester, () => _log.contains('attach 72')),
       );
+      // Past the binding's 5 second attach reply timeout.
+      await tester.pump(const Duration(seconds: 6));
       await tester.runAsync(
         () => pumpUntilReal(
           tester,
@@ -685,24 +754,12 @@ void main() {
       await pumpUntil(tester, _playing);
 
       expect(find.byType(Video), findsOneWidget);
-      expect(find.byType(PlayerVideoSurface), findsNothing);
-      expect(
-        players[0].opened,
-        isFalse,
-        reason: 'the fallback happens before the surface player opens',
-      );
-      expect(
-        _log,
-        containsAllInOrder(['attach 71', 'detach 71', 'dispose 71']),
-      );
-      expect(_log, isNot(contains('awaitVideoOutput 71')));
+      expect(_log, containsAllInOrder(['attach 72', 'detach 72']));
       await tester.runAsync(() async {
         expect(
           await rig.settings.getSurfaceFailedVersion(),
-          windows ? _appVersion : isNull,
-          reason: windows
-              ? 'on Windows any refused attach option fails every attach'
-              : 'only gpu-next not starting is a version-wide failure',
+          isNull,
+          reason: 'a busy queue says nothing about this libmpv',
         );
       });
 
