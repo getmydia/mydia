@@ -124,17 +124,20 @@ Nothing from this task is committed except the findings written into the spec.
   enum class Transfer { kUnknown, kSrgb, kGamma22, kBt1886, kPq, kHlg, kLinear };
   enum class Primaries { kUnknown, kSrgb, kBt2020 };
   struct OutputDescription { Primaries primaries; Transfer transfer;
-    double min_lum; double max_lum; double reference_lum; };
+    double min_lum; double max_lum; double target_max_lum; double reference_lum; };
+  double LibplaceboPeak(const OutputDescription&);
   bool IsHdrOutput(const OutputDescription&);           // transfer == kPq
   struct SurfaceTag { bool tagged; Primaries primaries; Transfer transfer;
     double min_lum; double max_lum; double reference_lum; };
   struct ColorTarget { SurfaceTag tag;
     std::vector<std::pair<std::string, std::string>> mpv_options; };
-  // hint_on: Dart's target-colorspace-hint=yes (PQ or HLG source)
+  // hint_on: Dart's target-colorspace-hint=yes (PQ or HLG source).
+  // HDR tag is always min 0, max 10000, reference 203 (mpv's own Wayland tag);
+  // target-peak = LibplaceboPeak(output) per the spec's section 3 formula.
   ColorTarget ColorTargetFor(bool hint_on, const OutputDescription& output);
   ColorTarget ResetTarget();  // untagged; target-prim/trc/peak = auto
   ```
-- [ ] **Step 1: Write the failing tests** (plain asserts, no framework): `hdr source on pq output tags and sets pq target` (output bt2020/pq, min 0.005, max 1000, ref 406 → tagged bt2020/pq/0.005/1000/406; options `target-prim=bt2020`, `target-trc=pq`, `target-peak=1000`); `hdr source on sdr output is untagged with auto targets`; `sdr source on pq output is untagged with auto targets`; `max_lum of 0 falls back to target-peak auto` (raider's description reports a target max of 0); `options are ordered prim, trc, peak`.
+- [ ] **Step 1: Write the failing tests** (plain asserts, no framework): `hdr source on pq output tags 0/10000/203 and rescales the peak` (output bt2020/pq, min 0.005, max 1000, ref 406, target max 0 → tagged bt2020/pq/0/10000/203; options `target-prim=bt2020`, `target-trc=pq`, `target-peak=` (1000-0.005)*(203-0.005)/(406-0.005)+0.005 formatted); `raider's description gives a peak near 5000` (max 10000, target max 0, ref 406 → peak within 1 of 4999.5); `target max wins over max when non-zero`; `a peak within 0.01 of 203 rounds to 203` (ref 203, max 203); `hdr source on sdr output is untagged with auto targets`; `sdr source on pq output is untagged with auto targets`; `options are ordered prim, trc, peak`.
 - [ ] **Step 2:** Configure and run: `cmake -S player/linux -B /tmp/<unique>/linux-ct -DBUILD_TESTING=ON && cmake --build /tmp/<unique>/linux-ct --target color_target_test && ctest --test-dir /tmp/<unique>/linux-ct -R color_target`. Expected: FAIL (link error or assertion).
 - [ ] **Step 3:** Implement `ColorTargetFor` and `ResetTarget` per the spec's colour table. `target-peak` is formatted with no trailing zeros (`1000`, `406.5`).
 - [ ] **Step 4:** Rerun the ctest. Expected: PASS.
@@ -170,9 +173,9 @@ Nothing from this task is committed except the findings written into the spec.
   ```
 - Consumes: Task 4 `OutputDescription`.
 
-- [ ] **Step 1: Write the failing test** `output_description_test.cc`: feeding the info events raider reports (primaries_named bt2020, tf_named st2084_pq, luminances min 0.005 max 10000 reference 406, target_luminances 0/0) yields `{kBt2020, kPq, 0.005, 10000, 406}` with `max_lum` taken from `target_luminances` when non-zero, else from `luminances`; an `srgb` description yields `IsHdrOutput == false`.
+- [ ] **Step 1: Write the failing test** `output_description_test.cc`: feeding the info events raider reports (primaries_named bt2020, tf_named st2084_pq, luminances min 0.005 max 10000 reference 406, target_luminances 0/0) yields `{kBt2020, kPq, 0.005, 10000, 0, 406}` (`max_lum` from `luminances`, `target_max_lum` from `target_luminances`); an `srgb` description yields `IsHdrOutput == false`.
 - [ ] **Step 2:** Run the ctest as in Task 4. Expected: FAIL.
-- [ ] **Step 3:** Implement the parser and `WaylandDisplay`. Bind globals on the private queue with `wl_proxy_create_wrapper`. EGL 10-bit check: `eglChooseConfig` with `EGL_RED_SIZE 10, GREEN 10, BLUE 10, ALPHA 2, EGL_SURFACE_TYPE EGL_WINDOW_BIT`, on `eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl_display)`.
+- [ ] **Step 3:** Implement the parser and `WaylandDisplay`. Dispatch the private queue continuously after attach (a GLib source on the queue's fd via `wl_display_prepare_read_queue`/`read_events`/`dispatch_queue_pending`), or `wl_surface.enter` and the description's `changed` never arrive (spike finding). Never `eglTerminate` the `EGLDisplay`: GDK shares it for the same `wl_display`. Bind globals on the private queue with `wl_proxy_create_wrapper`. EGL 10-bit check: `eglChooseConfig` with `EGL_RED_SIZE 10, GREEN 10, BLUE 10, ALPHA 2, EGL_SURFACE_TYPE EGL_WINDOW_BIT`, on `eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl_display)`.
 - [ ] **Step 4:** Rerun the ctest. Expected: PASS. Build the app (`./dev player linux build` or `flutter build linux`). Expected: compiles on the host; the Flatpak build also compiles it (`./dev player flatpak build`).
 - [ ] **Step 5: Commit** `feat(player): probe Wayland colour management from the Linux runner`.
 
@@ -196,7 +199,7 @@ Nothing from this task is committed except the findings written into the spec.
   - `detach {handle}`: teardown in the Global Constraints order; replies within 3 s.
   - `EventChannel('mydia/mpv-surface/display')` events: `{'screenName': str, 'hdr': bool, 'primaries': 'bt2020'|'srgb'|…, 'transfer': 'pq'|…, 'maxLuminance': double, 'referenceLuminance': double}`.
 
-- [ ] **Step 1:** Implement the attachment and plugin to the contract above. Subsurface position = rect origin × dpr + FlView's offset inside the toplevel (`gtk_widget_translate_coordinates` to the toplevel, which includes the CSD shadow margin). Add the `mydia-video` style class on the first attach, remove on the last detach. Run teardown from the window's `destroy` signal for any live attachment. `TrackOutputs`'s callback recomputes `ColorTargetFor` with the current hint and reapplies it. A failed `eglSwapBuffers` or lost context on the render thread detaches that attachment and emits `{'event': 'surfaceLost'}` on the display channel; Dart (Task 7) falls back to the texture for that playback without recording a failure.
+- [ ] **Step 1:** Implement the attachment and plugin to the contract above. Set mpv's Wayland clipboard off on the surface's handle before `mpv_initialize` side effects matter (spike: libmpv opens a second Wayland connection and binds `wl_seat` for its clipboard; use the clipboard backend option in the pinned commit's `options/options.c`). The `mydia-video` transparent style is also what makes GTK drop the toplevel's opaque region; Flutter draws in its own sibling subsurface above the toplevel. Subsurface position = rect origin × dpr + FlView's offset inside the toplevel (`gtk_widget_translate_coordinates` to the toplevel, which includes the CSD shadow margin). Add the `mydia-video` style class on the first attach, remove on the last detach. Run teardown from the window's `destroy` signal for any live attachment. `TrackOutputs`'s callback recomputes `ColorTargetFor` with the current hint and reapplies it. A failed `eglSwapBuffers` or lost context on the render thread detaches that attachment and emits `{'event': 'surfaceLost'}` on the display channel; Dart (Task 7) falls back to the texture for that playback without recording a failure.
 - [ ] **Step 2:** Build and run the app on raider; from a debug-only Dart hook (Task 7 wires the real one), call `eligibility`. Expected: `{'surface': true, 'gpuNextRenderer': true, 'reason': null}` in the Flatpak; `surface: false, reason: notWayland` with `GDK_BACKEND=x11`.
 - [ ] **Step 3:** Run `WAYLAND_DEBUG=client` through one attach, play, detach cycle (after Task 7, or with the spike harness). Expected: no `error` events; `wl_subsurface.destroy` precedes `wl_surface.destroy`.
 - [ ] **Step 4: Commit** `feat(player): render mpv gpu-next into a colour-managed Wayland subsurface`.

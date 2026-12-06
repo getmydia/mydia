@@ -254,8 +254,21 @@ otherwise.
 
 | Source | Output in HDR mode (PQ description) | Output in SDR mode |
 | --- | --- | --- |
-| PQ, HLG, DV | surface tagged parametric `bt2020` + `st2084_pq`, luminances from the output; mpv `target-prim=bt2020`, `target-trc=pq`, `target-peak=<output max>` | surface untagged; mpv target left auto, libplacebo tonemaps to SDR |
+| PQ, HLG, DV | surface tagged parametric `bt2020` + `st2084_pq`, luminances min 0, max 10000, reference 203; mpv `target-prim=bt2020`, `target-trc=pq`, `target-peak=<output peak on libplacebo's 203-nit scale>` (below) | surface untagged; mpv target left auto, libplacebo tonemaps to SDR |
 | SDR | surface untagged; mpv target left auto | surface untagged; mpv target left auto |
+
+The tag and the peak copy what mpv's own `vo=gpu-next` does on Wayland
+(`video/out/wayland_common.c` at `2a106158f`), so the player looks the same as
+mpv on the same screen. The surface's reference is 203 nits (BT.2408 diffuse
+white), and the compositor maps it to the output's reference (406 on raider), so
+HDR diffuse white lands at UI white. Wayland luminances are relative to the
+reference, while libplacebo assumes 203, so the output's peak is rescaled:
+`peak = (max - min) * (203 - min) / (ref - min) + min`, with `max` the output's
+target max luminance when it is non-zero and its max luminance otherwise. On
+raider (min 0.005, max 10000, target max 0, ref 406) that is about 5000. A
+result within 0.01 of 203 is rounded to 203. The spike measured the other
+choice (the output's own luminances in the tag): Mutter honours the tag's
+reference, and HDR diffuse white then showed at half of UI white.
 
 libplacebo applies the RPU and maps to the panel's real peak, so the
 compositor receives content already inside the panel's range and does not
@@ -402,6 +415,11 @@ A recorded failure is cleared by an app update, as on macOS.
 - `player/docs/packaging.md`: the mpv commit pin and its retirement at 0.42.
 
 ## Spike findings (2026-12-06)
+
+The amendments listed at the end of this section are folded in: the reference
+white is ruled in section 3 (copy mpv), and the plan carries the event-queue
+dispatch, the clipboard switch-off, the opaque-region note and the shared
+`EGLDisplay` rule.
 
 Run on raider (RX 6650 XT, radeonsi, Mesa 26.3.1, Gala 8.6.2 on Mutter 48.7)
 with throwaway code: a `flutter create` app whose runner is a copy of the
