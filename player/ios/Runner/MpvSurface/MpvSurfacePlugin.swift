@@ -208,7 +208,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
         return
       }
       // Read on main, before the hop: `metalLayer` belongs to UIKit/CA.
-      let wid = String(Int(bitPattern: Unmanaged.passUnretained(view.metalLayer).toOpaque()))
+      let wid = view.mpvWid
       // The newest view is the sole owner of the handle. Flutter can build
       // the replacement UiKitView (route change, fullscreen rebuild) before
       // it disposes the old one, and the old one leaving its window must not

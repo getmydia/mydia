@@ -190,7 +190,7 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
         return
       }
       // Read on main, before the hop: the view belongs to AppKit.
-      let wid = String(Int(bitPattern: Unmanaged.passUnretained(view).toOpaque()))
+      let wid = view.mpvWid
       // The newest view is the sole owner of the handle. Flutter can build
       // the replacement AppKitView (route change, fullscreen rebuild) before
       // it disposes the old one, and the old one leaving its window must not
