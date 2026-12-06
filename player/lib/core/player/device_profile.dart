@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'codec_profile.dart';
@@ -139,7 +140,33 @@ class DeviceProfileHolder {
 
   /// Null until the probe resolves, then kept in sync with the active output
   /// path when [syncSurfaceProfileHdrFormats] runs.
-  DeviceProfile? profile;
+  DeviceProfile? get profile => _profile;
+  set profile(DeviceProfile? value) {
+    _profile = value;
+    if (value != null && !_ready.isCompleted) _ready.complete(value);
+  }
+
+  DeviceProfile? _profile;
+  final Completer<DeviceProfile> _ready = Completer<DeviceProfile>();
+
+  /// [profile], waiting up to [timeout] for the probe when it has not
+  /// resolved yet. Null when the probe is still running at the deadline.
+  ///
+  /// For a server that decides direct play from a profile the client sends
+  /// once per playback (Jellyfin's `PlaybackInfo`, Plex's profile extra):
+  /// asking before the probe answers would advertise the h264-only floor,
+  /// and the server would transcode a file this device plays directly. The
+  /// probe only runs once something reads `deviceProfileHolderProvider`; a
+  /// caller that has not makes this wait out [timeout] for nothing.
+  Future<DeviceProfile?> settled({
+    Duration timeout = const Duration(seconds: 5),
+  }) {
+    final current = _profile;
+    if (current != null) return Future.value(current);
+    return _ready.future
+        .then<DeviceProfile?>((p) => _profile ?? p)
+        .timeout(timeout, onTimeout: () => _profile);
+  }
 
   /// Latest output path requested before [profile] was populated by the
   /// startup probe, applied as soon as [applyDetectedProfile] assigns it.

@@ -44,6 +44,69 @@ void main() {
     expect(subs, contains(equals({'Format': 'srt', 'Method': 'External'})));
   });
 
+  test('the device profile carries the probed codec limits', () {
+    final p = jellyfinDeviceProfile(
+      const DeviceProfile(
+        containers: ['mkv'],
+        videoCodecs: ['hevc'],
+        audioCodecs: ['eac3'],
+        hdrFormats: [],
+        codecProfiles: [
+          CodecProfile(
+            type: 'video',
+            codec: 'hevc',
+            conditions: [
+              ProfileCondition(
+                property: ProfileProperty.videoBitDepth,
+                condition: ProfileComparison.lessThanEqual,
+                value: '8',
+              ),
+            ],
+          ),
+          CodecProfile(
+            type: 'audio',
+            codec: 'eac3',
+            conditions: [
+              ProfileCondition(
+                property: ProfileProperty.audioChannels,
+                condition: ProfileComparison.lessThanEqual,
+                value: '2',
+                isRequired: false,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(p['CodecProfiles'], [
+      {
+        'Type': 'Video',
+        'Codec': 'hevc',
+        'Conditions': [
+          {
+            'Condition': 'LessThanEqual',
+            'Property': 'VideoBitDepth',
+            'Value': '8',
+            'IsRequired': true,
+          },
+        ],
+      },
+      {
+        'Type': 'VideoAudio',
+        'Codec': 'eac3',
+        'Conditions': [
+          {
+            'Condition': 'LessThanEqual',
+            'Property': 'AudioChannels',
+            'Value': '2',
+            'IsRequired': false,
+          },
+        ],
+      },
+    ]);
+    expect(jellyfinDeviceProfile(null)['CodecProfiles'], isEmpty);
+  });
+
   test('reads the session id and each source\'s support', () {
     final info = JellyfinPlaybackInfo.fromJson(const {
       'PlaySessionId': 'ps1',

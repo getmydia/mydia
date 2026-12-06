@@ -621,10 +621,20 @@ platform keeps media_kit's `Video` widget and stock libraries.
 `PlayerVideoSurface` (`presentation/widgets/video_surface/`) is an
 `AppKitView` for the `mydia/mpv-surface` platform view, with
 `MydiaSubtitleView` (text subtitles) and the chrome stacked over it. The
-native side is `macos/Runner/MpvSurface/`: `MpvHostView` is the layer-backed
-view mpv embeds its own view into, and `MpvSurfacePlugin` talks to libmpv
-through the player's handle. The screen builds no `VideoController` on this
-path.
+native side is `MpvSurfacePlugin`, which talks to libmpv through the
+player's handle, and `MpvHostView`, the layer-backed view mpv embeds its own
+view into. The screen builds no `VideoController` on this path.
+
+The plugin is one Swift source for iOS and macOS. Its core
+(`darwin/MpvSurface/MpvSurfacePlugin.swift`, with `MpvApi.swift`) is in both
+Runner targets; `MpvHostView` and the `MpvSurfacePlugin+iOS` or `+macOS`
+extension (registration, view creation, the screen read, and on iOS
+backgrounding through `BackgroundSuspension`) live in each
+`<platform>/Runner/MpvSurface/`. The core's `#if os()` sections are only the
+imports, the stored properties and `init` parameters one platform has, and
+the background checks, which are always false on macOS. The tests split the
+same way: `darwin/RunnerTests/` for the shared behavior, and a platform file
+in each `RunnerTests`.
 
 - `attach` writes `wid` (the host view's pointer), then the options in
   `surfaceAttachOptions()` (`core/player/surface_attach_options.dart`), then
@@ -803,8 +813,10 @@ its first texture upload, and media_kit's texture path finds no accelerated
 OpenGL pixel format and traps in `OpenGLHelpers.createPixelFormat`. The file
 detects that GPU and skips every case, so running it on such a machine is
 harmless and tests nothing. What the job does run is `RunnerTests`
-(`macos/RunnerTests`, through `xcodebuild test`), which covers the surface
-plugin and the window plugin without playing video. Linux playback is the
+(`macos/RunnerTests` plus the shared `darwin/RunnerTests`, through
+`xcodebuild test`), which covers the surface plugin and the window plugin
+without playing video. `Test / iOS native` runs the iOS `RunnerTests` the
+same way on a simulator. Linux playback is the
 only real playback CI covers (`testing.md`, "The playback E2E"). Prepare
 all the fixtures first: the generator writes every clip but `sdr_subs.mkv`,
 which the second step muxes (through `nix shell nixpkgs#ffmpeg-full` when no

@@ -168,3 +168,21 @@ Future<bool> stashProbe(
     return e.kind != SourceErrorKind.unreachable;
   }
 }
+
+/// Whether the Stash server at [base] refuses a request that carries no API
+/// key, so an account with no key stored cannot be what the viewer set up.
+/// Throws when the server could not be asked.
+Future<bool> stashRefusesWithoutKey(SourceHttp http, Uri base) async {
+  try {
+    await http.send(
+      'POST',
+      stashUnder(base, '/graphql'),
+      body: {'query': stashSystemStatus},
+      timeout: const Duration(seconds: 5),
+    );
+    return false;
+  } on SourceException catch (e) {
+    if (e.kind == SourceErrorKind.unauthorized) return true;
+    rethrow;
+  }
+}

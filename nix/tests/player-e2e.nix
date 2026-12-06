@@ -1,11 +1,16 @@
 # Test / Player E2E: the Flutter player's integration tests against a real
-# server and metadata-relay, as three VMs on the test VLAN (no internet).
+# server, metadata-relay and Jellyfin, as four VMs on the test VLAN (no
+# internet).
 #
 #   relay    packages.metadata-relay, with a test-only environment, on
 #            port 4001.
 #   server   the NixOS module (nix/module.nix) on packages.default, in E2E
 #            configuration. mydia-e2e-seed, a oneshot after mydia.service,
 #            runs scripts/e2e/seed.sh and then writes /run/mydia-e2e-seeded.
+#   jellyfin services.jellyfin from nixpkgs. jellyfin-e2e-seed, a oneshot
+#            after jellyfin.service, runs scripts/e2e/seed-jellyfin.sh (the
+#            startup wizard, a user, one HEVC/EAC3 movie) and then writes
+#            /run/jellyfin-e2e-seeded.
 #   client   `flutter test -d linux integration_test/all_tests.dart` under
 #            Xvfb, through scripts/e2e/run-tests.sh, on a copy of
 #            player-codegen with the crane-built p2p library. The app is
@@ -25,7 +30,7 @@
 # retries claim-code generation for 60 s, which covers it.
 #
 # Readiness is capped at 300 s from boot: relay /health, server /health,
-# the seeded marker and scripts/e2e/assert-seeded.sh. Any failure prints the
+# the seeded markers and scripts/e2e/assert-seeded.sh. Any failure prints the
 # journals of both services (and the seed unit). On success the journals and
 # the client's log are copied into $out.
 { pkgs, lib, mydiaPackage, relayPackage, ciPlayer }:
@@ -38,12 +43,15 @@ let
       ../../scripts/e2e/seed.sh
       ../../scripts/e2e/assert-seeded.sh
       ../../scripts/e2e/run-tests.sh
+      ../../scripts/e2e/seed-jellyfin.sh
     ];
   };
 
   adminEmail = "admin@test.local";
   adminPassword = "testpassword123";
   p2pPort = 4100;
+  jellyfinUser = "e2e";
+  jellyfinPassword = "e2epassword";
 
   # The client builds the Linux app outside the sandbox, so it has none of
   # stdenv's setup hooks (PKG_CONFIG_PATH for gtk3 and its propagated
@@ -73,7 +81,7 @@ let
   # The server and relay by VLAN address, not host name: the app under test
   # resolves MYDIA_URL's host through glibc and the guest's nscd, which once
   # answered `server` with EAI_AGAIN mid-suite (.github/ci-flakes.md).
-  mkClientRun = { serverIp, relayIp }: pkgs.writeShellScript "player-e2e-client" ''
+  mkClientRun = { serverIp, relayIp, jellyfinIp }: pkgs.writeShellScript "player-e2e-client" ''
     set -euo pipefail
     source ${clientEnv}
     # The VM's own tools (sh, coreutils) after the captured ones.
@@ -98,6 +106,9 @@ let
     export RELAY_URL=http://${relayIp}:4001
     export E2E_ADMIN_EMAIL=${adminEmail}
     export E2E_ADMIN_PASSWORD=${adminPassword}
+    export JELLYFIN_URL=http://${jellyfinIp}:8096
+    export JELLYFIN_USER=${jellyfinUser}
+    export JELLYFIN_PASSWORD=${jellyfinPassword}
     export E2E_TEST_TARGET=integration_test/all_tests.dart
     # run-tests.sh fails the run when fewer playback tests pass than it pins.
     export ASSERT_TEST_COUNT=${../../scripts/ci/assert-test-count.sh}
@@ -217,6 +228,43 @@ pkgs.testers.nixosTest {
       virtualisation.cores = 2;
     };
 
+  # jellyfin_playback_test.dart's server. Jellyfin looks for metadata online
+  # and finds no network; the movie still lists, under its folder name.
+  nodes.jellyfin = { ... }: {
+    services.jellyfin = {
+      enable = true;
+      openFirewall = true;
+    };
+    systemd.services.jellyfin-e2e-seed = {
+      description = "Seed the E2E movie and user into Jellyfin";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "jellyfin.service" ];
+      requires = [ "jellyfin.service" ];
+      # jellyfin-ffmpeg for libx265 and the EAC3 encoder.
+      path = [ pkgs.bash pkgs.coreutils pkgs.curl pkgs.jq pkgs.jellyfin-ffmpeg ];
+      environment = {
+        JELLYFIN_URL = "http://localhost:8096";
+        JELLYFIN_USER = jellyfinUser;
+        JELLYFIN_PASSWORD = jellyfinPassword;
+        JELLYFIN_MEDIA_DIR = "/srv/media/movies";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        rm -f /run/jellyfin-e2e-seeded
+        bash ${e2eScripts}/seed-jellyfin.sh
+        touch /run/jellyfin-e2e-seeded
+      '';
+    };
+    virtualisation.memorySize = 2048;
+    virtualisation.cores = 2;
+    # Jellyfin refuses to start with under 2 GiB free in its data
+    # directory, and the default disk leaves about 800 MiB.
+    virtualisation.diskSize = 4096;
+  };
+
   nodes.client = { ... }: {
     # Mesa for the Flutter engine's GL under Xvfb.
     hardware.graphics.enable = true;
@@ -237,6 +285,7 @@ pkgs.testers.nixosTest {
       clientRunLogged = builtins.seq checkedRelayUrl mkClientRunLogged {
         serverIp = nodes.server.networking.primaryIPAddress;
         relayIp = nodes.relay.networking.primaryIPAddress;
+        jellyfinIp = nodes.jellyfin.networking.primaryIPAddress;
       };
     in
     ''
@@ -247,6 +296,8 @@ pkgs.testers.nixosTest {
             (relay, "metadata-relay"),
             (server, "mydia"),
             (server, "mydia-e2e-seed"),
+            (jellyfin, "jellyfin"),
+            (jellyfin, "jellyfin-e2e-seed"),
         ]:
             _, out = machine.execute(f"journalctl -u {unit}.service --no-pager")
             print(f"===== journal of {unit} on {machine.name} =====")
@@ -274,6 +325,12 @@ pkgs.testers.nixosTest {
             server.succeed(
                 "E2E_ADMIN_EMAIL=${adminEmail} sh ${e2eScripts}/assert-seeded.sh"
             )
+        with subtest("jellyfin seeded"):
+            jellyfin.wait_until_succeeds(
+                "test -f /run/jellyfin-e2e-seeded || systemctl is-failed --quiet jellyfin-e2e-seed.service",
+                timeout=left(),
+            )
+            jellyfin.succeed("test -f /run/jellyfin-e2e-seeded")
         client.wait_for_unit("multi-user.target", timeout=left())
 
         with subtest("player integration tests"):
@@ -297,6 +354,8 @@ pkgs.testers.nixosTest {
     relay.copy_from_machine("/tmp/metadata-relay.log")
     server.succeed("journalctl -u mydia.service -u mydia-e2e-seed.service --no-pager > /tmp/mydia.log")
     server.copy_from_machine("/tmp/mydia.log")
+    jellyfin.succeed("journalctl -u jellyfin.service -u jellyfin-e2e-seed.service --no-pager > /tmp/jellyfin.log")
+    jellyfin.copy_from_machine("/tmp/jellyfin.log")
     client.copy_from_machine("/tmp/player-e2e.log")
   '';
 }

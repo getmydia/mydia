@@ -1,3 +1,6 @@
+import '../../../core/player/device_profile_provider.dart'
+    show deviceProfileHolderProvider;
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -208,6 +211,7 @@ class _QueuePlayerScreenState extends ConsumerState<QueuePlayerScreen> {
             currentItem.fileId,
             proxy: () => ref.read(mediaProxyProvider),
             bridge: () => ref.read(filesCastBridgeProvider),
+            profiles: ref.read(deviceProfileHolderProvider),
           );
     if (session == null) {
       return Scaffold(

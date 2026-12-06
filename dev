@@ -589,7 +589,7 @@ case "$COMMAND" in
                 nix build .#checks.x86_64-linux.player-e2e -L \
                     --out-link result-player-e2e || e2e_exit=$?
                 if [ "$e2e_exit" -eq 0 ]; then
-                    echo -e "${GREEN}Passed. Logs: result-player-e2e/{player-e2e,mydia,metadata-relay}.log${NC}"
+                    echo -e "${GREEN}Passed. Logs: result-player-e2e/{player-e2e,mydia,metadata-relay,jellyfin}.log${NC}"
                 fi
                 exit "$e2e_exit"
                 ;;
