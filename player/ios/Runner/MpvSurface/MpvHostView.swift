@@ -14,6 +14,11 @@ final class MpvHostView: UIView {
   /// when `attach` arrives and cleared when a detach for it is requested.
   var attachedHandle: Int?
 
+  /// The address mpv takes as `wid`: `metalLayer`, which MoltenVK renders into. Main only.
+  var mpvWid: String {
+    String(Int(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))
+  }
+
   /// Called with `attachedHandle` when the view leaves its window while
   /// still attached (hot restart, an error path that skipped `detach`).
   var onLeaveWindow: ((Int) -> Void)?
