@@ -33,6 +33,21 @@ class SourceSecrets {
   Future<String?> accountToken(ProviderAccount account) =>
       _storage.read(_accountKey(account));
 
+  /// Whether [account]'s token is stored: true or false when the keychain
+  /// says so, null when it cannot (a locked keychain, a failed read, or
+  /// storage that answers null for both). Only false proves the token is
+  /// gone, as it is on a phone restored from another one's app data.
+  Future<bool?> hasAccountToken(ProviderAccount account) async {
+    if (_storage case final StrictAuthRead strict) {
+      try {
+        return await strict.readStrict(_accountKey(account)) != null;
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
   Future<void> writeAccountToken(ProviderAccount account, String token) =>
       _storage.write(_accountKey(account), token);
 
