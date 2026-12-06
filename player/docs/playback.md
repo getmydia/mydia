@@ -647,11 +647,13 @@ path.
 - `detach` sets `vid=no` and waits for `current-vo` to clear, so the output is
   gone while its host view still exists. Both dispose paths call it before
   `player.dispose()`. The plugin gives up after 3 seconds; if the output is
-  still there it keeps the host views alive for good, since mpv may still
-  reach them. The Dart side waits for the reply for at most 5 seconds, which
-  also covers a `vid=no` write stuck behind a blocked mpv core, then disposes
-  anyway. A host view leaving its window without a detach (hot restart, an
-  error path) detaches from `viewWillMove(toWindow: nil)`.
+  still there it keeps the host views alive for good, since mpv may still reach
+  them. The Dart side waits for the reply for at most 7 seconds, then disposes
+  anyway: the plugin's serial queue may hold an `awaitVideoOutput` (2 seconds)
+  ahead of the detach's own wait (3 seconds), and giving up sooner would free
+  the mpv handle while the queue still reads it. A host view leaving its window
+  without a detach (hot restart, an error path) detaches from
+  `viewWillMove(toWindow: nil)`.
 - `target-colorspace-hint` starts off and `MpvSurfaceBinding` turns it on
   once `videoParams` reports a PQ or HLG source (`colorspaceHintFor`), so
   only HDR gets the PQ or HLG swapchain that macOS composites with EDR. SDR
@@ -728,11 +730,12 @@ healthy start never turns HDR off until the next update.
 
 ### The Windows surface
 
-On Windows the same `MpvSurface` interface (`core/player/mpv_surface_channel.dart`)
-is implemented by `windows/runner/mpv_surface/mpv_surface_plugin.cpp`, so the
-player screen has one code path for both surfaces. There is no platform view,
-so the `viewId` passed to `attach` is ignored. mpv runs `gpu-next` on d3d11 and
-draws into a host window; the design is
+On Windows the same `MpvSurface` interface
+(`core/player/mpv_surface_channel.dart`) is implemented by
+`windows/runner/mpv_surface/mpv_surface_plugin.cpp`, so the player screen has
+one code path for both surfaces. There is no platform view, so the `viewId`
+passed to `attach` is ignored. mpv runs `gpu-next` on d3d11 and draws into a
+host window; the design is
 `design/specs/2026-12-06-player-windows-hdr-output-design.md`, whose "Spike
 findings" record what was verified.
 
@@ -741,7 +744,9 @@ findings" record what was verified.
   Flutter. It is unowned because Windows always keeps an owned window above
   its owner. The runner re-places it directly behind the Flutter window on
   every `WM_WINDOWPOSCHANGED` and mirrors the Flutter window's topmost state.
-  `attach` creates it and `detach` destroys it.
+  The first `attach` creates it and a later one reuses it. A `detach` whose
+  output cleared destroys it; one that timed out hides it and keeps it for
+  the life of the app, since mpv may still render into it.
 - While a player is attached the Flutter window is made see-through, so the
   video shows under Flutter's chrome and overlays. `SetTransparent` turns on
   DWM blur-behind with an empty region (`DwmEnableBlurBehindWindow` with
@@ -757,17 +762,25 @@ findings" record what was verified.
   where macOS reads `HDR output, PQ, headroom 3.0x`.
 - The legacy switch and the failure marker above apply on Windows too: the
   switch puts the next playback back on media_kit's texture path.
+- Unlike macOS, an attach mpv refused records the failure marker on Windows.
+  The plugin fails the attach on any option mpv refuses (`attach-failed`),
+  and the next playback on this libmpv would be refused the same way. Only
+  that refusal records (`surfaceAttachFailureRecords`): a host window that
+  could not be created (`host-failed`), an attach with no reply within 5
+  seconds or a detach that came first falls back for that playback only.
+  There is no platform view to wait for, so an attach started while the
+  window is minimized, or behind the cast placeholder, does not time out.
 
 ### The libmpv build
 
 This section is about macOS and iOS; Windows has its own libmpv, covered in
-`packaging.md`. Stock libmpv cannot embed `gpu-next` on macOS: its mac output ignores `wid` and
-opens a window of its own. The app therefore ships a `video-hdr` build from
-the fork `getmydia/libmpv-darwin-build` (branch `mydia/video-hdr`), consumed by
-`packages/media_kit_libs_macos_video_hdr` through `dependency_overrides`. It
-adds libplacebo (with shaderc), MoltenVK linked directly (no Vulkan loader),
-and a patch that makes `wid` an `NSView` host. The package README lists the
-Apache-2.0 notices.
+`packaging.md`. Stock libmpv cannot embed `gpu-next` on macOS: its mac output
+ignores `wid` and opens a window of its own. The app therefore ships a
+`video-hdr` build from the fork `getmydia/libmpv-darwin-build` (branch
+`mydia/video-hdr`), consumed by `packages/media_kit_libs_macos_video_hdr`
+through `dependency_overrides`. It adds libplacebo (with shaderc), MoltenVK
+linked directly (no Vulkan loader), and a patch that makes `wid` an `NSView`
+host. The package README lists the Apache-2.0 notices.
 
 To bump it:
 
@@ -885,4 +898,6 @@ standalone profile app, the `windows-surface-test-app` artifact, for a
 machine with Windows HDR on: it reads clips from `C:/mydia-hdr/fixtures`
 and writes mpv logs to `C:/mydia-hdr/logs`; run `mydia-player.exe` from a
 console to see the results. HDR output itself is only checked there and on
-the maintainer's hardware.
+the maintainer's hardware. The same job first builds and runs the runner's
+C++ unit tests (`windows/runner/tests`, GoogleTest under ctest); they also
+configure standalone on Linux with `cmake -S windows/runner/tests`.

@@ -241,7 +241,11 @@ onto `DisplayInfo`: `edrHeadroom` is peak divided by SDR white when HDR is on,
 - **Manual, on HDR hardware**: the reference-white clips from spec 2 (SDR
   content at 203 nits plus 203, 1,000 and 4,000-nit patches) for HDR10, HLG,
   DV 8.1 and DV 5. Resize, fullscreen, minimize, a second monitor, and
-  subtitles at SDR white.
+  subtitles at SDR white. Clicks and keys over the video reach Flutter, never
+  the host window. Moving the app to another virtual desktop (Task View,
+  "Move to") takes the video with the window, and Win+D (show desktop) hides
+  the video with the window: an unowned `WS_EX_TOOLWINDOW` host may not
+  follow the app in either.
 
 ## Risks
 

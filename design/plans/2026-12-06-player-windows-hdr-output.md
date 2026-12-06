@@ -401,4 +401,8 @@ DV 5 show highlights above UI white with the 203-nit patch matching Flutter's
 white; resize, fullscreen, minimize and restore keep the video aligned; drag
 to a second (SDR) monitor tonemaps without a restart; toggle Windows HDR
 mid-play; subtitles sit at SDR white; the legacy switch restores the texture
-path on the next playback.
+path on the next playback; clicks and keys over the video reach Flutter, never
+the host window; moving the app to another virtual desktop (Task View, "Move
+to") takes the video with the window; Win+D (show desktop) hides the video
+with the window. The host is an unowned `WS_EX_TOOLWINDOW` window, which
+Windows may not move with the app in the last two.
