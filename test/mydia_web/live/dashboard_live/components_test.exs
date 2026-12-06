@@ -26,44 +26,49 @@ defmodule MydiaWeb.DashboardLive.ComponentsTest do
     assert html =~ "hero-film"
   end
 
-  describe "hover lift" do
-    @lift "motion-safe:hover:-translate-y-0.5"
+  describe "poster tilt" do
+    # daisyUI hover-3d: the card, then eight empty hover zones.
+    defp tilt(html, id) do
+      doc = LazyHTML.from_fragment(html)
+      class = doc |> LazyHTML.query("##{id}") |> LazyHTML.attribute("class") |> List.first()
+      {class, doc |> LazyHTML.query("##{id} > div") |> Enum.count()}
+    end
 
-    defp tile_classes(navigate) do
+    defp stat_tile_html(navigate) do
       render_component(&Components.stat_tile/1,
-        id: "tile-lift",
+        id: "tile-tilt",
         icon: "hero-film",
         label: "Movies",
         value: 3,
         caption: "in library",
         navigate: navigate
       )
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query("#tile-lift")
-      |> LazyHTML.attribute("class")
-      |> List.first()
     end
 
-    test "a linked stat tile lifts on hover and a plain one stays still" do
-      assert tile_classes("/media") =~ @lift
-      refute tile_classes(nil) =~ @lift
+    test "a linked stat tile tilts and a plain one stays still" do
+      assert {"hover-3d" <> _, 9} = tilt(stat_tile_html("/media"), "tile-tilt")
+
+      {class, _} = tilt(stat_tile_html(nil), "tile-tilt")
+      refute class =~ "hover-3d"
     end
 
-    test "a quick action card lifts on hover and on keyboard focus" do
-      [class] =
+    test "a quick action card tilts and keeps its border on the card" do
+      html =
         render_component(&Components.quick_action_card/1,
-          id: "qa-lift",
+          id: "qa-tilt",
           navigate: "/test",
           icon: "hero-star",
           title: "Starred",
-          description: "Starred items"
+          description: "Starred items",
+          border_class: "border-warning"
         )
-        |> LazyHTML.from_fragment()
-        |> LazyHTML.query("#qa-lift")
-        |> LazyHTML.attribute("class")
 
-      assert class =~ @lift
-      assert class =~ "motion-safe:focus-visible:-translate-y-0.5"
+      assert {"hover-3d" <> _, 9} = tilt(html, "qa-tilt")
+
+      assert html
+             |> LazyHTML.from_fragment()
+             |> LazyHTML.query("#qa-tilt > .card.border-warning")
+             |> Enum.count() == 1
     end
   end
 

@@ -329,36 +329,28 @@ defmodule MydiaWeb.PersonComponents do
     """
   end
 
-  # A linked portrait morphs from the circle into the full 2:3 photo on hover
-  # or keyboard focus. The square wrapper keeps the circle's footprint in the
-  # layout and the image grows out of it downward, absolutely positioned and
-  # above the name, so nothing around it moves. 150% of the width is 2:3; the
-  # name and character lines under the circle are taller than the extra half,
-  # so the portrait stays inside the card and a poster rail's padding never
-  # clips it. The radius goes 50% to rounded-box rather than from
-  # rounded-full, whose infinite radius cannot interpolate and would snap.
+  # Card avatars are rounded squares. A linked one pops out 1.35x on hover or
+  # keyboard focus, scaling from its bottom edge so it grows up and out and
+  # never covers the name and role under it. `mt-5` is the room it grows
+  # into: 1.35x of the 80px desktop avatar adds 28px plus the 2px ring, and
+  # with a poster rail's 12px padding 20px keeps it clear of the rail's clip
+  # edge (a horizontal scroller clips vertically too).
   defp cast_person_body(assigns) do
     ~H"""
     <%= if @profile_path do %>
-      <div class="relative w-16 h-16 md:w-20 md:h-20 mx-auto mb-2" data-cast-portrait>
-        <img
-          src={ImageUrl.profile_url(@profile_path)}
-          alt={@member.name}
-          class={[
-            "absolute inset-x-0 top-0 w-full h-full rounded-[50%] object-cover object-top",
-            @hover &&
-              [
-                "motion-safe:transition-[height,border-radius,box-shadow] motion-safe:duration-300 ease-out",
-                "group-hover:ring-2 group-hover:ring-primary group-hover:h-[150%] group-hover:rounded-box group-hover:z-10 group-hover:shadow-xl",
-                "group-focus-visible:ring-2 group-focus-visible:ring-primary group-focus-visible:h-[150%] group-focus-visible:rounded-box group-focus-visible:z-10 group-focus-visible:shadow-xl"
-              ]
-          ]}
-        />
-      </div>
+      <img
+        src={ImageUrl.profile_url(@profile_path)}
+        alt={@member.name}
+        data-cast-portrait
+        class={[
+          "w-16 h-16 md:w-20 md:h-20 rounded-box object-cover object-top mx-auto mt-5 mb-2",
+          @hover && cast_pop_class()
+        ]}
+      />
     <% else %>
       <div class={[
-        "w-16 h-16 md:w-20 md:h-20 rounded-full bg-base-300 flex items-center justify-center mx-auto mb-2",
-        @hover && "transition group-hover:ring-2 group-hover:ring-primary"
+        "w-16 h-16 md:w-20 md:h-20 rounded-box bg-base-300 flex items-center justify-center mx-auto mt-5 mb-2",
+        @hover && cast_pop_class()
       ]}>
         <.icon name="hero-user" class="w-8 h-8 text-base-content/30" />
       </div>
@@ -375,6 +367,14 @@ defmodule MydiaWeb.PersonComponents do
       <p class="text-xs text-base-content/60 line-clamp-1">{@character}</p>
     <% end %>
     """
+  end
+
+  defp cast_pop_class do
+    [
+      "relative origin-bottom motion-safe:transition-[scale,box-shadow] duration-300 ease-out",
+      "group-hover:scale-135 group-hover:z-10 group-hover:shadow-2xl group-hover:ring-2 group-hover:ring-primary",
+      "group-focus-visible:scale-135 group-focus-visible:z-10 group-focus-visible:shadow-2xl group-focus-visible:ring-2 group-focus-visible:ring-primary"
+    ]
   end
 
   attr :id, :string, required: true
