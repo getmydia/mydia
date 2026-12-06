@@ -435,6 +435,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Manual runs only: the surface test as a standalone profile app, for a
+      # Windows machine with HDR on (no runner has an HDR display). It reads
+      # its clips from C:/mydia-hdr/fixtures and writes mpv logs to
+      # C:/mydia-hdr/logs; run mydia-player.exe from a console to see results.
+      - name: Build the surface test app for an HDR machine
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: ${{ env.PLAYER_PATH }}
+        timeout-minutes: 20
+        run: |
+          flutter build windows --profile \
+            -t integration_test/windows_surface_test.dart \
+            --dart-define=MYDIA_HDR_FIXTURES=C:/mydia-hdr/fixtures \
+            --dart-define=MYDIA_MPV_LOG=C:/mydia-hdr/logs
+
+      - name: Upload the surface test app
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-surface-test-app
+          path: ${{ env.PLAYER_PATH }}/build/windows/x64/runner/Profile
+          retention-days: 7
+
   flatpak-validate:
     name: Flatpak / Validate metadata
     runs-on: ubuntu-latest
