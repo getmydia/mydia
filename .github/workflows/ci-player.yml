@@ -333,6 +333,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The runner's platform-independent C++ (player/windows/runner/tests):
+      # the attach and detach sequences, the serial worker, the host window's
+      # geometry and the display headroom. Configured on its own, so it needs
+      # no Flutter build, and compiled with MSVC, as the runner is. First, so
+      # a broken sequence fails in minutes rather than after the app build.
+      - name: Run the runner's C++ unit tests
+        timeout-minutes: 15
+        run: |
+          build="$(cygpath -m "$RUNNER_TEMP")/runner-tests"
+          cmake -S player/windows/runner/tests -B "$build"
+          cmake --build "$build" --config Release
+          ctest --test-dir "$build" -C Release --output-on-failure
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
