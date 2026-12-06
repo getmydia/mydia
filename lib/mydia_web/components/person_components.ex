@@ -329,7 +329,7 @@ defmodule MydiaWeb.PersonComponents do
     """
   end
 
-  # Card avatars are rounded squares. A linked one pops out 1.35x on hover or
+  # Card avatars are circles. A linked one pops out 1.35x on hover or
   # keyboard focus, scaling from its bottom edge so it grows up and out and
   # never covers the name and role under it. `mt-5` is the room it grows
   # into: 1.35x of the 80px desktop avatar adds 28px plus the 2px ring, and
@@ -343,13 +343,13 @@ defmodule MydiaWeb.PersonComponents do
         alt={@member.name}
         data-cast-portrait
         class={[
-          "w-16 h-16 md:w-20 md:h-20 rounded-box object-cover object-top mx-auto mt-5 mb-2",
+          "w-16 h-16 md:w-20 md:h-20 rounded-full object-cover mx-auto mt-5 mb-2",
           @hover && cast_pop_class()
         ]}
       />
     <% else %>
       <div class={[
-        "w-16 h-16 md:w-20 md:h-20 rounded-box bg-base-300 flex items-center justify-center mx-auto mt-5 mb-2",
+        "w-16 h-16 md:w-20 md:h-20 rounded-full bg-base-300 flex items-center justify-center mx-auto mt-5 mb-2",
         @hover && cast_pop_class()
       ]}>
         <.icon name="hero-user" class="w-8 h-8 text-base-content/30" />

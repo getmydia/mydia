@@ -211,7 +211,8 @@ defmodule MydiaWeb.PersonComponentsTest do
         |> LazyHTML.query("#cast-person-7-0 img[data-cast-portrait]")
         |> LazyHTML.attribute("class")
 
-      assert class =~ "rounded-box"
+      assert class =~ "rounded-full"
+      refute class =~ "object-top"
       assert class =~ "origin-bottom"
       assert class =~ "group-hover:scale-135"
       assert class =~ "group-focus-visible:scale-135"
@@ -226,7 +227,7 @@ defmodule MydiaWeb.PersonComponentsTest do
 
       [class] = doc |> LazyHTML.query("img[data-cast-portrait]") |> LazyHTML.attribute("class")
 
-      assert class =~ "rounded-box"
+      assert class =~ "rounded-full"
       refute class =~ "group-hover:scale-135"
     end
 
