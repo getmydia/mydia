@@ -19,12 +19,16 @@
 //   the plugin's (it picks the colour target, below); anything else goes to
 //   mpv.
 // - `awaitVideoOutput({handle}) -> {started, failed}`: polls up to 2 s, as on
-//   macOS; `started` also needs one frame presented.
+//   macOS; `started` also needs one video frame presented. With no live
+//   attachment it answers `{started: false, failed: true}` without reading
+//   mpv.
 // - `appliedTarget({handle}) -> {primaries, transfer, peak, tagged}`: the
 //   mpv target options and surface tag in force. The render API has no
 //   `video-target-params`, so this is what stats and tests read.
 // - `detach({handle}) -> null`: `vid=no`, up to 2 s for the output to go,
-//   then the teardown. Replies within 3 s.
+//   then the teardown. Replies within 3 s. With no live attachment it
+//   replies at once and leaves mpv alone, so a texture fallback keeps its
+//   video.
 //
 // Event channel `mydia/mpv-surface/display`: `{screenName, hdr, primaries,
 // transfer, maxLuminance, referenceLuminance}` for the output the video is

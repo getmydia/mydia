@@ -78,7 +78,8 @@ class MpvWaylandSurface {
 
   wl_surface* surface() const;
 
-  // Frames presented so far.
+  // Video frames presented so far: renders mpv asked for with
+  // MPV_RENDER_UPDATE_FRAME. Forced redraws (geometry, tag) do not count.
   int frames_presented() const;
 
   struct Impl;

@@ -374,6 +374,12 @@ class MpvSurfacePlugin {
     bool hint = false;
     bool has_applied = false;
     ColorTarget applied;
+    // The last rect Dart sent, kept so an allocation change (maximize,
+    // unmaximize: the CSD margin moves the FlView) can re-place the
+    // subsurface without a setRect.
+    Rect rect{};
+    double dpr = 0;
+    MpvWaylandSurface::Geometry geometry{};
   };
 
   struct Eligibility {
@@ -401,6 +407,7 @@ class MpvSurfacePlugin {
   static FlMethodErrorResponse* OnCancel(FlEventChannel*, FlValue*,
                                          gpointer data);
   static void OnWindowDestroy(GtkWidget*, gpointer data);
+  static void OnViewSizeAllocate(GtkWidget*, GdkRectangle*, gpointer data);
   static gboolean OnPollTick(gpointer data);
 
   void HandleMethodCall(FlMethodCall* call);
@@ -428,6 +435,8 @@ class MpvSurfacePlugin {
   void SendDisplay();
   void SendEvent(FlValue* event);
   void TeardownAll();
+  void Place(Attachment* a, const Rect& rect, double dpr);
+  void PlaceAll();
 
   GtkWindow* window_;
   GtkWidget* view_;
@@ -435,6 +444,7 @@ class MpvSurfacePlugin {
   FlEventChannel* display_channel_ = nullptr;
   bool listening_ = false;
   gulong destroy_handler_ = 0;
+  gulong allocate_handler_ = 0;
   bool window_gone_ = false;
 
   bool display_tried_ = false;
@@ -468,12 +478,16 @@ MpvSurfacePlugin::MpvSurfacePlugin(GtkWindow* window, FlView* view)
                                        this, nullptr);
   destroy_handler_ = g_signal_connect(window, "destroy",
                                       G_CALLBACK(OnWindowDestroy), this);
+  allocate_handler_ = g_signal_connect(view_, "size-allocate",
+                                       G_CALLBACK(OnViewSizeAllocate), this);
 }
 
 MpvSurfacePlugin::~MpvSurfacePlugin() {
   TeardownAll();
   if (!window_gone_ && destroy_handler_)
     g_signal_handler_disconnect(window_, destroy_handler_);
+  if (!window_gone_ && allocate_handler_)
+    g_signal_handler_disconnect(view_, allocate_handler_);
   fl_method_channel_set_method_call_handler(methods_, nullptr, nullptr,
                                             nullptr);
   fl_event_channel_set_stream_handlers(display_channel_, nullptr, nullptr,
@@ -510,6 +524,12 @@ void MpvSurfacePlugin::OnWindowDestroy(GtkWidget*, gpointer data) {
   // are children of a wl_surface about to go.
   self->TeardownAll();
   self->window_gone_ = true;
+}
+
+void MpvSurfacePlugin::OnViewSizeAllocate(GtkWidget*, GdkRectangle*,
+                                          gpointer data) {
+  auto* self = static_cast<MpvSurfacePlugin*>(data);
+  if (!self->window_gone_) self->PlaceAll();
 }
 
 void MpvSurfacePlugin::HandleMethodCall(FlMethodCall* call) {
@@ -555,13 +575,16 @@ void MpvSurfacePlugin::HandleMethodCall(FlMethodCall* call) {
     HandleAppliedTarget(call, handle);
   } else {  // detach
     std::unique_ptr<Attachment> a = Take(handle);
-    // As on macOS, vid=no first; the render thread keeps serving mpv while
-    // the output winds down, then the teardown frees the render context.
-    SetMpv(ToMpv(handle), "vid", "no");
+    // Nothing attached (never, or already lost): leave mpv alone. After a
+    // surfaceLost or attach-failed the player has fallen back to the
+    // texture, and a vid=no here would blank it.
     if (!a) {
       RespondValue(call, nullptr);
       return;
     }
+    // As on macOS, vid=no first; the render thread keeps serving mpv while
+    // the output winds down, then the teardown frees the render context.
+    SetMpv(a->mpv, "vid", "no");
     StartPoll(call, handle, std::move(a), kDetachWaitUs);
   }
 }
@@ -681,6 +704,9 @@ void MpvSurfacePlugin::HandleAttach(FlMethodCall* call, int64_t handle,
   a->id = next_id_++;
   a->handle = handle;
   a->mpv = ToMpv(handle);
+  a->rect = rect;
+  a->dpr = dpr;
+  a->geometry = geometry;
   // libmpv's Wayland clipboard opens a second connection to the compositor
   // and binds wl_seat on it. The player never uses mpv's clipboard.
   SetMpv(a->mpv, "clipboard-backends", "");
@@ -736,14 +762,35 @@ void MpvSurfacePlugin::HandleSetRect(FlMethodCall* call, int64_t handle,
     RespondError(call, "bad-args", "setRect: rect, devicePixelRatio");
     return;
   }
-  Attachment* a = Find(handle);
-  MpvWaylandSurface::Geometry geometry;
-  if (a && ComputeGeometry(rect, dpr, &geometry)) {
-    a->surface->SetGeometry(geometry);
-    // The position is the parent's state: make GTK commit it.
-    gtk_widget_queue_draw(GTK_WIDGET(window_));
-  }
+  if (Attachment* a = Find(handle)) Place(a, rect, dpr);
   RespondValue(call, nullptr);
+}
+
+void MpvSurfacePlugin::Place(Attachment* a, const Rect& rect, double dpr) {
+  a->rect = rect;
+  a->dpr = dpr;
+  MpvWaylandSurface::Geometry g;
+  if (!ComputeGeometry(rect, dpr, &g)) return;
+  const MpvWaylandSurface::Geometry& old = a->geometry;
+  // Unchanged: no forced redraw, and no queue_draw that would allocate
+  // again and land back here.
+  if (g.x == old.x && g.y == old.y && g.width == old.width &&
+      g.height == old.height && g.scale == old.scale)
+    return;
+  a->geometry = g;
+  a->surface->SetGeometry(g);
+  // The position is the parent's state: make GTK commit it.
+  gtk_widget_queue_draw(GTK_WIDGET(window_));
+}
+
+// The FlView moved inside the toplevel (the CSD margin appears or goes on
+// maximize, unmaximize, fullscreen) or the scale changed, with no setRect
+// from Dart: re-place every subsurface from its last rect.
+void MpvSurfacePlugin::PlaceAll() {
+  for (auto& entry : attachments_) {
+    Attachment* a = entry.second.get();
+    Place(a, a->rect, a->dpr);
+  }
 }
 
 void MpvSurfacePlugin::HandleSetOption(FlMethodCall* call, int64_t handle,
@@ -832,13 +879,18 @@ bool MpvSurfacePlugin::TickAwait(Poll* poll, bool expired) {
   g_autoptr(FlValue) reply = fl_value_new_map();
   bool started = false, failed = false;
   Attachment* a = Find(poll->handle);
-  mpv_handle* mpv = ToMpv(poll->handle);
-  TrackState tracks = ReadTracks(mpv);
   if (!a) {
-    // Detached or lost meanwhile: reads as a timeout, which the caller
-    // treats as this playback only.
-    expired = true;
-  } else if (tracks.readable && tracks.any && !tracks.video) {
+    // No live attachment (never attached, detached or lost meanwhile): a
+    // failure, answered without touching mpv, which may be drawing the
+    // texture fallback by now.
+    fl_value_set_string_take(reply, "started", fl_value_new_bool(false));
+    fl_value_set_string_take(reply, "failed", fl_value_new_bool(true));
+    RespondValue(poll->call, reply);
+    return true;
+  }
+  mpv_handle* mpv = a->mpv;
+  TrackState tracks = ReadTracks(mpv);
+  if (tracks.readable && tracks.any && !tracks.video) {
     started = true;  // nothing to show
   } else if (tracks.readable && tracks.any) {
     if (!GetMpv(mpv, "current-vo").empty() &&

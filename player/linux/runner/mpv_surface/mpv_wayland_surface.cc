@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <cstdio>
 #include <future>
 #include <mutex>
 #include <thread>
@@ -133,7 +134,7 @@ struct MpvWaylandSurface::Impl {
   void RenderMain(std::promise<std::string> started);
   std::string StartRendering();
   void RenderLoop();
-  void PostLoss(const char* why);
+  void PostLoss(const std::string& why);
   void StopRendering();
 };
 
@@ -226,7 +227,15 @@ void MpvWaylandSurface::Impl::RenderMain(std::promise<std::string> started) {
   std::string error = StartRendering();
   bool ok = error.empty();
   started.set_value(std::move(error));
-  if (ok) RenderLoop();
+  if (ok) {
+    // An update that arrived before the callback was set would otherwise be
+    // lost: the first pass asks the core unconditionally.
+    {
+      std::lock_guard<std::mutex> lock(mu);
+      wake = true;
+    }
+    RenderLoop();
+  }
   StopRendering();
 }
 
@@ -304,7 +313,8 @@ void MpvWaylandSurface::Impl::RenderLoop() {
       height = h;
       scale = s;
     }
-    if (!(flags & MPV_RENDER_UPDATE_FRAME) && !resized && !force) continue;
+    bool video_frame = flags & MPV_RENDER_UPDATE_FRAME;
+    if (!video_frame && !resized && !force) continue;
 
     mpv_opengl_fbo fbo = {0, width, height, 0};
     int flip_y = 1;
@@ -315,21 +325,31 @@ void MpvWaylandSurface::Impl::RenderLoop() {
         {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block},
         {MPV_RENDER_PARAM_INVALID, nullptr},
     };
-    mpv_render_context_render(render, render_params);
+    int rendered = mpv_render_context_render(render, render_params);
+    if (rendered < 0) {
+      PostLoss(std::string("mpv_render_context_render: ") +
+               mpv_error_string(rendered));
+      continue;
+    }
     if (!eglSwapBuffers(egl_display, egl_surface)) {
       EGLint error = eglGetError();
-      PostLoss(error == EGL_CONTEXT_LOST ? "EGL context lost"
-                                         : "eglSwapBuffers failed");
+      char code[16];
+      snprintf(code, sizeof(code), " (0x%x)", error);
+      PostLoss(std::string(error == EGL_CONTEXT_LOST ? "EGL context lost"
+                                                     : "eglSwapBuffers failed") +
+               code);
       continue;
     }
     mpv_render_context_report_swap(render);
-    frames++;
+    // Only frames mpv asked for count as video: the forced redraws from a
+    // geometry change or a landed tag present whatever mpv drew last, which
+    // before the first video frame is nothing.
+    if (video_frame) frames++;
   }
 }
 
-void MpvWaylandSurface::Impl::PostLoss(const char* why) {
-  g_warning("mpv_surface: %s (0x%x); detaching the surface", why,
-            eglGetError());
+void MpvWaylandSurface::Impl::PostLoss(const std::string& why) {
+  g_warning("mpv_surface: %s; detaching the surface", why.c_str());
   lost = true;
   g_idle_add(DeliverLoss, new std::shared_ptr<LossNotice>(loss));
 }
