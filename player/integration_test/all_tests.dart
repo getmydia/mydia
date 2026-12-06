@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'jellyfin_playback_test.dart' as jellyfin;
 import 'p2p_streaming_test.dart' as p2p_streaming;
 import 'pairing_flow_test.dart' as pairing_flow;
 import 'playback_test.dart' as playback;
@@ -14,7 +15,10 @@ import 'simple_test.dart' as simple;
 /// per file. Each file's `main` only registers tests and setUpAll callbacks,
 /// so wrapping them in groups is safe.
 ///
-/// Order matters, though only in part. `simple` runs first: it boots `MyApp`,
+/// Order matters, though only in part. `jellyfin` runs first, before anything
+/// boots `MyApp`: it checks that a session with no Mydia source starts and
+/// waits for the decoder probe itself (#1585), which a probe some earlier
+/// test had already started would hide. `simple` runs next: it boots `MyApp`,
 /// which initializes P2P, so a real host starts and tears down before
 /// `pairing_flow` claims the device. `pairing_flow` runs next because it
 /// consumes the single-use E2E_CLAIM_CODE passed via --dart-define.
@@ -31,6 +35,7 @@ import 'simple_test.dart' as simple;
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  group('jellyfin', jellyfin.main);
   group('simple', simple.main);
   group('pairing_flow', pairing_flow.main);
   group('p2p_streaming', p2p_streaming.main);

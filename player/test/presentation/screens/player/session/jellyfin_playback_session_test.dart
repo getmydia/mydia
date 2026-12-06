@@ -54,6 +54,42 @@ void main() {
     expect(offer.bitrateBps, 8000000);
   });
 
+  // The reporter of #1585 had only Jellyfin sources: nothing started the
+  // decoder probe, so PlaybackInfo advertised the h264-only floor and
+  // Jellyfin transcoded every HEVC file.
+  test('PlaybackInfo waits for the probed profile', () async {
+    final b = build();
+    final holder = DeviceProfileHolder();
+    final session = JellyfinPlaybackSession(
+      source: b.source,
+      item: movie,
+      fileId: 'm2',
+      profiles: holder,
+    );
+    final offer = session.candidates(CandidateScope.file);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(
+      b.server.bodies.where((e) => e.$1.endsWith('/PlaybackInfo')),
+      isEmpty,
+      reason: 'PlaybackInfo went out before the probe answered',
+    );
+    holder.profile = const DeviceProfile(
+      containers: ['mkv'],
+      videoCodecs: ['h264', 'hevc'],
+      audioCodecs: ['aac', 'eac3'],
+      hdrFormats: [],
+    );
+    await offer;
+    final body = b.server.bodies
+        .lastWhere((e) => e.$1.endsWith('/PlaybackInfo'))
+        .$2;
+    final direct =
+        ((body['DeviceProfile'] as Map)['DirectPlayProfiles'] as List).single
+            as Map;
+    expect(direct['VideoCodec'], 'h264,hevc');
+    expect(direct['AudioCodec'], 'aac,eac3');
+  });
+
   test('drops direct play when the server says the device cannot', () async {
     final o = open();
     o.server.directPlay = false;

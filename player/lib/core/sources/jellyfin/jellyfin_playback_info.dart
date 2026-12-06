@@ -52,7 +52,26 @@ Map<String, dynamic> jellyfinDeviceProfile(DeviceProfile? profile) {
         {'Format': f, 'Method': 'External'},
     ],
     'ContainerProfiles': const <Map<String, dynamic>>[],
-    'CodecProfiles': const <Map<String, dynamic>>[],
+    // The probe's per-codec limits ("hevc up to 8-bit" on an Android decoder
+    // without Main 10). Jellyfin checks these during its direct play
+    // decision, so without them it offers files the decoder then refuses.
+    'CodecProfiles': [
+      for (final p in profile?.codecProfiles ?? const <CodecProfile>[])
+        {
+          // An audio limit here is on a video's audio track: VideoAudio.
+          'Type': p.type == 'audio' ? 'VideoAudio' : 'Video',
+          'Codec': p.codec,
+          'Conditions': [
+            for (final c in p.conditions)
+              {
+                'Condition': c.condition,
+                'Property': c.property,
+                'Value': c.value,
+                'IsRequired': c.isRequired,
+              },
+          ],
+        },
+    ],
   };
 }
 

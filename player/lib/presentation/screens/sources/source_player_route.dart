@@ -1,5 +1,8 @@
 library;
 
+import '../../../core/player/device_profile_provider.dart'
+    show deviceProfileHolderProvider;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -119,6 +122,7 @@ class _SourcePlayerRouteState extends ConsumerState<SourcePlayerRoute> {
       seasonNumber: _params.seasonNumber,
       sequence: _params.sequence,
       bridge: () => ref.read(filesCastBridgeProvider),
+      profiles: ref.read(deviceProfileHolderProvider),
     );
   }();
 
