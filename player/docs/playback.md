@@ -330,8 +330,8 @@ only to a client that shares a token with it and tonemaps to SDR otherwise.
 | Platform | Claims |
 | --- | --- |
 | macOS, iOS 16+ on the surface | `dolby_vision`, `hdr10+`, `hdr10`, `hlg` |
-| Linux, libmpv with the gpu-next render API (surface or texture) | `dolby_vision`, `hdr10+`, `hdr10`, `hlg` |
-| macOS and iOS on the texture, Linux on an older libmpv, Windows | `hdr10+`, `hdr10`, `hlg` |
+| Linux on the surface (libmpv with the gpu-next render API) | `dolby_vision`, `hdr10+`, `hdr10`, `hlg` |
+| macOS, iOS and Linux on the texture, Linux on an older libmpv, Windows | `hdr10+`, `hdr10`, `hlg` |
 | Android | `hdr10+`, `hdr10`, `hlg`, the same as the native mpv path (not yet checked on a device) |
 | Web | `hdr10+` and `hdr10` when the display is HDR capable and the browser reports PQ; `hlg` likewise for HLG |
 
@@ -841,18 +841,22 @@ player renders mpv's `gpu-next` into a colour-managed subsurface instead of
 media_kit's texture, so HDR reaches the display as PQ. The plugin is
 `linux/runner/mpv_surface/`, on the same `mydia/mpv-surface` channel as macOS
 (the channel contract heads `mpv_surface_plugin.h`). X11, a compositor without
-colour management, or no 10-bit EGL config leaves the texture path, and the
-stats Why row says which.
+colour management, or no 10-bit EGL config leaves the texture path. For an
+HDR source the stats Why row names the missing colour management; the other
+two have no row.
 
 ### The subsurface
 
 Each player handle gets one `wl_subsurface` placed **below** the toplevel and
 desynced from it, with a 10-bit RGBA1010102 EGL window surface. mpv's render
-API draws into it on its own thread. Flutter's own content is the toplevel
-surface above, so the player chrome, subtitles and the stats panel composite
-over the video through the transparent pixels Flutter leaves where the video
-goes. The subsurface has an empty input region, so pointer and touch events
-land on Flutter, and an opaque region covering the video rect.
+API draws into it on its own thread. Flutter's own content is a sibling
+subsurface above it, so the player chrome, subtitles and the stats panel
+composite over the video through the transparent pixels Flutter leaves where
+the video goes. The subsurface has an empty input region, so pointer and touch events
+land on Flutter, and an opaque region covering the video rect. As soon as
+the render context is up the surface presents one frame cleared to opaque
+black, so the box is black rather than see-through while the file opens; it
+does not count as a video frame for `awaitVideoOutput`.
 
 While a video is attached the plugin adds the `mydia-video` style class to the
 window (`my_application.cc`), which makes the window background transparent.
@@ -885,6 +889,9 @@ headless Mutter's reference 203 gives 10000. When the output switches between
 HDR and SDR mode mid-playback the plugin retags the surface and resets the
 options without a fallback.
 
+Display events carry no handle: the newest attachment's output stands for
+the window. Only `surfaceLost` names a handle.
+
 `appliedTarget` returns the options in mpv's spelling (`bt.2020`, `pq`, an
 integer peak, `tagged: true`), or `auto` / `auto`, a null peak and
 `tagged: false` while mpv picks the target itself. The render API has no
@@ -896,8 +903,10 @@ read.
 `setRect` carries the video rect in Flutter logical pixels, global to the
 view. The plugin adds the FlView's origin inside the toplevel surface (the
 CSD shadow margin, which changes on maximize and fullscreen), re-read on every
-call rather than cached, and scales by the device pixel ratio, rounding each
-edge rather than the size so adjacent rects meet. The view's `size-allocate`
+call rather than cached, and scales by the device pixel ratio over GDK's
+window scale factor (Flutter logical pixels to device pixels, then to the
+surface's logical pixels), rounding each edge rather than the size so
+adjacent rects meet. The view's `size-allocate`
 signal re-places every attached surface (`PlaceAll`), because a maximize or
 unmaximize moves the FlView without Flutter sending a new rect.
 
@@ -913,7 +922,12 @@ What records `video_surface_failed_version` and what does not:
 
 - `attach-failed` from the plugin (Linux only): records. The plugin names the
   failed step and tears down whatever it built.
-- `awaitVideoOutput` answering `failed`: records, as on macOS.
+- `window-gone` from the plugin (an attach after the window was destroyed):
+  falls back for that playback only.
+- `awaitVideoOutput` answering `failed`: falls back for that playback only,
+  unlike macOS. The attach already built the gpu-next render context, so a
+  deselected video track is almost always the file, and one bad file must
+  not turn HDR off until the next update.
 - An output not up after 2 s: falls back for that playback only.
 - `surfaceLost` (the render thread failed after a good start): the plugin
   detaches and the screen falls back for that playback only.
@@ -926,20 +940,26 @@ release builds (`#ifndef NDEBUG`), so the Flatpak and AppImage ignore it.
 
 ### Claims
 
-With `gpuNextRenderer` true, Linux claims `dolby_vision`, `hdr10+`, `hdr10`
-and `hlg` on both paths: libplacebo applies the RPU on the texture too, and
-the claim does not depend on the output's HDR mode, since an SDR output gets
-a tonemapped picture rather than the wrong one. The claim is gated on
+On the surface, with `gpuNextRenderer` true, Linux claims `dolby_vision`,
+`hdr10+`, `hdr10` and `hlg`. The claim does not depend on the output's HDR
+mode, since an SDR output gets a tonemapped picture rather than the wrong
+one. The texture claims `hdr10+`, `hdr10` and `hlg` even on a gpu-next
+libmpv: media_kit creates its render context without
+`MPV_RENDER_PARAM_RENDERER`, so mpv renders it with `gpu`, which ignores the
+RPU. The claim follows the output path like macOS's, so the legacy switch or
+a recorded failure drops `dolby_vision`. The claim is gated on
 `linuxDolbyVisionVerified` (`lib/core/player/hdr_claims.dart`), set after the
 Dolby Vision 8.1 and profile 5 cases passed on real hardware and the
 Flatpak's libmpv reported `gpu-next` and a `dolbyvision` matrix. Without
-`gpuNextRenderer` the claim drops to `hdr10+`, `hdr10` and `hlg`.
+`gpuNextRenderer`, or on the texture, the claim is `hdr10+`, `hdr10` and
+`hlg`.
 
 ### The libmpv build
 
 The surface needs mpv's render API to take `MPV_RENDER_PARAM_RENDERER`
 `gpu-next`, which no release has yet: the Flatpak and AppImage build mpv at
-the commit pinned in `appimage/pins.sh` (client API 2.7). `eligibility`
+the commit pinned in the Flatpak manifest (`flatpak/dev.mydia.player.yml`),
+which `appimage/pins.sh` reads (client API 2.7). `eligibility`
 checks `mpv_client_api_version()` is at least 2.7, then creates a throwaway
 player and a `gpu-next` render context on a 1x1 pbuffer on its own thread.
 Either failing sets `gpuNextRenderer: false`, which keeps the texture path
@@ -953,7 +973,10 @@ On the surface the HDR row reads "HDR output, PQ, peak N nits" when the
 output is in HDR mode and the applied transfer is PQ, with "RPU applied" for
 Dolby Vision; in SDR mode it reads "tonemapped by player (libplacebo)". The
 Display row shows the output description (primaries, transfer, reference
-and max luminance), or SDR. The Color row names the source side.
+and max luminance), or SDR. The Color row names the source side and, as the
+output side, the target the plugin applied (`appliedTarget`), since the
+render API has no `video-target-params`; with an `auto` target it names
+only the source.
 
 ### Building on a NixOS host
 

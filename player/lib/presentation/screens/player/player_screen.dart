@@ -465,7 +465,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// The Linux surface's output description and applied transfer for the
   /// stats panel, kept only while the stats collector runs.
   OutputDescriptionInfo? _outputDescription;
-  String? _appliedTransfer;
+  AppliedTarget? _appliedTarget;
   bool _refreshingAppliedTarget = false;
   ProgressReporter? _progressService;
 
@@ -2949,7 +2949,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _edrHeadroom = null;
     _edrPotentialHeadroom = null;
     _outputDescription = null;
-    _appliedTransfer = null;
+    _appliedTarget = null;
     unawaited(_statsCollector?.dispose());
     _statsCollector = null;
   }
@@ -6794,10 +6794,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Whether this session can hand playback to a cast device.
   bool get _castSupported => _session.features.contains(PlaybackFeature.cast);
 
-  /// Reads the transfer the Linux plugin applied, for the panel's next
+  /// Reads the target the Linux plugin applied, for the panel's next
   /// reading: the plugin answers over a channel, and the context is built
   /// synchronously. One read in flight at a time.
-  void _refreshAppliedTransfer() {
+  void _refreshAppliedTarget() {
     final binding = _surfaceBinding;
     if (binding == null ||
         defaultTargetPlatform != TargetPlatform.linux ||
@@ -6809,14 +6809,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         .appliedTarget()
         .then((target) {
           if (mounted && identical(binding, _surfaceBinding)) {
-            _appliedTransfer = target?.transfer;
+            _appliedTarget = target;
           }
         })
         .whenComplete(() => _refreshingAppliedTarget = false);
   }
 
   StatsContext _statsContext() {
-    _refreshAppliedTransfer();
+    _refreshAppliedTarget();
     final player = _player;
     // A session without a Mydia connection is plain HTTP: do not read the
     // p2p providers just to describe a link it is not using.
@@ -6864,7 +6864,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           ? null
           : _edrPotentialHeadroom,
       outputDescription: _surfaceBinding == null ? null : _outputDescription,
-      appliedTransfer: _surfaceBinding == null ? null : _appliedTransfer,
+      appliedTransfer: _surfaceBinding == null
+          ? null
+          : _appliedTarget?.transfer,
+      appliedOutputColor: _surfaceBinding == null
+          ? null
+          : appliedOutputColorOf(_appliedTarget),
       // Only the texture path has something to explain.
       surfaceIneligibleReason: _surfaceBinding == null
           ? ref.read(surfaceEligibilityProvider).value?.reason

@@ -13,7 +13,7 @@ import '../../../core/format/bitrate.dart';
 import '../../../core/playback/playback_memory.dart';
 import '../../../core/playback/playback_plan.dart';
 import '../../../core/player/mpv_surface_channel.dart'
-    show DisplayInfo, SurfaceIneligibleReason;
+    show AppliedTarget, DisplayInfo, SurfaceIneligibleReason;
 import '../../../core/playback/playback_planner.dart' show PlanInputs;
 import '../../../core/playback/stats/playback_stats.dart';
 import '../../../domain/models/quality_rung.dart';
@@ -54,6 +54,7 @@ StatsContext buildStatsContext({
   double? outputPotentialHeadroom,
   OutputDescriptionInfo? outputDescription,
   String? appliedTransfer,
+  ColorParams? appliedOutputColor,
   SurfaceIneligibleReason? surfaceIneligibleReason,
 }) {
   final mode = _mode(plan, isDownloadedSource);
@@ -131,6 +132,7 @@ StatsContext buildStatsContext({
     outputPotentialHeadroom: outputPotentialHeadroom,
     outputDescription: outputDescription,
     appliedTransfer: appliedTransfer,
+    appliedOutputColor: appliedOutputColor,
     decoderLabel: videoTrack?.decoder,
     hardwareDecode: _hardwareDecode(videoTrack?.decoder),
     audioLabel: _audioLabel(audioTrack),
@@ -148,6 +150,17 @@ OutputDescriptionInfo outputDescriptionOf(DisplayInfo info) =>
       maxLuminance: info.maxLuminance,
       referenceLuminance: info.referenceLuminance,
     );
+
+/// The Color row's output side from the Linux plugin's applied target, or
+/// null while mpv picks the target itself (`auto`), which names nothing.
+ColorParams? appliedOutputColorOf(AppliedTarget? target) {
+  if (target == null || target.transfer == 'auto') return null;
+  return ColorParams(
+    primaries: target.primaries == 'auto' ? null : target.primaries,
+    gamma: target.transfer,
+    peakNits: target.peak,
+  );
+}
 
 PlaybackMode _mode(PlaybackPlan? plan, bool isDownloadedSource) {
   if (isDownloadedSource || plan == null) return PlaybackMode.localFile;

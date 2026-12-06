@@ -27,14 +27,17 @@ const _sample = StatsSample(
 StatsContext _context({
   OutputDescriptionInfo? description = _hdrOutput,
   String? appliedTransfer = 'pq',
+  ColorParams? appliedOutputColor,
   HdrTonemapper? by = HdrTonemapper.player,
+  String format = 'HDR10',
 }) => StatsContext(
   mode: PlaybackMode.direct,
   qualityLabel: 'Original',
   duration: const Duration(minutes: 90),
-  hdr: StatsHdr(format: 'HDR10', by: by),
+  hdr: StatsHdr(format: format, by: by),
   outputDescription: description,
   appliedTransfer: appliedTransfer,
+  appliedOutputColor: appliedOutputColor,
 );
 
 final _en = AppLocalizationsEn();
@@ -93,6 +96,82 @@ void main() {
       ),
       const StatsHdr(format: 'HDR10', by: HdrTonemapper.playerLibplacebo),
     );
+  });
+
+  test('an hlg source on an hdr output reads the applied PQ target', () {
+    // The plugin targets PQ on an HDR output whatever the source's transfer.
+    expect(
+      _row(_sample, _context(format: 'HLG'), StatsRowId.hdr),
+      'HLG, HDR output, PQ, peak 1000 nits',
+    );
+  });
+
+  test('an output with no known peak keeps the plain wording', () {
+    const unknownPeak = OutputDescriptionInfo(
+      hdr: true,
+      transfer: 'pq',
+      primaries: 'bt2020',
+      referenceLuminance: 203,
+    );
+    final context = _context(description: unknownPeak);
+    expect(statsHdrFor(_sample, context), context.hdr);
+  });
+
+  test('rpu applied on an sdr output reads playerLibplacebo', () {
+    const applied = StatsSample(
+      bufferedAhead: Duration.zero,
+      position: Duration.zero,
+      outputColormatrix: 'dolbyvision',
+    );
+    expect(
+      statsHdrFor(
+        applied,
+        _context(description: _sdrOutput, appliedTransfer: 'auto'),
+      ),
+      const StatsHdr(
+        format: 'HDR10',
+        by: HdrTonemapper.playerLibplacebo,
+        rpuApplied: true,
+      ),
+    );
+  });
+
+  test('the color row output side is the applied target', () {
+    const source = StatsSample(
+      bufferedAhead: Duration.zero,
+      position: Duration.zero,
+      sourceColor: ColorParams(primaries: 'bt.2020', gamma: 'pq'),
+    );
+    final applied = appliedOutputColorOf(
+      const AppliedTarget(
+        primaries: 'bt.2020',
+        transfer: 'pq',
+        peak: 1000,
+        tagged: true,
+      ),
+    );
+    expect(
+      _row(source, _context(appliedOutputColor: applied), StatsRowId.color),
+      _en.statsColorSourceToOutput(
+        'bt.2020, pq',
+        'bt.2020, pq, ${_en.statsColorPeak('1000')}',
+      ),
+    );
+  });
+
+  test('an auto target names no output side', () {
+    expect(
+      appliedOutputColorOf(
+        const AppliedTarget(
+          primaries: 'auto',
+          transfer: 'auto',
+          peak: null,
+          tagged: false,
+        ),
+      ),
+      isNull,
+    );
+    expect(appliedOutputColorOf(null), isNull);
   });
 
   test('a server transcode stays the server\'s', () {

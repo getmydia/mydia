@@ -307,6 +307,7 @@ class StatsContext {
     this.outputPotentialHeadroom,
     this.outputDescription,
     this.appliedTransfer,
+    this.appliedOutputColor,
     this.decoderLabel,
     this.hardwareDecode,
     this.audioLabel,
@@ -362,6 +363,12 @@ class StatsContext {
   /// `video-target-params`, so this is where the output side comes from.
   /// Null off the Linux surface and until the plugin has answered.
   final String? appliedTransfer;
+
+  /// The whole target the Linux plugin applied (`target-prim`, `target-trc`,
+  /// `target-peak`), the Color row's output side where the sample has no
+  /// `video-target-params`. Null off the Linux surface, until the plugin
+  /// has answered, and while mpv picks the target itself (`auto`).
+  final ColorParams? appliedOutputColor;
 
   /// mpv's `decoder-desc`. Null on web.
   final String? decoderLabel;

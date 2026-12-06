@@ -256,7 +256,7 @@ List<StatsRow> statsRows(
       StatsRow(id: StatsRowId.hdr, value: StatsHdrValue(hdr)),
     // Diagnostics for the desktop panel only: the tv panel's minimum height
     // is measured to fit its rows without scrolling.
-    if (_colorValue(sample) case final color? when full)
+    if (_colorValue(sample, context) case final color? when full)
       StatsRow(id: StatsRowId.color, value: color),
     if (_displayValue(context) case final display? when full)
       StatsRow(id: StatsRowId.display, value: display),
@@ -338,7 +338,7 @@ String statsClipboardText(
     if (context.videoLabel != null) 'Video: ${context.videoLabel}',
     if (statsHdrFor(sample, context) case final hdr?)
       'HDR: ${english.statsValue(StatsHdrValue(hdr))}',
-    if (_colorValue(sample) case final color?)
+    if (_colorValue(sample, context) case final color?)
       'Color: ${english.statsValue(color)}',
     if (_displayValue(context) case final display?)
       'Display: ${english.statsValue(display)}',
@@ -361,8 +361,12 @@ String statsClipboardText(
   return lines.join('\n');
 }
 
-StatsColorValue? _colorValue(StatsSample sample) {
-  final source = sample.sourceColor, output = sample.outputColor;
+/// The output side is mpv's `video-target-params` where it reports them, and
+/// otherwise the target the Linux plugin applied: the render API exposes no
+/// `video-target-params`.
+StatsColorValue? _colorValue(StatsSample sample, StatsContext context) {
+  final source = sample.sourceColor;
+  final output = sample.outputColor ?? context.appliedOutputColor;
   if (source == null && output == null) return null;
   return StatsColorValue(source: source, output: output);
 }
