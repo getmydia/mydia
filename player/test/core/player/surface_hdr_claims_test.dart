@@ -57,9 +57,26 @@ void main() {
       );
     });
 
-    test('linux claims nativeHdrFormats until verified', () {
+    test('linux claims dolby_vision on gpu-next now that it is verified', () {
+      expect(linuxDolbyVisionVerified, isTrue);
       for (final path in VideoOutputPath.values) {
-        expect(linuxHdrFormats(path, gpuNextRenderer: true), nativeHdrFormats);
+        expect(linuxHdrFormats(path, gpuNextRenderer: true), [
+          'dolby_vision',
+          ...nativeHdrFormats,
+        ]);
+      }
+    });
+
+    test('an unverified build claims nativeHdrFormats', () {
+      for (final path in VideoOutputPath.values) {
+        expect(
+          linuxHdrFormats(
+            path,
+            gpuNextRenderer: true,
+            dolbyVisionVerified: false,
+          ),
+          nativeHdrFormats,
+        );
       }
     });
 
@@ -184,8 +201,7 @@ void main() {
       );
     });
 
-    test('claims the native list until Dolby Vision is verified', () async {
-      expect(linuxDolbyVisionVerified, isFalse);
+    test('claims dolby_vision by default on gpu-next', () async {
       expect(
         await nativeProfileHdrFormats(
           isMacOS: false,
@@ -193,7 +209,7 @@ void main() {
           resolvePath: () async => VideoOutputPath.surface,
           resolveLinuxEligibility: () async => gpuNext,
         ),
-        nativeHdrFormats,
+        ['dolby_vision', ...nativeHdrFormats],
       );
     });
 

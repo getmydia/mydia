@@ -125,23 +125,24 @@ void main() {
     });
 
     test(
-      'the shipped claim stays native until Dolby Vision is verified',
+      'the shipped claim includes dolby_vision on gpu-next, texture too',
       () async {
         final holder = DeviceProfileHolder()
           ..pendingSurfaceOutputPath = VideoOutputPath.texture;
 
         await applyDetectedProfile(
           holder,
-          probed.copyWith(
-            hdrFormats: const ['dolby_vision', ...nativeHdrFormats],
-          ),
+          probed,
           InMemoryFetchLog(),
           platform: TargetPlatform.linux,
           isWeb: false,
           gpuNextRenderer: true,
         );
 
-        expect(holder.profile!.hdrFormats, nativeHdrFormats);
+        expect(holder.profile!.hdrFormats, [
+          'dolby_vision',
+          ...nativeHdrFormats,
+        ]);
       },
     );
   });
@@ -161,6 +162,32 @@ void main() {
     );
 
     test('syncSurfaceProfileHdrFormats updates linux', () async {
+      // libmpv without the gpu-next render API (a tarball on an older host
+      // libmpv): the texture there cannot apply the RPU.
+      final holder = DeviceProfileHolder()..profile = surfaceProfile;
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.texture,
+        fetchLog,
+        platform: TargetPlatform.linux,
+        isWeb: false,
+      );
+
+      expect(
+        holder.profile!.hdrFormats,
+        linuxHdrFormats(VideoOutputPath.texture, gpuNextRenderer: false),
+      );
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
+
+    test('linux on gpu-next keeps dolby_vision on the texture', () async {
+      // libplacebo applies the RPU on both outputs, so the hatch or a
+      // fallback changes nothing the server needs to hear.
       final holder = DeviceProfileHolder()..profile = surfaceProfile;
       final fetchLog = InMemoryFetchLog({
         QueryKeys.home: DateTime(2026, 8, 22),
@@ -175,12 +202,8 @@ void main() {
         gpuNextRenderer: true,
       );
 
-      expect(
-        holder.profile!.hdrFormats,
-        linuxHdrFormats(VideoOutputPath.texture, gpuNextRenderer: true),
-      );
-      expect(holder.profile!.hdrFormats, nativeHdrFormats);
-      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+      expect(holder.profile!.hdrFormats, ['dolby_vision', ...nativeHdrFormats]);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), DateTime(2026, 8, 22));
     });
 
     test(

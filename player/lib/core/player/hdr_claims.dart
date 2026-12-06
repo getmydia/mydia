@@ -41,8 +41,13 @@ List<String> webHdrFormats({
 }
 
 /// Whether Dolby Vision has been checked on real Linux hardware with the
-/// gpu-next render API. Until it is, Linux claims [nativeHdrFormats] only.
-const bool linuxDolbyVisionVerified = false;
+/// gpu-next render API. It has (2026-12-06, an RX 6650 XT under Mutter 48):
+/// Jellyfin's public profile 5 clip and a generated profile 8.1 clip kept
+/// the `dolbyvision` matrix through mpv's filter chain on the Wayland
+/// surface, with colours matching ffmpeg's libplacebo reference, and the
+/// Flatpak's libmpv reported gpu-next and the same matrix. See
+/// `player/docs/playback.md`, "Linux video output".
+const bool linuxDolbyVisionVerified = true;
 
 /// The `hdrFormats` Linux sends for [path].
 ///
