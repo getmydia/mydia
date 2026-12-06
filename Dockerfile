@@ -229,8 +229,9 @@ RUN mkdir -p /out && \
     gcc -static -O2 -Wall -Werror -o /out/vpn-netns-hold /src/vpn-netns-hold.c
 
 # ── gluetun: upstream, pinned by vendor/gluetun/VERSION ──────────────────────
-# With vendor/gluetun/patches/ applied: one patch, so gluetun can be told not
-# to write the container's /etc/resolv.conf (vendor/gluetun/README.md).
+# With vendor/gluetun/patches/ applied: one so gluetun can be told not to
+# write the container's /etc/resolv.conf, and an upstream fix for public IP
+# lookups that stop once ipinfo is rate-limited (vendor/gluetun/README.md).
 FROM golang:1.26-alpine AS gluetun
 RUN apk add --no-cache git
 COPY vendor/gluetun /vendor-gluetun
