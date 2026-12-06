@@ -9,8 +9,8 @@ d3d11.
 ## Where the library comes from
 
 `windows/CMakeLists.txt` downloads `mpv-dev-x86_64-<date>-git-<sha>.7z` from a
-release of https://github.com/shinchiro/mpv-winbuild-cmake, verifies its MD5,
-and unpacks it into the build directory. The current pin is release `20261204`,
+release of https://github.com/shinchiro/mpv-winbuild-cmake, verifies its MD5
+and SHA-256, and unpacks it into the build directory. The current pin is release `20261204`,
 mpv v0.42.0-248-g97f1d5071 (client API 2.7), the plain `x86_64` build (not
 `-v3`, which needs AVX2).
 
@@ -22,11 +22,12 @@ ANGLE archive (used by media_kit_video's GL path) is untouched.
 
 1. Pick a release of shinchiro/mpv-winbuild-cmake and its
    `mpv-dev-x86_64-<date>-git-<sha>.7z` asset.
-2. In `windows/CMakeLists.txt` update `LIBMPV`, the release tag in `LIBMPV_URL`
-   and `LIBMPV_MD5` (`md5sum` of the downloaded asset).
-3. Delete the Windows build directory (`player/build/windows`) and rebuild; the
-   old archive is kept in the build directory until its MD5 stops matching.
-4. Run `integration_test/windows_libmpv_test.dart` on Windows.
+2. Download the asset and hash it: `md5sum` and `sha256sum`.
+3. In `windows/CMakeLists.txt` update `LIBMPV`, the release tag in `LIBMPV_URL`,
+   `LIBMPV_MD5` and `LIBMPV_SHA256`. Both hashes must match or the build stops.
+4. Delete the Windows build directory (`player/build/windows`) and rebuild; the
+   old archive is kept in the build directory until a hash stops matching.
+5. Run `integration_test/windows_libmpv_test.dart` on Windows.
 
 ## NOTICE
 

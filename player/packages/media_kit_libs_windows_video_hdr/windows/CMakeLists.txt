@@ -16,15 +16,33 @@ project(${PROJECT_NAME} LANGUAGES CXX)
 add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
 
 # ------------------------------------------------------------------------------
-function(download_and_verify url md5 locationForArchive)
+# Mydia: also checks SHA-256 when |sha256| is not empty. MD5 alone does not
+# stand up to a deliberately altered archive, and the libmpv pin is a GPLv3
+# binary the app ships. ANGLE keeps upstream's MD5 only.
+function(archive_matches archive md5 sha256 result_var)
+  file(MD5 "${archive}" ARCHIVE_MD5)
+  set(matches FALSE)
+  if(md5 STREQUAL ARCHIVE_MD5)
+    set(matches TRUE)
+    if(NOT sha256 STREQUAL "")
+      file(SHA256 "${archive}" ARCHIVE_SHA256)
+      if(NOT sha256 STREQUAL ARCHIVE_SHA256)
+        set(matches FALSE)
+      endif()
+    endif()
+  endif()
+  set(${result_var} ${matches} PARENT_SCOPE)
+endfunction()
+
+function(download_and_verify url md5 sha256 locationForArchive)
   # Check if the archive exists.
   if(EXISTS "${locationForArchive}")
-    file(MD5 "${locationForArchive}" ARCHIVE_MD5)
+    archive_matches("${locationForArchive}" "${md5}" "${sha256}" ARCHIVE_OK)
 
-    # If MD5 doesn't match, delete the archive to download again.
-    if(NOT md5 STREQUAL ARCHIVE_MD5)
+    # If a hash doesn't match, delete the archive to download again.
+    if(NOT ARCHIVE_OK)
       file(REMOVE "${locationForArchive}")
-      message(STATUS "MD5 mismatch. File deleted.")
+      message(STATUS "Hash mismatch. File deleted.")
     endif()
   endif()
 
@@ -34,10 +52,10 @@ function(download_and_verify url md5 locationForArchive)
     file(DOWNLOAD "${url}" "${locationForArchive}")
     message(STATUS "Downloaded archive to ${locationForArchive}.")
 
-    # Verify MD5 of the newly downloaded file.
-    file(MD5 "${locationForArchive}" ARCHIVE_MD5)
+    # Verify the hashes of the newly downloaded file.
+    archive_matches("${locationForArchive}" "${md5}" "${sha256}" ARCHIVE_OK)
 
-    if(md5 STREQUAL ARCHIVE_MD5)
+    if(ARCHIVE_OK)
       message(STATUS "${locationForArchive} Verification successful.")
     else()
       message(FATAL_ERROR "${locationForArchive} Integrity check failed, please try to re-build project again.")
@@ -71,9 +89,10 @@ endfunction()
 # libmpv archive containing the pre-built shared libraries & headers.
 set(LIBMPV "mpv-dev-x86_64-20261204-git-97f1d50712.7z")
 
-# Download URL & MD5 hash of the libmpv archive.
+# Download URL, MD5 and SHA-256 hashes of the libmpv archive.
 set(LIBMPV_URL "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261204/${LIBMPV}")
 set(LIBMPV_MD5 "8d48c36ebc43e9b859d75995657aba86")
+set(LIBMPV_SHA256 "eab23d8f7ccdc68e09c12372338a23fee8e279e6f74ddccc5b449cf2919ad201")
 
 # Download location of the libmpv archive.
 set(LIBMPV_ARCHIVE "${CMAKE_BINARY_DIR}/${LIBMPV}")
@@ -82,6 +101,7 @@ set(LIBMPV_SRC "${CMAKE_BINARY_DIR}/libmpv")
 download_and_verify(
   ${LIBMPV_URL}
   ${LIBMPV_MD5}
+  ${LIBMPV_SHA256}
   ${LIBMPV_ARCHIVE}
 )
 
@@ -118,6 +138,7 @@ set(ANGLE_SRC "${CMAKE_BINARY_DIR}/ANGLE")
 download_and_verify(
   ${ANGLE_URL}
   ${ANGLE_MD5}
+  ""
   ${ANGLE_ARCHIVE}
 )
 
