@@ -15,8 +15,8 @@ import '../cache/fetch_log.dart';
 import '../settings/settings_providers.dart';
 import '../update/update_provider.dart';
 import 'device_profile.dart';
-import 'mac_hdr_claims.dart';
-import 'mac_video_output.dart';
+import 'surface_hdr_claims.dart';
+import 'video_output.dart';
 
 /// This device's decode-capability profile, probed once per app session and
 /// held in memory for as long as the app runs.
@@ -71,8 +71,8 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
     final choice = await resolveVideoOutputChoice(
-      readLegacyHatch: settings.getLegacyMacVideoOutput,
-      readFailedVersion: settings.getMacSurfaceFailedVersion,
+      readLegacyHatch: settings.getLegacyVideoOutput,
+      readFailedVersion: settings.getSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
     );
     return choice.path;
@@ -119,8 +119,8 @@ Future<void> applyDetectedProfile(
   bool? isWeb,
 }) async {
   final wasUnset = holder.profile == null;
-  final pendingPath = holder.pendingAppleOutputPath;
-  holder.pendingAppleOutputPath = null;
+  final pendingPath = holder.pendingSurfaceOutputPath;
+  holder.pendingSurfaceOutputPath = null;
   var resolvedProfile = profile;
   if (pendingPath != null && !(isWeb ?? kIsWeb)) {
     final target = platform ?? defaultTargetPlatform;
@@ -151,10 +151,10 @@ Future<void> applyDetectedProfile(
 /// cached `directPlaySupported` / `streamingCandidates` answers are refreshed.
 ///
 /// If called before the initial probe settles (`holder.profile == null`),
-/// records [path] on `holder.pendingAppleOutputPath` so [applyDetectedProfile]
+/// records [path] on `holder.pendingSurfaceOutputPath` so [applyDetectedProfile]
 /// applies it as soon as the profile is assigned. No-op on non-Apple platforms
 /// or when the HDR token list is unchanged.
-Future<void> syncAppleProfileHdrFormats(
+Future<void> syncSurfaceProfileHdrFormats(
   DeviceProfileHolder holder,
   VideoOutputPath path,
   FetchLog fetchLog, {
@@ -172,7 +172,7 @@ Future<void> syncAppleProfileHdrFormats(
 
   final profile = holder.profile;
   if (profile == null) {
-    holder.pendingAppleOutputPath = path;
+    holder.pendingSurfaceOutputPath = path;
     return;
   }
   if (listEquals(profile.hdrFormats, nextHdr)) return;

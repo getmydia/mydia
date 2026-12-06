@@ -26,8 +26,13 @@ class SettingsService {
   static const _autoSkipCommercialsKey = 'auto_skip_commercials';
   static const _librarySortKeyPrefix = 'library_sort_';
   static const _statsOverlayEnabledKey = 'stats_overlay_enabled';
-  static const _legacyMacVideoOutputKey = 'legacy_mac_video_output';
-  static const _macSurfaceFailedVersionKey = 'mac_surface_failed_version';
+  static const _legacyVideoOutputKey = 'legacy_video_output';
+  static const _surfaceFailedVersionKey = 'video_surface_failed_version';
+
+  // Keys from before the video surface was named for every platform. Read
+  // once by the getters, which move the value to the new key.
+  static const _oldLegacyMacVideoOutputKey = 'legacy_mac_video_output';
+  static const _oldMacSurfaceFailedVersionKey = 'mac_surface_failed_version';
   static const _subtitleSizeKey = 'subtitle_size';
   static const _updateTrackKey = 'update_track';
   static const _themePresetKey = 'theme_preset';
@@ -115,25 +120,39 @@ class SettingsService {
     await _write(_statsOverlayEnabledKey, enabled.toString());
   }
 
-  /// Whether macOS plays through media_kit's texture instead of the mpv
-  /// gpu-next surface. Off by default; the escape hatch for a display or
-  /// driver the surface does not suit.
-  Future<bool> getLegacyMacVideoOutput() async {
-    final value = await _storage.read(_legacyMacVideoOutputKey);
+  /// Reads [key], moving a value left under [oldKey] onto it first. When both
+  /// exist the new key wins and the old one is dropped.
+  Future<String?> _readMigrating(String key, String oldKey) async {
+    final current = await _storage.read(key);
+    final old = await _storage.read(oldKey);
+    if (old == null) return current;
+    if (current == null) await _write(key, old);
+    await _delete(oldKey);
+    return current ?? old;
+  }
+
+  /// Whether playback uses media_kit's texture instead of the mpv gpu-next
+  /// surface. Off by default; the escape hatch for a display or driver the
+  /// surface does not suit.
+  Future<bool> getLegacyVideoOutput() async {
+    final value = await _readMigrating(
+      _legacyVideoOutputKey,
+      _oldLegacyMacVideoOutputKey,
+    );
     return value == 'true';
   }
 
-  Future<void> setLegacyMacVideoOutput(bool enabled) async {
-    await _write(_legacyMacVideoOutputKey, enabled.toString());
+  Future<void> setLegacyVideoOutput(bool enabled) async {
+    await _write(_legacyVideoOutputKey, enabled.toString());
   }
 
   /// The app version on which the mpv surface failed to start, or null.
   /// A failure only counts against the version that recorded it.
-  Future<String?> getMacSurfaceFailedVersion() =>
-      _storage.read(_macSurfaceFailedVersionKey);
+  Future<String?> getSurfaceFailedVersion() =>
+      _readMigrating(_surfaceFailedVersionKey, _oldMacSurfaceFailedVersionKey);
 
-  Future<void> setMacSurfaceFailedVersion(String version) async {
-    await _write(_macSurfaceFailedVersionKey, version);
+  Future<void> setSurfaceFailedVersion(String version) async {
+    await _write(_surfaceFailedVersionKey, version);
   }
 
   /// How large text subtitles are drawn on this device.

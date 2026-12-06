@@ -43,7 +43,7 @@ import 'package:player/core/playback/playback_progress_providers.dart';
 import 'package:player/core/playback/playback_progress_store.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/update/update_provider.dart';
 import 'package:player/core/window/player_window_sizer.dart';

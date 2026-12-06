@@ -4,7 +4,7 @@ import 'package:player/core/cache/fetch_log.dart';
 import 'package:player/core/player/device_profile.dart';
 import 'package:player/core/player/device_profile_provider.dart';
 import 'package:player/core/player/hdr_claims.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 
 import '../../test_utils/query_keys.dart';
 
@@ -82,7 +82,7 @@ void main() {
     });
   });
 
-  group('syncAppleProfileHdrFormats', () {
+  group('syncSurfaceProfileHdrFormats', () {
     const surfaceProfile = DeviceProfile(
       containers: ['mkv'],
       videoCodecs: ['hevc'],
@@ -104,7 +104,7 @@ void main() {
           QueryKeys.home: DateTime(2026, 8, 22),
         });
 
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           holder,
           VideoOutputPath.texture,
           fetchLog,
@@ -125,7 +125,7 @@ void main() {
           QueryKeys.home: DateTime(2026, 8, 22),
         });
 
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           holder,
           VideoOutputPath.surface,
           fetchLog,
@@ -149,7 +149,7 @@ void main() {
           QueryKeys.home: DateTime(2026, 8, 22),
         });
 
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           holder,
           VideoOutputPath.surface,
           fetchLog,
@@ -159,7 +159,7 @@ void main() {
         expect(fetchLog.lastFetchedAt(QueryKeys.home), isNotNull);
 
         final emptyHolder = DeviceProfileHolder();
-        await syncAppleProfileHdrFormats(
+        await syncSurfaceProfileHdrFormats(
           emptyHolder,
           VideoOutputPath.texture,
           fetchLog,
@@ -167,7 +167,7 @@ void main() {
           isWeb: false,
         );
         expect(emptyHolder.profile, isNull);
-        expect(emptyHolder.pendingAppleOutputPath, VideoOutputPath.texture);
+        expect(emptyHolder.pendingSurfaceOutputPath, VideoOutputPath.texture);
         expect(fetchLog.lastFetchedAt(QueryKeys.home), isNotNull);
 
         await applyDetectedProfile(
@@ -178,7 +178,7 @@ void main() {
           isWeb: false,
         );
         expect(emptyHolder.profile!.hdrFormats, nativeHdrFormats);
-        expect(emptyHolder.pendingAppleOutputPath, isNull);
+        expect(emptyHolder.pendingSurfaceOutputPath, isNull);
         expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
       },
     );
@@ -189,14 +189,14 @@ void main() {
         QueryKeys.home: DateTime(2026, 8, 22),
       });
 
-      await syncAppleProfileHdrFormats(
+      await syncSurfaceProfileHdrFormats(
         holder,
         VideoOutputPath.texture,
         fetchLog,
         platform: TargetPlatform.linux,
         isWeb: false,
       );
-      await syncAppleProfileHdrFormats(
+      await syncSurfaceProfileHdrFormats(
         holder,
         VideoOutputPath.texture,
         fetchLog,

@@ -32,7 +32,7 @@ import '../../../core/player/subtitle_delay.dart';
 import '../../../core/player/hdr_tonemap.dart';
 import '../../../core/player/subtitle_render.dart';
 import '../../../core/player/video_output_config.dart';
-import '../../../core/player/mac_video_output.dart';
+import '../../../core/player/video_output.dart';
 import '../../../core/player/mpv_surface_channel.dart';
 import '../../../core/player/video_scaling.dart';
 import '../../../core/player/scrub_controller.dart';
@@ -200,7 +200,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
   final MpvSurface? surface;
 
   /// Picks the video output for each playback. Null decides from the
-  /// platform and settings (`resolveMacVideoOutput`); tests force a path.
+  /// platform and settings (`resolveVideoOutput`); tests force a path.
   @visibleForTesting
   final VideoOutputPath Function()? outputPath;
 
@@ -3138,7 +3138,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // `ref` is unusable once unmounted; the caller's supersede check then
     // throws before anything is built.
     if (!mounted) return (path: VideoOutputPath.texture, fellBack: null);
-    final choice = await resolveMacVideoOutput(ref);
+    final choice = await resolveVideoOutput(ref);
     return (path: choice.path, fellBack: choice.failedEarlier);
   }
 
@@ -3263,7 +3263,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _videoOutputFellBack = true;
       if (record) {
         _surfaceFailed = true;
-        unawaited(recordMacSurfaceFailure(ref));
+        unawaited(recordSurfaceFailure(ref));
       }
       _stopVerification();
       // An error the surface player raised (a downloaded file has no policy

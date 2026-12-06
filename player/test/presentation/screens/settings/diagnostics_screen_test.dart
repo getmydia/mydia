@@ -32,13 +32,13 @@ class _HeldOutputReads extends SettingsService {
   final releaseMarker = Completer<void>();
 
   @override
-  Future<bool> getLegacyMacVideoOutput() async {
+  Future<bool> getLegacyVideoOutput() async {
     await releaseHatch.future;
     return false;
   }
 
   @override
-  Future<String?> getMacSurfaceFailedVersion() async {
+  Future<String?> getSurfaceFailedVersion() async {
     await releaseMarker.future;
     return null;
   }

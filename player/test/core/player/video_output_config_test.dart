@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/video_output_config.dart';
 
 void main() {

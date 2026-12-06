@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'codec_profile.dart';
-import 'mac_video_output.dart';
+import 'video_output.dart';
 import 'device_profile_web.dart'
     if (dart.library.io) 'device_profile_native.dart'
     as platform;
@@ -131,10 +131,10 @@ class DeviceProfileHolder {
   static final DeviceProfileHolder instance = DeviceProfileHolder();
 
   /// Null until the probe resolves, then kept in sync with the active Apple
-  /// output path when [syncAppleProfileHdrFormats] runs.
+  /// output path when [syncSurfaceProfileHdrFormats] runs.
   DeviceProfile? profile;
 
   /// Latest Apple output path requested before [profile] was populated by the
   /// startup probe, applied as soon as [applyDetectedProfile] assigns it.
-  VideoOutputPath? pendingAppleOutputPath;
+  VideoOutputPath? pendingSurfaceOutputPath;
 }

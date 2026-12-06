@@ -12,8 +12,8 @@ import 'android_codec_capabilities.dart';
 import 'device_profile.dart';
 import 'hdr_claims.dart';
 import 'ios_codec_capabilities.dart';
-import 'mac_hdr_claims.dart';
-import 'mac_video_output.dart';
+import 'surface_hdr_claims.dart';
+import 'video_output.dart';
 
 /// What libmpv is built with on every desktop and mobile target Mydia ships.
 ///

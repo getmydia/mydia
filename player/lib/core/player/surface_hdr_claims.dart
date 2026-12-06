@@ -6,7 +6,7 @@
 /// show: the mpv gpu-next surface reaches the display's HDR range and the
 /// texture does not.
 ///
-/// The profile resolves the path at startup, and [syncAppleProfileHdrFormats]
+/// The profile resolves the path at startup, and [syncSurfaceProfileHdrFormats]
 /// updates [DeviceProfileHolder.instance] whenever the active Apple output
 /// path changes mid-session (the viewer toggles the legacy output hatch in
 /// Diagnostics, or the surface fails to start on this app version). That keeps
@@ -18,7 +18,7 @@ library;
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'hdr_claims.dart';
-import 'mac_video_output.dart';
+import 'video_output.dart';
 
 /// Whether Dolby Vision has been checked on real macOS/iOS hardware is no
 /// longer gated behind a compile-time flag: both Apple surfaces run mpv

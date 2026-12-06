@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/player/hdr_claims.dart';
-import 'package:player/core/player/mac_hdr_claims.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/surface_hdr_claims.dart';
+import 'package:player/core/player/video_output.dart';
 
 void main() {
   group('macHdrFormats', () {
@@ -107,7 +107,7 @@ void main() {
   });
 
   group('resolveVideoOutputChoice', () {
-    Future<MacVideoOutputChoice> resolve({
+    Future<VideoOutputChoice> resolve({
       bool legacy = false,
       String? failed,
       String version = '1.5.0',

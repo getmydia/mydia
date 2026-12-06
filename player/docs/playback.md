@@ -691,18 +691,18 @@ path.
   a Display row with the current and potential headroom (`EDR headroom
   9.7x of 16.0x`) on the surface. Both go into the copied stats.
 
-`core/player/mac_video_output.dart` decides the path for each playback, and the
+`core/player/video_output.dart` decides the path for each playback, and the
 device profile uses the same resolution, so the HDR formats the player claims
-match the output that renders them (`mac_hdr_claims.dart`). The surface claims
+match the output that renders them (`surface_hdr_claims.dart`). The surface claims
 `dolby_vision` ahead of `nativeHdrFormats` on both macOS and iOS 16+, and
-`syncAppleProfileHdrFormats` keeps `DeviceProfileHolder.instance` in sync
+`syncSurfaceProfileHdrFormats` keeps `DeviceProfileHolder.instance` in sync
 (dropping `dolby_vision` and clearing `FetchLog`) whenever the legacy output
 hatch is toggled or a surface failure falls back to the texture path.
 
 ### The escape hatch and the automatic fallback
 
 Settings, Diagnostics has "Use the legacy video output", stored under
-`legacy_mac_video_output` (bool, default false). On, the next playback uses the
+`legacy_video_output` (was `legacy_mac_video_output`, migrated on first read) (bool, default false). On, the next playback uses the
 texture path and the stock media_kit behaviour; it is for a viewer whose video
 looks wrong or does not start. The row under it says which output the next
 playback is set to use, from the switch and any recorded failure. It is not
@@ -711,7 +711,7 @@ the renderer of a playback in progress: one that fell back only for itself
 
 When `awaitVideoOutput` reports that mpv rejected `gpu-next`, the screen
 detaches, rebuilds the playback on the texture path, and records the running
-app version under `mac_surface_failed_version`. Later playbacks on that version
+app version under `video_surface_failed_version` (was `mac_surface_failed_version`). Later playbacks on that version
 go straight to the texture path, the stats Why row says the HDR renderer
 could not start, and Diagnostics shows "(fallback recorded)". An app update
 changes the version, so the surface gets one more try.

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 
 VideoOutputPath _choose({
   TargetPlatform platform = TargetPlatform.macOS,
@@ -46,7 +46,7 @@ void main() {
   });
 
   group('resolveVideoOutputChoice', () {
-    Future<MacVideoOutputChoice> resolve({
+    Future<VideoOutputChoice> resolve({
       required Future<bool> Function() hatch,
       required Future<String?> Function() failed,
     }) => resolveVideoOutputChoice(

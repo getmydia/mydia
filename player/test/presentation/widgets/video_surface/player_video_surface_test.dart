@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/subtitle_size.dart';
 import 'package:player/core/player/video_scaling.dart';
@@ -79,7 +79,7 @@ Future<void> _mountSurface(
   await tester.pump();
 }
 
-Future<MacVideoOutputChoice> _resolveOnPlatform(
+Future<VideoOutputChoice> _resolveOnPlatform(
   WidgetTester tester, {
   required TargetPlatform platform,
 }) async {
@@ -102,7 +102,7 @@ Future<MacVideoOutputChoice> _resolveOnPlatform(
       ),
     ),
   );
-  return resolveMacVideoOutput(capturedRef);
+  return resolveVideoOutput(capturedRef);
 }
 
 void main() {
@@ -124,7 +124,7 @@ void main() {
     expect(tester.widget<AppKitView>(finder).viewType, mpvSurfaceViewType);
   });
 
-  group('resolveMacVideoOutput', () {
+  group('resolveVideoOutput', () {
     testWidgets('returns surface on macOS when eligible', (tester) async {
       final choice = await _resolveOnPlatform(
         tester,

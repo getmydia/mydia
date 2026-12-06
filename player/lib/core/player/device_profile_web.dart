@@ -9,7 +9,7 @@ import 'package:web/web.dart' as web;
 
 import 'device_profile.dart';
 import 'hdr_claims.dart';
-import 'mac_video_output.dart';
+import 'video_output.dart';
 
 const _hevcMain10 = 'video/mp4; codecs="hvc1.2.4.L153.B0"';
 

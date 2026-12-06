@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart' show Video;
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/p2p/media_proxy_factory.dart';
@@ -373,7 +373,7 @@ void main() {
       reason: 'an audio-only source is no surface failure',
     );
     await tester.runAsync(() async {
-      expect(await rig.settings.getMacSurfaceFailedVersion(), isNull);
+      expect(await rig.settings.getSurfaceFailedVersion(), isNull);
     });
 
     await _unmount(tester);
@@ -596,7 +596,7 @@ void main() {
     expect(_log, containsAllInOrder(['detach 31', 'dispose 31']));
     expect(players[1].isVideoControllerAttached, isTrue);
     await tester.runAsync(() async {
-      expect(await rig.settings.getMacSurfaceFailedVersion(), _appVersion);
+      expect(await rig.settings.getSurfaceFailedVersion(), _appVersion);
     });
     expect(
       find.text(
@@ -641,7 +641,7 @@ void main() {
       expect(_log, containsAllInOrder(['detach 61', 'dispose 61']));
       await tester.runAsync(() async {
         expect(
-          await rig.settings.getMacSurfaceFailedVersion(),
+          await rig.settings.getSurfaceFailedVersion(),
           isNull,
           reason: 'an output that is only slow to start is no failure',
         );
@@ -685,7 +685,7 @@ void main() {
     expect(_log, isNot(contains('awaitVideoOutput 71')));
     await tester.runAsync(() async {
       expect(
-        await rig.settings.getMacSurfaceFailedVersion(),
+        await rig.settings.getSurfaceFailedVersion(),
         isNull,
         reason: 'only gpu-next not starting is a version-wide failure',
       );
@@ -802,7 +802,7 @@ void main() {
       reason: 'the start check runs once mpv has listed the tracks',
     );
     await tester.runAsync(() async {
-      expect(await rig.settings.getMacSurfaceFailedVersion(), isNull);
+      expect(await rig.settings.getSurfaceFailedVersion(), isNull);
     });
 
     await _unmount(tester);

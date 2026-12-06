@@ -17,7 +17,7 @@ import 'package:media_kit/media_kit.dart';
 import '../../../core/cache/fetch_log.dart';
 import '../../../core/player/device_profile.dart';
 import '../../../core/player/device_profile_provider.dart';
-import '../../../core/player/mac_video_output.dart';
+import '../../../core/player/video_output.dart';
 import '../../../core/player/mpv_surface_channel.dart';
 import '../../../core/player/subtitle_size.dart';
 import '../../../core/player/surface_attach_options.dart';
@@ -309,7 +309,7 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
 /// Reads from storage rather than through the hatch's provider, which is
 /// auto-dispose and has no listener here. The decision itself is
 /// [resolveVideoOutputChoice], shared with the device profile.
-Future<MacVideoOutputChoice> resolveMacVideoOutput(WidgetRef ref) async {
+Future<VideoOutputChoice> resolveVideoOutput(WidgetRef ref) async {
   if (!supportsAppleSurface(
     platform: defaultTargetPlatform,
     isWeb: kIsWeb,
@@ -320,8 +320,8 @@ Future<MacVideoOutputChoice> resolveMacVideoOutput(WidgetRef ref) async {
   final settings = ref.read(coreSettingsServiceProvider);
   final readVersion = ref.read(installedVersionReaderProvider);
   return resolveVideoOutputChoice(
-    readLegacyHatch: settings.getLegacyMacVideoOutput,
-    readFailedVersion: settings.getMacSurfaceFailedVersion,
+    readLegacyHatch: settings.getLegacyVideoOutput,
+    readFailedVersion: settings.getSurfaceFailedVersion,
     appVersion: await readInstalledVersion(readVersion),
   );
 }
@@ -331,19 +331,19 @@ Future<MacVideoOutputChoice> resolveMacVideoOutput(WidgetRef ref) async {
 ///
 /// Takes its reads before any await, so it is safe from a `State` that may
 /// unmount meanwhile. The version is the one Diagnostics compares against.
-Future<void> recordMacSurfaceFailure(WidgetRef ref) async {
+Future<void> recordSurfaceFailure(WidgetRef ref) async {
   final settings = ref.read(coreSettingsServiceProvider);
   final readVersion = ref.read(installedVersionReaderProvider);
   final fetchLog = ref.read(fetchLogProvider);
   final version = await readInstalledVersion(readVersion);
   if (version.isNotEmpty) {
     try {
-      await settings.setMacSurfaceFailedVersion(version);
+      await settings.setSurfaceFailedVersion(version);
     } catch (e) {
       debugPrint('[MpvSurface] Could not record the failure: $e');
     }
   }
-  await syncAppleProfileHdrFormats(
+  await syncSurfaceProfileHdrFormats(
     DeviceProfileHolder.instance,
     VideoOutputPath.texture,
     fetchLog,

@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:media_kit_video/media_kit_video.dart'
     show VideoControllerConfiguration;
 
-import 'mac_video_output.dart';
+import 'video_output.dart';
 
 /// mpv's hardware decoder for Android that keeps the frame on the GPU.
 ///
@@ -41,7 +41,7 @@ const androidZeroCopyHwdec = 'mediacodec';
 /// to RGB and its handling of unusual colorspaces is unverified. Every other
 /// platform keeps media_kit's own default.
 ///
-/// macOS on the surface path (`mac_video_output.dart`) builds no
+/// macOS on the surface path (`video_output.dart`) builds no
 /// `VideoController` and does not use this: `surfaceAttachOptions` sets its
 /// output and decoder instead.
 VideoControllerConfiguration videoControllerConfigurationFor(

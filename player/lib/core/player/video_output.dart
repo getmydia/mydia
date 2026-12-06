@@ -49,7 +49,7 @@ enum VideoOutputPath { texture, surface }
 
 /// Which output one playback uses, and whether a failure recorded for this
 /// app version is why it is the texture.
-typedef MacVideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
+typedef VideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
 
 /// Decides the output for one playback.
 ///
@@ -98,7 +98,7 @@ Future<String> readInstalledVersion(Future<String> Function() read) async {
 ///
 /// Each read stands alone: one that throws counts as "no hatch" or "no
 /// failure", as the screen always treated it, and does not hide the other.
-Future<MacVideoOutputChoice> resolveVideoOutputChoice({
+Future<VideoOutputChoice> resolveVideoOutputChoice({
   required Future<bool> Function() readLegacyHatch,
   required Future<String?> Function() readFailedVersion,
   required String appVersion,

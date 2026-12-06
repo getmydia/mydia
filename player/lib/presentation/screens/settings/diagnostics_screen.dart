@@ -9,8 +9,8 @@ import '../../../core/layout/window_chrome_inset.dart';
 import '../../../core/p2p/p2p_service.dart';
 import '../../../core/player/fullscreen/fullscreen_report.dart';
 import '../../../core/player/fullscreen/fullscreen_report_signal.dart';
-import '../../../core/player/mac_video_output.dart';
-import '../../../core/settings/legacy_mac_video_output_setting.dart';
+import '../../../core/player/video_output.dart';
+import '../../../core/settings/legacy_video_output_setting.dart';
 import '../../../core/settings/settings_providers.dart';
 import '../../../core/sources/mydia/source_link.dart';
 import '../../../core/sources/sources_providers.dart'
@@ -289,8 +289,8 @@ extension on _PlaybackSection {
     int? iosMajorVersion,
   }) {
     final l10n = context.l10n;
-    final legacyRead = ref.watch(legacyMacVideoOutputProvider);
-    final failedRead = ref.watch(_macSurfaceFailedVersionProvider);
+    final legacyRead = ref.watch(legacyVideoOutputProvider);
+    final failedRead = ref.watch(_surfaceFailedVersionProvider);
     final legacy = legacyRead.hasValue ? legacyRead.requireValue : null;
     final failedVersion = failedRead.value;
     // A recorded failure counts only against the running version, which
@@ -319,7 +319,7 @@ extension on _PlaybackSection {
         value: legacy ?? false,
         onChanged: legacy == null
             ? null
-            : (v) => ref.read(legacyMacVideoOutputProvider.notifier).set(v),
+            : (v) => ref.read(legacyVideoOutputProvider.notifier).set(v),
       ),
       if (bothRead)
         SettingsRow.action(
@@ -334,8 +334,8 @@ extension on _PlaybackSection {
 
 // Auto-dispose, so opening Diagnostics re-reads a failure the player
 // recorded since the last visit.
-final _macSurfaceFailedVersionProvider = FutureProvider.autoDispose<String?>(
-  (ref) => ref.read(coreSettingsServiceProvider).getMacSurfaceFailedVersion(),
+final _surfaceFailedVersionProvider = FutureProvider.autoDispose<String?>(
+  (ref) => ref.read(coreSettingsServiceProvider).getSurfaceFailedVersion(),
 );
 
 class _Dot extends StatelessWidget {
