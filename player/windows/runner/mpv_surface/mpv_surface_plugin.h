@@ -28,24 +28,24 @@
 //
 // Method channel `mydia/mpv-surface`:
 // - `attach({handle, viewId, options}) -> null`: creates the host window,
-//   extends the DWM frame over the owner's client area (margins -1) so the
-//   Flutter window can be transparent, shows the host behind it, then writes
+//   turns on DWM blur-behind with an empty region over the owner so the
+//   Flutter window's transparent pixels show what is behind it, shows the host behind it, then writes
 //   `wid` (the host HWND as a decimal integer), each `[name, value]` option in
 //   order, then `vid=auto`. The first refused write stops the sequence and
-//   replies `attach-failed` naming it. The host and the margins stay: the Dart
+//   replies `attach-failed` naming it. The host and the transparency stay: the Dart
 //   side always detaches after a failed attach, and that detach cleans up.
 //   `viewId` is ignored: there is no platform view on Windows.
 // - `setOption({handle, name, value}) -> null`; a refused write is logged.
 // - `awaitVideoOutput({handle}) -> {started, failed}`: polls for up to 2 s
 //   (attach_sequence.h has the rules).
 // - `detach({handle}) -> null`: writes `vid=no` and waits up to 3 s for
-//   `current-vo` to clear, then destroys the host window and resets the DWM
-//   margins to 0. When it does not clear, mpv may still render into the
+//   `current-vo` to clear, then destroys the host window and turns the
+//   transparency off. When it does not clear, mpv may still render into the
 //   host, so the host is hidden and kept for the life of the app (a hidden
 //   HWND is still a valid mpv target), no longer following the owner, and
-//   the margins are reset all the same. It is logged and the call still
+//   the transparency is turned off all the same. It is logged and the call still
 //   succeeds, so closing a player never hangs. Only a detach for the handle
-//   that owns the host touches the host and the margins
+//   that owns the host touches the host and the transparency
 //   (DetachMayTouchHost): one host is shared by successive attachments, so
 //   a late detach for an earlier handle only writes its own `vid=no`.
 //
@@ -113,8 +113,8 @@ class MpvSurfacePlugin {
   // Runs every reply the worker handed back.
   void DrainReplies();
 
-  // Extends (true) or resets (false) the owner's DWM frame over its client
-  // area.
+  // Turns DWM blur-behind with an empty region on (true) or off (false) for
+  // the owner, so its alpha shows the host window behind it.
   void SetTransparent(bool transparent);
 
   // Sends the display event for the owner's current monitor.

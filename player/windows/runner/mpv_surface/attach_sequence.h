@@ -83,7 +83,7 @@ VideoOutputStart AwaitVideoOutput(MpvWriter& writer, int64_t handle,
 bool DetachFromHost(MpvWriter& writer, int64_t handle, PollClock& clock);
 
 // Whether a detach's completion may destroy or keep the host window and
-// reset the DWM margins. There is one host per window on Windows, shared by
+// turn the owner's transparency off. There is one host per window on Windows, shared by
 // successive attachments, so only a detach for the handle that owned the host
 // when it was called (|owns_host|) may touch it, and only while no attach has
 // come since (|detach_generation| is still |current_generation|). Any other

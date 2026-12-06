@@ -481,13 +481,25 @@ void MpvSurfacePlugin::SetTransparent(bool transparent) {
   if (transparent_ == transparent) {
     return;
   }
-  const int extent = transparent ? -1 : 0;
-  MARGINS margins = {extent, extent, extent, extent};
-  if (SUCCEEDED(DwmExtendFrameIntoClientArea(owner_, &margins))) {
+  // Blur-behind with an empty region makes DWM honour the alpha Flutter
+  // renders, without any blur. DwmExtendFrameIntoClientArea is not enough:
+  // since Windows 8 the extended frame is opaque, so transparent pixels show
+  // the caption color (white in light mode), never the host window behind.
+  // This is the same trick GLFW uses for transparent framebuffers.
+  DWM_BLURBEHIND blur = {};
+  blur.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
+  blur.fEnable = transparent ? TRUE : FALSE;
+  HRGN region = transparent ? CreateRectRgn(0, 0, -1, -1) : nullptr;
+  blur.hRgnBlur = region;
+  const HRESULT result = DwmEnableBlurBehindWindow(owner_, &blur);
+  if (region) {
+    DeleteObject(region);
+  }
+  if (SUCCEEDED(result)) {
     transparent_ = transparent;
   } else {
-    Log(std::string("DwmExtendFrameIntoClientArea failed for margins ") +
-        (transparent ? "-1" : "0"));
+    Log(std::string("DwmEnableBlurBehindWindow failed to turn transparency ") +
+        (transparent ? "on" : "off"));
   }
 }
 
