@@ -64,9 +64,9 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   // Notifier's `state =`. applyDetectedProfile preserves that contract: its
   // own fetch-log clear is awaited inside this same continuation, never by
   // the provider body above.
-  // macOS, iOS and Windows claim HDR from their output path, decided the way the player
-  // screen decides it. Read lazily, only on those platforms, and never through
-  // `watch`.
+  // macOS, iOS and Windows claim HDR from their output path, decided the way
+  // the player screen decides it. Read lazily, only on those platforms, and
+  // never through `watch`.
   Future<VideoOutputPath> resolveSurfaceOutputPath() async {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
@@ -147,14 +147,16 @@ Future<void> applyDetectedProfile(
   }
 }
 
-/// Updates [holder.profile]'s `hdrFormats` to match the active surface-capable output
-/// [path], and clears [fetchLog] when the advertised HDR tokens change so
-/// cached `directPlaySupported` / `streamingCandidates` answers are refreshed.
+/// Updates [holder.profile]'s `hdrFormats` to match the active
+/// surface-capable output [path], and clears [fetchLog] when the advertised
+/// HDR tokens change so cached `directPlaySupported` / `streamingCandidates`
+/// answers are refreshed.
 ///
 /// If called before the initial probe settles (`holder.profile == null`),
-/// records [path] on `holder.pendingSurfaceOutputPath` so [applyDetectedProfile]
-/// applies it as soon as the profile is assigned. No-op on platforms without a surface path
-/// or when the HDR token list is unchanged.
+/// records [path] on `holder.pendingSurfaceOutputPath` so
+/// [applyDetectedProfile] applies it as soon as the profile is assigned.
+/// No-op on platforms without a surface path or when the HDR token list is
+/// unchanged.
 Future<void> syncSurfaceProfileHdrFormats(
   DeviceProfileHolder holder,
   VideoOutputPath path,

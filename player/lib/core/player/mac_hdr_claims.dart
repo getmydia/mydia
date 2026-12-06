@@ -1,5 +1,5 @@
-/// The HDR formats macOS, iOS and Windows claim, from the output path resolved when the
-/// device profile is detected.
+/// The HDR formats macOS, iOS and Windows claim, from the output path
+/// resolved when the device profile is detected.
 ///
 /// The server direct-plays an HDR file only to a client sharing a token with
 /// it (see `hdr_claims.dart`), so the claim must match what the output can
@@ -7,12 +7,12 @@
 /// texture does not.
 ///
 /// The profile resolves the path at startup, and [syncSurfaceProfileHdrFormats]
-/// updates [DeviceProfileHolder.instance] whenever the active Apple output
-/// path changes mid-session (the viewer toggles the legacy output hatch in
-/// Diagnostics, or the surface fails to start on this app version). That keeps
-/// the server's `dolby_vision` claim aligned with the output each playback
-/// actually uses, so a texture playback is never sent Dolby Vision it cannot
-/// render.
+/// updates [DeviceProfileHolder.instance] whenever the active surface
+/// platform's output path (macOS, iOS or Windows) changes mid-session (the
+/// viewer toggles the legacy output hatch in Diagnostics, or the surface
+/// fails to start on this app version). That keeps the server's
+/// `dolby_vision` claim aligned with the output each playback actually uses,
+/// so a texture playback is never sent Dolby Vision it cannot render.
 library;
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -20,11 +20,10 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'hdr_claims.dart';
 import 'mac_video_output.dart';
 
-/// Whether Dolby Vision has been checked on real macOS/iOS hardware is no
-/// longer gated behind a compile-time flag: both Apple surfaces run mpv
-/// `gpu-next` + `libplacebo` + MoltenVK and claim `dolby_vision` on
-/// [VideoOutputPath.surface], dropping back to [nativeHdrFormats] on
-/// [VideoOutputPath.texture].
+/// Dolby Vision is not gated behind a compile-time flag: the macOS, iOS and
+/// Windows surfaces run mpv `gpu-next` + `libplacebo` (MoltenVK on Apple,
+/// d3d11 on Windows) and claim `dolby_vision` on [VideoOutputPath.surface],
+/// dropping back to [nativeHdrFormats] on [VideoOutputPath.texture].
 
 /// The `hdrFormats` macOS sends for [path].
 ///
@@ -64,8 +63,8 @@ List<String> iosHdrFormats(VideoOutputPath path) {
 /// with [resolvePath], and [nativeHdrFormats] anywhere else.
 ///
 /// A resolver that throws falls back to [nativeHdrFormats]. Without a
-/// [resolvePath] macOS, iOS and Windows claim the texture's list, which is what they
-/// claimed before the surface existed.
+/// [resolvePath] macOS, iOS and Windows claim the texture's list, which is
+/// what they claimed before the surface existed.
 Future<List<String>> nativeProfileHdrFormats({
   required bool isMacOS,
   bool isIOS = false,
@@ -74,7 +73,7 @@ Future<List<String>> nativeProfileHdrFormats({
 }) async {
   if (!isMacOS && !isIOS && !isWindows) return nativeHdrFormats;
   // Never throws: profile detection is fire-and-forget, and a throw here
-  // would leave Apple platforms with no profile at all.
+  // would leave the surface platforms with no profile at all.
   try {
     final path = await resolvePath?.call() ?? VideoOutputPath.texture;
     if (isWindows) return windowsHdrFormats(path);

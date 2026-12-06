@@ -95,8 +95,8 @@ class DeviceProfile {
 /// profile since there is nothing to probe. See `device_profile_native.dart`
 /// and `device_profile_web.dart`.
 ///
-/// [resolveSurfaceOutputPath] decides the macOS, iOS or Windows output path, which the HDR claim
-/// follows; it is ignored on every other platform.
+/// [resolveSurfaceOutputPath] decides the macOS, iOS or Windows output path,
+/// which the HDR claim follows; it is ignored on every other platform.
 Future<DeviceProfile> detectDeviceProfile({
   Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
 }) => platform.detectDeviceProfile(

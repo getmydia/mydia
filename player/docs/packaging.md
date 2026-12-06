@@ -26,6 +26,21 @@ which is why it can survive releases unnoticed. Until this lands, testing a
 Windows build on a fresh VM needs `vc_redist.x64.exe`
 (https://aka.ms/vs/17/release/vc_redist.x64.exe) run once first.
 
+## The Windows libmpv is a current shinchiro build
+
+media_kit's `media_kit_libs_windows_video` ships mpv 0.36 (2023), too old for
+`gpu-next` HDR output on d3d11. `player/pubspec.yaml` overrides it through
+`dependency_overrides` with `packages/media_kit_libs_windows_video_hdr`, which
+downloads a release of shinchiro/mpv-winbuild-cmake (currently `20261204`, mpv
+0.42, the plain `x86_64` build) and verifies its MD5. The package README has
+the bump steps; after one, run `integration_test/windows_libmpv_test.dart`.
+
+That build is GPLv3, not LGPL: its statically linked FFmpeg is configured with
+`--enable-gpl --enable-version3`. Distributing the Windows player must follow
+GPLv3 terms for `libmpv-2.dll`, including a source offer for the build recipe
+at the release linked in the README. macOS and iOS use their own libmpv
+(`playback.md`, "The libmpv build").
+
 ## Getting a Windows VM for player testing
 
 `compose.windows.yml` at the repo root runs a `dockurr/windows` VM. Web viewer on
