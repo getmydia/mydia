@@ -1,0 +1,364 @@
+# Linux HDR output: mpv gpu-next into a colour-managed Wayland subsurface
+
+Spec 5 of the roadmap in `design/specs/2026-11-17-player-hdr-foundation-design.md`.
+Spec 1 made HDR colour correct everywhere by tonemapping. Spec 2
+(`2026-11-17-player-apple-hdr-output-design.md`) and the iOS follow-up
+(`2026-11-28-player-ios-hdr-output-design.md`) brought real HDR output to Apple
+through mpv's `gpu-next` in a native surface. This spec brings real HDR output,
+Dolby Vision included, to the Linux desktop player on Wayland.
+
+It supersedes `2026-11-17-player-linux-hdr-output-design.md` (branch
+`feat/player-linux-hdr-output`, never merged), which embedded a patched mpv
+into the subsurface through `wid`. That spec was written before mpv could run
+`gpu-next` through the render API; its spike findings on raider still hold and
+are carried into "Findings from the earlier spike" below.
+
+## Why
+
+On Linux today the player renders mpv into media_kit's 8-bit SDR Flutter
+texture through the libmpv render API, with mpv 0.41's `gpu` renderer. HDR10
+and HLG are tonemapped to SDR (`sdrTonemapMpvOptions`) and Dolby Vision is not
+claimed, because `gpu` ignores the RPU. A Linux viewer with an HDR screen never
+sees HDR.
+
+The Apple recipe does not carry over as is. It hands mpv a native view through
+`wid` and lets mpv's own output drive the swapchain. mpv's `--wid` does not
+work on Wayland, and upstream has said it probably never will
+(mpv-player/mpv#9654): the only supported embedding on Wayland is the render
+API, where the application owns the surface.
+
+Two things changed in late 2026 that make the render API enough:
+
+- mpv merged mpv-player/mpv#18845 on 2026-11-22. It adds
+  `MPV_RENDER_PARAM_RENDERER` and makes `gpu-next` (libplacebo) the default
+  renderer of the render API for the OpenGL and D3D11 contexts. libplacebo
+  applies Dolby Vision RPU reshaping and HDR target mapping, so the render API
+  now reaches everything `vo=gpu-next` does. The commits are `eb565a237`
+  (renderer selection) and `3e8aa53ec` (gpu-next default). mpv v0.42.0 was
+  tagged on 2026-11-05, before them, so they ship in no release yet.
+- Wayland compositors ship `wp_color_management_v1` (wayland-protocols 1.41).
+  The reference machine, raider (Pantheon, Gala 8.6.2 on Mutter 48.7),
+  advertises it with the `parametric` feature, `st2084_pq` and `bt2020`, and
+  its HDR output reports a PQ/BT.2020 image description with a 406 nit
+  reference white.
+
+A forked mpv that embeds its own `waylandvk` output into our surface was
+considered and rejected: the earlier spec built it (a 415-line patch to mpv's
+Wayland backend, Flatpak only), and upstream refuses that embedding, so it is
+carried forever and keeps the AppImage and tarball out. Waiting for mpv's planned Vulkan render API
+was rejected as an open-ended block.
+
+## Goal
+
+- On a Wayland session whose compositor offers `wp_color_management_v1` with
+  PQ and BT.2020, every file plays through mpv's `gpu-next` renderer into an
+  application-owned 10-bit Wayland subsurface below the Flutter UI. HDR10,
+  HDR10+ (as HDR10), HLG and Dolby Vision (profiles 5 and 8.1) render as real
+  HDR on an output in HDR mode, with highlights above UI white up to the
+  panel's peak, and are tonemapped by libplacebo on an output in SDR mode.
+- Every other Linux session (X11, XWayland, compositors without colour
+  management) keeps the texture path, now on `gpu-next`, so Dolby Vision is
+  tonemapped with correct colour there too.
+- The HDR formats the player claims match the renderer actually in use.
+- The viewer can see in stats which output rendered the file and what the
+  display was told.
+
+## Non-goals
+
+- Windows HDR (spec 4). #18845's D3D11 context makes the same render-API shape
+  available there; that is its own spec.
+- HDR on X11. X11 has no colour-management path.
+- HDR UI. The Flutter UI stays SDR; the compositor maps it to its reference
+  white.
+- A Vulkan render path. Revisit when mpv ships Vulkan in the render API.
+- `hwdec` changes. The surface uses media_kit's decoder default on Linux.
+
+## Findings from the earlier spike (2026-11-17, raider)
+
+From the superseded spec, still true for this design:
+
+- Gala on raider (RX 6650 XT, RADV, Mesa 26.3.0, a GBT M34WQ in HDR mode)
+  advertises `wp_color_manager_v1` with parametric descriptions and
+  `st2084_pq`; its preferred description is PQ, BT.2020, reference white
+  406 nits.
+- A subsurface placed below GTK's surface and desynced is blended under GTK's
+  ARGB buffers: GTK sets no opaque region, so Mutter composites the UI over
+  the video.
+- The runner paints the window black under the transparent FlView
+  (`window.mydia-frame`), which would cover the video. The window needs a
+  transparent style while a surface is attached.
+- The subsurface position is relative to the toplevel's `wl_surface`, so it
+  must add FlView's offset inside the window, which includes the CSD shadow
+  margin.
+- Destroying a `wl_surface` before its `wl_subsurface` is a fatal
+  `invalid object` protocol error under Mutter, and on a shared connection it
+  kills the app. Teardown destroys the subsurface first.
+- `gtk_init` sets the user's locale; libmpv needs `LC_NUMERIC=C`, which
+  media_kit already resets on Linux.
+- Not verified then, and gates here: pixels on screen (Gala allows
+  screenshots only from its own app and the portal, whose non-interactive call
+  never answered); FlView over the subsurface (a Flutter app built with
+  nixpkgs' Flutter 3.47.4 hung inside `gtk_widget_realize(view)` on raider's
+  Wayland session); the Flatpak sandbox.
+
+## Spike (gate before planning)
+
+A throwaway spike on raider decides go or no-go. Nothing from it is kept.
+
+0. Get a Flutter app to realize on raider's Wayland session (the repo's own
+   Flutter pin and `./dev player` build, not nixpkgs' Flutter), or explain the
+   hang. Without it nothing below can run.
+1. Build mpv at `3e8aa53ec` or later with libplacebo, as the Flatpak does.
+2. In a minimal GTK3 + `FlView` window (the runner already gives `FlView` a
+   transparent `#00000000` background on an RGBA visual), create a
+   `wl_subsurface` placed below the toplevel's `wl_surface`, with a 10-bit EGL
+   window surface on it, and leave a transparent Flutter region over it.
+3. Tag it with a parametric BT.2020 / `st2084_pq` image description and render
+   an HDR10 fixture and a DV 8.1 fixture with `MPV_RENDER_PARAM_RENDERER`
+   `gpu-next` and a PQ target.
+
+Pixels are checked by eye on raider and, for a record, through the screenshot
+portal once its permission is granted to the app, or on a compositor that
+allows headless capture (Mutter `--headless` with a virtual monitor).
+
+Pass criteria: `current-vo` is set, `video-target-params` reports `pq` and
+`bt.2020`; highlights are visibly brighter than UI white; DV colours are right;
+the video stays aligned under the Flutter region through resize, maximize and
+fullscreen with no tearing or one-frame offsets that read as a defect.
+
+If a subsurface below the parent cannot show through Flutter's transparent
+region, the fallback design places the video subsurface above and moves the
+Flutter controls into a second, higher subsurface. This spec is then revised
+before planning. If neither works, the spec stops and Linux stays on the
+texture path with `gpu-next`.
+
+## Design
+
+### 1. mpv pin
+
+`player/flatpak/dev.mydia.player.yml` moves mpv from `v0.41.0` to a pinned
+master commit at or after `3e8aa53ec` (v0.42.0 predates it), and libplacebo to whatever that commit
+requires. `player/appimage/pins.sh` reads the same manifest, so both Linux
+packages move together; `player/appimage/test/pins-test.sh` keeps failing if
+the manifest changes shape and also checks that the mpv source is a commit or
+tag both builds accept. The pin moves to the first release tag that contains `3e8aa53ec`.
+`player/docs/packaging.md` records why mpv is pinned to a commit and the rule
+for moving it.
+
+The Flatpak's libplacebo keeps `-Dvulkan=enabled` (the texture path does not
+need it, but it costs nothing new); the AppImage's libplacebo stays built
+without Vulkan, since the render API here is OpenGL. libplacebo's OpenGL
+backend compiles GLSL itself and needs no shaderc.
+
+A side effect is intended: media_kit's texture path uses the render API too,
+so it renders through `gpu-next` from this pin on. The `sdrTonemapMpvOptions`
+(`tone-mapping=bt.2390`, `hdr-compute-peak=auto`) are libplacebo options as
+well and stay as they are.
+
+The tarball release links the host's libmpv, which may predate #18845. It is
+handled by detection, below, not by a version check.
+
+### 2. Native: `MpvWaylandSurface` (linux/runner)
+
+A C++ plugin registered by `my_application.cc` on the existing
+`mydia/mpv-surface` method channel, with the macOS contract:
+`attach`, `detach`, `awaitVideoOutput`, `setPanscan`, `setColorspaceHint`, plus
+`setRect` (Linux only) and an event channel for the display.
+
+Owned objects, per attachment:
+
+- a `wl_subsurface` of the toplevel's `wl_surface`
+  (`gdk_wayland_window_get_wl_surface`), `place_below` the parent, in desync
+  mode, on the GDK `wl_display` with its own event queue so the plugin never
+  dispatches GTK's queue;
+- a `wl_egl_window` and an `EGLSurface` from a 10-bit config
+  (`RGBA1010102`, falling back to failure, not to 8-bit), on a GL context that
+  shares nothing with Flutter's;
+- an `mpv_render_context` created on the player's handle with
+  `MPV_RENDER_API_TYPE_OPENGL` and `MPV_RENDER_PARAM_RENDERER=gpu-next`;
+- a render thread. mpv's update callback wakes it; it makes the context
+  current, calls `mpv_render_context_render` into FBO 0 at the surface's buffer
+  size, `eglSwapBuffers`, and reports the swap with
+  `mpv_render_context_report_swap`;
+- a `wp_color_management_surface_v1` on the subsurface and a
+  `wp_color_management_output_v1` for the output the window is on.
+
+The plugin probes eligibility once at startup and caches it: GDK backend is
+Wayland; the registry has `wp_color_manager_v1` with `parametric`,
+`st2084_pq` and `bt2020`; EGL offers a 10-bit window config. Dart reads the
+result through an `eligibility` call.
+
+`attach(handle, rect, devicePixelRatio)` creates the objects above. Creating
+the render context fails cleanly on a libmpv that does not know
+`MPV_RENDER_PARAM_RENDERER` (it rejects the unknown parameter), and that
+failure is an attach failure. Any attach failure tears down what was created
+and returns an error; Dart falls back to the texture.
+
+`detach` frees the render context first (mpv requires it gone before the
+player is destroyed and before another context is created on the handle),
+stops the render thread, then destroys the EGL surface, the `wl_egl_window`,
+the colour-management objects and the subsurface, in that order, and commits
+the parent. A window destroyed without a detach (hot restart, error path)
+runs the same teardown from the window's `destroy` signal.
+
+`awaitVideoOutput` keeps the macOS semantics: poll up to 2 seconds; `started`
+once a video track is selected and the render context has rendered a frame,
+`failed` once mpv deselects video, `timeout` otherwise.
+
+### 3. Colour
+
+The display side comes from `wp_color_management_output_v1`'s image
+description for the window's output: primaries, transfer function, and
+min/max/reference luminance. It is re-read on the description's `changed`
+event and when the window enters another output (`wl_surface.enter`), and each
+change reconfigures the surface and mpv's target.
+
+`setColorspaceHint(on)` is driven by Dart exactly as on macOS
+(`colorspaceHintFor` over `videoParams`): on for a PQ or HLG source, off
+otherwise.
+
+| Source | Output in HDR mode (PQ description) | Output in SDR mode |
+| --- | --- | --- |
+| PQ, HLG, DV | surface tagged parametric `bt2020` + `st2084_pq`, luminances from the output; mpv `target-prim=bt2020`, `target-trc=pq`, `target-peak=<output max>` | surface untagged; mpv target left auto, libplacebo tonemaps to SDR |
+| SDR | surface untagged; mpv target left auto | surface untagged; mpv target left auto |
+
+libplacebo applies the RPU and maps to the panel's real peak, so the
+compositor receives content already inside the panel's range and does not
+tonemap a second time. HLG is rendered to the PQ target rather than tagged as
+HLG, so the output's peak drives the system gamma in one place (libplacebo).
+
+SDR is left untagged on purpose. An untagged surface is treated by the
+compositor as sRGB, which is what the texture path and the Flutter UI already
+are, so SDR video looks the same as it does today. Tagging SDR as BT.709 /
+BT.1886 is the macOS trap documented in `player/docs/playback.md` (shadows up
+to 60% darker), and is not repeated.
+
+Changing the hint resets the mpv target options (`target-prim`, `target-trc`,
+`target-peak` back to `auto`) before the surface is untagged, and tags the
+surface only after mpv has the PQ target, so no frame is presented with
+mismatched tags.
+
+### 4. Geometry and the window frame
+
+While a surface is attached the window gets a `mydia-video` style class whose
+background is transparent, so the runner's black `mydia-frame` background does
+not cover the video; detach removes it. Rounded corners and tiling rules stay
+as they are.
+
+`PlayerVideoSurface`'s Linux branch is a transparent box. A
+`RenderObject`-level listener sends its global rect in logical pixels through
+`setRect`, coalesced to one call per frame. The plugin converts with the
+device pixel ratio, adds FlView's offset inside the toplevel (CSD shadow margin included), calls
+`wl_subsurface_set_position` and
+`wl_egl_window_resize` together, and lets the next render use the new size.
+Subsurface position is applied on the parent's commit, so the position moves
+in step with the Flutter frame that moved the box; the buffer size follows on
+the next mpv frame. The spike decides whether that one-frame size lag is
+acceptable during live resize or needs the render thread to render
+synchronously on `setRect`.
+
+Fit and fill stay mpv's `panscan` (0.0 and 1.0), as on macOS. Subtitles keep
+the existing split: text subtitles in `MydiaSubtitleView` over the box, image
+subtitles and the OSD rendered by mpv into the surface.
+
+### 5. Dart
+
+- `core/player/mac_video_output.dart` becomes `video_output.dart`
+  (`VideoOutputPath`, `chooseVideoOutputPath`). Eligibility gains
+  `TargetPlatform.linux`, true when the plugin's cached eligibility is true.
+  The legacy hatch and the failed-version rule apply unchanged.
+- One renderer per player. libmpv allows a single render context per handle,
+  so on the surface path the screen builds no `VideoController`, as on macOS.
+  The texture fallback detaches (freeing the plugin's context) before it
+  builds the controller.
+- Settings become platform-neutral: `legacy_video_output` and
+  `video_surface_failed_version`. A one-time migration copies
+  `legacy_mac_video_output` and `mac_surface_failed_version` and removes them.
+  Diagnostics shows the switch on macOS, iOS 16+ and Linux.
+- `PlayerVideoSurface` and `MpvSurfaceBinding` gain the Linux branch; the
+  attach, await, fallback and dispose sequence is shared code.
+
+### 6. Claims
+
+`mac_hdr_claims.dart` becomes `surface_hdr_claims.dart`, and the Linux rule
+joins it:
+
+- Linux on the surface: `dolby_vision`, `hdr10+`, `hdr10`, `hlg`.
+- Linux on the texture with libmpv's render API on `gpu-next`: the same set,
+  because libplacebo applies the RPU before tonemapping to SDR.
+- `dolby_vision` is claimed on Linux only after a real profile 5 file (not
+  only the synthetic fixture) has played with correct colour on raider. Until
+  then both Linux paths claim `nativeHdrFormats`.
+- Linux on the texture with a libmpv that predates #18845 (tarball on a host
+  libmpv): `nativeHdrFormats`, without `dolby_vision`.
+
+Which renderer libmpv uses is read once, by creating and freeing a probe
+render context with `MPV_RENDER_PARAM_RENDERER=gpu-next` at startup in the
+plugin (texture builds included), and exposed with the eligibility result.
+`syncAppleProfileHdrFormats` becomes `syncSurfaceProfileHdrFormats` and runs
+on Linux on the same triggers (hatch toggled, surface fallback).
+
+### 7. Stats
+
+- HDR row on the Linux surface: `HDR output, PQ, peak N nits` when the hint is
+  on and the output is in HDR mode, plus `RPU applied` on the `dolbyvision`
+  matrix, as on macOS.
+- Display row (full panel, surface only): the output's description in place of
+  EDR headroom, for example `PQ bt.2020, ref 406 nits, max 1000 nits`, or
+  `SDR` for an output in SDR mode.
+- Color row unchanged.
+- Why row: `HDR renderer could not start` after a recorded fallback, and
+  `compositor has no HDR colour management` when Wayland is up but the probe
+  failed, so a viewer on X11 or an older compositor sees why.
+
+## Error handling
+
+| Failure | Result |
+| --- | --- |
+| Not Wayland, no `wp_color_manager_v1`, no PQ/BT.2020, no 10-bit EGL config | texture path, no record |
+| libmpv rejects `MPV_RENDER_PARAM_RENDERER` | attach fails: texture path, failure recorded for this version |
+| attach error, or `awaitVideoOutput` = `failed` | texture path, failure recorded for this version |
+| `awaitVideoOutput` = `timeout` | texture path for this playback only |
+| output switches between HDR and SDR mode during playback | surface and mpv target reconfigure; no fallback |
+| render thread loses the EGL context or a swap fails | detach, texture path for this playback only, logged |
+
+A recorded failure is cleared by an app update, as on macOS.
+
+## Testing
+
+- Dart unit tests: Linux eligibility in `chooseVideoOutputPath`; claims per
+  path and per libmpv renderer; the settings migration; the stats strings; the
+  per-frame rect coalescing.
+- Native unit tests (a small C++ test target in `linux/`): parsing an image
+  description into the output model, and the colour mapping table in section 3
+  (source × output mode to surface tag and mpv options).
+- Integration test `integration_test/linux_surface_test.dart`, the analogue of
+  `mac_surface_test.dart`: with `MYDIA_HDR_FIXTURES` set, play the HDR10, HLG,
+  DV 8.1, DV 5 and SDR fixtures from `scripts/generate-hdr-fixtures.sh`; assert
+  `current-vo` is set, `video-target-params` is PQ/BT.2020 for HDR on an HDR
+  output and not PQ for SDR, and a text subtitle renders. Without fixtures it
+  skips, as on macOS. Run on raider.
+- Manual pass on raider: highlights above UI white; SDR video matches the
+  texture path side by side; resize, maximize, fullscreen; switching the
+  output's HDR mode during playback; the legacy switch; a forced fallback
+  through a debug-only `MYDIA_FORCE_SURFACE_FAIL=1`.
+- CI: the Flatpak and AppImage builds compile the plugin; `smoke-test.sh` stays
+  under Xvfb, which exercises the texture path and the probe's X11 rejection.
+
+## Packaging
+
+- The wayland-protocols client code for `color-management-v1` is generated at
+  build time with `wayland-scanner` from CMake. The Flatpak's GNOME 50 runtime
+  provides wayland-protocols 1.41 or newer; the AppImage already builds
+  wayland-protocols 1.41 and bundles libwayland-client 1.22.
+- The runner links `wayland-client`, `wayland-egl` and EGL from the host (the
+  AppImage excludelist rule for the GL stack is unchanged).
+- Nothing new in the tarball; its HDR behaviour depends on the host libmpv,
+  as detected above.
+
+## Docs
+
+- `player/docs/playback.md`: a "Linux video output" section next to "macOS
+  video output" (the subsurface, the colour table, geometry, fallback), and the
+  HDR claims table updated.
+- `player/docs/packaging.md`: the mpv commit pin and its retirement at 0.42.
