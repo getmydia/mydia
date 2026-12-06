@@ -2,10 +2,12 @@ cmake_minimum_required(VERSION 3.13)
 # C for the wayland-scanner generated protocol code.
 project(runner LANGUAGES C CXX)
 
-# Wayland and EGL for the mpv video surface (mpv_surface/).
+# Wayland, EGL and libmpv's render API for the mpv video surface
+# (mpv_surface/). No GL library: mpv resolves GL through eglGetProcAddress.
+# libmpv is the one media_kit_video already links (pkg-config `mpv`).
 # color-management-v1 is in wayland-protocols' staging tree from 1.41.
 pkg_check_modules(MPV_SURFACE_DEPS REQUIRED IMPORTED_TARGET
-  wayland-client wayland-egl egl glesv2)
+  wayland-client wayland-egl egl mpv)
 pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols>=1.41)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 
@@ -19,7 +21,8 @@ else()
   endif()
 endif()
 
-# Generated into the build tree on every build; never committed.
+# Generated into the build tree, and regenerated only when the XML changes;
+# never committed.
 set(COLOR_MANAGEMENT_XML
   "${WAYLAND_PROTOCOLS_DIR}/staging/color-management/color-management-v1.xml")
 set(PROTOCOL_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/protocols")
@@ -36,6 +39,10 @@ add_custom_command(
   COMMENT "Generating color-management-v1 protocol code"
   VERBATIM
 )
+# Every target that compiles against the generated header depends on this, so
+# the generation runs once, before any of them, even in parallel builds.
+add_custom_target(color_management_protocol
+  DEPENDS "${COLOR_MANAGEMENT_HEADER}" "${COLOR_MANAGEMENT_CODE}")
 
 # Define the application target. To change its name, change BINARY_NAME in the
 # top-level CMakeLists.txt, not the value here, or `flutter run` will no longer
@@ -46,12 +53,15 @@ add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
   "mpv_surface/color_target.cc"
+  "mpv_surface/mpv_surface_plugin.cc"
+  "mpv_surface/mpv_wayland_surface.cc"
   "mpv_surface/output_description.cc"
   "mpv_surface/wayland_display.cc"
   "${COLOR_MANAGEMENT_HEADER}"
   "${COLOR_MANAGEMENT_CODE}"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
+add_dependencies(${BINARY_NAME} color_management_protocol)
 
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
@@ -104,5 +114,6 @@ if(BUILD_TESTING)
   target_include_directories(output_description_test PRIVATE
     "mpv_surface" "${PROTOCOL_GEN_DIR}" ${MPV_SURFACE_DEPS_INCLUDE_DIRS})
   target_compile_features(output_description_test PRIVATE cxx_std_17)
+  add_dependencies(output_description_test color_management_protocol)
   add_test(NAME output_description_test COMMAND output_description_test)
 endif()

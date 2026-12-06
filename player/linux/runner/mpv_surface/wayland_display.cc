@@ -56,7 +56,9 @@ struct WaylandDisplay::Impl {
   bool parametric = false;
   bool pq = false;
   bool bt2020 = false;
-  bool egl_10bit = false;
+  bool luminances = false;
+  EGLDisplay egl_display = EGL_NO_DISPLAY;
+  EGLConfig egl_config = nullptr;
   std::vector<std::unique_ptr<Output>> outputs;
 
   wl_surface* tracked = nullptr;
@@ -197,8 +199,10 @@ const wl_output_listener kOutputListener = {
 void ManagerIntent(void*, wp_color_manager_v1*, uint32_t) {}
 
 void ManagerFeature(void* data, wp_color_manager_v1*, uint32_t feature) {
-  if (feature == WP_COLOR_MANAGER_V1_FEATURE_PARAMETRIC)
-    static_cast<WaylandDisplay::Impl*>(data)->parametric = true;
+  auto* d = static_cast<WaylandDisplay::Impl*>(data);
+  if (feature == WP_COLOR_MANAGER_V1_FEATURE_PARAMETRIC) d->parametric = true;
+  if (feature == WP_COLOR_MANAGER_V1_FEATURE_SET_LUMINANCES)
+    d->luminances = true;
 }
 
 void ManagerTfNamed(void* data, wp_color_manager_v1*, uint32_t tf) {
@@ -293,7 +297,13 @@ void SurfaceLeave(void* data, wl_surface* surface, wl_output* proxy) {
   if (!o) return;
   d->entered.erase(std::remove(d->entered.begin(), d->entered.end(), o),
                    d->entered.end());
-  if (d->current == o && !d->entered.empty()) d->SetCurrent(d->entered.back());
+  if (d->current != o) return;
+  // On no output at all (minimized, workspace hidden), keep no stale output:
+  // the next enter, even of the same output, reports again.
+  if (d->entered.empty())
+    d->current = nullptr;
+  else
+    d->SetCurrent(d->entered.back());
 }
 
 // Only v1 to v4 events: the compositor is bound at v4, so v6's preferred
@@ -342,13 +352,16 @@ GSourceFuncs kQueueSourceFuncs = {
 
 // ---- EGL ----------------------------------------------------------------
 
-bool HasTenBitWindowConfig(wl_display* display) {
+// The exact RGBA1010102 window config, or null. Sets *out_display to the
+// initialized EGLDisplay when there is one.
+EGLConfig FindTenBitWindowConfig(wl_display* display, EGLDisplay* out_display) {
   EGLDisplay egl =
       eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, display, nullptr);
-  if (egl == EGL_NO_DISPLAY) return false;
+  if (egl == EGL_NO_DISPLAY) return nullptr;
   // Never eglTerminate this display: EGL hands GDK the same EGLDisplay for
   // the same wl_display, and terminating it would pull it out from under GDK.
-  if (!eglInitialize(egl, nullptr, nullptr)) return false;
+  if (!eglInitialize(egl, nullptr, nullptr)) return nullptr;
+  *out_display = egl;
   // EGL_RENDERABLE_TYPE defaults to EGL_OPENGL_ES_BIT (ES 1), which Mesa's
   // radeonsi offers no 10-bit config for; the video surface renders desktop
   // OpenGL, as the spike did.
@@ -363,10 +376,10 @@ bool HasTenBitWindowConfig(wl_display* display) {
   };
   EGLint count = 0;
   if (!eglChooseConfig(egl, attribs, nullptr, 0, &count) || count <= 0)
-    return false;
+    return nullptr;
   std::vector<EGLConfig> configs(count);
   if (!eglChooseConfig(egl, attribs, configs.data(), count, &count))
-    return false;
+    return nullptr;
   // The sizes are minimums, so wider configs match too; only exact
   // RGBA1010102 counts.
   for (EGLint i = 0; i < count; i++) {
@@ -375,9 +388,9 @@ bool HasTenBitWindowConfig(wl_display* display) {
     eglGetConfigAttrib(egl, configs[i], EGL_GREEN_SIZE, &g);
     eglGetConfigAttrib(egl, configs[i], EGL_BLUE_SIZE, &b);
     eglGetConfigAttrib(egl, configs[i], EGL_ALPHA_SIZE, &a);
-    if (r == 10 && g == 10 && b == 10 && a == 2) return true;
+    if (r == 10 && g == 10 && b == 10 && a == 2) return configs[i];
   }
-  return false;
+  return nullptr;
 }
 
 }  // namespace
@@ -531,7 +544,8 @@ std::unique_ptr<WaylandDisplay> WaylandDisplay::FromGdk(GdkDisplay* display) {
   self->Roundtrip();
   self->Roundtrip();
   self->Roundtrip();
-  self->impl_->egl_10bit = HasTenBitWindowConfig(self->impl_->display);
+  self->impl_->egl_config =
+      FindTenBitWindowConfig(self->impl_->display, &self->impl_->egl_display);
   self->impl_->StartDispatch();
   return self;
 }
@@ -539,7 +553,7 @@ std::unique_ptr<WaylandDisplay> WaylandDisplay::FromGdk(GdkDisplay* display) {
 WaylandDisplay::Probe WaylandDisplay::probe() const {
   const Impl& d = *impl_;
   return Probe{d.color_manager != nullptr, d.parametric, d.pq, d.bt2020,
-               d.egl_10bit};
+               d.luminances, d.egl_config != nullptr};
 }
 
 void WaylandDisplay::TrackOutputs(
@@ -552,12 +566,6 @@ void WaylandDisplay::TrackOutputs(
   }
   impl_->tracked = surface;
   impl_->on_change = std::move(on_change);
-  for (auto& o : impl_->outputs) {
-    if (o->has_description) {
-      impl_->SetCurrent(o.get());
-      break;
-    }
-  }
 }
 
 void WaylandDisplay::StopTracking() {
@@ -578,6 +586,14 @@ wl_subcompositor* WaylandDisplay::subcompositor() const {
 }
 
 wl_display* WaylandDisplay::display() const { return impl_->display; }
+
+EGLDisplay WaylandDisplay::egl_display() const { return impl_->egl_display; }
+
+EGLConfig WaylandDisplay::egl_config() const { return impl_->egl_config; }
+
+std::string WaylandDisplay::current_output_name() const {
+  return impl_->current ? impl_->current->name : std::string();
+}
 
 void WaylandDisplay::Roundtrip() {
   wl_display_roundtrip_queue(impl_->display, impl_->queue);
