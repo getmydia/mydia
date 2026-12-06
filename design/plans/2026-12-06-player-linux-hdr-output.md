@@ -12,9 +12,10 @@
 
 ## Global Constraints
 
-- mpv pinned at or after commit `3e8aa53ec` (v0.42.0 predates it); same commit in `player/flatpak/dev.mydia.player.yml` and the AppImage, via `player/appimage/pins.sh`.
+- mpv pinned at or after commit `3e8aa53ec` (v0.42.0 predates it; `2a106158f` is proven for DV); libplacebo 7.387.0 or newer; same commit in `player/flatpak/dev.mydia.player.yml` and the AppImage, via `player/appimage/pins.sh`.
 - Eligibility: GDK backend Wayland, `wp_color_manager_v1` with feature `parametric`, transfer `st2084_pq`, primaries `bt2020`, and a 10-bit (`RGBA1010102`) EGL window config. Any miss: texture path, no record.
-- `MPV_RENDER_PARAM_RENDERER` = `gpu-next` on every render context the plugin creates.
+- `MPV_RENDER_PARAM_RENDERER` (`23`, `char*`) = `"gpu-next"` passed explicitly on every render context the plugin creates; omitting it falls back to `gpu` silently and loses DV.
+- `video-target-params` is unavailable through the render API; use `video-out-params` and the target the plugin applied. `video-params/colormatrix` is not evidence the RPU was applied.
 - HDR source on an HDR (PQ) output: surface tagged parametric `bt2020` + `st2084_pq` with the output's luminances; mpv `target-prim=bt2020`, `target-trc=pq`, `target-peak=<output max luminance>`. Every other case: surface untagged, mpv targets `auto`. SDR is never tagged.
 - Teardown order: render context, render thread, EGL surface, `wl_egl_window`, colour-management objects, subsurface, then the parent commit. A `wl_surface` is never destroyed before its `wl_subsurface`.
 - Settings keys: `legacy_video_output`, `video_surface_failed_version`; migrated once from `legacy_mac_video_output`, `mac_surface_failed_version`.
@@ -40,9 +41,9 @@ Nothing from this task is committed except the findings written into the spec.
 - Modify: `design/specs/2026-12-06-player-linux-hdr-output-design.md` (append "Spike findings (2026-12-xx)")
 
 - [ ] **Step 1:** Run `./dev player linux run` (or `flutter run -d linux` inside `./dev shell`) on raider's Wayland session with the repo's Flutter pin. Expected: the app window appears. If it hangs in `gtk_widget_realize(view)` as the earlier spike saw with nixpkgs' Flutter 3.47.4, find the cause before going on (GDK backend, EGL vendor, `GDK_GL`); record it.
-- [ ] **Step 2:** Build mpv at `3e8aa53ec` (or newer master) with libplacebo `-Dopengl=enabled` into a scratch prefix; read `include/mpv/render.h` and record the exact type and value of `MPV_RENDER_PARAM_RENDERER` and the libplacebo version mpv's `meson.build` requires.
+- [ ] **Step 2:** Done 2026-12-06 (spec, "Dolby Vision through the render API"): mpv `2a106158f` builds against libplacebo 7.387.0 (nix override needs `doInstallCheck = false`), and the render API on `gpu-next` applies DV P5 and 8.1 correctly offscreen. Reuse that build for Step 3.
 - [ ] **Step 3:** In a scratch branch of the runner, create a desync `wl_subsurface` below the toplevel's `wl_surface`, an `RGBA1010102` EGL window surface on it, an `mpv_render_context` with `gpu-next`, tag it parametric `bt2020`/`st2084_pq`, and play the HDR10 and DV 8.1 fixtures from `scripts/generate-hdr-fixtures.sh` under a transparent FlView region (window `mydia-frame` background made transparent).
-- [ ] **Step 4:** Check: `current-vo` set, `video-target-params` gamma `pq` and primaries `bt.2020`; highlights brighter than UI white by eye; DV colours correct; video aligned under the region through resize, maximize, fullscreen. Record whether buffer-size lag on live resize is visible.
+- [ ] **Step 4:** Check: `current-vo` set, `video-out-params/colormatrix` `dolbyvision` for DV; highlights brighter than UI white by eye; DV colours correct; video aligned under the region through resize, maximize, fullscreen. Record whether buffer-size lag on live resize is visible.
 - [ ] **Step 5:** Write the findings into the spec. Go: continue to Task 1. If the below placement fails, revise the spec to the "above + controls subsurface" fallback and stop for review. If neither works, stop.
 - [ ] **Step 6: Commit** the spec change: `docs(design): record the Linux HDR spike findings`.
 
@@ -58,7 +59,7 @@ Nothing from this task is committed except the findings written into the spec.
 - Produces: `pins.sh` prints `MPV_COMMIT=<sha>` (and keeps `MPV_TAG` empty when the manifest has no tag); `build.sh` fetches mpv by commit.
 
 - [ ] **Step 1:** Extend `pins-test.sh`: the mpv module has a 40-hex `commit:`; `pins.sh` prints that commit as `MPV_COMMIT`; when `tag:` is absent `MPV_TAG` is empty and `build.sh` does not pass `--branch`. Run `player/appimage/test/pins-test.sh`. Expected: FAIL.
-- [ ] **Step 2:** In the manifest, replace mpv's `tag: v0.41.0`/`commit:` with only `commit: <pinned sha>` plus a comment saying why (render-API renderer, `3e8aa53ec`) and that it moves to the first release tag containing it. Bump libplacebo if Step 2 of Task 0 found it required. `pins.sh` gains `commit_of`; `build.sh` clones mpv with `git init && git fetch --depth 1 origin <sha> && git checkout FETCH_HEAD`.
+- [ ] **Step 2:** In the manifest, replace mpv's `tag: v0.41.0`/`commit:` with only `commit: <pinned sha>` plus a comment saying why (render-API renderer, `3e8aa53ec`) and that it moves to the first release tag containing it. Bump libplacebo from `v7.360.1` to `v7.387.0` (tag and commit), the floor of mpv master. `pins.sh` gains `commit_of`; `build.sh` clones mpv with `git init && git fetch --depth 1 origin <sha> && git checkout FETCH_HEAD`.
 - [ ] **Step 3:** Run `player/appimage/test/pins-test.sh`. Expected: PASS.
 - [ ] **Step 4:** Run `./dev player flatpak build`, `./dev player flatpak install`, then play the SDR fixture on the texture path with `MPV_LOG_FILE`-style verbose logging (media_kit `logLevel: MPVLogLevel.v`). Expected: the log shows the render API on the gpu-next renderer, and playback is normal. Run `./dev player flatpak smoke`. Expected: PASS.
 - [ ] **Step 5:** `packaging.md`, "The Linux AppImage builds its own mpv": state that mpv is pinned to a commit, why, and when it returns to a tag.
@@ -191,6 +192,7 @@ Nothing from this task is committed except the findings written into the spec.
   - `setRect {handle, rect: [x, y, w, h], devicePixelRatio}`.
   - `setOption {handle, name, value}`: `target-colorspace-hint` is intercepted and applies `ColorTargetFor`/`ResetTarget` (spec section 3 ordering: on enable set mpv options then tag; on disable reset options then untag); any other name goes to mpv.
   - `awaitVideoOutput {handle}` → `{'started': bool, 'failed': bool}` with the macOS semantics, `started` also requiring one rendered frame.
+  - `appliedTarget {handle}` → `{'primaries': str, 'transfer': str, 'peak': double|null, 'tagged': bool}`: the colour target in force, the source of truth for stats and tests since the render API has no `video-target-params`.
   - `detach {handle}`: teardown in the Global Constraints order; replies within 3 s.
   - `EventChannel('mydia/mpv-surface/display')` events: `{'screenName': str, 'hdr': bool, 'primaries': 'bt2020'|'srgb'|…, 'transfer': 'pq'|…, 'maxLuminance': double, 'referenceLuminance': double}`.
 
@@ -238,7 +240,7 @@ Nothing from this task is committed except the findings written into the spec.
 - Produces: `class OutputDescriptionInfo { final bool hdr; final String? transfer; final String? primaries; final double? maxLuminance; final double? referenceLuminance; }`; `StatsContext.outputDescription` (null except on the Linux surface); `StatsDisplayValue` gains an optional `OutputDescriptionInfo? description` with `headroom` made nullable; `StatsWhy.noHdrColorManagement`.
 - Consumes: Task 7 `DisplayInfo`.
 
-- [ ] **Step 1: Write the failing tests** in `stats_report_linux_test.dart`: `hdr source on an hdr output reads hdrOutput with PQ and peak` (target gamma `pq`, description hdr/pq/max 1000 → `StatsHdr(by: HdrTonemapper.hdrOutput, transfer: 'PQ', peakNits: 1000)`); `rpu applied on the dolbyvision matrix`; `sdr output reads playerLibplacebo`; `display row carries the description`; `why row says noHdrColorManagement when wayland lacks it` (eligibility reason `noColorManagement`, path texture).
+- [ ] **Step 1: Write the failing tests** in `stats_report_linux_test.dart`: `hdr source on an hdr output reads hdrOutput with PQ and peak` (applied target transfer `pq` from `appliedTarget`, description hdr/pq/max 1000 → `StatsHdr(by: HdrTonemapper.hdrOutput, transfer: 'PQ', peakNits: 1000)`); `rpu applied on the dolbyvision matrix`; `sdr output reads playerLibplacebo`; `display row carries the description`; `why row says noHdrColorManagement when wayland lacks it` (eligibility reason `noColorManagement`, path texture).
 - [ ] **Step 2:** Run the file. Expected: FAIL.
 - [ ] **Step 3:** Implement; English copy: HDR row `HDR output, PQ, peak {nits} nits`; Display row `PQ bt.2020, ref {ref} nits, max {max} nits` or `SDR`; Why row `compositor has no HDR colour management`. The copied stats include the same text.
 - [ ] **Step 4:** Run the file and `test/core/playback/stats`. Expected: PASS.
@@ -251,10 +253,10 @@ Nothing from this task is committed except the findings written into the spec.
 - Modify: `player/lib/core/player/hdr_claims.dart` (`linuxDolbyVisionVerified = true` only after Step 4 passes)
 - Modify: `player/docs/playback.md` ("Linux video output" section after "macOS video output"; HDR claims table), `player/docs/packaging.md` if Task 1 left anything
 
-- [ ] **Step 1: Write the integration tests**: `HDR10 plays with a PQ target` (`current-vo` set; `video-target-params/gamma == 'pq'`, `primaries == 'bt.2020'` when `DisplayInfo.hdr`); `HLG plays with a PQ target`; `DV 8.1 applies the RPU` (`video-params/colormatrix == 'dolbyvision'`); `SDR is not PQ` (`video-target-params/gamma != 'pq'`); `a text subtitle shows in MydiaSubtitleView`; `closing mid-playback detaches first and does not hang` (dispose within 6 s, no plugin error); `the next source detaches the old handle before attaching`. Each skips without fixtures, fails when `MYDIA_HDR_FIXTURES` is set and a clip is missing.
+- [ ] **Step 1: Write the integration tests**: `HDR10 plays with a PQ target` (`current-vo` set; `appliedTarget` transfer `pq`, primaries `bt2020`, `tagged` when `DisplayInfo.hdr`); `HLG plays with a PQ target`; `DV 8.1 and DV 5 keep the RPU through the filter chain` (`video-out-params/colormatrix == 'dolbyvision'`); `SDR is not PQ` (`appliedTarget` untagged, transfer `auto`); `a text subtitle shows in MydiaSubtitleView`; `closing mid-playback detaches first and does not hang` (dispose within 6 s, no plugin error); `the next source detaches the old handle before attaching`. Each skips without fixtures, fails when `MYDIA_HDR_FIXTURES` is set and a clip is missing.
 - [ ] **Step 2:** Run on raider: `scripts/generate-hdr-fixtures.sh ~/mydia-hdr/fixtures`, then `flutter test integration_test/linux_surface_test.dart -d linux --dart-define=MYDIA_HDR_FIXTURES=$HOME/mydia-hdr/fixtures` (inside `./dev shell`). Expected: all PASS. Without the define: all skip.
 - [ ] **Step 3: Manual pass on raider**, recorded in the PR: highlights above UI white; SDR video matches the texture path side by side (legacy switch on vs off); resize, maximize, fullscreen; toggle the output's HDR mode in system settings mid-playback (retags, no fallback); legacy switch; `MYDIA_FORCE_SURFACE_FAIL=1` (debug builds only, makes `attach` return `attach-failed`) falls back and records the version.
-- [ ] **Step 4: Dolby Vision gate.** Play a real profile 5 file (not the synthetic fixture) on raider. Expected: correct colours, `colormatrix` `dolbyvision`. Only then set `linuxDolbyVisionVerified = true`, update the claims tests' expectation for the default, and rerun `test/core/player`.
+- [ ] **Step 4: Dolby Vision gate.** The renderer is already proven offscreen (spec). This gate checks the shipped app path: play the Jellyfin "DV P5" test clip in the Flatpak on raider's surface. Expected: correct colours, `colormatrix` `dolbyvision`. Only then set `linuxDolbyVisionVerified = true`, update the claims tests' expectation for the default, and rerun `test/core/player`.
 - [ ] **Step 5:** Write the docs sections (subsurface, colour table, geometry, frame style, fallback, claims, the mpv pin).
 - [ ] **Step 6:** Run `flutter analyze`, `flutter test` in `player/`, and `./dev player flatpak build` + `smoke`. Expected: PASS.
 - [ ] **Step 7: Commit** `test(player): cover the Linux HDR surface on hardware, and document it`.

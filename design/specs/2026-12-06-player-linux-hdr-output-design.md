@@ -101,6 +101,41 @@ From the superseded spec, still true for this design:
   nixpkgs' Flutter 3.47.4 hung inside `gtk_widget_realize(view)` on raider's
   Wayland session); the Flatpak sandbox.
 
+## Dolby Vision through the render API (proven 2026-12-06, raider)
+
+An offscreen run on raider (radeonsi, Mesa 26.3.1, EGL surfaceless, desktop GL
+4.6 into an `RGBA16F` FBO) rendered through libmpv's render API at mpv master
+`2a106158f` against libplacebo 7.387.0, targeting `bt.2020`/`pq` with
+tonemapping and gamut mapping set to clip:
+
+- **Profile 5, synthetic, known ground truth** (12 flat patches encoded as the
+  exact inverse of libplacebo's decode chain, x265 lossless, a `dovi_tool`
+  profile 5 RPU): every channel carrying 0.5 nit or more within 0.62 PQ code
+  values (10-bit), max ΔE ITP 0.43. With DV metadata stripped the same clip is
+  off by up to 372 codes, ΔE ITP up to 271.
+- **Profile 5 and 8.1, real public clips** (Jellyfin's test videos): against
+  ffmpeg's `libplacebo` filter on Vulkan with the RPU applied, 75.9 dB and
+  74.7 dB whole-frame PSNR, mean error 0.04 codes. Stripping the RPU drops P5 to
+  21.5 dB. The reference shares libplacebo's shader code, so this checks the
+  render-API integration against a second host; the synthetic clip is the
+  independent check.
+- **The legacy `gpu` renderer ignores the RPU** (P5 at 21.4 dB, purple and
+  green), while `video-params/colormatrix` still reads `dolbyvision`.
+- Not covered: non-identity reshaping curves (polynomial or MMR). No available
+  RPU carries them and `dovi_tool` 2.3.4 cannot author them.
+
+What this changes in the design:
+
+- `MPV_RENDER_PARAM_RENDERER` is `23`, a `char*` (`"gpu"` or `"gpu-next"`),
+  for `mpv_render_context_create`. Omitted, mpv uses `gpu-next` if it
+  initializes and silently falls back to `gpu` otherwise, which would lose DV
+  without an error. The plugin always passes `gpu-next` explicitly.
+- libplacebo 7.387.0 is mpv master's floor and was sufficient.
+- `video-target-params` is unavailable through the render API. The plugin and
+  tests read `video-out-params` (its `colormatrix` shows whether DV survived
+  the filter chain) and know the target from the options they set.
+- `video-params/colormatrix` is not evidence that the RPU was applied.
+
 ## Spike (gate before planning)
 
 A throwaway spike on raider decides go or no-go. Nothing from it is kept.
@@ -121,8 +156,8 @@ Pixels are checked by eye on raider and, for a record, through the screenshot
 portal once its permission is granted to the app, or on a compositor that
 allows headless capture (Mutter `--headless` with a virtual monitor).
 
-Pass criteria: `current-vo` is set, `video-target-params` reports `pq` and
-`bt.2020`; highlights are visibly brighter than UI white; DV colours are right;
+Pass criteria: `current-vo` is set, the plugin's applied target is `pq` and
+`bt.2020` and `video-out-params/colormatrix` reads `dolbyvision` for DV; highlights are visibly brighter than UI white; DV colours are right;
 the video stays aligned under the Flutter region through resize, maximize and
 fullscreen with no tearing or one-frame offsets that read as a defect.
 
@@ -137,8 +172,8 @@ texture path with `gpu-next`.
 ### 1. mpv pin
 
 `player/flatpak/dev.mydia.player.yml` moves mpv from `v0.41.0` to a pinned
-master commit at or after `3e8aa53ec` (v0.42.0 predates it), and libplacebo to whatever that commit
-requires. `player/appimage/pins.sh` reads the same manifest, so both Linux
+master commit at or after `3e8aa53ec` (v0.42.0 predates it; `2a106158f` is
+proven above), and libplacebo from v7.360.1 to 7.387.0 or newer, mpv master's floor. `player/appimage/pins.sh` reads the same manifest, so both Linux
 packages move together; `player/appimage/test/pins-test.sh` keeps failing if
 the manifest changes shape and also checks that the mpv source is a commit or
 tag both builds accept. The pin moves to the first release tag that contains `3e8aa53ec`.
@@ -306,7 +341,9 @@ on Linux on the same triggers (hatch toggled, surface fallback).
 - Display row (full panel, surface only): the output's description in place of
   EDR headroom, for example `PQ bt.2020, ref 406 nits, max 1000 nits`, or
   `SDR` for an output in SDR mode.
-- Color row unchanged.
+- Color row: the source side unchanged; the output side comes from the target
+  the plugin applied, since the render API does not expose
+  `video-target-params`.
 - Why row: `HDR renderer could not start` after a recorded fallback, and
   `compositor has no HDR colour management` when Wayland is up but the probe
   failed, so a viewer on X11 or an older compositor sees why.
@@ -335,8 +372,9 @@ A recorded failure is cleared by an app update, as on macOS.
 - Integration test `integration_test/linux_surface_test.dart`, the analogue of
   `mac_surface_test.dart`: with `MYDIA_HDR_FIXTURES` set, play the HDR10, HLG,
   DV 8.1, DV 5 and SDR fixtures from `scripts/generate-hdr-fixtures.sh`; assert
-  `current-vo` is set, `video-target-params` is PQ/BT.2020 for HDR on an HDR
-  output and not PQ for SDR, and a text subtitle renders. Without fixtures it
+  `current-vo` is set, the plugin's applied target is PQ/BT.2020 for HDR on an
+  HDR output and not PQ for SDR, `video-out-params/colormatrix` reads
+  `dolbyvision` for the DV clips, and a text subtitle renders. Without fixtures it
   skips, as on macOS. Run on raider.
 - Manual pass on raider: highlights above UI white; SDR video matches the
   texture path side by side; resize, maximize, fullscreen; switching the
