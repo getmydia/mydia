@@ -388,6 +388,49 @@ final class MpvSurfacePluginCoreTests: MpvSurfaceTestCase {
     assertViewRetainedUntilDetachCompletes(viaLeaveWindow: true)
   }
 
+  // MARK: attach handoff
+
+  /// Attaches `old` (id 7), then starts a replacing attach for `new` (id 8)
+  /// and drops the test's last strong reference to `old` while that attach
+  /// is in flight, so only the plugin can be keeping it alive.
+  private func replaceHost(refusingWid: Bool)
+    -> (reply: Any?, weakOld: () -> MpvHostView?, new: MpvHostView)
+  {
+    let api = FakeMpvApi()
+    let plugin = makePlugin(api: api)
+    let new = makeView(plugin, id: 8)
+    weak var weakOld: MpvHostView?
+    let replied = expectation(description: "replacing attach")
+    var reply: Any?
+    autoreleasepool {
+      var old: MpvHostView? = makeView(plugin, id: 7)
+      weakOld = old
+      call(plugin, "attach", attachArgs(viewId: 7))
+      if refusingWid { api.refused = ["wid"] }
+      plugin.handle(FlutterMethodCall(methodName: "attach", arguments: attachArgs(viewId: 8))) {
+        reply = $0
+        replied.fulfill()
+      }
+      old = nil
+    }
+    wait(for: [replied], timeout: 5)
+    return (reply, { weakOld }, new)
+  }
+
+  func testReplacedHostStaysRetainedWhenReplacementWidIsRefused() {
+    let r = replaceHost(refusingWid: true)
+    XCTAssertEqual((r.reply as? FlutterError)?.code, "attach-failed")
+    XCTAssertNotNil(r.weakOld(), "replaced host freed although the new wid was refused")
+    withExtendedLifetime(r.new) {}
+  }
+
+  func testReplacedHostIsReleasedOnceReplacementWidSucceeds() {
+    let r = replaceHost(refusingWid: false)
+    XCTAssertNil(r.reply)
+    XCTAssertNil(r.weakOld(), "replaced host still retained after the new wid landed")
+    XCTAssertEqual(r.new.attachedHandle, handle)
+  }
+
   // MARK: display headroom
 
   func testListenEmitsCurrentDisplayAndNoTimerRunsWithoutAttachment() {
