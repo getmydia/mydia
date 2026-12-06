@@ -357,30 +357,16 @@ jobs:
         working-directory: ${{ env.PLAYER_PATH }}
         run: flutter pub run build_runner build
 
-      # The script needs ffmpeg with zscale, libx265 and libx264, and
-      # dovi_tool for its Dolby Vision clip. It re-execs under Nix when any
-      # is missing, and there is no Nix here, so check first and fail with a
-      # reason instead of "nix: command not found".
+      # The script needs ffmpeg with zscale, libx265 and libx264. It re-execs
+      # under Nix when any is missing, and there is no Nix here, so check
+      # first and fail with a reason instead of "nix: command not found".
+      # The Dolby Vision clip (and its dovi_tool) is skipped: no test here
+      # plays it.
       - name: Generate HDR fixtures
         env:
-          GH_TOKEN: ${{ github.token }}
-          DOVI_TOOL_VERSION: '2.3.4'
+          MYDIA_HDR_FIXTURES_SKIP_DV: '1'
         run: |
           choco install ffmpeg -y --no-progress
-
-          dovi_dir="$RUNNER_TEMP/dovi_tool"
-          mkdir -p "$dovi_dir"
-          gh release download "$DOVI_TOOL_VERSION" --repo quietvoid/dovi_tool \
-            --pattern "dovi_tool-$DOVI_TOOL_VERSION-x86_64-pc-windows-msvc.zip" \
-            --dir "$dovi_dir"
-          7z x -y -o"$dovi_dir" "$dovi_dir"/*.zip >/dev/null
-          dovi_exe=$(find "$dovi_dir" -name dovi_tool.exe | head -n1)
-          if [ -z "$dovi_exe" ]; then
-            echo "::error::dovi_tool.exe not found in the $DOVI_TOOL_VERSION release zip"
-            exit 1
-          fi
-          dovi_bin=$(dirname "$dovi_exe")
-          export PATH="$dovi_bin:$PATH"
 
           filters=$(ffmpeg -nostdin -hide_banner -filters)
           encoders=$(ffmpeg -nostdin -hide_banner -encoders)
@@ -397,8 +383,13 @@ jobs:
 
       # flutter test builds the Windows debug app (runner, plugin and the
       # bundled libmpv) and runs both files in it, one after the other.
+      #
+      # Bounded well inside the job's 60 minutes: a wedged mpv blocks the
+      # test's UI isolate, and each case's own 3-minute timeout cannot fire
+      # while it does.
       - name: Run the Windows integration tests
         working-directory: ${{ env.PLAYER_PATH }}
+        timeout-minutes: 20
         run: |
           mkdir -p "$MPV_LOG_DIR"
           flutter test \

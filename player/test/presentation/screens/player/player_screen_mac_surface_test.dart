@@ -8,6 +8,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -651,48 +652,63 @@ void main() {
     },
   );
 
-  testWidgets('a refused attach falls back to texture for this playback and '
-      'records nothing', (tester) async {
-    _mockPlatformViews(tester);
-    final rig = _rig();
-    final players = <_FakePlayer>[];
-    Player next() {
-      final p = _FakePlayer(handleValue: players.isEmpty ? 71 : null);
-      players.add(p);
-      return Player(platformPlayer: p);
-    }
+  testWidgets(
+    'a refused attach falls back to texture, and records the failure only '
+    'on Windows',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+    (tester) async {
+      final windows = defaultTargetPlatform == TargetPlatform.windows;
+      _mockPlatformViews(tester);
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 71 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
 
-    await _mount(
-      tester,
-      rig,
-      createPlayer: next,
-      surface: _FakeSurface(attachError: PlatformException(code: 'no-view')),
-    );
-    await tester.runAsync(
-      () =>
-          pumpUntilReal(tester, () => players.length == 2 && players[1].opened),
-    );
-    await pumpUntil(tester, _playing);
-
-    expect(find.byType(Video), findsOneWidget);
-    expect(find.byType(PlayerVideoSurface), findsNothing);
-    expect(
-      players[0].opened,
-      isFalse,
-      reason: 'the fallback happens before the surface player opens',
-    );
-    expect(_log, containsAllInOrder(['attach 71', 'detach 71', 'dispose 71']));
-    expect(_log, isNot(contains('awaitVideoOutput 71')));
-    await tester.runAsync(() async {
-      expect(
-        await rig.settings.getMacSurfaceFailedVersion(),
-        isNull,
-        reason: 'only gpu-next not starting is a version-wide failure',
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: _FakeSurface(attachError: PlatformException(code: 'no-view')),
       );
-    });
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
 
-    await _unmount(tester);
-  });
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(
+        players[0].opened,
+        isFalse,
+        reason: 'the fallback happens before the surface player opens',
+      );
+      expect(
+        _log,
+        containsAllInOrder(['attach 71', 'detach 71', 'dispose 71']),
+      );
+      expect(_log, isNot(contains('awaitVideoOutput 71')));
+      await tester.runAsync(() async {
+        expect(
+          await rig.settings.getMacSurfaceFailedVersion(),
+          windows ? _appVersion : isNull,
+          reason: windows
+              ? 'on Windows any refused attach option fails every attach'
+              : 'only gpu-next not starting is a version-wide failure',
+        );
+      });
+
+      await _unmount(tester);
+    },
+  );
 
   testWidgets('a slow start superseded during its detach leaves the next file '
       'on the surface', (tester) async {

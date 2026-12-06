@@ -72,6 +72,11 @@ String _clip(String name) => '$_fixtures/$name';
 /// `mpv-<handle>.log`. Test only: the app never sets `log-file`.
 const _mpvLogDir = String.fromEnvironment('MYDIA_MPV_LOG');
 
+/// Each case's bound. A wedged mpv blocks the UI isolate in a synchronous
+/// property read, so without one a hang holds the CI job until it times
+/// out.
+const _caseTimeout = Timeout(Duration(minutes: 3));
+
 const _hdr10 = 'levels_hdr10.mp4';
 const _sdr = 'sdr_testsrc.mp4';
 
@@ -282,6 +287,7 @@ Future<_Rig> _rig({_RecordingSurface? surface}) async {
   ) {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
+  expect(container.read(updateProvider).currentVersion, _appVersion);
   await container.read(statsOverlayEnabledProvider.future);
   await container.read(statsOverlayEnabledProvider.notifier).set(true);
   return _Rig(container, settings, surface ?? _RecordingSurface());
@@ -438,7 +444,7 @@ void main() {
     expect(await _prop(p, 'target-colorspace-hint'), 'no');
 
     await _close(tester, rig);
-  });
+  }, timeout: _caseTimeout);
 
   testWidgets('HDR10 sets the colorspace hint, and outputs PQ on an HDR '
       'monitor', (tester) async {
@@ -483,7 +489,7 @@ void main() {
     }
 
     await _close(tester, rig);
-  });
+  }, timeout: _caseTimeout);
 
   testWidgets('closing detaches, and the output is gone before disposal', (
     tester,
@@ -510,7 +516,7 @@ void main() {
       contains('dispose $h current-vo='),
       reason: 'the output was gone before disposal, not just timed out',
     );
-  });
+  }, timeout: _caseTimeout);
 
   testWidgets('a refused attach option falls back to the texture path', (
     tester,
@@ -537,8 +543,8 @@ void main() {
     expect(surfacePlayer.disposed, isTrue);
     // mpv validates `gpu-api` when it is set, so the plugin's attach should
     // throw at that write. Should this libmpv accept the value instead, the
-    // output fails when `vid=auto` creates it. Either way the playback
-    // falls back; only the second is recorded against the app version.
+    // output fails when `vid=auto` creates it. On Windows both fall back and
+    // record the failure against the app version.
     final refused = _log.contains('attach $h threw');
     final rejected = _log.contains('awaitVideoOutput $h = failed');
     debugPrint(
@@ -546,20 +552,14 @@ void main() {
       '${refused ? 'attach refused it' : 'the output failed to start'}',
     );
     expect(refused || rejected, isTrue, reason: 'log: $_log');
-    if (refused) {
-      // A refused attach costs this playback only: the next one tries the
-      // surface again, so nothing is recorded.
-      expect(await rig.settings.getMacSurfaceFailedVersion(), isNull);
-    } else {
-      // Written without being awaited, as the screen falls back.
-      await _waitFor(
-        tester,
-        'the failure recorded',
-        () async =>
-            await rig.settings.getMacSurfaceFailedVersion() == _appVersion,
-        timeout: const Duration(seconds: 5),
-      );
-    }
+    // Written without being awaited, as the screen falls back.
+    await _waitFor(
+      tester,
+      'the failure recorded',
+      () async =>
+          await rig.settings.getMacSurfaceFailedVersion() == _appVersion,
+      timeout: const Duration(seconds: 5),
+    );
 
     await _waitFor(
       tester,
@@ -571,5 +571,5 @@ void main() {
     expect(vo, isNot('gpu-next'));
 
     await _close(tester, rig);
-  });
+  }, timeout: _caseTimeout);
 }

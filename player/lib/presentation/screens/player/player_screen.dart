@@ -3270,10 +3270,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // Rebuilds this playback on the texture path: same source, same
     // position, a fresh `Player`. Nothing has played yet when it runs.
     //
-    // [record] only when mpv rejected gpu-next (it deselected the video
-    // track): that failure holds for this app version. A view that never
-    // appeared, a refused attach or an output still not up after 2 seconds
-    // costs this playback only, and the next one tries the surface again.
+    // [record] when mpv rejected gpu-next (it deselected the video track):
+    // that failure holds for this app version. So does a refused attach on
+    // Windows, where any option mpv refuses fails the attach and would fail
+    // the next one the same way. Anywhere else a view that never appeared, a
+    // refused attach or an output still not up after 2 seconds costs this
+    // playback only, and the next one tries the surface again.
     //
     // A transcode the policy asked for during the start check is dropped:
     // the texture player arms its own verification, which sees again
@@ -3315,7 +3317,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
       }
-      if (!attached) return fallBackToTexture(record: false);
+      if (!attached) {
+        return fallBackToTexture(
+          record: defaultTargetPlatform == TargetPlatform.windows,
+        );
+      }
     }
     // Hands the backend the media_kit player so the web backend can reach the
     // underlying HTMLVideoElement. A no-op on native.
