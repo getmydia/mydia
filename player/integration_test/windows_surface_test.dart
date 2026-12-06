@@ -365,6 +365,27 @@ Future<String> _settledProp(
   return _prop(p, name);
 }
 
+/// How long a case leaves playback on screen for CI's screen capture
+/// (ci-player.yml, `test-windows-native`), which saves the composed desktop
+/// every 2 seconds: long enough for at least two frames with the video and
+/// the Flutter chrome both up.
+const _onScreenHold = Duration(seconds: 6);
+
+/// Keeps pumping frames for [_onScreenHold] of wall-clock time, logging the
+/// window so the capture's timestamps can be matched to [what].
+Future<void> _holdOnScreen(WidgetTester tester, String what) async {
+  debugPrint(
+    '[windows_surface_test] on screen from ${DateTime.now().toUtc()}: $what',
+  );
+  final watch = Stopwatch()..start();
+  while (watch.elapsed < _onScreenHold) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  debugPrint(
+    '[windows_surface_test] on screen until ${DateTime.now().toUtc()}: $what',
+  );
+}
+
 /// Unmounts the screen, and returns how long until every player it made was
 /// disposed.
 Future<Duration> _close(WidgetTester tester, _Rig rig) async {
@@ -443,6 +464,7 @@ void main() {
     // SDR keeps the hint off.
     expect(await _prop(p, 'target-colorspace-hint'), 'no');
 
+    await _holdOnScreen(tester, 'SDR on the surface');
     await _close(tester, rig);
   }, timeout: _caseTimeout);
 
@@ -488,6 +510,7 @@ void main() {
       expect(gamma, isNot('pq'));
     }
 
+    await _holdOnScreen(tester, 'HDR10 on the surface');
     await _close(tester, rig);
   }, timeout: _caseTimeout);
 

@@ -387,17 +387,35 @@ jobs:
       # Bounded well inside the job's 60 minutes: a wedged mpv blocks the
       # test's UI isolate, and each case's own 3-minute timeout cannot fire
       # while it does.
+      #
+      # tool/capture_screen.ps1 runs alongside and saves the composed desktop
+      # every 2 seconds while the test app (mydia-player) is up, so the
+      # artifact shows whether DWM composites the transparent Flutter window
+      # over the mpv host window, or leaves a black rectangle. The SDR and
+      # HDR10 cases hold playback on screen for 6 seconds and log that
+      # window's UTC times; frame names carry the same clock. The capture
+      # never decides the step's result.
       - name: Run the Windows integration tests
         working-directory: ${{ env.PLAYER_PATH }}
         timeout-minutes: 20
         run: |
           mkdir -p "$MPV_LOG_DIR"
+          temp=$(cygpath -m "$RUNNER_TEMP")
+          pwsh -NoProfile -File tool/capture_screen.ps1 \
+            -Dir "$temp/screens" -StopFile "$temp/screen-capture.stop" &
+          capture=$!
+
+          status=0
           flutter test \
             integration_test/windows_libmpv_test.dart \
             integration_test/windows_surface_test.dart \
             -d windows \
             --dart-define=MYDIA_HDR_FIXTURES="$HDR_FIXTURES" \
-            --dart-define=MYDIA_MPV_LOG="$MPV_LOG_DIR"
+            --dart-define=MYDIA_MPV_LOG="$MPV_LOG_DIR" || status=$?
+
+          touch "$temp/screen-capture.stop"
+          wait "$capture" || true
+          exit "$status"
 
       - name: Upload the mpv logs
         if: always()
@@ -405,6 +423,15 @@ jobs:
         with:
           name: test-windows-native-mpv-logs
           path: ${{ runner.temp }}/mpv-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the screen captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-windows-native-screens
+          path: ${{ runner.temp }}/screens
           if-no-files-found: ignore
           retention-days: 7
 
