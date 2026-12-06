@@ -32,7 +32,7 @@ struct Track {
   bool selected = false;
 };
 
-// `track-list`; nullopt while it is unreadable.
+// `track-list`; nullopt while it, or any entry's type, is unreadable.
 std::optional<std::vector<Track>> TrackList(MpvWriter& writer,
                                             int64_t handle) {
   std::optional<std::string> count = writer.GetProperty(handle,
@@ -49,7 +49,14 @@ std::optional<std::vector<Track>> TrackList(MpvWriter& writer,
   for (long i = 0; i < n; ++i) {
     std::string prefix = "track-list/" + std::to_string(i) + "/";
     Track track;
-    track.video = writer.GetProperty(handle, prefix + "type") == "video";
+    // An unreadable type is not audio: it says nothing yet, like an
+    // unreadable list, so the caller keeps waiting.
+    std::optional<std::string> type =
+        writer.GetProperty(handle, prefix + "type");
+    if (IsEmpty(type)) {
+      return std::nullopt;
+    }
+    track.video = *type == "video";
     track.selected = writer.GetProperty(handle, prefix + "selected") == "yes";
     tracks.push_back(track);
   }

@@ -140,6 +140,17 @@ TEST(AwaitVideoOutput, APersistentDeselectedStateFailsAfterTheGracePeriod) {
   EXPECT_LT(clock.now, 100 + kStartTimeoutSeconds);
 }
 
+TEST(AwaitVideoOutput, AnUnreadableTrackTypeIsNotAudio) {
+  ScriptedMpv mpv;
+  FakeClock clock;
+  // A listed track whose type cannot be read yet must not read as an
+  // audio-only file and start without a video output.
+  mpv.values["track-list/count"] = "1";
+  mpv.values["vid"] = "auto";
+
+  EXPECT_EQ(AwaitVideoOutput(mpv, 1, clock), VideoOutputStart::kTimedOut);
+}
+
 TEST(AwaitVideoOutput, TimesOutWhileTheTrackListIsEmpty) {
   ScriptedMpv mpv;
   FakeClock clock;
