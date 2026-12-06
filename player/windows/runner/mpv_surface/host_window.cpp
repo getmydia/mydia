@@ -92,6 +92,17 @@ void HostWindow::SyncTo(HWND owner) {
     Hide();
     return;
   }
+  // Join the owner's band first. The player pins its window topmost during
+  // playback; inserting a non-topmost host after a topmost owner would either
+  // promote the host for good or clamp it below every other topmost window.
+  const bool owner_topmost =
+      (GetWindowLongPtr(owner, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+  const bool host_topmost =
+      (GetWindowLongPtr(hwnd_, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+  if (owner_topmost != host_topmost) {
+    SetWindowPos(hwnd_, owner_topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0,
+                 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
   // hWndInsertAfter = owner puts the host immediately below the owner.
   SetWindowPos(hwnd_, owner, rect.left, rect.top, rect.right - rect.left,
                rect.bottom - rect.top,

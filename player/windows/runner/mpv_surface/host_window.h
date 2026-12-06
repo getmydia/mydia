@@ -22,7 +22,14 @@ RECT HostRectFor(HWND owner);
 // Flutter. Instead it is an unowned WS_POPUP with WS_EX_TOOLWINDOW (so it is
 // in neither the taskbar nor Alt-Tab), placed behind the Flutter window with
 // SetWindowPos(host, owner, ...) and re-placed whenever the owner moves,
-// resizes, changes z-order, minimizes or restores (see HandleOwnerMessage).
+// resizes, changes z-order or topmost state, minimizes or restores (see
+// HandleOwnerMessage). It always joins the owner's band: topmost while the
+// owner is pinned topmost, non-topmost otherwise.
+//
+// Threading and lifetime: create, use and destroy it on the UI thread (the
+// thread that runs the owner's message loop). mpv must be detached from the
+// window (its video output gone) before the HostWindow is destroyed; destroying
+// it while mpv still renders into hwnd() leaves mpv with a dead window.
 class HostWindow {
  public:
   // Creates the host window behind |owner|. Returns nullptr on failure. The
@@ -61,6 +68,6 @@ class HostWindow {
 // Returns true when it acted. It never consumes the message: the owner must
 // still run its own handling. |host| may be null (no player attached).
 bool HandleOwnerMessage(HostWindow* host, HWND owner, UINT msg,
-                        WPARAM wparam = 0);
+                        WPARAM wparam);
 
 #endif  // RUNNER_MPV_SURFACE_HOST_WINDOW_H_
