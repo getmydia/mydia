@@ -45,6 +45,9 @@ class SteadyPollClock : public PollClock {
 constexpr double kStartTimeoutSeconds = 2;
 constexpr double kDetachTimeoutSeconds = 3;
 constexpr double kPollIntervalSeconds = 0.05;
+// How long a deselected video track must stay deselected before it reads as a
+// failed output: mpv lists tracks a moment before it sets `selected`.
+constexpr double kDeselectGraceSeconds = 0.5;
 
 // Writes `wid` (|wid|, the host window's HWND as a decimal integer), each of
 // |options| in order, then `vid=auto`. mpv creates the output when `vid`
@@ -72,8 +75,9 @@ enum class VideoOutputStart {
 // Polls `track-list`, `current-vo` and `vid` every kPollIntervalSeconds for
 // up to kStartTimeoutSeconds, with the macOS plugin's rules: an empty or
 // unreadable track list says nothing yet; once it lists tracks, no video
-// track is kStarted, a set `current-vo` is kStarted, a deselected video track
-// is kFailed.
+// track is kStarted, a set `current-vo` is kStarted, a video track that stays
+// deselected for kDeselectGraceSeconds is kFailed (a brief deselected read is
+// mpv still selecting it).
 VideoOutputStart AwaitVideoOutput(MpvWriter& writer, int64_t handle,
                                   PollClock& clock);
 

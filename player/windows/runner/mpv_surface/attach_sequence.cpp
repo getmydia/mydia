@@ -121,6 +121,12 @@ MpvWriteResult AttachToHost(MpvWriter& writer, int64_t handle,
 VideoOutputStart AwaitVideoOutput(MpvWriter& writer, int64_t handle,
                                   PollClock& clock) {
   VideoOutputStart outcome = VideoOutputStart::kTimedOut;
+  // When the video track was first seen deselected, or negative while it is
+  // not. mpv lists the tracks before it sets `selected`, so a video track can
+  // read deselected with an empty `current-vo` for a moment on a healthy
+  // start. A failed output leaves it deselected for good, so only a state
+  // that persists for kDeselectGraceSeconds counts as failed.
+  double deselected_since = -1;
   bool settled = Poll(clock, kStartTimeoutSeconds, [&] {
     // An empty or unreadable list says nothing yet: mpv may not have listed
     // the tracks. Only a list with tracks and no video is audio.
@@ -137,9 +143,17 @@ VideoOutputStart AwaitVideoOutput(MpvWriter& writer, int64_t handle,
       return true;
     }
     if (VideoDeselected(writer, handle, *tracks)) {
-      outcome = VideoOutputStart::kFailed;
-      return true;
+      double now = clock.Now();
+      if (deselected_since < 0) {
+        deselected_since = now;
+      }
+      if (now - deselected_since >= kDeselectGraceSeconds) {
+        outcome = VideoOutputStart::kFailed;
+        return true;
+      }
+      return false;
     }
+    deselected_since = -1;
     return false;
   });
   return settled ? outcome : VideoOutputStart::kTimedOut;

@@ -83,7 +83,7 @@ class _Player extends PlatformPlayer {
 
 Future<MpvSurfaceBinding> _mount(
   WidgetTester tester, {
-  required _Surface surface,
+  required MpvSurface surface,
   int? handle,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -277,6 +277,28 @@ void main() {
 
       expect(await binding.attach(), SurfaceAttach.unavailable, reason: code);
     }
+  });
+
+  testWidgets('a missing plugin reads as unavailable, not as an escape', (
+    tester,
+  ) async {
+    // The real channel with no native handler registered, as on a platform
+    // whose runner has no MpvSurfacePlugin: invokeMethod throws
+    // MissingPluginException.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('mydia/mpv-surface'),
+      null,
+    );
+    final binding = await _mount(
+      tester,
+      surface: const MpvSurfaceChannel(),
+      handle: 13,
+    );
+
+    // Real async: the method channel's round trip does not complete under
+    // the test's fake clock.
+    final attached = await tester.runAsync(binding.attach);
+    expect(attached, SurfaceAttach.unavailable);
   });
 
   testWidgets('a platform view that never appears reads as unavailable', (

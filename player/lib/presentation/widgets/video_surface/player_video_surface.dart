@@ -157,6 +157,9 @@ class MpvSurfaceBinding {
       return e.code == surfaceAttachRefusedCode
           ? SurfaceAttach.refused
           : SurfaceAttach.unavailable;
+    } on MissingPluginException {
+      debugPrint('[MpvSurface] no native surface plugin on this platform');
+      return SurfaceAttach.unavailable;
     } on TimeoutException {
       // The caller's teardown detaches whatever the writes got to.
       debugPrint(

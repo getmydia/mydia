@@ -343,7 +343,19 @@ void MpvSurfacePlugin::Attach(int64_t handle, std::vector<MpvOption> options,
       return;
     }
   }
-  SetTransparent(true);
+  if (!SetTransparent(true)) {
+    // Without transparency the opaque owner hides the video, so the attach
+    // would succeed and show nothing. Undo what this call created (a host
+    // that another attachment still owns stays) and let Dart fall back to the
+    // texture path. `host-failed` is not a refusal: it says nothing about
+    // this libmpv, so Dart does not record it.
+    if (!attached_handle_) {
+      host_.reset();
+    }
+    result->Error("host-failed",
+                  "attach: could not make the Flutter window transparent");
+    return;
+  }
   // Aligns the host behind the owner and shows it.
   host_->Show(true);
   ++generation_;
@@ -402,7 +414,7 @@ void MpvSurfacePlugin::Detach(int64_t handle,
               host_->Show(false);
               kept_hosts_.push_back(std::move(host_));
             }
-            SetTransparent(false);
+            static_cast<void>(SetTransparent(false));
           }
           result->Success();
         };
@@ -480,9 +492,9 @@ void MpvSurfacePlugin::Shutdown() {
   kept_hosts_.clear();
 }
 
-void MpvSurfacePlugin::SetTransparent(bool transparent) {
+bool MpvSurfacePlugin::SetTransparent(bool transparent) {
   if (transparent_ == transparent) {
-    return;
+    return true;
   }
   // Blur-behind with an empty region makes DWM honour the alpha Flutter
   // renders, without any blur. DwmExtendFrameIntoClientArea is not enough:
@@ -509,6 +521,7 @@ void MpvSurfacePlugin::SetTransparent(bool transparent) {
   if (SUCCEEDED(result) || !transparent) {
     transparent_ = transparent;
   }
+  return SUCCEEDED(result);
 }
 
 void MpvSurfacePlugin::ReportDisplay() {

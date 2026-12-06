@@ -95,6 +95,34 @@ TEST(AwaitVideoOutput, FailsWhenNoListedVideoTrackIsSelected) {
   EXPECT_EQ(AwaitVideoOutput(mpv, 1, clock), VideoOutputStart::kFailed);
 }
 
+TEST(AwaitVideoOutput, ATransientDeselectedReadIsNotAFailure) {
+  ScriptedMpv mpv;
+  FakeClock clock;
+  // mpv has listed the track but not yet selected it.
+  ListVideoTrack(mpv, false);
+  mpv.values["vid"] = "auto";
+  clock.on_sleep = [&] {
+    if (clock.now > 100.1) {
+      ListVideoTrack(mpv, true);
+      mpv.values["vid"] = "1";
+      mpv.values["current-vo"] = "gpu-next";
+    }
+  };
+
+  EXPECT_EQ(AwaitVideoOutput(mpv, 1, clock), VideoOutputStart::kStarted);
+}
+
+TEST(AwaitVideoOutput, APersistentDeselectedStateFailsAfterTheGracePeriod) {
+  ScriptedMpv mpv;
+  FakeClock clock;
+  ListVideoTrack(mpv, false);
+  mpv.values["vid"] = "auto";
+
+  EXPECT_EQ(AwaitVideoOutput(mpv, 1, clock), VideoOutputStart::kFailed);
+  EXPECT_GE(clock.now, 100 + kDeselectGraceSeconds);
+  EXPECT_LT(clock.now, 100 + kStartTimeoutSeconds);
+}
+
 TEST(AwaitVideoOutput, TimesOutWhileTheTrackListIsEmpty) {
   ScriptedMpv mpv;
   FakeClock clock;

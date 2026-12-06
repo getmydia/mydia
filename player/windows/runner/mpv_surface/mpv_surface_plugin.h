@@ -114,8 +114,10 @@ class MpvSurfacePlugin {
   void DrainReplies();
 
   // Turns DWM blur-behind with an empty region on (true) or off (false) for
-  // the owner, so its alpha shows the host window behind it.
-  void SetTransparent(bool transparent);
+  // the owner, so its alpha shows the host window behind it. Returns whether
+  // DWM accepted the change (true when already in that state). Attach needs
+  // it; a failed "off" still resets the flag and callers ignore the result.
+  bool SetTransparent(bool transparent);
 
   // Sends the display event for the owner's current monitor.
   void ReportDisplay();
