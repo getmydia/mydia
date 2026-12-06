@@ -56,13 +56,18 @@ class JellyfinPlaybackSession extends SourcePlaybackSession {
     required super.fileId,
     super.sequence,
     this._profile,
+    this._profiles,
   }) : _jellyfin = source,
        super(source: source);
 
   final JellyfinMediaSource _jellyfin;
 
   JellyfinClient get jellyfinClient => _jellyfin.client;
-  final DeviceProfile? _profile;
+
+  /// What this device decodes. Read from [_profiles] before the first
+  /// `PlaybackInfo`, which is where Jellyfin decides direct play.
+  DeviceProfile? _profile;
+  final DeviceProfileHolder? _profiles;
 
   Future<JellyfinPlaybackInfo>? _info;
   JellyfinPlaybackInfo? _loaded;
@@ -84,6 +89,7 @@ class JellyfinPlaybackSession extends SourcePlaybackSession {
           detail.versions.firstOrNull;
       if (version == null) throw const SourceException.notFound();
       _mediaSourceId = version.id;
+      _profile ??= await _profiles?.settled();
       final info = await _jellyfin.playbackInfo(
         item.externalId,
         mediaSourceId: version.id,

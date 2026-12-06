@@ -1,6 +1,9 @@
 /// The cast seam for a third-party item, built on its playback session.
 library;
 
+import '../../../../core/player/device_profile_provider.dart'
+    show deviceProfileHolderProvider;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/cast/cast_backend.dart';
@@ -176,6 +179,7 @@ Future<SourceCastBinding> bindSourceCast(
     content.versionId,
     proxy: () => ref.read(localProxyServiceProvider),
     bridge: () => ref.read(filesCastBridgeProvider),
+    profiles: ref.read(deviceProfileHolderProvider),
   );
   if (session is! SourcePlaybackSession) {
     throw CastBackendException(

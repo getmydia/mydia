@@ -5,6 +5,7 @@ library;
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/cast/receiver_profile.dart';
+import '../../../../core/playback/loading_step.dart';
 import '../../../../core/playback/playback_plan.dart';
 import '../../../../core/playback/simple_playback_transport.dart';
 import '../../../../core/player/device_profile.dart';
@@ -56,13 +57,43 @@ class PlexPlaybackSession extends SourcePlaybackSession {
     required super.fileId,
     super.sequence,
     this._profile,
+    this._profiles,
   }) : _plex = source,
        super(source: source);
 
   final PlexMediaSource _plex;
 
   PlexServerClient get plexClient => _plex.client;
-  final DeviceProfile? _profile;
+
+  /// What this device decodes, read from [_profiles] before the plan is
+  /// made: Plex picks direct play, copy or transcode from the profile extra
+  /// each start sends.
+  DeviceProfile? _profile;
+  final DeviceProfileHolder? _profiles;
+
+  Future<void> _settleProfile() async {
+    _profile ??= await _profiles?.settled();
+  }
+
+  @override
+  Future<CandidatesFetch> candidates(CandidateScope scope) async {
+    await _settleProfile();
+    return super.candidates(scope);
+  }
+
+  @override
+  Future<StreamingPreparation> prepareStreaming({
+    required Object owner,
+    required void Function(LoadingStep step) onProgress,
+    required bool Function() isCurrent,
+  }) async {
+    await _settleProfile();
+    return super.prepareStreaming(
+      owner: owner,
+      onProgress: onProgress,
+      isCurrent: isCurrent,
+    );
+  }
 
   /// One per playback; each transcode start gets its own session on top.
   final String _playbackId = const Uuid().v4();
