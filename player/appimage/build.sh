@@ -45,11 +45,12 @@ apt-get install -y --no-install-recommends \
   libxml2-dev \
   libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
   libgnutls28-dev libva-dev libdrm-dev \
-  libegl-dev libgl-dev libx11-dev libxi-dev libxext-dev libxpresent-dev libxrandr-dev \
+  libegl-dev libgl-dev libgles-dev libx11-dev libxi-dev libxext-dev libxpresent-dev libxrandr-dev \
   libxss-dev libxv-dev libwayland-dev wayland-protocols libxkbcommon-dev \
   libpulse-dev libasound2-dev \
   librsvg2-bin desktop-file-utils xvfb xauth
 # wayland-scanner needs libxml-2.0 at build time (libxml2-dev).
+# The runner's video surface needs glesv2.pc, which 22.04 ships in libgles-dev.
 # libass autogen.sh calls autoreconf, which lives in the autoconf package.
 # mpv 0.41 needs meson 1.3; 22.04 ships 0.61. libplacebo's generator needs jinja2.
 pip3 install --no-cache-dir 'meson>=1.3' jinja2
