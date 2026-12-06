@@ -100,9 +100,12 @@ defmodule MydiaWeb.DashboardLive.Components do
       :if={@navigate}
       id={@id}
       navigate={@navigate}
-      class={["card bg-base-100 shadow-sm", lift_class()]}
+      class="hover-3d grid w-full"
     >
-      <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
+      <div class="card bg-base-100 shadow-sm h-full">
+        <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
+      </div>
+      <.hover_3d_zones />
     </.link>
     <div :if={is_nil(@navigate)} id={@id} class="card bg-base-100 shadow-sm">
       <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
@@ -147,38 +150,36 @@ defmodule MydiaWeb.DashboardLive.Components do
     <.link
       id={@id}
       navigate={@navigate}
-      class={[
-        "card bg-base-100 shadow-sm",
-        lift_class(),
-        @border_class
-      ]}
+      class="hover-3d grid w-full"
     >
-      <div class="card-body flex-row items-center gap-4">
-        <div class={[
-          "w-12 h-12 rounded-full flex items-center justify-center shrink-0",
-          color_bg_class(@color)
-        ]}>
-          <.icon name={@icon} class={"w-6 h-6 #{color_text_class(@color)}"} />
+      <div class={["card bg-base-100 shadow-sm h-full", @border_class]}>
+        <div class="card-body flex-row items-center gap-4">
+          <div class={[
+            "w-12 h-12 rounded-full flex items-center justify-center shrink-0",
+            color_bg_class(@color)
+          ]}>
+            <.icon name={@icon} class={"w-6 h-6 #{color_text_class(@color)}"} />
+          </div>
+          <div class="flex-1 min-w-0">
+            <h3 class="font-semibold truncate">{@title}</h3>
+            <p class="text-sm text-base-content/60 truncate">{@description}</p>
+          </div>
+          <div :if={@badge} class="badge badge-warning shrink-0">{@badge}</div>
         </div>
-        <div class="flex-1 min-w-0">
-          <h3 class="font-semibold truncate">{@title}</h3>
-          <p class="text-sm text-base-content/60 truncate">{@description}</p>
-        </div>
-        <div :if={@badge} class="badge badge-warning shrink-0">{@badge}</div>
       </div>
+      <.hover_3d_zones />
     </.link>
     """
   end
 
-  # The hover cue every clickable Home card shares: a 2px lift and a deeper
-  # shadow, repeated on keyboard focus. Motion only where the viewer allows it;
-  # with reduced motion the card keeps the shadow change alone.
-  defp lift_class do
-    [
-      "transition-[translate,box-shadow] duration-200 ease-out",
-      "hover:shadow-lg motion-safe:hover:-translate-y-0.5",
-      "focus-visible:shadow-lg motion-safe:focus-visible:-translate-y-0.5"
-    ]
+  # Clickable Home cards tilt like the posters do: daisyUI's `hover-3d` needs
+  # the card as its first child followed by eight empty hover zones, the same
+  # structure `MydiaWeb.CoreComponents.poster_figure/1` renders. Tiles with no
+  # destination stay still, so the motion only promises a click that exists.
+  defp hover_3d_zones(assigns) do
+    ~H"""
+    <div :for={_ <- 1..8}></div>
+    """
   end
 
   defp color_bg_class("primary"), do: "bg-primary/10"
