@@ -400,3 +400,152 @@ A recorded failure is cleared by an app update, as on macOS.
   video output" (the subsurface, the colour table, geometry, fallback), and the
   HDR claims table updated.
 - `player/docs/packaging.md`: the mpv commit pin and its retirement at 0.42.
+
+## Spike findings (2026-12-06)
+
+Run on raider (RX 6650 XT, radeonsi, Mesa 26.3.1, Gala 8.6.2 on Mutter 48.7)
+with throwaway code: a `flutter create` app whose runner is a copy of the
+player's `my_application.cc` plus a C++ spike plugin, and libmpv from mpv
+master `2a106158f` (the build proven above). The plugin drove libmpv directly,
+not through media_kit. Nothing from it is kept.
+
+**Verdict: go.** The below placement works: a desynced `wl_subsurface` placed
+below the toplevel shows through Flutter's transparent region, with Flutter's
+controls composited over the video, aligned through resize, maximize and
+fullscreen. HDR10, Dolby Vision 8.1 and a real profile 5 clip render through
+`gpu-next` into a 10-bit, PQ/BT.2020-tagged surface. The fallback ("above +
+controls subsurface") is not needed. Four amendments follow at the end.
+
+### Step 1: the realize hang
+
+Not reproduced, so there was nothing to fix. The repo's pin (Flutter 3.50.1,
+also what raider's system `flutter` resolves to) realizes on raider's Wayland
+session: a minimal app, and a real player debug build with the player's runner,
+both map a window and keep attaching buffers. A minimal app built with nixpkgs'
+Flutter 3.47.4 now realizes too, so the hang the earlier spike saw was not the
+Flutter version; its cause is unknown. Removing `DBUS_SESSION_BUS_ADDRESS` or
+`XDG_RUNTIME_DIR` does not bring it back. There is no `./dev player linux`
+command; the spike used `flutter build linux` and ran the bundle.
+
+### What the pipeline looks like on the wire
+
+- Flutter 3.50 draws into its own `wl_subsurface` of the toplevel, at FlView's
+  offset (49, 36 here: the CSD shadow margin), not into the toplevel's
+  `wl_surface`. The toplevel carries only GTK's background, frame and shadow.
+  The video subsurface, placed below the toplevel, ends up stacked video, then
+  toplevel, then Flutter.
+- While `window.mydia-frame` is black, GTK sets an opaque region on the
+  toplevel. Switching to a transparent background (the spike's `mydia-video`
+  class) makes GTK clear it (`set_opaque_region(nil)`). The earlier finding
+  that GTK sets no opaque region was true only of a transparent window: the
+  transparent style is needed for the opaque region as well as for paint.
+- The video buffers are `DRM_FORMAT_ABGR2101010` from an `RGBA1010102` EGL
+  window config (Flutter's are `ARGB8888`). The video surface sets its whole
+  area opaque and an empty input region.
+- The parametric description (`set_tf_named(st2084_pq)`,
+  `set_primaries_named(bt2020)`, `set_luminances` from the output) reaches
+  `ready` within one roundtrip on both Mutters.
+- Teardown in the spec's order (render context, EGL surface, `wl_egl_window`,
+  colour-management surface, subsurface, surface) raised no protocol error.
+- `current-vo` is `libmpv`; `video-target-params` is unavailable, as found
+  offscreen; `video-out-params/colormatrix` is `dolbyvision` for DV 8.1 and P5
+  on both compositors. 24 fps playback with 0 or 1 dropped frames per run.
+
+### Measurements
+
+The render thread read back each presented frame's back buffer (the exact
+pixels handed to the compositor) with `glReadPixels` as 10-bit codes:
+
+| Patch (source nits) | Expected PQ code | HDR10 buffer | DV 8.1 buffer |
+| --- | --- | --- | --- |
+| 203 | 594.0 | 594.1 | 593.9 |
+| 1000 | 769.1 | 768.2 | 767.9 |
+| 4000 | 923.3 | 923.6 | 923.3 |
+
+Identical on headless Mutter and on raider's Gala. With Ruling 1
+(`target-peak=auto` because the output's target luminances are 0) libplacebo
+does not tonemap: the 4000-nit patch leaves as 4000 nits, and with the output
+advertising max 10000 the compositor has no reason to tonemap either, so the
+panel does. Raider's UI white sits at the output's 406-nit reference (PQ code
+669), so in the signal the 1000-nit patch is 2.5 times and the 4000-nit patch
+about 10 times UI white. Whether that reads as brighter by eye was not checked:
+nobody was at the screen.
+
+Real DV profile 5 (Jellyfin's test clip, paused at 10 s): the on-screen buffer,
+compared against the offscreen ffmpeg `libplacebo` reference with the RPU
+applied (area-resampled to the 1038x584 buffer, so edges dominate the error),
+gives 33.05 dB PSNR, mean error 3.5 codes; against the RPU-stripped reference,
+20.53 dB, mean error 66 codes. The RPU is applied on screen.
+
+### Reference white: a decision the spike surfaced
+
+Mutter honours the surface tag's `reference_lum`: it maps the tag's reference
+to the output's. Shown on headless Mutter (output reference 203): tagging the
+surface with reference 406 dims the video by half against the same tag with
+203 (the 203-nit patch goes from UI white to 187 of 255 in the capture).
+Ruling 1 tags the surface with the output's own luminances, so on raider the
+mapping is identity and HDR10's diffuse white (203 nits by BT.2408) is shown at
+203 nits, half the UI's 406. Tagging reference 203 instead would make the
+compositor raise the whole video by 406/203, putting diffuse white at UI white
+and pushing highlights up with it. Section 3 needs a ruling on which reference
+the tag carries; check what mpv's own `vo=gpu-next` sends on Wayland before
+choosing.
+
+### Geometry and resize
+
+- Live resize, scripted as 90 window resizes 16 ms apart: Flutter's frame
+  calls `setRect` 10 to 23 ms after GTK's `configure`, and the render thread
+  presents a buffer at the new size 1 to 3 ms after `setRect`. 40 consecutive
+  compositor frames captured during the resize show at most 2 px of desktop at
+  any edge of the hole (rounding), so the one-frame size lag is not visible and
+  rendering stays asynchronous on the render thread; no synchronous render on
+  `setRect` is needed. This was a programmatic resize, not a pointer drag on
+  raider's panel.
+- Maximize sends a first `configure` at the size including the shadow margin
+  (2018x1178 on a 1920x1080 monitor) before the final one, so one transient
+  `setRect` goes out. The offset drops to (0, 0) while maximized or fullscreen
+  and must be re-read on every `setRect`, as the spike did.
+
+### Smaller things for the plan
+
+- The plugin's private event queue must be dispatched after attach: the video
+  surface's `wl_surface.enter` was never delivered because the spike only
+  roundtripped during attach. Output tracking and the description's `changed`
+  event need a dispatch source on the GLib main loop or the render thread.
+- libmpv opens a second Wayland connection during `mpv_initialize` and binds
+  `wl_seat` on it, for its clipboard backend. Harmless, but the plugin can
+  turn it off with mpv's clipboard options.
+- One `EGLDisplay` is shared with GDK for the same `wl_display`: the plugin
+  must never `eglTerminate` it.
+
+### Screenshot route
+
+Gala's own capture was not used. A headless Mutter 48.7 (`mutter --headless
+--no-x11 --virtual-monitor 1920x1080 --debug-control`) on a private
+`dbus-run-session` bus, with `org.gnome.Mutter.DebugControl.ForceHDR` set,
+advertises the same colour management as raider (PQ, BT.2020, reference 203,
+target luminances 0). Frames came from its `org.gnome.Mutter.ScreenCast`
+`RecordMonitor` stream through `pipewiresrc`. The capture is 8-bit SDR
+(Mutter maps HDR content down and clips everything above reference white), so
+the screenshots show geometry, layering and colour, and the buffer readback
+above carries the brightness. On raider's real session the evidence is the
+protocol trace and the buffer readback, without screenshots.
+
+### Not verified
+
+Highlights brighter than UI white by eye; tearing during a real pointer drag;
+the Flatpak sandbox; fractional scaling; more than one output and moving the
+window between outputs; an output in SDR mode and switching HDR mode during
+playback; `hwdec` (the spike used `hwdec=no`); that detach repaints the black
+frame (the class is removed and the parent redrawn, but no frame was captured
+after it).
+
+### Amendments to the design
+
+1. Section 3: rule on the tag's reference luminance (above) before planning
+   the colour mapping table.
+2. Section 4: record that the transparent window style also clears GTK's
+   opaque region, that Flutter's content is a sibling subsurface, and that
+   rendering stays asynchronous (resize lag measured invisible).
+3. Section 2: dispatch the plugin's event queue after attach.
+4. Section 2: disable libmpv's Wayland clipboard on the surface's handle.
