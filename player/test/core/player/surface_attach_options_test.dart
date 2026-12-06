@@ -53,4 +53,18 @@ void main() {
       contains(('gpu-context', 'macvk')),
     );
   });
+
+  test('linux options select the libmpv vo and no gpu context', () {
+    expect(surfaceAttachOptions(platform: TargetPlatform.linux), const [
+      ('vo', 'libmpv'),
+      ('target-colorspace-hint', 'no'),
+      ('scale', 'lanczos'),
+      ('dscale', 'hermite'),
+      ('dither', 'fruit'),
+      ('correct-downscaling', 'yes'),
+      ('linear-downscaling', 'yes'),
+      ('sigmoid-upscaling', 'yes'),
+      ('hdr-compute-peak', 'auto'),
+    ]);
+  });
 }

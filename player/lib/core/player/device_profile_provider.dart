@@ -66,20 +66,23 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   // Notifier's `state =`. applyDetectedProfile preserves that contract: its
   // own fetch-log clear is awaited inside this same continuation, never by
   // the provider body above.
-  // macOS, iOS and Linux claim HDR from their output path, decided the way the player
-  // screen decides it. Read lazily, only on macOS/iOS, and never through
-  // `watch`.
-  final eligibility = _LinuxEligibility();
+  // macOS, iOS and Linux claim HDR from their output path, decided the way
+  // the player screen decides it, and never through `watch`. Linux's probe
+  // is [surfaceEligibilityProvider], the one the player screen asks, so the
+  // claim and the output share it; off Linux it answers none without asking
+  // the plugin. Taken here rather than after the probe's awaits, when this
+  // provider's `ref` may already be gone.
+  final linuxEligibility = ref.read(surfaceEligibilityProvider.future);
+  Future<SurfaceEligibility> resolveLinuxEligibility() => linuxEligibility;
   Future<VideoOutputPath> resolveOutputPath() async {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
+    final eligibility = resolveLinuxEligibility();
     final choice = await resolveVideoOutputChoice(
       readLegacyHatch: settings.getLegacyVideoOutput,
       readFailedVersion: settings.getSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
-      linux: defaultTargetPlatform == TargetPlatform.linux
-          ? await eligibility.resolve()
-          : SurfaceEligibility.none,
+      linux: await eligibility,
     );
     return choice.path;
   }
@@ -87,15 +90,16 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   unawaited(
     detectDeviceProfile(
       resolveOutputPath: resolveOutputPath,
-      resolveLinuxEligibility: eligibility.resolve,
-    ).then(
-      (profile) => applyDetectedProfile(
+      resolveLinuxEligibility: resolveLinuxEligibility,
+    ).then((profile) async {
+      final eligibility = await resolveLinuxEligibility();
+      await applyDetectedProfile(
         holder,
         profile,
         fetchLog,
         gpuNextRenderer: eligibility.gpuNextRenderer,
-      ),
-    ),
+      );
+    }),
   );
   return holder;
 });
@@ -133,6 +137,7 @@ Future<void> applyDetectedProfile(
   TargetPlatform? platform,
   bool? isWeb,
   bool gpuNextRenderer = false,
+  bool dolbyVisionVerified = linuxDolbyVisionVerified,
 }) async {
   final wasUnset = holder.profile == null;
   final pendingPath = holder.pendingSurfaceOutputPath;
@@ -146,6 +151,7 @@ Future<void> applyDetectedProfile(
       TargetPlatform.linux => linuxHdrFormats(
         pendingPath,
         gpuNextRenderer: gpuNextRenderer,
+        dolbyVisionVerified: dolbyVisionVerified,
       ),
       _ => null,
     };
@@ -166,14 +172,17 @@ Future<void> applyDetectedProfile(
   }
 }
 
-/// Updates [holder.profile]'s `hdrFormats` to match the active Apple output
-/// [path], and clears [fetchLog] when the advertised HDR tokens change so
-/// cached `directPlaySupported` / `streamingCandidates` answers are refreshed.
+/// Updates [holder.profile]'s `hdrFormats` to match the active output [path]
+/// on macOS, iOS and Linux, and clears [fetchLog] when the advertised HDR
+/// tokens change so cached `directPlaySupported` / `streamingCandidates`
+/// answers are refreshed. Linux also needs [gpuNextRenderer], from
+/// [surfaceEligibilityProvider].
 ///
 /// If called before the initial probe settles (`holder.profile == null`),
-/// records [path] on `holder.pendingSurfaceOutputPath` so [applyDetectedProfile]
-/// applies it as soon as the profile is assigned. No-op on non-Apple platforms
-/// or when the HDR token list is unchanged.
+/// records [path] on `holder.pendingSurfaceOutputPath` so
+/// [applyDetectedProfile] applies it as soon as the profile is assigned.
+/// No-op on web, on other platforms, or when the HDR token list is
+/// unchanged.
 Future<void> syncSurfaceProfileHdrFormats(
   DeviceProfileHolder holder,
   VideoOutputPath path,
@@ -207,25 +216,8 @@ Future<void> syncSurfaceProfileHdrFormats(
     await fetchLog.clearAll();
   } catch (error, stackTrace) {
     debugPrint(
-      'Failed to clear fetch log after Apple output path changed: $error',
+      'Failed to clear fetch log after the output path changed: $error',
     );
     debugPrintStack(stackTrace: stackTrace);
-  }
-}
-
-/// The Linux plugin's probe, asked at most once for the profile and the output
-/// path that claim from it.
-class _LinuxEligibility {
-  Future<SurfaceEligibility>? _future;
-  SurfaceEligibility _answer = SurfaceEligibility.none;
-
-  bool get gpuNextRenderer => _answer.gpuNextRenderer;
-
-  Future<SurfaceEligibility> resolve() async {
-    if (defaultTargetPlatform != TargetPlatform.linux) {
-      return SurfaceEligibility.none;
-    }
-    return _answer = await (_future ??= const MpvSurfaceChannel()
-        .eligibility());
   }
 }

@@ -1,5 +1,5 @@
-/// The HDR formats macOS and iOS claim, from the output path resolved when the
-/// device profile is detected.
+/// The HDR formats macOS, iOS and Linux claim, from the output path resolved
+/// when the device profile is detected.
 ///
 /// The server direct-plays an HDR file only to a client sharing a token with
 /// it (see `hdr_claims.dart`), so the claim must match what the output can
@@ -7,8 +7,8 @@
 /// texture does not.
 ///
 /// The profile resolves the path at startup, and [syncSurfaceProfileHdrFormats]
-/// updates [DeviceProfileHolder.instance] whenever the active Apple output
-/// path changes mid-session (the viewer toggles the legacy output hatch in
+/// updates [DeviceProfileHolder.instance] whenever the active output path
+/// changes mid-session (the viewer toggles the legacy output hatch in
 /// Diagnostics, or the surface fails to start on this app version). That keeps
 /// the server's `dolby_vision` claim aligned with the output each playback
 /// actually uses, so a texture playback is never sent Dolby Vision it cannot
@@ -25,7 +25,8 @@ import 'video_output.dart';
 /// longer gated behind a compile-time flag: both Apple surfaces run mpv
 /// `gpu-next` + `libplacebo` + MoltenVK and claim `dolby_vision` on
 /// [VideoOutputPath.surface], dropping back to [nativeHdrFormats] on
-/// [VideoOutputPath.texture].
+/// [VideoOutputPath.texture]. Linux is still gated, on
+/// [linuxDolbyVisionVerified] (see [linuxHdrFormats]).
 
 /// The `hdrFormats` macOS sends for [path].
 ///
@@ -50,23 +51,25 @@ List<String> iosHdrFormats(VideoOutputPath path) {
 }
 
 /// The HDR claim for a native profile: [macHdrFormats] on macOS,
-/// [iosHdrFormats] on iOS, [linuxHdrFormats] on Linux, resolving the path with [resolvePath], and
-/// [nativeHdrFormats] anywhere else. A Linux without a resolver for
-/// [resolveLinuxEligibility] claims [nativeHdrFormats].
+/// [iosHdrFormats] on iOS and [linuxHdrFormats] on Linux, resolving the path
+/// with [resolvePath], and [nativeHdrFormats] anywhere else. Linux also asks
+/// [resolveLinuxEligibility] whether libmpv renders with gpu-next; without
+/// one it counts as [SurfaceEligibility.none].
 ///
 /// A resolver that throws falls back to [nativeHdrFormats]. Without a
-/// [resolvePath] macOS and iOS claim the texture's list, which is what they
-/// claimed before the surface existed.
+/// [resolvePath] macOS, iOS and Linux claim the texture's list.
+/// [dolbyVisionVerified] is [linuxDolbyVisionVerified] outside tests.
 Future<List<String>> nativeProfileHdrFormats({
   required bool isMacOS,
   bool isIOS = false,
   bool isLinux = false,
   Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
   Future<VideoOutputPath> Function()? resolvePath,
+  bool dolbyVisionVerified = linuxDolbyVisionVerified,
 }) async {
   if (!isMacOS && !isIOS && !isLinux) return nativeHdrFormats;
   // Never throws: profile detection is fire-and-forget, and a throw here
-  // would leave Apple platforms with no profile at all.
+  // would leave the platform with no profile at all.
   try {
     final path = await resolvePath?.call() ?? VideoOutputPath.texture;
     if (isLinux) {
@@ -75,11 +78,12 @@ Future<List<String>> nativeProfileHdrFormats({
       return linuxHdrFormats(
         path,
         gpuNextRenderer: eligibility.gpuNextRenderer,
+        dolbyVisionVerified: dolbyVisionVerified,
       );
     }
     return isIOS ? iosHdrFormats(path) : macHdrFormats(path);
   } catch (e) {
-    debugPrint('[DeviceProfile] Could not resolve the Apple output path: $e');
+    debugPrint('[DeviceProfile] Could not resolve the output path: $e');
     return nativeHdrFormats;
   }
 }

@@ -137,11 +137,11 @@ class DeviceProfileHolder {
   /// the global.
   static final DeviceProfileHolder instance = DeviceProfileHolder();
 
-  /// Null until the probe resolves, then kept in sync with the active Apple
-  /// output path when [syncSurfaceProfileHdrFormats] runs.
+  /// Null until the probe resolves, then kept in sync with the active output
+  /// path when [syncSurfaceProfileHdrFormats] runs.
   DeviceProfile? profile;
 
-  /// Latest Apple output path requested before [profile] was populated by the
+  /// Latest output path requested before [profile] was populated by the
   /// startup probe, applied as soon as [applyDetectedProfile] assigns it.
   VideoOutputPath? pendingSurfaceOutputPath;
 }

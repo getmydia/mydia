@@ -28,7 +28,12 @@ class _Surface implements MpvSurface {
   final attached = <int>[];
 
   @override
-  Future<void> attach(int handle, int viewId) async {
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) async {
     attached.add(handle);
     await attachGate?.future;
   }
@@ -53,6 +58,15 @@ class _Surface implements MpvSurface {
 
   @override
   Stream<DisplayInfo> get display => const Stream.empty();
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+
+  @override
+  Stream<int> get surfaceLost => const Stream.empty();
 }
 
 class _Player extends PlatformPlayer {

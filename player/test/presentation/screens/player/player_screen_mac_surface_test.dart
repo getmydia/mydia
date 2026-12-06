@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,7 +73,12 @@ class _FakeSurface implements MpvSurface {
   final setOptions = <(int, String, String)>[];
 
   @override
-  Future<void> attach(int handle, int viewId) async {
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) async {
     _log.add('attach $handle');
     await attachGate?.future;
     _log.add('attached $handle');
@@ -116,6 +122,23 @@ class _FakeSurface implements MpvSurface {
 
   @override
   Stream<DisplayInfo> get display => displays.stream;
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {
+    rects.add((handle, rect, devicePixelRatio));
+  }
+
+  final rects = <(int, Rect, double)>[];
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+
+  /// Emits the Linux plugin's `surfaceLost` for a handle.
+  // ignore: close_sinks
+  final lost = StreamController<int>.broadcast();
+
+  @override
+  Stream<int> get surfaceLost => lost.stream;
 }
 
 /// A media_kit player with no decoder. [handleValue] null keeps the handle
@@ -140,6 +163,9 @@ class _FakePlayer extends PlatformPlayer {
   bool opened = false;
   bool disposed = false;
 
+  /// What [open] was given.
+  Playable? openedWith;
+
   @override
   Future<int> get handle => _handle.future;
 
@@ -147,6 +173,7 @@ class _FakePlayer extends PlatformPlayer {
   Future<void> open(Playable playable, {bool play = true}) async {
     _log.add('open ${handleValue ?? 'texture'}');
     opened = true;
+    openedWith = playable;
     state = state.copyWith(
       duration: const Duration(seconds: 90),
       position: Duration.zero,
@@ -875,5 +902,120 @@ void main() {
     expect(surface.setOptions.last, (61, 'panscan', '0.0'));
 
     await _unmount(tester);
+  });
+
+  group('on Linux', () {
+    // The Linux branch builds a transparent box, not a platform view: its
+    // first rect stands in for the view's creation. Reset through
+    // `addTearDown`, before the binding checks no debug variable is set.
+    void onLinux() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    }
+
+    testWidgets('the Scaffold is transparent while the surface plays', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final fake = _FakePlayer(handleValue: 71);
+
+      await _mount(
+        tester,
+        rig,
+        createPlayer: () => Player(platformPlayer: fake),
+        surface: _FakeSurface(),
+      );
+      await pumpUntil(tester, _playing);
+
+      final scaffold = tester.widget<Scaffold>(
+        find.ancestor(
+          of: find.byType(PlayerVideoSurface),
+          matching: find.byType(Scaffold),
+        ),
+      );
+      expect(scaffold.backgroundColor, Colors.transparent);
+      expect(fake.isVideoControllerAttached, isFalse);
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost during the start check falls back without '
+        'recording', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 72 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      // With nothing attached the plugin answers the check with `failed`.
+      final surface = _FakeSurface(start: VideoOutputStart.failed)
+        ..startGate = Completer<void>();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, () => _log.contains('awaitVideoOutput 72'));
+      surface.lost.add(72);
+      await tester.pump();
+      surface.startGate!.complete();
+
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(_log, containsAllInOrder(['detach 72', 'dispose 72']));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost mid-playback reopens on the texture at the '
+        'position, without recording', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 73 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+      expect(find.byType(PlayerVideoSurface), findsOneWidget);
+
+      final first = players.single;
+      first.state = first.state.copyWith(position: const Duration(seconds: 42));
+      surface.lost.add(73);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(_log, containsAllInOrder(['detach 73', 'dispose 73']));
+      final reopened = players[1].openedWith! as Media;
+      expect(reopened.uri, (first.openedWith! as Media).uri);
+      expect(reopened.start, const Duration(seconds: 42));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
   });
 }

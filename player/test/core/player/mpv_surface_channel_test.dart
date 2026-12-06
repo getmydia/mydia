@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
+import 'package:player/core/player/surface_attach_options.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -88,6 +90,167 @@ void main() {
 
     test('timed out on an empty reply', () async {
       expect(await answer(null), VideoOutputStart.timedOut);
+    });
+  });
+
+  group('MpvSurfaceChannel on Linux', () {
+    MethodCall? sent;
+    void record(Object? reply) {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            sent = call;
+            return reply;
+          });
+    }
+
+    setUp(() {
+      sent = null;
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    });
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('linux attach sends rect and devicePixelRatio', () async {
+      record(null);
+      await const MpvSurfaceChannel().attach(
+        7,
+        0,
+        rect: const Rect.fromLTWH(10.5, 20.25, 800, 450),
+        devicePixelRatio: 1.25,
+      );
+      expect(sent!.method, 'attach');
+      expect(sent!.arguments, {
+        'handle': 7,
+        'viewId': 0,
+        'options': [
+          for (final (name, value) in surfaceAttachOptions(
+            platform: TargetPlatform.linux,
+          ))
+            [name, value],
+        ],
+        'rect': [10.5, 20.25, 800.0, 450.0],
+        'devicePixelRatio': 1.25,
+      });
+    });
+
+    test('macOS attach sends no rect', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      record(null);
+      await const MpvSurfaceChannel().attach(3, 42);
+      final args = sent!.arguments as Map<Object?, Object?>;
+      expect(args.keys, unorderedEquals(['handle', 'viewId', 'options']));
+    });
+
+    test('setRect sends logical rect and dpr', () async {
+      record(null);
+      await const MpvSurfaceChannel().setRect(
+        7,
+        const Rect.fromLTWH(1.5, 2, 640, 360.5),
+        1.5,
+      );
+      expect(sent!.method, 'setRect');
+      expect(sent!.arguments, {
+        'handle': 7,
+        'rect': [1.5, 2.0, 640.0, 360.5],
+        'devicePixelRatio': 1.5,
+      });
+    });
+
+    test('appliedTarget passes the plugin names through', () async {
+      record({
+        'primaries': 'bt.2020',
+        'transfer': 'pq',
+        'peak': 1000.0,
+        'tagged': true,
+      });
+      final target = await const MpvSurfaceChannel().appliedTarget(7);
+      expect(sent!.method, 'appliedTarget');
+      expect(sent!.arguments, {'handle': 7});
+      expect(target!.primaries, 'bt.2020');
+      expect(target.transfer, 'pq');
+      expect(target.peak, 1000.0);
+      expect(target.tagged, isTrue);
+    });
+
+    test('appliedTarget reads an auto peak as null', () async {
+      record({
+        'primaries': 'auto',
+        'transfer': 'auto',
+        'peak': null,
+        'tagged': false,
+      });
+      final target = await const MpvSurfaceChannel().appliedTarget(7);
+      expect(target!.peak, isNull);
+      expect(target.tagged, isFalse);
+    });
+
+    test('appliedTarget is null without a plugin or on an error', () async {
+      expect(await const MpvSurfaceChannel().appliedTarget(7), isNull);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            channel,
+            (call) async => throw PlatformException(code: 'no-window'),
+          );
+      expect(await const MpvSurfaceChannel().appliedTarget(7), isNull);
+    });
+
+    test('display parses the Linux fields', () {
+      final info = DisplayInfo.fromMap({
+        'screenName': 'DP-2',
+        'hdr': true,
+        'primaries': 'bt2020',
+        'transfer': 'pq',
+        'maxLuminance': 1000.0,
+        'referenceLuminance': 203.0,
+      });
+      expect(info.screenName, 'DP-2');
+      expect(info.hdr, isTrue);
+      expect(info.primaries, 'bt2020');
+      expect(info.transfer, 'pq');
+      expect(info.maxLuminance, 1000.0);
+      expect(info.referenceLuminance, 203.0);
+      expect(info.edrHeadroom, 1);
+    });
+
+    test('a macOS display map leaves the Linux fields empty', () {
+      final info = DisplayInfo.fromMap({
+        'edrHeadroom': 2.0,
+        'potentialHeadroom': 4.0,
+        'screenName': 'Built-in',
+      });
+      expect(info.hdr, isFalse);
+      expect(info.transfer, isNull);
+      expect(info.primaries, isNull);
+      expect(info.maxLuminance, isNull);
+      expect(info.referenceLuminance, isNull);
+    });
+
+    test('surfaceLost and display share the event channel', () async {
+      const events = EventChannel('mydia/mpv-surface/display');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockStreamHandler(
+            events,
+            MockStreamHandler.inline(
+              onListen: (arguments, sink) {
+                sink.success({'screenName': 'DP-2', 'hdr': true});
+                sink.success({'event': 'surfaceLost', 'handle': 9});
+              },
+            ),
+          );
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockStreamHandler(events, null),
+      );
+      const surface = MpvSurfaceChannel();
+      final displays = <DisplayInfo>[];
+      final lost = <int>[];
+      final a = surface.display.listen(displays.add);
+      final b = surface.surfaceLost.listen(lost.add);
+      await pumpEventQueue();
+      await a.cancel();
+      await b.cancel();
+
+      expect(displays.map((d) => d.screenName), ['DP-2']);
+      expect(lost, [9]);
     });
   });
 }

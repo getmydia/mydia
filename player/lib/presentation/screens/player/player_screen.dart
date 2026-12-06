@@ -195,8 +195,8 @@ class PlayerScreen extends ConsumerStatefulWidget {
   @visibleForTesting
   final PlayerWindowSizer Function()? createWindowSizer;
 
-  /// The macOS mpv surface. Null uses the plugin's channels; tests pass a
-  /// recording fake.
+  /// The mpv surface (macOS, iOS, Linux). Null uses the plugin's channels;
+  /// tests pass a recording fake.
   final MpvSurface? surface;
 
   /// Picks the video output for each playback. Null decides from the
@@ -250,12 +250,20 @@ class PlayerScreen extends ConsumerStatefulWidget {
   /// controls keep their own `SafeArea`, and edge-to-edge video is what
   /// video players do.
   ///
+  /// [transparent] is for the Linux surface, which is a Wayland subsurface
+  /// below the Flutter view and shows only through pixels Flutter leaves
+  /// clear. The runner paints the window black behind it until the plugin
+  /// attaches.
+  ///
   /// Public and `@visibleForTesting` so a test can assert the seam directly
   /// (see `player_screen_frame_inset_test.dart`) without mounting the full
   /// screen, which needs a live player controller and platform channels.
   @visibleForTesting
-  static Widget playerFrame({required Widget child}) => Scaffold(
-    backgroundColor: Colors.black,
+  static Widget playerFrame({
+    required Widget child,
+    bool transparent = false,
+  }) => Scaffold(
+    backgroundColor: transparent ? Colors.transparent : Colors.black,
     body: SafeArea(top: false, child: child),
   );
 
@@ -394,10 +402,15 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Player? _player;
   VideoController? _videoController;
 
-  /// The macOS surface holding `_player`'s output, when this playback took
+  /// The surface holding `_player`'s output, when this playback took
   /// [VideoOutputPath.surface]. Null on the texture path, which has
   /// `_videoController` instead; never both.
   MpvSurfaceBinding? _surfaceBinding;
+
+  /// The source `_player` has open: what [_openPlayerAndStart] opened, or
+  /// the one a native source switch put on the same player since. A
+  /// surface lost mid-playback reopens this on the texture.
+  ({String url, Map<String, String> headers})? _openSource;
 
   /// Captured in [initState], where `ref` is still safe: [dispose] cannot read
   /// it.
@@ -2426,6 +2439,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return fresh.stream.position;
     }
 
+    _openSource = (url: source.url, headers: source.headers);
     // Same bookkeeping `_openPlayerAndStart` does for a new player: nothing
     // this source has done has been observed yet.
     final playerTarget = source.seekOnOpen
@@ -3220,11 +3234,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // Create media_kit player
     final player = widget.createPlayer?.call() ?? Player();
     _player = player;
+    _openSource = (url: mediaSource, headers: httpHeaders);
     MpvSurfaceBinding? surfaceBinding;
     if (videoOutput == VideoOutputPath.surface) {
       // No `VideoController` on the surface: it would put media_kit's own
-      // `vo=libmpv` output on the player. The binding mounts the view
-      // (behind the loading view) and attaches before `open`.
+      // `vo=libmpv` output on the player, and on Linux a second render
+      // context, which libmpv refuses on a handle that has one. The binding
+      // mounts the view (behind the loading view) and attaches before
+      // `open`.
       surfaceBinding = MpvSurfaceBinding(
         player: player,
         surface: widget.surface ?? const MpvSurfaceChannel(),
@@ -3247,17 +3264,30 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _exitRegistration = PlayerExitGuard.instance.register(_disposePlayer);
 
     // Rebuilds this playback on the texture path: same source, same
-    // position, a fresh `Player`. Nothing has played yet when it runs.
+    // position, a fresh `Player`. A fresh one rather than a `VideoController`
+    // on this one: the surface left its own options on this handle (`vo`,
+    // mpv's colour target on Linux), and the new player starts from
+    // media_kit's, with `vo`, `hwdec` and `vid=auto` set by its controller.
+    // Nothing has played yet when it runs, unless [lostMidPlayback].
     //
     // [record] only when mpv rejected gpu-next (it deselected the video
     // track): that failure holds for this app version. A view that never
-    // appeared, a refused attach or an output still not up after 2 seconds
-    // costs this playback only, and the next one tries the surface again.
+    // appeared, a refused attach, a surface the plugin lost or an output
+    // still not up after 2 seconds costs this playback only, and the next
+    // one tries the surface again.
     //
     // A transcode the policy asked for during the start check is dropped:
     // the texture player arms its own verification, which sees again
     // whatever fault survives the change of output.
-    Future<Player> fallBackToTexture({required bool record}) async {
+    //
+    // [lostMidPlayback]: the Linux plugin lost the surface after the start
+    // check passed. The playback reopens whatever source the player has now
+    // at its current position, as a continuation that keeps the Why message
+    // and the current plan's verification.
+    Future<Player> fallBackToTexture({
+      required bool record,
+      bool lostMidPlayback = false,
+    }) async {
       debugPrint('[PlayerScreen] Surface did not start; using the texture');
       _endSurfaceStart(player);
       _videoOutputFellBack = true;
@@ -3270,20 +3300,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // to defer it to) is not the texture player's: back to loading before
       // the teardown awaits, so the error page's Retry cannot start a load
       // that supersedes this recovery. The retry reports its own errors.
-      if (mounted && !superseded() && _error != null) {
+      if (mounted && !superseded() && (_error != null || lostMidPlayback)) {
         setState(() {
           _error = null;
           _isLoading = true;
         });
       }
+      // Read before the teardown disposes the player.
+      final source = lostMidPlayback ? _openSource : null;
+      final resumeAt = lostMidPlayback
+          ? ResumePlan(player.state.position)
+          : plan;
       await _disposePlayer();
       if (superseded() || !mounted) return player;
       return _openPlayerAndStart(
-        mediaSource,
-        httpHeaders,
-        plan: plan,
-        verificationPlan: verificationPlan,
-        isSourceSwitch: isSourceSwitch,
+        source?.url ?? mediaSource,
+        source?.headers ?? httpHeaders,
+        plan: resumeAt,
+        verificationPlan: lostMidPlayback ? _plan : verificationPlan,
+        isSourceSwitch: isSourceSwitch || lostMidPlayback,
         loadGeneration: loadGeneration,
         outputPath: VideoOutputPath.texture,
       );
@@ -3475,9 +3510,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // source's, and the transcode it asked for goes ahead.
           final deferred = _endSurfaceStart(player);
           if (deferred != null) unawaited(_fallbackToTranscode(deferred));
+          _textureIfSurfaceLost(
+            player,
+            surfaceBinding,
+            loadGeneration: loadGeneration,
+            fallBack: () =>
+                fallBackToTexture(record: false, lostMidPlayback: true),
+          );
         case VideoOutputStart.failed:
           return fallBackToTexture(record: true);
         case VideoOutputStart.timedOut:
+        case VideoOutputStart.lost:
           return fallBackToTexture(record: false);
       }
     }
@@ -3567,6 +3610,53 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     debugPrint('Loaded ${_subtitleTracks.length} subtitle tracks from GraphQL');
     return player;
+  }
+
+  /// Puts [player]'s playback on the texture if the Linux plugin loses its
+  /// surface after the start check passed: a failed swap or a lost EGL
+  /// context on the render thread, which costs this playback its HDR but
+  /// not its picture. Nothing is recorded; the next playback tries the
+  /// surface again.
+  ///
+  /// [fallBack] is the playback's own texture fallback. A load that throws
+  /// ends on the error page, as [_initializePlayer]'s would.
+  void _textureIfSurfaceLost(
+    Player player,
+    MpvSurfaceBinding binding, {
+    required int? loadGeneration,
+    required Future<Player> Function() fallBack,
+  }) {
+    bool current() =>
+        mounted &&
+        identical(_player, player) &&
+        identical(_surfaceBinding, binding) &&
+        (loadGeneration == null || _isCurrentLoad(loadGeneration));
+    unawaited(
+      binding.lost.then((_) async {
+        if (!current()) return;
+        debugPrint('[PlayerScreen] Surface lost mid-playback; texture');
+        try {
+          await fallBack();
+        } on _SupersededLoad {
+          return;
+        } catch (e) {
+          if (loadGeneration != null && !_isCurrentLoad(loadGeneration)) {
+            return;
+          }
+          debugPrint('[PlayerScreen] Texture after a lost surface: $e');
+          _stopVerification();
+          await _disposePlayer();
+          if (!mounted) return;
+          if (loadGeneration != null && !_isCurrentLoad(loadGeneration)) {
+            return;
+          }
+          setState(() {
+            _error = (l10n) => _loadFailureText(l10n, e);
+            _isLoading = false;
+          });
+        }
+      }),
+    );
   }
 
   /// Resolve the actual file path for a downloaded media file.
@@ -6233,7 +6323,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // screen's own `setState`, so `canPop` has to be recomputed on every
     // notification or it goes stale and back either never exits or always
     // does.
-    final frame = PlayerScreen.playerFrame(child: body);
+    final frame = PlayerScreen.playerFrame(
+      child: body,
+      transparent:
+          _surfaceBinding != null &&
+          defaultTargetPlatform == TargetPlatform.linux,
+    );
 
     BackAction backAction() => PlayerScreen.resolveBackAction(
       directionalPrimary: InputCapabilities.directionalPrimary,

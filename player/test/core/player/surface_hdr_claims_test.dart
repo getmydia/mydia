@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/player/hdr_claims.dart';
+import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/surface_hdr_claims.dart';
 import 'package:player/core/player/video_output.dart';
 
@@ -145,6 +146,81 @@ void main() {
         );
       },
     );
+  });
+
+  group('nativeProfileHdrFormats on Linux', () {
+    const gpuNext = SurfaceEligibility(surface: true, gpuNextRenderer: true);
+    const oldMpv = SurfaceEligibility(surface: true, gpuNextRenderer: false);
+
+    test(
+      'claims dolby_vision with gpu-next once verified, on either path',
+      () async {
+        for (final path in VideoOutputPath.values) {
+          expect(
+            await nativeProfileHdrFormats(
+              isMacOS: false,
+              isLinux: true,
+              resolvePath: () async => path,
+              resolveLinuxEligibility: () async => gpuNext,
+              dolbyVisionVerified: true,
+            ),
+            ['dolby_vision', ...nativeHdrFormats],
+            reason: '$path',
+          );
+        }
+      },
+    );
+
+    test('a libmpv without gpu-next claims the native list', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => oldMpv,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
+
+    test('claims the native list until Dolby Vision is verified', () async {
+      expect(linuxDolbyVisionVerified, isFalse);
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => gpuNext,
+        ),
+        nativeHdrFormats,
+      );
+    });
+
+    test('without an eligibility resolver counts as none', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
+
+    test('a throwing eligibility resolver gives the native list', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => throw StateError('boom'),
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
   });
 
   group('resolveVideoOutputChoice', () {

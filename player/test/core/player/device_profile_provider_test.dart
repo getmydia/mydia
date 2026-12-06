@@ -82,6 +82,70 @@ void main() {
     });
   });
 
+  group('applyDetectedProfile on Linux', () {
+    const probed = DeviceProfile(
+      containers: ['mkv'],
+      videoCodecs: ['hevc'],
+      audioCodecs: ['aac'],
+      hdrFormats: nativeHdrFormats,
+    );
+
+    test('a pending path claims from gpu-next once verified', () async {
+      final holder = DeviceProfileHolder()
+        ..pendingSurfaceOutputPath = VideoOutputPath.surface;
+
+      await applyDetectedProfile(
+        holder,
+        probed,
+        InMemoryFetchLog(),
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+        dolbyVisionVerified: true,
+      );
+
+      expect(holder.profile!.hdrFormats, ['dolby_vision', ...nativeHdrFormats]);
+      expect(holder.pendingSurfaceOutputPath, isNull);
+    });
+
+    test('a pending path without gpu-next claims the native list', () async {
+      final holder = DeviceProfileHolder()
+        ..pendingSurfaceOutputPath = VideoOutputPath.surface;
+
+      await applyDetectedProfile(
+        holder,
+        probed,
+        InMemoryFetchLog(),
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        dolbyVisionVerified: true,
+      );
+
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+    });
+
+    test(
+      'the shipped claim stays native until Dolby Vision is verified',
+      () async {
+        final holder = DeviceProfileHolder()
+          ..pendingSurfaceOutputPath = VideoOutputPath.texture;
+
+        await applyDetectedProfile(
+          holder,
+          probed.copyWith(
+            hdrFormats: const ['dolby_vision', ...nativeHdrFormats],
+          ),
+          InMemoryFetchLog(),
+          platform: TargetPlatform.linux,
+          isWeb: false,
+          gpuNextRenderer: true,
+        );
+
+        expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      },
+    );
+  });
+
   group('syncSurfaceProfileHdrFormats', () {
     const surfaceProfile = DeviceProfile(
       containers: ['mkv'],

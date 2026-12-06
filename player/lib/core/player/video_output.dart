@@ -58,10 +58,10 @@ typedef VideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
 
 /// Decides the output for one playback.
 ///
-/// The surface is used only on native macOS, iOS 16+ or eligible Linux, with the legacy
-/// escape hatch off, and unless the surface failed to start on this very app
-/// version. A failure recorded by an older version is ignored, so an update
-/// gets one more try.
+/// The surface is used only on native macOS, iOS 16+ or eligible Linux, with
+/// the legacy escape hatch off, and unless the surface failed to start on
+/// this very app version. A failure recorded by an older version is ignored,
+/// so an update gets one more try.
 VideoOutputPath chooseVideoOutputPath({
   required TargetPlatform platform,
   required bool isWeb,
@@ -83,8 +83,8 @@ VideoOutputPath chooseVideoOutputPath({
   return eligible ? VideoOutputPath.surface : VideoOutputPath.texture;
 }
 
-/// The running build's version through [read] (`installedVersionReaderProvider`),
-/// or empty when it cannot be read.
+/// The running build's version through [read]
+/// (`installedVersionReaderProvider`), or empty when it cannot be read.
 ///
 /// Awaited rather than taken from `updateProvider`, whose version stays
 /// empty until its own read lands: a playback started before then would

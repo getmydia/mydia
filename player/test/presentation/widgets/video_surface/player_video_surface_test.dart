@@ -19,7 +19,12 @@ import '../../../test_utils/mock_auth_storage.dart';
 
 class _FakeSurface implements MpvSurface {
   @override
-  Future<void> attach(int handle, int viewId) async {}
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) async {}
 
   @override
   Future<VideoOutputStart> awaitVideoOutput(int handle) async =>
@@ -36,6 +41,15 @@ class _FakeSurface implements MpvSurface {
 
   @override
   Stream<DisplayInfo> get display => const Stream.empty();
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+
+  @override
+  Stream<int> get surfaceLost => const Stream.empty();
 }
 
 class _FakePlayer extends PlatformPlayer {
