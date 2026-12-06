@@ -363,9 +363,17 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             2>&1 | tee "$RUNNER_TEMP/runner-tests-ios.log"
 
-      # A scheme that builds but runs no test bundle still exits 0.
+      # A scheme that builds but runs no test bundle still exits 0, and a
+      # test file that drops out of the Sources phase just runs fewer tests.
+      # The scheme runs RunnerTests in parallel simulator clones, whose output
+      # has no "Executed N tests" summary, so look for each MpvSurface suite.
       - name: Check that tests ran
-        run: grep -Eq 'Executed [1-9][0-9]* tests?' "$RUNNER_TEMP/runner-tests-ios.log"
+        run: |
+          log="$RUNNER_TEMP/runner-tests-ios.log"
+          for suite in MpvSurfacePluginCoreTests MpvSurfacePluginIOSTests; do
+            grep -q "Test case '$suite\.[^']*' passed" "$log" \
+              || { echo "::error::no passing $suite test in the log"; exit 1; }
+          done
 
       - name: Upload test logs
         if: failure()
