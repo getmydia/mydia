@@ -41,10 +41,13 @@
 // - `detach({handle}) -> null`: writes `vid=no` and waits up to 3 s for
 //   `current-vo` to clear, then destroys the host window and resets the DWM
 //   margins to 0. When it does not clear, mpv may still render into the
-//   host, so the host is kept for the life of the app, still visible and
-//   still following the owner, and the margins are left as they are (the
-//   Flutter window stays transparent where the app paints nothing). It is
-//   logged and the call still succeeds, so closing a player never hangs.
+//   host, so the host is hidden and kept for the life of the app (a hidden
+//   HWND is still a valid mpv target), no longer following the owner, and
+//   the margins are reset all the same. It is logged and the call still
+//   succeeds, so closing a player never hangs. Only a detach for the handle
+//   that owns the host touches the host and the margins
+//   (DetachMayTouchHost): one host is shared by successive attachments, so
+//   a late detach for an earlier handle only writes its own `vid=no`.
 //
 // Event channel `mydia/mpv-surface/display`:
 // `{edrHeadroom, potentialHeadroom, screenName}` for the monitor holding the
@@ -74,7 +77,8 @@ class MpvSurfacePlugin {
 
   // Call from the owner's window procedure for every message, before
   // anything else handles it. Keeps the host windows aligned with the owner
-  // (HandleOwnerMessage), sends display events, and runs worker replies.
+  // (HandleOwnerMessage, current host only), sends display events, and runs
+  // worker replies.
   // Returns a result only for the plugin's own reply message.
   std::optional<LRESULT> HandleTopLevelMessage(HWND hwnd, UINT message,
                                                WPARAM wparam, LPARAM lparam);
@@ -123,7 +127,7 @@ class MpvSurfacePlugin {
 
   // The host of the current attachment, if any.
   std::unique_ptr<HostWindow> host_;
-  // Hosts whose detach timed out: mpv may still render into them.
+  // Hosts whose detach timed out, hidden: mpv may still render into them.
   std::vector<std::unique_ptr<HostWindow>> kept_hosts_;
   // Bumped by every attach, so a detach that completes after a newer attach
   // leaves the newer attachment's host alone.

@@ -53,8 +53,10 @@ enum VideoOutputStart {
 abstract interface class MpvSurface {
   /// Writes `wid` (the view [viewId]), [surfaceAttachOptions], then
   /// `vid=auto`. Returns once the writes are done, before the output exists.
-  /// Throws a [PlatformException] (`attach-failed`) when mpv refuses `wid`
-  /// or `vid`; `wid` may already be set, so the caller still detaches.
+  /// Throws a [PlatformException] (`attach-failed`) when mpv refuses a
+  /// write: on macOS only `wid` or `vid` (a refused option is logged), on
+  /// Windows any of them, the first refusal stopping the sequence. `wid` may
+  /// already be set, so the caller still detaches.
   Future<void> attach(int handle, int viewId);
 
   /// How the output came up after `vid=auto`, checked for up to 2 seconds.

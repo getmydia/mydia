@@ -81,4 +81,16 @@ TEST(AttachToHost, ARefusedWriteStopsTheSequenceAndNamesIt) {
   EXPECT_EQ(writer.writes, expected);
 }
 
+TEST(DetachMayTouchHost, TheOwningHandleAtTheCurrentGenerationMay) {
+  EXPECT_TRUE(DetachMayTouchHost(true, 3, 3));
+}
+
+TEST(DetachMayTouchHost, AHandleThatDoesNotOwnTheHostMayNot) {
+  EXPECT_FALSE(DetachMayTouchHost(false, 3, 3));
+}
+
+TEST(DetachMayTouchHost, ADetachOvertakenByANewerAttachMayNot) {
+  EXPECT_FALSE(DetachMayTouchHost(true, 3, 4));
+}
+
 }  // namespace

@@ -151,3 +151,8 @@ bool DetachFromHost(MpvWriter& writer, int64_t handle, PollClock& clock) {
     return IsEmpty(writer.GetProperty(handle, "current-vo"));
   });
 }
+
+bool DetachMayTouchHost(bool owns_host, uint64_t detach_generation,
+                        uint64_t current_generation) {
+  return owns_host && detach_generation == current_generation;
+}

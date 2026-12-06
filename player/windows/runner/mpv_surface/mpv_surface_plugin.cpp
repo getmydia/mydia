@@ -237,10 +237,9 @@ std::optional<LRESULT> MpvSurfacePlugin::HandleTopLevelMessage(
     return 0;
   }
 
+  // Only the current host follows the owner. Kept hosts stay hidden, so
+  // they can never land above it.
   HandleOwnerMessage(host_.get(), hwnd, message, wparam);
-  for (const auto& kept : kept_hosts_) {
-    HandleOwnerMessage(kept.get(), hwnd, message, wparam);
-  }
 
   switch (message) {
     case WM_DISPLAYCHANGE:
@@ -266,9 +265,9 @@ void MpvSurfacePlugin::HandleMethodCall(
   std::shared_ptr<MethodResult> result = std::move(unique_result);
   const std::string& method = call.method_name();
   const auto* args = std::get_if<EncodableMap>(call.arguments());
-  std::optional<int64_t> handle =
+  std::optional<int64_t> handle_arg =
       args == nullptr ? std::nullopt : LongArgument(*args, "handle");
-  if (!handle.has_value() || *handle == 0) {
+  if (!handle_arg.has_value() || *handle_arg == 0) {
     result->Error("bad-args", method + ": missing handle");
     return;
   }
@@ -279,16 +278,16 @@ void MpvSurfacePlugin::HandleMethodCall(
       result->Error("bad-args", "attach: bad options");
       return;
     }
-    Attach(*handle, std::move(*options), result);
+    Attach(*handle_arg, std::move(*options), result);
   } else if (method == "setOption") {
-    const std::string* name = StringArgument(*args, "name");
-    const std::string* value = StringArgument(*args, "value");
-    if (name == nullptr || value == nullptr) {
+    const std::string* name_arg = StringArgument(*args, "name");
+    const std::string* value_arg = StringArgument(*args, "value");
+    if (name_arg == nullptr || value_arg == nullptr) {
       result->Error("bad-args", "setOption: name and value");
       return;
     }
     RunOnWorker(
-        [handle = *handle, name = *name, value = *value,
+        [handle = *handle_arg, name = *name_arg, value = *value_arg,
          result](MpvWriter& writer) -> std::function<void()> {
           int code = writer.SetProperty(handle, name, value);
           if (code != 0) {
@@ -300,7 +299,8 @@ void MpvSurfacePlugin::HandleMethodCall(
         result);
   } else if (method == "awaitVideoOutput") {
     RunOnWorker(
-        [handle = *handle, result](MpvWriter& writer) -> std::function<void()> {
+        [handle = *handle_arg,
+         result](MpvWriter& writer) -> std::function<void()> {
           SteadyPollClock clock;
           VideoOutputStart outcome = AwaitVideoOutput(writer, handle, clock);
           if (outcome == VideoOutputStart::kFailed) {
@@ -319,7 +319,7 @@ void MpvSurfacePlugin::HandleMethodCall(
         },
         result);
   } else if (method == "detach") {
-    Detach(*handle, result);
+    Detach(*handle_arg, result);
   } else {
     result->NotImplemented();
   }
@@ -368,12 +368,16 @@ void MpvSurfacePlugin::Attach(int64_t handle, std::vector<MpvOption> options,
 
 void MpvSurfacePlugin::Detach(int64_t handle,
                               std::shared_ptr<MethodResult> result) {
-  if (attached_handle_ == handle) {
+  // The host is shared by successive attachments: a detach for a handle that
+  // no longer owns it (another attach came first) only takes its own output
+  // out.
+  const bool owns_host = attached_handle_ == handle;
+  if (owns_host) {
     attached_handle_.reset();
   }
   const uint64_t generation = generation_;
   RunOnWorker(
-      [this, handle, generation,
+      [this, handle, owns_host, generation,
        result](MpvWriter& writer) -> std::function<void()> {
         SteadyPollClock clock;
         bool cleared = DetachFromHost(writer, handle, clock);
@@ -382,18 +386,20 @@ void MpvSurfacePlugin::Detach(int64_t handle,
         }
         // Runs on the platform thread, only while the plugin is alive: the
         // reply queue is drained by the plugin and closed in Shutdown().
-        return [this, generation, cleared, result] {
-          // An attach since this detach owns the host and the margins now.
-          if (generation == generation_) {
+        return [this, owns_host, generation, cleared, result] {
+          if (DetachMayTouchHost(owns_host, generation, generation_)) {
             if (cleared) {
               host_.reset();
-              SetTransparent(false);
             } else if (host_) {
-              // Still visible and following the owner; margins untouched.
-              Log("keeping the host window for good: mpv may still render "
-                  "into it");
+              // mpv may still render into it, so the window lives on, hidden
+              // (a hidden HWND is still a valid target) and no longer
+              // following the owner.
+              Log("keeping the host window for good, hidden: mpv may still "
+                  "render into it");
+              host_->Show(false);
               kept_hosts_.push_back(std::move(host_));
             }
+            SetTransparent(false);
           }
           result->Success();
         };

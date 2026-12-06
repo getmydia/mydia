@@ -82,4 +82,13 @@ VideoOutputStart AwaitVideoOutput(MpvWriter& writer, int64_t handle,
 // still render into the host window, which must then outlive it.
 bool DetachFromHost(MpvWriter& writer, int64_t handle, PollClock& clock);
 
+// Whether a detach's completion may destroy or keep the host window and
+// reset the DWM margins. There is one host per window on Windows, shared by
+// successive attachments, so only a detach for the handle that owned the host
+// when it was called (|owns_host|) may touch it, and only while no attach has
+// come since (|detach_generation| is still |current_generation|). Any other
+// detach only takes its own output out (`vid=no`).
+bool DetachMayTouchHost(bool owns_host, uint64_t detach_generation,
+                        uint64_t current_generation);
+
 #endif  // RUNNER_MPV_SURFACE_ATTACH_SEQUENCE_H_

@@ -22,11 +22,14 @@ void ReadDxgiOutput(HMONITOR monitor, MonitorLuminance& luminance) {
   if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
     return;
   }
+  // Indices are dense, so the walk stops at the first failure: past the end
+  // (DXGI_ERROR_NOT_FOUND) or any other error, which may leave the pointer
+  // null.
   ComPtr<IDXGIAdapter1> adapter;
-  for (UINT a = 0; factory->EnumAdapters1(a, &adapter) != DXGI_ERROR_NOT_FOUND;
+  for (UINT a = 0; SUCCEEDED(factory->EnumAdapters1(a, &adapter)) && adapter;
        ++a) {
     ComPtr<IDXGIOutput> output;
-    for (UINT o = 0; adapter->EnumOutputs(o, &output) != DXGI_ERROR_NOT_FOUND;
+    for (UINT o = 0; SUCCEEDED(adapter->EnumOutputs(o, &output)) && output;
          ++o) {
       DXGI_OUTPUT_DESC desc{};
       if (FAILED(output->GetDesc(&desc)) || desc.Monitor != monitor) {
