@@ -26,4 +26,12 @@ HostRect HostRectFromClient(HostRect client, HostPoint client_origin_screen);
 // True when |rect| covers no pixels, as a minimized owner's client rect does.
 bool HostRectIsEmpty(const HostRect& rect);
 
+// Whether the host must first leave the topmost band before it is inserted
+// after its owner. Inserting after a topmost owner already makes the host
+// topmost, directly below the owner, so joining the band needs no step of
+// its own (a separate HWND_TOPMOST move would put the host above the owner
+// for a moment). Inserting after a non-topmost owner does not take a topmost
+// host out of the band, so leaving it does: HWND_NOTOPMOST.
+bool HostMustLeaveTopmostBand(bool owner_topmost, bool host_topmost);
+
 #endif  // RUNNER_MPV_SURFACE_HOST_GEOMETRY_H_

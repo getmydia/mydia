@@ -498,11 +498,16 @@ void MpvSurfacePlugin::SetTransparent(bool transparent) {
   if (region) {
     DeleteObject(region);
   }
-  if (SUCCEEDED(result)) {
-    transparent_ = transparent;
-  } else {
+  if (FAILED(result)) {
     Log(std::string("DwmEnableBlurBehindWindow failed to turn transparency ") +
         (transparent ? "on" : "off"));
+  }
+  // A failed "on" stays off, so the next attach tries again. A failed "off"
+  // still counts as off: the window may stay see-through, but the next
+  // attach then asks for "on" again instead of finding it already on, and
+  // every detach after it tries "off" again.
+  if (SUCCEEDED(result) || !transparent) {
+    transparent_ = transparent;
   }
 }
 

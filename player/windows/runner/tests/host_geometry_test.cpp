@@ -47,4 +47,19 @@ TEST(HostRectFromClient, AnEmptyClientRectYieldsAnEmptyRect) {
   EXPECT_EQ(Height(rect), 0);
 }
 
+TEST(HostMustLeaveTopmostBand, OnlyWhenTheHostIsTopmostAndTheOwnerIsNot) {
+  EXPECT_TRUE(HostMustLeaveTopmostBand(/*owner_topmost=*/false,
+                                       /*host_topmost=*/true));
+}
+
+TEST(HostMustLeaveTopmostBand, JoiningTheBandIsTheInsertAfterTheOwner) {
+  EXPECT_FALSE(HostMustLeaveTopmostBand(/*owner_topmost=*/true,
+                                        /*host_topmost=*/false));
+}
+
+TEST(HostMustLeaveTopmostBand, NothingWhenAlreadyInTheOwnersBand) {
+  EXPECT_FALSE(HostMustLeaveTopmostBand(true, true));
+  EXPECT_FALSE(HostMustLeaveTopmostBand(false, false));
+}
+
 }  // namespace

@@ -11,6 +11,10 @@ HostRect HostRectFromClient(HostRect client, HostPoint client_origin_screen) {
           client_origin_screen.y + client.bottom};
 }
 
+bool HostMustLeaveTopmostBand(bool owner_topmost, bool host_topmost) {
+  return host_topmost && !owner_topmost;
+}
+
 bool HostRectIsEmpty(const HostRect& rect) {
   return rect.right <= rect.left || rect.bottom <= rect.top;
 }
