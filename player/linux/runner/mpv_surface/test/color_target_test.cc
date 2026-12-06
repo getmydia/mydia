@@ -1,0 +1,113 @@
+// Plain-assert unit test for color_target. Build and run standalone:
+//   D=/tmp/claude-1000/<unique>; R=player/linux/runner/mpv_surface
+//   g++ -std=c++17 -Wall -Wextra -I $R $R/color_target.cc
+//       $R/test/color_target_test.cc -o $D/color_target_test
+//   $D/color_target_test
+// (one command line; wrapped here for width)
+// Also registered with ctest from player/linux/runner/CMakeLists.txt.
+#undef NDEBUG
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+#include "color_target.h"
+
+using namespace mydia;
+
+static OutputDescription Pq(double min, double max, double target_max,
+                            double ref) {
+  return {Primaries::kBt2020, Transfer::kPq, min, max, target_max, ref};
+}
+
+static double Formula(double min, double max, double ref) {
+  return (max - min) * (203 - min) / (ref - min) + min;
+}
+
+static std::string Opt(const ColorTarget& t, const std::string& key) {
+  for (const auto& kv : t.mpv_options)
+    if (kv.first == key) return kv.second;
+  return "<missing>";
+}
+
+static void ExpectAuto(const ColorTarget& t) {
+  assert(!t.tag.tagged);
+  assert(t.mpv_options.size() == 3);
+  assert(Opt(t, "target-prim") == "auto");
+  assert(Opt(t, "target-trc") == "auto");
+  assert(Opt(t, "target-peak") == "auto");
+}
+
+static void HdrSourceOnPqOutputTagsAndRescalesPeak() {
+  ColorTarget t = ColorTargetFor(true, Pq(0.005, 1000, 0, 406));
+  assert(t.tag.tagged);
+  assert(t.tag.primaries == Primaries::kBt2020);
+  assert(t.tag.transfer == Transfer::kPq);
+  assert(t.tag.min_lum == 0 && t.tag.max_lum == 10000 &&
+         t.tag.reference_lum == 203);
+  assert(Opt(t, "target-prim") == "bt2020");
+  assert(Opt(t, "target-trc") == "pq");
+  double peak = std::strtod(Opt(t, "target-peak").c_str(), nullptr);
+  assert(std::fabs(peak - Formula(0.005, 1000, 406)) < 1e-3);
+}
+
+static void RaidersDescriptionGivesPeakNear5000() {
+  double p = LibplaceboPeak(Pq(0.005, 10000, 0, 406));
+  assert(std::fabs(p - 4999.5) < 1);
+}
+
+static void TargetMaxWinsOverMaxWhenNonZero() {
+  double p = LibplaceboPeak(Pq(0, 10000, 1000, 203));
+  assert(p == 1000);
+  assert(Opt(ColorTargetFor(true, Pq(0, 10000, 1000, 203)), "target-peak") ==
+         "1000");
+}
+
+static void PeakWithin001Of203RoundsTo203() {
+  assert(LibplaceboPeak(Pq(0, 203, 0, 203)) == 203);
+  assert(LibplaceboPeak(Pq(0, 203.005, 0, 203)) == 203);
+  assert(LibplaceboPeak(Pq(0, 203.5, 0, 203)) != 203);
+}
+
+static void PeakFormatsWithoutTrailingZeros() {
+  // (max=406.5, ref=203, min=0) -> 406.5
+  assert(Opt(ColorTargetFor(true, Pq(0, 406.5, 0, 203)), "target-peak") ==
+         "406.5");
+}
+
+static void HdrSourceOnSdrOutputIsUntagged() {
+  OutputDescription sdr = {Primaries::kSrgb, Transfer::kGamma22, 0.2, 300, 0,
+                           203};
+  assert(!IsHdrOutput(sdr));
+  ExpectAuto(ColorTargetFor(true, sdr));
+}
+
+static void SdrSourceOnPqOutputIsUntagged() {
+  assert(IsHdrOutput(Pq(0.005, 1000, 0, 406)));
+  ExpectAuto(ColorTargetFor(false, Pq(0.005, 1000, 0, 406)));
+}
+
+static void ResetTargetIsUntaggedAuto() { ExpectAuto(ResetTarget()); }
+
+static void OptionsAreOrderedPrimTrcPeak() {
+  ColorTarget t = ColorTargetFor(true, Pq(0.005, 1000, 0, 406));
+  assert(t.mpv_options.size() == 3);
+  assert(t.mpv_options[0].first == "target-prim");
+  assert(t.mpv_options[1].first == "target-trc");
+  assert(t.mpv_options[2].first == "target-peak");
+}
+
+int main() {
+  HdrSourceOnPqOutputTagsAndRescalesPeak();
+  RaidersDescriptionGivesPeakNear5000();
+  TargetMaxWinsOverMaxWhenNonZero();
+  PeakWithin001Of203RoundsTo203();
+  PeakFormatsWithoutTrailingZeros();
+  HdrSourceOnSdrOutputIsUntagged();
+  SdrSourceOnPqOutputIsUntagged();
+  ResetTargetIsUntaggedAuto();
+  OptionsAreOrderedPrimTrcPeak();
+  std::puts("color_target_test: all passed");
+  return 0;
+}

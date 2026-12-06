@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "mpv_surface/color_target.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -36,3 +37,15 @@ target_link_options(${BINARY_NAME} PRIVATE
   "LINKER:--push-state,--no-as-needed,-lgcc_s,--pop-state")
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# Pure C++ unit tests (no Flutter or GTK). Enable with -DBUILD_TESTING=ON.
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(color_target_test
+    "mpv_surface/color_target.cc"
+    "mpv_surface/test/color_target_test.cc"
+  )
+  target_include_directories(color_target_test PRIVATE "mpv_surface")
+  target_compile_features(color_target_test PRIVATE cxx_std_17)
+  add_test(NAME color_target_test COMMAND color_target_test)
+endif()
