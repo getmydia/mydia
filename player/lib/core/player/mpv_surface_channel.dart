@@ -2,6 +2,7 @@
 /// `ios/Runner/MpvSurface/`, `windows/runner/mpv_surface/`).
 library;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'surface_attach_options.dart';
@@ -88,7 +89,15 @@ abstract interface class MpvSurface {
 
 /// [MpvSurface] over the plugin's method and event channels.
 class MpvSurfaceChannel implements MpvSurface {
-  const MpvSurfaceChannel();
+  const MpvSurfaceChannel() : _attachOptions = null;
+
+  /// Sends [options] with every attach instead of [surfaceAttachOptions]:
+  /// how the Windows integration test makes the plugin refuse one.
+  @visibleForTesting
+  const MpvSurfaceChannel.withAttachOptions(List<(String, String)> options)
+    : _attachOptions = options;
+
+  final List<(String, String)>? _attachOptions;
 
   static const _methods = MethodChannel('mydia/mpv-surface');
   static const _display = EventChannel('mydia/mpv-surface/display');
@@ -99,7 +108,8 @@ class MpvSurfaceChannel implements MpvSurface {
         'handle': handle,
         'viewId': viewId,
         'options': [
-          for (final (name, value) in surfaceAttachOptions()) [name, value],
+          for (final (name, value) in _attachOptions ?? surfaceAttachOptions())
+            [name, value],
         ],
       });
 
