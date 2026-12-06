@@ -14,6 +14,11 @@ TEST_TARGET="${E2E_TEST_TARGET:-integration_test/all_tests.dart}"
 # means lowering it in the same change.
 PLAYBACK_MIN_PASSED=7
 
+# The same for the `jellyfin` group (integration_test/jellyfin_playback_test.dart),
+# which skips itself when JELLYFIN_URL is unset: a run that lost its Jellyfin
+# node would otherwise pass without playing anything from it.
+JELLYFIN_MIN_PASSED=1
+
 # Counts the passed tests in the run's JSON report. nix/tests/player-e2e.nix
 # passes its store path; from a checkout it sits in scripts/ci.
 ASSERT_TEST_COUNT="${ASSERT_TEST_COUNT:-$(dirname "${BASH_SOURCE[0]}")/../ci/assert-test-count.sh}"
@@ -266,6 +271,8 @@ count_exit=0
 if [ "$TEST_TARGET" = "integration_test/all_tests.dart" ]; then
     echo "Passed playback tests (minimum ${PLAYBACK_MIN_PASSED}):"
     bash "$ASSERT_TEST_COUNT" "$REPORT_FILE" "$PLAYBACK_MIN_PASSED" "playback " || count_exit=$?
+    echo "Passed jellyfin tests (minimum ${JELLYFIN_MIN_PASSED}):"
+    bash "$ASSERT_TEST_COUNT" "$REPORT_FILE" "$JELLYFIN_MIN_PASSED" "jellyfin " || count_exit=$?
 else
     echo "Playback test count guard skipped: it runs only for integration_test/all_tests.dart, not ${TEST_TARGET}"
 fi

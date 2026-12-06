@@ -49,6 +49,7 @@ import 'nav/native_sidebar_host.dart';
 import 'nav/native_tab_bar.dart';
 import 'offline_banner.dart';
 import 'shell_rail_inset.dart';
+import 'sign_in_again_prompt.dart';
 import 'toast/toaster.dart';
 import 'update_banner.dart';
 
@@ -792,7 +793,10 @@ class _AppShellState extends ConsumerState<AppShell>
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SignInAgainPrompt(child: _buildShell(context));
+
+  Widget _buildShell(BuildContext context) {
     // What the navigation reads: the page itself, or for a detail page the
     // page it was opened from. Banners and offline gating keep using the real
     // location, whose source is the one on screen either way.

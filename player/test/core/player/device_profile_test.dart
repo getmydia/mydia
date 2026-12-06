@@ -59,4 +59,33 @@ void main() {
       expect(profile.hdrFormats, isEmpty);
     });
   });
+
+  group('DeviceProfileHolder.settled', () {
+    const probed = DeviceProfile(
+      containers: ['mkv'],
+      videoCodecs: ['hevc'],
+      audioCodecs: ['eac3'],
+      hdrFormats: [],
+    );
+
+    test('answers at once when the probe already resolved', () async {
+      final holder = DeviceProfileHolder()..profile = probed;
+      expect(await holder.settled(timeout: Duration.zero), same(probed));
+    });
+
+    test('waits for the probe', () async {
+      final holder = DeviceProfileHolder();
+      final settled = holder.settled();
+      holder.profile = probed;
+      expect(await settled, same(probed));
+    });
+
+    test('gives up with null at the deadline', () async {
+      final holder = DeviceProfileHolder();
+      expect(
+        await holder.settled(timeout: const Duration(milliseconds: 10)),
+        isNull,
+      );
+    });
+  });
 }

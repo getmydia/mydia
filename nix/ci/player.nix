@@ -293,7 +293,9 @@
       # E2E bundle: RELAY_URL is a compile-time define of the app
       # (metadataRelayBaseUrl). nix/tests/player-e2e.nix asserts it matches
       # the relay node's address, which nixosTest assigns by node name.
-      e2eRelayUrl = "http://192.168.1.2:4001";
+      # Nodes are numbered in name order (client, jellyfin, relay, server),
+      # so the relay is the third.
+      e2eRelayUrl = "http://192.168.1.3:4001";
 
       # ciInternal.player-e2e-bundle: the player-e2e client's warm start.
       # `flutter build linux --debug` of the integration suite, with the same

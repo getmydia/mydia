@@ -27,6 +27,8 @@ import 'stash_playback_session.dart';
 /// Null for a source this app cannot play from. [showId] and
 /// [seasonNumber] only matter to Mydia, whose episode navigation needs them.
 /// [sequence] only matters to a source implementing `SceneSequence`.
+/// [profiles] is where Plex and Jellyfin sessions wait for the decoder
+/// probe; pass `ref.read(deviceProfileHolderProvider)`, which also starts it.
 PlaybackSession? playbackSessionFor(
   MediaSource source,
   ItemRef item,
@@ -36,13 +38,14 @@ PlaybackSession? playbackSessionFor(
   int? seasonNumber,
   PlaybackSequence? sequence,
   FilesCastBridge Function()? bridge,
+  DeviceProfileHolder? profiles,
 }) => switch (source) {
   PlexMediaSource() => PlexPlaybackSession(
     source: source,
     item: item,
     fileId: fileId,
     sequence: sequence,
-    profile: DeviceProfileHolder.instance.profile,
+    profiles: profiles ?? DeviceProfileHolder.instance,
   ),
   StashMediaSource() => StashPlaybackSession(
     source: source,
@@ -55,7 +58,7 @@ PlaybackSession? playbackSessionFor(
     item: item,
     fileId: fileId,
     sequence: sequence,
-    profile: DeviceProfileHolder.instance.profile,
+    profiles: profiles ?? DeviceProfileHolder.instance,
   ),
   FilesMediaSource() => FilesPlaybackSession(
     source: source,

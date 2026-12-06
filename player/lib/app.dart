@@ -61,6 +61,8 @@ import 'presentation/screens/settings/dialog/open_settings.dart'
 import 'presentation/widgets/cast_mini_controller.dart';
 
 import 'package:player/core/p2p/p2p_service.dart';
+import 'package:player/core/player/device_profile_provider.dart'
+    show deviceProfileHolderProvider;
 import 'package:player/core/p2p/peer_files_client.dart'
     show peerFilesClientProvider;
 import 'package:player/core/p2p/peer_files_host.dart'
@@ -222,6 +224,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
     // Network changes make every third-party connection look again.
     ref.read(networkChangeRefreshProvider);
+    // Starts the decoder probe. Building a Mydia client used to be the only
+    // thing that did, so with only Jellyfin or Plex sources the profile never
+    // resolved and every play advertised the h264-only floor.
+    ref.read(deviceProfileHolderProvider);
     _remoteIntentsSubscription = ref
         .read(remoteTargetControllerProvider)
         .intents

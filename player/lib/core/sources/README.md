@@ -39,6 +39,21 @@ The source switcher groups servers by account, with a caption per account.
   `source/<accountId>/<profileId>/<serverId>/token` (`SourceSecrets`).
   A record is written only after its tokens.
 
+Records and tokens do not always travel together: an iPhone set up from
+another one brings the Hive boxes but not the keychain. At launch,
+`credentialAuditProvider` (`credential_audit.dart`) reads each account's
+token strictly (`SourceSecrets.hasAccountToken`) and flags `needsReauth`
+only where the keychain says it is absent, never on a failed read, since a
+locked keychain would flag everything. This device's folders and lent peer
+libraries have no token and are skipped. A Stash server can have no API key,
+so an absent one counts only if the server answers 401 to a keyless request
+(`stashRefusesWithoutKey`). A Mydia source whose credentials are absent at
+request time flags itself the same way. The shell then opens
+`SignInAgainSheet` (`presentation/widgets/sign_in_again_prompt.dart`), once
+per account per launch and only while nothing covers the shell, with a Sign
+in row per account that goes to the usual `/sources/add/<kind>?account=`
+flow.
+
 ## Connections
 
 Every request reads `SourceConnection.base()` at call time.
