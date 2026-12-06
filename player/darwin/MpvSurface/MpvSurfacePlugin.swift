@@ -264,9 +264,9 @@ final class MpvSurfacePlugin: NSObject, FlutterPlatformViewFactory, FlutterStrea
       // detach first, and leaving the window only detaches the latest.
       //
       // A previous host for this handle stops detaching when it leaves, but
-      // stays retained until the replacement `wid` write succeeds (or for
-      // good if it fails), so mpv cannot reach a freed view or layer in the
-      // handoff.
+      // stays retained until the whole replacement attach succeeds (`wid`
+      // and then `vid=auto`), or for good if either write fails, so mpv
+      // cannot reach a freed view or layer in the handoff.
       let inBackground = isInBackgroundNow()
       let replacedHosts = forgetAttachment(handleValue).filter { $0 !== view }
       let handoffToken = UUID()
