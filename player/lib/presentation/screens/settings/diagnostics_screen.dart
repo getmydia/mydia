@@ -9,6 +9,8 @@ import '../../../core/layout/window_chrome_inset.dart';
 import '../../../core/p2p/p2p_service.dart';
 import '../../../core/player/fullscreen/fullscreen_report.dart';
 import '../../../core/player/fullscreen/fullscreen_report_signal.dart';
+import '../../../core/player/mpv_surface_channel.dart'
+    show SurfaceEligibility, surfaceEligibilityProvider;
 import '../../../core/player/video_output.dart';
 import '../../../core/settings/legacy_video_output_setting.dart';
 import '../../../core/settings/settings_providers.dart';
@@ -241,19 +243,24 @@ class _PlaybackSection extends ConsumerWidget {
         (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
             ? currentIosMajorVersion()
             : null);
-    final showAppleSurface = supportsSurface(
+    // SurfaceEligibility.none off Linux, without asking the plugin.
+    final linux =
+        ref.watch(surfaceEligibilityProvider).value ?? SurfaceEligibility.none;
+    final showSurfaceRows = supportsSurface(
       platform: defaultTargetPlatform,
       isWeb: kIsWeb,
       iosMajorVersion: resolvedIosMajorVersion,
+      linux: linux,
     );
     return SettingsSection(
       label: l10n.settingsPlayback,
       children: [
-        if (showAppleSurface)
-          ..._macVideoOutputRows(
+        if (showSurfaceRows)
+          ..._videoOutputRows(
             context,
             ref,
             iosMajorVersion: resolvedIosMajorVersion,
+            linux: linux,
           ),
         if (report == null)
           SettingsRow.action(
@@ -283,10 +290,11 @@ extension on _PlaybackSection {
   /// The switch is disabled until its value loads, and the output line waits
   /// for both reads: a guess shown meanwhile, or left up after a failed
   /// read, would report an output playback is not using.
-  List<Widget> _macVideoOutputRows(
+  List<Widget> _videoOutputRows(
     BuildContext context,
     WidgetRef ref, {
     int? iosMajorVersion,
+    SurfaceEligibility linux = SurfaceEligibility.none,
   }) {
     final l10n = context.l10n;
     final legacyRead = ref.watch(legacyVideoOutputProvider);
@@ -307,13 +315,14 @@ extension on _PlaybackSection {
       failedVersion: failedVersion,
       appVersion: appVersion,
       iosMajorVersion: iosMajorVersion,
+      linux: linux,
     )) {
       VideoOutputPath.surface => 'gpu-next',
       VideoOutputPath.texture => 'texture',
     };
     return [
       SettingsRow.toggle(
-        key: const Key('legacy-mac-video-output'),
+        key: const Key('legacy-video-output'),
         title: l10n.settingsDiagnosticsLegacyVideoOutput,
         subtitle: l10n.settingsDiagnosticsLegacyVideoOutputHint,
         value: legacy ?? false,
@@ -323,7 +332,7 @@ extension on _PlaybackSection {
       ),
       if (bothRead)
         SettingsRow.action(
-          key: const Key('mac-video-output-status'),
+          key: const Key('video-output-status'),
           title: failedVersion == appVersion
               ? l10n.settingsDiagnosticsVideoOutputFallback(output)
               : l10n.settingsDiagnosticsVideoOutput(output),

@@ -12,6 +12,7 @@ import 'package:player/core/player/fullscreen/fullscreen_failure.dart';
 import 'package:player/core/player/fullscreen/fullscreen_mode.dart';
 import 'package:player/core/player/fullscreen/fullscreen_report.dart';
 import 'package:player/core/player/fullscreen/fullscreen_report_signal.dart';
+import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/l10n/l10n.dart';
@@ -58,6 +59,7 @@ Future<void> _pump(
   required P2pStatus status,
   SettingsService? settings,
   int? iosMajorVersion,
+  SurfaceEligibility? linux,
 }) async {
   // The active source is a Mydia instance paired over p2p.
   final source = testMydiaSourceOver(
@@ -78,6 +80,8 @@ Future<void> _pump(
         ),
         if (settings != null)
           coreSettingsServiceProvider.overrideWithValue(settings),
+        if (linux != null)
+          surfaceEligibilityProvider.overrideWith((ref) async => linux),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -292,14 +296,8 @@ void main() {
         );
         await tester.pump();
 
-        expect(
-          find.byKey(const Key('legacy-mac-video-output')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('mac-video-output-status')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('legacy-video-output')), findsOneWidget);
+        expect(find.byKey(const Key('video-output-status')), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -317,14 +315,14 @@ void main() {
           settings: settings,
         );
 
-        final toggle = find.byKey(const Key('legacy-mac-video-output'));
+        final toggle = find.byKey(const Key('legacy-video-output'));
         expect(toggle, findsOneWidget);
         expect(
           tester.widget<SettingsRow>(toggle).onChanged,
           isNull,
           reason: 'the switch cannot be trusted before its value loads',
         );
-        expect(find.byKey(const Key('mac-video-output-status')), findsNothing);
+        expect(find.byKey(const Key('video-output-status')), findsNothing);
 
         settings.releaseHatch.complete();
         await tester.pump();
@@ -332,7 +330,7 @@ void main() {
 
         expect(tester.widget<SettingsRow>(toggle).onChanged, isNotNull);
         expect(
-          find.byKey(const Key('mac-video-output-status')),
+          find.byKey(const Key('video-output-status')),
           findsNothing,
           reason: 'the failure marker has not been read yet',
         );
@@ -341,10 +339,7 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(
-          find.byKey(const Key('mac-video-output-status')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('video-output-status')), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -363,11 +358,8 @@ void main() {
         );
         await tester.pump();
 
-        expect(
-          find.byKey(const Key('legacy-mac-video-output')),
-          findsOneWidget,
-        );
-        final statusRow = find.byKey(const Key('mac-video-output-status'));
+        expect(find.byKey(const Key('legacy-video-output')), findsOneWidget);
+        final statusRow = find.byKey(const Key('video-output-status'));
         expect(statusRow, findsOneWidget);
         expect(
           find.descendant(
@@ -392,20 +384,72 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.byKey(const Key('legacy-mac-video-output')), findsNothing);
-        expect(find.byKey(const Key('mac-video-output-status')), findsNothing);
+        expect(find.byKey(const Key('legacy-video-output')), findsNothing);
+        expect(find.byKey(const Key('video-output-status')), findsNothing);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('is present on Linux when the surface is eligible', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        await _pump(
+          tester,
+          status: const P2pStatus.initial(),
+          settings: SettingsService(storage: MockAuthStorage()),
+          linux: const SurfaceEligibility(surface: true, gpuNextRenderer: true),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('legacy-video-output')), findsOneWidget);
+        final statusRow = find.byKey(const Key('video-output-status'));
+        expect(statusRow, findsOneWidget);
+        expect(
+          find.descendant(
+            of: statusRow,
+            matching: find.textContaining('gpu-next'),
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('is absent on Linux when the surface is not eligible', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        await _pump(
+          tester,
+          status: const P2pStatus.initial(),
+          settings: SettingsService(storage: MockAuthStorage()),
+          linux: const SurfaceEligibility(
+            surface: false,
+            gpuNextRenderer: true,
+            reason: SurfaceIneligibleReason.noColorManagement,
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('legacy-video-output')), findsNothing);
+        expect(find.byKey(const Key('video-output-status')), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
     });
 
     testWidgets('is absent on other platforms', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       try {
         await _pump(tester, status: const P2pStatus.initial());
 
-        expect(find.byKey(const Key('legacy-mac-video-output')), findsNothing);
-        expect(find.byKey(const Key('mac-video-output-status')), findsNothing);
+        expect(find.byKey(const Key('legacy-video-output')), findsNothing);
+        expect(find.byKey(const Key('video-output-status')), findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
