@@ -62,6 +62,10 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 
 # Application build; see runner/CMakeLists.txt.
+if(BUILD_TESTING)
+  enable_testing()
+endif()
+
 add_subdirectory("runner")
 
 # Run the Flutter tool portions of the build. This must not be removed.

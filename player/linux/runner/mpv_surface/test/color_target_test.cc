@@ -88,6 +88,14 @@ static void SdrSourceOnPqOutputIsUntagged() {
   ExpectAuto(ColorTargetFor(false, Pq(0.005, 1000, 0, 406)));
 }
 
+static void DegenerateDescriptionsAreUntagged() {
+  ExpectAuto(ColorTargetFor(true, Pq(0.5, 1000, 0, 0.5)));   // ref == min
+  ExpectAuto(ColorTargetFor(true, Pq(0, 1000, 0, 0)));       // ref 0, min 0
+  ExpectAuto(ColorTargetFor(true, Pq(0, 1000, 0, std::nan(""))));
+  ExpectAuto(ColorTargetFor(true, Pq(5, 1000, 0, 1)));       // ref < min
+  ExpectAuto(ColorTargetFor(true, Pq(0, INFINITY, 0, 203)));
+}
+
 static void ResetTargetIsUntaggedAuto() { ExpectAuto(ResetTarget()); }
 
 static void OptionsAreOrderedPrimTrcPeak() {
@@ -106,6 +114,7 @@ int main() {
   PeakFormatsWithoutTrailingZeros();
   HdrSourceOnSdrOutputIsUntagged();
   SdrSourceOnPqOutputIsUntagged();
+  DegenerateDescriptionsAreUntagged();
   ResetTargetIsUntaggedAuto();
   OptionsAreOrderedPrimTrcPeak();
   std::puts("color_target_test: all passed");

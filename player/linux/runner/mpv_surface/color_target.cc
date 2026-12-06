@@ -55,8 +55,24 @@ bool IsHdrOutput(const OutputDescription& output) {
   return output.transfer == Transfer::kPq;
 }
 
+namespace {
+
+// A description the compositor reported that cannot yield a sane peak: treat it
+// like an SDR output rather than emitting inf, nan or a non-positive peak.
+bool IsDegenerate(const OutputDescription& o) {
+  if (!std::isfinite(o.min_lum) || !std::isfinite(o.max_lum) ||
+      !std::isfinite(o.target_max_lum) || !std::isfinite(o.reference_lum))
+    return true;
+  if (o.reference_lum <= o.min_lum) return true;
+  const double peak = LibplaceboPeak(o);
+  return !std::isfinite(peak) || peak <= 0;
+}
+
+}  // namespace
+
 ColorTarget ColorTargetFor(bool hint_on, const OutputDescription& output) {
-  if (!hint_on || !IsHdrOutput(output)) return Untagged();
+  if (!hint_on || !IsHdrOutput(output) || IsDegenerate(output))
+    return Untagged();
   ColorTarget t;
   t.tag = {true,        Primaries::kBt2020, Transfer::kPq,
            kTagMinLum,  kTagMaxLum,         kTagReferenceLum};

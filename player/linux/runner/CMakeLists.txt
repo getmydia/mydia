@@ -17,6 +17,9 @@ add_executable(${BINARY_NAME}
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
 
+# mpv_surface/color_target.cc uses std::to_chars(double), which needs C++17.
+target_compile_features(${BINARY_NAME} PRIVATE cxx_std_17)
+
 # Add preprocessor definitions for the application ID.
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
@@ -40,7 +43,6 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Pure C++ unit tests (no Flutter or GTK). Enable with -DBUILD_TESTING=ON.
 if(BUILD_TESTING)
-  enable_testing()
   add_executable(color_target_test
     "mpv_surface/color_target.cc"
     "mpv_surface/test/color_target_test.cc"
