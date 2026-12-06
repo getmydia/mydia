@@ -12,12 +12,15 @@
 // - `attach({handle, viewId, options, rect, devicePixelRatio}) -> null`:
 //   writes each `[name, value]` option in order, builds the surface, then
 //   sets `vid=auto`. `attach-failed` names the step that failed; whatever was
-//   built is torn down. A refused option is only logged.
+//   built is torn down. A refused option is only logged. `window-gone` when
+//   the window was already destroyed, which says nothing about the surface.
+//   The first frame presented is opaque black, so nothing shows through
+//   before mpv's first video frame.
 // - `setRect({handle, rect, devicePixelRatio}) -> null`: `rect` is
 //   `[x, y, w, h]` in Flutter logical pixels, global to the view.
 // - `setOption({handle, name, value}) -> null`: `target-colorspace-hint` is
 //   the plugin's (it picks the colour target, below); anything else goes to
-//   mpv.
+//   mpv. With no live attachment it replies at once and leaves mpv alone.
 // - `awaitVideoOutput({handle}) -> {started, failed}`: polls up to 2 s, as on
 //   macOS; `started` also needs one video frame presented. With no live
 //   attachment it answers `{started: false, failed: true}` without reading
@@ -32,9 +35,9 @@
 //
 // Event channel `mydia/mpv-surface/display`: `{screenName, hdr, primaries,
 // transfer, maxLuminance, referenceLuminance}` for the output the video is
-// on, once the compositor says which (and on listen when known); and
-// `{event: 'surfaceLost', handle}` when a surface's render thread failed and
-// the plugin detached it.
+// on, once the compositor says which (and on listen when known), with no
+// handle: one output stands for the window; and `{event: 'surfaceLost',
+// handle}` when a surface's render thread failed and the plugin detached it.
 #ifndef MYDIA_MPV_SURFACE_MPV_SURFACE_PLUGIN_H_
 #define MYDIA_MPV_SURFACE_MPV_SURFACE_PLUGIN_H_
 

@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "color_target.h"
+#include "mpv_renderer_param.h"
 #include "mpv_wayland_surface.h"
 #include "wayland_display.h"
 
@@ -39,15 +40,6 @@ constexpr char kHintOption[] = "target-colorspace-hint";
 constexpr gint64 kStartTimeoutUs = 2 * G_USEC_PER_SEC;
 constexpr gint64 kDetachWaitUs = 2 * G_USEC_PER_SEC;
 constexpr guint kPollIntervalMs = 50;
-
-// See mpv_wayland_surface.cc.
-constexpr int kRenderParamRenderer = 23;
-constexpr char kRendererGpuNext[] = "gpu-next";
-// The client API version that added MPV_RENDER_PARAM_RENDERER (mpv #18845,
-// DOCS/client-api-changes.rst). libmpv ignores render parameters it does not
-// know, so an older one accepts 23 and silently renders with `gpu`: only the
-// version tells them apart (0.41 reports 2.5 and creates the context fine).
-constexpr unsigned long kRendererApiVersion = (2UL << 16) | 7UL;
 
 // ---- arguments ----------------------------------------------------------
 
@@ -559,7 +551,9 @@ void MpvSurfacePlugin::HandleMethodCall(FlMethodCall* call) {
     return;
   }
   if (window_gone_) {
-    RespondError(call, std::strcmp(method, "attach") == 0 ? "attach-failed"
+    // Not attach-failed: the window going says nothing about this machine's
+    // surface, so Dart falls back to the texture without recording it.
+    RespondError(call, std::strcmp(method, "attach") == 0 ? "window-gone"
                                                           : "no-window",
                  std::string(method) + ": the window is gone");
     return;
@@ -812,15 +806,16 @@ void MpvSurfacePlugin::HandleSetOption(FlMethodCall* call, int64_t handle,
     RespondError(call, "bad-args", "setOption: name and value");
     return;
   }
-  if (std::strcmp(name, kHintOption) == 0) {
+  // No live attachment (never attached, detached or lost): succeed without
+  // touching mpv, which may be drawing the texture fallback by now.
+  Attachment* a = Find(handle);
+  if (a && std::strcmp(name, kHintOption) == 0) {
     // mpv's own hint does nothing through the render API: the plugin turns
     // it into a colour target and a surface tag.
-    if (Attachment* a = Find(handle)) {
-      a->hint = std::strcmp(value, "yes") == 0;
-      ApplyColor(a);
-    }
-  } else {
-    SetMpv(ToMpv(handle), name, value);
+    a->hint = std::strcmp(value, "yes") == 0;
+    ApplyColor(a);
+  } else if (a) {
+    SetMpv(a->mpv, name, value);
   }
   RespondValue(call, nullptr);
 }

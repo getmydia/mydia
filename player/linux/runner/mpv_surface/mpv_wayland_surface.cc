@@ -19,18 +19,12 @@
 #include <thread>
 
 #include "color-management-v1-client.h"
+#include "mpv_renderer_param.h"
 #include "wayland_display.h"
 
 namespace mydia {
 
 namespace {
-
-// MPV_RENDER_PARAM_RENDERER, by number: the named constant only exists in
-// headers from mpv #18845 (client API 2.7) on. An older libmpv ignores the
-// parameter and renders with `gpu`, so the plugin refuses to attach on one
-// (mpv_surface_plugin.cc checks mpv_client_api_version()).
-constexpr int kRenderParamRenderer = 23;
-constexpr char kRendererGpuNext[] = "gpu-next";
 
 // Lives as long as anyone may still post a loss: the render thread's idle
 // callback holds a reference, and the destructor cancels it.
@@ -133,6 +127,7 @@ struct MpvWaylandSurface::Impl {
   // Render thread.
   void RenderMain(std::promise<std::string> started);
   std::string StartRendering();
+  void PresentBlack();
   void RenderLoop();
   void PostLoss(const std::string& why);
   void StopRendering();
@@ -228,6 +223,7 @@ void MpvWaylandSurface::Impl::RenderMain(std::promise<std::string> started) {
   bool ok = error.empty();
   started.set_value(std::move(error));
   if (ok) {
+    PresentBlack();
     // An update that arrived before the callback was set would otherwise be
     // lost: the first pass asks the core unconditionally.
     {
@@ -282,6 +278,29 @@ std::string MpvWaylandSurface::Impl::StartRendering() {
   // callback is set and mpv_render_context_update is called.
   mpv_render_context_set_update_callback(render, OnMpvUpdate, this);
   return "";
+}
+
+void MpvWaylandSurface::Impl::PresentBlack() {
+  // Until mpv delivers its first video frame the subsurface would have no
+  // buffer, and the toplevel is transparent over it (the mydia-video style):
+  // the desktop shows through the player while the file opens. One opaque
+  // black frame closes that, and its commit maps the surface, so
+  // wl_surface.enter arrives before the first video frame too. It is not a
+  // video frame and does not count as one.
+  //
+  // No GL library is linked; core GL entry points come through
+  // eglGetProcAddress (EGL_KHR_get_all_proc_addresses), as they do for mpv.
+  using ClearColorFn = void (*)(float, float, float, float);
+  using ClearFn = void (*)(unsigned int);
+  auto clear_color =
+      reinterpret_cast<ClearColorFn>(eglGetProcAddress("glClearColor"));
+  auto clear = reinterpret_cast<ClearFn>(eglGetProcAddress("glClear"));
+  if (!clear_color || !clear) return;
+  constexpr unsigned int kColorBufferBit = 0x00004000;  // GL_COLOR_BUFFER_BIT
+  clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+  clear(kColorBufferBit);
+  if (!eglSwapBuffers(egl_display, egl_surface)) return;
+  mpv_render_context_report_swap(render);
 }
 
 void MpvWaylandSurface::Impl::RenderLoop() {

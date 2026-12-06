@@ -36,7 +36,7 @@ class DisplayInfo {
   final double potentialHeadroom;
   final String screenName;
 
-  /// Linux: whether the output is in HDR mode (a PQ or HLG description).
+  /// Linux: whether the output is in HDR mode (a PQ description).
   final bool hdr;
 
   /// Linux: the output's transfer function, as the plugin names it (`pq`,
@@ -176,12 +176,15 @@ enum VideoOutputStart {
 /// is created and destroyed. The Linux plugin runs on GTK's main loop.
 abstract interface class MpvSurface {
   /// macOS and iOS: writes `wid` (the view [viewId]), [surfaceAttachOptions],
-  /// then `vid=auto`. Linux: [viewId] is 0, and the plugin creates the
-  /// subsurface at [rect] (the box's global rect in logical pixels, scaled
-  /// by [devicePixelRatio]) and a gpu-next render context on it before the
-  /// options and `vid=auto`. Returns once the writes are done, before the
-  /// output exists. Throws a [PlatformException] (`attach-failed`) when mpv
-  /// or the compositor refuses; the caller still detaches.
+  /// then `vid=auto`. Linux: [viewId] is 0, and the plugin writes the
+  /// options, then creates the subsurface at [rect] (the box's global rect
+  /// in logical pixels, scaled by [devicePixelRatio]) and a gpu-next render
+  /// context on it, then writes `vid=auto`. Returns once the writes are
+  /// done, before the output exists. Throws a [PlatformException]
+  /// (`attach-failed`) when mpv or the compositor refuses; the caller still
+  /// detaches. Linux throws `window-gone` instead when the window has
+  /// already been destroyed, which says nothing about this machine's
+  /// surface.
   Future<void> attach(
     int handle,
     int viewId, {
@@ -200,6 +203,9 @@ abstract interface class MpvSurface {
   /// tracks by then.
   Future<VideoOutputStart> awaitVideoOutput(int handle);
 
+  /// Writes an mpv option on an attached surface. The Linux plugin ignores
+  /// a handle with no live surface (never attached, detached, or lost) and
+  /// leaves mpv alone.
   Future<void> setOption(int handle, String name, String value);
 
   /// Sets `vid=no` and waits, up to 3 seconds, for the output to go. Must
