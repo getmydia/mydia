@@ -1,9 +1,10 @@
-/// The macOS video surface: mpv's gpu-next output in a platform view, with
+/// The mpv video surface: mpv's gpu-next output in a platform view (macOS,
+/// iOS) or in a host window behind the Flutter window (Windows), with
 /// Flutter's subtitles and chrome over it.
 ///
 /// `PlayerScreen` builds this instead of media_kit's `Video` when the
 /// playback's [VideoOutputPath] is [VideoOutputPath.surface]. Every other
-/// platform, and macOS on the texture path, keeps `Video`.
+/// platform, and these on the texture path, keeps `Video`.
 library;
 
 import 'dart:async';
@@ -231,6 +232,11 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
   @override
   void initState() {
     super.initState();
+    // Without a platform view there is nothing to wait for: the plugin
+    // ignores the view id.
+    if (!surfaceUsesPlatformView(defaultTargetPlatform)) {
+      widget.binding._onViewCreated(0);
+    }
     widget.binding.applyScaling(widget.scaling);
   }
 
@@ -256,22 +262,27 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            ColoredBox(
-              color: const Color(0xFF000000),
-              child: defaultTargetPlatform == TargetPlatform.iOS
-                  ? UiKitView(
-                      key: binding.viewKey,
-                      viewType: mpvSurfaceViewType,
-                      creationParamsCodec: const StandardMessageCodec(),
-                      onPlatformViewCreated: binding._onViewCreated,
-                    )
-                  : AppKitView(
-                      key: binding.viewKey,
-                      viewType: mpvSurfaceViewType,
-                      creationParamsCodec: const StandardMessageCodec(),
-                      onPlatformViewCreated: binding._onViewCreated,
-                    ),
-            ),
+            // On Windows mpv draws behind the Flutter window, which shows
+            // through wherever Flutter paints nothing.
+            if (!surfaceUsesPlatformView(defaultTargetPlatform))
+              const ColoredBox(color: Color(0x00000000))
+            else
+              ColoredBox(
+                color: const Color(0xFF000000),
+                child: defaultTargetPlatform == TargetPlatform.iOS
+                    ? UiKitView(
+                        key: binding.viewKey,
+                        viewType: mpvSurfaceViewType,
+                        creationParamsCodec: const StandardMessageCodec(),
+                        onPlatformViewCreated: binding._onViewCreated,
+                      )
+                    : AppKitView(
+                        key: binding.viewKey,
+                        viewType: mpvSurfaceViewType,
+                        creationParamsCodec: const StandardMessageCodec(),
+                        onPlatformViewCreated: binding._onViewCreated,
+                      ),
+              ),
             if (chrome != null) ...[
               // The same condition media_kit's `Video` puts on its
               // `SubtitleView`: with libass, mpv draws text subtitles itself.
@@ -309,8 +320,8 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
 /// Reads from storage rather than through the hatch's provider, which is
 /// auto-dispose and has no listener here. The decision itself is
 /// [resolveVideoOutputChoice], shared with the device profile.
-Future<MacVideoOutputChoice> resolveMacVideoOutput(WidgetRef ref) async {
-  if (!supportsAppleSurface(
+Future<VideoOutputChoice> resolveSurfaceVideoOutput(WidgetRef ref) async {
+  if (!supportsMpvSurface(
     platform: defaultTargetPlatform,
     isWeb: kIsWeb,
     iosMajorVersion: currentIosMajorVersion(),
@@ -331,7 +342,7 @@ Future<MacVideoOutputChoice> resolveMacVideoOutput(WidgetRef ref) async {
 ///
 /// Takes its reads before any await, so it is safe from a `State` that may
 /// unmount meanwhile. The version is the one Diagnostics compares against.
-Future<void> recordMacSurfaceFailure(WidgetRef ref) async {
+Future<void> recordSurfaceFailure(WidgetRef ref) async {
   final settings = ref.read(coreSettingsServiceProvider);
   final readVersion = ref.read(installedVersionReaderProvider);
   final fetchLog = ref.read(fetchLogProvider);

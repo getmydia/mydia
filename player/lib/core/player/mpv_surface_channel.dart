@@ -1,4 +1,5 @@
-/// The Dart side of `MpvSurfacePlugin` (`macos/Runner/MpvSurface/`).
+/// The Dart side of `MpvSurfacePlugin` (`macos/Runner/MpvSurface/`,
+/// `ios/Runner/MpvSurface/`, `windows/runner/mpv_surface/`).
 library;
 
 import 'package:flutter/services.dart';
@@ -7,6 +8,14 @@ import 'surface_attach_options.dart';
 
 /// The platform view type the plugin registers.
 const mpvSurfaceViewType = 'mydia/mpv-surface';
+
+/// Whether the surface on [platform] is a Flutter platform view.
+///
+/// False on Windows, where mpv draws into a host window behind the
+/// transparent Flutter window: there is no view, and the plugin ignores the
+/// attach's `viewId` (sent as 0).
+bool surfaceUsesPlatformView(TargetPlatform platform) =>
+    platform != TargetPlatform.windows;
 
 /// What the host window's screen offers, as the plugin reports it.
 class DisplayInfo {

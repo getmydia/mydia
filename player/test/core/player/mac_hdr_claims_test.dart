@@ -107,7 +107,7 @@ void main() {
   });
 
   group('resolveVideoOutputChoice', () {
-    Future<MacVideoOutputChoice> resolve({
+    Future<VideoOutputChoice> resolve({
       bool legacy = false,
       String? failed,
       String version = '1.5.0',

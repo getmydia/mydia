@@ -241,7 +241,7 @@ class _PlaybackSection extends ConsumerWidget {
         (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
             ? currentIosMajorVersion()
             : null);
-    final showAppleSurface = supportsAppleSurface(
+    final showAppleSurface = supportsMpvSurface(
       platform: defaultTargetPlatform,
       isWeb: kIsWeb,
       iosMajorVersion: resolvedIosMajorVersion,

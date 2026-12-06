@@ -200,7 +200,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
   final MpvSurface? surface;
 
   /// Picks the video output for each playback. Null decides from the
-  /// platform and settings (`resolveMacVideoOutput`); tests force a path.
+  /// platform and settings (`resolveSurfaceVideoOutput`); tests force a path.
   @visibleForTesting
   final VideoOutputPath Function()? outputPath;
 
@@ -253,11 +253,32 @@ class PlayerScreen extends ConsumerStatefulWidget {
   /// Public and `@visibleForTesting` so a test can assert the seam directly
   /// (see `player_screen_frame_inset_test.dart`) without mounting the full
   /// screen, which needs a live player controller and platform channels.
+  ///
+  /// [background] is black except over the Windows surface: see
+  /// [frameBackground].
   @visibleForTesting
-  static Widget playerFrame({required Widget child}) => Scaffold(
-    backgroundColor: Colors.black,
+  static Widget playerFrame({
+    required Widget child,
+    Color background = Colors.black,
+  }) => Scaffold(
+    backgroundColor: background,
     body: SafeArea(top: false, child: child),
   );
+
+  /// The frame's color: transparent where the body shows the mpv surface on
+  /// a platform without a platform view (Windows), whose video sits in a
+  /// host window behind the Flutter window and shows only through pixels
+  /// Flutter leaves clear. Black everywhere else, including the error and
+  /// cast views that replace the surface.
+  @visibleForTesting
+  static Color frameBackground({
+    required bool showsSurface,
+    TargetPlatform? platform,
+  }) =>
+      showsSurface &&
+          !surfaceUsesPlatformView(platform ?? defaultTargetPlatform)
+      ? Colors.transparent
+      : Colors.black;
 
   /// The loading/error state's top bar: the cast capsule alone.
   ///
@@ -3138,7 +3159,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // `ref` is unusable once unmounted; the caller's supersede check then
     // throws before anything is built.
     if (!mounted) return (path: VideoOutputPath.texture, fellBack: null);
-    final choice = await resolveMacVideoOutput(ref);
+    final choice = await resolveSurfaceVideoOutput(ref);
     return (path: choice.path, fellBack: choice.failedEarlier);
   }
 
@@ -3263,7 +3284,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _videoOutputFellBack = true;
       if (record) {
         _surfaceFailed = true;
-        unawaited(recordMacSurfaceFailure(ref));
+        unawaited(recordSurfaceFailure(ref));
       }
       _stopVerification();
       // An error the surface player raised (a downloaded file has no policy
@@ -6173,7 +6194,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     final isCasting = ref.watch(isCastingProvider);
     final castSession = ref.watch(castSessionProvider).value;
-    Widget body = _castSupported && isCasting && castSession != null
+    final showsCastPlaceholder =
+        _castSupported && isCasting && castSession != null;
+    // `_buildBody` builds the surface while loading and playing, and the
+    // error view in its place.
+    final showsSurface =
+        !showsCastPlaceholder && _surfaceBinding != null && _error == null;
+    Widget body = showsCastPlaceholder
         ? CastPlaceholderView(
             session: castSession,
             title: widget.title ?? context.l10n.playerUntitled,
@@ -6233,7 +6260,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // screen's own `setState`, so `canPop` has to be recomputed on every
     // notification or it goes stale and back either never exits or always
     // does.
-    final frame = PlayerScreen.playerFrame(child: body);
+    final frame = PlayerScreen.playerFrame(
+      background: PlayerScreen.frameBackground(showsSurface: showsSurface),
+      child: body,
+    );
 
     BackAction backAction() => PlayerScreen.resolveBackAction(
       directionalPrimary: InputCapabilities.directionalPrimary,
