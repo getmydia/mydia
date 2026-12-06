@@ -113,13 +113,16 @@ dependencies:
   cupertino_ui: ^1.1.7
 
 # macOS and iOS ship getmydia's video-hdr libmpv (mpv 0.42, libplacebo, MoltenVK)
-# instead of media_kit's prebuilt one. Other platforms are untouched. See
-# packages/media_kit_libs_{macos,ios}_video_hdr/README.md.
+# instead of media_kit's prebuilt one. Windows ships a current shinchiro libmpv
+# (mpv 0.42) instead of media_kit's 2023 build (0.36). Linux is untouched. See
+# packages/media_kit_libs_{macos,ios,windows}_video_hdr/README.md.
 dependency_overrides:
   media_kit_libs_macos_video:
     path: packages/media_kit_libs_macos_video_hdr
   media_kit_libs_ios_video:
     path: packages/media_kit_libs_ios_video_hdr
+  media_kit_libs_windows_video:
+    path: packages/media_kit_libs_windows_video_hdr
   # media_kit_video 2.0.1 with a Linux fix: under Flutter 3.50 it found no
   # current EGL context and fell back to CPU rendering on the GTK thread. See
   # packages/media_kit_video/MYDIA_PATCHES.md.

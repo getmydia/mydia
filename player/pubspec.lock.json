@@ -1281,13 +1281,12 @@
       "version": "1.0.7"
     },
     "media_kit_libs_windows_video": {
-      "dependency": "transitive",
+      "dependency": "direct overridden",
       "description": {
-        "name": "media_kit_libs_windows_video",
-        "sha256": "dff76da2778729ab650229e6b4ec6ec111eb5151431002cbd7ea304ff1f112ab",
-        "url": "https://pub.dev"
+        "path": "packages/media_kit_libs_windows_video_hdr",
+        "relative": true
       },
-      "source": "hosted",
+      "source": "path",
       "version": "1.0.11"
     },
     "media_kit_video": {
