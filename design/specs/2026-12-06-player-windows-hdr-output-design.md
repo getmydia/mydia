@@ -106,6 +106,30 @@ The package's `windows/CMakeLists.txt` downloads a current libmpv dev build by
 URL and verifies its hash. No fork. The package README records the build's
 origin, mpv and libplacebo versions, and how to bump it.
 
+### Spike findings
+
+Run on 2026-12-06 on GitHub's Windows runner (SDR display, WARP) and in a
+Windows 11 Pro 26200 VM on raider with the MttVDD virtual display driver,
+Windows HDR on (12 bpc, peak about 1,670 nits), also on WARP.
+
+1. **libmpv drop-in: yes.** shinchiro's `mpv-dev-x86_64-20261204-git-97f1d50712`
+   (mpv v0.42.0-248, libplacebo v7.403) has the layout media_kit expects.
+2. **HDR swapchain: yes.** On the HDR display, the integration test's HDR10
+   case reads `video-target-params` gamma `pq` and primaries `bt.2020` through
+   the host window, and libplacebo logs a `R10G10B10A2_UNORM`,
+   `RGB_FULL_G2084_NONE_P2020` swapchain from the hint. On an SDR display the
+   same build keeps `RGB_FULL_G22_NONE_P709` and tonemaps.
+3. **Compositing: yes, after a change.** With the DWM frame extended into the
+   client area, the whole client area was the caption color (white; red when
+   the caption color was set to red), with no video. flutter_native_view's
+   undocumented accent state 6, and a `DWMWA_COLOR_NONE` caption with no system
+   backdrop, did not help. Blur-behind with an empty region shows the video
+   under Flutter's chrome and overlays, and leaves the title bar opaque.
+4. **Input:** not yet checked by hand. The host returns `HTTRANSPARENT` and is
+   `WS_EX_NOACTIVATE`.
+5. **Teardown: clean.** `vid=no` uninitialises the output and the close-order
+   test passes. No Windows deadlock seen.
+
 ## 2. The native surface plugin
 
 `MpvSurfacePlugin` lives in `windows/runner/mpv_surface/` and is registered in
@@ -116,8 +140,12 @@ ignored on Windows.
 
 ### The host window
 
-- A borderless window with a black background, owned by the Flutter top-level
-  window and kept directly behind it in z-order, covering its client area.
+- A borderless, unowned window with a black background, kept directly behind
+  the Flutter top-level window in z-order and covering its client area. It
+  cannot be owned: Windows always keeps an owned window above its owner. The
+  runner re-places it behind the Flutter window on every
+  `WM_WINDOWPOSCHANGED`, mirrors the Flutter window's topmost state, and
+  destroys it with the Flutter window.
 - `WS_EX_NOACTIVATE`, not in the taskbar or Alt-Tab, and returns
   `HTTRANSPARENT` from `WM_NCHITTEST`, so input always goes to Flutter.
 - The runner's window procedure keeps it in place on move, size, minimize,
@@ -127,10 +155,14 @@ ignored on Windows.
 
 ### Transparency
 
-The Flutter window is made transparent only while attached: the runner extends
-the DWM frame into the client area, and the player route clears to
-`Colors.transparent`. `detach` restores the opaque background, so the rest of
-the app never runs transparent.
+The Flutter window is made transparent only while attached: the runner turns
+on DWM blur-behind with an empty region (`DwmEnableBlurBehindWindow` with
+`CreateRectRgn(0, 0, -1, -1)`), and the player route clears to
+`Colors.transparent`. DWM then honours the alpha Flutter renders, with no blur.
+Extending the DWM frame into the client area does not work: since Windows 8
+the extended frame is opaque, so transparent pixels show the caption color
+instead of the host window (see Spike findings). `detach` turns blur-behind
+off, so the rest of the app never runs transparent.
 
 ### Who writes to mpv
 
@@ -213,8 +245,9 @@ onto `DisplayInfo`: `edrHeadroom` is peak divided by SDR white when HDR is on,
 
 ## Risks
 
-- DWM may not blend a transparent Flutter window over an owned window as
-  expected on some Windows versions or GPU drivers. The spike gates this.
+- DWM may not honour blur-behind alpha on some Windows versions or GPU
+  drivers. The spike passed on Windows 11 26200 with WARP; the CI screen
+  captures check it on every run.
 - Window sync can visibly lag during a drag or resize: the host window is a
   separate window, not a child.
 - A current libmpv dev build may change its archive layout or drop libraries
