@@ -105,7 +105,15 @@ else
     --prefix="$MPV_PREFIX" --libdir=lib -Dtests=false
   meson install -C "$SRC_DIR/wayland-protocols/build"
 
-  fetch https://github.com/mpv-player/mpv.git "$MPV_TAG" mpv
+  # mpv is pinned to a commit (no release tag has the gpu-next render API yet),
+  # so it is fetched by sha rather than cloned by --branch.
+  if [ ! -d "$SRC_DIR/mpv" ]; then
+    mkdir -p "$SRC_DIR/mpv"
+    git -C "$SRC_DIR/mpv" init -q
+    git -C "$SRC_DIR/mpv" remote add origin https://github.com/mpv-player/mpv.git
+    git -C "$SRC_DIR/mpv" fetch --depth 1 origin "$MPV_COMMIT"
+    git -C "$SRC_DIR/mpv" checkout -q FETCH_HEAD
+  fi
   # Explicit enables so a missing -dev package fails here, not as a libmpv
   # that plays audio over a black frame.
   rm -rf "$SRC_DIR/mpv/build"

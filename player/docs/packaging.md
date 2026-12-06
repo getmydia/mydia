@@ -188,6 +188,15 @@ runtime. mpv 0.41 needs FFmpeg 6.1 or newer and meson 1.3 or newer, which is
 why both come from outside apt. So is Wayland: mpv 0.41 needs libwayland-client
 1.21 and wayland-protocols 1.41, against 22.04's 1.20 and 1.25.
 
+mpv is the one exception to "the tags in the manifest": both Linux packages pin
+it to a master commit, not a release tag. The commit carries the gpu-next
+renderer for mpv's render API (`3e8aa53ec`), which Linux HDR output needs and
+no release contains yet. The manifest's mpv source therefore has a `commit:` and
+no `tag:`, `pins.sh` prints `MPV_COMMIT` with an empty `MPV_TAG`, and `build.sh`
+fetches that sha with `git fetch --depth 1`. libplacebo moved to v7.387.0 with
+it, the floor of that mpv. When a release tag contains the commit, put `tag:`
+back beside `commit:` and delete this paragraph.
+
 The AppImage bundles nothing on the AppImage project's
 [excludelist](https://github.com/AppImageCommunity/pkg2appimage/blob/master/excludelist):
 the GL/EGL stack, X11/xcb, fontconfig, freetype, ALSA and the rest are the

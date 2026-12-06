@@ -16,7 +16,15 @@ tag_of() {
     inside && /^ +tag: / {gsub(/^ +tag: |'"'"'/, ""); print; exit}' "$manifest"
 }
 
+commit_of() {
+  awk -v m="  - name: $1" '
+    $0 == m {inside=1; next}
+    /^  - name: / {inside=0}
+    inside && /^ +commit: / {gsub(/^ +commit: |'"'"'/, ""); print; exit}' "$manifest"
+}
+
 printf 'LIBASS_TAG=%s\n' "$(tag_of libass)"
 printf 'LIBPLACEBO_TAG=%s\n' "$(tag_of libplacebo)"
 printf 'MPV_TAG=%s\n' "$(tag_of mpv)"
+printf 'MPV_COMMIT=%s\n' "$(commit_of mpv)"
 printf 'FFMPEG_TAG=%s\n' n7.1.5
