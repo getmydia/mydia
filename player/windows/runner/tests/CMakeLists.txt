@@ -21,11 +21,19 @@ FetchContent_MakeAvailable(googletest)
 set(RUNNER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 add_executable(mydia_runner_tests
+  "${RUNNER_DIR}/mpv_surface/attach_sequence.cpp"
+  "${RUNNER_DIR}/mpv_surface/display_headroom.cpp"
   "${RUNNER_DIR}/mpv_surface/host_geometry.cpp"
+  "${RUNNER_DIR}/mpv_surface/mpv_worker.cpp"
+  "attach_order_test.cpp"
+  "display_headroom_test.cpp"
   "host_geometry_test.cpp"
+  "mpv_worker_test.cpp"
+  "video_output_test.cpp"
 )
 target_include_directories(mydia_runner_tests PRIVATE "${RUNNER_DIR}")
-target_link_libraries(mydia_runner_tests PRIVATE GTest::gtest_main)
+find_package(Threads REQUIRED)
+target_link_libraries(mydia_runner_tests PRIVATE GTest::gtest_main Threads::Threads)
 
 enable_testing()
 include(GoogleTest)
