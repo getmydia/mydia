@@ -341,9 +341,22 @@ class MpvSurfaceChannel implements MpvSurface {
 /// The Linux plugin's probe, asked once per session and shared by the device
 /// profile, the output decision and the HDR claim. [SurfaceEligibility.none]
 /// off Linux, without asking.
-final surfaceEligibilityProvider = FutureProvider<SurfaceEligibility>((ref) {
+///
+/// Never completes with an error: every reader (the device profile, the
+/// output decision, the failure record, the legacy setting) would otherwise
+/// skip its work, and a profile left unset blocks playback. Anything the
+/// channel does not already map to [SurfaceEligibility.none] (a reply that
+/// is not a map, say) lands there too.
+final surfaceEligibilityProvider = FutureProvider<SurfaceEligibility>((
+  ref,
+) async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.linux) {
     return SurfaceEligibility.none;
   }
-  return const MpvSurfaceChannel().eligibility();
+  try {
+    return await const MpvSurfaceChannel().eligibility();
+  } catch (e) {
+    debugPrint('[MpvSurface] eligibility probe threw: $e');
+    return SurfaceEligibility.none;
+  }
 });

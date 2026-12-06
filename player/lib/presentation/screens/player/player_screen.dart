@@ -2562,14 +2562,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // not wipe a history nothing is actually replacing.
       _statsCollector?.rebind();
 
-      final source = await playback.replaceSource(
-        plan,
-        fileId: fileId,
-        realPosition: at,
-        totalDuration: _totalDuration,
-        attach: (source) => _attachSource(player, source, at: at),
-        onProgress: (message) => debugPrint('[PlayerScreen] $message'),
-      );
+      // `_attachSource` points [_openSource] at the incoming source before
+      // it opens. A switch that fails keeps the old session, so a texture
+      // fallback after it reopens that one, not the source that failed.
+      final openBefore = _openSource;
+      final PlaybackSource source;
+      try {
+        source = await playback.replaceSource(
+          plan,
+          fileId: fileId,
+          realPosition: at,
+          totalDuration: _totalDuration,
+          attach: (source) => _attachSource(player, source, at: at),
+          onProgress: (message) => debugPrint('[PlayerScreen] $message'),
+        );
+      } catch (_) {
+        _openSource = openBefore;
+        rethrow;
+      }
       if (!mounted || !identical(playback, _playback)) return false;
       _subtitleIntentAcrossSwitch = subtitleIntent;
       if (subtitleIntent != null) {
@@ -3565,12 +3575,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
     }
 
-    // The bar a position has to clear to count as playback. Zero on a
-    // windowed HLS session, which always arrives here with
-    // `ResumePlan.fromStart` because its offset went into FFmpeg's `-ss`
-    // instead, so its player-local coordinates genuinely do start at zero.
-    // Direct play and full-playlist HLS both carry the real resume position
-    // through instead, matching the seek above.
+    // The bar a position has to clear to count as playback: the plan's
+    // player-local position. A windowed HLS session normally arrives with
+    // `ResumePlan.fromStart`, because its offset went into FFmpeg's `-ss`,
+    // so its player-local coordinates genuinely do start at zero. The
+    // exception is the texture fallback after a lost Linux surface, which
+    // reopens the same window at the player's own position and so arrives
+    // with a nonzero player-local plan. Direct play and full-playlist HLS
+    // carry the real resume position through, matching the seek above.
     _furthestPosition = plan.position;
 
     // Start playback, unless a remote `LoadContent` asked to load without
@@ -3620,6 +3632,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   ///
   /// [fallBack] is the playback's own texture fallback. A load that throws
   /// ends on the error page, as [_initializePlayer]'s would.
+  ///
+  /// A loss while a source switch is in flight waits for the switch to land
+  /// or fail. Falling back mid-switch would dispose the player
+  /// `replaceSource` is waiting on, and reopen the incoming URL at the
+  /// outgoing source's position. Once the switch settles, [_openSource] and
+  /// the player's position describe the same source again.
   void _textureIfSurfaceLost(
     Player player,
     MpvSurfaceBinding binding, {
@@ -3633,6 +3651,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         (loadGeneration == null || _isCurrentLoad(loadGeneration));
     unawaited(
       binding.lost.then((_) async {
+        await _switchGate.untilOpen();
         if (!current()) return;
         debugPrint('[PlayerScreen] Surface lost mid-playback; texture');
         try {
@@ -6323,10 +6342,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // screen's own `setState`, so `canPop` has to be recomputed on every
     // notification or it goes stale and back either never exits or always
     // does.
+    // Transparent only while the Linux subsurface is what shows through.
+    // The error page keeps the opaque frame: a failed surface can still be
+    // attached under it, holding its last video frame.
     final frame = PlayerScreen.playerFrame(
       child: body,
       transparent:
           _surfaceBinding != null &&
+          _error == null &&
           defaultTargetPlatform == TargetPlatform.linux,
     );
 

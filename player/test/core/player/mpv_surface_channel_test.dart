@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/surface_attach_options.dart';
@@ -251,6 +252,20 @@ void main() {
 
       expect(displays.map((d) => d.screenName), ['DP-2']);
       expect(lost, [9]);
+    });
+
+    test('surfaceEligibilityProvider never completes with an error', () async {
+      // Not a map: invokeMapMethod throws a TypeError, which the channel
+      // does not catch itself.
+      record('yes');
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final e = await container.read(surfaceEligibilityProvider.future);
+
+      expect(sent?.method, 'eligibility');
+      expect(e.surface, isFalse);
+      expect(e.gpuNextRenderer, isFalse);
     });
   });
 }

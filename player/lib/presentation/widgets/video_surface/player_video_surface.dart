@@ -464,6 +464,10 @@ class _RenderSurfaceRectBox extends RenderBox {
     _scheduleReport();
   }
 
+  // Only layout and paint report. A move that changes nothing but an
+  // ancestor layer's offset (a route transition, a scroll in a repaint
+  // boundary) repaints neither this box nor its layout, so the subsurface
+  // keeps its last rect until the next layout or paint of this box.
   @override
   void paint(PaintingContext context, Offset offset) => _scheduleReport();
 

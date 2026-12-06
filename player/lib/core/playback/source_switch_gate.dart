@@ -44,6 +44,16 @@ class SourceSwitchGate {
     }
   }
 
+  /// Completes once no switch holds the gate, without registering anything
+  /// a switch would wait for. For work that must not overlap a switch but
+  /// may itself pass through the gate, which [pass] would deadlock on.
+  Future<void> untilOpen() async {
+    // Loops: a new switch can close the gate again before this resumes.
+    for (var closed = _closed; closed != null; closed = _closed) {
+      await closed.future;
+    }
+  }
+
   /// Runs [call] once no switch holds the gate, if [stillWanted] is true at
   /// that moment, and returns whether it ran.
   ///
@@ -54,7 +64,8 @@ class SourceSwitchGate {
     bool Function() stillWanted,
     Future<void> Function() call,
   ) async {
-    // Loops: a new switch can close the gate again before this resumes.
+    // Inline, not `await untilOpen()`: with the gate open the call has to be
+    // registered in this same tick, before a switch closing next can miss it.
     for (var closed = _closed; closed != null; closed = _closed) {
       await closed.future;
     }

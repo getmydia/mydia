@@ -168,5 +168,29 @@ void main() {
         expect(gate.closed, isFalse);
       },
     );
+
+    test('untilOpen waits while a switch holds the gate', () async {
+      final gate = SourceSwitchGate();
+      final replace = Completer<void>();
+      final switched = gate.closeWhile(() => replace.future);
+      var open = false;
+      unawaited(gate.untilOpen().then((_) => open = true));
+
+      await pumpEventQueue();
+      expect(open, isFalse);
+
+      replace.complete();
+      await switched;
+      await pumpEventQueue();
+      expect(open, isTrue);
+    });
+
+    test('untilOpen registers nothing a switch waits for', () async {
+      final gate = SourceSwitchGate();
+      await gate.untilOpen();
+      var replaced = false;
+      await gate.closeWhile(() async => replaced = true);
+      expect(replaced, isTrue);
+    });
   });
 }
