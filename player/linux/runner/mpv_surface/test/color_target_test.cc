@@ -46,10 +46,12 @@ static void HdrSourceOnPqOutputTagsAndRescalesPeak() {
   assert(t.tag.transfer == Transfer::kPq);
   assert(t.tag.min_lum == 0 && t.tag.max_lum == 10000 &&
          t.tag.reference_lum == 203);
-  assert(Opt(t, "target-prim") == "bt2020");
+  // libplacebo's primaries name, the only spelling mpv's option accepts.
+  assert(Opt(t, "target-prim") == "bt.2020");
   assert(Opt(t, "target-trc") == "pq");
-  double peak = std::strtod(Opt(t, "target-peak").c_str(), nullptr);
-  assert(std::fabs(peak - Formula(0.005, 1000, 406)) < 1e-3);
+  // mpv's target-peak is an integer option: the formula, rounded.
+  assert(Opt(t, "target-peak") ==
+         std::to_string(std::lround(Formula(0.005, 1000, 406))));
 }
 
 static void RaidersDescriptionGivesPeakNear5000() {
@@ -70,10 +72,20 @@ static void PeakWithin001Of203RoundsTo203() {
   assert(LibplaceboPeak(Pq(0, 203.5, 0, 203)) != 203);
 }
 
-static void PeakFormatsWithoutTrailingZeros() {
-  // (max=406.5, ref=203, min=0) -> 406.5
-  assert(Opt(ColorTargetFor(true, Pq(0, 406.5, 0, 203)), "target-peak") ==
-         "406.5");
+static void PeakIsAnIntegerMpvAccepts() {
+  // mpv rejects "406.5" ("Invalid value for option target-peak").
+  assert(Opt(ColorTargetFor(true, Pq(0, 406.4, 0, 203)), "target-peak") ==
+         "406");
+  // raider: 4999.94 -> 5000.
+  assert(Opt(ColorTargetFor(true, Pq(0.005, 10000, 0, 406)), "target-peak") ==
+         "5000");
+}
+
+static void PeakIsClampedToMpvsRange() {
+  // M_RANGE(10, 10000) on target-peak.
+  assert(Opt(ColorTargetFor(true, Pq(0, 10000, 0, 100)), "target-peak") ==
+         "10000");
+  assert(Opt(ColorTargetFor(true, Pq(0, 8, 0, 203)), "target-peak") == "10");
 }
 
 static void HdrSourceOnSdrOutputIsUntagged() {
@@ -111,7 +123,8 @@ int main() {
   RaidersDescriptionGivesPeakNear5000();
   TargetMaxWinsOverMaxWhenNonZero();
   PeakWithin001Of203RoundsTo203();
-  PeakFormatsWithoutTrailingZeros();
+  PeakIsAnIntegerMpvAccepts();
+  PeakIsClampedToMpvsRange();
   HdrSourceOnSdrOutputIsUntagged();
   SdrSourceOnPqOutputIsUntagged();
   DegenerateDescriptionsAreUntagged();

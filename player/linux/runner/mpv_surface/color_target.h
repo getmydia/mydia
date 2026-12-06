@@ -43,7 +43,8 @@ struct SurfaceTag {
 
 struct ColorTarget {
   SurfaceTag tag;
-  // Ordered: target-prim, target-trc, target-peak.
+  // Ordered: target-prim, target-trc, target-peak, spelled as mpv parses
+  // them: "bt.2020", "pq", and an integer peak in [10, 10000].
   std::vector<std::pair<std::string, std::string>> mpv_options;
 };
 

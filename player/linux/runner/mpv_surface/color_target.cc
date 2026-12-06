@@ -1,8 +1,7 @@
 #include "color_target.h"
 
-#include <charconv>
+#include <algorithm>
 #include <cmath>
-#include <cstddef>
 
 namespace mydia {
 
@@ -15,18 +14,16 @@ constexpr double kTagMinLum = 0.0;
 constexpr double kTagMaxLum = 10000.0;
 constexpr double kTagReferenceLum = 203.0;
 
-// Shortest-enough fixed notation: up to 4 decimals, trailing zeros and a bare
-// '.' trimmed ("1000", "406.5"). std::to_chars ignores LC_NUMERIC.
+// mpv's target-peak is an int option with M_RANGE(10, 10000)
+// (video/out/gpu/video.c at 2a106158f): it rejects "4999.9409" outright, so
+// the peak is rounded and clamped. std::to_string on an integer ignores
+// LC_NUMERIC.
+constexpr long kMpvPeakMin = 10;
+constexpr long kMpvPeakMax = 10000;
+
 std::string FormatPeak(double value) {
-  char buf[64];
-  auto res = std::to_chars(buf, buf + sizeof(buf), value,
-                           std::chars_format::fixed, 4);
-  std::string s(buf, static_cast<std::size_t>(res.ptr - buf));
-  if (s.find('.') != std::string::npos) {
-    while (!s.empty() && s.back() == '0') s.pop_back();
-    if (!s.empty() && s.back() == '.') s.pop_back();
-  }
-  return s;
+  return std::to_string(
+      std::clamp(std::lround(value), kMpvPeakMin, kMpvPeakMax));
 }
 
 ColorTarget Untagged() {
@@ -76,7 +73,8 @@ ColorTarget ColorTargetFor(bool hint_on, const OutputDescription& output) {
   ColorTarget t;
   t.tag = {true,        Primaries::kBt2020, Transfer::kPq,
            kTagMinLum,  kTagMaxLum,         kTagReferenceLum};
-  t.mpv_options = {{"target-prim", "bt2020"},
+  // libplacebo's name (pl_csp_prim_names); mpv rejects "bt2020".
+  t.mpv_options = {{"target-prim", "bt.2020"},
                    {"target-trc", "pq"},
                    {"target-peak", FormatPeak(LibplaceboPeak(output))}};
   return t;
