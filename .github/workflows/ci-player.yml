@@ -299,6 +299,85 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The iOS native tests: ios/RunnerTests (MpvSurfacePlugin, CloudKitPlugin)
+  # on a simulator through xcodebuild. Before this job nothing in PR CI
+  # compiled the iOS Runner; the release workflow was its first build. Not a
+  # required context, like everything in this workflow.
+  test-ios-native:
+    name: Test / iOS native
+    # The same image and Xcode as the macOS jobs above.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: player/.fvmrc
+          channel: 'stable'
+
+      - name: Cache pub dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.pub-cache
+            ${{ env.PLAYER_PATH }}/.dart_tool
+          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
+
+      - name: Install dependencies
+        working-directory: ${{ env.PLAYER_PATH }}
+        run: flutter pub get --enforce-lockfile
+
+      - name: Run code generation
+        working-directory: ${{ env.PLAYER_PATH }}
+        run: flutter pub run build_runner build
+
+      # --config-only writes Generated.xcconfig and installs the pods without
+      # building; xcodebuild then builds the app, its Rust core and the test
+      # bundle for the first available iPhone simulator. Simulator builds
+      # need no signing.
+      - name: Run RunnerTests
+        working-directory: ${{ env.PLAYER_PATH }}
+        run: |
+          set -o pipefail
+          flutter build ios --debug --config-only --no-codesign
+          udid=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]
+                      | select(.name | startswith("iPhone"))][0].udid')
+          test -n "$udid" && test "$udid" != null
+          xcodebuild test \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -destination "id=$udid" \
+            -derivedDataPath "$PWD/build/ios" \
+            -resultBundlePath "$RUNNER_TEMP/RunnerTests-ios.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee "$RUNNER_TEMP/runner-tests-ios.log"
+
+      # A scheme that builds but runs no test bundle still exits 0.
+      - name: Check that tests ran
+        run: grep -Eq 'Executed [1-9][0-9]* tests?' "$RUNNER_TEMP/runner-tests-ios.log"
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-ios-native-logs
+          path: |
+            ${{ runner.temp }}/runner-tests-ios.log
+            ${{ runner.temp }}/RunnerTests-ios.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
   flatpak-validate:
     name: Flatpak / Validate metadata
     runs-on: ubuntu-latest
