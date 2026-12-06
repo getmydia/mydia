@@ -255,6 +255,12 @@
         pkgs.xz
         pkgs.mpv-unwrapped
         pkgs.libsecret
+        # The runner's mpv video surface: wayland-client, wayland-egl, egl,
+        # wayland-protocols (color-management-v1) and wayland-scanner.
+        pkgs.wayland
+        pkgs.wayland-protocols
+        pkgs.wayland-scanner
+        pkgs.libGL
       ];
       p2pPrebuilt = "${ciRust.playerP2pSo}/lib/libmydia_player_p2p.so";
 
