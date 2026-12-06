@@ -37,8 +37,19 @@ the bump steps; after one, run `integration_test/windows_libmpv_test.dart`.
 
 That build is GPLv3, not LGPL: its statically linked FFmpeg is configured with
 `--enable-gpl --enable-version3`. Distributing the Windows player must follow
-GPLv3 terms for `libmpv-2.dll`, including a source offer for the build recipe
-at the release linked in the README. macOS and iOS use their own libmpv
+GPLv3 terms for `libmpv-2.dll`, which means shipping or offering the
+corresponding source, not only the build recipe. For release `20261204` that is:
+
+- mpv at commit `97f1d50712` (the `git-97f1d50712` in the archive name), from
+  github.com/mpv-player/mpv.
+- shinchiro/mpv-winbuild-cmake at release tag `20261204`
+  (github.com/shinchiro/mpv-winbuild-cmake). Its package list pins the FFmpeg,
+  libplacebo and other library versions the DLL was built from.
+
+Procedure: when shipping a release that bundles this DLL, attach the
+corresponding source archives (or a link to those exact tags and commits) to the
+release, and answer any request for the source. The build recipe is how the DLL
+is reproduced and does not replace the source. macOS and iOS use their own libmpv
 (`playback.md`, "The libmpv build").
 
 ## Getting a Windows VM for player testing

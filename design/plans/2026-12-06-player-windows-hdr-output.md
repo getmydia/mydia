@@ -139,7 +139,8 @@ macOS sibling it mirrors: `design/specs/2026-11-17-player-apple-hdr-output-desig
   `mydia_runner_tests` and `ctest`. Expected: FAIL (undefined symbols).
 - [ ] **Step 3: Implement** `host_geometry.cpp` and `HostWindow`: a
   registered class with a black brush; `WS_POPUP`,
-  `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, owner = the Flutter top-level window;
+  `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, created without an owner (an owned
+  popup would be forced above its owner), kept behind via `SetWindowPos(host, owner)`;
   `WM_NCHITTEST` returns `HTTRANSPARENT`; `WM_MOUSEACTIVATE` returns
   `MA_NOACTIVATE`. `SyncTo` uses `SetWindowPos(host, owner, rect...,
   SWP_NOACTIVATE)` so the host sits directly below the owner in z-order, and
@@ -166,15 +167,16 @@ macOS sibling it mirrors: `design/specs/2026-11-17-player-apple-hdr-output-desig
   `mydia/mpv-surface/display` event channel on Windows, with the macOS
   semantics:
   - `attach {handle, viewId, options}`: creates the host window, sets
-    transparency (`DwmExtendFrameIntoClientArea` with margins `{-1}` on the
-    top-level window), then on the worker thread writes `wid` (host `HWND`
+    transparency (`DwmEnableBlurBehindWindow` with an empty region,
+    `CreateRectRgn(0,0,-1,-1)`, on the top-level window; the spike found that
+    `DwmExtendFrameIntoClientArea` shows the caption color instead), then on the worker thread writes `wid` (host `HWND`
     as `int64`), each `options` pair in order, then `vid=auto`. A refused
     write replies `PlatformException('attach-failed', ...)`.
   - `awaitVideoOutput {handle}`: polls `current-vo`, `vid` and `track-list`
     for up to 2 s; replies `{started: bool, failed: bool}` like the Mac.
   - `setOption {handle, name, value}`.
   - `detach {handle}`: `vid=no`, waits up to 3 s for empty `current-vo`, then
-    destroys the host window and resets the DWM margins to `{0}`. Timeout:
+    destroys the host window and disables the blur-behind transparency. Timeout:
     log, keep the host, reply success.
   - display events `{edrHeadroom, potentialHeadroom, screenName}`:
     `IDXGIOutput6::GetDesc1` on the monitor holding the owner window;

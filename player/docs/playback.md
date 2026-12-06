@@ -765,9 +765,12 @@ findings" record what was verified.
 - Unlike macOS, an attach mpv refused records the failure marker on Windows.
   The plugin fails the attach on any option mpv refuses (`attach-failed`),
   and the next playback on this libmpv would be refused the same way. Only
-  that refusal records (`surfaceAttachFailureRecords`): a host window that
-  could not be created (`host-failed`), an attach with no reply within 5
-  seconds or a detach that came first falls back for that playback only.
+  that refusal records (`surfaceAttachFailureRecords`), and so does an attach
+  that succeeded but whose `awaitVideoOutput` then reports `failed` (mpv
+  accepted the options and never brought up the video output). A host window
+  that could not be created or made transparent (both `host-failed`), an
+  attach with no reply within 5 seconds or a detach that came first falls back
+  for that playback only.
   There is no platform view to wait for, so an attach started while the
   window is minimized, or behind the cast placeholder, does not time out.
 
@@ -887,8 +890,9 @@ spaces). The results print to stdout.
 
 `integration_test/windows_surface_test.dart` is the Windows counterpart: the
 real `PlayerScreen`, `Player` and plugin against the same clips, through the
-host window. `integration_test/windows_libmpv_test.dart` checks that the
-bundled libmpv loads and plays. Unlike the macOS file, both run in CI: the
+host window. `integration_test/windows_libmpv_test.dart` checks the
+bundled libmpv's version and that it accepts `vo=gpu-next`, without opening
+media; `windows_surface_test.dart` is the one that exercises playback. Unlike the macOS file, both run in CI: the
 `test-windows-native` job in `.github/workflows/ci-player.yml` runs them on a
 hosted runner (no GPU, so d3d11 is WARP and the display is SDR), uploads the
 mpv logs and, from `tool/capture_screen.ps1`, screen captures of the composed
