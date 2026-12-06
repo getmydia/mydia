@@ -180,15 +180,17 @@ raises that floor for every user, so the base moves only on purpose.
 22.04's own mpv is 0.34 with FFmpeg 4.4. media_kit would load it (it tries
 `libmpv.so`, `libmpv.so.2`, then `libmpv.so.1`), but it is years behind the
 Flatpak. So the build compiles FFmpeg, libass, libplacebo and mpv. The last
-three use the tags in `player/flatpak/dev.mydia.player.yml`, read by
-`player/appimage/pins.sh`, so the two Linux packages play through the same mpv;
-`player/appimage/test/pins-test.sh` fails if the manifest changes shape. FFmpeg
-is pinned in `pins.sh` itself, because the Flatpak takes it from the GNOME
-runtime. mpv 0.41 needs FFmpeg 6.1 or newer and meson 1.3 or newer, which is
-why both come from outside apt. So is Wayland: mpv 0.41 needs libwayland-client
-1.21 and wayland-protocols 1.41, against 22.04's 1.20 and 1.25.
+three come from `player/flatpak/dev.mydia.player.yml` (libass and libplacebo by
+tag, mpv by commit), read by `player/appimage/pins.sh`, so the two Linux
+packages play through the same mpv; `player/appimage/test/pins-test.sh` fails if
+the manifest changes shape. FFmpeg is pinned in `pins.sh` itself, because the
+Flatpak takes it from the GNOME runtime. mpv at the pinned commit needs FFmpeg
+6.1 or newer (libavcodec 60.31.102), meson 1.3 or newer and libplacebo 7.387.0
+or newer, which is why all three come from outside apt. So is Wayland: it needs
+libwayland-client 1.23 and wayland-protocols 1.38 to configure (1.41 for the
+colour-management helpers its sources call), against 22.04's 1.20 and 1.25.
 
-mpv is the one exception to "the tags in the manifest": both Linux packages pin
+mpv is the one exception to "tags in the manifest": both Linux packages pin
 it to a master commit, not a release tag. The commit carries the gpu-next
 renderer for mpv's render API (`3e8aa53ec`), which Linux HDR output needs and
 no release contains yet. The manifest's mpv source therefore has a `commit:` and
@@ -204,7 +206,7 @@ host's. A bundled GL stack runs on a bare container and nowhere else properly:
 it forces software rendering and breaks NVIDIA outright. An early draft of the
 build did exactly that to get the smoke test green, so the rule is written down
 here. The
-single exception is libwayland-client, which must be the bundled 1.22 for the
+single exception is libwayland-client, which must be the bundled 1.23 for the
 reason above. The runner's `G_CONNECT_DEFAULT` needs GLib 2.74, and 22.04 has
 2.72, so `my_application.cc` defines it when GLib does not.
 

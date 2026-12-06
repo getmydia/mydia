@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# pins.sh reads three tags out of the Flatpak manifest. If that manifest is
-# reordered or a module renamed, this fails instead of the AppImage quietly
-# building a different mpv than the Flatpak.
+# pins.sh reads the libass and libplacebo tags and the mpv commit out of the
+# Flatpak manifest. If that manifest is reordered or a module renamed, this
+# fails instead of the AppImage quietly building a different mpv than the
+# Flatpak.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 

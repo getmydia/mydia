@@ -254,7 +254,7 @@ otherwise.
 
 | Source | Output in HDR mode (PQ description) | Output in SDR mode |
 | --- | --- | --- |
-| PQ, HLG, DV | surface tagged parametric `bt2020` + `st2084_pq`, luminances min 0, max 10000, reference 203; mpv `target-prim=bt2020`, `target-trc=pq`, `target-peak=<output peak on libplacebo's 203-nit scale>` (below) | surface untagged; mpv target left auto, libplacebo tonemaps to SDR |
+| PQ, HLG, DV | surface tagged parametric `bt2020` + `st2084_pq`, luminances min 0, max 10000, reference 203; mpv `target-prim=bt.2020` (libplacebo's spelling; mpv rejects `bt2020`), `target-trc=pq`, `target-peak=<output peak on libplacebo's 203-nit scale, a whole number>` (below) | surface untagged; mpv target left auto, libplacebo tonemaps to SDR |
 | SDR | surface untagged; mpv target left auto | surface untagged; mpv target left auto |
 
 The tag and the peak copy what mpv's own `vo=gpu-next` does on Wayland
@@ -266,7 +266,13 @@ reference, while libplacebo assumes 203, so the output's peak is rescaled:
 `peak = (max - min) * (203 - min) / (ref - min) + min`, with `max` the output's
 target max luminance when it is non-zero and its max luminance otherwise. On
 raider (min 0.005, max 10000, target max 0, ref 406) that is about 5000. A
-result within 0.01 of 203 is rounded to 203. The spike measured the other
+result within 0.01 of 203 is rounded to 203. mpv's `target-peak` is an integer
+option from 10 to 10000 and refuses a fraction such as `4999.94`, so the value
+sent is rounded to a whole number and clamped to that range (5000 on raider).
+The plugin's `appliedTarget` reports what it applied in mpv's spelling:
+primaries `bt.2020`, transfer `pq`, that whole-number peak, and `tagged`;
+`auto` for both names, no peak and `tagged: false` while the surface is
+untagged. The spike measured the other
 choice (the output's own luminances in the tag): Mutter honours the tag's
 reference, and HDR diffuse white then showed at half of UI white.
 
