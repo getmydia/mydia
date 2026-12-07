@@ -63,6 +63,9 @@ dependencies:
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
+  # Keeps the screen on while playing, on every video output. See
+  # lib/core/player/screen_wakelock.dart.
+  wakelock_plus: ^1.8.2
   dio: ^5.11.1
   # Talks to org.freedesktop.portal.Flatpak so the Flatpak build can update
   # itself. Plain Dart rather than a Flutter plugin, so it adds no platform
