@@ -317,4 +317,55 @@ void main() {
       manager.dispose();
     });
   });
+
+  test('a re-race of an unreachable server stays unreachable meanwhile', () {
+    fakeAsync((async) {
+      final probe = ScriptedProbe()
+        ..answers[local.uri] = (const Duration(seconds: 1), null);
+      final manager = RacingConnection(
+        rank: plexRank,
+        expectedId: 'm1',
+        candidates: [local],
+        probe: probe.call,
+      );
+      final seen = <SourceConnectionStatus>[];
+      manager.base().catchError((Object _) => Uri());
+      async.elapse(const Duration(seconds: 2));
+      expect(manager.status.value, SourceConnectionStatus.unreachable);
+
+      manager.status.addListener(() => seen.add(manager.status.value));
+      manager.refresh();
+      async.elapse(const Duration(milliseconds: 500));
+      expect(manager.status.value, SourceConnectionStatus.unreachable);
+      async.elapse(const Duration(seconds: 2));
+      expect(seen, isNot(contains(SourceConnectionStatus.connecting)));
+      manager.dispose();
+    });
+  });
+
+  test('refresh(refetch: false) re-races without asking for candidates', () {
+    fakeAsync((async) {
+      var fetches = 0;
+      final probe = ScriptedProbe()
+        ..answers[local.uri] = (const Duration(milliseconds: 10), 'm1');
+      final manager = RacingConnection(
+        rank: plexRank,
+        expectedId: 'm1',
+        candidates: [local],
+        probe: probe.call,
+        refetch: () async {
+          fetches++;
+          return [local];
+        },
+      );
+      manager.refresh(refetch: false);
+      async.elapse(const Duration(seconds: 1));
+      expect(fetches, 0);
+      expect(probe.calls, [local.uri]);
+      manager.refresh();
+      async.elapse(const Duration(seconds: 1));
+      expect(fetches, 1);
+      manager.dispose();
+    });
+  });
 }

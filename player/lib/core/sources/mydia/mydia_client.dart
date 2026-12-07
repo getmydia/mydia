@@ -242,11 +242,15 @@ class MydiaClient {
       _status.value = _transport.reachedVia;
       return data;
     } on SourceException catch (e) {
-      // Any answer, a refusal or a GraphQL error included, proves the
-      // server is reachable; only a connect failure says otherwise.
-      _status.value = e.kind == SourceErrorKind.unreachable
-          ? SourceConnectionStatus.unreachable
-          : _transport.reachedVia;
+      // A GraphQL error or a refused token is Mydia answering, so the server
+      // is reachable. Other failures (a proxy's 502 for a stopped server, a
+      // captive portal's HTML) prove nothing and leave the status alone.
+      if (e.kind == SourceErrorKind.unreachable) {
+        _status.value = SourceConnectionStatus.unreachable;
+      } else if (e is MydiaGraphqlError ||
+          e.kind == SourceErrorKind.unauthorized) {
+        _status.value = _transport.reachedVia;
+      }
       rethrow;
     }
   }

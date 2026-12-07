@@ -19,8 +19,10 @@ abstract interface class SourceConnection {
   /// nothing answers.
   Future<Uri> base();
 
-  /// Looks again: on resume, on a network change, on a timer.
-  Future<void> refresh();
+  /// Looks again: on resume, on a network change, on a timer. With
+  /// [refetch] false, a server whose addresses come from elsewhere (Plex's
+  /// plex.tv) is retried at the addresses it already has.
+  Future<void> refresh({bool refetch = true});
 
   /// A request through [base] failed to connect.
   void reportFailure(Uri base);
@@ -56,7 +58,7 @@ class SingleConnection implements SourceConnection {
   }
 
   @override
-  Future<void> refresh() async {
+  Future<void> refresh({bool refetch = true}) async {
     await _check();
   }
 

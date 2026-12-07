@@ -1076,7 +1076,7 @@
   "@nextUpMinutesLeft": {"description": "Part of the line under the play button: minutes remaining in the episode being watched.", "placeholders": {"minutes": {"type": "int"}}},
   "qualityDirectPlay": "Direct Play",
   "@qualityDirectPlay": {"description": "Detail on a file version in the quality list: the device can play the file as it is, with no conversion."},
-  "offlineBannerMessage": "You're offline - only downloads available",
+  "offlineBannerMessage": "Can't reach the server. Showing saved content.",
   "@offlineBannerMessage": {"description": "Banner shown at the top of the screen when the server cannot be reached."},
   "resumeTitle": "Resume Playback",
   "@resumeTitle": {"description": "Title of the dialog that offers to continue a video where the viewer stopped."},

@@ -331,7 +331,7 @@
   "nextUpStart": "Empezar",
   "nextUpMinutesLeft": "{minutes} min restantes",
   "qualityDirectPlay": "Reproducción directa",
-  "offlineBannerMessage": "Sin conexión: solo hay descargas disponibles",
+  "offlineBannerMessage": "No se puede conectar con el servidor. Mostrando el contenido guardado.",
   "resumeTitle": "Reanudar la reproducción",
   "resumePreviouslyWatched": "Ya viste el {percent}% de este vídeo.",
   "resumePrompt": "¿Reanudar desde {position} o empezar de nuevo?",

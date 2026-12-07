@@ -331,7 +331,7 @@
   "nextUpStart": "Começar",
   "nextUpMinutesLeft": "{minutes} min restantes",
   "qualityDirectPlay": "Reprodução direta",
-  "offlineBannerMessage": "Você está offline: apenas downloads disponíveis",
+  "offlineBannerMessage": "Não foi possível acessar o servidor. Mostrando o conteúdo salvo.",
   "resumeTitle": "Retomar reprodução",
   "resumePreviouslyWatched": "Você já assistiu a {percent}% deste vídeo.",
   "resumePrompt": "Retomar de {position} ou começar do início?",

@@ -86,7 +86,7 @@ class PlexMediaSource extends MediaSource
   @override
   Future<void> checkConnection() async {
     try {
-      await client.connection.refresh();
+      await client.connection.refresh(refetch: false);
     } catch (e) {
       debugPrint('[${source.kind.name}] Connection check failed: $e');
     }

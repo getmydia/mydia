@@ -7,6 +7,7 @@ import 'package:player/core/player/device_profile.dart';
 import 'package:player/core/sources/media_source.dart';
 import 'package:player/core/sources/mydia/mydia_client.dart';
 import 'package:player/core/sources/mydia/mydia_credentials.dart';
+import 'package:player/core/sources/mydia/mydia_gql_transport.dart';
 import 'package:player/domain/sources/source_error.dart';
 import 'package:player/core/sources/mydia/root_typename.dart';
 import 'package:player/graphql/queries/mydia_queries.dart';
@@ -852,10 +853,33 @@ void main() {
       await client.checkConnection();
       transport.unreachable = false;
       transport.handlers['ServerCompatibility'] = (_) =>
-          throw const SourceException.server('boom');
+          throw const MydiaGraphqlError('boom');
       await client.checkConnection();
       expect(client.status.value, transport.reachedVia);
     });
+
+    // A reverse proxy in front of a stopped server, or a captive portal,
+    // answers too; neither proves Mydia is there.
+    for (final (name, error) in [
+      (
+        'a gateway error',
+        const SourceException.fault(SourceFault.serverHttp, detail: '502'),
+      ),
+      (
+        'an unreadable body',
+        const SourceException.fault(SourceFault.serverUnreadable),
+      ),
+    ]) {
+      test('$name leaves an unreachable server unreachable', () async {
+        final client = build();
+        transport.unreachable = true;
+        await client.checkConnection();
+        transport.unreachable = false;
+        transport.handlers['ServerCompatibility'] = (_) => throw error;
+        await client.checkConnection();
+        expect(client.status.value, SourceConnectionStatus.unreachable);
+      });
+    }
 
     test('with a refused token is reachable and flags reauth', () async {
       final client = build();

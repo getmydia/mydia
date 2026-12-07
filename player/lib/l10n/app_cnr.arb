@@ -1619,7 +1619,7 @@
     "@qualityDirectPlay": {
         "description": "Detail on a file version in the quality list: the device can play the file as it is, with no conversion."
     },
-    "offlineBannerMessage": "Nijeste na mreži – dostupna su samo preuzimanja",
+    "offlineBannerMessage": "Server nije dostupan. Prikazuje se sačuvani sadržaj.",
     "@offlineBannerMessage": {
         "description": "Banner shown at the top of the screen when the server cannot be reached."
     },

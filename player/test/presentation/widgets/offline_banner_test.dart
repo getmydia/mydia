@@ -104,6 +104,12 @@ void main() {
 
     expect(find.byType(OfflineBanner), findsOneWidget);
     expect(find.widgetWithText(BannerButton, 'Retry'), findsOneWidget);
+    // Every screen stays open offline, so the banner must not claim only
+    // downloads are.
+    expect(
+      find.text("Can't reach the server. Showing saved content."),
+      findsOneWidget,
+    );
 
     a.setStatus(SourceConnectionStatus.remote);
     await tester.pump();
