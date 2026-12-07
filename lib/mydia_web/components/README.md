@@ -4,24 +4,17 @@ Two rules run through everything here. Check a component's `attr` declarations
 before assuming the HEEx idiom applies, and measure daisyUI behaviour in a
 browser against the built stylesheet before asserting what a rule does.
 
-## The vendored daisyUI file is not what ships
+## Read daisyUI from the built stylesheet
 
-`assets/css/app.css` line 21 reads `@plugin "daisyui"`, which resolves to
-`assets/node_modules/daisyui`, not to the checked-in `assets/vendor/daisyui.js`
-sitting two lines above it under a comment telling you to `curl` the latest
-release there.
+`@plugin "daisyui"` in `assets/css/app.css` resolves to
+`assets/node_modules/daisyui`, pinned by `assets/package-lock.json`, and the
+theme plugins import `daisyui/theme` from the same package. Nothing under
+`assets/vendor/` is daisyUI. A stale vendored copy used to sit there, and
+reading it produced a confident and wrong bug report: its `.filter` rule
+collapsed unchecked options that the shipping version keeps visible.
 
-Measured 2026-08-23: the vendored file reports `version = "5.5.18"` while the
-built CSS reports `/*! 🌼 daisyUI 5.7.7 */`, and they disagree on real rules. The
-`.filter` component is the example that bit. Vendored 5.5.18 collapses every
-unchecked option when any option is checked, which would make the subtitle
-dialog's multi-select language chips vanish after the first pick. Shipping 5.7.7
-excludes checkboxes from that trigger
-(`:has(:checked:not(.filter-reset, [type="checkbox"]))`), so multi-select works.
-Reading the vendored file produced a confident and wrong bug report.
-
-Never answer a daisyUI CSS question from `assets/vendor/daisyui.js`. Build the
-real stylesheet and grep that:
+Never answer a daisyUI CSS question from source you found lying around. Build
+the real stylesheet and grep that:
 
 ```
 ./_build/tailwind-linux-x64-4.3.3 --input=assets/css/app.css --output=/tmp/app.css
