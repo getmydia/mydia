@@ -127,8 +127,9 @@ tonemapping and gamut mapping set to clip:
 What this changes in the design:
 
 - `MPV_RENDER_PARAM_RENDERER` is `23`, a `char*` (`"gpu"` or `"gpu-next"`),
-  for `mpv_render_context_create`. Omitted, mpv uses `gpu-next` if it
-  initializes and silently falls back to `gpu` otherwise, which would lose DV
+  for `mpv_render_context_create`. Omitted, mpv tries `gpu-next` first and
+  silently falls back to `gpu` when `gpu-next` reports itself unavailable
+  (`vo_libmpv.c` walks its backends in that order), which would lose DV
   without an error. The plugin always passes `gpu-next` explicitly.
 - libplacebo 7.387.0 is mpv master's floor and was sufficient.
 - `video-target-params` is unavailable through the render API. The plugin and
@@ -345,9 +346,13 @@ joins it:
 - Linux on the surface: `dolby_vision`, `hdr10+`, `hdr10`, `hlg`.
 - Linux on the texture: `nativeHdrFormats`, even with a libmpv whose render
   API takes `gpu-next`. media_kit creates the texture's render context
-  without `MPV_RENDER_PARAM_RENDERER`, so mpv renders it with `gpu`, which
-  ignores the RPU. (Amended after the final review; an earlier revision
-  claimed the full set here.)
+  without `MPV_RENDER_PARAM_RENDERER`, so mpv tries `gpu-next` first and
+  falls back to `gpu`, which ignores the RPU, only when `gpu-next` is
+  unavailable. The texture usually renders on `gpu-next`, but nobody has
+  verified that the RPU survives media_kit's texture, so it claims no
+  Dolby Vision. (Amended after the final review; an earlier revision
+  claimed the full set here, and a later one said the texture always
+  renders with `gpu`.)
 - `dolby_vision` is claimed on Linux only after a real profile 5 file (not
   only the synthetic fixture) has played with correct colour on raider. Until
   then both Linux paths claim `nativeHdrFormats`.

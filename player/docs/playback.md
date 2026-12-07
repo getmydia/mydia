@@ -956,9 +956,10 @@ On the surface, with `gpuNextRenderer` true, Linux claims `dolby_vision`,
 `hdr10+`, `hdr10` and `hlg`. The claim does not depend on the output's HDR
 mode, since an SDR output gets a tonemapped picture rather than the wrong
 one. The texture claims `hdr10+`, `hdr10` and `hlg` even on a gpu-next
-libmpv: media_kit creates its render context without
-`MPV_RENDER_PARAM_RENDERER`, so mpv renders it with `gpu`, which ignores the
-RPU. The claim follows the output path like macOS's, so the legacy switch or
+libmpv. media_kit creates its render context without
+`MPV_RENDER_PARAM_RENDERER`, so mpv tries `gpu-next` first and falls back to
+`gpu`, which ignores the RPU, only when `gpu-next` is unavailable. Nobody has
+verified that the RPU survives media_kit's texture, so it claims none. The claim follows the output path like macOS's, so the legacy switch or
 a recorded failure drops `dolby_vision`. The claim is gated on
 `linuxDolbyVisionVerified` (`lib/core/player/hdr_claims.dart`), set after the
 Dolby Vision 8.1 and profile 5 cases passed on real hardware and the

@@ -54,10 +54,12 @@ const bool linuxDolbyVisionVerified = true;
 /// Dolby Vision is claimed only on [VideoOutputPath.surface], with a libmpv
 /// that has the gpu-next render API ([gpuNextRenderer]), once
 /// [dolbyVisionVerified]. The texture claims [nativeHdrFormats] even on a
-/// gpu-next libmpv: media_kit creates its render context without
-/// `MPV_RENDER_PARAM_RENDERER`, so mpv renders it with `gpu`, which ignores
-/// the Dolby Vision metadata. Anything else claims [nativeHdrFormats], which
-/// is what Linux claimed before.
+/// gpu-next libmpv. media_kit creates its render context without
+/// `MPV_RENDER_PARAM_RENDERER`, so mpv tries gpu-next first and falls back
+/// to `gpu`, which ignores the Dolby Vision metadata, only when gpu-next is
+/// unavailable. Nobody has verified that the RPU survives media_kit's
+/// texture, so it claims none. Anything else claims [nativeHdrFormats],
+/// which is what Linux claimed before.
 List<String> linuxHdrFormats(
   VideoOutputPath path, {
   required bool gpuNextRenderer,
