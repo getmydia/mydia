@@ -619,19 +619,40 @@ void main() {
           'preferredAudioLanguages': ['jpn', 'eng'],
         },
       });
-      expect(await _session(server).rememberAudioLanguage('jpn'), [
-        'jpn',
-        'eng',
-      ]);
+      expect(
+        await _session(server).rememberAudioLanguage('jpn', fileId: 'file-1'),
+        ['jpn', 'eng'],
+      );
       expect(server.requests.single.variables, {
         'fileId': 'file-1',
         'language': 'jpn',
       });
     });
 
+    test('writes against the file it is given, not the route file', () async {
+      // After a self-heal the playing file is not the route's, and the
+      // route's id may name a file the server no longer has.
+      final server = _answering({
+        'setAudioLanguagePreference': {
+          '__typename': 'AudioLanguagePreference',
+          'mediaItemId': 'movie-1',
+          'language': 'jpn',
+          'preferredAudioLanguages': ['jpn'],
+        },
+      });
+      await _session(server).rememberAudioLanguage('jpn', fileId: 'healed-2');
+      expect(server.requests.single.variables, {
+        'fileId': 'healed-2',
+        'language': 'jpn',
+      });
+    });
+
     test('is null on a GraphQL error', () async {
       final server = _answering(graphqlError('old server'));
-      expect(await _session(server).rememberAudioLanguage('jpn'), isNull);
+      expect(
+        await _session(server).rememberAudioLanguage('jpn', fileId: 'file-1'),
+        isNull,
+      );
     });
   });
 

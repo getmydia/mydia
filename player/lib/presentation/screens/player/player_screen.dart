@@ -17,6 +17,7 @@ import '../../../core/sources/cache/source_rules.dart';
 import '../../../core/sources/files/smb_native.dart'
     show SmbNative, smbNativeProvider;
 import '../../../core/cache/watcher_registry.dart';
+import '../../../core/language/language_equivalents.dart';
 import '../../../core/player/audio_language.dart';
 import '../../../core/player/codec_support.dart';
 import '../../../core/player/hls_engine.dart';
@@ -3717,7 +3718,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // every other call site leaves these null, which is a no-op here.
     // A continuation ([play] set) carries the viewer's own track in
     // [audioTrack] instead of replaying the remote's first pick.
-    final audio = play == null ? widget.audioTrack : audioTrack;
+    // A web source switch ([isSourceSwitch]) reopens the same playback, so
+    // the remote's first pick is not replayed there either: on the web it
+    // would store that language for the show and undo the viewer's pick.
+    final audio = play == null && !isSourceSwitch
+        ? widget.audioTrack
+        : audioTrack;
     if (audio != null) {
       await selectTrack(TrackKind.audio, audio);
     }
@@ -4105,34 +4111,64 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// language for the show, as a native pick does, then reopens the stream
   /// at the current position so a new session starts with it.
   ///
-  /// The server selects by language, so a pick only lands when its language
-  /// changes the server's choice: an untagged track, or a second track in
-  /// the language already playing, cannot be reached. The sheet then keeps
-  /// showing the track that is really playing rather than the one tapped.
+  /// The server selects by language, so only a pick in another language can
+  /// land: an untagged track, or a second track in the language already
+  /// playing, is refused before anything is stored, and the sheet keeps
+  /// showing the track that is really playing.
   Future<void> _switchServerAudio(app_models_audio.AudioTrack selected) async {
-    final player = _player;
-    final plan = _plan;
-    if (player == null || plan == null) return;
-    final at = _timeline.toReal(player.state.position);
+    // One switch at a time. A pick during another switch would store its
+    // language and then have its own reopen refused.
+    if (_switchingSource) return;
     final before = _selectedAudioTrack;
-
-    await _rememberAudioLanguage(selected.language);
-    if (!mounted || !identical(player, _player)) return;
-    setState(_applyServerAudio);
-    if (_selectedAudioTrack == before) {
+    final wanted = canonicalLanguage(selected.language);
+    if (wanted.isEmpty ||
+        (before != null && canonicalLanguage(before.language) == wanted)) {
       debugPrint(
-        '[PlayerScreen] Audio pick ${selected.id} does not change the '
+        '[PlayerScreen] Audio pick ${selected.id} cannot change the '
         "server's choice; not reopening",
       );
       return;
     }
+    final player = _player;
+    final plan = _plan;
+    if (player == null || plan == null) return;
 
+    await _rememberAudioLanguage(selected.language);
+    if (!mounted || !identical(player, _player) || _switchingSource) return;
+    setState(_applyServerAudio);
+    if (_selectedAudioTrack == before) return;
+
+    var switched = false;
+    Object? failure;
     try {
-      await _switchSource(plan, at: at);
+      // Read now, not before the preference write: playback kept going.
+      switched = await _switchSource(
+        plan,
+        at: _timeline.toReal(player.state.position),
+      );
     } catch (e) {
+      failure = e;
       debugPrint('[PlayerScreen] Audio switch failed: $e');
-      // The old session is still playing its own language.
-      if (mounted) setState(() => _selectedAudioTrack = before);
+    }
+    if (switched || !mounted) return;
+
+    // Put the stored language back, or the next session opens in one that
+    // never played.
+    if (before != null) await _rememberAudioLanguage(before.language);
+    if (!mounted) return;
+    if (identical(player, _player)) {
+      // Refused or failed before the old player was replaced: it is still
+      // playing its own language.
+      setState(_applyServerAudio);
+    } else {
+      // The web continuation disposed the old player before the new source
+      // failed, so nothing is playing. Report it, as a failed quality change
+      // does, rather than show the old track as playing.
+      final error = failure ?? StateError('audio switch did not land');
+      setState(() {
+        _error = (l10n) => _loadFailureText(l10n, error);
+        _isLoading = false;
+      });
     }
   }
 
@@ -5596,7 +5632,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (language.isEmpty || language == 'und') return;
     if (widget.fileId == 'offline') return;
 
-    final updated = await _session.rememberAudioLanguage(language);
+    final updated = await _session.rememberAudioLanguage(
+      language,
+      fileId: _playFileId ?? widget.fileId,
+    );
 
     // Kept for the next media this State opens if it is reused (a `go`
     // between two declarative player locations), where `initState` does not

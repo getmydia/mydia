@@ -150,7 +150,10 @@ class FakePlaybackSession implements PlaybackSession {
     required int offsetMs,
   }) async => WriteOutcome.unavailable;
   @override
-  Future<List<String>?> rememberAudioLanguage(String language) async => null;
+  Future<List<String>?> rememberAudioLanguage(
+    String language, {
+    required String fileId,
+  }) async => null;
   @override
   Future<void> writeSubtitlePreference({
     required String fileId,

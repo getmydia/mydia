@@ -211,7 +211,10 @@ class MydiaPlaybackSession implements PlaybackSession {
   }
 
   @override
-  Future<List<String>?> rememberAudioLanguage(String language) async {
+  Future<List<String>?> rememberAudioLanguage(
+    String language, {
+    required String fileId,
+  }) async {
     try {
       final data = await source.client.request(
         documentNodeMutationSetAudioLanguagePreference,

@@ -58,7 +58,12 @@ abstract interface class PlaybackSession {
   });
 
   /// The server's updated list, or null. Never throws.
-  Future<List<String>?> rememberAudioLanguage(String language);
+  /// Stored against [fileId]'s show or film. Pass the file actually playing,
+  /// which differs from the route's after a self-heal.
+  Future<List<String>?> rememberAudioLanguage(
+    String language, {
+    required String fileId,
+  });
 
   /// [fileId] is the file captured when the pick was queued, never the one
   /// playing now. Null [resolved] stores "Off". Never throws.
