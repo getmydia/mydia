@@ -89,6 +89,14 @@ void main() {
       audioCodecs: ['aac'],
       hdrFormats: nativeHdrFormats,
     );
+    // A probe that already claims Dolby Vision, so the removal cases show the
+    // pending path takes a stale claim away rather than never adding it.
+    const probedWithDv = DeviceProfile(
+      containers: ['mkv'],
+      videoCodecs: ['hevc'],
+      audioCodecs: ['aac'],
+      hdrFormats: ['dolby_vision', ...nativeHdrFormats],
+    );
 
     test('a pending path claims from gpu-next once verified', () async {
       final holder = DeviceProfileHolder()
@@ -114,7 +122,7 @@ void main() {
 
       await applyDetectedProfile(
         holder,
-        probed,
+        probedWithDv,
         InMemoryFetchLog(),
         platform: TargetPlatform.linux,
         isWeb: false,
@@ -130,7 +138,7 @@ void main() {
 
       await applyDetectedProfile(
         holder,
-        probed,
+        probedWithDv,
         InMemoryFetchLog(),
         platform: TargetPlatform.linux,
         isWeb: false,
