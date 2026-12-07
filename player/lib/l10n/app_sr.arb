@@ -1033,10 +1033,6 @@
     "@audioTracksEmpty": {
         "description": "Shown in the audio track sheet when the video has no audio tracks."
     },
-    "audioTrackSwitchFailed": "Није могуће променити аудио запис",
-    "@audioTrackSwitchFailed": {
-        "description": "Toast when the web player could not switch to the audio track the viewer picked."
-    },
     "castErrorUnreachableMydia": "Није могуће приступити уређају. Проверите да ли су оба уређаја на мрежи и упарена у Mydia апликацији.",
     "@castErrorUnreachableMydia": {
         "description": "Toast when casting to another Mydia player on a paired device could not connect."

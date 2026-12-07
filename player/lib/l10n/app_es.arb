@@ -224,7 +224,6 @@
   "shellOfflineNavBlocked": "Conéctate al servidor para acceder a esto",
   "audioTracksTitle": "Pistas de audio",
   "audioTracksEmpty": "No hay pistas de audio disponibles",
-  "audioTrackSwitchFailed": "No se pudo cambiar la pista de audio",
   "castErrorUnreachableMydia": "No se pudo conectar con el dispositivo. Comprueba que ambos estén en línea y emparejados en Mydia.",
   "castErrorUnreachable": "El dispositivo no pudo acceder a tu contenido. Comprueba que ambos estén en la misma red y que tu cortafuegos no bloquee Mydia.",
   "castErrorUnreachableWithPort": "El dispositivo no pudo acceder a tu contenido. Comprueba que ambos estén en la misma red y que tu cortafuegos no bloquee Mydia. Permite las conexiones entrantes en el puerto {port}.",

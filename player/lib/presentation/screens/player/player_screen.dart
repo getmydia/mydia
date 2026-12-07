@@ -717,6 +717,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// [_serverAudioStreams] on the web, applied once the list lands.
   String? _pendingInitialAudio;
 
+  /// Whether the web load has reached its resume position. The initial
+  /// audio pick waits for it: its reopen reads the player's position, which
+  /// is near zero until a resumed web load has sought.
+  bool _webStartSettled = false;
+
   /// Bumped by every web audio pick, so one still waiting behind a source
   /// switch drops itself when a newer one arrives.
   int _audioPickGeneration = 0;
@@ -1882,6 +1887,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _serverSubtitleTracks = [];
     _serverAudioStreams = null;
     _pendingInitialAudio = null;
+    _webStartSettled = false;
     _showId = widget.showId;
     _seasonNumber = widget.seasonNumber;
     _upNext.clearSeason();
@@ -3733,9 +3739,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final audio = play == null && !isSourceSwitch
         ? widget.audioTrack
         : audioTrack;
-    if (audio != null && kIsWeb && _serverAudioStreams == null) {
-      // The web list comes from the server and may still be on its way;
-      // [_fetchServerAudio] applies the pick when it lands.
+    if (audio != null && kIsWeb) {
+      // Applied by [_applyPendingInitialAudio] once the server's list has
+      // landed and the load has reached its resume position below.
       _pendingInitialAudio = audio;
     } else if (audio != null) {
       await selectTrack(TrackKind.audio, audio);
@@ -3760,6 +3766,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
       }
+    }
+    if (kIsWeb) {
+      _webStartSettled = true;
+      unawaited(_applyPendingInitialAudio());
     }
 
     // The bar a position has to clear to count as playback: the plan's
@@ -4102,9 +4112,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     debugPrint(
       '[PlayerScreen] ${_audioTracks.length} audio tracks from the server',
     );
+    await _applyPendingInitialAudio();
+  }
+
+  /// Applies a remote `LoadContent`'s first audio pick on the web once both
+  /// the server's list and the resume position are in place, whichever
+  /// arrives last. Consumed once.
+  Future<void> _applyPendingInitialAudio() async {
     final pending = _pendingInitialAudio;
+    if (pending == null || _serverAudioStreams == null || !_webStartSettled) {
+      return;
+    }
     _pendingInitialAudio = null;
-    if (pending != null) await selectTrack(TrackKind.audio, pending);
+    await selectTrack(TrackKind.audio, pending);
   }
 
   /// Rebuilds [_audioTracks] and [_selectedAudioTrack] from
