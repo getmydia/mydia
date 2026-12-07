@@ -276,5 +276,54 @@ void main() {
         c.dispose();
       });
     });
+
+    test('a source that arrives while another provider builds it', () {
+      // The app's cold start: the store loads after the reconnector is up,
+      // and the first read of the new source comes from elsewhere (node
+      // registrations), so sourcesProvider flushes inside that build.
+      fakeAsync((async) {
+        final source = _Scripted();
+        final upstream = _Upstream([]);
+        final c = ProviderContainer(
+          overrides: [
+            sourcesProvider.overrideWith((ref) => ref.watch(upstream.provider)),
+            mediaSourceProvider.overrideWith((ref, id) {
+              // As the real provider does.
+              final exists = ref.watch(
+                sourcesProvider.select((all) => all.any((s) => s.id == id)),
+              );
+              return exists ? source : null;
+            }),
+            invalidatorProvider.overrideWithValue(invalidator),
+          ],
+        );
+        addTearDown(c.dispose);
+        c.read(sourceReconnectorProvider);
+
+        c.read(upstream.provider.notifier).set([source.source]);
+        expect(c.read(mediaSourceProvider(_id)), same(source));
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 2));
+        expect(source.checks, 1);
+      });
+    });
   });
+}
+
+class _UpstreamNotifier extends Notifier<List<Source>> {
+  _UpstreamNotifier(this._initial);
+  final List<Source> _initial;
+
+  @override
+  List<Source> build() => _initial;
+
+  void set(List<Source> next) => state = next;
+}
+
+class _Upstream {
+  _Upstream(List<Source> initial)
+    : provider = NotifierProvider<_UpstreamNotifier, List<Source>>(
+        () => _UpstreamNotifier(initial),
+      );
+  final NotifierProvider<_UpstreamNotifier, List<Source>> provider;
 }

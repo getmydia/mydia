@@ -186,16 +186,28 @@ final sourceReconnectorProvider = Provider<SourceReconnector>((ref) {
     }
   }
 
-  ref.listen(
-    sourcesProvider,
-    (_, sources) => sync(sources),
-    fireImmediately: true,
-  );
+  // A change to the list can be noticed while another provider is building
+  // a source of it (the first read of a new source flushes sourcesProvider
+  // from inside mediaSourceProvider's build), and listening to that source
+  // then would read it half-built. So a change is followed one microtask
+  // later, against the list as it stands by then.
+  var disposed = false;
+  var pending = false;
+  ref.listen(sourcesProvider, (_, _) {
+    if (pending) return;
+    pending = true;
+    scheduleMicrotask(() {
+      pending = false;
+      if (!disposed) sync(ref.read(sourcesProvider));
+    });
+  });
+  sync(ref.read(sourcesProvider));
   final events = ref
       .read(connectionRefreshBusProvider)
       .events
       .listen((_) => reconnector.checkAllNow());
   ref.onDispose(() {
+    disposed = true;
     unawaited(events.cancel());
     for (final s in subscriptions.values) {
       s.close();
