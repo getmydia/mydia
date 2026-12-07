@@ -617,6 +617,24 @@ same path. Windows has its own native side, described under "The Windows
 surface" below. Every other platform keeps media_kit's `Video` widget and
 stock libraries.
 
+### Screen wakelock and backgrounding, on either output
+
+Keeping the screen on while playing and pausing when the app goes to the
+background (`paused` or `detached`, never `inactive` or `hidden`) are
+`PlaybackSessionPolicy`'s (`core/player/playback_session_policy.dart`), one
+per `Player`. `PlayerScreen` creates and disposes it in `_setPlayer`, the only
+writer of `_player`. media_kit's `Video` has its own copies of both rules and
+is built with them off (`wakelock: false`,
+`pauseUponEnteringBackgroundMode: false`): the surface never builds `Video`,
+and before this it played with the screen auto-locking and carried on as audio
+in the background. The wakelock is a process-wide count
+(`ScreenWakelockCounter`), so a superseded load releasing cannot turn the
+screen off under its replacement. iOS `BackgroundSuspension` still stops the
+GPU output natively, since `didEnterBackground` can arrive before Dart sees
+`paused`. The log carries `[Playback] wakelock on`/`off`,
+`[Playback] paused for background` and `[PlayerScreen] Video output: ...`.
+Design: `design/specs/2026-12-06-player-playback-session-policy-design.md`.
+
 ### The surface path
 
 `PlayerVideoSurface` (`presentation/widgets/video_surface/`) is an
