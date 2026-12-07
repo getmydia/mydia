@@ -11,16 +11,6 @@ defmodule Mydia.Indexers.Cardigann.Wasm.EngineCacheTest do
   @moduletag timeout: 180_000
 
   setup do
-    # Needs the Wasmex built from source with patches/wasmex (WASMEX_BUILD=1,
-    # which devenv and ci.yml set). With the precompiled NIF the engine falls
-    # back to compiling in memory and nothing here can be observed.
-    unless patched_nif?() do
-      flunk(
-        "the Wasmex NIF lacks the Mydia patch (precompile_component_to_file): " <>
-          "build it from source with WASMEX_BUILD=1 and `mix deps.compile wasmex --force`"
-      )
-    end
-
     {:ok, bytes} = Artifact.load()
     sha = Artifact.sha256(bytes)
 
@@ -141,17 +131,13 @@ defmodule Mydia.Indexers.Cardigann.Wasm.EngineCacheTest do
 
   test "downloads the published .cwasm instead of compiling, and caches it", ctx do
     {:ok, bytes} = Artifact.load()
-    built = Path.join(ctx.dir, "ci-built.cwasm")
 
-    :ok =
-      Wasmex.Engine.precompile_component_to_file(
+    {:ok, cwasm} =
+      Wasmex.Engine.precompile_component(
         Mydia.Indexers.Cardigann.Wasm.EngineConfig.ci_engine(),
-        bytes,
-        built
+        bytes
       )
 
-    cwasm = File.read!(built)
-    File.rm!(built)
     bypass = Bypass.open()
 
     Bypass.expect_once(bypass, "GET", "/cw/" <> Artifact.cwasm_asset_name(), fn conn ->
@@ -218,13 +204,6 @@ defmodule Mydia.Indexers.Cardigann.Wasm.EngineCacheTest do
         :error -> Application.delete_env(:mydia, key)
       end
     end)
-  end
-
-  defp patched_nif? do
-    Wasmex.Native.malloc_trim()
-    true
-  rescue
-    ErlangError -> false
   end
 
   defp file_sha256(path), do: path |> File.read!() |> Artifact.sha256()

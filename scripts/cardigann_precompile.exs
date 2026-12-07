@@ -40,21 +40,14 @@ bytes = File.read!(wasm)
 File.mkdir_p!(out)
 cwasm = Path.join(out, String.replace_suffix(asset, ".gz", ""))
 
-{us, :ok} =
-  :timer.tc(fn ->
-    Wasmex.Engine.precompile_component_to_file(EngineConfig.ci_engine(), bytes, cwasm)
-  end)
+{us, {:ok, artifact}} =
+  :timer.tc(fn -> Wasmex.Engine.precompile_component(EngineConfig.ci_engine(), bytes) end)
+
+File.write!(cwasm, artifact)
 
 IO.puts("precompiled in #{div(us, 1000)} ms, #{File.stat!(cwasm).size} bytes")
 
-{:ok, store} =
-  Wasmex.Components.Store.new_wasi(
-    %Wasmex.Wasi.WasiP2Options{inherit_stdin: false, inherit_stdout: false, inherit_stderr: false},
-    nil,
-    EngineConfig.runtime_engine()
-  )
-
-case Wasmex.Components.Component.deserialize_file(store, cwasm, bytes) do
+case Wasmex.Components.Component.unsafe_deserialize_file(cwasm, EngineConfig.runtime_engine()) do
   {:ok, _} -> IO.puts("the native runtime engine accepts it")
   {:error, reason} -> raise "the native runtime engine rejects the CI .cwasm: #{inspect(reason)}"
 end

@@ -59,7 +59,8 @@ updates:
   #   fine       fineVersion and its sha256; arrives through lazy_html
   #   lazy_html  the lexbor override copies into a directory named after the
   #              commit lazy_html's Makefile expects
-  #   wasmex     wasmexVersion and four per-platform NIF hashes
+  #   wasmex     patches/wasmex/isa-baseline.patch, @dep_patches in mix.exs and
+  #              nix/wasmex-Cargo.lock move with it
   #   heroicons  fetchFromGitHub rev and hash
   - package-ecosystem: mix
     directory: /

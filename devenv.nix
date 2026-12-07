@@ -260,8 +260,9 @@ in
     # IEx shell history.
     ERL_AFLAGS = "-kernel shell_history enabled";
 
-    # Wasmex carries a local patch in its Rust half (patches/wasmex), so it is
-    # built from source instead of downloading its precompiled NIF. The first
+    # Wasmex carries a local patch in its Rust half (patches/wasmex: a portable
+    # ISA baseline for the CI-built Cardigann .cwasm), so it is built from
+    # source instead of downloading its precompiled NIF. The first
     # build compiles wasmtime (several minutes); it is cached in deps/ and _build/.
     WASMEX_BUILD = "1";
 
