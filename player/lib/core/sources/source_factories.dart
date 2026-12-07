@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/sources/source_error.dart';
 import '../p2p/local_proxy_service.dart';
 import '../p2p/p2p_service.dart';
-import 'connection/connection_refresh_bus.dart';
 import 'connection/racing_connection.dart';
 import 'jellyfin/jellyfin_client.dart';
 import 'jellyfin/jellyfin_connections.dart';
@@ -108,10 +107,6 @@ PlexMediaSource _plex(Ref ref, Source source) {
     refetch: () =>
         _rediscoverPlex(ref, source, http, secrets, identity, rediscoveries),
   );
-  final events = ref
-      .read(connectionRefreshBusProvider)
-      .events
-      .listen((_) => unawaited(connection.refresh()));
   return PlexMediaSource(
     source: source,
     client: PlexServerClient(
@@ -124,7 +119,6 @@ PlexMediaSource _plex(Ref ref, Source source) {
         _flagReauth(ref, source);
       },
     ),
-    onDispose: events.cancel,
   );
 }
 
@@ -204,10 +198,6 @@ StashMediaSource _stash(Ref ref, Source source) {
     connection: source.server.connections.first,
     probe: (base) => stashProbe(http, base, apiKey.call),
   );
-  final events = ref
-      .read(connectionRefreshBusProvider)
-      .events
-      .listen((_) => unawaited(connection.refresh()));
   return StashMediaSource(
     source: source,
     client: StashClient(
@@ -219,7 +209,6 @@ StashMediaSource _stash(Ref ref, Source source) {
         _flagReauth(ref, source);
       },
     ),
-    onDispose: events.cancel,
   );
 }
 
@@ -237,10 +226,6 @@ JellyfinMediaSource _jellyfin(Ref ref, Source source) {
     refetch: () =>
         _rediscoverJellyfin(ref, source, http, () => connection.currentBase),
   );
-  final events = ref
-      .read(connectionRefreshBusProvider)
-      .events
-      .listen((_) => unawaited(connection.refresh()));
   return JellyfinMediaSource(
     source: source,
     client: JellyfinClient(
@@ -255,7 +240,6 @@ JellyfinMediaSource _jellyfin(Ref ref, Source source) {
         _flagReauth(ref, source);
       },
     ),
-    onDispose: events.cancel,
   );
 }
 
@@ -337,16 +321,10 @@ MydiaSource buildMydiaSource(Ref ref, Source source) {
     onUnauthorized: () => _flagReauth(ref, source),
     isCredentialsAbsent: () => credentialsAbsent,
   );
-  late final MydiaSource media;
-  final events = ref
-      .read(connectionRefreshBusProvider)
-      .events
-      .listen((_) => unawaited(media.checkConnection()));
-  return media = MydiaSource(
+  return MydiaSource(
     source: source,
     client: client,
     proxy: () => ref.read(localProxyServiceProvider),
-    onDispose: events.cancel,
   );
 }
 

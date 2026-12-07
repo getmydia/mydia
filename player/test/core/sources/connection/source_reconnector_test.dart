@@ -496,13 +496,17 @@ void main() {
   group('sourceReconnectorProvider', () {
     late List<Source> sources;
     late Map<SourceId, MediaSource> built;
+    late List<SourceId> buildCalls;
     late _RecordingInvalidator invalidator;
 
     ProviderContainer container() {
       final c = ProviderContainer(
         overrides: [
           sourcesProvider.overrideWith((ref) => sources),
-          mediaSourceProvider.overrideWith((ref, id) => built[id]),
+          mediaSourceBuilderProvider.overrideWithValue((ref, source) {
+            buildCalls.add(source.id);
+            return built[source.id]!;
+          }),
           invalidatorProvider.overrideWithValue(invalidator),
         ],
       );
@@ -512,19 +516,35 @@ void main() {
 
     setUp(() {
       invalidator = _RecordingInvalidator();
+      buildCalls = [];
     });
 
-    test('removing the source cancels its timer', () {
+    test('reading sourceReconnectorProvider builds zero saved sources', () {
       fakeAsync((async) {
         final source = _Scripted();
         sources = [source.source];
         built = {_id: source};
         final c = container();
+        async.elapse(const Duration(minutes: 5));
+        expect(buildCalls, isEmpty);
+        expect(source.checks, 0);
+        expect(async.pendingTimers, isEmpty);
+        c.dispose();
+      });
+    });
+
+    test('building mediaSourceProvider attaches it and removal forgets it', () {
+      fakeAsync((async) {
+        final source = _Scripted();
+        sources = [source.source];
+        built = {_id: source};
+        final c = container();
+        c.read(mediaSourceProvider(_id));
+        expect(buildCalls, [_id]);
         async.elapse(const Duration(seconds: 1));
         sources = [];
         c.invalidate(sourcesProvider);
-        c.read(sourceReconnectorProvider);
-        async.flushMicrotasks();
+        c.read(sourcesProvider);
         async.elapse(const Duration(minutes: 10));
         expect(source.checks, 0);
         expect(async.pendingTimers, isEmpty);
@@ -532,35 +552,40 @@ void main() {
       });
     });
 
-    test('follows a rebuilt source instance', () {
+    test('follows a rebuilt source instance and preserves wasUnreachable', () {
       fakeAsync((async) {
-        final first = _Scripted();
+        final first = _Scripted(status: SourceConnectionStatus.unreachable);
         sources = [first.source];
         built = {_id: first};
         final c = container();
-        final second = _Scripted();
+        c.read(mediaSourceProvider(_id));
+
+        final second = _Scripted(status: SourceConnectionStatus.remote);
         built = {_id: second};
         c.invalidate(mediaSourceProvider(_id));
-        c.read(sourceReconnectorProvider);
+        c.read(mediaSourceProvider(_id));
         async.flushMicrotasks();
-        async.elapse(const Duration(seconds: 2));
+        expect(invalidator.calls, [SourceRules.reconnected(_id)]);
+        async.elapse(const Duration(seconds: 10));
         expect(first.checks, 0);
-        expect(second.checks, 1);
+        expect(second.checks, 0);
         c.dispose();
       });
     });
 
-    test('a resume ping checks unreachable sources now', () {
+    test('a resume ping checks attached unreachable sources once', () {
       fakeAsync((async) {
         final source = _Scripted();
         sources = [source.source];
         built = {_id: source};
         final c = container();
+        c.read(mediaSourceProvider(_id));
         c
             .read(connectionRefreshBusProvider)
             .ping(ConnectionRefreshReason.resume);
         async.flushMicrotasks();
         expect(source.checks, 1);
+        expect(source.refetches, [true]);
         c.dispose();
       });
     });
@@ -571,59 +596,11 @@ void main() {
         sources = [source.source];
         built = {_id: source};
         final c = container();
+        c.read(mediaSourceProvider(_id));
         async.elapse(const Duration(seconds: 2));
         expect(invalidator.calls, [SourceRules.reconnected(_id)]);
         c.dispose();
       });
     });
-
-    test('a source that arrives while another provider builds it', () {
-      // The app's cold start: the store loads after the reconnector is up,
-      // and the first read of the new source comes from elsewhere (node
-      // registrations), so sourcesProvider flushes inside that build.
-      fakeAsync((async) {
-        final source = _Scripted();
-        final upstream = _Upstream([]);
-        final c = ProviderContainer(
-          overrides: [
-            sourcesProvider.overrideWith((ref) => ref.watch(upstream.provider)),
-            mediaSourceProvider.overrideWith((ref, id) {
-              // As the real provider does.
-              final exists = ref.watch(
-                sourcesProvider.select((all) => all.any((s) => s.id == id)),
-              );
-              return exists ? source : null;
-            }),
-            invalidatorProvider.overrideWithValue(invalidator),
-          ],
-        );
-        addTearDown(c.dispose);
-        c.read(sourceReconnectorProvider);
-
-        c.read(upstream.provider.notifier).set([source.source]);
-        expect(c.read(mediaSourceProvider(_id)), same(source));
-        async.flushMicrotasks();
-        async.elapse(const Duration(seconds: 2));
-        expect(source.checks, 1);
-      });
-    });
   });
-}
-
-class _UpstreamNotifier extends Notifier<List<Source>> {
-  _UpstreamNotifier(this._initial);
-  final List<Source> _initial;
-
-  @override
-  List<Source> build() => _initial;
-
-  void set(List<Source> next) => state = next;
-}
-
-class _Upstream {
-  _Upstream(List<Source> initial)
-    : provider = NotifierProvider<_UpstreamNotifier, List<Source>>(
-        () => _UpstreamNotifier(initial),
-      );
-  final NotifierProvider<_UpstreamNotifier, List<Source>> provider;
 }

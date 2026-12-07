@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:player/core/auth/auth_storage.dart';
 import 'package:player/core/p2p/p2p_service.dart';
 import 'package:player/core/sources/connection/connection_refresh_bus.dart';
+import 'package:player/core/sources/connection/source_reconnector.dart';
 import 'package:player/core/sources/media_source.dart';
 import 'package:player/core/sources/mydia/mydia_credentials.dart';
 import 'package:player/core/sources/mydia/mydia_secrets.dart';
@@ -96,6 +97,7 @@ ProviderContainer _container(
 }) {
   final c = ProviderContainer(
     overrides: [
+      sourcesProvider.overrideWith((ref) => [guest]),
       sourceSecretsProvider.overrideWithValue(SourceSecrets(storage)),
       if (p2p != null) p2pServiceProvider.overrideWithValue(p2p),
       sourceHttpProvider.overrideWithValue(SourceHttp(client: client)),
@@ -210,7 +212,32 @@ void main() {
     expect(storage.reads, 2);
   });
 
-  test('a resume ping makes a Mydia source check its connection', () async {
+  test(
+    'a resume ping does not read credentials of an idle Mydia source',
+    () async {
+      final storage = _CountingStorage();
+      final p2p = _RecordingP2p();
+      await writeMydiaCredentials(
+        SourceSecrets(storage),
+        guest.account,
+        const MydiaCredentials(
+          instanceId: 'inst-2',
+          accessToken: 'at',
+          nodeAddr: '{"id":"n1"}',
+        ),
+      );
+      storage.reads = 0;
+      final c = _container(storage, p2p: p2p);
+      final source = c.read(_sourceProvider);
+      c.read(sourceReconnectorProvider).attach(guest.id, source);
+      c.read(connectionRefreshBusProvider).ping(ConnectionRefreshReason.resume);
+      await pumpEventQueue();
+      expect(storage.reads, 0);
+      expect(p2p.queries, isEmpty);
+    },
+  );
+
+  test('a resume ping checks an already-used Mydia source once', () async {
     final storage = _CountingStorage();
     final p2p = _RecordingP2p();
     await writeMydiaCredentials(
@@ -223,10 +250,17 @@ void main() {
       ),
     );
     final c = _container(storage, p2p: p2p);
-    c.read(_sourceProvider);
+    final source = c.read(_sourceProvider);
+    c.read(sourceReconnectorProvider).attach(guest.id, source);
+    await source.client.request(_ping);
+    p2p.queries.clear();
+
     c.read(connectionRefreshBusProvider).ping(ConnectionRefreshReason.resume);
     await pumpEventQueue();
-    expect(p2p.queries, contains(contains('query ServerCompatibility')));
+    expect(
+      p2p.queries.where((q) => q.contains('query ServerCompatibility')),
+      hasLength(1),
+    );
   });
 
   test(

@@ -278,56 +278,25 @@ class _Cooldown {
   }
 }
 
-/// The app's one reconnector, following every source in [sourcesProvider].
-/// `app.dart` reads it once at start.
+/// The app's one reconnector. Built sources attach lazily from
+/// [mediaSourceProvider]; `app.dart` reads this once at start so it stays
+/// subscribed to [connectionRefreshBusProvider] and [sourcesProvider].
 final sourceReconnectorProvider = Provider<SourceReconnector>((ref) {
   final reconnector = SourceReconnector(
     invalidate: (targets) => ref.read(invalidatorProvider).invalidate(targets),
   );
-  final subscriptions = <SourceId, ProviderSubscription<MediaSource?>>{};
-
-  void sync(List<Source> sources) {
-    final ids = {for (final s in sources) s.id};
-    for (final id in subscriptions.keys.toList()) {
-      if (ids.contains(id)) continue;
-      subscriptions.remove(id)?.close();
-      reconnector.detach(id);
+  ref.listen(sourcesProvider, (_, next) {
+    final ids = {for (final s in next) s.id};
+    for (final id in reconnector.knownIds.toList()) {
+      if (!ids.contains(id)) reconnector.forget(id);
     }
-    for (final id in ids) {
-      subscriptions[id] ??= ref.listen(
-        mediaSourceProvider(id),
-        (_, media) => reconnector.attach(id, media),
-        fireImmediately: true,
-      );
-    }
-  }
-
-  // A change to the list can be noticed while another provider is building
-  // a source of it (the first read of a new source flushes sourcesProvider
-  // from inside mediaSourceProvider's build), and listening to that source
-  // then would read it half-built. So a change is followed one microtask
-  // later, against the list as it stands by then.
-  var disposed = false;
-  var pending = false;
-  ref.listen(sourcesProvider, (_, _) {
-    if (pending) return;
-    pending = true;
-    scheduleMicrotask(() {
-      pending = false;
-      if (!disposed) sync(ref.read(sourcesProvider));
-    });
   });
-  sync(ref.read(sourcesProvider));
   final events = ref
       .read(connectionRefreshBusProvider)
       .events
       .listen((_) => reconnector.onRefreshBus());
   ref.onDispose(() {
-    disposed = true;
     unawaited(events.cancel());
-    for (final s in subscriptions.values) {
-      s.close();
-    }
     reconnector.dispose();
   });
   return reconnector;
