@@ -47,7 +47,7 @@ class _FakeReconnector extends SourceReconnector {
   final pending = Completer<void>();
 
   @override
-  Future<void> retryNow(SourceId id) {
+  Future<void> retryNow(SourceId id, {bool refetch = true}) {
     retried.add(id);
     return pending.future;
   }
