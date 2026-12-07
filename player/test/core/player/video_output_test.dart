@@ -72,6 +72,16 @@ void main() {
     );
   });
 
+  test('linux keeps the texture without the gpu-next render API', () {
+    expect(
+      _choose(
+        platform: TargetPlatform.linux,
+        linux: const SurfaceEligibility(surface: true, gpuNextRenderer: false),
+      ),
+      VideoOutputPath.texture,
+    );
+  });
+
   test('linux respects the legacy hatch and the recorded failure', () {
     expect(
       _choose(

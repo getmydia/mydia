@@ -32,7 +32,8 @@ int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
 ///
 /// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
 /// resolving the live host OS version should pass [currentIosMajorVersion].
-/// Linux follows the plugin's probe, [linux].
+/// Linux follows the plugin's probe, [linux]: the surface renders only
+/// through the gpu-next render API, so it needs both.
 bool supportsSurface({
   required TargetPlatform platform,
   required bool isWeb,
@@ -43,7 +44,7 @@ bool supportsSurface({
   return switch (platform) {
     TargetPlatform.macOS => true,
     TargetPlatform.iOS => (iosMajorVersion ?? 0) >= minIosHdrMajorVersion,
-    TargetPlatform.linux => linux.surface,
+    TargetPlatform.linux => linux.surface && linux.gpuNextRenderer,
     _ => false,
   };
 }
