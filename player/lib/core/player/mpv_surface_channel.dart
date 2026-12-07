@@ -2,6 +2,8 @@
 /// and iOS, `linux/runner/mpv_surface/` on Linux.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
@@ -241,9 +243,35 @@ class MpvSurfaceChannel implements MpvSurface {
   /// and [surfaceLost]: each `receiveBroadcastStream` call installs its own
   /// handler on the channel, so a second one would take the first's events
   /// and its cancel would stop the plugin sending to both.
-  static final Stream<Map<Object?, Object?>> _events = _display
-      .receiveBroadcastStream()
-      .map((event) => event as Map<Object?, Object?>);
+  static final StreamController<Map<Object?, Object?>> _events =
+      StreamController<Map<Object?, Object?>>.broadcast(
+        onListen: _listenToPlugin,
+        onCancel: _cancelPlugin,
+      );
+  // Cancelled by _cancelPlugin, when the last listener of _events goes.
+  // ignore: cancel_subscriptions
+  static StreamSubscription<Object?>? _pluginSubscription;
+
+  /// The newest display event while the channel is listened to. The plugin
+  /// replays its description only when the channel's first listener
+  /// arrives, so a [display] listener that joins while [surfaceLost] (or
+  /// another [display]) keeps the channel open gets this one first.
+  static Map<Object?, Object?>? _lastDisplay;
+
+  static void _listenToPlugin() {
+    _pluginSubscription = _display.receiveBroadcastStream().listen((raw) {
+      final event = raw as Map<Object?, Object?>;
+      if (event['event'] == null) _lastDisplay = event;
+      _events.add(event);
+    }, onError: _events.addError);
+  }
+
+  static Future<void> _cancelPlugin() async {
+    final subscription = _pluginSubscription;
+    _pluginSubscription = null;
+    _lastDisplay = null;
+    await subscription?.cancel();
+  }
 
   static List<double> _rectArg(Rect rect) => [
     rect.left,
@@ -333,11 +361,16 @@ class MpvSurfaceChannel implements MpvSurface {
   }
 
   @override
-  Stream<DisplayInfo> get display =>
-      _events.where((event) => event['event'] == null).map(DisplayInfo.fromMap);
+  Stream<DisplayInfo> get display async* {
+    final last = _lastDisplay;
+    if (last != null) yield DisplayInfo.fromMap(last);
+    yield* _events.stream
+        .where((event) => event['event'] == null)
+        .map(DisplayInfo.fromMap);
+  }
 
   @override
-  Stream<int> get surfaceLost => _events
+  Stream<int> get surfaceLost => _events.stream
       .where((event) => event['event'] == 'surfaceLost')
       .map((event) => event['handle'])
       .where((handle) => handle is int)

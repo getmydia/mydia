@@ -254,6 +254,56 @@ void main() {
       expect(lost, [9]);
     });
 
+    test(
+      'a display listener that joins late gets the latest description',
+      () async {
+        const events = EventChannel('mydia/mpv-surface/display');
+        var listens = 0;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockStreamHandler(
+              events,
+              MockStreamHandler.inline(
+                onListen: (arguments, sink) {
+                  listens++;
+                  // The plugin replays only on the channel's first listen.
+                  sink.success({'screenName': 'DP-$listens', 'hdr': true});
+                },
+              ),
+            );
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockStreamHandler(events, null),
+        );
+        const surface = MpvSurfaceChannel();
+        final lost = surface.surfaceLost.listen((_) {});
+        final first = <DisplayInfo>[];
+        final a = surface.display.listen(first.add);
+        await pumpEventQueue();
+        await a.cancel();
+
+        // Stats closed and reopened while surfaceLost keeps the channel open.
+        final second = <DisplayInfo>[];
+        final b = surface.display.listen(second.add);
+        await pumpEventQueue();
+        await b.cancel();
+        await lost.cancel();
+
+        expect(listens, 1);
+        expect(first.map((d) => d.screenName), ['DP-1']);
+        expect(second.map((d) => d.screenName), ['DP-1']);
+
+        // With every listener gone the cache goes too: the next listen gets
+        // the plugin's fresh replay, not a stale copy before it.
+        final third = <DisplayInfo>[];
+        final c = surface.display.listen(third.add);
+        await pumpEventQueue();
+        await c.cancel();
+        expect(third.map((d) => d.screenName), ['DP-2']);
+      },
+    );
+
     test('surfaceEligibilityProvider never completes with an error', () async {
       // Not a map: invokeMapMethod throws a TypeError, which the channel
       // does not catch itself.
