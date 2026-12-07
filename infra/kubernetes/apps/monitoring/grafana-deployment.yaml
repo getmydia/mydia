@@ -34,7 +34,7 @@ spec:
                     operator: Exists
       containers:
         - name: grafana
-          image: grafana/grafana:13.2.5
+          image: grafana/grafana:13.2.7
           env:
             - name: GF_SECURITY_ADMIN_PASSWORD
               valueFrom:
