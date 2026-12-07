@@ -60,19 +60,20 @@ A plain class, one per `Player`, in the style of `FullscreenController`:
 class PlaybackSessionPolicy {
   PlaybackSessionPolicy({
     required Player player,
-    ScreenWakelock wakelock = const WakelockPlusScreenWakelock(),
-    AppLifecycleSource? lifecycle, // defaults to an AppLifecycleListener
+    ScreenWakelockCounter? wakelock, // defaults to ScreenWakelockCounter.shared
   });
 
+  void handleLifecycle(AppLifecycleState state); // fed by an AppLifecycleListener
   void dispose();
 }
 ```
 
 - **Wakelock.** Subscribes to `player.stream.playing` and reads
   `player.state.playing` at construction. Playing acquires, not playing
-  releases, and `dispose` releases. `ScreenWakelock` is a two-method seam
-  (`enable`, `disable`) over `wakelock_plus`, so tests run without the plugin.
-  Acquire and release are idempotent per policy. A process-wide count makes a
+  releases, and `dispose` releases. `ScreenWakelockCounter`
+  (`lib/core/player/screen_wakelock.dart`) is a process-wide count over
+  `wakelock_plus`, with the toggle injectable so tests run without the plugin.
+  Acquire and release are idempotent per policy, and the count makes a
   disposed policy unable to release a lock a newer policy holds; this matters
   because a superseded load and its replacement briefly overlap.
 - **Background.** On `AppLifecycleState.paused` or `detached`, if the player is
@@ -117,7 +118,8 @@ and Windows gain both rules.
 ## Testing
 
 - `test/core/player/playback_session_policy_test.dart`, with a fake `Player`
-  stream, a recording `ScreenWakelock` and a driven `AppLifecycleSource`:
+  stream, a `ScreenWakelockCounter` over a recording toggle, and
+  lifecycle states fed to `handleLifecycle`:
   - the wakelock follows `playing` both ways, starting from either state;
   - `dispose` releases it and ignores later stream events;
   - a disposed policy does not release a newer policy's lock;
