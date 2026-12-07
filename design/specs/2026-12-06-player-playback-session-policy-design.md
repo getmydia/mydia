@@ -86,7 +86,10 @@ class PlaybackSessionPolicy {
   transition left to pause on, so it is paused once its position first
   moves. Not at its first frame: a source switch waits for that advance before
   it lands, and would otherwise time out and end the new source's session.
-  Returning before the advance cancels the pending pause.
+  Returning before the advance cancels the pending pause. While a source
+  switch is in flight (`PlayerScreen._switchingSource`, passed as
+  `deferPause`) the pause waits for the first position event after the switch
+  has landed, since the switch takes its own first position as the baseline.
 - **Logging.** `[Playback] wakelock on` and `[Playback] wakelock off`, and
   `[Playback] paused for background`, so a log report answers what this one
   could not.

@@ -622,7 +622,8 @@ stock libraries.
 Keeping the screen on while playing and pausing when the app goes to the
 background (`paused` or `detached`, never `inactive` or `hidden`; playback
 that starts while already there is paused once its position first moves, so
-a source switch still sees the advance it waits for) are
+a source switch still sees the advance it waits for, and not before an
+in-flight switch has landed) are
 `PlaybackSessionPolicy`'s (`core/player/playback_session_policy.dart`), one
 per `Player`. `PlayerScreen` creates and disposes it in `_setPlayer`, the only
 writer of `_player`. media_kit's `Video` has its own copies of both rules and

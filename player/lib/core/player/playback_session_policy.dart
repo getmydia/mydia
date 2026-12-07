@@ -19,16 +19,27 @@ class PlaybackSessionPolicy {
   PlaybackSessionPolicy({
     required Player player,
     ScreenWakelockCounter? wakelock,
+    bool Function()? deferPause,
   }) : _player = player,
-       _wakelock = wakelock ?? ScreenWakelockCounter.shared {
+       _wakelock = wakelock ?? ScreenWakelockCounter.shared,
+       _deferPause = deferPause ?? _never {
     _backgrounded = _isBackground(WidgetsBinding.instance.lifecycleState);
     _playing = player.stream.playing.listen(_onPlaying);
     _lifecycle = AppLifecycleListener(onStateChange: handleLifecycle);
     _onPlaying(player.state.playing);
   }
 
+  static bool _never() => false;
+
   final Player _player;
   final ScreenWakelockCounter _wakelock;
+
+  /// True while a source switch is in flight. The switch plays its
+  /// replacement and waits for the position to move past the first value it
+  /// sees; a pause landing on that value would time the switch out and end
+  /// the new source's session. So playback that started in the background
+  /// is paused on the first position event after the switch has landed.
+  final bool Function() _deferPause;
   late final StreamSubscription<bool> _playing;
   late final AppLifecycleListener _lifecycle;
   bool _holding = false;
@@ -84,7 +95,7 @@ class PlaybackSessionPolicy {
     _cancelPauseOnAdvance();
     final start = _player.state.position;
     _pauseOnAdvance = _player.stream.position.listen((position) {
-      if (position == start) return;
+      if (position == start || _deferPause()) return;
       _cancelPauseOnAdvance();
       if (_backgrounded && _player.state.playing) _pauseForBackground();
     });

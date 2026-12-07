@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:player/core/playback/playback_controller.dart'
+    show awaitFirstAdvance;
 import 'package:player/core/player/playback_session_policy.dart';
 import 'package:player/core/player/screen_wakelock.dart';
 
@@ -200,6 +202,41 @@ void main() {
     fake.setPosition(const Duration(milliseconds: 200));
     await pumpEventQueue();
     expect(fake.pauseCalls, 0);
+  });
+
+  test('a backgrounded source switch lands before the pause', () async {
+    final fake = _FakePlatformPlayer(playing: true);
+    var switching = false;
+    final player = Player(platformPlayer: fake);
+    final policy = PlaybackSessionPolicy(
+      player: player,
+      wakelock: counter,
+      deferPause: () => switching,
+    );
+    addTearDown(policy.dispose);
+
+    // The phone locks while the old source plays: paused at once.
+    policy.handleLifecycle(AppLifecycleState.paused);
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 1);
+
+    // A switch opens the replacement, plays it, then waits for it to advance
+    // past the first position it sees, as `replaceSource` does.
+    switching = true;
+    fake.setPlaying(true);
+    final landed = awaitFirstAdvance(
+      player.stream.position,
+      timeout: const Duration(seconds: 5),
+    );
+    fake.setPosition(const Duration(seconds: 30)); // the seek lands
+    fake.setPosition(const Duration(seconds: 30, milliseconds: 200));
+    await landed;
+    expect(fake.pauseCalls, 1, reason: 'no pause while the switch is open');
+
+    switching = false;
+    fake.setPosition(const Duration(seconds: 30, milliseconds: 400));
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 2, reason: 'paused once the switch has landed');
   });
 
   test('a position that has not moved does not pause', () async {

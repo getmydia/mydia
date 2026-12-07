@@ -427,7 +427,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _sessionPolicy?.dispose();
     _sessionPolicy = player == null
         ? null
-        : PlaybackSessionPolicy(player: player);
+        : PlaybackSessionPolicy(
+            player: player,
+            deferPause: () => _switchingSource,
+          );
     _player = player;
   }
 
