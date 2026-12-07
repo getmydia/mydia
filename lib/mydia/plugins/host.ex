@@ -27,25 +27,22 @@ defmodule Mydia.Plugins.Host do
 
   ## Resource limiting (KTD4)
 
-  `Wasmex.StoreLimits` caps linear memory on every store. Two residuals of the
-  beta component runtime narrow what that buys versus the core-wasm host:
+  `Wasmex.StoreLimits` caps linear memory on every store. Wasmex 0.18 installs
+  the limiter on component stores too, so the cap refuses both a component
+  whose minimum memory exceeds it and a runtime `memory.grow` past it. One
+  residual narrows what the host buys versus the core-wasm host:
 
-    * **Memory cap is instantiation-time only.** Wasmex 0.15 enforces
-      `StoreLimits.memory_size` when a component is instantiated (one whose
-      *minimum* linear memory exceeds the cap is refused), but does **not** cap
-      runtime `memory.grow` on a component store — a guest can allocate past the
-      cap at runtime. The cap therefore bounds a plugin's declared footprint, not
-      a runaway allocation.
-    * **No CPU metering.** Fuel is not available for component stores in Wasmex
-      0.15 (`set_fuel` rejects a `Components.Store`), so the forced-fuel dispatch
-      guard of the core-wasm host is dropped. With no fuel/epoch interruption, a
-      runaway guest's dirty-NIF thread is not reclaimed until it yields.
+    * **No fuel metering.** Fuel is not available for component stores
+      (`set_fuel` rejects a `Components.Store`), so the forced-fuel dispatch
+      guard of the core-wasm host is dropped. Since Wasmex 0.18 a call whose
+      deadline expires mid-guest requests a Wasmtime epoch interruption, which
+      stops guest code at its next epoch check; a guest blocked inside a host
+      callback or WASI operation still holds its thread until that returns.
 
-  The runtime guards that remain are the instantiation-time memory cap,
-  fresh-store isolation, and the per-call wall-clock timeout + `Process.exit(:kill)`
-  (which reclaims the Elixir process; the OS thread of a wedged guest is the
-  bounded residual). Both residuals are accepted under the curated-index trust
-  model and tracked as Wasmex upstream requests (see the plan's Deferred work).
+  The runtime guards are the memory cap, fresh-store isolation, and the
+  per-call wall-clock timeout (epoch interruption plus `Process.exit(:kill)`,
+  which reclaims the Elixir process). The fuel residual is accepted under the
+  curated-index trust model.
 
   ## Boundary (KTD2)
 

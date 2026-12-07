@@ -245,7 +245,7 @@ Prerequisites: Nix, devenv, and direnv (see `docs/contributing/setup.md`). Run `
 
 Always run `git` (especially `git commit`) from inside the devenv shell — i.e. with direnv loaded in the worktree, or via `devenv shell -- git commit -m "message"`.
 
-The pre-commit hooks (defined in `devenv.nix` under `git-hooks.hooks`) lint Rust via the pinned 1.96.0 toolchain. Running git outside the devenv environment can fail to find the toolchain on `PATH` and is not guaranteed to use the same compiler the hooks expect. devenv installs the hooks automatically on shell entry; it owns the generated `.pre-commit-config.yaml` (git-ignored).
+The pre-commit hooks (defined in `devenv.nix` under `git-hooks.hooks`) lint Rust via the toolchain pinned in `rust-toolchain.toml`. Running git outside the devenv environment can fail to find the toolchain on `PATH` and is not guaranteed to use the same compiler the hooks expect. devenv installs the hooks automatically on shell entry; it owns the generated `.pre-commit-config.yaml` (git-ignored).
 
 **Working with uncommitted changes:**
 

@@ -1,0 +1,86 @@
+diff -ru a/lib/wasmex/engine_config.ex b/lib/wasmex/engine_config.ex
+--- a/lib/wasmex/engine_config.ex
++++ b/lib/wasmex/engine_config.ex
+@@ -14,6 +14,7 @@
+     * `:memory_reservation` - Initial virtual address space to reserve for each linear memory, in bytes.
+     * `:memory_guard_size` - Size of the unmapped guard region around a linear memory, in bytes.
+     * `:memory_init_cow` - Whether to use copy-on-write mappings to initialize eligible linear memories. Support depends on the host platform and how the artifact was loaded.
++    * `:isa_baseline` - Mydia patch. Compile for the host triple without host CPU feature detection (x86-64-v2 on x86_64, the generic baseline on aarch64), so the artifact loads on any CPU of that architecture. Defaults to `false`.
+ 
+   These four tuning options default to `nil`, which uses Wasmtime's defaults.
+   Reservation and guard sizes are unsigned 64-bit byte counts. They tune virtual
+@@ -41,7 +42,8 @@
+             parallel_compilation: nil,
+             memory_reservation: nil,
+             memory_guard_size: nil,
+-            memory_init_cow: nil
++            memory_init_cow: nil,
++            isa_baseline: false
+ 
+   @type t :: %__MODULE__{
+           consume_fuel: boolean(),
+@@ -53,7 +55,8 @@
+           parallel_compilation: boolean() | nil,
+           memory_reservation: non_neg_integer() | nil,
+           memory_guard_size: non_neg_integer() | nil,
+-          memory_init_cow: boolean() | nil
++          memory_init_cow: boolean() | nil,
++          isa_baseline: boolean()
+         }
+ 
+   @doc ~S"""
+@@ -130,4 +133,10 @@
+   def wasm_backtrace_details(%__MODULE__{} = config, wasm_backtrace_details) do
+     %__MODULE__{config | wasm_backtrace_details: wasm_backtrace_details}
+   end
++
++  @doc "Mydia patch: compile for a portable ISA baseline instead of the host's CPU features."
++  @spec isa_baseline(t(), boolean()) :: t()
++  def isa_baseline(%__MODULE__{} = config, isa_baseline) when is_boolean(isa_baseline) do
++    %__MODULE__{config | isa_baseline: isa_baseline}
++  end
+ end
+diff -ru a/native/wasmex/Cargo.toml b/native/wasmex/Cargo.toml
+--- a/native/wasmex/Cargo.toml
++++ b/native/wasmex/Cargo.toml
+@@ -23,3 +23,4 @@
+ wasmtime-wasi-http = { version = "51.0.0", default-features = false, features = ["default-send-request", "p2"] }
+ wat = "1.263.0"
+ wit-parser = "0.263.0"
++target-lexicon = "0.13"
+diff -ru a/native/wasmex/src/engine.rs b/native/wasmex/src/engine.rs
+--- a/native/wasmex/src/engine.rs
++++ b/native/wasmex/src/engine.rs
+@@ -21,6 +21,7 @@
+     memory_reservation: Option<u64>,
+     memory_guard_size: Option<u64>,
+     memory_init_cow: Option<bool>,
++    isa_baseline: bool,
+ }
+ 
+ #[rustler::resource_impl()]
+@@ -110,6 +111,24 @@
+         config.memory_init_cow(enabled);
+     }
+ 
++    // Mydia patch: a portable artifact. Naming the host triple explicitly turns
++    // off host CPU feature detection, so Cranelift starts from the
++    // architecture's baseline; x86_64 then gets x86-64-v2.
++    if engine_config.isa_baseline {
++        config
++            .target(&target_lexicon::HOST.to_string())
++            .expect("the host triple is a valid target");
++
++        #[cfg(target_arch = "x86_64")]
++        for flag in ["has_sse3", "has_ssse3", "has_sse41", "has_sse42", "has_popcnt"] {
++            // SAFETY: every flag is a CPU feature implied by x86-64-v2, which
++            // wasmtime checks against the host when the artifact is loaded.
++            unsafe {
++                config.cranelift_flag_enable(flag);
++            }
++        }
++    }
++
+     config
+ }
+ 

@@ -62,11 +62,11 @@ Consumers:
   `fetch` downloads the asset into `priv/cardigann/`, or, when none is
   published, copies `out/cardigann.wasm` from a local build. With neither it
   warns and carries on; Cardigann wasm then reports unavailable.
-- The cached `.cwasm` and the memory saving need the patched Wasmex
-  (`patches/wasmex`, applied by `mix deps.patch`) built from source with
-  `WASMEX_BUILD=1`: the Dockerfile and the Nix package do. Without it the
-  engine still works, compiling in memory on every start and keeping the
-  compiler's heap.
+- Loading the published `.cwasm` needs the patched Wasmex (`patches/wasmex`,
+  applied by `mix deps.patch`, adds the portable ISA baseline) built from
+  source with `WASMEX_BUILD=1`: the Dockerfile and the Nix package do. The
+  local cache and the memory trim use upstream Wasmex calls and work without
+  it.
 
 ### The precompiled `.cwasm`
 
