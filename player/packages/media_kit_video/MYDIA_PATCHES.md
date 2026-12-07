@@ -110,9 +110,35 @@ it returns. A release that keeps queued redraws alive by reference without that
 second guarantee would pass the first check and let the render context outlive
 the mpv core.
 
+## macOS and iOS: the media_kit_hdr libs packages
+
+The macOS and iOS podspecs build the real plugin only when
+`common/darwin/Podspec/media_kit_utils.rb` finds a libs package in the app's
+`pubspec.lock`, and upstream looks only for `media_kit_libs_{ios,macos}_*`.
+The player takes libmpv from `media_kit_hdr_libs_ios` and
+`media_kit_hdr_libs_macos` instead, and those refuse to install next to the
+stock packages. Upstream's check therefore finds nothing and builds
+`Classes/stub`, which registers no channel handler. Every texture `Video`
+then fails with
+`MissingPluginException(No implementation found for method VideoOutputManager.Create on channel com.alexmercerind/media_kit_video)`
+and shows black. The HDR surface does not use this plugin, so macOS, where
+the surface starts, hid the failure. On iOS, where the surface fell back to the
+texture, it showed up as a black video.
+
+The patch also accepts `media_kit_hdr_libs_<platform>`. Those packages keep
+upstream's `Frameworks/.symlinks/mpv/<slice>` layout, so the podspecs' framework
+search paths need no change. `pod install` prints
+`media_kit: INFO: package:media_kit_hdr_libs_ios found` when it applies, and
+`media_kit: WARNING: package:media_kit_libs_ios_*** not found` when it does not.
+
+Retire this with the rest of the directory, or sooner if the player goes back
+to media_kit's stock libs packages.
+
 ## Retiring it
 
 Remove the directory and the override once a `media_kit_video` release finds
-an EGL display without a current context. Check by playing a video in the
-Linux build and looking for `H/W rendering with isolated EGL context.` on
-stdout (it is printed with `g_print`; the fallback messages go to stderr).
+an EGL display without a current context, and once either that release
+recognises the media_kit_hdr libs packages or the player no longer uses them.
+Check the first by playing a video in the Linux build and looking for
+`H/W rendering with isolated EGL context.` on stdout (it is printed with
+`g_print`; the fallback messages go to stderr).
