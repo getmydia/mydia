@@ -127,7 +127,7 @@ struct MpvWaylandSurface::Impl {
   // Render thread.
   void RenderMain(std::promise<std::string> started);
   std::string StartRendering();
-  void PresentBlack();
+  std::string PresentBlack();
   void RenderLoop();
   void PostLoss(const std::string& why);
   void StopRendering();
@@ -220,10 +220,12 @@ void MpvWaylandSurface::Impl::OnTagFailed(wp_image_description_v1* d,
 
 void MpvWaylandSurface::Impl::RenderMain(std::promise<std::string> started) {
   std::string error = StartRendering();
+  // The black frame is part of starting: a surface that cannot clear and
+  // swap cannot show video either, so it fails the attach.
+  if (error.empty()) error = PresentBlack();
   bool ok = error.empty();
   started.set_value(std::move(error));
   if (ok) {
-    PresentBlack();
     // An update that arrived before the callback was set would otherwise be
     // lost: the first pass asks the core unconditionally.
     {
@@ -280,7 +282,7 @@ std::string MpvWaylandSurface::Impl::StartRendering() {
   return "";
 }
 
-void MpvWaylandSurface::Impl::PresentBlack() {
+std::string MpvWaylandSurface::Impl::PresentBlack() {
   // Until mpv delivers its first video frame the subsurface would have no
   // buffer, and the toplevel is transparent over it (the mydia-video style):
   // the desktop shows through the player while the file opens. One opaque
@@ -295,12 +297,13 @@ void MpvWaylandSurface::Impl::PresentBlack() {
   auto clear_color =
       reinterpret_cast<ClearColorFn>(eglGetProcAddress("glClearColor"));
   auto clear = reinterpret_cast<ClearFn>(eglGetProcAddress("glClear"));
-  if (!clear_color || !clear) return;
+  if (!clear_color || !clear) return "glClear entry points";
   constexpr unsigned int kColorBufferBit = 0x00004000;  // GL_COLOR_BUFFER_BIT
   clear_color(0.0f, 0.0f, 0.0f, 1.0f);
   clear(kColorBufferBit);
-  if (!eglSwapBuffers(egl_display, egl_surface)) return;
+  if (!eglSwapBuffers(egl_display, egl_surface)) return "eglSwapBuffers";
   mpv_render_context_report_swap(render);
+  return "";
 }
 
 void MpvWaylandSurface::Impl::RenderLoop() {
