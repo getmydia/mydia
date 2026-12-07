@@ -3367,15 +3367,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // check passed. The playback reopens whatever source the player has now
     // at its current position, as a continuation that keeps the Why message
     // and the current plan's verification.
+    //
+    // [reason] names the package's answer (`attach: unavailable`,
+    // `start: timedOut`, ...) in the log, so a shared log says which of
+    // those cases sent this playback to the texture.
+    //
     // Whether this open's own start (the autoplay block below) is behind
     // it. Before then the player's paused state is the open's, not the
     // viewer's, so a recovery takes the start this open intended.
     var startupPlayDone = false;
     Future<Player> fallBackToTexture({
       required bool record,
+      required String reason,
       bool lostMidPlayback = false,
     }) async {
-      debugPrint('[PlayerScreen] Surface did not start; using the texture');
+      debugPrint(
+        '[PlayerScreen] Surface did not start ($reason, recorded=$record); '
+        'using the texture',
+      );
       _endSurfaceStart(player);
       _videoOutputFellBack = true;
       if (record) {
@@ -3491,6 +3500,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           record:
               identical(_surfaceController, surfaceController) &&
               surfaceAttachFailureRecords(outcome, defaultTargetPlatform),
+          reason: 'attach: ${outcome.name}',
         );
       }
     }
@@ -3682,16 +3692,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             player,
             surfaceController,
             loadGeneration: loadGeneration,
-            fallBack: () =>
-                fallBackToTexture(record: false, lostMidPlayback: true),
+            fallBack: () => fallBackToTexture(
+              record: false,
+              reason: 'lost mid-playback',
+              lostMidPlayback: true,
+            ),
           );
         case HdrOutputStart.failed:
           return fallBackToTexture(
             record: defaultTargetPlatform != TargetPlatform.linux,
+            reason: 'start: ${start.name}',
           );
         case HdrOutputStart.timedOut:
         case HdrOutputStart.lost:
-          return fallBackToTexture(record: false);
+          return fallBackToTexture(
+            record: false,
+            reason: 'start: ${start.name}',
+          );
       }
     }
     _settleTracks(tracksSettleEpoch, player);
