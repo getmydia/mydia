@@ -82,6 +82,7 @@ class FrameStats {
     this.throughputKbps,
     this.targetGamma,
     this.colormatrix,
+    this.outputColormatrix,
     this.sourceColor,
     this.outputColor,
     this.softwareRendering,
@@ -107,4 +108,8 @@ class FrameStats {
 
   /// mpv's `video-params/colormatrix`, for the stats panel. Null when unset.
   final String? colormatrix;
+
+  /// mpv's `video-out-params/colormatrix`, which reads `dolbyvision` once the
+  /// RPU has been applied. Null when unset.
+  final String? outputColormatrix;
 }

@@ -1,4 +1,4 @@
-/// What the mpv surface (macOS, iOS, Windows) sets on a player when it
+/// What the mpv surface (macOS, iOS, Windows, Linux) sets on a player when it
 /// attaches.
 library;
 
@@ -26,6 +26,13 @@ import 'video_scaling.dart';
 /// `wid` and `vid` are absent on purpose: the plugin writes the host view's
 /// pointer first and `vid=auto` last, since mpv creates the output when
 /// `vid` turns on and reads everything else at that moment.
+///
+/// Linux renders through libmpv's render API instead, on a gpu-next context
+/// the plugin creates on its own Wayland subsurface: `vo=libmpv`, no
+/// `gpu-api` or `gpu-context` (the plugin owns the EGL context), and no
+/// `hwdec`, so mpv keeps its own default (software decode). The plugin turns
+/// `target-colorspace-hint` into a colour target and a surface tag rather
+/// than handing it to mpv, which ignores it on the render API.
 List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
   final target = platform ?? defaultTargetPlatform;
   if (target == TargetPlatform.windows) {
@@ -34,6 +41,13 @@ List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
       ('gpu-api', 'd3d11'),
       ('target-colorspace-hint', 'no'),
       ('hwdec', 'd3d11va'),
+      ..._qualityOptions,
+    ];
+  }
+  if (target == TargetPlatform.linux) {
+    return const [
+      ('vo', 'libmpv'),
+      ('target-colorspace-hint', 'no'),
       ..._qualityOptions,
     ];
   }

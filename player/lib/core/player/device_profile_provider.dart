@@ -15,8 +15,10 @@ import '../cache/fetch_log.dart';
 import '../settings/settings_providers.dart';
 import '../update/update_provider.dart';
 import 'device_profile.dart';
-import 'mac_hdr_claims.dart';
-import 'mac_video_output.dart';
+import 'hdr_claims.dart';
+import 'mpv_surface_channel.dart';
+import 'surface_hdr_claims.dart';
+import 'video_output.dart';
 
 /// This device's decode-capability profile, probed once per app session and
 /// held in memory for as long as the app runs.
@@ -64,23 +66,40 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   // Notifier's `state =`. applyDetectedProfile preserves that contract: its
   // own fetch-log clear is awaited inside this same continuation, never by
   // the provider body above.
-  // macOS, iOS and Windows claim HDR from their output path, decided the way
-  // the player screen decides it. Read lazily, only on those platforms, and
-  // never through `watch`.
+  // macOS, iOS, Windows and Linux claim HDR from their output path, decided
+  // the way the player screen decides it, and never through `watch`. Linux's
+  // probe is [surfaceEligibilityProvider], the one the player screen asks, so
+  // the claim and the output share it; off Linux it answers none without
+  // asking the plugin. Taken here rather than after the probe's awaits, when
+  // this provider's `ref` may already be gone.
+  final linuxEligibility = ref.read(surfaceEligibilityProvider.future);
+  Future<SurfaceEligibility> resolveLinuxEligibility() => linuxEligibility;
   Future<VideoOutputPath> resolveSurfaceOutputPath() async {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
+    final eligibility = resolveLinuxEligibility();
     final choice = await resolveVideoOutputChoice(
       readLegacyHatch: settings.getLegacyVideoOutput,
       readFailedVersion: settings.getSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
+      linux: await eligibility,
     );
     return choice.path;
   }
 
   unawaited(
-    detectDeviceProfile(resolveSurfaceOutputPath: resolveSurfaceOutputPath)
-        .then((profile) => applyDetectedProfile(holder, profile, fetchLog)),
+    detectDeviceProfile(
+      resolveSurfaceOutputPath: resolveSurfaceOutputPath,
+      resolveLinuxEligibility: resolveLinuxEligibility,
+    ).then((profile) async {
+      final eligibility = await resolveLinuxEligibility();
+      await applyDetectedProfile(
+        holder,
+        profile,
+        fetchLog,
+        gpuNextRenderer: eligibility.gpuNextRenderer,
+      );
+    }),
   );
   return holder;
 });
@@ -117,6 +136,8 @@ Future<void> applyDetectedProfile(
   FetchLog fetchLog, {
   TargetPlatform? platform,
   bool? isWeb,
+  bool gpuNextRenderer = false,
+  bool dolbyVisionVerified = linuxDolbyVisionVerified,
 }) async {
   final wasUnset = holder.profile == null;
   final pendingPath = holder.pendingSurfaceOutputPath;
@@ -128,6 +149,11 @@ Future<void> applyDetectedProfile(
       TargetPlatform.iOS => iosHdrFormats(pendingPath),
       TargetPlatform.macOS => macHdrFormats(pendingPath),
       TargetPlatform.windows => windowsHdrFormats(pendingPath),
+      TargetPlatform.linux => linuxHdrFormats(
+        pendingPath,
+        gpuNextRenderer: gpuNextRenderer,
+        dolbyVisionVerified: dolbyVisionVerified,
+      ),
       _ => null,
     };
     if (nextHdr != null) {
@@ -148,21 +174,23 @@ Future<void> applyDetectedProfile(
 }
 
 /// Updates [holder.profile]'s `hdrFormats` to match the active
-/// surface-capable output [path], and clears [fetchLog] when the advertised
-/// HDR tokens change so cached `directPlaySupported` / `streamingCandidates`
-/// answers are refreshed.
+/// surface-capable output [path] (macOS, iOS, Windows and Linux), and clears
+/// [fetchLog] when the advertised HDR tokens change so cached
+/// `directPlaySupported` / `streamingCandidates` answers are refreshed. Linux
+/// also needs [gpuNextRenderer], from [surfaceEligibilityProvider].
 ///
 /// If called before the initial probe settles (`holder.profile == null`),
 /// records [path] on `holder.pendingSurfaceOutputPath` so
 /// [applyDetectedProfile] applies it as soon as the profile is assigned.
-/// No-op on platforms without a surface path or when the HDR token list is
-/// unchanged.
+/// No-op on web, on platforms without a surface path, or when the HDR token
+/// list is unchanged.
 Future<void> syncSurfaceProfileHdrFormats(
   DeviceProfileHolder holder,
   VideoOutputPath path,
   FetchLog fetchLog, {
   TargetPlatform? platform,
   bool? isWeb,
+  bool gpuNextRenderer = false,
 }) async {
   if (isWeb ?? kIsWeb) return;
   final target = platform ?? defaultTargetPlatform;
@@ -170,6 +198,10 @@ Future<void> syncSurfaceProfileHdrFormats(
     TargetPlatform.iOS => iosHdrFormats(path),
     TargetPlatform.macOS => macHdrFormats(path),
     TargetPlatform.windows => windowsHdrFormats(path),
+    TargetPlatform.linux => linuxHdrFormats(
+      path,
+      gpuNextRenderer: gpuNextRenderer,
+    ),
     _ => null,
   };
   if (nextHdr == null) return;

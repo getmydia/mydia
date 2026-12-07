@@ -31,7 +31,12 @@ class _Surface implements MpvSurface {
   final attached = <int>[];
 
   @override
-  Future<void> attach(int handle, int viewId) async {
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) async {
     attached.add(handle);
     await attachGate?.future;
     final error = attachError;
@@ -54,7 +59,19 @@ class _Surface implements MpvSurface {
   }
 
   @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
   Stream<DisplayInfo> get display => const Stream.empty();
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+
+  @override
+  Stream<int> get surfaceLost => const Stream.empty();
 }
 
 class _Player extends PlatformPlayer {
@@ -332,13 +349,15 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   group('surfaceAttachFailureRecords', () {
-    test('records only a refusal on Windows', () {
-      for (final outcome in SurfaceAttach.values) {
-        expect(
-          surfaceAttachFailureRecords(outcome, TargetPlatform.windows),
-          outcome == SurfaceAttach.refused,
-          reason: '$outcome',
-        );
+    test('records only a refusal on Windows and Linux', () {
+      for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
+        for (final outcome in SurfaceAttach.values) {
+          expect(
+            surfaceAttachFailureRecords(outcome, platform),
+            outcome == SurfaceAttach.refused,
+            reason: '$platform $outcome',
+          );
+        }
       }
     });
 

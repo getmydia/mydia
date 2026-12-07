@@ -123,8 +123,34 @@ class _RecordingSurface implements MpvSurface {
   }
 
   @override
-  Future<void> attach(int handle, int viewId) =>
-      _traced('attach $handle', () => _inner.attach(handle, viewId));
+  Future<SurfaceEligibility> eligibility() => _inner.eligibility();
+
+  @override
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) => _traced(
+    'attach $handle',
+    () => _inner.attach(
+      handle,
+      viewId,
+      rect: rect,
+      devicePixelRatio: devicePixelRatio,
+    ),
+  );
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) =>
+      _inner.setRect(handle, rect, devicePixelRatio);
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) =>
+      _inner.appliedTarget(handle);
+
+  @override
+  Stream<int> get surfaceLost => _inner.surfaceLost;
 
   @override
   Future<VideoOutputStart> awaitVideoOutput(int handle) => _traced(

@@ -83,8 +83,8 @@ modules:
     sources:
       - type: git
         url: https://code.videolan.org/videolan/libplacebo.git
-        tag: v7.360.1
-        commit: 719cc95244a1f1d648dd72459822e026e6530f22
+        tag: v7.387.0
+        commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
 
   - name: mpv
     buildsystem: meson
@@ -102,8 +102,11 @@ modules:
     sources:
       - type: git
         url: https://github.com/mpv-player/mpv.git
-        tag: v0.41.0
-        commit: 2c219aa822df18a1b7fd9abe3e151cd93ad67307
+        # Pinned to a master commit with no tag: it carries the gpu-next
+        # renderer for the render API (3e8aa53ec), which Linux HDR output needs
+        # and no release contains yet. Move to the first release tag that
+        # includes it, then restore `tag:` next to `commit:`.
+        commit: 2a106158fb0ff3a2080dbb489c681fa5c2af488b
 
   - name: mydia-player
     buildsystem: simple

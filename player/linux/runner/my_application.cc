@@ -3,6 +3,7 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "mpv_surface/mpv_surface_plugin.h"
 
 // G_CONNECT_DEFAULT arrived in GLib 2.74. The AppImage builds on Ubuntu 22.04,
 // which ships 2.72, and the value is just "no flags".
@@ -15,6 +16,7 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   FlMethodChannel* window_chrome_channel;
   FlMethodChannel* window_frame_channel;
+  mydia::MpvSurfacePlugin* mpv_surface_plugin;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -45,6 +47,11 @@ static constexpr char kWindowFrameChannel[] = "dev.mydia.player/window_frame";
 // black (and dropping the highlight, which would read as a stray white line
 // against it) recolours the ring; `padding` is left untouched so its width
 // stays GTK's own.
+//
+// The `mydia-video` rule is on while mpv's video surface is attached
+// (mpv_surface/mpv_surface_plugin.cc): that surface sits below this window's
+// own wl_surface, so the black background would hide it. A transparent
+// background also makes GTK drop the opaque region it otherwise sets.
 static constexpr char kFrameCss[] =
     "window.mydia-frame { background-color: #000000; }\n"
     "window.mydia-frame.csd,\n"
@@ -62,7 +69,8 @@ static constexpr char kFrameCss[] =
     "  background-color: #000000;\n"
     "  border-color: #000000;\n"
     "  box-shadow: none;\n"
-    "}\n";
+    "}\n"
+    "window.mydia-frame.mydia-video { background-color: transparent; }\n";
 
 // A titlebar that takes no space.
 //
@@ -340,6 +348,10 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
+  // After the realize: the plugin places its video subsurface under the
+  // toplevel's wl_surface and FlView's offset inside it.
+  self->mpv_surface_plugin = mydia::MpvSurfacePluginRegister(window, view);
+
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   self->window_chrome_channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
@@ -439,6 +451,7 @@ static void my_application_dispose(GObject* object) {
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->window_chrome_channel);
   g_clear_object(&self->window_frame_channel);
+  g_clear_pointer(&self->mpv_surface_plugin, mydia::MpvSurfacePluginFree);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

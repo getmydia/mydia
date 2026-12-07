@@ -4,7 +4,7 @@ library;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:media_kit/media_kit.dart';
 
-import 'mac_video_output.dart';
+import 'video_output.dart';
 import 'video_output_config.dart';
 
 Future<void> applySdrTonemap(

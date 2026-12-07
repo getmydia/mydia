@@ -125,10 +125,19 @@ class _RecordingSurface implements MpvSurface {
   }
 
   @override
-  Future<void> attach(int handle, int viewId) async {
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) async {
     await _logReady[handle];
     return _traced('attach $handle', () => _inner.attach(handle, viewId));
   }
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) =>
+      _inner.setRect(handle, rect, devicePixelRatio);
 
   @override
   Future<VideoOutputStart> awaitVideoOutput(int handle) =>
@@ -149,8 +158,18 @@ class _RecordingSurface implements MpvSurface {
       _traced('detach $handle', () => _inner.detach(handle));
 
   @override
+  Future<SurfaceEligibility> eligibility() => _inner.eligibility();
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) =>
+      _inner.appliedTarget(handle);
+
+  @override
   Stream<DisplayInfo> get display =>
       _inner.display.map((info) => _lastDisplay = info);
+
+  @override
+  Stream<int> get surfaceLost => _inner.surfaceLost;
 }
 
 /// The plugin's latest display report, as the screen received it.

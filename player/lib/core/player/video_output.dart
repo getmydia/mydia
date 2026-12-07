@@ -1,7 +1,10 @@
-/// Which video output macOS, iOS 16+ and Windows playback uses.
+/// Which video output macOS, iOS 16+, Windows and eligible Linux playback
+/// uses.
 library;
 
 import 'package:flutter/foundation.dart';
+
+import 'mpv_surface_channel.dart' show SurfaceEligibility;
 
 import 'ios_os_version_stub.dart'
     if (dart.library.io) 'ios_os_version_native.dart'
@@ -26,27 +29,31 @@ int? parseIosMajorVersion(String osVersion) {
 int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
 
 /// Whether [platform] (with [iosMajorVersion] on iOS) supports the native
-/// mpv gpu-next surface: macOS, iOS 16+ and Windows.
+/// mpv gpu-next surface: macOS, iOS 16+, Windows and eligible Linux.
 ///
 /// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
 /// resolving the live host OS version should pass [currentIosMajorVersion].
+/// Linux follows the plugin's probe, [linux]: the surface renders only
+/// through the gpu-next render API, so it needs both.
 bool supportsMpvSurface({
   required TargetPlatform platform,
   required bool isWeb,
   int? iosMajorVersion,
+  SurfaceEligibility linux = SurfaceEligibility.none,
 }) {
   if (isWeb) return false;
   return switch (platform) {
     TargetPlatform.macOS => true,
     TargetPlatform.iOS => (iosMajorVersion ?? 0) >= minIosHdrMajorVersion,
     TargetPlatform.windows => true,
+    TargetPlatform.linux => linux.surface && linux.gpuNextRenderer,
     _ => false,
   };
 }
 
 /// [texture] is media_kit's stock `Video` widget. [surface] is the mpv
-/// gpu-next output (a platform view on Apple, a host window on Windows)
-/// that can reach the display's HDR range.
+/// gpu-next output (a platform view on Apple, a host window on Windows, a
+/// Wayland subsurface on Linux) that can reach the display's HDR range.
 enum VideoOutputPath { texture, surface }
 
 /// Which output one playback uses, and whether a failure recorded for this
@@ -55,10 +62,10 @@ typedef VideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
 
 /// Decides the output for one playback.
 ///
-/// The surface is used only on native macOS, iOS 16+ or Windows, with the legacy
-/// escape hatch off, and unless the surface failed to start on this very app
-/// version. A failure recorded by an older version is ignored, so an update
-/// gets one more try.
+/// The surface is used only on native macOS, iOS 16+, Windows or eligible
+/// Linux, with the legacy escape hatch off, and unless the surface failed to
+/// start on this very app version. A failure recorded by an older version is
+/// ignored, so an update gets one more try.
 VideoOutputPath chooseVideoOutputPath({
   required TargetPlatform platform,
   required bool isWeb,
@@ -66,20 +73,22 @@ VideoOutputPath chooseVideoOutputPath({
   required String? failedVersion,
   required String appVersion,
   int? iosMajorVersion,
+  SurfaceEligibility linux = SurfaceEligibility.none,
 }) {
   final eligible =
       supportsMpvSurface(
         platform: platform,
         isWeb: isWeb,
         iosMajorVersion: iosMajorVersion,
+        linux: linux,
       ) &&
       !legacyHatch &&
       failedVersion != appVersion;
   return eligible ? VideoOutputPath.surface : VideoOutputPath.texture;
 }
 
-/// The running build's version through [read] (`installedVersionReaderProvider`),
-/// or empty when it cannot be read.
+/// The running build's version through [read]
+/// (`installedVersionReaderProvider`), or empty when it cannot be read.
 ///
 /// Awaited rather than taken from `updateProvider`, whose version stays
 /// empty until its own read lands: a playback started before then would
@@ -107,6 +116,7 @@ Future<VideoOutputChoice> resolveVideoOutputChoice({
   TargetPlatform? platform,
   bool? isWeb,
   int? iosMajorVersion,
+  SurfaceEligibility linux = SurfaceEligibility.none,
 }) async {
   final target = platform ?? defaultTargetPlatform;
   final web = isWeb ?? kIsWeb;
@@ -132,6 +142,7 @@ Future<VideoOutputChoice> resolveVideoOutputChoice({
     failedVersion: failedVersion,
     appVersion: appVersion,
     iosMajorVersion: resolvedIosMajorVersion,
+    linux: linux,
   );
   return (
     path: path,

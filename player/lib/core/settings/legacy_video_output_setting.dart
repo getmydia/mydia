@@ -8,7 +8,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../cache/fetch_log.dart';
 import '../player/device_profile.dart';
 import '../player/device_profile_provider.dart';
-import '../player/mac_video_output.dart';
+import '../player/mpv_surface_channel.dart';
+import '../player/video_output.dart';
 import '../update/update_provider.dart';
 import 'settings_providers.dart';
 
@@ -37,6 +38,7 @@ class LegacyVideoOutput extends _$LegacyVideoOutput {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
     final fetchLog = ref.read(fetchLogProvider);
+    final eligibility = ref.read(surfaceEligibilityProvider.future);
     var persisted = true;
     try {
       await settings.setLegacyVideoOutput(enabled);
@@ -45,16 +47,19 @@ class LegacyVideoOutput extends _$LegacyVideoOutput {
       debugPrint('[LegacyVideoOutput] Could not persist: $e');
     }
     if (!persisted || _chosen != enabled) return;
+    final linux = await eligibility;
     final choice = await resolveVideoOutputChoice(
       readLegacyHatch: () async => enabled,
       readFailedVersion: settings.getSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
+      linux: linux,
     );
     if (_chosen != enabled) return;
     await syncSurfaceProfileHdrFormats(
       DeviceProfileHolder.instance,
       choice.path,
       fetchLog,
+      gpuNextRenderer: linux.gpuNextRenderer,
     );
   }
 }

@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/player/hdr_claims.dart';
-import 'package:player/core/player/mac_hdr_claims.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/mpv_surface_channel.dart';
+import 'package:player/core/player/surface_hdr_claims.dart';
+import 'package:player/core/player/video_output.dart';
 
 void main() {
   group('macHdrFormats', () {
@@ -64,6 +65,65 @@ void main() {
 
     test('the texture claims the native list without dolby_vision', () {
       expect(iosHdrFormats(VideoOutputPath.texture), nativeHdrFormats);
+    });
+  });
+
+  group('linuxHdrFormats', () {
+    test('linux surface claims dolby_vision once verified', () {
+      expect(
+        linuxHdrFormats(
+          VideoOutputPath.surface,
+          gpuNextRenderer: true,
+          dolbyVisionVerified: true,
+        ),
+        ['dolby_vision', 'hdr10+', 'hdr10', 'hlg'],
+      );
+    });
+
+    test('linux texture on gpu-next claims nativeHdrFormats', () {
+      // media_kit's texture render context passes no renderer parameter, so
+      // mpv renders it with `gpu`, which ignores the RPU.
+      expect(
+        linuxHdrFormats(
+          VideoOutputPath.texture,
+          gpuNextRenderer: true,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
+
+    test('linux surface claims dolby_vision by default now that it is '
+        'verified', () {
+      expect(linuxDolbyVisionVerified, isTrue);
+      expect(linuxHdrFormats(VideoOutputPath.surface, gpuNextRenderer: true), [
+        'dolby_vision',
+        ...nativeHdrFormats,
+      ]);
+    });
+
+    test('an unverified build claims nativeHdrFormats', () {
+      for (final path in VideoOutputPath.values) {
+        expect(
+          linuxHdrFormats(
+            path,
+            gpuNextRenderer: true,
+            dolbyVisionVerified: false,
+          ),
+          nativeHdrFormats,
+        );
+      }
+    });
+
+    test('pre-gpu-next libmpv claims nativeHdrFormats', () {
+      expect(
+        linuxHdrFormats(
+          VideoOutputPath.surface,
+          gpuNextRenderer: false,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
     });
   });
 
@@ -138,6 +198,87 @@ void main() {
         );
       },
     );
+  });
+
+  group('nativeProfileHdrFormats on Linux', () {
+    const gpuNext = SurfaceEligibility(surface: true, gpuNextRenderer: true);
+    const oldMpv = SurfaceEligibility(surface: true, gpuNextRenderer: false);
+
+    test('claims dolby_vision on the gpu-next surface once verified', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => gpuNext,
+          dolbyVisionVerified: true,
+        ),
+        ['dolby_vision', ...nativeHdrFormats],
+      );
+    });
+
+    test('the texture claims the native list on gpu-next', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.texture,
+          resolveLinuxEligibility: () async => gpuNext,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
+
+    test('a libmpv without gpu-next claims the native list', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => oldMpv,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
+
+    test('claims dolby_vision by default on gpu-next', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => gpuNext,
+        ),
+        ['dolby_vision', ...nativeHdrFormats],
+      );
+    });
+
+    test('without an eligibility resolver counts as none', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
+
+    test('a throwing eligibility resolver gives the native list', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isLinux: true,
+          resolvePath: () async => VideoOutputPath.surface,
+          resolveLinuxEligibility: () async => throw StateError('boom'),
+          dolbyVisionVerified: true,
+        ),
+        nativeHdrFormats,
+      );
+    });
   });
 
   group('resolveVideoOutputChoice', () {

@@ -12,8 +12,9 @@ import 'android_codec_capabilities.dart';
 import 'device_profile.dart';
 import 'hdr_claims.dart';
 import 'ios_codec_capabilities.dart';
-import 'mac_hdr_claims.dart';
-import 'mac_video_output.dart';
+import 'mpv_surface_channel.dart' show SurfaceEligibility;
+import 'surface_hdr_claims.dart';
+import 'video_output.dart';
 
 /// What libmpv is built with on every desktop and mobile target Mydia ships.
 ///
@@ -100,17 +101,24 @@ const DeviceProfile _staticNativeProfile = DeviceProfile(
 /// perfectly well.
 Future<DeviceProfile> detectDeviceProfile({
   Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
+  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
 }) async {
   var profile = await _probeMpvProfile();
 
-  // macOS, iOS and Windows claim HDR from the output that will render it, not
-  // the desktop set: see [macHdrFormats], [iosHdrFormats], [windowsHdrFormats].
-  if (Platform.isMacOS || Platform.isIOS || Platform.isWindows) {
+  // macOS, iOS, Windows and Linux claim HDR from the output that will render
+  // it, not the desktop set: see [macHdrFormats], [iosHdrFormats],
+  // [windowsHdrFormats], [linuxHdrFormats].
+  if (Platform.isMacOS ||
+      Platform.isIOS ||
+      Platform.isWindows ||
+      Platform.isLinux) {
     profile = profile.copyWith(
       hdrFormats: await nativeProfileHdrFormats(
         isMacOS: Platform.isMacOS,
         isIOS: Platform.isIOS,
         isWindows: Platform.isWindows,
+        isLinux: Platform.isLinux,
+        resolveLinuxEligibility: resolveLinuxEligibility,
         resolvePath: resolveSurfaceOutputPath,
       ),
     );

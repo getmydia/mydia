@@ -51,7 +51,7 @@ apt-get install -y --no-install-recommends \
   librsvg2-bin desktop-file-utils xvfb xauth
 # wayland-scanner needs libxml-2.0 at build time (libxml2-dev).
 # libass autogen.sh calls autoreconf, which lives in the autoconf package.
-# mpv 0.41 needs meson 1.3; 22.04 ships 0.61. libplacebo's generator needs jinja2.
+# mpv at the pinned commit needs meson 1.3; 22.04 ships 0.61. libplacebo's generator needs jinja2.
 pip3 install --no-cache-dir 'meson>=1.3' jinja2
 export PATH="/usr/local/bin:$PATH"
 
@@ -59,7 +59,13 @@ export PATH="/usr/local/bin:$PATH"
 eval "$("$ROOT/player/appimage/pins.sh")"
 export PKG_CONFIG_PATH="$MPV_PREFIX/lib/pkgconfig:$MPV_PREFIX/share/pkgconfig"
 export LD_LIBRARY_PATH="$MPV_PREFIX/lib"
+# mpv's meson finds wayland-scanner on PATH with a >= 1.23 floor; 22.04's
+# /usr/bin/wayland-scanner is 1.20, so the bundled one has to come first.
+export PATH="$MPV_PREFIX/bin:$PATH"
 
+# Shallow-clones a release tag (--branch takes a tag name). Only for the tagged
+# sources: mpv is pinned to a commit, which --branch cannot name, and is fetched
+# by sha further down.
 fetch() { # url tag dir
   [ -d "$SRC_DIR/$3" ] || git clone --depth 1 --recurse-submodules --branch "$2" "$1" "$SRC_DIR/$3"
 }
@@ -89,23 +95,34 @@ else
     --libdir=lib --buildtype=release -Dvulkan=disabled -Dopengl=enabled -Ddemos=false
   meson install -C "$SRC_DIR/libplacebo/build"
 
-  # mpv 0.41 needs wayland-client >= 1.21; 22.04 ships 1.20.
-  fetch https://gitlab.freedesktop.org/wayland/wayland.git 1.22.0 wayland
+  # mpv at the pinned commit needs wayland-client >= 1.23; 22.04 ships 1.20.
+  fetch https://gitlab.freedesktop.org/wayland/wayland.git 1.23.1 wayland
   rm -rf "$SRC_DIR/wayland/build"
   meson setup "$SRC_DIR/wayland/build" "$SRC_DIR/wayland" --prefix="$MPV_PREFIX" \
     --libdir=lib --buildtype=release -Ddocumentation=false -Dtests=false
   meson install -C "$SRC_DIR/wayland/build"
 
-  # mpv 0.41 needs >= 1.31 to configure; its sources call color-management-v1
-  # helpers, which meson only generates from protocols >= 1.41. 22.04 ships 1.25.
+  # mpv at the pinned commit needs >= 1.38 to configure; its sources call
+  # color-management-v1 helpers, which meson only generates from protocols
+  # >= 1.41, and its color handling calls a color-representation-v1 (1.44)
+  # destructor under a 1.41 guard. 1.48 is the newest version it gates on.
+  # 22.04 ships 1.25.
   rm -rf "$SRC_DIR/wayland-protocols"
-  fetch https://gitlab.freedesktop.org/wayland/wayland-protocols.git 1.41 wayland-protocols
+  fetch https://gitlab.freedesktop.org/wayland/wayland-protocols.git 1.48 wayland-protocols
   rm -rf "$SRC_DIR/wayland-protocols/build"
   meson setup "$SRC_DIR/wayland-protocols/build" "$SRC_DIR/wayland-protocols" \
     --prefix="$MPV_PREFIX" --libdir=lib -Dtests=false
   meson install -C "$SRC_DIR/wayland-protocols/build"
 
-  fetch https://github.com/mpv-player/mpv.git "$MPV_TAG" mpv
+  # mpv is pinned to a commit (no release tag has the gpu-next render API yet),
+  # so it is fetched by sha rather than cloned by --branch.
+  if [ ! -d "$SRC_DIR/mpv" ]; then
+    mkdir -p "$SRC_DIR/mpv"
+    git -C "$SRC_DIR/mpv" init -q
+    git -C "$SRC_DIR/mpv" remote add origin https://github.com/mpv-player/mpv.git
+    git -C "$SRC_DIR/mpv" fetch --depth 1 origin "$MPV_COMMIT"
+    git -C "$SRC_DIR/mpv" checkout -q FETCH_HEAD
+  fi
   # Explicit enables so a missing -dev package fails here, not as a libmpv
   # that plays audio over a black frame.
   rm -rf "$SRC_DIR/mpv/build"
@@ -179,8 +196,8 @@ DEPLOY_GTK_VERSION=3 linuxdeploy --appdir "$APPDIR" \
 # Everything on the AppImage excludelist (GL/EGL, X11/xcb, fontconfig,
 # freetype, ALSA...) is left to the host on purpose: a bundled GL stack would
 # force software rendering and break NVIDIA. The one exception is
-# libwayland-client, which is on the list but must be ours: mpv 0.41 needs
-# 1.21+, and a 22.04-era host has 1.20.
+# libwayland-client, which is on the list but must be ours: mpv at the pinned
+# commit needs 1.23+, and a 22.04-era host has 1.20.
 install -m644 "$MPV_PREFIX/lib/libwayland-client.so.0" "$APPDIR/usr/lib/"
 test -e "$APPDIR/usr/lib/libmpv.so.2" || { echo "libmpv.so.2 was not bundled" >&2; exit 1; }
 

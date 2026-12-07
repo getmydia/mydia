@@ -124,6 +124,7 @@ class PlaybackStatsCollector {
         throughputKbps: throughput,
         targetGamma: stats?.targetGamma,
         colormatrix: stats?.colormatrix,
+        outputColormatrix: stats?.outputColormatrix,
         sourceColor: stats?.sourceColor,
         outputColor: stats?.outputColor,
         softwareRendering: stats?.softwareRendering,

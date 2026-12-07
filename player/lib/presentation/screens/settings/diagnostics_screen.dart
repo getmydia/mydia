@@ -9,7 +9,9 @@ import '../../../core/layout/window_chrome_inset.dart';
 import '../../../core/p2p/p2p_service.dart';
 import '../../../core/player/fullscreen/fullscreen_report.dart';
 import '../../../core/player/fullscreen/fullscreen_report_signal.dart';
-import '../../../core/player/mac_video_output.dart';
+import '../../../core/player/mpv_surface_channel.dart'
+    show SurfaceEligibility, surfaceEligibilityProvider;
+import '../../../core/player/video_output.dart';
 import '../../../core/settings/legacy_video_output_setting.dart';
 import '../../../core/settings/settings_providers.dart';
 import '../../../core/sources/mydia/source_link.dart';
@@ -241,10 +243,14 @@ class _PlaybackSection extends ConsumerWidget {
         (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
             ? currentIosMajorVersion()
             : null);
+    // SurfaceEligibility.none off Linux, without asking the plugin.
+    final linux =
+        ref.watch(surfaceEligibilityProvider).value ?? SurfaceEligibility.none;
     final showSurfaceOutput = supportsMpvSurface(
       platform: defaultTargetPlatform,
       isWeb: kIsWeb,
       iosMajorVersion: resolvedIosMajorVersion,
+      linux: linux,
     );
     return SettingsSection(
       label: l10n.settingsPlayback,
@@ -254,6 +260,7 @@ class _PlaybackSection extends ConsumerWidget {
             context,
             ref,
             iosMajorVersion: resolvedIosMajorVersion,
+            linux: linux,
           ),
         if (report == null)
           SettingsRow.action(
@@ -287,6 +294,7 @@ extension on _PlaybackSection {
     BuildContext context,
     WidgetRef ref, {
     int? iosMajorVersion,
+    SurfaceEligibility linux = SurfaceEligibility.none,
   }) {
     final l10n = context.l10n;
     final legacyRead = ref.watch(legacyVideoOutputProvider);
@@ -307,6 +315,7 @@ extension on _PlaybackSection {
       failedVersion: failedVersion,
       appVersion: appVersion,
       iosMajorVersion: iosMajorVersion,
+      linux: linux,
     )) {
       VideoOutputPath.surface => 'gpu-next',
       VideoOutputPath.texture => 'texture',

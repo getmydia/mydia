@@ -4,7 +4,7 @@ import 'package:player/core/cache/fetch_log.dart';
 import 'package:player/core/player/device_profile.dart';
 import 'package:player/core/player/device_profile_provider.dart';
 import 'package:player/core/player/hdr_claims.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 
 import '../../test_utils/query_keys.dart';
 
@@ -82,6 +82,73 @@ void main() {
     });
   });
 
+  group('applyDetectedProfile on Linux', () {
+    const probed = DeviceProfile(
+      containers: ['mkv'],
+      videoCodecs: ['hevc'],
+      audioCodecs: ['aac'],
+      hdrFormats: nativeHdrFormats,
+    );
+    // A probe that already claims Dolby Vision, so the removal cases show the
+    // pending path takes a stale claim away rather than never adding it.
+    const probedWithDv = DeviceProfile(
+      containers: ['mkv'],
+      videoCodecs: ['hevc'],
+      audioCodecs: ['aac'],
+      hdrFormats: ['dolby_vision', ...nativeHdrFormats],
+    );
+
+    test('a pending path claims from gpu-next once verified', () async {
+      final holder = DeviceProfileHolder()
+        ..pendingSurfaceOutputPath = VideoOutputPath.surface;
+
+      await applyDetectedProfile(
+        holder,
+        probed,
+        InMemoryFetchLog(),
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+        dolbyVisionVerified: true,
+      );
+
+      expect(holder.profile!.hdrFormats, ['dolby_vision', ...nativeHdrFormats]);
+      expect(holder.pendingSurfaceOutputPath, isNull);
+    });
+
+    test('a pending path without gpu-next claims the native list', () async {
+      final holder = DeviceProfileHolder()
+        ..pendingSurfaceOutputPath = VideoOutputPath.surface;
+
+      await applyDetectedProfile(
+        holder,
+        probedWithDv,
+        InMemoryFetchLog(),
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        dolbyVisionVerified: true,
+      );
+
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+    });
+
+    test('a pending texture path claims the native list on gpu-next', () async {
+      final holder = DeviceProfileHolder()
+        ..pendingSurfaceOutputPath = VideoOutputPath.texture;
+
+      await applyDetectedProfile(
+        holder,
+        probedWithDv,
+        InMemoryFetchLog(),
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+      );
+
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+    });
+  });
+
   group('syncSurfaceProfileHdrFormats', () {
     const surfaceProfile = DeviceProfile(
       containers: ['mkv'],
@@ -95,6 +162,71 @@ void main() {
       audioCodecs: ['aac'],
       hdrFormats: nativeHdrFormats,
     );
+
+    test('syncSurfaceProfileHdrFormats updates linux', () async {
+      // libmpv without the gpu-next render API (a tarball on an older host
+      // libmpv): the texture there cannot apply the RPU.
+      final holder = DeviceProfileHolder()..profile = surfaceProfile;
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.texture,
+        fetchLog,
+        platform: TargetPlatform.linux,
+        isWeb: false,
+      );
+
+      expect(
+        holder.profile!.hdrFormats,
+        linuxHdrFormats(VideoOutputPath.texture, gpuNextRenderer: false),
+      );
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
+
+    test('linux on gpu-next drops dolby_vision on the texture', () async {
+      // media_kit's texture render context passes no renderer parameter, so
+      // mpv renders it with `gpu`, which ignores the RPU: the hatch or a
+      // fallback must stop the server sending Dolby Vision.
+      final holder = DeviceProfileHolder()..profile = surfaceProfile;
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.texture,
+        fetchLog,
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+      );
+
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
+
+    test('linux on gpu-next restores dolby_vision on the surface', () async {
+      final holder = DeviceProfileHolder()..profile = textureProfile;
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.surface,
+        fetchLog,
+        platform: TargetPlatform.linux,
+        isWeb: false,
+        gpuNextRenderer: true,
+      );
+
+      expect(holder.profile!.hdrFormats, ['dolby_vision', ...nativeHdrFormats]);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
 
     test(
       'drops dolby_vision and clears fetchLog when iOS switches to texture',
@@ -233,7 +365,7 @@ void main() {
       ]);
     });
 
-    test('is a no-op on Linux and web', () async {
+    test('is a no-op on platforms that never sync and web', () async {
       final holder = DeviceProfileHolder()..profile = surfaceProfile;
       final fetchLog = InMemoryFetchLog({
         QueryKeys.home: DateTime(2026, 8, 22),
@@ -243,7 +375,7 @@ void main() {
         holder,
         VideoOutputPath.texture,
         fetchLog,
-        platform: TargetPlatform.linux,
+        platform: TargetPlatform.android,
         isWeb: false,
       );
       await syncSurfaceProfileHdrFormats(

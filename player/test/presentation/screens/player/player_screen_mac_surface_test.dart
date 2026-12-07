@@ -8,23 +8,30 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart' show Video;
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/cast/cast_providers.dart';
+import 'package:player/core/player/device_profile.dart';
+import 'package:player/core/player/hdr_claims.dart';
+import 'package:player/core/player/surface_hdr_claims.dart';
+import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/screen_wakelock.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/p2p/media_proxy_factory.dart';
+import 'package:player/core/remote/remote_control_intent.dart';
+import 'package:player/core/remote/remote_target_controller.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/settings/stats_overlay_setting.dart';
 import 'package:player/core/sources/mydia/mydia_source.dart';
 import 'package:player/core/sources/sources_providers.dart';
+import 'package:player/domain/models/cast_device.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/l10n/gen/app_localizations.dart';
 import 'package:player/presentation/screens/player/player_screen.dart';
@@ -74,7 +81,12 @@ class _FakeSurface implements MpvSurface {
   final setOptions = <(int, String, String)>[];
 
   @override
-  Future<void> attach(int handle, int viewId) async {
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) async {
     _log.add('attach $handle');
     await attachGate?.future;
     _log.add('attached $handle');
@@ -114,7 +126,27 @@ class _FakeSurface implements MpvSurface {
   final displays = StreamController<DisplayInfo>.broadcast();
 
   @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
   Stream<DisplayInfo> get display => displays.stream;
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {
+    rects.add((handle, rect, devicePixelRatio));
+  }
+
+  final rects = <(int, Rect, double)>[];
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+
+  /// Emits the Linux plugin's `surfaceLost` for a handle.
+  // ignore: close_sinks
+  final lost = StreamController<int>.broadcast();
+
+  @override
+  Stream<int> get surfaceLost => lost.stream;
 }
 
 /// A media_kit player with no decoder. [handleValue] null keeps the handle
@@ -125,6 +157,8 @@ class _FakePlayer extends PlatformPlayer {
     this.handleValue,
     this.withVideo = true,
     this.tracksOnOpen = true,
+    this.subtitles = const [],
+    this.audios = const [],
   }) : super(configuration: const PlayerConfiguration()) {
     final value = handleValue;
     if (value != null) _handle.complete(value);
@@ -133,11 +167,26 @@ class _FakePlayer extends PlatformPlayer {
   final int? handleValue;
   final bool withVideo;
 
+  /// Real mpv subtitle tracks the file carries, next to `auto` and `no`.
+  final List<SubtitleTrack> subtitles;
+
+  /// Every subtitle track id [setSubtitleTrack] was given, in order.
+  final subtitleCalls = <String>[];
+
+  /// Real audio tracks in place of the probed single one, when not empty.
+  final List<AudioTrack> audios;
+
+  /// Every audio track id [setAudioTrack] was given, in order.
+  final audioCalls = <String>[];
+
   /// Whether [open] lists the tracks; otherwise [publishTracks] does.
   final bool tracksOnOpen;
   final _handle = Completer<int>();
   bool opened = false;
   bool disposed = false;
+
+  /// What [open] was given.
+  Playable? openedWith;
 
   @override
   Future<int> get handle => _handle.future;
@@ -146,6 +195,7 @@ class _FakePlayer extends PlatformPlayer {
   Future<void> open(Playable playable, {bool play = true}) async {
     _log.add('open ${handleValue ?? 'texture'}');
     opened = true;
+    openedWith = playable;
     state = state.copyWith(
       duration: const Duration(seconds: 90),
       position: Duration.zero,
@@ -159,7 +209,20 @@ class _FakePlayer extends PlatformPlayer {
 
   /// Lists the source's tracks, as mpv does once it has probed the file.
   void publishTracks() {
-    final probed = probedTracks();
+    var probed = probedTracks(
+      subtitle: [
+        const SubtitleTrack('auto', null, null),
+        const SubtitleTrack('no', null, null),
+        ...subtitles,
+      ],
+    );
+    if (audios.isNotEmpty) {
+      probed = Tracks(
+        video: probed.video,
+        audio: [AudioTrack.auto(), AudioTrack.no(), ...audios],
+        subtitle: probed.subtitle,
+      );
+    }
     state = state.copyWith(
       tracks: withVideo
           ? probed
@@ -174,14 +237,32 @@ class _FakePlayer extends PlatformPlayer {
     tracksController.add(state.tracks);
   }
 
+  /// How many times [play] ran.
+  int plays = 0;
+
   @override
   Future<void> play() async {
+    plays++;
     state = state.copyWith(playing: true);
     playingController.add(true);
   }
 
   @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async {}
+  Future<void> setSubtitleTrack(SubtitleTrack track) async {
+    subtitleCalls.add(track.id);
+  }
+
+  @override
+  Future<void> setAudioTrack(AudioTrack track) async {
+    audioCalls.add(track.id);
+    state = state.copyWith(track: state.track.copyWith(audio: track));
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    _log.add('setVolume ${handleValue ?? 'texture'} $volume');
+    state = state.copyWith(volume: volume);
+  }
 
   /// Reports a playback error, as mpv does for a decoder fault.
   void fail(String message) => errorController.add(message);
@@ -242,7 +323,7 @@ class _Rig {
   final ScriptedMydiaTransport server;
 }
 
-_Rig _rig() {
+_Rig _rig({Stream<CastSession?>? castSessions}) {
   final settings = SettingsService(storage: MockAuthStorage());
   final server = _server();
   final container = buildPlayerScreenContainer(
@@ -252,6 +333,7 @@ _Rig _rig() {
     proxyService: TrackingLocalProxyService(),
     coreSettingsService: settings,
     appVersion: _appVersion,
+    castSessionStream: castSessions,
   );
   addTearDown(container.dispose);
   // `updateProvider` is deliberately not read: its version is still empty
@@ -266,6 +348,7 @@ Future<void> _mount(
   required MpvSurface surface,
   VideoOutputPath Function()? outputPath,
   String fileId = 'file-1',
+  String? subtitleTrack,
 }) async {
   final container = rig.container;
   await tester.pumpWidget(
@@ -295,6 +378,7 @@ Future<void> _mount(
           createPlayer: createPlayer,
           surface: surface,
           outputPath: outputPath ?? () => VideoOutputPath.surface,
+          subtitleTrack: subtitleTrack,
         ),
       ),
     ),
@@ -745,6 +829,66 @@ void main() {
     },
   );
 
+  testWidgets('an unrecorded fallback claims the texture, and a later surface '
+      'start claims the surface again', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final holder = DeviceProfileHolder.instance;
+    final before = holder.profile;
+    addTearDown(() => holder.profile = before);
+    holder.profile = DeviceProfile(
+      containers: const ['mkv'],
+      videoCodecs: const ['hevc'],
+      audioCodecs: const ['aac'],
+      hdrFormats: macHdrFormats(VideoOutputPath.surface),
+    );
+    _mockPlatformViews(tester);
+    final rig = _rig();
+    final players = <_FakePlayer>[];
+    Player next() {
+      final p = _FakePlayer(handleValue: players.isEmpty ? 63 : null);
+      players.add(p);
+      return Player(platformPlayer: p);
+    }
+
+    await _mount(
+      tester,
+      rig,
+      createPlayer: next,
+      surface: _FakeSurface(start: VideoOutputStart.timedOut),
+    );
+    await tester.runAsync(
+      () =>
+          pumpUntilReal(tester, () => players.length == 2 && players[1].opened),
+    );
+    await pumpUntil(tester, _playing);
+    await tester.runAsync(
+      () => pumpUntilReal(
+        tester,
+        () => !holder.profile!.hdrFormats.contains('dolby_vision'),
+      ),
+    );
+    expect(holder.profile!.hdrFormats, nativeHdrFormats);
+    await tester.runAsync(() async {
+      expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+    });
+    await _unmount(tester);
+
+    // The next playback's surface starts: Dolby Vision is claimed again.
+    Player again() => Player(platformPlayer: _FakePlayer(handleValue: 64));
+    await _mount(tester, rig, createPlayer: again, surface: _FakeSurface());
+    await pumpUntil(tester, _playing);
+    await tester.runAsync(
+      () => pumpUntilReal(
+        tester,
+        () => holder.profile!.hdrFormats.contains('dolby_vision'),
+      ),
+    );
+    expect(holder.profile!.hdrFormats, macHdrFormats(VideoOutputPath.surface));
+
+    await _unmount(tester);
+  });
+
   Future<void> attachFailureFallsBack(
     WidgetTester tester, {
     required String code,
@@ -1038,5 +1182,425 @@ void main() {
     expect(surface.setOptions.last, (61, 'panscan', '0.0'));
 
     await _unmount(tester);
+  });
+
+  group('on Linux', () {
+    // The Linux branch builds a transparent box, not a platform view: its
+    // first rect stands in for the view's creation. Reset through
+    // `addTearDown`, before the binding checks no debug variable is set.
+    void onLinux() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    }
+
+    testWidgets('the Scaffold is transparent while the surface plays', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final fake = _FakePlayer(handleValue: 71);
+
+      await _mount(
+        tester,
+        rig,
+        createPlayer: () => Player(platformPlayer: fake),
+        surface: _FakeSurface(),
+      );
+      await pumpUntil(tester, _playing);
+
+      final scaffold = tester.widget<Scaffold>(
+        find.ancestor(
+          of: find.byType(PlayerVideoSurface),
+          matching: find.byType(Scaffold),
+        ),
+      );
+      expect(scaffold.backgroundColor, Colors.transparent);
+      expect(fake.isVideoControllerAttached, isFalse);
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a refused attach falls back and records this version', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 73 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      // What the Linux plugin answers when it could not build the subsurface,
+      // the EGL surface or the gpu-next render context.
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: _FakeSurface(
+          attachError: PlatformException(code: 'attach-failed'),
+        ),
+      );
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(
+        _log,
+        containsAllInOrder(['attach 73', 'detach 73', 'dispose 73']),
+      );
+      // The record is written without awaiting the fallback.
+      await tester.runAsync(() async {
+        String? recorded;
+        for (var i = 0; i < 50 && recorded == null; i++) {
+          recorded = await rig.settings.getSurfaceFailedVersion();
+          if (recorded == null) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        }
+        expect(recorded, _appVersion);
+      });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a deselected video track falls back without recording', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 74 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      // On Linux the attach already built the gpu-next render context, so a
+      // deselected track is the file's: unlike macOS, nothing is recorded.
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: _FakeSurface(start: VideoOutputStart.failed),
+      );
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(_log, containsAllInOrder(['detach 74', 'dispose 74']));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('an attach after the window went falls back without '
+        'recording', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 75 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: _FakeSurface(
+          attachError: PlatformException(code: 'window-gone'),
+        ),
+      );
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(_log, containsAllInOrder(['attach 75', 'detach 75']));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost during the start check falls back without '
+        'recording', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 72 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      // With nothing attached the plugin answers the check with `failed`.
+      final surface = _FakeSurface(start: VideoOutputStart.failed)
+        ..startGate = Completer<void>();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, () => _log.contains('awaitVideoOutput 72'));
+      surface.lost.add(72);
+      await tester.pump();
+      surface.startGate!.complete();
+
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(_log, containsAllInOrder(['detach 72', 'dispose 72']));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost mid-playback reopens on the texture at the '
+        'position, without recording', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 73 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+      expect(find.byType(PlayerVideoSurface), findsOneWidget);
+
+      final first = players.single;
+      first.state = first.state.copyWith(position: const Duration(seconds: 42));
+      surface.lost.add(73);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(_log, containsAllInOrder(['detach 73', 'dispose 73']));
+      final reopened = players[1].openedWith! as Media;
+      expect(reopened.uri, (first.openedWith! as Media).uri);
+      expect(reopened.start, const Duration(seconds: 42));
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost while paused reopens on the texture paused', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 76 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+
+      final first = players.single;
+      first.state = first.state.copyWith(
+        position: const Duration(seconds: 42),
+        playing: false,
+      );
+      surface.lost.add(76);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(players[1].plays, 0);
+      expect(players[1].state.playing, isFalse);
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost while casting leaves the local player alone', (
+      tester,
+    ) async {
+      onLinux();
+      final sessions = StreamController<CastSession?>();
+      addTearDown(sessions.close);
+      final rig = _rig(castSessions: sessions.stream);
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 77 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+
+      sessions.add(
+        const CastSession(
+          device: testDevice,
+          mediaInfo: CastMediaInfo(
+            title: 'The Long Aurora',
+            duration: Duration(seconds: 5400),
+            position: Duration.zero,
+          ),
+          playbackState: CastPlaybackState.playing,
+          connectionState: CastConnectionState.connected,
+        ),
+      );
+      await tester.pump();
+      expect(rig.container.read(isCastingProvider), isTrue);
+
+      surface.lost.add(77);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(players, hasLength(1));
+      expect(_log, isNot(contains('dispose 77')));
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost after the viewer turned off a remote\'s '
+        'subtitle keeps it off', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(
+          handleValue: players.isEmpty ? 78 : null,
+          subtitles: const [SubtitleTrack('1', 'English', 'eng')],
+        );
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      // A remote LoadContent opened the file with its English subtitle.
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: surface,
+        subtitleTrack: 'mk_1',
+      );
+      await pumpUntil(tester, _playing);
+      expect(players.single.subtitleCalls, contains('1'));
+
+      final binding =
+          tester.state(find.byType(PlayerScreen)) as RemotePlayerBinding;
+      await binding.selectTrack(TrackKind.subtitle, null);
+      await tester.pump();
+      expect(players.single.subtitleCalls.last, 'no');
+
+      surface.lost.add(78);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+      await pumpUntil(tester, () => players[1].subtitleCalls.isNotEmpty);
+      await tester.pump(const Duration(seconds: 1));
+
+      // The remote's first pick is not replayed over the viewer's Off.
+      expect(players[1].subtitleCalls, isNot(contains('1')));
+      expect(players[1].subtitleCalls.last, 'no');
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost mid-playback keeps the viewer\'s volume and '
+        'audio track', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(
+          handleValue: players.isEmpty ? 79 : null,
+          audios: const [
+            AudioTrack('1', null, 'eng'),
+            AudioTrack('2', null, 'fre'),
+          ],
+        );
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+
+      final binding =
+          tester.state(find.byType(PlayerScreen)) as RemotePlayerBinding;
+      await binding.selectTrack(TrackKind.audio, '2');
+      await binding.setVolume(0.4);
+      await tester.pump();
+      final first = players.single;
+      expect(first.audioCalls.last, '2');
+      final volume = first.state.volume;
+
+      surface.lost.add(79);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      // Set before the replacement opens, so nothing plays at the default.
+      expect(
+        _log,
+        containsAllInOrder(['setVolume texture $volume', 'open texture']),
+      );
+      expect(players[1].state.volume, volume);
+      expect(players[1].audioCalls.last, '2');
+
+      await _unmount(tester);
+    });
   });
 }

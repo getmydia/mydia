@@ -43,6 +43,12 @@ jobs:
           sparse-checkout: .github/actions
           persist-credentials: false
 
+      # The runner's mpv video surface (player/linux/runner/CMakeLists.txt)
+      # needs wayland-client, wayland-egl, egl, wayland-scanner and
+      # wayland-protocols >= 1.41 for color-management-v1. ubuntu-latest is
+      # 26.04, whose wayland-protocols is 1.47. Its libmpv (0.41, client API
+      # 2.5) predates MPV_RENDER_PARAM_RENDERER: the surface compiles against
+      # it and the runtime eligibility check turns it off.
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -56,7 +62,11 @@ jobs:
             libxi-dev \
             liblzma-dev \
             libsecret-1-dev \
-            libmpv-dev
+            libmpv-dev \
+            libwayland-dev \
+            libwayland-bin \
+            wayland-protocols \
+            libegl-dev
 
       - name: Flutter prep
         uses: ./.ci-actions/.github/actions/player-flutter-prep

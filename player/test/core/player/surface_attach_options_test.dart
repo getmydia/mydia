@@ -55,6 +55,20 @@ void main() {
     );
   });
 
+  test('linux options select the libmpv vo and no gpu context', () {
+    expect(surfaceAttachOptions(platform: TargetPlatform.linux), const [
+      ('vo', 'libmpv'),
+      ('target-colorspace-hint', 'no'),
+      ('scale', 'lanczos'),
+      ('dscale', 'hermite'),
+      ('dither', 'fruit'),
+      ('correct-downscaling', 'yes'),
+      ('linear-downscaling', 'yes'),
+      ('sigmoid-upscaling', 'yes'),
+      ('hdr-compute-peak', 'auto'),
+    ]);
+  });
+
   test('Windows uses gpu-next over d3d11 with d3d11va decode', () {
     expect(surfaceAttachOptions(platform: TargetPlatform.windows), const [
       ('vo', 'gpu-next'),
@@ -77,8 +91,9 @@ void main() {
     expect(names, isNot(contains('gpu-context')));
   });
 
-  test('only Windows draws without a platform view', () {
+  test('Windows and Linux draw without a platform view', () {
     expect(surfaceUsesPlatformView(TargetPlatform.windows), isFalse);
+    expect(surfaceUsesPlatformView(TargetPlatform.linux), isFalse);
     expect(surfaceUsesPlatformView(TargetPlatform.macOS), isTrue);
     expect(surfaceUsesPlatformView(TargetPlatform.iOS), isTrue);
   });

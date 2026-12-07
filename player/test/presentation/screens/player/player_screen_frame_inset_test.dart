@@ -59,6 +59,26 @@ void main() {
       );
     });
 
+    test('is transparent over the Linux subsurface', () {
+      expect(
+        PlayerScreen.frameBackground(
+          showsSurface: true,
+          platform: TargetPlatform.linux,
+        ),
+        Colors.transparent,
+      );
+    });
+
+    test('is black on Linux when the surface is not shown', () {
+      expect(
+        PlayerScreen.frameBackground(
+          showsSurface: false,
+          platform: TargetPlatform.linux,
+        ),
+        Colors.black,
+      );
+    });
+
     test('is black on Windows when the surface is not shown', () {
       expect(
         PlayerScreen.frameBackground(

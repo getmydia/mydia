@@ -329,18 +329,19 @@ only to a client that shares a token with it and tonemaps to SDR otherwise.
 
 | Platform | Claims |
 | --- | --- |
-| Desktop, iOS | `hdr10+`, `hdr10`, `hlg` |
+| macOS, iOS 16+ on the surface | `dolby_vision`, `hdr10+`, `hdr10`, `hlg` |
+| Linux on the surface (libmpv with the gpu-next render API) | `dolby_vision`, `hdr10+`, `hdr10`, `hlg` |
+| macOS, iOS and Linux on the texture, Linux on an older libmpv, Windows | `hdr10+`, `hdr10`, `hlg` |
 | Android | `hdr10+`, `hdr10`, `hlg`, the same as the native mpv path (not yet checked on a device) |
 | Web | `hdr10+` and `hdr10` when the display is HDR capable and the browser reports PQ; `hlg` likewise for HLG |
 
-Native clients drop `dolby_vision` until mpv's `gpu-next` output is in use: with
-`gpu` it reaches only the HDR10 base layer of profile 8 and renders profile 5
-with wrong colors. Every playback Player on the texture path applies
-`sdrTonemapMpvOptions` (`sdrTonemapMpvOptionsFor` leaves the macOS surface
+Native clients claim `dolby_vision` only where libplacebo renders: mpv's
+legacy `gpu` renderer reaches only the HDR10 base layer of profile 8 and
+renders profile 5 with wrong colors. Every playback Player on the texture path
+applies `sdrTonemapMpvOptions` (`sdrTonemapMpvOptionsFor` leaves the surfaces
 alone, where `target-colorspace-hint` decides), and the stats overlay has an
-HDR row showing the format and who tonemapped it. macOS now renders through
-`gpu-next`, but keeps `dolby_vision` off until a profile 5
-file has been checked on real hardware; see "macOS video output" below.
+HDR row showing the format and who tonemapped it. See "macOS video output" and
+"Linux video output" below.
 
 Android's claim assumes the zero-copy `hwdec=mediacodec` path renders HDR10
 and HLG the way desktop mpv does; nobody has confirmed that on a device yet.
@@ -614,7 +615,8 @@ than UI white on a screen with headroom, and libplacebo tonemaps to SDR on a
 screen without. The design is
 `design/specs/2026-11-17-player-apple-hdr-output-design.md`. iOS shares the
 same path. Windows has its own native side, described under "The Windows
-surface" below. Every other platform keeps media_kit's `Video` widget and
+surface" below. Linux has its own path on Wayland, described under "Linux
+video output". Every other platform keeps media_kit's `Video` widget and
 stock libraries.
 
 ### Screen wakelock and backgrounding, on either output
@@ -726,11 +728,13 @@ in each `RunnerTests`.
   a Display row with the current and potential headroom (`EDR headroom
   9.7x of 16.0x`) on the surface. Both go into the copied stats.
 
-`core/player/mac_video_output.dart` decides the path for each playback, and the
+`core/player/video_output.dart` decides the path for each playback, and the
 device profile uses the same resolution, so the HDR formats the player claims
-match the output that renders them (`mac_hdr_claims.dart`). The surface claims
-`dolby_vision` ahead of `nativeHdrFormats` on macOS, iOS 16+ and Windows
-(`windowsHdrFormats`), and the texture path claims `nativeHdrFormats`, and
+match the output that renders them (`surface_hdr_claims.dart`). The surface
+claims `dolby_vision` ahead of `nativeHdrFormats` on macOS, iOS 16+ and
+Windows (`windowsHdrFormats`), and on Linux under the conditions in "Linux
+video output" below (`linuxHdrFormats`); the texture path claims
+`nativeHdrFormats`, and
 `syncSurfaceProfileHdrFormats` keeps `DeviceProfileHolder.instance` in sync
 (dropping `dolby_vision` and clearing `FetchLog`) whenever the legacy output
 hatch is toggled or a surface failure falls back to the texture path.
@@ -938,3 +942,192 @@ console to see the results. HDR output itself is only checked there and on
 the maintainer's hardware. The same job first builds and runs the runner's
 C++ unit tests (`windows/runner/tests`, GoogleTest under ctest); they also
 configure standalone on Linux with `cmake -S windows/runner/tests`.
+
+## Linux video output
+
+On a Wayland session whose compositor speaks `wp_color_management_v1`, the
+player renders mpv's `gpu-next` into a colour-managed subsurface instead of
+media_kit's texture, so HDR reaches the display as PQ. The plugin is
+`linux/runner/mpv_surface/`, on the same `mydia/mpv-surface` channel as macOS
+(the channel contract heads `mpv_surface_plugin.h`). X11, a compositor without
+colour management, or no 10-bit EGL config leaves the texture path. For an
+HDR source the stats Why row names the missing colour management; the other
+two have no row.
+
+### The subsurface
+
+Each player handle gets one `wl_subsurface` placed **below** the toplevel and
+desynced from it, with a 10-bit RGBA1010102 EGL window surface. mpv's render
+API draws into it on its own thread. Flutter's own content is a sibling
+subsurface above it, so the player chrome, subtitles and the stats panel
+composite over the video through the transparent pixels Flutter leaves where
+the video goes. The subsurface has an empty input region, so pointer and touch events
+land on Flutter, and an opaque region covering the video rect. As soon as
+the render context is up the surface presents one frame cleared to opaque
+black, so the box is black rather than see-through while the file opens; it
+does not count as a video frame for `awaitVideoOutput`.
+
+While a video is attached the plugin adds the `mydia-video` style class to the
+window (`my_application.cc`), which makes the window background transparent.
+That rule is load-bearing twice: without it GTK paints the window background
+over the video, and GTK derives the toplevel's opaque region from it, so the
+compositor would skip drawing what is below.
+
+### Colour
+
+`target-colorspace-hint=yes` (sent by Dart for PQ and HLG sources) is the
+plugin's own option: it picks the target from the output's description
+rather than passing the hint to mpv, which has no Wayland window here to tag.
+
+| Output | Surface tag | mpv options |
+| --- | --- | --- |
+| HDR mode, HDR source | bt2020, st2084_pq, luminances 0 / 10000 / 203 | `target-prim=bt.2020`, `target-trc=pq`, `target-peak=<peak>` |
+| SDR mode, or an SDR source | untagged | `target-prim`, `target-trc`, `target-peak` all `auto` |
+
+The HDR tag is always min 0, max 10000, reference 203, which is what mpv puts
+on its own Wayland window. The peak is the output's peak on libplacebo's
+203-nit reference scale:
+
+    peak = (max - min) * (203 - min) / (ref - min) + min
+
+where `max` is the description's target max luminance when non-zero and its
+max luminance otherwise. `target-peak` is an integer option, so the value is
+rounded and clamped to 10..10000. An output that reports max 10000 and
+reference 406 (a Mutter session with the HDR brightness raised) gets 5000;
+headless Mutter's reference 203 gives 10000. When the output switches between
+HDR and SDR mode mid-playback the plugin retags the surface and resets the
+options without a fallback.
+
+Display events carry no handle: the newest attachment's output stands for
+the window. Only `surfaceLost` names a handle.
+
+`appliedTarget` returns the options in mpv's spelling (`bt.2020`, `pq`, an
+integer peak, `tagged: true`), or `auto` / `auto`, a null peak and
+`tagged: false` while mpv picks the target itself. The render API has no
+`video-target-params`, so this is what the stats and the integration test
+read.
+
+### Geometry
+
+`setRect` carries the video rect in Flutter logical pixels, global to the
+view. The plugin adds the FlView's origin inside the toplevel surface (the
+CSD shadow margin, which changes on maximize and fullscreen), re-read on every
+call rather than cached, and scales by the device pixel ratio over GDK's
+window scale factor (Flutter logical pixels to device pixels, then to the
+surface's logical pixels), rounding each edge rather than the size so
+adjacent rects meet. The view's `size-allocate`
+signal re-places every attached surface (`PlaceAll`), because a maximize or
+unmaximize moves the FlView without Flutter sending a new rect.
+
+### Attach, detach and the fallback
+
+The order matches macOS: attach writes the options, builds the surface, then
+sets `vid=auto`; the screen awaits `awaitVideoOutput` (up to 2 s, and one
+presented frame) before it treats the surface as live. Detach sets `vid=no`,
+waits up to 2 s for the output to go, tears down, and replies within 3 s. A
+source switch detaches the old handle before the new one attaches.
+
+What records `mac_surface_failed_version` and what does not:
+
+- `attach-failed` from the plugin: records, as on Windows and unlike macOS.
+  The plugin names the failed step and tears down whatever it built.
+- `window-gone` from the plugin (an attach after the window was destroyed):
+  falls back for that playback only.
+- `awaitVideoOutput` answering `failed`: falls back for that playback only,
+  unlike macOS. The attach already built the gpu-next render context, so a
+  deselected video track is almost always the file, and one bad file must
+  not turn HDR off until the next update.
+- An output not up after 2 s: falls back for that playback only.
+- `surfaceLost` (the render thread failed after a good start): the plugin
+  detaches and the screen falls back for that playback only.
+
+A fallback that records nothing still moves the device profile's HDR claim
+to the texture's (`syncSurfaceProfileOutput`), so what this playback
+negotiates next does not claim `dolby_vision` for an output that no longer
+renders it. The next surface that starts moves the claim back.
+
+To drive the fallback by hand, start a debug build with
+`MYDIA_FORCE_SURFACE_FAIL=1` in the environment. Every attach then fails
+before anything is created, the screen falls back to the texture, and the
+failure is recorded for the running version. The switch is compiled out of
+release builds (`#ifndef NDEBUG`), so the Flatpak and AppImage ignore it.
+
+### Claims
+
+On the surface, with `gpuNextRenderer` true, Linux claims `dolby_vision`,
+`hdr10+`, `hdr10` and `hlg`. The claim does not depend on the output's HDR
+mode, since an SDR output gets a tonemapped picture rather than the wrong
+one. The texture claims `hdr10+`, `hdr10` and `hlg` even on a gpu-next
+libmpv. media_kit creates its render context without
+`MPV_RENDER_PARAM_RENDERER`, so mpv tries `gpu-next` first and falls back to
+`gpu`, which ignores the RPU, only when `gpu-next` is unavailable. Nobody has
+verified that the RPU survives media_kit's texture, so it claims none. The claim follows the output path like macOS's, so the legacy switch or
+a recorded failure drops `dolby_vision`. The claim is gated on
+`linuxDolbyVisionVerified` (`lib/core/player/hdr_claims.dart`), set after the
+Dolby Vision 8.1 and profile 5 cases passed on real hardware and the
+Flatpak's libmpv reported `gpu-next` and a `dolbyvision` matrix. Without
+`gpuNextRenderer`, or on the texture, the claim is `hdr10+`, `hdr10` and
+`hlg`.
+
+### The libmpv build
+
+The surface needs mpv's render API to take `MPV_RENDER_PARAM_RENDERER`
+`gpu-next`, which no release has yet: the Flatpak and AppImage build mpv at
+the commit pinned in the Flatpak manifest (`flatpak/dev.mydia.player.yml`),
+which `appimage/pins.sh` reads (client API 2.7). `eligibility`
+checks `mpv_client_api_version()` is at least 2.7, then creates a throwaway
+player and a `gpu-next` render context on a 1x1 pbuffer on its own thread.
+Either failing sets `gpuNextRenderer: false`, which keeps the texture path
+and the narrower claim. The plugin logs
+`mpv_surface: eligibility surface=1 gpuNextRenderer=1 reason=none` once,
+which is the quickest check of a packaged build.
+
+### Stats
+
+On the surface the HDR row reads "HDR output, PQ, peak N nits" when the
+output is in HDR mode and the applied transfer is PQ, with "RPU applied" for
+Dolby Vision; in SDR mode it reads "tonemapped by player (libplacebo)". The
+Display row shows the output description (primaries, transfer, reference
+and max luminance), or SDR. The Color row names the source side and, as the
+output side, the target the plugin applied (`appliedTarget`), since the
+render API has no `video-target-params`; with an `auto` target it names
+only the source.
+
+### Building on a NixOS host
+
+The host build needs gtk3, libsecret, wayland, wayland-protocols, libepoxy
+and libmpv at the pinned commit, which nixpkgs does not ship. A scratch
+`shell.nix` (kept out of the repository) works: `mkShell` with those
+packages, plus a libmpv built from the pinned commit by overriding
+`mpv-unwrapped`'s `src` and `version`, and a hand-written `mpv.pc` pointing
+at it.
+
+One trap: Flutter's Dart build hooks run `pkg-config` with a cleaned
+environment that drops `PKG_CONFIG_PATH`, so a plain shell finds nothing and
+the native assets build fails. Put a `pkg-config` wrapper first on `PATH`
+that exports the path with every directory baked in, then execs the real
+`pkg-config`. At run time, `LD_LIBRARY_PATH` must name the pinned libmpv and
+libsecret, or the app loads whatever libmpv the system has and reports
+`gpuNextRenderer: false`.
+
+### The Linux integration test
+
+`integration_test/linux_surface_test.dart` is the Linux counterpart of the
+macOS file: HDR10, HLG, Dolby Vision 8.1 and profile 5 through the surface
+with a PQ target (and `colormatrix=dolbyvision` for both DV clips), SDR left
+untagged, text subtitles, closing mid-playback, a source switch, and the
+escape hatch. It skips every case when the session is not eligible, and the
+HDR cases when the output is not in HDR mode. It needs the fixtures above
+plus `jf_1080p_dv_P5.mp4`, a profile 5 sample (the generator cannot make
+one), in the same directory. From `player/`, in the build shell:
+
+    flutter test integration_test/linux_surface_test.dart -d linux \
+      --dart-define=MYDIA_HDR_FIXTURES=$HOME/mydia-hdr/fixtures
+
+With `MYDIA_FORCE_SURFACE_FAIL=1` set it runs only the forced-failure case,
+which checks the fallback and the record; without it that case skips.
+`MYDIA_SURFACE_TEST_HOLD=<seconds>` holds each phase on screen for a capture,
+and the test prints `[linux_surface_test] PHASE <name>` as each starts. A
+headless Mutter (`mutter --headless --virtual-monitor 1920x1080`) with HDR
+forced on through its D-Bus display config runs the whole file without
+touching a real display. It is not part of CI.

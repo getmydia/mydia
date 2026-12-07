@@ -61,6 +61,9 @@ class StatsText extends StatsValue {
 /// the server's.
 StatsHdr? statsHdrFor(StatsSample sample, StatsContext context) {
   final hdr = context.hdr;
+  if (context.outputDescription case final description?) {
+    return _linuxHdrFor(sample, context, description);
+  }
   final headroom = context.outputHeadroom;
   if (hdr == null || headroom == null || hdr.by != HdrTonemapper.player) {
     return hdr;
@@ -87,6 +90,47 @@ StatsHdr? statsHdrFor(StatsSample sample, StatsContext context) {
   );
 }
 
+/// The Linux surface's HDR row. The player maps the source one of two ways:
+/// the HDR picture goes out as HDR when the output is in HDR mode and the
+/// plugin applied a PQ or HLG target, and libplacebo maps it down to SDR when
+/// the output is in SDR mode. Dolby Vision's RPU counts as applied only on
+/// mpv's output matrix: the source matrix says the file has one, not that
+/// anything used it. A server transcode stays the server's.
+StatsHdr? _linuxHdrFor(
+  StatsSample sample,
+  StatsContext context,
+  OutputDescriptionInfo description,
+) {
+  final hdr = context.hdr;
+  if (hdr == null || hdr.by != HdrTonemapper.player) return hdr;
+  final rpuApplied = sample.outputColormatrix == 'dolbyvision';
+  if (!description.hdr) {
+    return StatsHdr(
+      format: hdr.format,
+      by: HdrTonemapper.playerLibplacebo,
+      rpuApplied: rpuApplied,
+    );
+  }
+  final transfer = switch (context.appliedTransfer?.toLowerCase()) {
+    'pq' => 'PQ',
+    'hlg' => 'HLG',
+    _ => null,
+  };
+  final peak = description.maxLuminance;
+  // Not known yet: name the format alone rather than state a mapping. The
+  // output is HDR, so "tonemapped by player" would be wrong too.
+  if (transfer == null || peak == null) {
+    return StatsHdr(format: hdr.format, rpuApplied: rpuApplied);
+  }
+  return StatsHdr(
+    format: hdr.format,
+    by: HdrTonemapper.hdrOutput,
+    transfer: transfer,
+    peakNits: peak,
+    rpuApplied: rpuApplied,
+  );
+}
+
 /// The HDR row: a format the panel words with who tonemaps it.
 class StatsHdrValue extends StatsValue {
   const StatsHdrValue(this.hdr);
@@ -102,11 +146,14 @@ class StatsColorValue extends StatsValue {
   final ColorParams? output;
 }
 
-/// The Display row: the screen's EDR headroom now, and the most it can give.
+/// The Display row: the screen's EDR headroom now, and the most it can give
+/// (macOS), or the output's image description (Linux surface). Exactly one of
+/// [headroom] and [description] is set.
 class StatsDisplayValue extends StatsValue {
-  const StatsDisplayValue({required this.headroom, this.potential});
-  final double headroom;
+  const StatsDisplayValue({this.headroom, this.potential, this.description});
+  final double? headroom;
   final double? potential;
+  final OutputDescriptionInfo? description;
 }
 
 class StatsWhyValue extends StatsValue {
@@ -212,7 +259,7 @@ List<StatsRow> statsRows(
       StatsRow(id: StatsRowId.hdr, value: StatsHdrValue(hdr)),
     // Diagnostics for the desktop panel only: the tv panel's minimum height
     // is measured to fit its rows without scrolling.
-    if (_colorValue(sample) case final color? when full)
+    if (_colorValue(sample, context) case final color? when full)
       StatsRow(id: StatsRowId.color, value: color),
     if (_displayValue(context) case final display? when full)
       StatsRow(id: StatsRowId.display, value: display),
@@ -294,7 +341,7 @@ String statsClipboardText(
     if (context.videoLabel != null) 'Video: ${context.videoLabel}',
     if (statsHdrFor(sample, context) case final hdr?)
       'HDR: ${english.statsValue(StatsHdrValue(hdr))}',
-    if (_colorValue(sample) case final color?)
+    if (_colorValue(sample, context) case final color?)
       'Color: ${english.statsValue(color)}',
     if (_displayValue(context) case final display?)
       'Display: ${english.statsValue(display)}',
@@ -317,14 +364,22 @@ String statsClipboardText(
   return lines.join('\n');
 }
 
-StatsColorValue? _colorValue(StatsSample sample) {
-  final source = sample.sourceColor, output = sample.outputColor;
+/// The output side is mpv's `video-target-params` where it reports them, and
+/// otherwise the target the Linux plugin applied: the render API exposes no
+/// `video-target-params`.
+StatsColorValue? _colorValue(StatsSample sample, StatsContext context) {
+  final source = sample.sourceColor;
+  final output = sample.outputColor ?? context.appliedOutputColor;
   if (source == null && output == null) return null;
   return StatsColorValue(source: source, output: output);
 }
 
-/// Only where the screen reports a headroom: the macOS video surface.
+/// Only where the screen reports a headroom (the macOS video surface) or an
+/// output description (the Linux one).
 StatsDisplayValue? _displayValue(StatsContext context) {
+  if (context.outputDescription case final description?) {
+    return StatsDisplayValue(description: description);
+  }
   final headroom = context.outputHeadroom;
   if (headroom == null) return null;
   return StatsDisplayValue(

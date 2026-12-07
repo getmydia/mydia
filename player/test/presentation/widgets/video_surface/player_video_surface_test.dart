@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:player/core/player/mac_video_output.dart';
+import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/subtitle_size.dart';
 import 'package:player/core/player/video_scaling.dart';
@@ -19,7 +19,12 @@ import '../../../test_utils/mock_auth_storage.dart';
 
 class _FakeSurface implements MpvSurface {
   @override
-  Future<void> attach(int handle, int viewId) async {}
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) async {}
 
   @override
   Future<VideoOutputStart> awaitVideoOutput(int handle) async =>
@@ -32,7 +37,19 @@ class _FakeSurface implements MpvSurface {
   Future<void> detach(int handle) async {}
 
   @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
   Stream<DisplayInfo> get display => const Stream.empty();
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+
+  @override
+  Stream<int> get surfaceLost => const Stream.empty();
 }
 
 /// Records the plugin calls in order; [attach] stays pending until
@@ -42,10 +59,24 @@ class _RecordingSurface implements MpvSurface {
   final attachReply = Completer<void>();
 
   @override
-  Future<void> attach(int handle, int viewId) {
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) {
     calls.add('attach($handle, $viewId)');
     return attachReply.future;
   }
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
+
+  @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
 
   @override
   Future<VideoOutputStart> awaitVideoOutput(int handle) async =>
@@ -59,6 +90,9 @@ class _RecordingSurface implements MpvSurface {
 
   @override
   Stream<DisplayInfo> get display => const Stream.empty();
+
+  @override
+  Stream<int> get surfaceLost => const Stream.empty();
 }
 
 class _FakePlayer extends PlatformPlayer {

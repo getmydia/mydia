@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'codec_profile.dart';
-import 'mac_video_output.dart';
+import 'mpv_surface_channel.dart' show SurfaceEligibility;
+import 'video_output.dart';
 import 'device_profile_web.dart'
     if (dart.library.io) 'device_profile_native.dart'
     as platform;
@@ -96,12 +97,16 @@ class DeviceProfile {
 /// profile since there is nothing to probe. See `device_profile_native.dart`
 /// and `device_profile_web.dart`.
 ///
-/// [resolveSurfaceOutputPath] decides the macOS, iOS or Windows output path,
-/// which the HDR claim follows; it is ignored on every other platform.
+/// [resolveSurfaceOutputPath] decides the macOS, iOS, Windows or Linux output
+/// path, which the HDR claim follows; it is ignored on every other platform.
+/// [resolveLinuxEligibility] answers the libmpv renderer question on Linux
+/// and defaults to [SurfaceEligibility.none].
 Future<DeviceProfile> detectDeviceProfile({
   Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
+  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
 }) => platform.detectDeviceProfile(
   resolveSurfaceOutputPath: resolveSurfaceOutputPath,
+  resolveLinuxEligibility: resolveLinuxEligibility,
 );
 
 /// A mutable, session-lived slot for the profile [detectDeviceProfile]
