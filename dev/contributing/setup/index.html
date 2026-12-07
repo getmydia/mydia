@@ -3796,7 +3796,7 @@ Postgres and keeps async tests parallel.</p>
 <h3 id="git-hooks">Git hooks</h3>
 <p>Pre-commit hooks are managed by devenv (<code>git-hooks.hooks</code> in <code>devenv.nix</code>) and
 installed automatically when you enter the shell. They lint Rust (cargo
-fmt/clippy against the pinned 1.96.0 toolchain), the WASM plugin guests, and
+fmt/clippy against the pinned toolchain in <code>rust-toolchain.toml</code>), the WASM plugin guests, and
 Elixir/Dart formatting. No <code>nix develop</code> needed. devenv owns the generated
 <code>.pre-commit-config.yaml</code> (git-ignored); edit <code>devenv.nix</code> to change hooks.</p>
 <h2 id="player-flutter">Player (Flutter)</h2>
