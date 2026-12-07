@@ -224,6 +224,7 @@
   "shellOfflineNavBlocked": "Conecte-se ao servidor para acessar isto",
   "audioTracksTitle": "Faixas de áudio",
   "audioTracksEmpty": "Nenhuma faixa de áudio disponível",
+  "audioTrackSwitchFailed": "Não foi possível trocar a faixa de áudio",
   "castErrorUnreachableMydia": "Não foi possível alcançar o dispositivo. Verifique se os dois estão online e pareados no Mydia.",
   "castErrorUnreachable": "O dispositivo não conseguiu acessar sua mídia. Verifique se os dois estão na mesma rede e se o firewall não está bloqueando o Mydia.",
   "castErrorUnreachableWithPort": "O dispositivo não conseguiu acessar sua mídia. Verifique se os dois estão na mesma rede e se o firewall não está bloqueando o Mydia. Permita conexões de entrada na porta {port}.",

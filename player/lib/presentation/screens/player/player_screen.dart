@@ -713,6 +713,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// `server_audio_tracks.dart`.
   List<MediaStream>? _serverAudioStreams;
 
+  /// A remote `LoadContent`'s first audio pick that arrived before
+  /// [_serverAudioStreams] on the web, applied once the list lands.
+  String? _pendingInitialAudio;
+
   /// Audio languages this playback should open on, most preferred first, as
   /// resolved by the server from the operator's config and the item's own
   /// original language.
@@ -1873,6 +1877,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _totalDuration = null;
     _serverSubtitleTracks = [];
     _serverAudioStreams = null;
+    _pendingInitialAudio = null;
     _showId = widget.showId;
     _seasonNumber = widget.seasonNumber;
     _upNext.clearSeason();
@@ -3724,7 +3729,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final audio = play == null && !isSourceSwitch
         ? widget.audioTrack
         : audioTrack;
-    if (audio != null) {
+    if (audio != null && kIsWeb && _serverAudioStreams == null) {
+      // The web list comes from the server and may still be on its way;
+      // [_fetchServerAudio] applies the pick when it lands.
+      _pendingInitialAudio = audio;
+    } else if (audio != null) {
       await selectTrack(TrackKind.audio, audio);
     }
     // Not on a continuation ([play] set, the texture after a lost surface):
@@ -4089,6 +4098,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     debugPrint(
       '[PlayerScreen] ${_audioTracks.length} audio tracks from the server',
     );
+    final pending = _pendingInitialAudio;
+    _pendingInitialAudio = null;
+    if (pending != null) await selectTrack(TrackKind.audio, pending);
   }
 
   /// Rebuilds [_audioTracks] and [_selectedAudioTrack] from
@@ -4132,9 +4144,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final player = _player;
     final plan = _plan;
     if (player == null || plan == null) return;
+    // Navigation can reuse this State for another file while any await below
+    // is pending; nothing here may then touch the new file.
+    final gen = _loadGeneration;
+    // What the playing session was chosen by, for the rollback.
+    final preferencesBefore = _preferredAudioLanguages;
 
-    await _rememberAudioLanguage(selected.language);
-    if (!mounted || !identical(player, _player) || _switchingSource) return;
+    final stored = await _rememberAudioLanguage(selected.language);
+    if (!mounted || !_isCurrentLoad(gen)) return;
+    if (!stored) {
+      // Unlike a native pick, nothing has changed yet: the server picks by
+      // the stored language, so without it there is nothing to reopen into.
+      _showToast((l10n) => l10n.audioTrackSwitchFailed);
+      return;
+    }
+    if (!identical(player, _player) || _switchingSource) {
+      // Another switch (a quality change, say) started during the write and
+      // may have opened with either language. Put the old one back rather
+      // than leave a language stored that may not be playing.
+      await _restoreAudioLanguage(preferencesBefore);
+      if (mounted && _isCurrentLoad(gen)) {
+        setState(_applyServerAudio);
+        _showToast((l10n) => l10n.audioTrackSwitchFailed);
+      }
+      return;
+    }
     setState(_applyServerAudio);
     if (_selectedAudioTrack == before) return;
 
@@ -4150,19 +4184,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       failure = e;
       debugPrint('[PlayerScreen] Audio switch failed: $e');
     }
-    if (switched || !mounted) return;
+    if (switched || !mounted || !_isCurrentLoad(gen)) return;
 
     // Undo the stored language, or the next session opens in one that never
-    // played. The previous stored choice cannot be read back, so this stores
-    // the language that was playing, or forgets the choice when that track
-    // was untagged and only the operator's defaults could have picked it.
-    // Either way the server picks what was playing again.
-    await _restoreAudioLanguage(before);
-    if (!mounted) return;
+    // played.
+    await _restoreAudioLanguage(preferencesBefore);
+    if (!mounted || !_isCurrentLoad(gen)) return;
     if (identical(player, _player)) {
       // Refused or failed before the old player was replaced: it is still
       // playing its own language.
       setState(_applyServerAudio);
+      if (failure != null) {
+        _showToast((l10n) => l10n.audioTrackSwitchFailed);
+      }
     } else {
       // The web continuation disposed the old player before the new source
       // failed, so nothing is playing. Report it, as a failed quality change
@@ -5620,6 +5654,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
+  /// Undoes a web audio pick that did not land, given the preference list
+  /// the playing session was chosen by.
+  ///
+  /// The stored choice itself cannot be read back, but its effect can: the
+  /// server folds a stored choice onto the front of that list, so storing
+  /// the list's head again makes the server choose what was playing, whether
+  /// the head was a stored choice (even one matching no track here) or the
+  /// operator's default. An empty list means no opinion at all, so the
+  /// stored choice is forgotten. The local list is reset first, so the sheet
+  /// matches what is playing even if this write fails.
+  Future<void> _restoreAudioLanguage(List<String> preferences) async {
+    _preferredAudioLanguages = preferences;
+    if (widget.fileId == 'offline') return;
+    await _session.rememberAudioLanguage(
+      preferences.firstOrNull,
+      fileId: _playFileId ?? widget.fileId,
+    );
+  }
+
   /// Stores the picked language against the show or film, so later episodes
   /// open on it without another pick.
   ///
@@ -5631,26 +5684,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Skips an untagged track. `'und'` is ffprobe's "undetermined", and
   /// storing it would pin the show to a preference that can never match
   /// anything on the next file.
-  /// [_switchServerAudio]'s rollback; see there.
-  Future<void> _restoreAudioLanguage(
-    app_models_audio.AudioTrack? playing,
-  ) async {
-    if (widget.fileId == 'offline') return;
-    final language = playing == null
-        ? null
-        : canonicalLanguage(playing.language).isEmpty
-        ? null
-        : playing.language;
-    final updated = await _session.rememberAudioLanguage(
-      language,
-      fileId: _playFileId ?? widget.fileId,
-    );
-    if (updated != null) _preferredAudioLanguages = updated;
-  }
-
-  Future<void> _rememberAudioLanguage(String language) async {
-    if (language.isEmpty || language == 'und') return;
-    if (widget.fileId == 'offline') return;
+  ///
+  /// Returns whether the server stored it. Native callers ignore that; the
+  /// web switch depends on it.
+  Future<bool> _rememberAudioLanguage(String language) async {
+    if (language.isEmpty || language == 'und') return false;
+    if (widget.fileId == 'offline') return false;
 
     final updated = await _session.rememberAudioLanguage(
       language,
@@ -5665,6 +5704,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (updated != null) {
       _preferredAudioLanguages = updated;
     }
+    return updated != null;
   }
 
   /// Stores the picked subtitle against the show or film, so later episodes
