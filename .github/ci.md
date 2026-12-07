@@ -750,7 +750,8 @@ required checks. A PR that changes only translated ARB catalogs, not the
 `app_en.arb` template, does not trigger it; `player-l10n-test` covers those.
 `Test / macOS native` (`test-macos-native`) runs `macos/RunnerTests` through
 `xcodebuild test` on the Debug app, on the same `xcode-27` image as the macOS
-build leg. It covers the surface and window plugins' native tests. It does not
+build leg. It covers the window plugin's native tests (media_kit_hdr's surface
+plugin is tested in its own repository). It does not
 play video: the hosted runner's only GPU is Apple's paravirtual one, where
 gpu-next segfaults in MoltenVK and the texture path traps in media_kit_video's
 OpenGL pixel format helper, so `integration_test/mac_surface_test.dart` skips

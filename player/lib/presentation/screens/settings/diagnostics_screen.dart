@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrEligibility;
 
 import '../../../core/connection/connection_summary.dart';
 import '../../../core/crash_reporting/crash_reporter_provider.dart';
@@ -9,8 +10,7 @@ import '../../../core/layout/window_chrome_inset.dart';
 import '../../../core/p2p/p2p_service.dart';
 import '../../../core/player/fullscreen/fullscreen_report.dart';
 import '../../../core/player/fullscreen/fullscreen_report_signal.dart';
-import '../../../core/player/mpv_surface_channel.dart'
-    show SurfaceEligibility, surfaceEligibilityProvider;
+import '../../../core/player/surface_eligibility.dart';
 import '../../../core/player/video_output.dart';
 import '../../../core/settings/legacy_video_output_setting.dart';
 import '../../../core/settings/settings_providers.dart';
@@ -243,9 +243,10 @@ class _PlaybackSection extends ConsumerWidget {
         (defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb
             ? currentIosMajorVersion()
             : null);
-    // SurfaceEligibility.none off Linux, without asking the plugin.
+    // HdrEligibility.unsupported off Linux, without asking the plugin.
     final linux =
-        ref.watch(surfaceEligibilityProvider).value ?? SurfaceEligibility.none;
+        ref.watch(surfaceEligibilityProvider).value ??
+        HdrEligibility.unsupported;
     final showSurfaceOutput = supportsMpvSurface(
       platform: defaultTargetPlatform,
       isWeb: kIsWeb,
@@ -294,7 +295,7 @@ extension on _PlaybackSection {
     BuildContext context,
     WidgetRef ref, {
     int? iosMajorVersion,
-    SurfaceEligibility linux = SurfaceEligibility.none,
+    HdrEligibility linux = HdrEligibility.unsupported,
   }) {
     final l10n = context.l10n;
     final legacyRead = ref.watch(legacyVideoOutputProvider);

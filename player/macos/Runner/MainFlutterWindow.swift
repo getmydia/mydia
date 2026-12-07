@@ -10,10 +10,6 @@ class MainFlutterWindow: NSWindow, NSToolbarDelegate {
   /// collaborators weakly.
   private var nativeTabBar: NativeTabBarPlugin?
 
-  /// Owns `mydia/mpv-surface`; held here because its channels and view
-  /// factory registration hold it only through their handlers.
-  private var mpvSurface: MpvSurfacePlugin?
-
   /// Window calls and events for Dart, on the main thread. See WindowPlugin.
   private var windowPlugin: WindowPlugin?
 
@@ -94,9 +90,6 @@ class MainFlutterWindow: NSWindow, NSToolbarDelegate {
       split: split, sidebar: sidebar, window: self)
     windowPlugin = WindowPlugin(
       messenger: flutterViewController.engine.binaryMessenger, window: self)
-    mpvSurface = MpvSurfacePlugin.register(
-      with: flutterViewController.registrar(forPlugin: "MpvSurfacePlugin"), window: self,
-      flutterView: flutterViewController.view)
 
     // Make the window look more native
     self.titlebarAppearsTransparent = true

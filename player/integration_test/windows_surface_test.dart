@@ -1,5 +1,5 @@
 // The Windows surface path end to end: the real `PlayerScreen`, a real
-// media_kit `Player`, the runner's real `MpvSurfacePlugin` and the app's
+// media_kit `Player`, media_kit_hdr's real Windows plugin and the app's
 // libmpv (gpu-next on Direct3D 11, drawing into a host window behind the
 // transparent Flutter window), playing local files.
 //
@@ -35,13 +35,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
+// The package's test seam: HdrVideoController(platform:) takes a fake.
+// ignore: implementation_imports
+import 'package:media_kit_hdr/src/surface_platform.dart'
+    show HdrSurfaceChannel, HdrSurfacePlatform;
 import 'package:media_kit_video/media_kit_video.dart' show Video;
 import 'package:player/core/playback/loading_step.dart';
 import 'package:player/core/playback/playback_controller.dart';
 import 'package:player/core/playback/playback_plan.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/stream_timeline.dart';
-import 'package:player/core/player/surface_attach_options.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/settings/stats_overlay_setting.dart';
 import 'package:player/core/update/update_provider.dart';
@@ -106,10 +109,10 @@ final _logReady = <int, Future<void>>{};
 
 /// The plugin, with every call logged when it starts and when it returns
 /// or throws.
-class _RecordingSurface implements MpvSurface {
-  _RecordingSurface([this._inner = const MpvSurfaceChannel()]);
+class _RecordingSurface implements HdrSurfacePlatform {
+  _RecordingSurface([this._inner = const HdrSurfaceChannel()]);
 
-  final MpvSurfaceChannel _inner;
+  final HdrSurfaceChannel _inner;
 
   Future<T> _traced<T>(String what, Future<T> Function() call) async {
     _log.add('$what start');
@@ -130,9 +133,13 @@ class _RecordingSurface implements MpvSurface {
     int viewId, {
     Rect? rect,
     double? devicePixelRatio,
+    List<(String, String)>? options,
   }) async {
     await _logReady[handle];
-    return _traced('attach $handle', () => _inner.attach(handle, viewId));
+    return _traced(
+      'attach $handle',
+      () => _inner.attach(handle, viewId, options: options),
+    );
   }
 
   @override
@@ -140,7 +147,7 @@ class _RecordingSurface implements MpvSurface {
       _inner.setRect(handle, rect, devicePixelRatio);
 
   @override
-  Future<VideoOutputStart> awaitVideoOutput(int handle) =>
+  Future<HdrOutputStart> awaitVideoOutput(int handle) =>
       _traced('awaitVideoOutput $handle', () async {
         final start = await _inner.awaitVideoOutput(handle);
         _log.add('awaitVideoOutput $handle = ${start.name}');
@@ -158,14 +165,14 @@ class _RecordingSurface implements MpvSurface {
       _traced('detach $handle', () => _inner.detach(handle));
 
   @override
-  Future<SurfaceEligibility> eligibility() => _inner.eligibility();
+  Future<HdrEligibility> eligibility() => _inner.eligibility();
 
   @override
-  Future<AppliedTarget?> appliedTarget(int handle) =>
+  Future<HdrAppliedTarget?> appliedTarget(int handle) =>
       _inner.appliedTarget(handle);
 
   @override
-  Stream<DisplayInfo> get display =>
+  Stream<HdrDisplayInfo> get display =>
       _inner.display.map((info) => _lastDisplay = info);
 
   @override
@@ -173,7 +180,7 @@ class _RecordingSurface implements MpvSurface {
 }
 
 /// The plugin's latest display report, as the screen received it.
-DisplayInfo? _lastDisplay;
+HdrDisplayInfo? _lastDisplay;
 
 /// A real player that logs its disposal under its mpv handle.
 class _TracedPlayer extends Player {
@@ -331,7 +338,8 @@ Future<void> _mount(WidgetTester tester, _Rig rig, String clip) async {
             title: 'The Lantern Field',
             session: _LocalSession(_clip(clip)),
             createPlayer: rig.create,
-            surface: rig.surface,
+            createSurfaceController: (player) =>
+                HdrVideoController(player, platform: rig.surface),
           ),
         ),
       ),
@@ -424,7 +432,7 @@ Future<Duration> _close(WidgetTester tester, _Rig rig) async {
 /// refuses. `vo=gpu-next` goes first and is accepted; the refusal stops the
 /// plugin's sequence before `vid=auto`.
 List<(String, String)> _refusedAttachOptions() => [
-  for (final (name, value) in surfaceAttachOptions(
+  for (final (name, value) in defaultHdrAttachOptions(
     platform: TargetPlatform.windows,
   ))
     name == 'gpu-api' ? (name, 'nonexistent') : (name, value),
@@ -574,7 +582,7 @@ void main() {
   ) async {
     final rig = await _rig(
       surface: _RecordingSurface(
-        MpvSurfaceChannel.withAttachOptions(_refusedAttachOptions()),
+        HdrSurfaceChannel(attachOptions: _refusedAttachOptions()),
       ),
     );
     await _mount(tester, rig, _sdr);

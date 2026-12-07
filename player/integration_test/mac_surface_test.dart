@@ -1,5 +1,5 @@
 // The macOS surface path end to end: the real `PlayerScreen`, a real
-// media_kit `Player`, the real `MpvSurfacePlugin` and the app's libmpv
+// media_kit `Player`, media_kit_hdr's real macOS plugin and the app's libmpv
 // (gpu-next on MoltenVK), playing local files.
 //
 // Run on a Mac, with clips from `scripts/generate-hdr-fixtures.sh`:
@@ -38,11 +38,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
+// The package's test seam: HdrVideoController(platform:) takes a fake.
+// ignore: implementation_imports
+import 'package:media_kit_hdr/src/surface_platform.dart'
+    show HdrSurfaceChannel, HdrSurfacePlatform;
 import 'package:media_kit_video/media_kit_video.dart' show Video;
 import 'package:player/core/playback/loading_step.dart';
 import 'package:player/core/playback/playback_controller.dart';
 import 'package:player/core/playback/playback_plan.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/stream_timeline.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/playback/stats/stats_report.dart' show StatsRowId;
@@ -110,8 +114,8 @@ String? _skipReason() {
 final _log = <String>[];
 
 /// The plugin, with every call logged when it starts and when it returns.
-class _RecordingSurface implements MpvSurface {
-  final _inner = const MpvSurfaceChannel();
+class _RecordingSurface implements HdrSurfacePlatform {
+  final _inner = const HdrSurfaceChannel();
 
   Future<T> _traced<T>(String what, Future<T> Function() call) async {
     _log.add('$what start');
@@ -123,7 +127,7 @@ class _RecordingSurface implements MpvSurface {
   }
 
   @override
-  Future<SurfaceEligibility> eligibility() => _inner.eligibility();
+  Future<HdrEligibility> eligibility() => _inner.eligibility();
 
   @override
   Future<void> attach(
@@ -131,6 +135,7 @@ class _RecordingSurface implements MpvSurface {
     int viewId, {
     Rect? rect,
     double? devicePixelRatio,
+    List<(String, String)>? options,
   }) => _traced(
     'attach $handle',
     () => _inner.attach(
@@ -138,6 +143,7 @@ class _RecordingSurface implements MpvSurface {
       viewId,
       rect: rect,
       devicePixelRatio: devicePixelRatio,
+      options: options,
     ),
   );
 
@@ -146,14 +152,14 @@ class _RecordingSurface implements MpvSurface {
       _inner.setRect(handle, rect, devicePixelRatio);
 
   @override
-  Future<AppliedTarget?> appliedTarget(int handle) =>
+  Future<HdrAppliedTarget?> appliedTarget(int handle) =>
       _inner.appliedTarget(handle);
 
   @override
   Stream<int> get surfaceLost => _inner.surfaceLost;
 
   @override
-  Future<VideoOutputStart> awaitVideoOutput(int handle) => _traced(
+  Future<HdrOutputStart> awaitVideoOutput(int handle) => _traced(
     'awaitVideoOutput $handle',
     () => _inner.awaitVideoOutput(handle),
   );
@@ -169,12 +175,12 @@ class _RecordingSurface implements MpvSurface {
       _traced('detach $handle', () => _inner.detach(handle));
 
   @override
-  Stream<DisplayInfo> get display =>
+  Stream<HdrDisplayInfo> get display =>
       _inner.display.map((info) => _lastDisplay = info);
 }
 
 /// The plugin's latest display report, as the screen received it.
-DisplayInfo? _lastDisplay;
+HdrDisplayInfo? _lastDisplay;
 
 /// Whether the Mac's console is locked. The lock screen hides the window,
 /// and macOS raises no EDR headroom for content nobody can see.
@@ -383,7 +389,8 @@ Future<void> _mount(
           title: 'The Lantern Field',
           session: _LocalSession(_clip(clip)),
           createPlayer: rig.create,
-          surface: rig.surface,
+          createSurfaceController: (player) =>
+              HdrVideoController(player, platform: rig.surface),
         ),
       ),
     ),
@@ -505,9 +512,9 @@ Future<String?> _moveToTestDisplay() async {
 /// screen and a plugin that stopped reporting look the same.
 Future<bool> _hdrDisplay() async {
   const timeout = Duration(seconds: 5);
-  final DisplayInfo info;
+  final HdrDisplayInfo info;
   try {
-    info = await const MpvSurfaceChannel().display.first.timeout(timeout);
+    info = await const HdrSurfaceChannel().display.first.timeout(timeout);
   } on TimeoutException {
     fail('the surface plugin reported no screen within $timeout');
   }

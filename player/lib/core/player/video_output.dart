@@ -4,7 +4,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-import 'mpv_surface_channel.dart' show SurfaceEligibility;
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrEligibility;
 
 import 'ios_os_version_stub.dart'
     if (dart.library.io) 'ios_os_version_native.dart'
@@ -33,20 +33,20 @@ int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
 ///
 /// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
 /// resolving the live host OS version should pass [currentIosMajorVersion].
-/// Linux follows the plugin's probe, [linux]: the surface renders only
-/// through the gpu-next render API, so it needs both.
+/// Linux follows the plugin's probe, [linux], which also checks that the
+/// bundled libmpv has the gpu-next render API the surface renders through.
 bool supportsMpvSurface({
   required TargetPlatform platform,
   required bool isWeb,
   int? iosMajorVersion,
-  SurfaceEligibility linux = SurfaceEligibility.none,
+  HdrEligibility linux = HdrEligibility.unsupported,
 }) {
   if (isWeb) return false;
   return switch (platform) {
     TargetPlatform.macOS => true,
     TargetPlatform.iOS => (iosMajorVersion ?? 0) >= minIosHdrMajorVersion,
     TargetPlatform.windows => true,
-    TargetPlatform.linux => linux.surface && linux.gpuNextRenderer,
+    TargetPlatform.linux => linux.eligible,
     _ => false,
   };
 }
@@ -73,7 +73,7 @@ VideoOutputPath chooseVideoOutputPath({
   required String? failedVersion,
   required String appVersion,
   int? iosMajorVersion,
-  SurfaceEligibility linux = SurfaceEligibility.none,
+  HdrEligibility linux = HdrEligibility.unsupported,
 }) {
   final eligible =
       supportsMpvSurface(
@@ -97,7 +97,7 @@ Future<String> readInstalledVersion(Future<String> Function() read) async {
   try {
     return await read();
   } catch (e) {
-    debugPrint('[MpvSurface] Could not read the app version: $e');
+    debugPrint('[VideoOutput] Could not read the app version: $e');
     return '';
   }
 }
@@ -116,7 +116,7 @@ Future<VideoOutputChoice> resolveVideoOutputChoice({
   TargetPlatform? platform,
   bool? isWeb,
   int? iosMajorVersion,
-  SurfaceEligibility linux = SurfaceEligibility.none,
+  HdrEligibility linux = HdrEligibility.unsupported,
 }) async {
   final target = platform ?? defaultTargetPlatform;
   final web = isWeb ?? kIsWeb;
@@ -128,12 +128,12 @@ Future<VideoOutputChoice> resolveVideoOutputChoice({
   try {
     legacy = await readLegacyHatch();
   } catch (e) {
-    debugPrint('[MpvSurface] Could not read the legacy output setting: $e');
+    debugPrint('[VideoOutput] Could not read the legacy output setting: $e');
   }
   try {
     failedVersion = await readFailedVersion();
   } catch (e) {
-    debugPrint('[MpvSurface] Could not read the surface failure marker: $e');
+    debugPrint('[VideoOutput] Could not read the surface failure marker: $e');
   }
   final path = chooseVideoOutputPath(
     platform: target,

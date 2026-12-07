@@ -988,51 +988,58 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.6"
+  media_kit_hdr:
+    dependency: "direct main"
+    description:
+      path: "packages/media_kit_hdr"
+      ref: main
+      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
+      url: "https://github.com/getmydia/media_kit_hdr.git"
+    source: git
+    version: "0.1.0-dev"
+  media_kit_hdr_libs_ios:
+    dependency: "direct main"
+    description:
+      path: "packages/media_kit_hdr_libs_ios"
+      ref: main
+      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
+      url: "https://github.com/getmydia/media_kit_hdr.git"
+    source: git
+    version: "0.1.0-dev"
+  media_kit_hdr_libs_macos:
+    dependency: "direct main"
+    description:
+      path: "packages/media_kit_hdr_libs_macos"
+      ref: main
+      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
+      url: "https://github.com/getmydia/media_kit_hdr.git"
+    source: git
+    version: "0.1.0-dev"
+  media_kit_hdr_libs_windows:
+    dependency: "direct main"
+    description:
+      path: "packages/media_kit_hdr_libs_windows"
+      ref: main
+      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
+      url: "https://github.com/getmydia/media_kit_hdr.git"
+    source: git
+    version: "0.1.0-dev"
   media_kit_libs_android_video:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: media_kit_libs_android_video
       sha256: "3f6274e5ab2de512c286a25c327288601ee445ed8ac319e0ef0b66148bd8f76c"
       url: "https://pub.dev"
     source: hosted
     version: "1.3.8"
-  media_kit_libs_ios_video:
-    dependency: "direct overridden"
-    description:
-      path: "packages/media_kit_libs_ios_video_hdr"
-      relative: true
-    source: path
-    version: "1.0.4"
   media_kit_libs_linux:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: media_kit_libs_linux
       sha256: "2b473399a49ec94452c4d4ae51cfc0f6585074398d74216092bf3d54aac37ecf"
       url: "https://pub.dev"
     source: hosted
     version: "1.2.1"
-  media_kit_libs_macos_video:
-    dependency: "direct overridden"
-    description:
-      path: "packages/media_kit_libs_macos_video_hdr"
-      relative: true
-    source: path
-    version: "1.1.4"
-  media_kit_libs_video:
-    dependency: "direct main"
-    description:
-      name: media_kit_libs_video
-      sha256: "2b235b5dac79c6020e01eef5022c6cc85fedc0df1738aadc6ea489daa12a92a9"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.7"
-  media_kit_libs_windows_video:
-    dependency: "direct overridden"
-    description:
-      path: "packages/media_kit_libs_windows_video_hdr"
-      relative: true
-    source: path
-    version: "1.0.11"
   media_kit_video:
     dependency: "direct main"
     description:
@@ -1709,7 +1716,7 @@ packages:
     source: hosted
     version: "15.4.0"
   wakelock_plus:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: wakelock_plus
       sha256: "39a1d99085cf3190d41305bca05f0c0d77522f355f7f99bb648ee231192d9d68"

@@ -8,7 +8,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../cache/fetch_log.dart';
 import '../player/device_profile.dart';
 import '../player/device_profile_provider.dart';
-import '../player/mpv_surface_channel.dart';
+import '../player/surface_eligibility.dart';
 import '../player/video_output.dart';
 import '../update/update_provider.dart';
 import 'settings_providers.dart';
@@ -59,7 +59,7 @@ class LegacyVideoOutput extends _$LegacyVideoOutput {
       DeviceProfileHolder.instance,
       choice.path,
       fetchLog,
-      gpuNextRenderer: linux.gpuNextRenderer,
+      gpuNextRenderer: linux.eligible,
     );
   }
 }

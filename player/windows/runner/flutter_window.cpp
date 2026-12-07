@@ -29,8 +29,6 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
-  mpv_surface_ = std::make_unique<MpvSurfacePlugin>(
-      flutter_controller_->engine()->messenger(), GetHandle());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -45,12 +43,6 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
-  // Before the engine goes: detaching mpv from the host window is bounded
-  // (about 3 s) and must finish before the host window is destroyed.
-  if (mpv_surface_) {
-    mpv_surface_->Shutdown();
-    mpv_surface_ = nullptr;
-  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -62,16 +54,6 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  // Every message, first: the mpv host window must follow this window even
-  // when Flutter consumes the message below.
-  if (mpv_surface_) {
-    std::optional<LRESULT> result =
-        mpv_surface_->HandleTopLevelMessage(hwnd, message, wparam, lparam);
-    if (result) {
-      return *result;
-    }
-  }
-
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

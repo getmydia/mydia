@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrEligibility;
+
 import 'codec_profile.dart';
-import 'mpv_surface_channel.dart' show SurfaceEligibility;
 import 'video_output.dart';
 import 'device_profile_web.dart'
     if (dart.library.io) 'device_profile_native.dart'
@@ -100,10 +101,10 @@ class DeviceProfile {
 /// [resolveSurfaceOutputPath] decides the macOS, iOS, Windows or Linux output
 /// path, which the HDR claim follows; it is ignored on every other platform.
 /// [resolveLinuxEligibility] answers the libmpv renderer question on Linux
-/// and defaults to [SurfaceEligibility.none].
+/// and defaults to [HdrEligibility.unsupported].
 Future<DeviceProfile> detectDeviceProfile({
   Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
-  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
+  Future<HdrEligibility> Function()? resolveLinuxEligibility,
 }) => platform.detectDeviceProfile(
   resolveSurfaceOutputPath: resolveSurfaceOutputPath,
   resolveLinuxEligibility: resolveLinuxEligibility,

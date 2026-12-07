@@ -10,13 +10,14 @@ import 'package:flutter/foundation.dart'
         listEquals,
         visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrEligibility;
 
 import '../cache/fetch_log.dart';
 import '../settings/settings_providers.dart';
 import '../update/update_provider.dart';
 import 'device_profile.dart';
 import 'hdr_claims.dart';
-import 'mpv_surface_channel.dart';
+import 'surface_eligibility.dart';
 import 'surface_hdr_claims.dart';
 import 'video_output.dart';
 
@@ -69,11 +70,12 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   // macOS, iOS, Windows and Linux claim HDR from their output path, decided
   // the way the player screen decides it, and never through `watch`. Linux's
   // probe is [surfaceEligibilityProvider], the one the player screen asks, so
-  // the claim and the output share it; off Linux it answers none without
-  // asking the plugin. Taken here rather than after the probe's awaits, when
+  // the claim and the output share it; off Linux it answers unsupported
+  // without asking the plugin.
+  // Taken here rather than after the probe's awaits, when
   // this provider's `ref` may already be gone.
   final linuxEligibility = ref.read(surfaceEligibilityProvider.future);
-  Future<SurfaceEligibility> resolveLinuxEligibility() => linuxEligibility;
+  Future<HdrEligibility> resolveLinuxEligibility() => linuxEligibility;
   Future<VideoOutputPath> resolveSurfaceOutputPath() async {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
@@ -97,7 +99,7 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
         holder,
         profile,
         fetchLog,
-        gpuNextRenderer: eligibility.gpuNextRenderer,
+        gpuNextRenderer: eligibility.eligible,
       );
     }),
   );
@@ -177,7 +179,8 @@ Future<void> applyDetectedProfile(
 /// surface-capable output [path] (macOS, iOS, Windows and Linux), and clears
 /// [fetchLog] when the advertised HDR tokens change so cached
 /// `directPlaySupported` / `streamingCandidates` answers are refreshed. Linux
-/// also needs [gpuNextRenderer], from [surfaceEligibilityProvider].
+/// also needs [gpuNextRenderer]: whether [surfaceEligibilityProvider] found
+/// the surface eligible, which includes the gpu-next render API.
 ///
 /// If called before the initial probe settles (`holder.profile == null`),
 /// records [path] on `holder.pendingSurfaceOutputPath` so

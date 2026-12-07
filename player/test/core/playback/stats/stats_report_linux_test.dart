@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
 import 'package:player/core/playback/playback_plan.dart';
 import 'package:player/core/playback/stats/playback_stats.dart';
 import 'package:player/core/playback/stats/stats_metrics.dart';
 import 'package:player/core/playback/stats/stats_report.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/domain/models/quality_rung.dart';
 import 'package:player/l10n/gen/app_localizations_en.dart';
 import 'package:player/l10n/l10n.dart';
@@ -157,7 +157,7 @@ void main() {
       sourceColor: ColorParams(primaries: 'bt.2020', gamma: 'pq'),
     );
     final applied = appliedOutputColorOf(
-      const AppliedTarget(
+      const HdrAppliedTarget(
         primaries: 'bt.2020',
         transfer: 'pq',
         peak: 1000,
@@ -176,7 +176,7 @@ void main() {
   test('an auto target names no output side', () {
     expect(
       appliedOutputColorOf(
-        const AppliedTarget(
+        const HdrAppliedTarget(
           primaries: 'auto',
           transfer: 'auto',
           peak: null,
@@ -226,7 +226,7 @@ void main() {
   });
 
   StatsContext build({
-    SurfaceIneligibleReason? reason,
+    HdrIneligibleReason? reason,
     ({String format, int? dvProfile})? sourceHdr = (
       format: 'HDR10',
       dvProfile: null,
@@ -252,7 +252,7 @@ void main() {
   );
 
   test('why row says noHdrColorManagement when wayland lacks it', () {
-    final context = build(reason: SurfaceIneligibleReason.noColorManagement);
+    final context = build(reason: HdrIneligibleReason.noColorManagement);
     expect(context.why, const StatsWhyPlain(StatsWhyKind.noHdrColorManagement));
     expect(
       _en.statsWhyText(context.why!),
@@ -261,13 +261,10 @@ void main() {
   });
 
   test('other ineligible reasons and SDR sources have no Why', () {
-    expect(build(reason: SurfaceIneligibleReason.notWayland).why, isNull);
+    expect(build(reason: HdrIneligibleReason.notWayland).why, isNull);
     expect(build().why, isNull);
     expect(
-      build(
-        reason: SurfaceIneligibleReason.noColorManagement,
-        sourceHdr: null,
-      ).why,
+      build(reason: HdrIneligibleReason.noColorManagement, sourceHdr: null).why,
       isNull,
     );
   });
