@@ -820,4 +820,54 @@ void main() {
     );
     expect(parsed.subtitleTrackSettings, isEmpty);
   });
+
+  group('checkConnection', () {
+    setUp(() {
+      transport.handlers['ServerCompatibility'] = (_) => {
+        'serverCompatibility': {'version': '1.0.0'},
+      };
+    });
+
+    test('marks the server reachable when the query answers', () async {
+      final client = build();
+      transport.unreachable = true;
+      await client.checkConnection();
+      expect(client.status.value, SourceConnectionStatus.unreachable);
+
+      transport.unreachable = false;
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+    });
+
+    test('marks it unreachable when the transport cannot connect', () async {
+      final client = build();
+      transport.unreachable = true;
+      await expectLater(client.checkConnection(), completes);
+      expect(client.status.value, SourceConnectionStatus.unreachable);
+    });
+
+    test('counts a GraphQL error as reachable', () async {
+      final client = build();
+      transport.unreachable = true;
+      await client.checkConnection();
+      transport.unreachable = false;
+      transport.handlers['ServerCompatibility'] = (_) =>
+          throw const SourceException.server('boom');
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+    });
+
+    test('with a refused token is reachable and flags reauth', () async {
+      final client = build();
+      transport.unreachable = true;
+      await client.checkConnection();
+      transport.unreachable = false;
+      transport.validTokens = {};
+      transport.handlers['RefreshAccessToken'] = (_) =>
+          throw const SourceException.server('unknown device');
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+      expect(unauthorized, greaterThan(0));
+    });
+  });
 }

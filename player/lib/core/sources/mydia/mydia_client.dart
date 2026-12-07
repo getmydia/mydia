@@ -175,6 +175,15 @@ class MydiaClient {
     return '$baseUrl$path${separator}token=$token';
   }
 
+  /// Looks once for the server and updates [status]. Never throws.
+  Future<void> checkConnection() async {
+    try {
+      await request(documentNodeQueryServerCompatibility);
+    } catch (_) {
+      // [_send] has already recorded what the attempt proved.
+    }
+  }
+
   /// Fetches the server's compatibility declaration, or null if we cannot tell.
   ///
   /// Returns [ServerCompatibilityInfo.predatesQuery] when the server rejects
@@ -233,9 +242,11 @@ class MydiaClient {
       _status.value = _transport.reachedVia;
       return data;
     } on SourceException catch (e) {
-      if (e.kind == SourceErrorKind.unreachable) {
-        _status.value = SourceConnectionStatus.unreachable;
-      }
+      // Any answer, a refusal or a GraphQL error included, proves the
+      // server is reachable; only a connect failure says otherwise.
+      _status.value = e.kind == SourceErrorKind.unreachable
+          ? SourceConnectionStatus.unreachable
+          : _transport.reachedVia;
       rethrow;
     }
   }

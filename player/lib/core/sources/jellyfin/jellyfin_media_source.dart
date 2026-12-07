@@ -93,6 +93,15 @@ class JellyfinMediaSource extends MediaSource
       client.connection.status;
 
   @override
+  Future<void> checkConnection() async {
+    try {
+      await client.connection.refresh();
+    } catch (e) {
+      debugPrint('[${source.kind.name}] Connection check failed: $e');
+    }
+  }
+
+  @override
   T? as<T extends Object>() => this is T ? this as T : null;
 
   Map<String, String> get _user => {'userId': client.userId};
