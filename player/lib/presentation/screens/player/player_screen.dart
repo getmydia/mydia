@@ -3382,7 +3382,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       bool lostMidPlayback = false,
     }) async {
       debugPrint(
-        '[PlayerScreen] Surface did not start ($reason, recorded=$record); '
+        '[PlayerScreen] Surface did not start ($reason, records=$record); '
         'using the texture',
       );
       _endSurfaceStart(player);
