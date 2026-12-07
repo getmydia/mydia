@@ -792,7 +792,6 @@
   "statsWhyContainerNotDirect": "El contenedor no se puede reproducir directamente",
   "statsWhyCopyRejected": "El navegador no puede copiar el flujo de este contenedor, así que el servidor recodifica",
   "statsWhyServerReencoding": "El servidor recodifica para este dispositivo",
-  "statsWhyBrowserReencodes": "En el navegador siempre se recodifica",
   "statsWhySwitchedEarlier": "Se cambió a transcodificación antes en esta sesión",
   "statsWhyRecentStall": "Parón reciente en esta conexión",
   "statsWhyQualityCapped": "Calidad limitada a {quality}",

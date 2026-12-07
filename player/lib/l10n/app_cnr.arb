@@ -4338,10 +4338,6 @@
     "@statsWhyServerReencoding": {
         "description": "Stats panel Why row: the server converts the video because this device cannot play the original."
     },
-    "statsWhyBrowserReencodes": "Reprodukcija u pregledaču uvijek zahtijeva ponovno kodiranje",
-    "@statsWhyBrowserReencodes": {
-        "description": "Stats panel Why row: in a browser the server always converts the video."
-    },
     "statsWhySwitchedEarlier": "Ranije u ovoj sesiji je prebačeno na transkodiranje",
     "@statsWhySwitchedEarlier": {
         "description": "Stats panel Why row: playback switched to transcoding earlier in this viewing session."

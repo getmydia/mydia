@@ -2257,8 +2257,6 @@
   "@statsWhyCopyRejected": {"description": "Stats panel Why row: the browser cannot play the container as a stream copy, so the server re-encodes the video."},
   "statsWhyServerReencoding": "Server is re-encoding for this device",
   "@statsWhyServerReencoding": {"description": "Stats panel Why row: the server converts the video because this device cannot play the original."},
-  "statsWhyBrowserReencodes": "Browser playback always re-encodes",
-  "@statsWhyBrowserReencodes": {"description": "Stats panel Why row: in a browser the server always converts the video."},
   "statsWhySwitchedEarlier": "Switched to transcoding earlier this session",
   "@statsWhySwitchedEarlier": {"description": "Stats panel Why row: playback switched to transcoding earlier in this viewing session."},
   "statsWhyRecentStall": "Recent stall on this connection",

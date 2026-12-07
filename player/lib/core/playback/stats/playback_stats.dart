@@ -105,7 +105,6 @@ enum StatsWhyKind {
   containerNotDirect,
   copyRejectedByMime,
   serverReencoding,
-  browserReencodes,
   switchedEarlier,
   recentStall,
 
