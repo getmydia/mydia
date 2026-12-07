@@ -117,8 +117,11 @@ StatsHdr? _linuxHdrFor(
     _ => null,
   };
   final peak = description.maxLuminance;
-  // Not known yet: keep the plain wording rather than state a mapping.
-  if (transfer == null || peak == null) return hdr;
+  // Not known yet: name the format alone rather than state a mapping. The
+  // output is HDR, so "tonemapped by player" would be wrong too.
+  if (transfer == null || peak == null) {
+    return StatsHdr(format: hdr.format, rpuApplied: rpuApplied);
+  }
   return StatsHdr(
     format: hdr.format,
     by: HdrTonemapper.hdrOutput,

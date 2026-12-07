@@ -106,7 +106,7 @@ void main() {
     );
   });
 
-  test('an output with no known peak keeps the plain wording', () {
+  test('an output with no known peak names the format alone', () {
     const unknownPeak = OutputDescriptionInfo(
       hdr: true,
       transfer: 'pq',
@@ -114,7 +114,21 @@ void main() {
       referenceLuminance: 203,
     );
     final context = _context(description: unknownPeak);
-    expect(statsHdrFor(_sample, context), context.hdr);
+    expect(statsHdrFor(_sample, context), const StatsHdr(format: 'HDR10'));
+    expect(_row(_sample, context, StatsRowId.hdr), 'HDR10');
+  });
+
+  test('an output with no known peak keeps the measured rpu', () {
+    const applied = StatsSample(
+      bufferedAhead: Duration.zero,
+      position: Duration.zero,
+      outputColormatrix: 'dolbyvision',
+    );
+    final context = _context(appliedTransfer: null);
+    expect(
+      statsHdrFor(applied, context),
+      const StatsHdr(format: 'HDR10', rpuApplied: true),
+    );
   });
 
   test('rpu applied on an sdr output reads playerLibplacebo', () {
