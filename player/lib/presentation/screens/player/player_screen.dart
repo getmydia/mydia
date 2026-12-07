@@ -3399,7 +3399,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // and their subtitle choice, which a fresh player would not have.
       var source = lostMidPlayback ? _openSource : null;
       var resumeAt = lostMidPlayback ? ResumePlan(player.state.position) : plan;
-      final playing = !lostMidPlayback
+      var playing = !lostMidPlayback
           ? null
           : startupPlayDone
           ? player.state.playing
@@ -3429,8 +3429,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               await _captureSubtitleIntent(player);
           if (!stillOwned()) return;
           owned = true;
-          // Last, so a volume change made during the capture carries too.
+          // Last, so a volume change or a pause made during the capture
+          // carries too.
           volume = player.state.volume;
+          if (startupPlayDone) playing = player.state.playing;
           await _disposePlayer();
         });
         if (!owned) return player;
