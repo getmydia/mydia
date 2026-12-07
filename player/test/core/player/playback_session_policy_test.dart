@@ -224,6 +224,7 @@ void main() {
     // past the first position it sees, as `replaceSource` does.
     switching = true;
     fake.setPlaying(true);
+    await pumpEventQueue(); // the policy subscribes to positions
     final landed = awaitFirstAdvance(
       player.stream.position,
       timeout: const Duration(seconds: 5),
@@ -237,6 +238,42 @@ void main() {
     fake.setPosition(const Duration(seconds: 30, milliseconds: 400));
     await pumpEventQueue();
     expect(fake.pauseCalls, 2, reason: 'paused once the switch has landed');
+  });
+
+  test('locking mid-switch waits for the switch to land', () async {
+    final fake = _FakePlatformPlayer(playing: true);
+    var switching = true;
+    final player = Player(platformPlayer: fake);
+    final policy = PlaybackSessionPolicy(
+      player: player,
+      wakelock: counter,
+      deferPause: () => switching,
+    );
+    addTearDown(policy.dispose);
+    final landed = awaitFirstAdvance(
+      player.stream.position,
+      timeout: const Duration(seconds: 5),
+    );
+
+    // The replacement is playing but has not advanced yet when the phone locks.
+    policy.handleLifecycle(AppLifecycleState.paused);
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 0, reason: 'the switch still waits for an advance');
+
+    fake.setPosition(const Duration(seconds: 30));
+    fake.setPosition(const Duration(seconds: 30, milliseconds: 200));
+    await landed;
+    expect(fake.pauseCalls, 0);
+
+    switching = false;
+    fake.setPosition(const Duration(seconds: 30, milliseconds: 400));
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 1, reason: 'paused once the switch has landed');
+
+    policy.handleLifecycle(AppLifecycleState.inactive);
+    policy.handleLifecycle(AppLifecycleState.resumed);
+    await pumpEventQueue();
+    expect(fake.playCalls, 0, reason: 'nothing resumes on return');
   });
 
   test('a position that has not moved does not pause', () async {

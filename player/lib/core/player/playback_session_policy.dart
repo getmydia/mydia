@@ -88,7 +88,14 @@ class PlaybackSessionPolicy {
     }
     if (!_isBackground(state)) return;
     _backgrounded = true;
-    if (_player.state.playing) _pauseForBackground();
+    if (!_player.state.playing) return;
+    // Mid-switch, the replacement may not have advanced yet: pausing now
+    // would stall the switch, so pause once it has landed.
+    if (_deferPause()) {
+      _armPauseOnAdvance();
+    } else {
+      _pauseForBackground();
+    }
   }
 
   void _armPauseOnAdvance() {

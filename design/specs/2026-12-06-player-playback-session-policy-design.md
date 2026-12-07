@@ -90,6 +90,8 @@ class PlaybackSessionPolicy {
   switch is in flight (`PlayerScreen._switchingSource`, passed as
   `deferPause`) the pause waits for the first position event after the switch
   has landed, since the switch takes its own first position as the baseline.
+  The same holds for a lock that arrives mid-switch: a playing replacement
+  is paused once the switch has landed, not at once.
 - **Logging.** `[Playback] wakelock on` and `[Playback] wakelock off`, and
   `[Playback] paused for background`, so a log report answers what this one
   could not.
