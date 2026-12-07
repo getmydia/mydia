@@ -3353,6 +3353,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       if (record) {
         _surfaceFailed = true;
         unawaited(recordSurfaceFailure(ref));
+      } else if (mounted) {
+        // Nothing recorded, but this playback is on the texture now, and
+        // anything it negotiates next has to claim what the texture renders.
+        unawaited(syncSurfaceProfileOutput(ref, VideoOutputPath.texture));
       }
       _stopVerification();
       // An error the surface player raised (a downloaded file has no policy
@@ -3623,6 +3627,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // source's, and the transcode it asked for goes ahead.
           final deferred = _endSurfaceStart(player);
           if (deferred != null) unawaited(_fallbackToTranscode(deferred));
+          // Undoes an earlier unrecorded fallback's texture claim.
+          if (mounted) {
+            unawaited(syncSurfaceProfileOutput(ref, VideoOutputPath.surface));
+          }
           _textureIfSurfaceLost(
             player,
             surfaceBinding,

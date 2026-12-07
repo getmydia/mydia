@@ -1020,6 +1020,11 @@ What records `mac_surface_failed_version` and what does not:
 - `surfaceLost` (the render thread failed after a good start): the plugin
   detaches and the screen falls back for that playback only.
 
+A fallback that records nothing still moves the device profile's HDR claim
+to the texture's (`syncSurfaceProfileOutput`), so what this playback
+negotiates next does not claim `dolby_vision` for an output that no longer
+renders it. The next surface that starts moves the claim back.
+
 To drive the fallback by hand, start a debug build with
 `MYDIA_FORCE_SURFACE_FAIL=1` in the environment. Every attach then fails
 before anything is created, the screen falls back to the texture, and the

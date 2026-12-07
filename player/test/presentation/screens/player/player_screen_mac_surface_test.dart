@@ -17,6 +17,9 @@ import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart' show Video;
 import 'package:player/core/cast/cast_providers.dart';
+import 'package:player/core/player/device_profile.dart';
+import 'package:player/core/player/hdr_claims.dart';
+import 'package:player/core/player/surface_hdr_claims.dart';
 import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/video_scaling.dart';
@@ -706,6 +709,66 @@ void main() {
       await _unmount(tester);
     },
   );
+
+  testWidgets('an unrecorded fallback claims the texture, and a later surface '
+      'start claims the surface again', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final holder = DeviceProfileHolder.instance;
+    final before = holder.profile;
+    addTearDown(() => holder.profile = before);
+    holder.profile = DeviceProfile(
+      containers: const ['mkv'],
+      videoCodecs: const ['hevc'],
+      audioCodecs: const ['aac'],
+      hdrFormats: macHdrFormats(VideoOutputPath.surface),
+    );
+    _mockPlatformViews(tester);
+    final rig = _rig();
+    final players = <_FakePlayer>[];
+    Player next() {
+      final p = _FakePlayer(handleValue: players.isEmpty ? 63 : null);
+      players.add(p);
+      return Player(platformPlayer: p);
+    }
+
+    await _mount(
+      tester,
+      rig,
+      createPlayer: next,
+      surface: _FakeSurface(start: VideoOutputStart.timedOut),
+    );
+    await tester.runAsync(
+      () =>
+          pumpUntilReal(tester, () => players.length == 2 && players[1].opened),
+    );
+    await pumpUntil(tester, _playing);
+    await tester.runAsync(
+      () => pumpUntilReal(
+        tester,
+        () => !holder.profile!.hdrFormats.contains('dolby_vision'),
+      ),
+    );
+    expect(holder.profile!.hdrFormats, nativeHdrFormats);
+    await tester.runAsync(() async {
+      expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+    });
+    await _unmount(tester);
+
+    // The next playback's surface starts: Dolby Vision is claimed again.
+    Player again() => Player(platformPlayer: _FakePlayer(handleValue: 64));
+    await _mount(tester, rig, createPlayer: again, surface: _FakeSurface());
+    await pumpUntil(tester, _playing);
+    await tester.runAsync(
+      () => pumpUntilReal(
+        tester,
+        () => holder.profile!.hdrFormats.contains('dolby_vision'),
+      ),
+    );
+    expect(holder.profile!.hdrFormats, macHdrFormats(VideoOutputPath.surface));
+
+    await _unmount(tester);
+  });
 
   Future<void> attachFailureFallsBack(
     WidgetTester tester, {

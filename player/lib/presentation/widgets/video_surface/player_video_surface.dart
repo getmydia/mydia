@@ -596,6 +596,26 @@ Future<VideoOutputChoice> resolveSurfaceVideoOutput(WidgetRef ref) async {
   );
 }
 
+/// Points the device profile's HDR claim at [path], the output this
+/// playback now uses, without recording anything: a texture fallback that
+/// costs this playback only, or a surface that started after one. Later
+/// negotiations in this session then claim what the output renders.
+///
+/// Takes its reads before any await, like [recordSurfaceFailure].
+Future<void> syncSurfaceProfileOutput(
+  WidgetRef ref,
+  VideoOutputPath path,
+) async {
+  final fetchLog = ref.read(fetchLogProvider);
+  final eligibility = ref.read(surfaceEligibilityProvider.future);
+  await syncSurfaceProfileHdrFormats(
+    DeviceProfileHolder.instance,
+    path,
+    fetchLog,
+    gpuNextRenderer: (await eligibility).gpuNextRenderer,
+  );
+}
+
 /// Records that the surface failed to start on the running app version, so
 /// later playbacks take the texture path until an update.
 ///
