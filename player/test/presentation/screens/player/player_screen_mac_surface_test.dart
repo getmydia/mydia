@@ -21,6 +21,8 @@ import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/p2p/media_proxy_factory.dart';
+import 'package:player/core/remote/remote_control_intent.dart';
+import 'package:player/core/remote/remote_target_controller.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/settings/stats_overlay_setting.dart';
 import 'package:player/core/sources/mydia/mydia_source.dart';
@@ -151,6 +153,7 @@ class _FakePlayer extends PlatformPlayer {
     this.handleValue,
     this.withVideo = true,
     this.tracksOnOpen = true,
+    this.subtitles = const [],
   }) : super(configuration: const PlayerConfiguration()) {
     final value = handleValue;
     if (value != null) _handle.complete(value);
@@ -158,6 +161,12 @@ class _FakePlayer extends PlatformPlayer {
 
   final int? handleValue;
   final bool withVideo;
+
+  /// Real mpv subtitle tracks the file carries, next to `auto` and `no`.
+  final List<SubtitleTrack> subtitles;
+
+  /// Every subtitle track id [setSubtitleTrack] was given, in order.
+  final subtitleCalls = <String>[];
 
   /// Whether [open] lists the tracks; otherwise [publishTracks] does.
   final bool tracksOnOpen;
@@ -189,7 +198,13 @@ class _FakePlayer extends PlatformPlayer {
 
   /// Lists the source's tracks, as mpv does once it has probed the file.
   void publishTracks() {
-    final probed = probedTracks();
+    final probed = probedTracks(
+      subtitle: [
+        const SubtitleTrack('auto', null, null),
+        const SubtitleTrack('no', null, null),
+        ...subtitles,
+      ],
+    );
     state = state.copyWith(
       tracks: withVideo
           ? probed
@@ -215,7 +230,9 @@ class _FakePlayer extends PlatformPlayer {
   }
 
   @override
-  Future<void> setSubtitleTrack(SubtitleTrack track) async {}
+  Future<void> setSubtitleTrack(SubtitleTrack track) async {
+    subtitleCalls.add(track.id);
+  }
 
   /// Reports a playback error, as mpv does for a decoder fault.
   void fail(String message) => errorController.add(message);
@@ -301,6 +318,7 @@ Future<void> _mount(
   required MpvSurface surface,
   VideoOutputPath Function()? outputPath,
   String fileId = 'file-1',
+  String? subtitleTrack,
 }) async {
   final container = rig.container;
   await tester.pumpWidget(
@@ -330,6 +348,7 @@ Future<void> _mount(
           createPlayer: createPlayer,
           surface: surface,
           outputPath: outputPath ?? () => VideoOutputPath.surface,
+          subtitleTrack: subtitleTrack,
         ),
       ),
     ),
@@ -1226,6 +1245,56 @@ void main() {
 
       expect(players, hasLength(1));
       expect(_log, isNot(contains('dispose 77')));
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost after the viewer turned off a remote\'s '
+        'subtitle keeps it off', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(
+          handleValue: players.isEmpty ? 78 : null,
+          subtitles: const [SubtitleTrack('1', 'English', 'eng')],
+        );
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      // A remote LoadContent opened the file with its English subtitle.
+      await _mount(
+        tester,
+        rig,
+        createPlayer: next,
+        surface: surface,
+        subtitleTrack: 'mk_1',
+      );
+      await pumpUntil(tester, _playing);
+      expect(players.single.subtitleCalls, contains('1'));
+
+      final binding =
+          tester.state(find.byType(PlayerScreen)) as RemotePlayerBinding;
+      await binding.selectTrack(TrackKind.subtitle, null);
+      await tester.pump();
+      expect(players.single.subtitleCalls.last, 'no');
+
+      surface.lost.add(78);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+      await pumpUntil(tester, () => players[1].subtitleCalls.isNotEmpty);
+      await tester.pump(const Duration(seconds: 1));
+
+      // The remote's first pick is not replayed over the viewer's Off.
+      expect(players[1].subtitleCalls, isNot(contains('1')));
+      expect(players[1].subtitleCalls.last, 'no');
 
       await _unmount(tester);
     });

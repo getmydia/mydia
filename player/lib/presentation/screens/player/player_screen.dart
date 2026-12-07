@@ -3320,6 +3320,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // check passed. The playback reopens whatever source the player has now
     // at its current position, as a continuation that keeps the Why message
     // and the current plan's verification.
+    // Whether this open's own start (the autoplay block below) is behind
+    // it. Before then the player's paused state is the open's, not the
+    // viewer's, so a recovery takes the start this open intended.
+    var startupPlayDone = false;
     Future<Player> fallBackToTexture({
       required bool record,
       bool lostMidPlayback = false,
@@ -3347,7 +3351,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // and their subtitle choice, which a fresh player would not have.
       var source = lostMidPlayback ? _openSource : null;
       var resumeAt = lostMidPlayback ? ResumePlan(player.state.position) : plan;
-      final playing = lostMidPlayback ? player.state.playing : null;
+      final playing = !lostMidPlayback
+          ? null
+          : startupPlayDone
+          ? player.state.playing
+          : play ?? widget.autoplay;
       SubtitleIntent? subtitleIntent;
       var selectionGeneration = _subtitleSelectionGeneration;
       if (lostMidPlayback) {
@@ -3632,7 +3640,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (widget.audioTrack != null) {
       await selectTrack(TrackKind.audio, widget.audioTrack);
     }
-    if (widget.subtitleTrack != null) {
+    // Not on a continuation ([play] set, the texture after a lost surface):
+    // that carries the viewer's current choice itself, and replaying the
+    // remote's first pick would count as a newer selection and drop it.
+    if (widget.subtitleTrack != null && play == null) {
       await selectTrack(TrackKind.subtitle, widget.subtitleTrack);
     }
     // Same race as the tracksReady check above: a switch landing during
@@ -3672,6 +3683,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         return player;
       }
     }
+    startupPlayDone = true;
 
     // Start progress tracking
     final progress = _progressService;
