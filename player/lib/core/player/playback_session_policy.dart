@@ -21,6 +21,7 @@ class PlaybackSessionPolicy {
     ScreenWakelockCounter? wakelock,
   }) : _player = player,
        _wakelock = wakelock ?? ScreenWakelockCounter.shared {
+    _backgrounded = _isBackground(WidgetsBinding.instance.lifecycleState);
     _playing = player.stream.playing.listen(_onPlaying);
     _lifecycle = AppLifecycleListener(onStateChange: handleLifecycle);
     _onPlaying(player.state.playing);
@@ -33,8 +34,20 @@ class PlaybackSessionPolicy {
   bool _holding = false;
   bool _disposed = false;
 
+  /// Whether the app is in the background now. Playback that starts then (a
+  /// load that finishes after the phone locked, a retry, an auto-advance) is
+  /// paused as it starts: there was no transition left to pause it on.
+  bool _backgrounded = false;
+
+  static bool _isBackground(AppLifecycleState? state) =>
+      state == AppLifecycleState.paused || state == AppLifecycleState.detached;
+
   void _onPlaying(bool playing) {
     if (_disposed || playing == _holding) return;
+    if (playing && _backgrounded) {
+      _pauseForBackground();
+      return;
+    }
     _holding = playing;
     if (playing) {
       _wakelock.acquire();
@@ -48,13 +61,21 @@ class PlaybackSessionPolicy {
   /// Pauses on `paused` and `detached`, the states `Video` reacts to.
   /// `inactive` fires for Control Center and call banners, and desktop
   /// minimize reports `hidden`, so neither pauses. Nothing resumes playback.
+  ///
+  /// `hidden` sits between `inactive` and `paused` in both directions, so it
+  /// leaves the background flag as it was.
   void handleLifecycle(AppLifecycleState state) {
     if (_disposed) return;
-    if (state != AppLifecycleState.paused &&
-        state != AppLifecycleState.detached) {
-      return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.resumed) {
+      _backgrounded = false;
     }
-    if (!_player.state.playing) return;
+    if (!_isBackground(state)) return;
+    _backgrounded = true;
+    if (_player.state.playing) _pauseForBackground();
+  }
+
+  void _pauseForBackground() {
     debugPrint('[Playback] paused for background');
     unawaited(_player.pause());
   }

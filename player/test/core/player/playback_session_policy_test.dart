@@ -160,6 +160,30 @@ void main() {
     expect(fake.state.playing, isFalse);
   });
 
+  test('playback that starts while backgrounded is paused', () async {
+    final fake = _FakePlatformPlayer();
+    final policy = policyFor(fake);
+    addTearDown(policy.dispose);
+
+    policy.handleLifecycle(AppLifecycleState.paused);
+    fake.setPlaying(true);
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 1);
+  });
+
+  test('playback that starts after returning is left alone', () async {
+    final fake = _FakePlatformPlayer();
+    final policy = policyFor(fake);
+    addTearDown(policy.dispose);
+
+    policy.handleLifecycle(AppLifecycleState.paused);
+    policy.handleLifecycle(AppLifecycleState.inactive);
+    policy.handleLifecycle(AppLifecycleState.resumed);
+    fake.setPlaying(true);
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 0);
+  });
+
   test('toggle failure is swallowed', () async {
     final failing = ScreenWakelockCounter(
       toggle: (_) async => throw Exception('no plugin'),
