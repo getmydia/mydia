@@ -526,6 +526,131 @@ The implementation plan starts with a spike on:
 6. Mydia's web build with the package (and `wakelock_plus`) in its
    dependencies.
 
+## Spike findings
+
+The spike ran on 2026-12-06 on a Linux host with no graphical session and no
+Mac or Windows machine, against Flutter 3.50.1. What needed a Mac, Windows or
+an HDR Wayland desktop was settled by reading the engine headers, the
+flutter_tools templates and `podhelper.rb` of that Flutter, and is marked
+unverified on hardware with what to check first.
+
+**Step 1, macOS and iOS registration (unverified on hardware).** Both
+registrars retain a registered platform-view factory, so the plugin, which is
+its own factory, stays alive without `AppDelegate` or `MainFlutterWindow`
+holding it; `registrar.publish(plugin)` makes that explicit. The iOS plugin
+already subscribes to `UIApplication` background and foreground notifications
+itself on master, so moving it into a generated registrant changes only who
+holds it. On macOS the registrar exposes `view` and `viewController`, but
+neither promises a window at registration, so the plugin should read the
+window from `MpvHostView.window` and move its `NSWindow.didChangeScreenNotification`
+observer to the host view's `viewDidMoveToWindow`, and take `focusFallback`
+from `registrar.view`. The public `register(with:)` must return `Void` and the
+class must conform to `FlutterPlugin`, unlike today's `register(with:window:flutterView:)`.
+Check first in Task 7: the screen-change report after dragging the window to
+a second display, and on an iPhone that locking still pauses playback with
+`AppDelegate` no longer referencing the plugin.
+
+**Step 2, podspec and `Package.swift` side by side (unverified on hardware).**
+`flutter create --template=plugin --platforms=darwin` generates exactly this
+layout: `darwin/<name>.podspec` whose `source_files` points into
+`darwin/<name>/Sources/<name>/`, next to `darwin/<name>/Package.swift` with
+iOS 15 and macOS 12 platforms and a `FlutterFramework` package dependency.
+`podhelper.rb` symlinks every plugin before deciding which to install as pods,
+and skips only plugins that have a `Package.swift` while SwiftPM is enabled,
+so CocoaPods-only libs packages still install as pods in that mixed mode. One
+consequence for the port: SwiftPM compiles every file in the target for both
+platforms, so the `+macOS`, `+iOS`, `MpvHostView` and `BackgroundSuspension`
+files need whole-file `#if os(...)` guards (or `s.osx`/`s.ios` source lists on
+the CocoaPods side and per-platform conditions on the SwiftPM side). Check
+first in Task 8: `flutter build macos` and `flutter build ios --simulator`
+with SwiftPM on and off.
+
+**Step 3, Windows window-proc delegate (unverified on hardware; refines the
+spec).** `RegisterTopLevelWindowProcDelegate` works only because the template
+runner forwards every top-level message through
+`HandleTopLevelWindowProc`, and the engine's own delegates (display and
+lifecycle) never consume `WM_MOVE`, `WM_WINDOWPOSCHANGED`, `WM_DISPLAYCHANGE`
+or `WM_DESTROY`. The plugin sees `WM_DESTROY` before `Win32Window` handles it,
+so the engine is still alive when `Shutdown` drains its replies, as it is
+today from `OnDestroy`. Plugin delegates run in registration order, which is
+alphabetical, so `media_kit_hdr` runs ahead of `window_manager` in Mydia.
+What the spec does not say: the template calls `RegisterPlugins` before
+`SetChildContent`, and the engine creates the view HWND as a child of
+`HWND_MESSAGE`, so `GetAncestor(view, GA_ROOT)` at registration does not
+return the top-level window. The plugin must resolve the owner lazily, from
+the `hwnd` the delegate receives or at the first `attach`, and the
+`ReplyQueue` wake-up must post to that resolved window (or to a message-only
+window the plugin owns) rather than to an HWND captured in the constructor.
+Check first in Task 9: move, resize, minimize and topmost with a video
+attached, then close mid-playback.
+
+**Step 4, Linux realize order and CSS (verified headless).** The Flutter
+3.50.1 template calls `fl_register_plugins` after `gtk_container_add` and
+`gtk_widget_realize`. A spike plugin built from the #1590 sources with its own
+`CMakeLists.txt` (pkg-config deps, color-management-v1 generation, C++17)
+compiled and linked under `flutter build linux`, and on a headless Weston
+Wayland compositor its registration saw a realized `GtkApplicationWindow`
+toplevel from `fl_plugin_registrar_get_view` with a non-null `wl_surface`.
+With Mydia's `kFrameCss` installed at `GTK_STYLE_PROVIDER_PRIORITY_APPLICATION`
+(its `mydia-video` rule removed, and a more specific
+`window.mydia-frame.background:not(.nope)` black rule added), the plugin's
+`window.media-kit-hdr-video` rule at `APPLICATION + 1` read
+`rgba(0,0,0,0)` with the class on and `rgb(0,0,0)` with it off: GTK3 resolves
+a property from the highest-priority provider first, whatever the selector
+specificity in lower ones. Destroying the window fired the plugin's `destroy`
+teardown. This contradicts one line of the spec: the plugin cannot free
+itself "through the registrar's lifetime", because the generated registrant
+holds the `FlPluginRegistrar` in a `g_autoptr` and it was finalized as soon as
+registration returned. A weak reference on the `FlView` freed the plugin
+correctly in the spike. Not checked: pixels on a colour-managed desktop (Task
+10).
+
+**Step 5, wayland-protocols on CI (verified; contradicts the spec).** In
+`ubuntu:24.04`, the packaged wayland-protocols is 1.45
+(`1.45-1~ubuntu0.24.04.2` from noble-updates; the release pocket has 1.34)
+and ships `staging/color-management/color-management-v1.xml`. The ported
+protocol code, `wayland_display.cc`, `mpv_wayland_surface.cc` and both ctests
+compiled against it with Ubuntu's libmpv, and both ctests passed. So the CI
+line "Ubuntu's packaged wayland-protocols is older than 1.41" holds only for
+22.04 (1.25); on `ubuntu-24.04` `apt-get install wayland-protocols` is enough.
+A from-source pin also works there:
+`apt-get install meson ninja-build libwayland-dev curl xz-utils`, download
+`https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.48/downloads/wayland-protocols-1.48.tar.xz`,
+`meson setup build --prefix=/usr/local -Dtests=false`,
+`meson install -C build`, after which `pkg-config --modversion
+wayland-protocols` prints 1.48. The code binds `wp_color_manager_v1` at
+version 1, which 1.45 (version 1) and 1.48 (version 2) both offer.
+
+**Step 6, duplicate-libmpv guard reachability (partly verified; contradicts
+the spec on Windows).** Flutter's `generated_plugins.cmake` (the same loop on
+Linux and Windows) adds plugin subdirectories in alphabetical order, so
+`media_kit_hdr_libs_windows` configures before `media_kit_libs_windows_video`
+and `if(TARGET media_kit_libs_windows_video_plugin)` is false when the guard
+runs. Two stub plugins under `flutter build linux` showed that
+`media_kit_libs_windows_video IN_LIST FLUTTER_PLUGIN_LIST` and the
+`${CMAKE_SOURCE_DIR}/flutter/ephemeral/.plugin_symlinks/media_kit_libs_windows_video`
+symlink are both visible at that point; the guard should use the list. On
+Apple, `podhelper.rb` creates every plugin's symlink while the Podfile is
+evaluated, before CocoaPods evaluates any path podspec. Evaluated with
+CocoaPods 1.17 (`pod ipc spec` through the symlink), `__dir__` kept the
+`.symlinks/plugins/media_kit_hdr_libs_macos/macos` path, and
+`File.expand_path('../../media_kit_libs_macos_video', __dir__)` detected the
+stock plugin exactly when its symlink existed. `File.join(__dir__, '..', '..',
+...)` gave a false positive, because the kernel resolves `..` through the
+symlink into the pub cache, where the stock package may well be present.
+Prefer reading `.flutter-plugins-dependencies` next to the app (one level
+above `Pod::Config.instance.installation_root` under `pod install`), with the
+lexical symlink check as the fallback. Check first in Task 8: the same podspec
+under a real `pod install` on a Mac.
+
+**Step 7, Mydia web build (verified).** With `wakelock_plus` and the spike
+package (a Dart library importing `media_kit`, `wakelock_plus` and
+`flutter/services.dart`, with no `dart:io`) added to `player/pubspec.yaml` and
+referenced from `main.dart`, `flutter build web --release --base-href /player/
+--tree-shake-icons --pwa-strategy=none` succeeded after the usual
+`build_runner` codegen. The package's platform list omits web, which pub and
+the web build accept. The changes were reverted.
+
 ## Verification
 
 - New repo: CI as above. Before the first publish, run the example by hand on
