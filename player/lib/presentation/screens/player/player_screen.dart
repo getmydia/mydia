@@ -3384,7 +3384,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // The viewer's volume and audio track, which the fresh player would
       // otherwise reset to media_kit's and mpv's defaults. The source is the
       // same, so its track ids are too.
-      final volume = lostMidPlayback ? player.state.volume : null;
+      var volume = lostMidPlayback ? player.state.volume : null;
       final audioTrack = lostMidPlayback ? _selectedAudioTrack?.id : null;
       SubtitleIntent? subtitleIntent;
       var selectionGeneration = _subtitleSelectionGeneration;
@@ -3406,6 +3406,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               await _captureSubtitleIntent(player);
           if (!stillOwned()) return;
           owned = true;
+          // Last, so a volume change made during the capture carries too.
+          volume = player.state.volume;
           await _disposePlayer();
         });
         if (!owned) return player;
