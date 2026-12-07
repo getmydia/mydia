@@ -59,9 +59,10 @@ abstract interface class PlaybackSession {
 
   /// The server's updated list, or null. Never throws.
   /// Stored against [fileId]'s show or film. Pass the file actually playing,
-  /// which differs from the route's after a self-heal.
+  /// which differs from the route's after a self-heal. A null [language]
+  /// forgets the stored choice, so the operator's defaults apply again.
   Future<List<String>?> rememberAudioLanguage(
-    String language, {
+    String? language, {
     required String fileId,
   });
 

@@ -151,7 +151,7 @@ class FakePlaybackSession implements PlaybackSession {
   }) async => WriteOutcome.unavailable;
   @override
   Future<List<String>?> rememberAudioLanguage(
-    String language, {
+    String? language, {
     required String fileId,
   }) async => null;
   @override

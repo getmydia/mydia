@@ -4152,9 +4152,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     if (switched || !mounted) return;
 
-    // Put the stored language back, or the next session opens in one that
-    // never played.
-    if (before != null) await _rememberAudioLanguage(before.language);
+    // Undo the stored language, or the next session opens in one that never
+    // played. The previous stored choice cannot be read back, so this stores
+    // the language that was playing, or forgets the choice when that track
+    // was untagged and only the operator's defaults could have picked it.
+    // Either way the server picks what was playing again.
+    await _restoreAudioLanguage(before);
     if (!mounted) return;
     if (identical(player, _player)) {
       // Refused or failed before the old player was replaced: it is still
@@ -5628,6 +5631,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Skips an untagged track. `'und'` is ffprobe's "undetermined", and
   /// storing it would pin the show to a preference that can never match
   /// anything on the next file.
+  /// [_switchServerAudio]'s rollback; see there.
+  Future<void> _restoreAudioLanguage(
+    app_models_audio.AudioTrack? playing,
+  ) async {
+    if (widget.fileId == 'offline') return;
+    final language = playing == null
+        ? null
+        : canonicalLanguage(playing.language).isEmpty
+        ? null
+        : playing.language;
+    final updated = await _session.rememberAudioLanguage(
+      language,
+      fileId: _playFileId ?? widget.fileId,
+    );
+    if (updated != null) _preferredAudioLanguages = updated;
+  }
+
   Future<void> _rememberAudioLanguage(String language) async {
     if (language.isEmpty || language == 'und') return;
     if (widget.fileId == 'offline') return;

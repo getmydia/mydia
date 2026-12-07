@@ -647,6 +647,25 @@ void main() {
       });
     });
 
+    test('a null language forgets the stored choice', () async {
+      final server = _answering({
+        'setAudioLanguagePreference': {
+          '__typename': 'AudioLanguagePreference',
+          'mediaItemId': 'movie-1',
+          'language': null,
+          'preferredAudioLanguages': ['eng'],
+        },
+      });
+      expect(
+        await _session(server).rememberAudioLanguage(null, fileId: 'file-1'),
+        ['eng'],
+      );
+      // The codegen omits a null variable. The resolver reads
+      // `args[:language]`, so an absent argument is nil and deletes the
+      // stored choice just as an explicit null would.
+      expect(server.requests.single.variables, {'fileId': 'file-1'});
+    });
+
     test('is null on a GraphQL error', () async {
       final server = _answering(graphqlError('old server'));
       expect(

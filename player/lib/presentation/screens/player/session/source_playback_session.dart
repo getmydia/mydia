@@ -339,7 +339,7 @@ abstract class SourcePlaybackSession implements PlaybackSession {
 
   @override
   Future<List<String>?> rememberAudioLanguage(
-    String language, {
+    String? language, {
     required String fileId,
   }) async => null;
 
