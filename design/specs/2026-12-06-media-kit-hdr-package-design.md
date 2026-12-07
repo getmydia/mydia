@@ -377,6 +377,10 @@ in the generated registrant, so:
   (`RegisterTopLevelWindowProcDelegate`) for z-order and `WM_DESTROY`, finds the
   top-level HWND with `GetAncestor(view, GA_ROOT)` for blur-behind
   transparency, and keeps a timed-out host window alive until exit, as today.
+  The template registers plugins before `SetChildContent`, while the view
+  HWND still sits under `HWND_MESSAGE`, so the top-level window is resolved
+  lazily on first use, never at registration, and the reply queue posts its
+  wake-ups to the resolved window.
 - Linux: `my_application.cc` calls `MpvSurfacePluginRegister(window, view)`
   after realizing the view and frees it in `dispose`, and its `kFrameCss`
   carries the `mydia-video` rule that makes the window background
@@ -388,7 +392,9 @@ in the generated registrant, so:
     toplevel's `wl_surface` until the first `eligibility` or `attach`, so an
     app that registers earlier still works.
   - It tears its attachments down on the window's `destroy` signal and frees
-    itself through the registrar's lifetime, instead of the app's `dispose`.
+    itself through a weak reference on the `FlView`, instead of the app's
+    `dispose`. The generated registrant releases the `FlPluginRegistrar` as
+    soon as registration returns, so the registrar cannot own the plugin.
   - It installs its own `GtkCssProvider` on the screen with
     `window.media-kit-hdr-video { background-color: transparent; }` at a
     priority above `GTK_STYLE_PROVIDER_PRIORITY_APPLICATION`, and toggles that
@@ -417,8 +423,11 @@ per-platform libs package for the same platform: both ship an `Mpv.framework`
 or `libmpv-2.dll`. The README says so, and each libs package fails the build
 when it finds the other: the podspec looks for the stock plugin
 (`media_kit_libs_macos_video` / `media_kit_libs_ios_video`) among the plugin
-symlinks Flutter generates, and the CMake file checks for the stock package's
-target. The spike confirms both checks are reachable at build time. On Linux
+symlinks Flutter generates (reading `.flutter-plugins-dependencies` first),
+and the CMake file checks `media_kit_libs_windows_video IN_LIST
+FLUTTER_PLUGIN_LIST`. A check for the stock package's CMake target cannot
+work: plugins configure in alphabetical order, so the HDR libs package runs
+before the stock target exists. On Linux
 the app keeps `media_kit_libs_linux`, since the HDR surface uses the same
 system libmpv.
 
@@ -447,10 +456,10 @@ the Apple frameworks. Its manual EDR smoke step moves into the new repo's
   tests through the example's `RunnerTests`.
 - iOS: build the example for the simulator and run the iOS tests.
 - Windows: build the example and run the C++ GoogleTest suite.
-- Linux: build the example and run the ctests. Ubuntu's packaged
-  wayland-protocols is older than 1.41, so the job installs a pinned newer
-  one (as Mydia's AppImage build does with 1.48 on 22.04) or runs in a
-  container that has it. The build links whatever libmpv the runner has;
+- Linux: build the example and run the ctests on `ubuntu-24.04`, whose
+  packaged wayland-protocols (1.45, noble-updates) already carries
+  color-management-v1, so `apt-get install wayland-protocols` is enough.
+  22.04 (1.25) would need the from-source install Mydia's AppImage uses. The build links whatever libmpv the runner has;
   the eligibility probe is what reports a libmpv without the gpu-next
   renderer, so CI needs no mpv master build.
 - No GPU or HDR assertions: hosted runners have no usable Metal device, HDR

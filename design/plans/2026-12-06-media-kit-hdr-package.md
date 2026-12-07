@@ -191,7 +191,7 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 - Create: `packages/media_kit_hdr/windows/{CMakeLists.txt,media_kit_hdr_plugin_c_api.cpp,include/media_kit_hdr/media_kit_hdr_plugin_c_api.h}`
 
 **Interfaces:**
-- Produces: `MediaKitHdrPluginCApiRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef)`; the plugin registers a top-level window-proc delegate, handles `WM_WINDOWPOSCHANGED` (z-order, topmost) and `WM_DESTROY` (the old `Shutdown()`), finds the top-level HWND with `GetAncestor(view_hwnd, GA_ROOT)`. `eligibility` answers eligible on Windows 10+ (`IsWindows10OrGreater`), else `osTooOld`. CMake option `MEDIA_KIT_HDR_BUILD_TESTS` (default OFF) builds the GoogleTest suite, which still configures standalone (`cmake -S windows/test`).
+- Produces: `MediaKitHdrPluginCApiRegisterWithRegistrar(FlutterDesktopPluginRegistrarRef)`; the plugin registers a top-level window-proc delegate, handles `WM_WINDOWPOSCHANGED` (z-order, topmost) and `WM_DESTROY` (the old `Shutdown()`), and resolves the top-level HWND with `GetAncestor(view_hwnd, GA_ROOT)` lazily on first use (at registration the view is still under `HWND_MESSAGE`); the reply queue posts to the resolved window. `eligibility` answers eligible on Windows 10+ (`IsWindows10OrGreater`), else `osTooOld`. CMake option `MEDIA_KIT_HDR_BUILD_TESTS` (default OFF) builds the GoogleTest suite, which still configures standalone (`cmake -S windows/test`).
 
 - [ ] **Step 1: Port the five GoogleTest files**; add `TEST(Teardown, DestroyKeepsTimedOutHostAlive)` on the teardown helper extracted from `Shutdown()`.
 - [ ] **Step 2: Run** `cmake -S packages/media_kit_hdr/windows/test -B build && cmake --build build && ctest --test-dir build`. Expected: FAIL to compile.
@@ -206,7 +206,7 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 - Create: `packages/media_kit_hdr/linux/{CMakeLists.txt,media_kit_hdr_plugin.cc,include/media_kit_hdr/media_kit_hdr_plugin.h}`
 
 **Interfaces:**
-- Produces: `media_kit_hdr_plugin_register_with_registrar(FlPluginRegistrar*)`. View via `fl_plugin_registrar_get_view`; toplevel via `gtk_widget_get_toplevel`; the `wl_surface`, display probe and subsurface parent are resolved lazily on the first `eligibility` or `attach` (waiting for the toplevel's `realize` signal if needed); teardown on the toplevel's `destroy`. Own `GtkCssProvider` at `GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1` (or whatever Task 1 Step 4 found), class `media-kit-hdr-video`. `eligibility` reply adds `rendererUnavailable` when the gpu-next probe fails. Env var `MEDIA_KIT_HDR_FORCE_ATTACH_FAIL` (debug builds only). CMake: pkg-config `wayland-client wayland-egl egl mpv`, `wayland-protocols>=1.41`, `wayland-scanner` generation of color-management-v1, `cxx_std_17`, ctests under `BUILD_TESTING`.
+- Produces: `media_kit_hdr_plugin_register_with_registrar(FlPluginRegistrar*)`. View via `fl_plugin_registrar_get_view`; toplevel via `gtk_widget_get_toplevel`; the `wl_surface`, display probe and subsurface parent are resolved lazily on the first `eligibility` or `attach` (waiting for the toplevel's `realize` signal if needed); teardown on the toplevel's `destroy`; plugin lifetime tied to a weak reference on the `FlView` (the registrar is released right after registration). Own `GtkCssProvider` at `GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1` (or whatever Task 1 Step 4 found), class `media-kit-hdr-video`. `eligibility` reply adds `rendererUnavailable` when the gpu-next probe fails. Env var `MEDIA_KIT_HDR_FORCE_ATTACH_FAIL` (debug builds only). CMake: pkg-config `wayland-client wayland-egl egl mpv`, `wayland-protocols>=1.41`, `wayland-scanner` generation of color-management-v1, `cxx_std_17`, ctests under `BUILD_TESTING`.
 
 - [ ] **Step 1: Port `color_target_test` and `output_description_test`.** Add an example integration test `example/integration_test/linux_early_eligibility_test.dart`: `testWidgets('eligibility called before the first frame answers')` calling `hdrSurfaceEligibility()` in `main()` before `runApp`; expect a non-throwing answer within 5 s. (Review Focus 5.)
 - [ ] **Step 2: Run** `cmake -S packages/media_kit_hdr/linux -B build -DBUILD_TESTING=ON && cmake --build build && ctest --test-dir build`. Expected: FAIL to compile.
@@ -223,7 +223,7 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 
 - [ ] **Step 1: Write the guard test script**: builds a throwaway copy of `example/` with `media_kit_libs_video` added, on the current OS; asserts a non-zero exit and that the output contains `media_kit_hdr_libs_` and `media_kit_libs_`. (Review Focus 1.)
 - [ ] **Step 2: Run it.** Expected: FAIL (the build succeeds or fails at link time without the message).
-- [ ] **Step 3: Implement** the guards at the paths Task 1 Step 6 found. Message: `media_kit_hdr_libs_<platform> and media_kit_libs_<platform>_video both ship libmpv; depend on only one (see the media_kit_hdr README).`
+- [ ] **Step 3: Implement** the guards per the spec's Spike findings: Apple podspecs read `.flutter-plugins-dependencies` (fallback `File.expand_path('../../media_kit_libs_<platform>_video', __dir__)`); Windows CMake checks `media_kit_libs_windows_video IN_LIST FLUTTER_PLUGIN_LIST`. Confirm the Apple guard under a real `pod install` on a Mac. Message: `media_kit_hdr_libs_<platform> and media_kit_libs_<platform>_video both ship libmpv; depend on only one (see the media_kit_hdr README).`
 - [ ] **Step 4: Run** the guard script, then the normal example builds. Expected: guard PASS, example builds PASS.
 - [ ] **Step 5: Commit** `feat: HDR libmpv packages with a duplicate guard`.
 
@@ -243,7 +243,7 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 **Files:**
 - Create: `.github/workflows/ci.yml`
 
-- [ ] **Step 1: Jobs:** `dart` (ubuntu: `dart analyze`, `flutter test packages/media_kit_hdr`), `macos` (example build + `xcodebuild test`, SwiftPM on and off), `ios` (simulator build + `xcodebuild test`), `windows` (GoogleTest + example build), `linux` (wayland-protocols install from Task 1 Step 5, ctests, example build), `guard` (Task 10 script on macOS and Windows), `no-mydia` (`! grep -rli mydia --exclude-dir=.git .`).
+- [ ] **Step 1: Jobs:** `dart` (ubuntu: `dart analyze`, `flutter test packages/media_kit_hdr`), `macos` (example build + `xcodebuild test`, SwiftPM on and off), `ios` (simulator build + `xcodebuild test`), `windows` (GoogleTest + example build), `linux` on `ubuntu-24.04` (`apt-get install wayland-protocols`, 1.45; ctests, example build), `guard` (Task 10 script on macOS and Windows), `no-mydia` (`! grep -rli mydia --exclude-dir=.git .`).
 - [ ] **Step 2: Push a branch, open a PR.** Expected: all jobs green. Fix and re-push until they are.
 - [ ] **Step 3: Merge** to `main`.
 
