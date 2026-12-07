@@ -172,10 +172,12 @@ class _RecordingSurface implements MpvSurface {
   Stream<int> get surfaceLost => _inner.surfaceLost;
 
   @override
-  Future<VideoOutputStart> awaitVideoOutput(int handle) => _traced(
-    'awaitVideoOutput $handle',
-    () => _inner.awaitVideoOutput(handle),
-  );
+  Future<VideoOutputStart> awaitVideoOutput(int handle) =>
+      _traced('awaitVideoOutput $handle', () async {
+        final start = await _inner.awaitVideoOutput(handle);
+        _log.add('awaitVideoOutput $handle ${start.name}');
+        return start;
+      });
 
   @override
   Future<void> setOption(int handle, String name, String value) => _traced(
@@ -376,27 +378,62 @@ Future<void> _mount(
   String clip, {
   String fileId = 'file-1',
 }) async {
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: rig.container,
-      child: MaterialApp(
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: toastLayerBuilder,
-        home: PlayerScreen(
-          mediaId: 'movie-1',
-          mediaType: 'movie',
-          fileId: fileId,
-          title: 'The Lantern Field',
-          session: _LocalSession(clip),
-          createPlayer: rig.create,
-          surface: rig.surface,
+  await _pump(
+    tester,
+    'mount',
+    () => tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: rig.container,
+        child: MaterialApp(
+          // The HDR and Display rows are asserted in English, whatever the
+          // host's language.
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: toastLayerBuilder,
+          home: PlayerScreen(
+            mediaId: 'movie-1',
+            mediaType: 'movie',
+            fileId: fileId,
+            title: 'The Lantern Field',
+            session: _LocalSession(clip),
+            createPlayer: rig.create,
+            surface: rig.surface,
+          ),
         ),
       ),
     ),
   );
-  await tester.pump();
+  await _pump(tester, 'first frame');
 }
+
+/// One pump, from an event-loop turn of its own, failing with [what] if no
+/// frame arrives. The playback E2E's `pumpBounded`
+/// (`helpers/playback_rig.dart`, which explains the stall it closes) without
+/// that rig's mpv log: under the live binding a pump issued between a
+/// skipped frame's beginFrame and drawFrame can leave no frame ever
+/// scheduled again, and a zero delay is a timer, which never runs there.
+Future<void> _pump(
+  WidgetTester tester,
+  String what, [
+  Future<void> Function()? pump,
+]) async {
+  await Future<void>.delayed(Duration.zero);
+  final stalled = Completer<void>();
+  final timer = Timer(const Duration(seconds: 10), stalled.complete);
+  try {
+    await Future.any([(pump ?? tester.pump)(), stalled.future]);
+  } finally {
+    timer.cancel();
+  }
+  if (stalled.isCompleted) {
+    fail('no frame within 10s for $what; log: $_log');
+  }
+}
+
+/// [_pump] after [duration] of real time.
+Future<void> _pumpFor(WidgetTester tester, String what, Duration duration) =>
+    _pump(tester, what, () => tester.pump(duration));
 
 /// Pumps real frames until [condition] holds; fails after [timeout].
 Future<void> _waitFor(
@@ -410,7 +447,7 @@ Future<void> _waitFor(
     if (DateTime.now().isAfter(deadline)) {
       fail('timed out after $timeout waiting for $what; log: $_log');
     }
-    await tester.pump(const Duration(milliseconds: 100));
+    await _pumpFor(tester, what, const Duration(milliseconds: 100));
   }
 }
 
@@ -466,7 +503,7 @@ Future<void> _phase(WidgetTester tester, String name) async {
   // Flutter draws one.
   final until = DateTime.now().add(_hold);
   while (DateTime.now().isBefore(until)) {
-    await tester.pump(const Duration(milliseconds: 16));
+    await _pumpFor(tester, 'phase $name', const Duration(milliseconds: 16));
   }
 }
 
@@ -474,7 +511,7 @@ Future<void> _phase(WidgetTester tester, String name) async {
 /// disposed.
 Future<Duration> _close(WidgetTester tester, _Rig rig) async {
   final watch = Stopwatch()..start();
-  await tester.pumpWidget(const SizedBox());
+  await _pump(tester, 'unmount', () => tester.pumpWidget(const SizedBox()));
   await _waitFor(
     tester,
     'players disposed',
@@ -500,7 +537,7 @@ Future<_Rig?> _playHdr(WidgetTester tester, String clip, String label) async {
   final rig = await _rig();
   await _mount(tester, rig, clip);
   await _waitFor(tester, '$label tracks', () => _playing(rig));
-  await tester.pump(const Duration(seconds: 1));
+  await _pumpFor(tester, '$label playing', const Duration(seconds: 1));
   final p = rig.last;
   final vo = await _prop(p, 'current-vo');
   expect(vo, isNotEmpty, reason: 'the render context is the video output');
@@ -568,7 +605,7 @@ void main() {
     final rig = await _playHdr(tester, _hdr10, 'hdr10');
     if (rig == null) return;
     // The panel's rows, as the viewer reads them.
-    await tester.pump(const Duration(seconds: 2));
+    await _pumpFor(tester, 'settle', const Duration(seconds: 2));
     final hdr = _rowText(tester, StatsRowId.hdr);
     final color = _rowText(tester, StatsRowId.color);
     final shown = _rowText(tester, StatsRowId.display);
@@ -606,7 +643,7 @@ void main() {
       );
       debugPrint('[linux_surface_test] $label out colormatrix=$matrix');
       expect(matrix, 'dolbyvision');
-      await tester.pump(const Duration(seconds: 2));
+      await _pumpFor(tester, 'settle', const Duration(seconds: 2));
       final hdr = _rowText(tester, StatsRowId.hdr);
       debugPrint('[linux_surface_test] $label stats HDR: $hdr');
       expect(hdr, contains('RPU applied'));
@@ -620,7 +657,7 @@ void main() {
     final rig = await _rig();
     await _mount(tester, rig, _sdr);
     await _waitFor(tester, 'SDR tracks', () => _playing(rig));
-    await tester.pump(const Duration(seconds: 1));
+    await _pumpFor(tester, 'settle', const Duration(seconds: 1));
     expect(await _prop(rig.last, 'current-vo'), isNotEmpty);
     await _expectSurfacePath(rig);
     final target = (await _target(rig))!;
@@ -671,8 +708,12 @@ void main() {
     final rig = await _rig();
     await _mount(tester, rig, _hdr10);
     await _waitFor(tester, 'tracks', () => _playing(rig));
-    await tester.pump(const Duration(seconds: 1));
+    await _pumpFor(tester, 'settle', const Duration(seconds: 1));
     final h = rig.last.handleValue;
+    // Closing has to interrupt a surface that is really playing.
+    expect(_log, contains('awaitVideoOutput $h started'));
+    expect(find.byType(PlayerVideoSurface), findsOneWidget);
+    expect(await _prop(rig.last, 'current-vo'), isNotEmpty);
 
     final took = await _close(tester, rig);
     debugPrint('[linux_surface_test] close took $took; log: $_log');
