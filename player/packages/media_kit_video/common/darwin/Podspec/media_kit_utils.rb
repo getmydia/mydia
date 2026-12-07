@@ -55,6 +55,19 @@ class MediaKitUtils
       end
     end
 
+    # MYDIA PATCH: media_kit_hdr's libs packages ship libmpv in place of
+    # media_kit_libs_{ios,macos}_video, with the same
+    # Frameworks/.symlinks/mpv layout. Without this the podspec finds no libs
+    # package and builds the stub plugin, so every texture `Video` fails with
+    # MissingPluginException(VideoOutputManager.Create).
+    hdr_package = sprintf('media_kit_hdr_libs_%s', platform)
+    if packages.keys.include?(hdr_package)
+      libs_count    += 1
+      @libs_package = hdr_package
+
+      puts sprintf('media_kit: INFO: package:%s found', hdr_package)
+    end
+
     # Abort if multiple `media_kit_libs_***` was found
     if libs_count > 1
       abort(
