@@ -175,7 +175,7 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 - Move tests: `player/darwin/RunnerTests/*`, `MpvSurfacePluginMacOSTests.swift`, `MpvSurfacePluginIOSTests.swift` into `example/macos/RunnerTests/` and `example/ios/RunnerTests/` (shared files referenced from both)
 
 **Interfaces:**
-- Consumes: channel names and method contract from Task 3 (adds `eligibility`: macOS `#available(macOS 12, *)`, iOS `#available(iOS 15, *)`, else `osTooOld`).
+- Consumes: channel names and method contract from Task 3 (adds `eligibility`: macOS `#available(macOS 12, *)`, iOS `#available(iOS 16, *)` (the package's iOS 15 floor still builds, but answers `osTooOld`), else `osTooOld`).
 - Produces: `MediaKitHdrPlugin: NSObject, FlutterPlugin` whose `register(with:)` creates the existing core with the platform extension; no app code needed.
 
 - [ ] **Step 1: Port the XCTests** to the new names; add `testEligibilityAnswersEligibleOnSupportedOS` and, on macOS, `testDisplayEventsUseHostViewWindow` (a host view in a test window emits that window's screen).
@@ -235,7 +235,7 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 
 - [ ] **Step 1: Example.** Opens a file picked by path argument or a field; `hdrSurfaceEligibility()` then `HdrVideo` + controller, with the fallback pattern from the spec (fall back to `Video` on anything but `started`, or on `lost`); shows `display` headroom and, on Linux, `appliedTarget()`. Example depends on `media_kit_libs_android_video`, `media_kit_libs_linux` and the three HDR libs packages, not `media_kit_libs_video`.
 - [ ] **Step 2: Docs.** README: install per platform, the duplicate-libmpv rule, Linux libmpv requirement (client API 2.7, gpu-next render API), transparent route on Windows and Linux, the attach/await/fallback/detach-before-dispose lifecycle, the playback session rules and when to turn the widget's flags off, `ScreenWakelockCounter.shared`. Platform docs: the native mechanics moved from Mydia's `player/docs/playback.md` sections "The surface path", "The Windows surface", the Linux surface section and "The libmpv build" (EDR commit tick, `hitTest`, blur-behind, z-order, subsurface, colour targets and retagging). `RELEASING.md`: the libmpv bump steps, the Apple EDR smoke step, and the four manual device checks from the spec's Verification.
-- [ ] **Step 3: Check.** `grep -rli mydia --exclude-dir=.git .` prints nothing. `flutter build` of the example on the current host succeeds.
+- [ ] **Step 3: Check.** `grep -rniI mydia --exclude-dir=.git .` finds only `github.com/get…` URLs. `flutter build` of the example on the current host succeeds.
 - [ ] **Step 4: Commit** `docs: README, platform docs, example, releasing`.
 
 ### Task 12: CI
@@ -243,7 +243,7 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 **Files:**
 - Create: `.github/workflows/ci.yml`
 
-- [ ] **Step 1: Jobs:** `dart` (ubuntu: `dart analyze`, `flutter test packages/media_kit_hdr`), `macos` (example build + `xcodebuild test`, SwiftPM on and off), `ios` (simulator build + `xcodebuild test`), `windows` (GoogleTest + example build), `linux` on `ubuntu-24.04` (`apt-get install wayland-protocols`, 1.45; ctests, example build), `guard` (Task 10 script on macOS and Windows), `no-mydia` (`! grep -rli mydia --exclude-dir=.git .`).
+- [ ] **Step 1: Jobs:** `dart` (ubuntu: `dart analyze`, `flutter test packages/media_kit_hdr`), `macos` (example build + `xcodebuild test`, SwiftPM on and off), `ios` (simulator build + `xcodebuild test`), `windows` (GoogleTest + example build), `linux` on `ubuntu-24.04` (`apt-get install wayland-protocols`, 1.45; ctests, example build), `guard` (Task 10 script on macOS and Windows), `no-mydia` (no case-insensitive match for the app's name outside `.git` and build output, except `github.com/get…` URLs; the job spells the name in two parts so it does not match itself).
 - [ ] **Step 2: Push a branch, open a PR.** Expected: all jobs green. Fix and re-push until they are.
 - [ ] **Step 3: Merge** to `main`.
 

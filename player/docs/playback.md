@@ -694,7 +694,7 @@ What records, by the package's answers:
   attach on this libmpv would be refused the same way, and falls back for
   this playback only on macOS and iOS (`surfaceAttachFailureRecords`).
 - `HdrOutputStart.failed` (mpv accepted the options and never brought up the
-  video output) records on macOS and Windows. On Linux it falls back for this
+  video output) records on macOS, iOS and Windows. On Linux it falls back for this
   playback only: the attach already built the gpu-next render context, so a
   deselected video track is almost always the file, and one bad file must not
   turn HDR off until the next update.
