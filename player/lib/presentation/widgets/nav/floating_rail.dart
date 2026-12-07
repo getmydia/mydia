@@ -25,7 +25,6 @@ class FloatingRail extends ConsumerStatefulWidget {
     super.key,
     required this.location,
     required this.onNavigate,
-    required this.isOffline,
     this.showBackToMydia = false,
     this.selectedRowFocusNode,
     this.onExitRequested,
@@ -34,7 +33,6 @@ class FloatingRail extends ConsumerStatefulWidget {
 
   final String location;
   final ValueChanged<String> onNavigate;
-  final bool isOffline;
   final bool showBackToMydia;
   final FocusNode? selectedRowFocusNode;
 
@@ -221,7 +219,6 @@ class _FloatingRailState extends ConsumerState<FloatingRail> {
                           railLabelsVisible: expanded,
                           location: widget.location,
                           onNavigate: _navigate,
-                          isOffline: widget.isOffline,
                           selectedRowFocusNode: widget.selectedRowFocusNode,
                           backToMydiaWidget: widget.showBackToMydia
                               ? const BackToMydiaButton()

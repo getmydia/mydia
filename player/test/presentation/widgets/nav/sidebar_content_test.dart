@@ -27,7 +27,6 @@ Future<void> _pump(
   required String location,
   SidebarLayoutStore? store,
   void Function(String)? onNavigate,
-  bool isOffline = false,
   double height = 1400,
   FocusNode? selectedRowFocusNode,
   bool rail = false,
@@ -64,7 +63,6 @@ Future<void> _pump(
             child: SidebarContent(
               location: location,
               onNavigate: onNavigate ?? (_) {},
-              isOffline: isOffline,
               selectedRowFocusNode: selectedRowFocusNode,
               rail: rail,
               railLabelsVisible: railLabelsVisible,
@@ -159,22 +157,6 @@ void main() {
       find.widgetWithText(SidebarRow, 'Movies'),
     );
     expect(movies.canCustomise, isTrue);
-  });
-
-  testWidgets('offline disables server-backed rows but not Downloads', (
-    tester,
-  ) async {
-    await _pump(tester, location: '/', isOffline: true);
-
-    final movies = tester.widget<SidebarRow>(
-      find.widgetWithText(SidebarRow, 'Movies'),
-    );
-    expect(movies.isDisabled, isTrue);
-
-    final downloads = tester.widget<SidebarRow>(
-      find.widgetWithText(SidebarRow, 'Downloads'),
-    );
-    expect(downloads.isDisabled, isFalse);
   });
 
   testWidgets('the header offers an edit control', (tester) async {

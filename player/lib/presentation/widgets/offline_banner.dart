@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/sources/connection/source_reconnector.dart';
 import '../../core/sources/current_source_status.dart';
 import '../../core/sources/sources_providers.dart';
 import '../../core/theme/colors.dart';
@@ -9,8 +10,8 @@ import 'banner_button.dart';
 
 /// Banner displayed at the top of the screen when the selected source cannot be reached.
 ///
-/// Shows a message indicating offline status and provides a "Retry Connection"
-/// button to attempt reconnecting to the server.
+/// Shows a message indicating offline status. Reconnecting is automatic
+/// (see `SourceReconnector`); Retry only asks for a check now.
 class OfflineBanner extends ConsumerStatefulWidget {
   const OfflineBanner({super.key, required this.location});
 
@@ -28,12 +29,15 @@ class _OfflineBannerState extends ConsumerState<OfflineBanner> {
     setState(() => _isRetrying = true);
 
     try {
-      // Rebuilding the source re-probes its connection.
+      // A check, not a rebuild: a rebuilt source starts at "connecting",
+      // which lifts the banner until its first request fails again.
       final id = statusSourceIdFor(
         widget.location,
         active: ref.read(activeSourceIdProvider),
       );
-      if (id != null) ref.invalidate(mediaSourceProvider(id));
+      if (id != null) {
+        await ref.read(sourceReconnectorProvider).retryNow(id);
+      }
     } finally {
       if (mounted) {
         setState(() => _isRetrying = false);

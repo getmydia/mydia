@@ -80,6 +80,14 @@ void main() {
     externalId: '401',
   );
 
+  test('a connection check retries the known addresses only', () async {
+    // plex.tv is asked again on resume and network change, not on every
+    // backoff tick of an unreachable server.
+    final b = build();
+    await b.source.checkConnection();
+    expect(b.connection.refetches, [false]);
+  });
+
   test('skip segments come from the episode markers', () async {
     final b = build();
     b.server.markers = [

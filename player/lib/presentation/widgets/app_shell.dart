@@ -56,13 +56,6 @@ import 'update_banner.dart';
 /// Modern app shell with adaptive navigation.
 /// Shows the floating rail at 600px and wider, the bottom bar below.
 /// On iOS 26 iPhones the bottom bar is the native tab bar (`NativeTabBar`).
-/// Routes a viewer in offline mode may still open: downloads, and the
-/// per-source pages (`/s/`), which serve what the source has cached.
-bool offlineRouteAllowed(String route) =>
-    route == '/downloads' ||
-    route.startsWith('/s/') ||
-    route.startsWith('/sources');
-
 class AppShell extends ConsumerStatefulWidget {
   final Widget child;
   final String location;
@@ -436,7 +429,6 @@ class AppShell extends ConsumerStatefulWidget {
     required String location,
     required List<SourceNavEntry> entries,
     List<SourceNavEntry> libraryEntries = const [],
-    required bool isOffline,
     required bool showBackToMydia,
     required String? settingsBadge,
     required ValueChanged<String> onNavigate,
@@ -451,7 +443,6 @@ class AppShell extends ConsumerStatefulWidget {
           drawerOpen: drawerOpen,
           shellPopup: shellPopup,
         ),
-        isOffline: isOffline,
         showBackToMydia: showBackToMydia,
         settingsBadge: settingsBadge,
       );
@@ -463,7 +454,6 @@ class AppShell extends ConsumerStatefulWidget {
         onNavigate: onNavigate,
         entries: entries,
         libraryEntries: libraryEntries,
-        isOffline: isOffline,
         showBackToMydia: showBackToMydia,
       ),
     );
@@ -523,7 +513,6 @@ class _AppShellState extends ConsumerState<AppShell>
   /// through a rebuild.
   final ValueNotifier<MenuPageState> _menuState = ValueNotifier((
     location: '/',
-    isOffline: false,
   ));
 
   /// Node for the sidebar's selected row. Also the boundary's target, so one
@@ -690,7 +679,6 @@ class _AppShellState extends ConsumerState<AppShell>
   void _openMenu() {
     _menuState.value = (
       location: shellNavLocation(widget.location, origin: _originLocation),
-      isOffline: ref.read(routeNavigationOfflineProvider(widget.location)),
     );
     MenuPage.open(
       context,
@@ -715,18 +703,8 @@ class _AppShellState extends ConsumerState<AppShell>
     return isOffline(ref.watch(routeSourceStatusProvider(widget.location)));
   }
 
-  /// Show a toast when a disabled nav item is tapped in offline mode
-  void _showOfflineToast() {
-    showToast(context, context.l10n.shellOfflineNavBlocked);
-  }
-
   void _navigateTo(String route) {
     if (openSettingsForRoute(context, route)) return;
-    if (ref.read(routeNavigationOfflineProvider(widget.location)) &&
-        !offlineRouteAllowed(route)) {
-      _showOfflineToast();
-      return;
-    }
     if (opensOverShell(route)) {
       context.push(route);
     } else {
@@ -798,16 +776,11 @@ class _AppShellState extends ConsumerState<AppShell>
 
   Widget _buildShell(BuildContext context) {
     // What the navigation reads: the page itself, or for a detail page the
-    // page it was opened from. Banners and offline gating keep using the real
+    // page it was opened from. The banners keep using the real
     // location, whose source is the one on screen either way.
     final location = shellNavLocation(widget.location, origin: _originLocation);
     final showBackToMydia = isEmbedMode;
     final isOffline = _isOfflineMode();
-    // The banner shows the real status; navigation is held back only for a
-    // source that serves nothing without its server.
-    final navOffline = ref.watch(
-      routeNavigationOfflineProvider(widget.location),
-    );
     final usesMenu = AppShell.usesMenuPage(
       platform: defaultTargetPlatform,
       isWeb: kIsWeb,
@@ -815,7 +788,7 @@ class _AppShellState extends ConsumerState<AppShell>
     // Before the layouts split: a menu page opened in the phone layout stays
     // open if an iPad widens into the sidebar layout, and must keep following.
     if (usesMenu) {
-      _syncMenuState((location: location, isOffline: navOffline));
+      _syncMenuState((location: location));
     }
 
     // Keeps the offline progress flush alive for the whole app session:
@@ -923,7 +896,6 @@ class _AppShellState extends ConsumerState<AppShell>
                             shellPopup: shellPopup,
                             coveredByPage: coveredByPage,
                           ),
-                          isOffline: navOffline,
                           showBackToMydia: showBackToMydia,
                           settingsBadge: settingsTabBadge(
                             updatePending: settingsUpdatePending(ref),
@@ -933,7 +905,6 @@ class _AppShellState extends ConsumerState<AppShell>
                           location: location,
                           onNavigate: _navigateTo,
                           showBackToMydia: showBackToMydia,
-                          isOffline: navOffline,
                           // Gated like the regions: off-tier the sidebar row falls
                           // back to the per-row node FocusHighlight creates, which
                           // is what keeps `region`'s "unchanged off-tier" claim
@@ -987,7 +958,6 @@ class _AppShellState extends ConsumerState<AppShell>
               // new server's nav and the viewer sees the switch land.
               onSwitchSource: _navigateTo,
               showBackToMydia: showBackToMydia,
-              isOffline: navOffline,
             ),
       body: Stack(
         children: [
@@ -1017,7 +987,6 @@ class _AppShellState extends ConsumerState<AppShell>
           downloadSupported: isDownloadSupported,
         ),
         libraryEntries: libraryNavEntries(navEntries),
-        isOffline: navOffline,
         showBackToMydia: showBackToMydia,
         settingsBadge: native
             ? settingsTabBadge(updatePending: settingsUpdatePending(ref))

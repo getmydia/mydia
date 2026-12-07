@@ -1021,10 +1021,6 @@
             }
         }
     },
-    "shellOfflineNavBlocked": "Повежите се са сервером да бисте приступили овоме",
-    "@shellOfflineNavBlocked": {
-        "description": "Toast shown when the viewer taps a navigation entry that needs the server while the server is unreachable."
-    },
     "audioTracksTitle": "Аудио записи",
     "@audioTracksTitle": {
         "description": "Title of the bottom sheet that picks the audio track."
@@ -1623,7 +1619,7 @@
     "@qualityDirectPlay": {
         "description": "Detail on a file version in the quality list: the device can play the file as it is, with no conversion."
     },
-    "offlineBannerMessage": "Нисте на мрежи – доступна су само преузимања",
+    "offlineBannerMessage": "Сервер није доступан. Приказује се сачувани садржај.",
     "@offlineBannerMessage": {
         "description": "Banner shown at the top of the screen when the server cannot be reached."
     },
