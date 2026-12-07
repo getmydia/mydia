@@ -74,4 +74,31 @@ void main() {
       'video_surface_failed_version': '2.0.0',
     });
   });
+
+  test('a refused copy keeps the old key and still answers', () async {
+    final storage = MockAuthStorage();
+    await storage.write('legacy_mac_video_output', 'true');
+    storage.failWriteKeys.add('legacy_video_output');
+    final service = SettingsService(storage: storage);
+
+    expect(await service.getLegacyVideoOutput(), isTrue);
+    expect(storage.contents, {'legacy_mac_video_output': 'true'});
+
+    storage.failWriteKeys.clear();
+    expect(await service.getLegacyVideoOutput(), isTrue);
+    expect(storage.contents, {'legacy_video_output': 'true'});
+  });
+
+  test('a refused cleanup still answers with the migrated value', () async {
+    final storage = MockAuthStorage();
+    await storage.write('mac_surface_failed_version', '1.2.3');
+    storage.failDeleteKeys.add('mac_surface_failed_version');
+    final service = SettingsService(storage: storage);
+
+    expect(await service.getSurfaceFailedVersion(), '1.2.3');
+    expect(storage.contents, {
+      'mac_surface_failed_version': '1.2.3',
+      'video_surface_failed_version': '1.2.3',
+    });
+  });
 }

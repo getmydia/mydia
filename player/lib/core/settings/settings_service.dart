@@ -122,12 +122,20 @@ class SettingsService {
 
   /// Reads [key], moving a value left under [oldKey] onto it first. When both
   /// exist the new key wins and the old one is dropped.
+  ///
+  /// The move is best effort: a refused write keeps the old key so the next
+  /// read retries, and a refused write or delete still answers with the value
+  /// read.
   Future<String?> _readMigrating(String key, String oldKey) async {
     final current = await _storage.read(key);
     final old = await _storage.read(oldKey);
     if (old == null) return current;
-    if (current == null) await _write(key, old);
-    await _delete(oldKey);
+    try {
+      if (current == null) await _write(key, old);
+      await _delete(oldKey);
+    } catch (_) {
+      // Left for the next read to retry.
+    }
     return current ?? old;
   }
 
