@@ -221,7 +221,6 @@
   "commonOpenSettings": "Abrir Configurações",
   "airplayTooltipDevice": "AirPlay para {device}",
   "shellAutoSyncQueued": "{count, plural, one{Sincronização automática: {count} novo item na fila para download} other{Sincronização automática: {count} novos itens na fila para download}}",
-  "shellOfflineNavBlocked": "Conecte-se ao servidor para acessar isto",
   "audioTracksTitle": "Faixas de áudio",
   "audioTracksEmpty": "Nenhuma faixa de áudio disponível",
   "castErrorUnreachableMydia": "Não foi possível alcançar o dispositivo. Verifique se os dois estão online e pareados no Mydia.",

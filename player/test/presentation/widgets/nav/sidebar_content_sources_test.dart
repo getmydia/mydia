@@ -65,7 +65,6 @@ Future<List<String>> _pump(
             child: SidebarContent(
               location: location,
               onNavigate: navigations.add,
-              isOffline: false,
               selectedRowFocusNode: focusNode,
             ),
           ),

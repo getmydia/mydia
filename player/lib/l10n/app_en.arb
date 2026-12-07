@@ -856,8 +856,6 @@
   "@airplayTooltipDevice": {"description": "Tooltip of the AirPlay button while playing on an AirPlay device. AirPlay is the Apple product name.", "placeholders": {"device": {"type": "String"}}},
   "shellAutoSyncQueued": "{count, plural, one{Auto-sync: queued {count} new item for download} other{Auto-sync: queued {count} new items for download}}",
   "@shellAutoSyncQueued": {"description": "Toast shown after a collection that syncs automatically queued new titles for download.", "placeholders": {"count": {"type": "int"}}},
-  "shellOfflineNavBlocked": "Connect to server to access this",
-  "@shellOfflineNavBlocked": {"description": "Toast shown when the viewer taps a navigation entry that needs the server while the server is unreachable."},
   "audioTracksTitle": "Audio Tracks",
   "@audioTracksTitle": {"description": "Title of the bottom sheet that picks the audio track."},
   "audioTracksEmpty": "No audio tracks available",

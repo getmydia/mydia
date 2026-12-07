@@ -91,7 +91,6 @@ Future<InMemorySidebarLayoutStore> _pumpRail(
                 child: FloatingRail(
                   location: '/',
                   onNavigate: onNavigate ?? (_) {},
-                  isOffline: false,
                   showBackToMydia: showBackToMydia,
                   selectedRowFocusNode: rowNode,
                   onExitRequested: onExitRequested,

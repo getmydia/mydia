@@ -65,21 +65,10 @@ Widget _switchingHost() => ProviderScope(
       builder: (context) => Scaffold(
         bottomNavigationBar: Breakpoints.showsRail(context)
             ? null
-            : BottomNav(
-                location: '/',
-                onNavigate: (_) {},
-                entries: const [],
-                isOffline: false,
-              ),
+            : BottomNav(location: '/', onNavigate: (_) {}, entries: const []),
         body: Breakpoints.showsRail(context)
             ? Stack(
-                children: [
-                  FloatingRail(
-                    location: '/',
-                    onNavigate: (_) {},
-                    isOffline: false,
-                  ),
-                ],
+                children: [FloatingRail(location: '/', onNavigate: (_) {})],
               )
             : const SizedBox.expand(),
       ),
@@ -154,7 +143,6 @@ void main() {
                 railBuilder: (onExitRequested) => FloatingRail(
                   location: '/',
                   onNavigate: (_) {},
-                  isOffline: false,
                   selectedRowFocusNode: railRow,
                   onExitRequested: onExitRequested,
                 ),
@@ -295,7 +283,6 @@ void main() {
                     railBuilder: (onExitRequested) => FloatingRail(
                       location: '/',
                       onNavigate: (_) {},
-                      isOffline: false,
                       selectedRowFocusNode: railRow,
                       onExitRequested: onExitRequested,
                     ),
@@ -363,7 +350,6 @@ void main() {
                 railBuilder: (onExitRequested) => FloatingRail(
                   location: '/',
                   onNavigate: (_) {},
-                  isOffline: false,
                   selectedRowFocusNode: railRow,
                   onExitRequested: onExitRequested,
                 ),
@@ -431,7 +417,6 @@ void main() {
                   railBuilder: (onExitRequested) => FloatingRail(
                     location: '/',
                     onNavigate: (_) {},
-                    isOffline: false,
                     selectedRowFocusNode: railRow,
                     onExitRequested: onExitRequested,
                   ),

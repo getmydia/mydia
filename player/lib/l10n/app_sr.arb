@@ -1021,10 +1021,6 @@
             }
         }
     },
-    "shellOfflineNavBlocked": "Повежите се са сервером да бисте приступили овоме",
-    "@shellOfflineNavBlocked": {
-        "description": "Toast shown when the viewer taps a navigation entry that needs the server while the server is unreachable."
-    },
     "audioTracksTitle": "Аудио записи",
     "@audioTracksTitle": {
         "description": "Title of the bottom sheet that picks the audio track."
