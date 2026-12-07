@@ -21,6 +21,7 @@ import '../../../core/player/audio_language.dart';
 import '../../../core/player/codec_support.dart';
 import '../../../core/player/hls_engine.dart';
 import '../../../core/player/media_start.dart';
+import '../../../core/player/playback_session_policy.dart';
 import '../../../core/player/subtitle_cues.dart';
 import '../../../core/player/subtitle_size.dart';
 import '../../../core/player/player_presentation_lease_controller.dart';
@@ -412,8 +413,26 @@ class _SupersededLoad implements Exception {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen>
     implements RemotePlayerBinding {
+  /// Written only through [_setPlayer].
   Player? _player;
+
+  /// The wakelock and background pause for [_player], on every video output.
+  PlaybackSessionPolicy? _sessionPolicy;
   VideoController? _videoController;
+
+  /// The one writer of [_player]: swaps the policy with it, so a policy never
+  /// outlives its player and no player goes without one.
+  void _setPlayer(Player? player) {
+    if (identical(player, _player)) return;
+    _sessionPolicy?.dispose();
+    _sessionPolicy = player == null
+        ? null
+        : PlaybackSessionPolicy(
+            player: player,
+            deferPause: () => _switchingSource,
+          );
+    _player = player;
+  }
 
   /// The macOS surface holding `_player`'s output, when this playback took
   /// [VideoOutputPath.surface]. Null on the texture path, which has
@@ -3131,7 +3150,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (mounted && !superseded() && identical(_player, player)) return false;
     _endSurfaceStart(player);
     if (identical(_player, player)) {
-      _player = null;
+      _setPlayer(null);
       _videoController = null;
       final binding = _surfaceBinding;
       _setSurfaceBinding(null);
@@ -3237,10 +3256,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final fellBack = resolved?.fellBack;
     if (fellBack != null) _videoOutputFellBack = fellBack;
     final videoOutput = outputPath ?? resolved!.path;
+    debugPrint(
+      '[PlayerScreen] Video output: ${videoOutput.name} '
+      '(failedEarlier=$_videoOutputFellBack)',
+    );
 
     // Create media_kit player
     final player = widget.createPlayer?.call() ?? Player();
-    _player = player;
+    _setPlayer(player);
     MpvSurfaceBinding? surfaceBinding;
     if (videoOutput == VideoOutputPath.surface) {
       // No `VideoController` on the surface: it would put media_kit's own
@@ -5904,7 +5927,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _exitRegistration?.unregister();
     _exitRegistration = null;
     final player = _player;
-    _player = null;
+    _setPlayer(null);
     _videoController = null;
     final surfaceBinding = _surfaceBinding;
     _surfaceBinding = null;
@@ -6338,7 +6361,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _disposePlayerNow() async {
     _scrub.reset();
     final player = _player;
-    _player = null;
+    _setPlayer(null);
     _videoController = null;
     final surfaceBinding = _surfaceBinding;
     _setSurfaceBinding(null);
@@ -6586,6 +6609,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 ),
                 fill: Colors.black,
                 fit: _scaling.boxFit,
+                // `_sessionPolicy` applies both, for every output.
+                wakelock: false,
+                pauseUponEnteringBackgroundMode: false,
               ),
             ),
           );

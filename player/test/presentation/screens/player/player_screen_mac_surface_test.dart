@@ -18,6 +18,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart' show Video;
 import 'package:player/core/player/mac_video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
+import 'package:player/core/player/screen_wakelock.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/p2p/media_proxy_factory.dart';
 import 'package:player/core/settings/settings_service.dart';
@@ -310,9 +311,101 @@ Future<void> _unmount(WidgetTester tester) async {
 bool _playing() => find.byType(PlaybackChrome).evaluate().isNotEmpty;
 
 void main() {
+  late ScreenWakelockCounter wakelock;
+  late ScreenWakelockCounter appWakelock;
+
   setUp(() {
     _log.clear();
     _listedTracks.clear();
+    appWakelock = ScreenWakelockCounter.shared;
+    wakelock = ScreenWakelockCounter(toggle: (_) async {});
+    ScreenWakelockCounter.shared = wakelock;
+  });
+
+  tearDown(() => ScreenWakelockCounter.shared = appWakelock);
+
+  testWidgets('surface playback holds the wakelock until the screen closes', (
+    tester,
+  ) async {
+    _mockPlatformViews(tester);
+    final rig = _rig();
+    final fake = _FakePlayer(handleValue: 41);
+
+    await _mount(
+      tester,
+      rig,
+      createPlayer: () => Player(platformPlayer: fake),
+      surface: _FakeSurface(),
+    );
+    await pumpUntil(tester, _playing);
+    expect(wakelock.held, isTrue, reason: 'the surface plays without Video');
+
+    await _unmount(tester);
+    await tester.runAsync(() => pumpUntilReal(tester, () => fake.disposed));
+    expect(wakelock.held, isFalse);
+  });
+
+  testWidgets('the texture Video applies neither of its own playback rules', (
+    tester,
+  ) async {
+    _mockPlatformViews(tester);
+    final rig = _rig();
+
+    await _mount(
+      tester,
+      rig,
+      createPlayer: () => Player(platformPlayer: _FakePlayer()),
+      surface: _FakeSurface(),
+      outputPath: () => VideoOutputPath.texture,
+    );
+    await pumpUntil(tester, _playing);
+
+    final video = tester.widget<Video>(find.byType(Video));
+    expect(video.wakelock, isFalse);
+    expect(video.pauseUponEnteringBackgroundMode, isFalse);
+    expect(wakelock.held, isTrue, reason: 'the policy holds it instead');
+
+    await _unmount(tester);
+  });
+
+  testWidgets('a source switch keeps the screen awake', (tester) async {
+    _mockPlatformViews(tester);
+    final rig = _rig();
+    final players = <_FakePlayer>[];
+    Player next() {
+      final p = _FakePlayer(handleValue: 50 + players.length);
+      players.add(p);
+      return Player(platformPlayer: p);
+    }
+
+    final surface = _FakeSurface();
+    await _mount(
+      tester,
+      rig,
+      createPlayer: next,
+      surface: surface,
+      fileId: 'file-a',
+    );
+    await pumpUntil(tester, _playing);
+    await _mount(
+      tester,
+      rig,
+      createPlayer: next,
+      surface: surface,
+      fileId: 'file-b',
+    );
+    await tester.runAsync(
+      () =>
+          pumpUntilReal(tester, () => players.length == 2 && players[1].opened),
+    );
+    await pumpUntil(tester, _playing);
+    expect(wakelock.held, isTrue);
+
+    await _unmount(tester);
+    await tester.runAsync(
+      () => pumpUntilReal(tester, () => players.every((p) => p.disposed)),
+    );
+    expect(wakelock.held, isFalse, reason: 'neither player keeps a hold');
   });
 
   testWidgets('the player opens only once attach has replied', (tester) async {
