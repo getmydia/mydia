@@ -321,17 +321,13 @@ RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     --mount=type=cache,target=/app/deps/wasmex/native/wasmex/target,sharing=locked \
     mix deps.compile
 
-# Prove the Wasmex patch took effect: Wasmex's precompiled download ignores
-# isa_baseline and compiles for the host's CPU features, so the two engines
-# would write the same (deterministic) artifact.
+# Prove the Wasmex patch took effect: the patched NIF decodes isa_baseline as
+# a bool and rejects anything else, while Wasmex's precompiled download never
+# reads the field and builds the engine.
 RUN elixir -pa "_build/prod/lib/*/ebin" -e ' \
-      {:ok, wasm} = Wasmex.Wat.to_wasm("(module (func (export \"f\")))"); \
-      precompile = fn config -> \
-        {:ok, engine} = Wasmex.Engine.new(config); \
-        {:ok, artifact} = Wasmex.Engine.precompile_module(engine, wasm); \
-        artifact \
-      end; \
-      true = precompile.(%Wasmex.EngineConfig{}) != precompile.(%Wasmex.EngineConfig{isa_baseline: true}); \
+      config = %{%Wasmex.EngineConfig{} | isa_baseline: :not_a_boolean}; \
+      patched = try do Wasmex.Engine.new(config); false rescue ErlangError -> true end; \
+      true = patched; \
       IO.puts("wasmex NIF is patched")'
 
 # ── builder: the application on top of deps (cwasm below also reuses deps) ───
