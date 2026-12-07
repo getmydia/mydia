@@ -8,7 +8,13 @@
 # and 4000 nits (10-bit limited luma 573, 722, 855) over a testsrc2 picture whose
 # SDR white sits at 203 nits. HLG has no absolute nits, so it has no patches.
 # The clips are generated, never committed (test/fixtures/hdr/ is ignored).
+#
+# MYDIA_HDR_FIXTURES_SKIP_DV=1 skips the Dolby Vision clip, and with it the
+# need for dovi_tool: for a machine without it (or Nix) that only needs the
+# HDR10, HLG and SDR clips, such as CI's Windows runner.
 set -euo pipefail
+
+skip_dv=${MYDIA_HDR_FIXTURES_SKIP_DV:-}
 
 if [ $# -ne 1 ]; then
   echo "usage: $0 <outdir>" >&2
@@ -26,7 +32,8 @@ FRAMES=288 # 12 s at 24 fps
 # The listings are captured first: under pipefail, `grep -q` closing the
 # pipe at its first match can fail ffmpeg's next write and the whole check.
 have_tools() {
-  command -v ffmpeg >/dev/null && command -v dovi_tool >/dev/null || return 1
+  command -v ffmpeg >/dev/null || return 1
+  [ -n "$skip_dv" ] || command -v dovi_tool >/dev/null || return 1
   local filters encoders
   filters=$(ffmpeg -nostdin -hide_banner -filters 2>/dev/null) || return 1
   encoders=$(ffmpeg -nostdin -hide_banner -encoders 2>/dev/null) || return 1
@@ -74,15 +81,17 @@ ff -f lavfi -i "$(src arib-std-b67)" "${COMMON[@]}" -color_trc arib-std-b67 \
 # Dolby Vision 8.1: inject a generated RPU into the HDR10 stream. Its peaks
 # match the HDR10 base: 4000-nit mastering and MaxCLL, MaxFALL unknown, and
 # an L1 max of 3697, the 12-bit PQ code for 4000 nits.
-ff -i "$outdir/levels_hdr10.mp4" -c:v copy -bsf:v hevc_mp4toannexb -f hevc "$work/base.hevc"
-cat >"$work/cfg.json" <<JSON
+if [ -z "$skip_dv" ]; then
+  ff -i "$outdir/levels_hdr10.mp4" -c:v copy -bsf:v hevc_mp4toannexb -f hevc "$work/base.hevc"
+  cat >"$work/cfg.json" <<JSON
 {"cm_version":"V40","profile":"8.1","length":$FRAMES,
  "level6":{"max_display_mastering_luminance":4000,"min_display_mastering_luminance":1,"max_content_light_level":4000,"max_frame_average_light_level":0},
  "default_metadata_blocks":[{"Level1":{"min_pq":0,"max_pq":3697,"avg_pq":2000}}]}
 JSON
-dovi_tool generate -j "$work/cfg.json" -o "$work/rpu.bin" >/dev/null
-dovi_tool inject-rpu -i "$work/base.hevc" --rpu-in "$work/rpu.bin" -o "$work/dv.hevc" >/dev/null
-ff -r 24 -i "$work/dv.hevc" -c copy -strict unofficial -tag:v dvh1 "$outdir/levels_dv81.mp4"
+  dovi_tool generate -j "$work/cfg.json" -o "$work/rpu.bin" >/dev/null
+  dovi_tool inject-rpu -i "$work/base.hevc" --rpu-in "$work/rpu.bin" -o "$work/dv.hevc" >/dev/null
+  ff -r 24 -i "$work/dv.hevc" -c copy -strict unofficial -tag:v dvh1 "$outdir/levels_dv81.mp4"
+fi
 
 # SDR reference
 ff -f lavfi -i "testsrc2=s=1920x1080:r=24:d=12,format=yuv420p" \

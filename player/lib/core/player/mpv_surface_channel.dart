@@ -1,12 +1,22 @@
-/// The Dart side of `MpvSurfacePlugin` (`macos/Runner/MpvSurface/`).
+/// The Dart side of `MpvSurfacePlugin` (`macos/Runner/MpvSurface/`,
+/// `ios/Runner/MpvSurface/`, `windows/runner/mpv_surface/`).
 library;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'surface_attach_options.dart';
 
 /// The platform view type the plugin registers.
 const mpvSurfaceViewType = 'mydia/mpv-surface';
+
+/// Whether the surface on [platform] is a Flutter platform view.
+///
+/// False on Windows, where mpv draws into a host window behind the
+/// transparent Flutter window: there is no view, and the plugin ignores the
+/// attach's `viewId` (sent as 0).
+bool surfaceUsesPlatformView(TargetPlatform platform) =>
+    platform != TargetPlatform.windows;
 
 /// What the host window's screen offers, as the plugin reports it.
 class DisplayInfo {
@@ -53,8 +63,12 @@ enum VideoOutputStart {
 abstract interface class MpvSurface {
   /// Writes `wid` (the view [viewId]), [surfaceAttachOptions], then
   /// `vid=auto`. Returns once the writes are done, before the output exists.
-  /// Throws a [PlatformException] (`attach-failed`) when mpv refuses `wid`
-  /// or `vid`; `wid` may already be set, so the caller still detaches.
+  /// Throws a [PlatformException] (`attach-failed`) when mpv refuses a
+  /// write: on macOS only `wid` or `vid` (a refused option is logged), on
+  /// Windows any of them, the first refusal stopping the sequence. `wid` may
+  /// already be set, so the caller still detaches. Windows throws
+  /// `host-failed` when it could not create the host window: a failure
+  /// outside mpv, not a refusal.
   Future<void> attach(int handle, int viewId);
 
   /// How the output came up after `vid=auto`, checked for up to 2 seconds.
@@ -77,7 +91,15 @@ abstract interface class MpvSurface {
 
 /// [MpvSurface] over the plugin's method and event channels.
 class MpvSurfaceChannel implements MpvSurface {
-  const MpvSurfaceChannel();
+  const MpvSurfaceChannel() : _attachOptions = null;
+
+  /// Sends [options] with every attach instead of [surfaceAttachOptions]:
+  /// how the Windows integration test makes the plugin refuse one.
+  @visibleForTesting
+  const MpvSurfaceChannel.withAttachOptions(List<(String, String)> options)
+    : _attachOptions = options;
+
+  final List<(String, String)>? _attachOptions;
 
   static const _methods = MethodChannel('mydia/mpv-surface');
   static const _display = EventChannel('mydia/mpv-surface/display');
@@ -88,7 +110,8 @@ class MpvSurfaceChannel implements MpvSurface {
         'handle': handle,
         'viewId': viewId,
         'options': [
-          for (final (name, value) in surfaceAttachOptions()) [name, value],
+          for (final (name, value) in _attachOptions ?? surfaceAttachOptions())
+            [name, value],
         ],
       });
 

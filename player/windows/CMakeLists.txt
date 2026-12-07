@@ -58,6 +58,15 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
+# Unit tests for the runner's platform-independent code (GoogleTest, fetched).
+# Off by default; the tests also configure standalone on any host with
+# `cmake -S runner/tests`.
+option(MYDIA_RUNNER_TESTS "Build the runner unit tests" OFF)
+if(MYDIA_RUNNER_TESTS)
+  enable_testing()
+  add_subdirectory(runner/tests)
+endif()
+
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.

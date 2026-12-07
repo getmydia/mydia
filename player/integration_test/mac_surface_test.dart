@@ -563,7 +563,7 @@ void main() {
 
     expect(find.byType(Video), findsNothing);
     expect(find.byType(PlayerVideoSurface), findsOneWidget);
-    expect(await rig.settings.getMacSurfaceFailedVersion(), isNull);
+    expect(await rig.settings.getSurfaceFailedVersion(), isNull);
 
     final panel = find.byType(PlayerStatsPanel);
     expect(panel, findsOneWidget);
@@ -845,7 +845,7 @@ void main() {
   ) async {
     if (!await _outputRuns('the texture path')) return;
     final rig = await _rig();
-    await rig.settings.setLegacyMacVideoOutput(true);
+    await rig.settings.setLegacyVideoOutput(true);
     await _mount(tester, rig, _sdr);
     await _waitFor(
       tester,

@@ -20,6 +20,40 @@ void main() {
     });
   });
 
+  group('windowsHdrFormats', () {
+    test('the surface claims dolby_vision ahead of the native list', () {
+      expect(windowsHdrFormats(VideoOutputPath.surface), [
+        'dolby_vision',
+        'hdr10+',
+        'hdr10',
+        'hlg',
+      ]);
+    });
+
+    test('the texture claims the native list', () {
+      expect(windowsHdrFormats(VideoOutputPath.texture), nativeHdrFormats);
+    });
+
+    test('nativeProfileHdrFormats resolves the Windows path', () async {
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isWindows: true,
+          resolvePath: () async => VideoOutputPath.surface,
+        ),
+        windowsHdrFormats(VideoOutputPath.surface),
+      );
+      expect(
+        await nativeProfileHdrFormats(
+          isMacOS: false,
+          isWindows: true,
+          resolvePath: () async => throw StateError('boom'),
+        ),
+        nativeHdrFormats,
+      );
+    });
+  });
+
   group('iosHdrFormats', () {
     test('the surface prepends dolby_vision to the native list', () {
       expect(iosHdrFormats(VideoOutputPath.surface), [
@@ -107,7 +141,7 @@ void main() {
   });
 
   group('resolveVideoOutputChoice', () {
-    Future<MacVideoOutputChoice> resolve({
+    Future<VideoOutputChoice> resolve({
       bool legacy = false,
       String? failed,
       String version = '1.5.0',

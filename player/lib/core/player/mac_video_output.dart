@@ -1,4 +1,4 @@
-/// Which video output Apple (macOS and iOS 16+) playback uses.
+/// Which video output macOS, iOS 16+ and Windows playback uses.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -26,11 +26,11 @@ int? parseIosMajorVersion(String osVersion) {
 int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
 
 /// Whether [platform] (with [iosMajorVersion] on iOS) supports the native
-/// mpv gpu-next surface.
+/// mpv gpu-next surface: macOS, iOS 16+ and Windows.
 ///
 /// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
 /// resolving the live host OS version should pass [currentIosMajorVersion].
-bool supportsAppleSurface({
+bool supportsMpvSurface({
   required TargetPlatform platform,
   required bool isWeb,
   int? iosMajorVersion,
@@ -39,21 +39,23 @@ bool supportsAppleSurface({
   return switch (platform) {
     TargetPlatform.macOS => true,
     TargetPlatform.iOS => (iosMajorVersion ?? 0) >= minIosHdrMajorVersion,
+    TargetPlatform.windows => true,
     _ => false,
   };
 }
 
 /// [texture] is media_kit's stock `Video` widget. [surface] is the mpv
-/// gpu-next platform view that can reach the display's HDR range.
+/// gpu-next output (a platform view on Apple, a host window on Windows)
+/// that can reach the display's HDR range.
 enum VideoOutputPath { texture, surface }
 
 /// Which output one playback uses, and whether a failure recorded for this
 /// app version is why it is the texture.
-typedef MacVideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
+typedef VideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
 
 /// Decides the output for one playback.
 ///
-/// The surface is used only on native macOS or iOS 16+, with the legacy
+/// The surface is used only on native macOS, iOS 16+ or Windows, with the legacy
 /// escape hatch off, and unless the surface failed to start on this very app
 /// version. A failure recorded by an older version is ignored, so an update
 /// gets one more try.
@@ -66,7 +68,7 @@ VideoOutputPath chooseVideoOutputPath({
   int? iosMajorVersion,
 }) {
   final eligible =
-      supportsAppleSurface(
+      supportsMpvSurface(
         platform: platform,
         isWeb: isWeb,
         iosMajorVersion: iosMajorVersion,
@@ -98,7 +100,7 @@ Future<String> readInstalledVersion(Future<String> Function() read) async {
 ///
 /// Each read stands alone: one that throws counts as "no hatch" or "no
 /// failure", as the screen always treated it, and does not hide the other.
-Future<MacVideoOutputChoice> resolveVideoOutputChoice({
+Future<VideoOutputChoice> resolveVideoOutputChoice({
   required Future<bool> Function() readLegacyHatch,
   required Future<String?> Function() readFailedVersion,
   required String appVersion,

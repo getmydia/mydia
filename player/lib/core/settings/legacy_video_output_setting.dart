@@ -1,4 +1,4 @@
-/// The device-level "use the legacy video output" escape hatch for macOS,
+/// The device-level "use the legacy video output" escape hatch,
 /// read when playback picks its output and written by the diagnostics screen.
 library;
 
@@ -12,10 +12,10 @@ import '../player/mac_video_output.dart';
 import '../update/update_provider.dart';
 import 'settings_providers.dart';
 
-part 'legacy_mac_video_output_setting.g.dart';
+part 'legacy_video_output_setting.g.dart';
 
 @riverpod
-class LegacyMacVideoOutput extends _$LegacyMacVideoOutput {
+class LegacyVideoOutput extends _$LegacyVideoOutput {
   /// The viewer's choice in this provider's life. Wins over the stored
   /// value, so an initial read that started before [set] wrote cannot put
   /// the old value back.
@@ -25,7 +25,7 @@ class LegacyMacVideoOutput extends _$LegacyMacVideoOutput {
   Future<bool> build() async {
     final stored = await ref
         .read(coreSettingsServiceProvider)
-        .getLegacyMacVideoOutput();
+        .getLegacyVideoOutput();
     return _chosen ?? stored;
   }
 
@@ -39,19 +39,19 @@ class LegacyMacVideoOutput extends _$LegacyMacVideoOutput {
     final fetchLog = ref.read(fetchLogProvider);
     var persisted = true;
     try {
-      await settings.setLegacyMacVideoOutput(enabled);
+      await settings.setLegacyVideoOutput(enabled);
     } catch (e) {
       persisted = false;
-      debugPrint('[LegacyMacVideoOutput] Could not persist: $e');
+      debugPrint('[LegacyVideoOutput] Could not persist: $e');
     }
     if (!persisted || _chosen != enabled) return;
     final choice = await resolveVideoOutputChoice(
       readLegacyHatch: () async => enabled,
-      readFailedVersion: settings.getMacSurfaceFailedVersion,
+      readFailedVersion: settings.getSurfaceFailedVersion,
       appVersion: await readInstalledVersion(readVersion),
     );
     if (_chosen != enabled) return;
-    await syncAppleProfileHdrFormats(
+    await syncSurfaceProfileHdrFormats(
       DeviceProfileHolder.instance,
       choice.path,
       fetchLog,
