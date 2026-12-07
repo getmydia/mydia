@@ -61,6 +61,23 @@ spec:
               value: "true"
             - name: GF_USERS_ALLOW_SIGN_UP
               value: "false"
+            # Alert mail through Resend, the same SMTP account metadata-relay
+            # sends feedback with (see grafana-alerting-configmap.yaml).
+            - name: GF_SMTP_ENABLED
+              value: "true"
+            - name: GF_SMTP_HOST
+              value: "smtp.resend.com:587"
+            - name: GF_SMTP_USER
+              value: "resend"
+            - name: GF_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-secrets
+                  key: SMTP_PASSWORD
+            - name: GF_SMTP_FROM_ADDRESS
+              value: "grafana@mydia.dev"
+            - name: GF_SMTP_FROM_NAME
+              value: "Grafana (can-1)"
           ports:
             - containerPort: 3000
               name: http
@@ -83,6 +100,8 @@ spec:
               mountPath: /etc/grafana/provisioning/dashboards
             - name: dashboards
               mountPath: /var/lib/grafana/dashboards
+            - name: alerting
+              mountPath: /etc/grafana/provisioning/alerting
           readinessProbe:
             httpGet:
               path: /api/health
@@ -111,3 +130,6 @@ spec:
         - name: dashboards
           configMap:
             name: grafana-dashboards
+        - name: alerting
+          configMap:
+            name: grafana-alerting

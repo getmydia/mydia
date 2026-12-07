@@ -285,6 +285,33 @@ updates:
     cooldown:
       default-days: 7
 
+  # --- infra: image tags in the can-1 Kubernetes manifests -------------------
+  #
+  # ArgoCD deploys these directories from master (arsfeld/argocd,
+  # apps/mydia-infra.yaml), so merging one of these pull requests is the
+  # deploy. Weekly rather than monthly because these images face the
+  # internet and Docker images get no Dependabot security updates.
+  #
+  # metadata-relay is left out: Keel owns its image tag at runtime, and the
+  # tag in its manifest is deliberately stale.
+  - package-ecosystem: docker
+    directories:
+      - /infra/kubernetes/apps/iroh-relay
+      - /infra/kubernetes/apps/monitoring
+      - /infra/kubernetes/apps/nix-cache
+      - /infra/kubernetes/apps/oauth2-proxy
+      - /infra/kubernetes/apps/plausible
+    schedule:
+      interval: weekly
+    groups:
+      infra:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    cooldown:
+      default-days: 3
+
   # --- actions ----------------------------------------------------------------
   #
   # Not in a multi-ecosystem group. The merge gate's GITHUB_TOKEN may not land
