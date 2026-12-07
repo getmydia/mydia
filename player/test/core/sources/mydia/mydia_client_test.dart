@@ -881,6 +881,32 @@ void main() {
       });
     }
 
+    // 502, 503 and 504 are a gateway saying the server behind it did not
+    // answer.
+    for (final code in ['502', '503', '504']) {
+      test('a gateway $code marks a reachable server unreachable', () async {
+        final client = build();
+        await client.checkConnection();
+        expect(client.status.value, transport.reachedVia);
+        transport.handlers['ServerCompatibility'] = (_) =>
+            throw SourceException.fault(SourceFault.serverHttp, detail: code);
+        await client.checkConnection();
+        expect(client.status.value, SourceConnectionStatus.unreachable);
+      });
+    }
+
+    test('another server error leaves a reachable server reachable', () async {
+      final client = build();
+      await client.checkConnection();
+      transport.handlers['ServerCompatibility'] = (_) =>
+          throw const SourceException.fault(
+            SourceFault.serverHttp,
+            detail: '500',
+          );
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+    });
+
     test('with a refused token is reachable and flags reauth', () async {
       final client = build();
       transport.unreachable = true;

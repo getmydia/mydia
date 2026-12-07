@@ -3,6 +3,8 @@
 /// is used from the next request on.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../domain/sources/source_error.dart';
@@ -67,6 +69,9 @@ class SingleConnection implements SourceConnection {
     if (_disposed) return;
     _up = false;
     _status.value = SourceConnectionStatus.connecting;
+    // Find out now rather than on the next request, so a server that went
+    // away shows as unreachable and the reconnector starts looking for it.
+    unawaited(_check());
   }
 
   Future<bool> _check() => _checking ??= () async {

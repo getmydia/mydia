@@ -21,6 +21,10 @@ import 'schema_downgrade.dart';
 
 typedef GetDeviceProfile = FutureOr<DeviceProfile?> Function();
 
+bool _isGatewayError(SourceException e) =>
+    e.fault == SourceFault.serverHttp &&
+    const {'502', '503', '504'}.contains(e.detail);
+
 class MydiaClient {
   MydiaClient({
     required this._transport,
@@ -243,9 +247,10 @@ class MydiaClient {
       return data;
     } on SourceException catch (e) {
       // A GraphQL error or a refused token is Mydia answering, so the server
-      // is reachable. Other failures (a proxy's 502 for a stopped server, a
-      // captive portal's HTML) prove nothing and leave the status alone.
-      if (e.kind == SourceErrorKind.unreachable) {
+      // is reachable. A gateway's 502, 503 or 504 says the server behind it
+      // did not answer. Other failures (a captive portal's HTML, a 500)
+      // prove nothing and leave the status alone.
+      if (e.kind == SourceErrorKind.unreachable || _isGatewayError(e)) {
         _status.value = SourceConnectionStatus.unreachable;
       } else if (e is MydiaGraphqlError ||
           e.kind == SourceErrorKind.unauthorized) {
