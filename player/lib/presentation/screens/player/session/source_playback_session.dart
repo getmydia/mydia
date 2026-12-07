@@ -12,6 +12,7 @@ import '../../../../core/sources/capabilities.dart';
 import '../../../../core/sources/media_source.dart';
 import '../../../../domain/models/cast_device.dart';
 import '../../../../domain/models/media_segment.dart';
+import '../../../../domain/models/media_stream.dart';
 import '../../../../domain/models/subtitle_candidate.dart';
 import '../../../../domain/models/subtitle_search_outcome.dart';
 import '../../../../domain/models/subtitle_track.dart';
@@ -206,6 +207,10 @@ abstract class SourcePlaybackSession implements PlaybackSession {
       return null;
     }
   }
+
+  /// Third-party sources play natively, where mpv lists the tracks itself.
+  @override
+  Future<List<MediaStream>?> fileStreams(String fileId) async => null;
 
   @override
   Future<String?> subtitleContent(String trackId) async {

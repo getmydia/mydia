@@ -5,6 +5,7 @@
 /// cache or timeout: every call goes to the server.
 library;
 
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:gql/ast.dart' show DocumentNode;
 
@@ -22,6 +23,7 @@ import '../../../../core/sources/mydia/mydia_proxy.dart';
 import '../../../../core/sources/mydia/mydia_source.dart';
 import '../../../../core/sources/mydia/root_typename.dart';
 import '../../../../domain/models/media_segment.dart';
+import '../../../../domain/models/media_stream.dart';
 import '../../../../domain/models/subtitle_candidate.dart';
 import '../../../../domain/models/subtitle_search_outcome.dart';
 import '../../../../domain/models/subtitle_track.dart';
@@ -652,6 +654,20 @@ class MydiaPlaybackSession implements PlaybackSession {
     return SubtitleTrack.fromDownload(
       Mutation$DownloadSubtitle.fromJson(rootMutation(data)).downloadSubtitle,
     );
+  }
+
+  /// Read through the Media Info query, which already carries `streams`.
+  /// Kept out of the detail query on purpose: a server predating the field
+  /// would reject that whole document and cost the resume position with it.
+  @override
+  Future<List<MediaStream>?> fileStreams(String fileId) async {
+    try {
+      final files = await source.mediaInfo(item);
+      return files.firstWhereOrNull((f) => f.id == fileId)?.streams;
+    } catch (e) {
+      debugPrint('[PlayerScreen] No stream list for $fileId: $e');
+      return null;
+    }
   }
 
   /// An embedded track has no body until the server extracts it with ffmpeg,

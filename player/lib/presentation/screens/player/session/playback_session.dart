@@ -7,6 +7,7 @@ library;
 import '../../../../core/playback/loading_step.dart';
 import '../../../../core/player/progress_reporter.dart';
 import '../../../../domain/models/media_segment.dart';
+import '../../../../domain/models/media_stream.dart';
 import '../../../../domain/models/subtitle_candidate.dart';
 import '../../../../domain/models/subtitle_track.dart';
 import '../../../../domain/models/subtitle_search_outcome.dart';
@@ -41,6 +42,12 @@ abstract interface class PlaybackSession {
 
   /// The track's body, or null on any failure. Never throws.
   Future<String?> subtitleContent(String trackId);
+
+  /// Every stream of [fileId], as the server analysed it. Pass the file actually
+  /// playing, which differs from the route's after a self-heal. The
+  /// browser player lists audio from this, since media_kit on the web
+  /// reports no tracks. Null when unavailable. Never throws.
+  Future<List<MediaStream>?> fileStreams(String fileId);
 
   /// Whether a write could be sent right now.
   bool get canWrite;

@@ -101,6 +101,7 @@ import '../../widgets/video_controls/up_next_policy.dart';
 import '../../widgets/video_controls/up_next_prompt.dart';
 import '../../widgets/toast/toaster.dart';
 import '../../../domain/models/audio_track.dart' as app_models_audio;
+import '../../../domain/models/media_stream.dart';
 import '../../../domain/models/quality_delivery_subtitle.dart';
 import '../../../domain/models/quality_rung.dart';
 import '../../../domain/models/subtitle_candidate.dart';
@@ -137,6 +138,7 @@ import 'session/playback_session_types.dart';
 import 'session/source_playback_session.dart';
 import 'session/source_playback_sessions.dart' show playsFromSmb;
 import 'audio_track_detection.dart';
+import 'server_audio_tracks.dart';
 import 'remote_control_mapping.dart';
 import 'stats_context_builder.dart';
 import 'subtitle_delay_controller.dart';
@@ -703,6 +705,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   app_models.SubtitleTrack? _selectedSubtitleTrack;
   List<app_models_audio.AudioTrack> _audioTracks = [];
   app_models_audio.AudioTrack? _selectedAudioTrack;
+
+  /// The playing file's streams as the server analysed them. Web only, and
+  /// null until fetched: while set, [_audioTracks] comes from here rather
+  /// than from media_kit, whose web backend reports no tracks at all. See
+  /// `server_audio_tracks.dart`.
+  List<MediaStream>? _serverAudioStreams;
 
   /// Audio languages this playback should open on, most preferred first, as
   /// resolved by the server from the operator's config and the item's own
@@ -1863,6 +1871,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _osdDetail = null;
     _totalDuration = null;
     _serverSubtitleTracks = [];
+    _serverAudioStreams = null;
     _showId = widget.showId;
     _seasonNumber = widget.seasonNumber;
     _upNext.clearSeason();
@@ -2206,6 +2215,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _serverKey = serverKey;
       _streamViaP2p = setup.viaP2p;
       _playFileId = playFileId;
+      // In the background: the list is only needed once the viewer opens
+      // the audio sheet, and a slow answer must not hold playback.
+      if (kIsWeb) unawaited(_fetchServerAudio(gen, playFileId));
       final thumbnails = setup.scrubThumbnails;
       if (thumbnails != null) {
         _attachScrubThumbnails(
@@ -4061,6 +4073,69 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _onTracksChanged(player.state.tracks);
   }
 
+  /// Fills the audio list from the server's stream analysis, for the browser
+  /// player. Leaves the list as it is when the server cannot answer.
+  Future<void> _fetchServerAudio(int gen, String fileId) async {
+    final streams = await _session.fileStreams(fileId);
+    if (!mounted || !_isCurrentLoad(gen) || streams == null) return;
+    _serverAudioStreams = streams;
+    setState(_applyServerAudio);
+    debugPrint(
+      '[PlayerScreen] ${_audioTracks.length} audio tracks from the server',
+    );
+  }
+
+  /// Rebuilds [_audioTracks] and [_selectedAudioTrack] from
+  /// [_serverAudioStreams] and the current language preferences, which is
+  /// what the server's HLS session picks from. Call inside a `setState`.
+  void _applyServerAudio() {
+    final streams = _serverAudioStreams;
+    if (streams == null) return;
+    final audio = serverAudioTracks(
+      streams,
+      preferences: _preferredAudioLanguages,
+    );
+    _audioTracks = audio.tracks;
+    _mediaKitAudioTrackMap = {};
+    _selectedAudioTrack = audio.selected;
+  }
+
+  /// Switches audio on the web, where an HLS session carries exactly one
+  /// audio stream and the server chooses it by language. Stores [selected]'s
+  /// language for the show, as a native pick does, then reopens the stream
+  /// at the current position so a new session starts with it.
+  ///
+  /// The server selects by language, so a pick only lands when its language
+  /// changes the server's choice: an untagged track, or a second track in
+  /// the language already playing, cannot be reached. The sheet then keeps
+  /// showing the track that is really playing rather than the one tapped.
+  Future<void> _switchServerAudio(app_models_audio.AudioTrack selected) async {
+    final player = _player;
+    final plan = _plan;
+    if (player == null || plan == null) return;
+    final at = _timeline.toReal(player.state.position);
+    final before = _selectedAudioTrack;
+
+    await _rememberAudioLanguage(selected.language);
+    if (!mounted || !identical(player, _player)) return;
+    setState(_applyServerAudio);
+    if (_selectedAudioTrack == before) {
+      debugPrint(
+        '[PlayerScreen] Audio pick ${selected.id} does not change the '
+        "server's choice; not reopening",
+      );
+      return;
+    }
+
+    try {
+      await _switchSource(plan, at: at);
+    } catch (e) {
+      debugPrint('[PlayerScreen] Audio switch failed: $e');
+      // The old session is still playing its own language.
+      if (mounted) setState(() => _selectedAudioTrack = before);
+    }
+  }
+
   /// Point [_selectedAudioTrack] at whichever detected track media_kit is
   /// actually playing, so the selector opens on the real current choice.
   void _syncSelectedAudioTrack() {
@@ -4168,10 +4243,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final previousSubtitleId = _selectedSubtitleTrack?.id;
 
     setState(() {
-      final audio = detectAudioTracks(tracks.audio);
-      _audioTracks = audio.tracks;
-      _mediaKitAudioTrackMap = audio.byId;
-      _syncSelectedAudioTrack();
+      // The server's list stands on the web; media_kit's there is empty.
+      if (_serverAudioStreams == null) {
+        final audio = detectAudioTracks(tracks.audio);
+        _audioTracks = audio.tracks;
+        _mediaKitAudioTrackMap = audio.byId;
+        _syncSelectedAudioTrack();
+      }
 
       _applySubtitleTracks(tracks.subtitle);
     });
@@ -5473,6 +5551,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
 
     if (selected != null && selected != _selectedAudioTrack && mounted) {
+      if (_serverAudioStreams != null) {
+        await _switchServerAudio(selected);
+        return;
+      }
       setState(() {
         _selectedAudioTrack = selected;
       });
@@ -6238,6 +6320,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       case TrackKind.audio:
         if (id == null) return;
         final track = findTrackById(_audioTracks, id, idOf: (t) => t.id);
+        if (track != null && _serverAudioStreams != null) {
+          if (track != _selectedAudioTrack) await _switchServerAudio(track);
+          return;
+        }
         final mkTrack = _mediaKitAudioTrackMap[id];
         final player = _player;
         if (track == null || mkTrack == null || player == null) return;
