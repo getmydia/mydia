@@ -40,16 +40,28 @@ class _Host extends ConsumerWidget {
   );
 }
 
+class _FilesFakeMediaSource extends FakeMediaSource {
+  _FilesFakeMediaSource() : super(id: _idA);
+
+  @override
+  SourceKind get kind => SourceKind.files;
+}
+
 class _FakeReconnector extends SourceReconnector {
   _FakeReconnector() : super(invalidate: (_) async {});
 
   final retried = <SourceId>[];
-  final pending = Completer<void>();
+  final pendingById = <SourceId, Completer<void>>{};
+
+  Completer<void> pendingFor(SourceId id) =>
+      pendingById.putIfAbsent(id, Completer<void>.new);
+
+  Completer<void> get pending => pendingFor(retried.last);
 
   @override
   Future<void> retryNow(SourceId id, {bool refetch = true}) {
     retried.add(id);
-    return pending.future;
+    return pendingFor(id).future;
   }
 }
 
@@ -107,7 +119,9 @@ void main() {
     // Every screen stays open offline, so the banner must not claim only
     // downloads are.
     expect(
-      find.text("Can't reach the server. Showing saved content."),
+      find.text(
+        "Can't reach the server. Showing cached content where available.",
+      ),
       findsOneWidget,
     );
 
@@ -174,5 +188,65 @@ void main() {
     expect(reconnector.retried, [_idB]);
     reconnector.pending.complete();
     await tester.pump();
+  });
+
+  testWidgets(
+    'Retry spinner does not carry over to another unreachable source',
+    (tester) async {
+      a.setStatus(SourceConnectionStatus.unreachable);
+      b.setStatus(SourceConnectionStatus.unreachable);
+      await pump(tester);
+
+      // Tap Retry on source A -> spinner shows.
+      await tester.tap(find.widgetWithText(BannerButton, 'Retry'));
+      await tester.pump();
+      expect(
+        tester.widget<BannerButton>(find.byType(BannerButton)).isLoading,
+        isTrue,
+      );
+
+      // Switch active source to unreachable source B -> spinner clears.
+      container.read(selectedSourceIdProvider.notifier).select(_idB);
+      await tester.pump();
+      expect(
+        tester.widget<BannerButton>(find.byType(BannerButton)).isLoading,
+        isFalse,
+      );
+
+      // Start Retry on source B, then complete source A's earlier retry:
+      // source B's spinner must remain active until B completes.
+      await tester.tap(find.widgetWithText(BannerButton, 'Retry'));
+      await tester.pump();
+      expect(
+        tester.widget<BannerButton>(find.byType(BannerButton)).isLoading,
+        isTrue,
+      );
+
+      reconnector.pendingFor(_idA).complete();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<BannerButton>(find.byType(BannerButton)).isLoading,
+        isTrue,
+      );
+
+      reconnector.pendingFor(_idB).complete();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<BannerButton>(find.byType(BannerButton)).isLoading,
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets('shows files-specific copy for a files library', (tester) async {
+    a = _FilesFakeMediaSource()..setStatus(SourceConnectionStatus.unreachable);
+    await pump(tester);
+
+    expect(
+      find.text("Can't reach this library. Showing saved index."),
+      findsOneWidget,
+    );
   });
 }

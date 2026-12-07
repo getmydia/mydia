@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/sources/connection/source_reconnector.dart';
 import '../../core/sources/current_source_status.dart';
+import '../../core/sources/source.dart';
 import '../../core/sources/sources_providers.dart';
 import '../../core/theme/colors.dart';
 import '../../l10n/l10n.dart';
@@ -23,30 +24,38 @@ class OfflineBanner extends ConsumerStatefulWidget {
 }
 
 class _OfflineBannerState extends ConsumerState<OfflineBanner> {
-  bool _isRetrying = false;
+  SourceId? _retryingFor;
+  int _retryToken = 0;
 
-  Future<void> _retryConnection() async {
-    setState(() => _isRetrying = true);
+  Future<void> _retryConnection(SourceId? id) async {
+    if (id == null) return;
+    final token = ++_retryToken;
+    setState(() => _retryingFor = id);
 
     try {
       // A check, not a rebuild: a rebuilt source starts at "connecting",
       // which lifts the banner until its first request fails again.
-      final id = statusSourceIdFor(
-        widget.location,
-        active: ref.read(activeSourceIdProvider),
-      );
-      if (id != null) {
-        await ref.read(sourceReconnectorProvider).retryNow(id);
-      }
+      await ref.read(sourceReconnectorProvider).retryNow(id);
     } finally {
-      if (mounted) {
-        setState(() => _isRetrying = false);
+      if (mounted && _retryToken == token) {
+        setState(() => _retryingFor = null);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final currentId = statusSourceIdFor(
+      widget.location,
+      active: ref.watch(activeSourceIdProvider),
+    );
+    final isFiles =
+        currentId != null &&
+        ref.watch(mediaSourceProvider(currentId))?.kind == SourceKind.files;
+    final isRetrying = _retryingFor != null && _retryingFor == currentId;
+    final message = isFiles
+        ? context.l10n.offlineBannerFilesMessage
+        : context.l10n.offlineBannerMessage;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -71,7 +80,7 @@ class _OfflineBannerState extends ConsumerState<OfflineBanner> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                context.l10n.offlineBannerMessage,
+                message,
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
@@ -83,8 +92,8 @@ class _OfflineBannerState extends ConsumerState<OfflineBanner> {
             BannerButton(
               label: context.l10n.commonRetry,
               color: AppColors.warning,
-              isLoading: _isRetrying,
-              onPressed: _retryConnection,
+              isLoading: isRetrying,
+              onPressed: () => _retryConnection(currentId),
             ),
           ],
         ),
