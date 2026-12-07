@@ -28,14 +28,13 @@ Prior designs this builds on: `2026-11-17-player-apple-hdr-output-design.md`,
 
 ### Baseline
 
-This spec describes the code as of `origin/master` at `532963dc1` (Windows
-HDR output, #1589, merged) plus PR #1590 (Linux HDR output on Wayland, head
-`e86d7607f`, open) plus PR #1592 (screen wakelock and background pause on
-every video output, open). #1590 branched before #1589 merged, so the two have
-not yet met in `mpv_surface_channel.dart`, `surface_attach_options.dart` and
-`player_video_surface.dart`; #1590 and #1592 both touch `player_screen.dart`.
-The extraction starts only after #1590 and #1592 merge, from the reconciled
-master, and the plan re-checks this baseline first.
+This spec describes the code as of `origin/master` at `15a142477`, which
+carries Windows HDR output (#1589), Linux HDR output on Wayland (#1590) and
+the screen wakelock and background pause on every video output (#1592). #1590
+and #1592 are merged and reconciled with #1589: one `MpvSurface` interface
+covers Windows (no platform view, `host-failed`) and Linux (`rect`/`setRect`,
+`eligibility`, `appliedTarget`, `surfaceLost`, `window-gone`). The plan re-checks
+this baseline before the extraction starts.
 
 ## Decisions
 
@@ -104,12 +103,21 @@ carries the renderer, the README points at it instead of a commit.
 - Dart: `MpvSurface`, `MpvSurfaceChannel`, `DisplayInfo` (with the Linux
   output fields), `AppliedTarget`, `SurfaceEligibility`,
   `SurfaceIneligibleReason`, `VideoOutputStart`
-  (`core/player/mpv_surface_channel.dart`); `surfaceAttachOptions`,
+  (`core/player/mpv_surface_channel.dart`; the `surfaceEligibilityProvider` at
+  the bottom of that file stays, see below); `surfaceAttachOptions`,
   `colorspaceHintFor`, `panscanFor` (`core/player/surface_attach_options.dart`);
   `MpvSurfaceBinding`, `SurfaceAttach`, the Linux rect tracking and lost-surface
   handling, and the platform-view part of `PlayerVideoSurface`
   (`presentation/widgets/video_surface/player_video_surface.dart`);
-  `surfaceUsesPlatformView`.
+  `surfaceUsesPlatformView`. The same file also holds
+  `resolveSurfaceVideoOutput`, `syncSurfaceProfileOutput` and
+  `recordSurfaceFailure`, which are Mydia policy and move to a Mydia file
+  instead (see below).
+- Dart tests of the moved code: `test/core/player/mpv_surface_channel_test.dart`,
+  `test/core/player/surface_attach_options_test.dart`,
+  `test/presentation/widgets/video_surface/mpv_surface_binding_test.dart` and
+  the surface cases of `player_video_surface_test.dart` and
+  `player_video_surface_linux_test.dart`.
 - Dart, from #1592: `PlaybackSessionPolicy`
   (`core/player/playback_session_policy.dart`) and `ScreenWakelockCounter`
   (`core/player/screen_wakelock.dart`), with
@@ -127,13 +135,16 @@ carries the renderer, the README points at it instead of a commit.
 
 ### What stays in Mydia
 
-- The per-playback path decision (`core/player/video_output.dart`, which
-  #1590 renames from `mac_video_output.dart`), the legacy-output switch, the
-  failure-version marker, `surfaceAttachFailureRecords`, and the
-  `surfaceEligibilityProvider` Riverpod provider (built on the package's
-  eligibility call).
-- HDR claims (`hdr_claims.dart`, `surface_hdr_claims.dart`, which #1590
-  renames from `mac_hdr_claims.dart`), Dolby Vision claimed only on the
+- The per-playback path decision (`core/player/video_output.dart`, renamed
+  from `mac_video_output.dart` by #1590), including `supportsMpvSurface` and
+  its iOS 16 gate, the legacy-output switch, the failure-version marker,
+  `surfaceAttachFailureRecords`, and the `surfaceEligibilityProvider` Riverpod
+  provider (built on the package's eligibility call). The three Mydia helpers
+  in `player_video_surface.dart` (`resolveSurfaceVideoOutput`,
+  `syncSurfaceProfileOutput`, `recordSurfaceFailure`) stay too, and move to a
+  Mydia file when the rest of that file leaves.
+- HDR claims (`hdr_claims.dart`, `surface_hdr_claims.dart`, renamed from
+  `mac_hdr_claims.dart` by #1590), Dolby Vision claimed only on the
   surface path, and the `DeviceProfileHolder` sync.
 - The Linux texture path's own settings (gpu-next on the texture,
   `sdrTonemapMpvOptions`): media_kit configuration, not the surface.
@@ -145,7 +156,8 @@ carries the renderer, the README points at it instead of a commit.
 - `player/packages/media_kit_video` (the Linux EGL patch on the texture
   path), which has nothing to do with the surface.
 - The end-to-end integration tests `integration_test/mac_surface_test.dart`,
-  `integration_test/linux_surface_test.dart` and
+  `integration_test/linux_surface_test.dart`,
+  `integration_test/windows_surface_test.dart` and
   `integration_test/windows_libmpv_test.dart`, which check Mydia playback and
   its fallback, not the plugin alone.
 - Where `PlayerScreen` creates and disposes the policy (`_setPlayer`), the
@@ -167,7 +179,8 @@ in the package.
 ```dart
 enum HdrIneligibleReason {
   unsupportedPlatform, // web, Android
-  osTooOld,            // below macOS 12, iOS 15, Windows 10
+  osTooOld,            // below iOS 16 (Mydia's gate today, `minIosHdrMajorVersion`);
+                       // macOS 12 and Windows 10 are new floors, master has none
   notWayland,          // Linux on X11 or XWayland
   noColorManagement,   // compositor without wp_color_management_v1 PQ/BT.2020
   no10BitEgl,
@@ -321,6 +334,9 @@ class PlaybackSessionPolicy {
     bool holdWakelock = true,       // new: #1592 always does both
     bool pauseOnBackground = true,  // new
     ScreenWakelockCounter? wakelock,
+    bool Function()? deferPause,    // as on master: true while a source switch
+                                    // is in flight; a background start then
+                                    // pauses on the first position event after
   });
   void handleLifecycle(AppLifecycleState state); // visible for tests
   void dispose();
@@ -349,7 +365,9 @@ const HdrVideo({
 With either on, the widget owns a `PlaybackSessionPolicy` for its
 controller's player for as long as it is mounted, passing the two flags as
 `holdWakelock` and `pauseOnBackground`. Those two constructor flags are the
-only change to #1592's class. An app that keeps one player across several widgets or outputs (as
+only change to the class on master, which already carries the `deferPause`
+callback (a source switch that waits for the position to advance must not be
+paused on its first value; `PlayerScreen` passes `() => _switchingSource`). An app that keeps one player across several widgets or outputs (as
 Mydia does) turns both off and owns a `PlaybackSessionPolicy` per `Player`
 itself, with `Video`'s flags off too, so each rule has one implementation.
 The README says so, and that every other wakelock user in the app should go
@@ -487,7 +505,8 @@ One PR, after #1590 has merged, as a clean break with no dual path:
   fallback. `surfaceAttachFailureRecords`, the failure marker, the legacy
   switch, `surfaceEligibilityProvider` and the claims sync stay, keyed on the
   package's types.
-- `PlayerScreen._setPlayer` creates the package's `PlaybackSessionPolicy`;
+- `PlayerScreen._setPlayer` creates the package's `PlaybackSessionPolicy`
+  (still passing `deferPause: () => _switchingSource`);
   `HdrVideo` and `Video` both get `wakelock: false` and
   `pauseUponEnteringBackgroundMode: false`. Mydia's
   `playback_session_policy.dart`, `screen_wakelock.dart` and their test are
