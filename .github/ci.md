@@ -748,6 +748,13 @@ pull_request (player/, native/, the GraphQL schema, `rust-toolchain.toml`
 and the workflow itself) instead of the `changes` job it had while it held
 required checks. A PR that changes only translated ARB catalogs, not the
 `app_en.arb` template, does not trigger it; `player-l10n-test` covers those.
+`Test / macOS native`, `Test / iOS native` and `Test / Windows native` run
+only on `workflow_dispatch`. Run them by hand before merging a change to
+native player code. On every push they queued CI for hours on 2026-12-07:
+the account has few macOS slots, three Mac jobs of 15 to 25 minutes each
+went out per player push, and they held account-wide slots the required
+checks needed. A new long job does not go on every push.
+
 `Test / macOS native` (`test-macos-native`) runs `macos/RunnerTests` through
 `xcodebuild test` on the Debug app, on the same `xcode-27` image as the macOS
 build leg. It covers the window plugin's native tests (media_kit_hdr's surface
