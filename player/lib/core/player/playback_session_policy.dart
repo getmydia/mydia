@@ -35,19 +35,23 @@ class PlaybackSessionPolicy {
   bool _disposed = false;
 
   /// Whether the app is in the background now. Playback that starts then (a
-  /// load that finishes after the phone locked, a retry, an auto-advance) is
-  /// paused as it starts: there was no transition left to pause it on.
+  /// load that finishes after the phone locked, a retry, an auto-advance, a
+  /// source switch) had no transition left to pause it on, so it is paused
+  /// once its position first moves. Not sooner: a source switch waits for
+  /// that advance before it lands, and a player paused at its first frame
+  /// would time the switch out and end the new source's session.
   bool _backgrounded = false;
+
+  /// Waiting for playback that started in the background to advance.
+  StreamSubscription<Duration>? _pauseOnAdvance;
 
   static bool _isBackground(AppLifecycleState? state) =>
       state == AppLifecycleState.paused || state == AppLifecycleState.detached;
 
   void _onPlaying(bool playing) {
     if (_disposed || playing == _holding) return;
-    if (playing && _backgrounded) {
-      _pauseForBackground();
-      return;
-    }
+    if (playing && _backgrounded) _armPauseOnAdvance();
+    if (!playing) _cancelPauseOnAdvance();
     _holding = playing;
     if (playing) {
       _wakelock.acquire();
@@ -69,10 +73,26 @@ class PlaybackSessionPolicy {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.resumed) {
       _backgrounded = false;
+      _cancelPauseOnAdvance();
     }
     if (!_isBackground(state)) return;
     _backgrounded = true;
     if (_player.state.playing) _pauseForBackground();
+  }
+
+  void _armPauseOnAdvance() {
+    _cancelPauseOnAdvance();
+    final start = _player.state.position;
+    _pauseOnAdvance = _player.stream.position.listen((position) {
+      if (position == start) return;
+      _cancelPauseOnAdvance();
+      if (_backgrounded && _player.state.playing) _pauseForBackground();
+    });
+  }
+
+  void _cancelPauseOnAdvance() {
+    unawaited(_pauseOnAdvance?.cancel());
+    _pauseOnAdvance = null;
   }
 
   void _pauseForBackground() {
@@ -84,6 +104,7 @@ class PlaybackSessionPolicy {
     if (_disposed) return;
     _onPlaying(false);
     _disposed = true;
+    _cancelPauseOnAdvance();
     unawaited(_playing.cancel());
     _lifecycle.dispose();
   }

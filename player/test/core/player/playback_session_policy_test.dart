@@ -14,6 +14,11 @@ class _FakePlatformPlayer extends PlatformPlayer {
   int pauseCalls = 0;
   int playCalls = 0;
 
+  void setPosition(Duration value) {
+    state = state.copyWith(position: value);
+    positionController.add(value);
+  }
+
   void setPlaying(bool value) {
     state = state.copyWith(playing: value);
     playingController.add(value);
@@ -160,7 +165,29 @@ void main() {
     expect(fake.state.playing, isFalse);
   });
 
-  test('playback that starts while backgrounded is paused', () async {
+  test(
+    'playback that starts while backgrounded is paused once it advances',
+    () async {
+      final fake = _FakePlatformPlayer();
+      final policy = policyFor(fake);
+      addTearDown(policy.dispose);
+
+      policy.handleLifecycle(AppLifecycleState.paused);
+      fake.setPlaying(true);
+      await pumpEventQueue();
+      expect(
+        fake.pauseCalls,
+        0,
+        reason: 'a source switch waits for this playback to advance',
+      );
+
+      fake.setPosition(const Duration(milliseconds: 200));
+      await pumpEventQueue();
+      expect(fake.pauseCalls, 1);
+    },
+  );
+
+  test('returning before playback advances cancels the pause', () async {
     final fake = _FakePlatformPlayer();
     final policy = policyFor(fake);
     addTearDown(policy.dispose);
@@ -168,7 +195,23 @@ void main() {
     policy.handleLifecycle(AppLifecycleState.paused);
     fake.setPlaying(true);
     await pumpEventQueue();
-    expect(fake.pauseCalls, 1);
+    policy.handleLifecycle(AppLifecycleState.hidden);
+    policy.handleLifecycle(AppLifecycleState.inactive);
+    fake.setPosition(const Duration(milliseconds: 200));
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 0);
+  });
+
+  test('a position that has not moved does not pause', () async {
+    final fake = _FakePlatformPlayer();
+    final policy = policyFor(fake);
+    addTearDown(policy.dispose);
+
+    policy.handleLifecycle(AppLifecycleState.paused);
+    fake.setPlaying(true);
+    fake.setPosition(Duration.zero);
+    await pumpEventQueue();
+    expect(fake.pauseCalls, 0);
   });
 
   test('playback that starts after returning is left alone', () async {

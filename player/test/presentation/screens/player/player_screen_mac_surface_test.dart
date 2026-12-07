@@ -402,6 +402,10 @@ void main() {
     expect(wakelock.held, isTrue);
 
     await _unmount(tester);
+    await tester.runAsync(
+      () => pumpUntilReal(tester, () => players.every((p) => p.disposed)),
+    );
+    expect(wakelock.held, isFalse, reason: 'neither player keeps a hold');
   });
 
   testWidgets('the player opens only once attach has replied', (tester) async {

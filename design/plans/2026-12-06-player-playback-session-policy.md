@@ -17,7 +17,7 @@
 - No native (Swift, Objective-C, C++) changes. `BackgroundSuspension` stays as is.
 - No change to `player/packages/media_kit_video`.
 - Log tags and text exactly: `[Playback] wakelock on`, `[Playback] wakelock off`, `[Playback] paused for background`, `[PlayerScreen] Video output: <surface|texture> (failedEarlier=<bool>)`. Log with `debugPrint`.
-- Commands run from the repo root: tests `./dev flutter test --concurrency=1 <paths>`, analysis `./dev flutter analyze`. Commits run inside the devenv environment: `direnv exec . git commit -F <msgfile>`, then `git show --stat HEAD`.
+- Commands run from the repo root (`./dev flutter` runs inside `player/`, so test paths are relative to it): tests `./dev flutter test --concurrency=1 <paths>`, analysis `./dev flutter analyze`. Commits run inside the devenv environment: `direnv exec . git commit -F <msgfile>`, then `git show --stat HEAD`.
 
 ## Review Focus
 
@@ -75,7 +75,7 @@ test('toggle failure is swallowed', ...)
 
 - [ ] **Step 3: Run the tests to verify they fail**
 
-Run: `./dev flutter test --concurrency=1 player/test/core/player/playback_session_policy_test.dart`
+Run: `./dev flutter test --concurrency=1 test/core/player/playback_session_policy_test.dart`
 Expected: FAIL to compile, `PlaybackSessionPolicy` and `ScreenWakelockCounter` undefined.
 
 - [ ] **Step 4: Implement both files**
@@ -122,7 +122,7 @@ testWidgets('a source switch keeps the screen awake', ...)
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `./dev flutter test --concurrency=1 player/test/presentation/screens/player/player_screen_mac_surface_test.dart`
+Run: `./dev flutter test --concurrency=1 test/presentation/screens/player/player_screen_mac_surface_test.dart`
 Expected: the three new tests FAIL (`held` false; `video.wakelock` true).
 
 - [ ] **Step 3: Implement**
@@ -131,7 +131,7 @@ Add `PlaybackSessionPolicy? _sessionPolicy` and `_setPlayer`. Replace each `_pla
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
-Run the Step 2 command, then the whole player screen directory: `./dev flutter test --concurrency=1 player/test/presentation/screens/player/`, then `./dev flutter analyze`. Expected: all pass, no issues.
+Run the Step 2 command, then the whole player screen directory: `./dev flutter test --concurrency=1 test/presentation/screens/player/`, then `./dev flutter analyze`. Expected: all pass, no issues.
 
 - [ ] **Step 5: Commit**
 

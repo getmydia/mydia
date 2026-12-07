@@ -81,6 +81,12 @@ class PlaybackSessionPolicy {
   `Video`'s `resumeUponEnteringForegroundMode: false`. `inactive` and `hidden`
   do nothing: `inactive` fires for Control Center and incoming-call banners,
   and desktop minimize reports `hidden`, which `Video` also ignores.
+  Playback that starts while the app is already in the background (a load
+  that finishes after the phone locked, a retry, a source switch) has no
+  transition left to pause on, so it is paused once its position first
+  moves. Not at its first frame: a source switch waits for that advance before
+  it lands, and would otherwise time out and end the new source's session.
+  Returning before the advance cancels the pending pause.
 - **Logging.** `[Playback] wakelock on` and `[Playback] wakelock off`, and
   `[Playback] paused for background`, so a log report answers what this one
   could not.
