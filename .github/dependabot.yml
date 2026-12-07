@@ -285,6 +285,38 @@ updates:
     cooldown:
       default-days: 7
 
+  # --- infra: image tags in the can-1 Kubernetes manifests -------------------
+  #
+  # ArgoCD deploys these directories from master (arsfeld/argocd,
+  # apps/mydia-infra.yaml), so merging one of these pull requests is the
+  # deploy. Weekly rather than monthly because these images face the
+  # internet and Docker images get no Dependabot security updates.
+  #
+  # Left out or ignored, and bumped by hand:
+  #   metadata-relay  Keel owns its image tag at runtime, and the tag in its
+  #                   manifest is deliberately stale.
+  #   iroh-relay      a new image must pass verify-image.sh first; a boot
+  #                   check misses the panic-on-traffic class (its README).
+  #   niks3           niks3.yaml is rendered from niks3-values.yaml, which
+  #                   Dependabot cannot read, so render.sh would undo a bump.
+  - package-ecosystem: docker
+    directories:
+      - /infra/kubernetes/apps/monitoring
+      - /infra/kubernetes/apps/nix-cache
+      - /infra/kubernetes/apps/oauth2-proxy
+      - /infra/kubernetes/apps/plausible
+    schedule:
+      interval: weekly
+    groups:
+      infra:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*niks3"
+    cooldown:
+      default-days: 7
+
   # --- actions ----------------------------------------------------------------
   #
   # Not in a multi-ecosystem group. The merge gate's GITHUB_TOKEN may not land

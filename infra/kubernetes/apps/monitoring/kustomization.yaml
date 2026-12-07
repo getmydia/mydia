@@ -11,6 +11,7 @@ resources:
   - prometheus-service.yaml
   - grafana-configmap.yaml
   - grafana-dashboard-configmap.yaml
+  - grafana-alerting-configmap.yaml
   - grafana-pvc.yaml
   - grafana-deployment.yaml
   - grafana-service.yaml

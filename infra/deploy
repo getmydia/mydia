@@ -1057,6 +1057,21 @@ def metadata_relay_secret_args(config: Config, namespace: str) -> list[str]:
     return args
 
 
+def grafana_secret_literals(config: Config) -> list[str]:
+    """--from-literal args for grafana-secrets.
+
+    SMTP_PASSWORD is Grafana's alert mail credential: the same Resend key the
+    relay sends feedback with. Without it Grafana still starts (the deployment
+    marks the key optional) but cannot send alert email.
+    """
+    literals = [f"--from-literal=GF_SECURITY_ADMIN_PASSWORD={config.grafana_admin_password}"]
+    if config.relay_smtp_password:
+        literals.append(f"--from-literal=SMTP_PASSWORD={config.relay_smtp_password}")
+    else:
+        console.print("  [yellow]![/yellow] relay_smtp_password unset: Grafana alerts will not email")
+    return literals
+
+
 def phase_monitoring(config: Config, dry_run: bool = False) -> bool:
     """Deploy Prometheus + Grafana monitoring stack."""
     console.print("\n[bold blue]Phase: Monitoring (Prometheus + Grafana)[/bold blue]")
@@ -1092,7 +1107,7 @@ def phase_monitoring(config: Config, dry_run: bool = False) -> bool:
                 ["kubectl", "create", "secret", "generic", "grafana-secrets",
                 "-n", namespace,
                 "--dry-run=client", "-o", "yaml",
-                f"--from-literal=GF_SECURITY_ADMIN_PASSWORD={config.grafana_admin_password}"],
+                *grafana_secret_literals(config)],
                 stdout=subprocess.PIPE
             )
             subprocess.run(["kubectl", "apply", "-f", "-"], stdin=proc.stdout)
@@ -1104,7 +1119,7 @@ def phase_monitoring(config: Config, dry_run: bool = False) -> bool:
         run([
             "kubectl", "create", "secret", "generic", "grafana-secrets",
             "-n", namespace,
-            f"--from-literal=GF_SECURITY_ADMIN_PASSWORD={config.grafana_admin_password}",
+            *grafana_secret_literals(config),
         ])
         console.print("  [green]✓[/green] Secret created")
 
@@ -1120,6 +1135,7 @@ def phase_monitoring(config: Config, dry_run: bool = False) -> bool:
             "prometheus-service.yaml",
             "grafana-configmap.yaml",
             "grafana-dashboard-configmap.yaml",
+            "grafana-alerting-configmap.yaml",
             "grafana-pvc.yaml",
             "grafana-deployment.yaml",
             "grafana-service.yaml",
