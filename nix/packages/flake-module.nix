@@ -444,7 +444,7 @@
 
       relayNpmDeps = pkgs.fetchNpmDeps {
         src = relayDir + "/assets";
-        hash = "sha256-9UZzOcVjgOo725daWQCxAG6gEy/E2n3HRYydJGg5fVM=";
+        hash = "sha256-jwE7ol1onc6v0Qdv47aL8N+HSkXX/HwtcwmTyNkQ0fE=";
       };
 
       metadataRelay = ciRelay.beamPackages.mixRelease {
