@@ -223,11 +223,16 @@ Wayland; the registry has `wp_color_manager_v1` with `parametric`,
 `st2084_pq` and `bt2020`; EGL offers a 10-bit window config. Dart reads the
 result through an `eligibility` call.
 
-`attach(handle, rect, devicePixelRatio)` creates the objects above. Creating
-the render context fails cleanly on a libmpv that does not know
-`MPV_RENDER_PARAM_RENDERER` (it rejects the unknown parameter), and that
-failure is an attach failure. Any attach failure tears down what was created
-and returns an error; Dart falls back to the texture.
+`attach(handle, rect, devicePixelRatio)` creates the objects above, and only
+when the startup probe found the gpu-next render API. libmpv ignores render
+parameters it does not know, so an older one accepts
+`MPV_RENDER_PARAM_RENDERER` and silently renders with `gpu`: accepting the
+parameter proves nothing, and with it nothing about Dolby Vision. The probe
+therefore checks for libmpv client API 2.7 (the version that added the
+parameter) before it creates its `gpu-next` probe context, and attach refuses
+without both, so Dart sees the surface as ineligible and keeps the texture.
+Any attach failure tears down what was created and returns an error; Dart
+falls back to the texture.
 
 `detach` frees the render context first (mpv requires it gone before the
 player is destroyed and before another context is created on the handle),
@@ -349,9 +354,11 @@ joins it:
 - Linux on the texture with a libmpv that predates #18845 (tarball on a host
   libmpv): `nativeHdrFormats`, without `dolby_vision`.
 
-Which renderer libmpv uses is read once, by creating and freeing a probe
-render context with `MPV_RENDER_PARAM_RENDERER=gpu-next` at startup in the
-plugin (texture builds included), and exposed with the eligibility result.
+Which renderer libmpv uses is read once at startup in the plugin (texture
+builds included): a libmpv client API below 2.7 has no gpu-next render API;
+otherwise the plugin creates and frees a probe render context with
+`MPV_RENDER_PARAM_RENDERER=gpu-next`. The answer is exposed with the
+eligibility result, and the surface is used only when both are true.
 `syncAppleProfileHdrFormats` becomes `syncSurfaceProfileHdrFormats` and runs
 on Linux on the same triggers (hatch toggled, surface fallback).
 
@@ -375,7 +382,7 @@ on Linux on the same triggers (hatch toggled, surface fallback).
 | Failure | Result |
 | --- | --- |
 | Not Wayland, no `wp_color_manager_v1`, no PQ/BT.2020, no 10-bit EGL config | texture path, no record |
-| libmpv rejects `MPV_RENDER_PARAM_RENDERER` | attach fails: texture path, failure recorded for this version |
+| libmpv has no gpu-next render API (client API below 2.7, or the probe context fails) | surface ineligible: texture path, no record |
 | attach error | texture path, failure recorded for this version |
 | attach after the window was destroyed (`window-gone`) | texture path for this playback only |
 | `awaitVideoOutput` = `failed` | texture path for this playback only: the render context already exists, so a deselected track is almost always the file (amended after the final review) |

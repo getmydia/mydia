@@ -19,7 +19,7 @@
 - HDR source on an HDR (PQ) output: surface tagged parametric `bt2020` + `st2084_pq` with luminances min 0, max 10000, reference 203 (as mpv's own Wayland output does); mpv `target-prim=bt.2020` (libplacebo's spelling; mpv rejects `bt2020`), `target-trc=pq`, `target-peak=(max - min) * (203 - min) / (ref - min) + min` over the output's description (`max` = target max luminance if non-zero, else max luminance; within 0.01 of 203 rounds to 203), rounded to a whole number and clamped to 10..10000 because mpv's `target-peak` is an integer option. Every other case: surface untagged, mpv targets `auto`. SDR is never tagged.
 - Teardown order: render context, render thread, EGL surface, `wl_egl_window`, colour-management objects, subsurface, then the parent commit. A `wl_surface` is never destroyed before its `wl_subsurface`.
 - Settings keys: `legacy_video_output`, `video_surface_failed_version`; migrated once from `legacy_mac_video_output`, `mac_surface_failed_version`.
-- Claims: Linux surface, and Linux texture on `gpu-next`: `dolby_vision` + `nativeHdrFormats`, but only once `linuxDolbyVisionVerified` is true; until then, and on a pre-#18845 libmpv, `nativeHdrFormats`.
+- Claims: the Linux surface: `dolby_vision` + `nativeHdrFormats`, but only once `linuxDolbyVisionVerified` is true; until then `nativeHdrFormats`. The Linux texture claims `nativeHdrFormats` whatever the flag or libmpv: media_kit creates its render context without `MPV_RENDER_PARAM_RENDERER`, so it renders on `gpu`, which ignores the RPU.
 - Timeouts unchanged from Apple: attach reply 5 s, `awaitVideoOutput` 2 s, detach reply 5 s.
 - No em dashes in docs or comments. No real movie or TV titles in tests or fixtures.
 
@@ -40,7 +40,7 @@ Nothing from this task is committed except the findings written into the spec.
 **Files:**
 - Modify: `design/specs/2026-12-06-player-linux-hdr-output-design.md` (append "Spike findings (2026-12-xx)")
 
-- [ ] **Step 1:** Run `./dev player linux run` (or `flutter run -d linux` inside `./dev shell`) on raider's Wayland session with the repo's Flutter pin. Expected: the app window appears. If it hangs in `gtk_widget_realize(view)` as the earlier spike saw with nixpkgs' Flutter 3.47.4, find the cause before going on (GDK backend, EGL vendor, `GDK_GL`); record it.
+- [ ] **Step 1:** Run `./dev flutter run -d linux` on raider's Wayland session with the repo's Flutter pin. Expected: the app window appears. If it hangs in `gtk_widget_realize(view)` as the earlier spike saw with nixpkgs' Flutter 3.47.4, find the cause before going on (GDK backend, EGL vendor, `GDK_GL`); record it.
 - [ ] **Step 2:** Done 2026-12-06 (spec, "Dolby Vision through the render API"): mpv `2a106158f` builds against libplacebo 7.387.0 (nix override needs `doInstallCheck = false`), and the render API on `gpu-next` applies DV P5 and 8.1 correctly offscreen. Reuse that build for Step 3.
 - [ ] **Step 3:** In a scratch branch of the runner, create a desync `wl_subsurface` below the toplevel's `wl_surface`, an `RGBA1010102` EGL window surface on it, an `mpv_render_context` with `gpu-next`, tag it parametric `bt2020`/`st2084_pq`, and play the HDR10 and DV 8.1 fixtures from `scripts/generate-hdr-fixtures.sh` under a transparent FlView region (window `mydia-frame` background made transparent).
 - [ ] **Step 4:** Check: `current-vo` set, `video-out-params/colormatrix` `dolbyvision` for DV; highlights brighter than UI white by eye; DV colours correct; video aligned under the region through resize, maximize, fullscreen. Record whether buffer-size lag on live resize is visible.
@@ -68,7 +68,7 @@ Nothing from this task is committed except the findings written into the spec.
 ### Task 2: Make the surface plumbing platform-neutral (no behaviour change)
 
 **Files:**
-- Rename: `player/lib/core/player/mac_video_output.dart` → `video_output.dart`; `mac_hdr_claims.dart` → `surface_hdr_claims.dart`; `player/lib/core/settings/legacy_mac_video_output_setting.dart` → `legacy_video_output_setting.dart` (regenerate `.g.dart` with `./dev player build_runner` or `dart run build_runner build`)
+- Rename: `player/lib/core/player/mac_video_output.dart` → `video_output.dart`; `mac_hdr_claims.dart` → `surface_hdr_claims.dart`; `player/lib/core/settings/legacy_mac_video_output_setting.dart` → `legacy_video_output_setting.dart` (regenerate `.g.dart` with `./dev flutter pub run build_runner build`)
 - Modify: `player/lib/core/settings/settings_service.dart`, `player/lib/core/player/device_profile_provider.dart`, `player/lib/presentation/widgets/video_surface/player_video_surface.dart`, `player/lib/presentation/screens/player/player_screen.dart`, `player/lib/presentation/screens/settings/diagnostics_screen.dart`, every importer
 - Rename tests: `test/core/player/mac_video_output_test.dart` → `video_output_test.dart`, `mac_hdr_claims_test.dart` → `surface_hdr_claims_test.dart`
 - Test: `player/test/core/settings/settings_service_video_output_test.dart`
@@ -80,9 +80,9 @@ Nothing from this task is committed except the findings written into the spec.
   - `migrates legacy_mac_video_output to legacy_video_output once`: storage holds `legacy_mac_video_output=true`; `getLegacyVideoOutput()` returns true; storage now holds `legacy_video_output=true` and no `legacy_mac_video_output`.
   - `migrates mac_surface_failed_version`: same for `mac_surface_failed_version=1.2.3` → `video_surface_failed_version=1.2.3`.
   - `new key wins over an old one`: both present, values differ; the new key's value is returned and the old key removed.
-- [ ] **Step 2:** Run `./dev player test test/core/settings/settings_service_video_output_test.dart` (or `flutter test` in `player/`). Expected: FAIL.
+- [ ] **Step 2:** Run `./dev flutter test --concurrency=1 test/core/settings/settings_service_video_output_test.dart`. Expected: FAIL.
 - [ ] **Step 3:** Do the renames with the names in Interfaces; the migration runs inside the two getters (read new, else read old and write new, then delete old). Keep `macHdrFormats`/`iosHdrFormats` names; they move to `surface_hdr_claims.dart`.
-- [ ] **Step 4:** Run `flutter analyze` and the full `test/core/player`, `test/core/settings` and player-screen tests. Expected: PASS, no analyzer issues.
+- [ ] **Step 4:** Run `./dev flutter analyze` and `./dev flutter test --concurrency=1` over `test/core/player`, `test/core/settings` and the player-screen tests. Expected: PASS, no analyzer issues.
 - [ ] **Step 5: Commit** `refactor(player): name the video surface plumbing for every platform`.
 
 ### Task 3: Linux eligibility and HDR claims in Dart
@@ -103,7 +103,7 @@ Nothing from this task is committed except the findings written into the spec.
 
 - [ ] **Step 1: Write the failing tests.**
   - `video_output_test.dart`: `linux takes the surface when eligible` (`linux: SurfaceEligibility(surface: true, gpuNextRenderer: true)` → `surface`); `linux keeps the texture when ineligible`; `linux respects the legacy hatch and the recorded failure` (same rules as macOS).
-  - `surface_hdr_claims_test.dart`: `linux surface claims dolby_vision once verified` → `['dolby_vision', 'hdr10+', 'hdr10', 'hlg']` with `dolbyVisionVerified: true`; `linux texture on gpu-next claims the same once verified`; `linux claims nativeHdrFormats until verified` (default flag); `pre-gpu-next libmpv claims nativeHdrFormats` (`gpuNextRenderer: false`, flag true).
+  - `surface_hdr_claims_test.dart`: `linux surface claims dolby_vision once verified` → `['dolby_vision', 'hdr10+', 'hdr10', 'hlg']` with `dolbyVisionVerified: true`; `linux texture on gpu-next claims nativeHdrFormats` (flag true, no `dolby_vision`); `linux claims nativeHdrFormats until verified` (default flag); `pre-gpu-next libmpv claims nativeHdrFormats` (`gpuNextRenderer: false`, flag true).
   - `mpv_surface_channel_test.dart`: `eligibility parses the plugin map` (`{'surface': true, 'gpuNextRenderer': true}`); `eligibility maps a missing plugin to none`; `eligibility parses reason noColorManagement`.
   - `device_profile_provider_test.dart`: `syncSurfaceProfileHdrFormats updates linux` (platform linux, path texture → `linuxHdrFormats(texture, gpuNextRenderer: …)`).
 - [ ] **Step 2:** Run those four test files. Expected: FAIL.
@@ -137,9 +137,9 @@ Nothing from this task is committed except the findings written into the spec.
   ColorTarget ColorTargetFor(bool hint_on, const OutputDescription& output);
   ColorTarget ResetTarget();  // untagged; target-prim/trc/peak = auto
   ```
-- [ ] **Step 1: Write the failing tests** (plain asserts, no framework): `hdr source on pq output tags 0/10000/203 and rescales the peak` (output bt2020/pq, min 0.005, max 1000, ref 406, target max 0 → tagged bt2020/pq/0/10000/203; options `target-prim=bt2020`, `target-trc=pq`, `target-peak=` (1000-0.005)*(203-0.005)/(406-0.005)+0.005 formatted); `raider's description gives a peak near 5000` (max 10000, target max 0, ref 406 → peak within 1 of 4999.5); `target max wins over max when non-zero`; `a peak within 0.01 of 203 rounds to 203` (ref 203, max 203); `hdr source on sdr output is untagged with auto targets`; `sdr source on pq output is untagged with auto targets`; `options are ordered prim, trc, peak`.
+- [ ] **Step 1: Write the failing tests** (plain asserts, no framework): `hdr source on pq output tags 0/10000/203 and rescales the peak` (output bt2020/pq, min 0.005, max 1000, ref 406, target max 0 → tagged bt2020/pq/0/10000/203; options `target-prim=bt.2020`, `target-trc=pq`, `target-peak=` (1000-0.005)*(203-0.005)/(406-0.005)+0.005 rounded to a whole number and clamped to 10..10000); `raider's description gives a peak near 5000` (max 10000, target max 0, ref 406 → `LibplaceboPeak` within 1 of 4999.5; the fractional value is the intermediate calculation, the option is the rounded integer); `target max wins over max when non-zero`; `a peak within 0.01 of 203 rounds to 203` (ref 203, max 203); `hdr source on sdr output is untagged with auto targets`; `sdr source on pq output is untagged with auto targets`; `options are ordered prim, trc, peak`.
 - [ ] **Step 2:** Configure and run: `cmake -S player/linux -B /tmp/<unique>/linux-ct -DBUILD_TESTING=ON && cmake --build /tmp/<unique>/linux-ct --target color_target_test && ctest --test-dir /tmp/<unique>/linux-ct -R color_target`. Expected: FAIL (link error or assertion).
-- [ ] **Step 3:** Implement `ColorTargetFor` and `ResetTarget` per the spec's colour table. `target-peak` is formatted with no trailing zeros (`1000`, `406.5`).
+- [ ] **Step 3:** Implement `ColorTargetFor` and `ResetTarget` per the spec's colour table. `target-peak` is the peak rounded to a whole number and clamped to 10..10000 (`1000`, `407`), because mpv's option is an integer.
 - [ ] **Step 4:** Rerun the ctest. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(player): map Linux display descriptions to mpv HDR targets`.
 
@@ -176,7 +176,7 @@ Nothing from this task is committed except the findings written into the spec.
 - [ ] **Step 1: Write the failing test** `output_description_test.cc`: feeding the info events raider reports (primaries_named bt2020, tf_named st2084_pq, luminances min 0.005 max 10000 reference 406, target_luminances 0/0) yields `{kBt2020, kPq, 0.005, 10000, 0, 406}` (`max_lum` from `luminances`, `target_max_lum` from `target_luminances`); an `srgb` description yields `IsHdrOutput == false`.
 - [ ] **Step 2:** Run the ctest as in Task 4. Expected: FAIL.
 - [ ] **Step 3:** Implement the parser and `WaylandDisplay`. Dispatch the private queue continuously after attach (a GLib source on the queue's fd via `wl_display_prepare_read_queue`/`read_events`/`dispatch_queue_pending`), or `wl_surface.enter` and the description's `changed` never arrive (spike finding). Never `eglTerminate` the `EGLDisplay`: GDK shares it for the same `wl_display`. Bind globals on the private queue with `wl_proxy_create_wrapper`. EGL 10-bit check: `eglChooseConfig` with `EGL_RED_SIZE 10, GREEN 10, BLUE 10, ALPHA 2, EGL_SURFACE_TYPE EGL_WINDOW_BIT`, on `eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, wl_display)`.
-- [ ] **Step 4:** Rerun the ctest. Expected: PASS. Build the app (`./dev player linux build` or `flutter build linux`). Expected: compiles on the host; the Flatpak build also compiles it (`./dev player flatpak build`).
+- [ ] **Step 4:** Rerun the ctest. Expected: PASS. Build the app (`./dev flutter build linux`). Expected: compiles on the host; the Flatpak build also compiles it (`./dev player flatpak build`).
 - [ ] **Step 5: Commit** `feat(player): probe Wayland colour management from the Linux runner`.
 
 ### Task 6: Native `MpvWaylandSurface` plugin
@@ -261,5 +261,5 @@ Nothing from this task is committed except the findings written into the spec.
 - [ ] **Step 3: Manual pass on raider**, recorded in the PR: highlights above UI white; SDR video matches the texture path side by side (legacy switch on vs off); resize, maximize, fullscreen; toggle the output's HDR mode in system settings mid-playback (retags, no fallback); legacy switch; `MYDIA_FORCE_SURFACE_FAIL=1` (debug builds only, makes `attach` return `attach-failed`) falls back and records the version.
 - [ ] **Step 4: Dolby Vision gate.** The renderer is already proven offscreen (spec). This gate checks the shipped app path: play the Jellyfin "DV P5" test clip in the Flatpak on raider's surface. Expected: correct colours, `colormatrix` `dolbyvision`. Only then set `linuxDolbyVisionVerified = true`, update the claims tests' expectation for the default, and rerun `test/core/player`.
 - [ ] **Step 5:** Write the docs sections (subsurface, colour table, geometry, frame style, fallback, claims, the mpv pin).
-- [ ] **Step 6:** Run `flutter analyze`, `flutter test` in `player/`, and `./dev player flatpak build` + `smoke`. Expected: PASS.
+- [ ] **Step 6:** Run `./dev flutter analyze`, `./dev player test`, and `./dev player flatpak build` + `smoke`. Expected: PASS.
 - [ ] **Step 7: Commit** `test(player): cover the Linux HDR surface on hardware, and document it`.
