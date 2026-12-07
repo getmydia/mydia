@@ -2548,6 +2548,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // reaches a player this is replacing. The restore starts only once the
     // gate has reopened, since its own calls pass through it.
     final landed = await _switchGate.closeWhile(() async {
+      // A texture recovery after a lost surface that held the gate (see
+      // `fallBackToTexture`) has disposed the player this switch was for.
+      if (!identical(player, _player)) return false;
       // Persist where the viewer actually is before the old source goes away.
       await _saveProgress();
       // Read while the old file is still loaded, since an mpv track's stream
@@ -2556,7 +2559,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // pending and block sync for the rest of playback.
       final subtitleIntent =
           _subtitleIntentAcrossSwitch ?? await _captureSubtitleIntent(player);
-      if (!mounted || !identical(playback, _playback)) return false;
+      if (!mounted ||
+          !identical(playback, _playback) ||
+          !identical(player, _player)) {
+        return false;
+      }
       _stopVerification();
 
       // Every switch past this point keeps the same `Player` (a fallback, a
@@ -3338,15 +3345,35 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // Read before the teardown disposes the player. A lost surface's
       // replacement continues the viewer's playback: their play or pause,
       // and their subtitle choice, which a fresh player would not have.
-      final source = lostMidPlayback ? _openSource : null;
-      final resumeAt = lostMidPlayback
-          ? ResumePlan(player.state.position)
-          : plan;
+      var source = lostMidPlayback ? _openSource : null;
+      var resumeAt = lostMidPlayback ? ResumePlan(player.state.position) : plan;
       final playing = lostMidPlayback ? player.state.playing : null;
-      final subtitleIntent = lostMidPlayback
-          ? _subtitleIntentAcrossSwitch ?? await _captureSubtitleIntent(player)
-          : null;
-      await _disposePlayer();
+      SubtitleIntent? subtitleIntent;
+      var selectionGeneration = _subtitleSelectionGeneration;
+      if (lostMidPlayback) {
+        bool stillOwned() =>
+            mounted && !superseded() && identical(_player, player);
+        // Through the gate, from the capture to the disposal: a switch that
+        // arrives meanwhile waits for both, then finds this player gone
+        // (`_runSwitchSource` checks), rather than replacing a file on a
+        // player this is disposing.
+        var owned = false;
+        await _switchGate.pass(stillOwned, () async {
+          // Again here: a switch this pass waited for moved the player on.
+          source = _openSource;
+          resumeAt = ResumePlan(player.state.position);
+          selectionGeneration = _subtitleSelectionGeneration;
+          subtitleIntent =
+              _subtitleIntentAcrossSwitch ??
+              await _captureSubtitleIntent(player);
+          if (!stillOwned()) return;
+          owned = true;
+          await _disposePlayer();
+        });
+        if (!owned) return player;
+      } else {
+        await _disposePlayer();
+      }
       if (superseded() || !mounted) return player;
       // A cast that began during the teardown owns playback now; its end
       // restarts local playback (`_restartLocalPlayback`).
@@ -3361,14 +3388,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         outputPath: VideoOutputPath.texture,
         play: playing,
       );
-      if (subtitleIntent != null &&
+      final intent = subtitleIntent;
+      if (intent != null &&
           mounted &&
           !superseded() &&
-          identical(_player, reopened)) {
+          identical(_player, reopened) &&
+          // A pick since the capture is newer than the choice carried here.
+          selectionGeneration == _subtitleSelectionGeneration) {
         // As a landed source switch carries it: the restore applies it to
         // the reopened file once its tracks are listed, which they are by
         // the time `_openPlayerAndStart` returns.
-        _subtitleIntentAcrossSwitch = subtitleIntent;
+        _subtitleIntentAcrossSwitch = intent;
         _subtitleSelectionGeneration++;
         setState(() => _selectedSubtitleTrack = null);
         unawaited(_restoreSubtitleIntent());
