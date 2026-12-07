@@ -82,7 +82,15 @@
       # the bare mirror git/cache/<repo>-<sha1 of the url>, and the checkout
       # git/<repo>-<resolved-ref>, whose origin is that mirror. Pub reads
       # them offline without writing, so they can stay in the store.
-      gitCacheScript = lib.concatStrings (lib.mapAttrsToList
+      #
+      # One package per repository: a second would share the mirror and the
+      # checkout, and its .git/pub-packages line. Extend this (group by url,
+      # one checkout per rev, every path in pub-packages) before adding one.
+      sharedGitRepos = lib.filterAttrs (_: names: lib.length names > 1)
+        (lib.groupBy (name: git.${name}.description.url) (lib.attrNames git));
+      gitCacheScript = assert lib.assertMsg (sharedGitRepos == { })
+        "git packages ${lib.concatStringsSep ", " (lib.flatten (lib.attrValues sharedGitRepos))} in player/pubspec.lock share a repository; nix/ci/player.nix supports one package per repository (see the comment above gitCacheScript)";
+        lib.concatStrings (lib.mapAttrsToList
         (name: details:
           let
             url = details.description.url;
