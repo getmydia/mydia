@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/l10n/l10n.dart';
+import 'package:player/core/sources/connection/source_reconnector.dart';
 import 'package:player/core/sources/current_source_status.dart';
 import 'package:player/core/sources/media_source.dart';
 import 'package:player/core/sources/source.dart';
@@ -37,35 +40,47 @@ class _Host extends ConsumerWidget {
   );
 }
 
+class _FakeReconnector extends SourceReconnector {
+  _FakeReconnector() : super(invalidate: (_) async {});
+
+  final retried = <SourceId>[];
+  final pending = Completer<void>();
+
+  @override
+  Future<void> retryNow(SourceId id) {
+    retried.add(id);
+    return pending.future;
+  }
+}
+
 void main() {
   late FakeMediaSource a;
   late FakeMediaSource b;
   late int builtA;
-  late int builtB;
   late ProviderContainer container;
+  late _FakeReconnector reconnector;
 
   setUp(() {
     a = FakeMediaSource();
     b = FakeMediaSource();
     builtA = 0;
-    builtB = 0;
   });
 
   Future<void> pump(WidgetTester tester, {String location = '/'}) async {
+    // Built inside the test's zone, so its completer resolves under pump().
+    reconnector = _FakeReconnector();
     container = ProviderContainer(
       overrides: [
         selectedSourceIdProvider.overrideWith(_Selected.new),
         activeSourceIdProvider.overrideWith(
           (ref) => ref.watch(selectedSourceIdProvider),
         ),
+        sourceReconnectorProvider.overrideWithValue(reconnector),
         mediaSourceProvider(_idA).overrideWith((ref) {
           builtA++;
           return a;
         }),
-        mediaSourceProvider(_idB).overrideWith((ref) {
-          builtB++;
-          return b;
-        }),
+        mediaSourceProvider(_idB).overrideWith((ref) => b),
       ],
     );
     addTearDown(container.dispose);
@@ -111,31 +126,47 @@ void main() {
     expect(find.byType(OfflineBanner), findsOneWidget);
   });
 
-  testWidgets('Retry rebuilds the selected source', (tester) async {
+  testWidgets('Retry asks the reconnector to check now and keeps the source', (
+    tester,
+  ) async {
     a.setStatus(SourceConnectionStatus.unreachable);
     await pump(tester);
-    expect(builtA, 1);
+    final before = container.read(mediaSourceProvider(_idA));
 
     await tester.tap(find.widgetWithText(BannerButton, 'Retry'));
     await tester.pump();
 
-    expect(builtA, 2);
+    expect(reconnector.retried, [_idA]);
+    expect(
+      tester.widget<BannerButton>(find.byType(BannerButton)).isLoading,
+      isTrue,
+    );
+    reconnector.pending.complete();
+    await tester.pump(); // the retry resumes and sets state
+    await tester.pump(); // which draws the next frame
+    expect(
+      tester.widget<BannerButton>(find.byType(BannerButton)).isLoading,
+      isFalse,
+    );
+    expect(builtA, 1);
+    expect(
+      identical(container.read(mediaSourceProvider(_idA)), before),
+      isTrue,
+    );
   });
 
-  testWidgets('Retry rebuilds the source on screen, not the active one', (
+  testWidgets('Retry checks the source on screen, not the active one', (
     tester,
   ) async {
     b.setStatus(SourceConnectionStatus.unreachable);
     await pump(tester, location: '/s/${_idB.value}');
     expect(find.byType(OfflineBanner), findsOneWidget);
-    // A is the active source; the first read of A builds it once.
-    container.read(mediaSourceProvider(_idA));
-    expect((builtA, builtB), (1, 1));
 
     await tester.tap(find.widgetWithText(BannerButton, 'Retry'));
     await tester.pump();
 
-    expect(builtB, 2);
-    expect(builtA, 1);
+    expect(reconnector.retried, [_idB]);
+    reconnector.pending.complete();
+    await tester.pump();
   });
 }
