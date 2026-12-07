@@ -2583,7 +2583,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           onProgress: (message) => debugPrint('[PlayerScreen] $message'),
         );
       } catch (_) {
-        _openSource = openBefore;
+        // Only for this playback: a newer one has opened its own source.
+        if (mounted && identical(playback, _playback)) {
+          _openSource = openBefore;
+        }
         rethrow;
       }
       if (!mounted || !identical(playback, _playback)) return false;
@@ -3221,6 +3224,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     bool isSourceSwitch = false,
     int? loadGeneration,
     VideoOutputPath? outputPath,
+    bool? play,
   }) async {
     bool superseded() =>
         loadGeneration != null && !_isCurrentLoad(loadGeneration);
@@ -3331,14 +3335,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           _isLoading = true;
         });
       }
-      // Read before the teardown disposes the player.
+      // Read before the teardown disposes the player. A lost surface's
+      // replacement continues the viewer's playback: their play or pause,
+      // and their subtitle choice, which a fresh player would not have.
       final source = lostMidPlayback ? _openSource : null;
       final resumeAt = lostMidPlayback
           ? ResumePlan(player.state.position)
           : plan;
+      final playing = lostMidPlayback ? player.state.playing : null;
+      final subtitleIntent = lostMidPlayback
+          ? _subtitleIntentAcrossSwitch ?? await _captureSubtitleIntent(player)
+          : null;
       await _disposePlayer();
       if (superseded() || !mounted) return player;
-      return _openPlayerAndStart(
+      // A cast that began during the teardown owns playback now; its end
+      // restarts local playback (`_restartLocalPlayback`).
+      if (lostMidPlayback && ref.read(isCastingProvider)) return player;
+      final reopened = await _openPlayerAndStart(
         source?.url ?? mediaSource,
         source?.headers ?? httpHeaders,
         plan: resumeAt,
@@ -3346,7 +3359,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         isSourceSwitch: isSourceSwitch || lostMidPlayback,
         loadGeneration: loadGeneration,
         outputPath: VideoOutputPath.texture,
+        play: playing,
       );
+      if (subtitleIntent != null &&
+          mounted &&
+          !superseded() &&
+          identical(_player, reopened)) {
+        // As a landed source switch carries it: the restore applies it to
+        // the reopened file once its tracks are listed, which they are by
+        // the time `_openPlayerAndStart` returns.
+        _subtitleIntentAcrossSwitch = subtitleIntent;
+        _subtitleSelectionGeneration++;
+        setState(() => _selectedSubtitleTrack = null);
+        unawaited(_restoreSubtitleIntent());
+      }
+      return reopened;
     }
 
     if (surfaceBinding != null) {
@@ -3606,7 +3633,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     // Start playback, unless a remote `LoadContent` asked to load without
     // playing. Every other caller leaves `autoplay` at its default of true.
-    if (widget.autoplay) {
+    // [play] overrides it for a playback that is already under way (the
+    // texture after a lost Linux surface), which keeps the viewer's own
+    // play or pause.
+    if (play ?? widget.autoplay) {
       await player.play();
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
@@ -3672,6 +3702,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       binding.lost.then((_) async {
         await _switchGate.untilOpen();
         if (!current()) return;
+        // The local player is idle under a cast; reopening it would start
+        // it alongside the receiver. The cast's end restarts local playback
+        // from scratch, on whichever output it picks then.
+        if (ref.read(isCastingProvider)) {
+          debugPrint('[PlayerScreen] Surface lost while casting; left alone');
+          return;
+        }
         debugPrint('[PlayerScreen] Surface lost mid-playback; texture');
         try {
           await fallBack();

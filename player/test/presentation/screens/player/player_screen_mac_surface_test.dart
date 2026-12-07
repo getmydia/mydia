@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart' show Video;
+import 'package:player/core/cast/cast_providers.dart';
 import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/video_scaling.dart';
@@ -24,6 +25,7 @@ import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/settings/stats_overlay_setting.dart';
 import 'package:player/core/sources/mydia/mydia_source.dart';
 import 'package:player/core/sources/sources_providers.dart';
+import 'package:player/domain/models/cast_device.dart';
 import 'package:player/domain/sources/item.dart';
 import 'package:player/l10n/gen/app_localizations.dart';
 import 'package:player/presentation/screens/player/player_screen.dart';
@@ -202,8 +204,12 @@ class _FakePlayer extends PlatformPlayer {
     tracksController.add(state.tracks);
   }
 
+  /// How many times [play] ran.
+  int plays = 0;
+
   @override
   Future<void> play() async {
+    plays++;
     state = state.copyWith(playing: true);
     playingController.add(true);
   }
@@ -270,7 +276,7 @@ class _Rig {
   final ScriptedMydiaTransport server;
 }
 
-_Rig _rig() {
+_Rig _rig({Stream<CastSession?>? castSessions}) {
   final settings = SettingsService(storage: MockAuthStorage());
   final server = _server();
   final container = buildPlayerScreenContainer(
@@ -280,6 +286,7 @@ _Rig _rig() {
     proxyService: TrackingLocalProxyService(),
     coreSettingsService: settings,
     appVersion: _appVersion,
+    castSessionStream: castSessions,
   );
   addTearDown(container.dispose);
   // `updateProvider` is deliberately not read: its version is still empty
@@ -1139,6 +1146,86 @@ void main() {
       await tester.runAsync(() async {
         expect(await rig.settings.getSurfaceFailedVersion(), isNull);
       });
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost while paused reopens on the texture paused', (
+      tester,
+    ) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 76 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+
+      final first = players.single;
+      first.state = first.state.copyWith(
+        position: const Duration(seconds: 42),
+        playing: false,
+      );
+      surface.lost.add(76);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(players[1].plays, 0);
+      expect(players[1].state.playing, isFalse);
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost while casting leaves the local player alone', (
+      tester,
+    ) async {
+      onLinux();
+      final sessions = StreamController<CastSession?>();
+      addTearDown(sessions.close);
+      final rig = _rig(castSessions: sessions.stream);
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 77 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+
+      sessions.add(
+        const CastSession(
+          device: testDevice,
+          mediaInfo: CastMediaInfo(
+            title: 'The Long Aurora',
+            duration: Duration(seconds: 5400),
+            position: Duration.zero,
+          ),
+          playbackState: CastPlaybackState.playing,
+          connectionState: CastConnectionState.connected,
+        ),
+      );
+      await tester.pump();
+      expect(rig.container.read(isCastingProvider), isTrue);
+
+      surface.lost.add(77);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(players, hasLength(1));
+      expect(_log, isNot(contains('dispose 77')));
 
       await _unmount(tester);
     });
