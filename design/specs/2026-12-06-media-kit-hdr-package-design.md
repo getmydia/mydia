@@ -397,8 +397,12 @@ in the generated registrant, so:
   transparency, and keeps a timed-out host window alive until exit, as today.
   The template registers plugins before `SetChildContent`, while the view
   HWND still sits under `HWND_MESSAGE`, so the top-level window is resolved
-  lazily on first use, never at registration, and the reply queue posts its
-  wake-ups to the resolved window.
+  lazily on first use, never at registration. The reply queue posts its
+  wake-ups to a message-only window the plugin owns, so replies never wait
+  on that resolution. As one delegate among others, the plugin no longer sees
+  top-level messages before Flutter and every other plugin, as the runner
+  hook did: a windowing plugin whose delegate runs first and consumes
+  `WM_WINDOWPOSCHANGED`, `WM_SIZE` or `WM_MOVE` leaves the host misaligned.
 - Linux: `my_application.cc` calls `MpvSurfacePluginRegister(window, view)`
   after realizing the view and frees it in `dispose`, and its `kFrameCss`
   carries the `mydia-video` rule that makes the window background
