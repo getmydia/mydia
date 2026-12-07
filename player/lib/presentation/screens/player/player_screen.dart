@@ -722,6 +722,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// is near zero until a resumed web load has sought.
   bool _webStartSettled = false;
 
+  /// [_audioPickGeneration] when [_pendingInitialAudio] was set. A pick made
+  /// since supersedes the pending one.
+  int _pendingInitialAudioGeneration = 0;
+
   /// Bumped by every web audio pick, so one still waiting behind a source
   /// switch drops itself when a newer one arrives.
   int _audioPickGeneration = 0;
@@ -3743,6 +3747,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // Applied by [_applyPendingInitialAudio] once the server's list has
       // landed and the load has reached its resume position below.
       _pendingInitialAudio = audio;
+      _pendingInitialAudioGeneration = _audioPickGeneration;
     } else if (audio != null) {
       await selectTrack(TrackKind.audio, audio);
     }
@@ -3767,10 +3772,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         return player;
       }
     }
-    if (kIsWeb) {
-      _webStartSettled = true;
-      unawaited(_applyPendingInitialAudio());
-    }
+    if (kIsWeb) unawaited(_settleWebStart(player, plan.position));
 
     // The bar a position has to clear to count as playback: the plan's
     // player-local position. A windowed HLS session normally arrives with
@@ -4115,6 +4117,33 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     await _applyPendingInitialAudio();
   }
 
+  /// Marks the web load as at its resume position once the player reports
+  /// it, then applies a pending initial audio pick.
+  ///
+  /// On the web `Player.seek` returns once it has set the element's
+  /// `currentTime`; `state.position` only follows on the next `timeupdate`,
+  /// after the seek has fetched. Reading the position earlier sees the
+  /// pre-seek value, and a reopen from it, or the progress save before it,
+  /// would send the viewer back to the start. Gives up waiting after
+  /// [_webSettleCap], so a seek that never reports still lets the pick run.
+  Future<void> _settleWebStart(Player player, Duration target) async {
+    const slack = Duration(seconds: 1);
+    if (player.state.position + slack < target) {
+      try {
+        await player.stream.position
+            .firstWhere((p) => p + slack >= target)
+            .timeout(_webSettleCap);
+      } catch (_) {
+        // Timed out, or the player went away; the checks below decide.
+      }
+    }
+    if (!mounted || !identical(player, _player)) return;
+    _webStartSettled = true;
+    await _applyPendingInitialAudio();
+  }
+
+  static const _webSettleCap = Duration(seconds: 10);
+
   /// Applies a remote `LoadContent`'s first audio pick on the web once both
   /// the server's list and the resume position are in place, whichever
   /// arrives last. Consumed once.
@@ -4124,6 +4153,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return;
     }
     _pendingInitialAudio = null;
+    // The viewer, or the controller, picked since: theirs stands.
+    if (_pendingInitialAudioGeneration != _audioPickGeneration) return;
     await selectTrack(TrackKind.audio, pending);
   }
 
