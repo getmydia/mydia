@@ -74,6 +74,8 @@ spec:
                 secretKeyRef:
                   name: grafana-secrets
                   key: SMTP_PASSWORD
+                  # Grafana still starts without it; only alert email stops.
+                  optional: true
             - name: GF_SMTP_FROM_ADDRESS
               value: "grafana@mydia.dev"
             - name: GF_SMTP_FROM_NAME
