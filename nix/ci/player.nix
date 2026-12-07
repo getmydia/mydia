@@ -43,7 +43,7 @@
       # package's ref changes its hash: build once and copy the `got:` hash
       # from the mismatch.
       gitHashes = {
-        media_kit_video = "sha256-SZpWUyvyUKWLNeIfHjP9bgDwADGMOCpMi6UZaFc3H2M=";
+        media_kit_video = "sha256-StVdbBJbZeqFzrhsYPPIbYVv1J/IBtmt+9i8VggbbcY=";
       };
 
       git = lib.filterAttrs (_: details: details.source == "git") pubspecLock.packages;
