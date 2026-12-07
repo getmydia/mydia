@@ -1,8 +1,8 @@
 // Plain-assert unit test for color_target. Build and run standalone:
-//   D=/tmp/claude-1000/<unique>; R=player/linux/runner/mpv_surface
-//   g++ -std=c++17 -Wall -Wextra -I $R $R/color_target.cc
-//       $R/test/color_target_test.cc -o $D/color_target_test
-//   $D/color_target_test
+//   D="$(mktemp -d)"; R=player/linux/runner/mpv_surface
+//   g++ -std=c++17 -Wall -Wextra -I "$R" "$R/color_target.cc"
+//       "$R/test/color_target_test.cc" -o "$D/color_target_test"
+//   "$D/color_target_test"
 // (one command line; wrapped here for width)
 // Also registered with ctest from player/linux/runner/CMakeLists.txt.
 #undef NDEBUG
@@ -19,10 +19,6 @@ using namespace mydia;
 static OutputDescription Pq(double min, double max, double target_max,
                             double ref) {
   return {Primaries::kBt2020, Transfer::kPq, min, max, target_max, ref};
-}
-
-static double Formula(double min, double max, double ref) {
-  return (max - min) * (203 - min) / (ref - min) + min;
 }
 
 static std::string Opt(const ColorTarget& t, const std::string& key) {
@@ -50,8 +46,11 @@ static void HdrSourceOnPqOutputTagsAndRescalesPeak() {
   assert(Opt(t, "target-prim") == "bt.2020");
   assert(Opt(t, "target-trc") == "pq");
   // mpv's target-peak is an integer option: the formula, rounded.
-  assert(Opt(t, "target-peak") ==
-         std::to_string(std::lround(Formula(0.005, 1000, 406))));
+  assert(Opt(t, "target-peak") == "500");
+  // A minimum large enough to move the result: (1000 - 1) * (203 - 1) /
+  // (406 - 1) + 1 = 499.27. Dropping the minimum terms would give 500.
+  assert(Opt(ColorTargetFor(true, Pq(1, 1000, 0, 406)), "target-peak") ==
+         "499");
 }
 
 static void RaidersDescriptionGivesPeakNear5000() {
