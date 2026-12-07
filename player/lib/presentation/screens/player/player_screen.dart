@@ -3248,6 +3248,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     int? loadGeneration,
     VideoOutputPath? outputPath,
     bool? play,
+    double? volume,
+    String? audioTrack,
   }) async {
     bool superseded() =>
         loadGeneration != null && !_isCurrentLoad(loadGeneration);
@@ -3379,6 +3381,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           : startupPlayDone
           ? player.state.playing
           : play ?? widget.autoplay;
+      // The viewer's volume and audio track, which the fresh player would
+      // otherwise reset to media_kit's and mpv's defaults. The source is the
+      // same, so its track ids are too.
+      final volume = lostMidPlayback ? player.state.volume : null;
+      final audioTrack = lostMidPlayback ? _selectedAudioTrack?.id : null;
       SubtitleIntent? subtitleIntent;
       var selectionGeneration = _subtitleSelectionGeneration;
       if (lostMidPlayback) {
@@ -3418,6 +3425,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         loadGeneration: loadGeneration,
         outputPath: VideoOutputPath.texture,
         play: playing,
+        volume: volume,
+        audioTrack: audioTrack,
       );
       final intent = subtitleIntent;
       if (intent != null &&
@@ -3568,6 +3577,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       position: plan.position,
       isWeb: kIsWeb,
     );
+    if (volume != null) await player.setVolume(volume);
     await player.open(opening.media, play: false);
     _playTimeline?.mark('opened');
     _armEmbeddedPreferenceBackstop(player, tracksSettleEpoch);
@@ -3666,8 +3676,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // `_audioTracks`/`_subtitleTracks` and their media_kit id maps are
     // populated. Only ever non-null for a `LoadContent`-originated screen —
     // every other call site leaves these null, which is a no-op here.
-    if (widget.audioTrack != null) {
-      await selectTrack(TrackKind.audio, widget.audioTrack);
+    // A continuation ([play] set) carries the viewer's own track in
+    // [audioTrack] instead of replaying the remote's first pick.
+    final audio = play == null ? widget.audioTrack : audioTrack;
+    if (audio != null) {
+      await selectTrack(TrackKind.audio, audio);
     }
     // Not on a continuation ([play] set, the texture after a lost surface):
     // that carries the viewer's current choice itself, and replaying the

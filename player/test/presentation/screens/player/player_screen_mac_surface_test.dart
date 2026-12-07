@@ -157,6 +157,7 @@ class _FakePlayer extends PlatformPlayer {
     this.withVideo = true,
     this.tracksOnOpen = true,
     this.subtitles = const [],
+    this.audios = const [],
   }) : super(configuration: const PlayerConfiguration()) {
     final value = handleValue;
     if (value != null) _handle.complete(value);
@@ -170,6 +171,12 @@ class _FakePlayer extends PlatformPlayer {
 
   /// Every subtitle track id [setSubtitleTrack] was given, in order.
   final subtitleCalls = <String>[];
+
+  /// Real audio tracks in place of the probed single one, when not empty.
+  final List<AudioTrack> audios;
+
+  /// Every audio track id [setAudioTrack] was given, in order.
+  final audioCalls = <String>[];
 
   /// Whether [open] lists the tracks; otherwise [publishTracks] does.
   final bool tracksOnOpen;
@@ -201,13 +208,20 @@ class _FakePlayer extends PlatformPlayer {
 
   /// Lists the source's tracks, as mpv does once it has probed the file.
   void publishTracks() {
-    final probed = probedTracks(
+    var probed = probedTracks(
       subtitle: [
         const SubtitleTrack('auto', null, null),
         const SubtitleTrack('no', null, null),
         ...subtitles,
       ],
     );
+    if (audios.isNotEmpty) {
+      probed = Tracks(
+        video: probed.video,
+        audio: [AudioTrack.auto(), AudioTrack.no(), ...audios],
+        subtitle: probed.subtitle,
+      );
+    }
     state = state.copyWith(
       tracks: withVideo
           ? probed
@@ -235,6 +249,18 @@ class _FakePlayer extends PlatformPlayer {
   @override
   Future<void> setSubtitleTrack(SubtitleTrack track) async {
     subtitleCalls.add(track.id);
+  }
+
+  @override
+  Future<void> setAudioTrack(AudioTrack track) async {
+    audioCalls.add(track.id);
+    state = state.copyWith(track: state.track.copyWith(audio: track));
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    _log.add('setVolume ${handleValue ?? 'texture'} $volume');
+    state = state.copyWith(volume: volume);
   }
 
   /// Reports a playback error, as mpv does for a decoder fault.
@@ -1430,6 +1456,56 @@ void main() {
       // The remote's first pick is not replayed over the viewer's Off.
       expect(players[1].subtitleCalls, isNot(contains('1')));
       expect(players[1].subtitleCalls.last, 'no');
+
+      await _unmount(tester);
+    });
+
+    testWidgets('a surface lost mid-playback keeps the viewer\'s volume and '
+        'audio track', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(
+          handleValue: players.isEmpty ? 79 : null,
+          audios: const [
+            AudioTrack('1', null, 'eng'),
+            AudioTrack('2', null, 'fre'),
+          ],
+        );
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      final surface = _FakeSurface();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, _playing);
+
+      final binding =
+          tester.state(find.byType(PlayerScreen)) as RemotePlayerBinding;
+      await binding.selectTrack(TrackKind.audio, '2');
+      await binding.setVolume(0.4);
+      await tester.pump();
+      final first = players.single;
+      expect(first.audioCalls.last, '2');
+      final volume = first.state.volume;
+
+      surface.lost.add(79);
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      // Set before the replacement opens, so nothing plays at the default.
+      expect(
+        _log,
+        containsAllInOrder(['setVolume texture $volume', 'open texture']),
+      );
+      expect(players[1].state.volume, volume);
+      expect(players[1].audioCalls.last, '2');
 
       await _unmount(tester);
     });
