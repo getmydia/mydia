@@ -57,8 +57,10 @@ was rejected as an open-ended block.
   HDR on an output in HDR mode, with highlights above UI white up to the
   panel's peak, and are tonemapped by libplacebo on an output in SDR mode.
 - Every other Linux session (X11, XWayland, compositors without colour
-  management) keeps the texture path, now on `gpu-next`, so Dolby Vision is
-  tonemapped with correct colour there too.
+  management) keeps the texture path. With the pinned libmpv it usually
+  renders on `gpu-next`, but a libmpv that falls back to `gpu` (or a host
+  0.41 in the tarball) ignores the RPU and draws profile 5 with the wrong
+  colour, so the texture path claims no Dolby Vision (section 6).
 - The HDR formats the player claims match the renderer actually in use.
 - The viewer can see in stats which output rendered the file and what the
   display was told.
@@ -424,8 +426,8 @@ A recorded failure is cleared by an app update, as on macOS.
 
 - The wayland-protocols client code for `color-management-v1` is generated at
   build time with `wayland-scanner` from CMake. The Flatpak's GNOME 50 runtime
-  provides wayland-protocols 1.41 or newer; the AppImage already builds
-  wayland-protocols 1.41 and bundles libwayland-client 1.22.
+  provides wayland-protocols 1.41 or newer; the AppImage builds
+  wayland-protocols 1.48 and bundles libwayland-client 1.23.1 (`build.sh`).
 - The runner links `wayland-client`, `wayland-egl` and EGL from the host (the
   AppImage excludelist rule for the GL stack is unchanged).
 - Nothing new in the tarball; its HDR behaviour depends on the host libmpv,
@@ -436,7 +438,8 @@ A recorded failure is cleared by an app update, as on macOS.
 - `player/docs/playback.md`: a "Linux video output" section next to "macOS
   video output" (the subsurface, the colour table, geometry, fallback), and the
   HDR claims table updated.
-- `player/docs/packaging.md`: the mpv commit pin and its retirement at 0.42.
+- `player/docs/packaging.md`: the mpv commit pin and its retirement at the
+  first release containing `3e8aa53ec` (the render API's gpu-next renderer).
 
 ## Spike findings (2026-12-06)
 

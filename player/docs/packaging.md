@@ -241,8 +241,10 @@ renderer for mpv's render API (`3e8aa53ec`), which Linux HDR output needs and
 no release contains yet. The manifest's mpv source therefore has a `commit:` and
 no `tag:`, `pins.sh` prints `MPV_COMMIT` with an empty `MPV_TAG`, and `build.sh`
 fetches that sha with `git fetch --depth 1`. libplacebo moved to v7.387.0 with
-it, the floor of that mpv. When a release tag contains the commit, put `tag:`
-back beside `commit:` and delete this paragraph.
+it, the floor of that mpv. At the first release containing `3e8aa53ec`, set
+`tag:` to that release and `commit:` to the commit its tag points to, in the
+same change: `build.sh` fetches `MPV_COMMIT`, not the tag, and flatpak-builder
+refuses a `tag:` and `commit:` that disagree. Then delete this paragraph.
 
 The AppImage bundles nothing on the AppImage project's
 [excludelist](https://github.com/AppImageCommunity/pkg2appimage/blob/master/excludelist):
