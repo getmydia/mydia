@@ -93,12 +93,13 @@ class JellyfinMediaSource extends MediaSource
       client.connection.status;
 
   @override
-  Future<void> checkConnection() async {
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) async {
     try {
-      await client.connection.refresh(refetch: false);
+      await client.connection.refresh(refetch: refetch);
     } catch (e) {
       debugPrint('[${source.kind.name}] Connection check failed: $e');
     }
+    return ConnectionCheckResult.completed;
   }
 
   @override

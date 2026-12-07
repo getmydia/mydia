@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gql/language.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:player/core/auth/auth_storage.dart';
 import 'package:player/core/p2p/p2p_service.dart';
 import 'package:player/core/sources/connection/connection_refresh_bus.dart';
+import 'package:player/core/sources/media_source.dart';
 import 'package:player/core/sources/mydia/mydia_credentials.dart';
 import 'package:player/core/sources/mydia/mydia_secrets.dart';
 import 'package:player/core/sources/mydia/mydia_source.dart';
@@ -19,7 +21,7 @@ import 'package:player/domain/sources/source_error.dart';
 import '../../../test_utils/mock_auth_storage.dart';
 import 'mydia_guest_wiring_test.dart' show guest;
 
-class _CountingStorage extends MockAuthStorage {
+class _CountingStorage extends MockAuthStorage implements StrictAuthRead {
   int reads = 0;
 
   /// The read with this number (1-based) throws.
@@ -31,6 +33,35 @@ class _CountingStorage extends MockAuthStorage {
     // Yield so concurrent callers overlap.
     await Future<void>.delayed(Duration.zero);
     return super.read(key);
+  }
+
+  @override
+  Future<String?> readStrict(String key) => read(key);
+}
+
+/// Simulates [NativeAuthStorage] while the keychain is locked: `read` falls
+/// back to `null` (so callers do not crash) while `readStrict` throws (so
+/// `hasAccountToken` returns `null` instead of mistaking a locked keychain for
+/// absent credentials).
+class _LockedThenUnlockedStorage extends _CountingStorage {
+  bool locked = true;
+
+  @override
+  Future<String?> read(String key) async {
+    if (locked) {
+      reads++;
+      return null;
+    }
+    return super.read(key);
+  }
+
+  @override
+  Future<String?> readStrict(String key) async {
+    if (locked) {
+      reads++;
+      throw StateError('keychain locked');
+    }
+    return super.readStrict(key);
   }
 }
 
@@ -197,4 +228,55 @@ void main() {
     await pumpEventQueue();
     expect(p2p.queries, contains(contains('query ServerCompatibility')));
   });
+
+  test(
+    'absent credentials latch stops further keychain reads on checkConnection',
+    () async {
+      final storage = _CountingStorage();
+      final source = _container(storage).read(_sourceProvider);
+      expect(
+        await source.checkConnection(),
+        ConnectionCheckResult.stopRetrying,
+      );
+      final readsAfterFirst = storage.reads;
+      expect(readsAfterFirst, greaterThan(0));
+
+      expect(
+        await source.checkConnection(),
+        ConnectionCheckResult.stopRetrying,
+      );
+      expect(storage.reads, readsAfterFirst);
+    },
+  );
+
+  test(
+    'locked keychain returns stopRetrying without latching permanently',
+    () async {
+      final storage = _LockedThenUnlockedStorage()..locked = false;
+      final p2p = _RecordingP2p();
+      await writeMydiaCredentials(
+        SourceSecrets(storage),
+        guest.account,
+        const MydiaCredentials(
+          instanceId: 'inst-2',
+          accessToken: 'at',
+          nodeAddr: '{"id":"n1"}',
+        ),
+      );
+      storage
+        ..locked = true
+        ..reads = 0;
+      final source = _container(storage, p2p: p2p).read(_sourceProvider);
+      expect(
+        await source.checkConnection(),
+        ConnectionCheckResult.stopRetrying,
+      );
+      final readsWhileLocked = storage.reads;
+
+      storage.locked = false;
+      expect(await source.checkConnection(), ConnectionCheckResult.completed);
+      expect(storage.reads, greaterThan(readsWhileLocked));
+      expect(source.connection, SourceConnectionStatus.remote);
+    },
+  );
 }

@@ -294,6 +294,7 @@ MydiaClient buildMydiaClient(
   required Future<void> Function(MydiaCredentials) save,
   required void Function() onUnauthorized,
   GetDeviceProfile? getDeviceProfile,
+  bool Function()? isCredentialsAbsent,
 }) {
   final holder = ref.read(deviceProfileHolderProvider);
   return MydiaClient(
@@ -302,6 +303,7 @@ MydiaClient buildMydiaClient(
     save: save,
     onUnauthorized: onUnauthorized,
     getDeviceProfile: getDeviceProfile ?? () => holder.profile,
+    isCredentialsAbsent: isCredentialsAbsent,
   );
 }
 
@@ -313,10 +315,15 @@ MydiaSource buildMydiaSource(Ref ref, Source source) {
   // one's app data) flag the account, as a refused token does. A failed
   // read does not: a keychain that is merely locked would flag every
   // account.
+  var credentialsAbsent = false;
   Future<MydiaCredentials> load() async {
     final stored = await readMydiaCredentials(secrets, source.account);
-    if (stored != null) return stored;
+    if (stored != null) {
+      credentialsAbsent = false;
+      return stored;
+    }
     if (await secrets.hasAccountToken(source.account) == false) {
+      credentialsAbsent = true;
       _flagReauth(ref, source);
     }
     throw const SourceException.unauthorized();
@@ -328,6 +335,7 @@ MydiaSource buildMydiaSource(Ref ref, Source source) {
     load: load,
     save: (c) => writeMydiaCredentials(secrets, source.account, c),
     onUnauthorized: () => _flagReauth(ref, source),
+    isCredentialsAbsent: () => credentialsAbsent,
   );
   late final MydiaSource media;
   final events = ref

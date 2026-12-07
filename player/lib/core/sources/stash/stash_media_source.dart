@@ -96,12 +96,13 @@ class StashMediaSource extends MediaSource
       client.connection.status;
 
   @override
-  Future<void> checkConnection() async {
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) async {
     try {
       await client.connection.refresh();
     } catch (e) {
       debugPrint('[${source.kind.name}] Connection check failed: $e');
     }
+    return ConnectionCheckResult.completed;
   }
 
   @override

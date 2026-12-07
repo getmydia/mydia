@@ -32,6 +32,7 @@ class MydiaClient {
     required this._save,
     required this._onUnauthorized,
     this._getDeviceProfile,
+    this._isCredentialsAbsent,
   });
 
   final MydiaGqlTransport _transport;
@@ -39,6 +40,7 @@ class MydiaClient {
   final Future<void> Function(MydiaCredentials) _save;
   final void Function() _onUnauthorized;
   final GetDeviceProfile? _getDeviceProfile;
+  final bool Function()? _isCredentialsAbsent;
   MydiaCredentials? _credentials;
   Future<MydiaCredentials>? _loading;
   Future<String?>? _refreshing;
@@ -180,12 +182,28 @@ class MydiaClient {
   }
 
   /// Looks once for the server and updates [status]. Never throws.
-  Future<void> checkConnection() async {
+  /// Returns [ConnectionCheckResult.stopRetrying] when stored credentials are
+  /// unavailable so the reconnector does not poll the keychain indefinitely.
+  Future<ConnectionCheckResult> checkConnection() async {
+    if (_credentials == null && (_isCredentialsAbsent?.call() ?? false)) {
+      return ConnectionCheckResult.stopRetrying;
+    }
+    try {
+      await credentials();
+    } on SourceException catch (e) {
+      if (e.kind == SourceErrorKind.unauthorized) {
+        return ConnectionCheckResult.stopRetrying;
+      }
+      return ConnectionCheckResult.completed;
+    } catch (_) {
+      return ConnectionCheckResult.completed;
+    }
     try {
       await request(documentNodeQueryServerCompatibility);
     } catch (_) {
       // [_send] has already recorded what the attempt proved.
     }
+    return ConnectionCheckResult.completed;
   }
 
   /// Fetches the server's compatibility declaration, or null if we cannot tell.

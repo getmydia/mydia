@@ -35,12 +35,13 @@ class _Scripted extends FakeMediaSource {
   Completer<void>? hold;
 
   @override
-  Future<void> checkConnection() async {
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) async {
     checks++;
     final gate = hold;
     if (gate != null) await gate.future;
     final next = answer;
     if (next != null) setStatus(next);
+    return ConnectionCheckResult.completed;
   }
 }
 
