@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
 import 'package:player/core/player/hdr_claims.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/surface_hdr_claims.dart';
 import 'package:player/core/player/video_output.dart';
 
@@ -201,8 +201,11 @@ void main() {
   });
 
   group('nativeProfileHdrFormats on Linux', () {
-    const gpuNext = SurfaceEligibility(surface: true, gpuNextRenderer: true);
-    const oldMpv = SurfaceEligibility(surface: true, gpuNextRenderer: false);
+    const gpuNext = HdrEligibility(eligible: true);
+    const oldMpv = HdrEligibility(
+      eligible: false,
+      reason: HdrIneligibleReason.rendererUnavailable,
+    );
 
     test('claims dolby_vision on the gpu-next surface once verified', () async {
       expect(

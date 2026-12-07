@@ -15,14 +15,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
+// The package's test seam: HdrVideoController(platform:) takes a fake.
+import 'package:media_kit_hdr/testing.dart' show HdrSurfacePlatform;
 import 'package:media_kit_video/media_kit_video.dart' show Video;
 import 'package:player/core/cast/cast_providers.dart';
 import 'package:player/core/player/device_profile.dart';
 import 'package:player/core/player/hdr_claims.dart';
 import 'package:player/core/player/surface_hdr_claims.dart';
 import 'package:player/core/player/video_output.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
-import 'package:player/core/player/screen_wakelock.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/p2p/media_proxy_factory.dart';
 import 'package:player/core/remote/remote_control_intent.dart';
@@ -59,18 +60,18 @@ final _log = <String>[];
 /// before it can answer a start check.
 final _listedTracks = <int>{};
 
-class _FakeSurface implements MpvSurface {
+class _FakeSurface implements HdrSurfacePlatform {
   _FakeSurface({
-    this.start = VideoOutputStart.started,
+    this.start = HdrOutputStart.started,
     this.attachError,
     this.startByHandle = const {},
   });
 
   /// What [awaitVideoOutput] answers.
-  VideoOutputStart start;
+  HdrOutputStart start;
 
   /// Per-handle answers that take precedence over [start].
-  final Map<int, VideoOutputStart> startByHandle;
+  final Map<int, HdrOutputStart> startByHandle;
 
   /// Holds every [detach] until completed, when set.
   Completer<void>? detachGate;
@@ -86,6 +87,7 @@ class _FakeSurface implements MpvSurface {
     int viewId, {
     Rect? rect,
     double? devicePixelRatio,
+    List<(String, String)>? options,
   }) async {
     _log.add('attach $handle');
     await attachGate?.future;
@@ -101,12 +103,12 @@ class _FakeSurface implements MpvSurface {
   Completer<void>? startGate;
 
   @override
-  Future<VideoOutputStart> awaitVideoOutput(int handle) async {
+  Future<HdrOutputStart> awaitVideoOutput(int handle) async {
     _log.add('awaitVideoOutput $handle');
     // The plugin can tell an audio-only source from a video one only once
     // mpv has listed the tracks; a probe before that is a check that could
     // not run.
-    if (!_listedTracks.contains(handle)) return VideoOutputStart.timedOut;
+    if (!_listedTracks.contains(handle)) return HdrOutputStart.timedOut;
     await startGate?.future;
     return startByHandle[handle] ?? start;
   }
@@ -123,13 +125,13 @@ class _FakeSurface implements MpvSurface {
   }
 
   // ignore: close_sinks
-  final displays = StreamController<DisplayInfo>.broadcast();
+  final displays = StreamController<HdrDisplayInfo>.broadcast();
 
   @override
-  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+  Future<HdrEligibility> eligibility() async => HdrEligibility.unsupported;
 
   @override
-  Stream<DisplayInfo> get display => displays.stream;
+  Stream<HdrDisplayInfo> get display => displays.stream;
 
   @override
   Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {
@@ -139,7 +141,7 @@ class _FakeSurface implements MpvSurface {
   final rects = <(int, Rect, double)>[];
 
   @override
-  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+  Future<HdrAppliedTarget?> appliedTarget(int handle) async => null;
 
   /// Emits the Linux plugin's `surfaceLost` for a handle.
   // ignore: close_sinks
@@ -303,7 +305,14 @@ ScriptedMydiaTransport _server() {
 }
 
 /// Accepts every platform view the screen creates.
+/// Builds a desktop surface: [HdrVideo] renders no platform view on
+/// Android, which the test host reports unless a test or its variant picks a
+/// platform, so it defaults to macOS.
 void _mockPlatformViews(WidgetTester tester) {
+  if (debugDefaultTargetPlatformOverride == null) {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  }
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform_views,
     (call) async => null,
@@ -345,7 +354,7 @@ Future<void> _mount(
   WidgetTester tester,
   _Rig rig, {
   required Player Function() createPlayer,
-  required MpvSurface surface,
+  required HdrSurfacePlatform surface,
   VideoOutputPath Function()? outputPath,
   String fileId = 'file-1',
   String? subtitleTrack,
@@ -376,7 +385,8 @@ Future<void> _mount(
             proxy: () => container.read(mediaProxyProvider),
           ),
           createPlayer: createPlayer,
-          surface: surface,
+          createSurfaceController: (player) =>
+              HdrVideoController(player, platform: surface),
           outputPath: outputPath ?? () => VideoOutputPath.surface,
           subtitleTrack: subtitleTrack,
         ),
@@ -423,6 +433,10 @@ void main() {
     );
     await pumpUntil(tester, _playing);
     expect(wakelock.held, isTrue, reason: 'the surface plays without Video');
+    // The screen's own policy holds it: the surface's would double it.
+    final video = tester.widget<HdrVideo>(find.byType(HdrVideo));
+    expect(video.wakelock, isFalse);
+    expect(video.pauseUponEnteringBackgroundMode, isFalse);
 
     await _unmount(tester);
     await tester.runAsync(() => pumpUntilReal(tester, () => fake.disposed));
@@ -625,7 +639,7 @@ void main() {
       tester,
       rig,
       createPlayer: next,
-      surface: _FakeSurface(start: VideoOutputStart.failed),
+      surface: _FakeSurface(start: HdrOutputStart.failed),
     );
     await tester.runAsync(
       () =>
@@ -730,7 +744,7 @@ void main() {
     );
 
     surface.displays.add(
-      const DisplayInfo(
+      const HdrDisplayInfo(
         edrHeadroom: 4.0,
         potentialHeadroom: 8.0,
         screenName: 'Test',
@@ -760,7 +774,7 @@ void main() {
       tester,
       rig,
       createPlayer: next,
-      surface: _FakeSurface(start: VideoOutputStart.failed),
+      surface: _FakeSurface(start: HdrOutputStart.failed),
     );
     await tester.runAsync(
       () =>
@@ -804,7 +818,7 @@ void main() {
         tester,
         rig,
         createPlayer: next,
-        surface: _FakeSurface(start: VideoOutputStart.timedOut),
+        surface: _FakeSurface(start: HdrOutputStart.timedOut),
       );
       await tester.runAsync(
         () => pumpUntilReal(
@@ -855,7 +869,7 @@ void main() {
       tester,
       rig,
       createPlayer: next,
-      surface: _FakeSurface(start: VideoOutputStart.timedOut),
+      surface: _FakeSurface(start: HdrOutputStart.timedOut),
     );
     await tester.runAsync(
       () =>
@@ -1016,7 +1030,7 @@ void main() {
     }
 
     final surface = _FakeSurface(
-      startByHandle: const {81: VideoOutputStart.timedOut},
+      startByHandle: const {81: HdrOutputStart.timedOut},
     )..detachGate = Completer<void>();
     await _mount(
       tester,
@@ -1066,7 +1080,7 @@ void main() {
       return Player(platformPlayer: p);
     }
 
-    final surface = _FakeSurface(start: VideoOutputStart.failed)
+    final surface = _FakeSurface(start: HdrOutputStart.failed)
       ..startGate = Completer<void>();
     await _mount(tester, rig, createPlayer: next, surface: surface);
     await pumpUntil(tester, () => _log.contains('awaitVideoOutput 91'));
@@ -1289,7 +1303,7 @@ void main() {
         tester,
         rig,
         createPlayer: next,
-        surface: _FakeSurface(start: VideoOutputStart.failed),
+        surface: _FakeSurface(start: HdrOutputStart.failed),
       );
       await tester.runAsync(
         () => pumpUntilReal(
@@ -1345,6 +1359,51 @@ void main() {
       await _unmount(tester);
     });
 
+    testWidgets('a surface lost during the attach falls back without '
+        'recording', (tester) async {
+      onLinux();
+      final rig = _rig();
+      final players = <_FakePlayer>[];
+      Player next() {
+        final p = _FakePlayer(handleValue: players.isEmpty ? 76 : null);
+        players.add(p);
+        return Player(platformPlayer: p);
+      }
+
+      // The plugin lost the surface between its writes and their reply, then
+      // refused: media_kit_hdr reads that as lost, not as a refusal.
+      final surface = _FakeSurface(
+        attachError: PlatformException(code: 'attach-failed'),
+      )..attachGate = Completer<void>();
+      await _mount(tester, rig, createPlayer: next, surface: surface);
+      await pumpUntil(tester, () => _log.contains('attach 76'));
+      surface.lost.add(76);
+      await tester.pump();
+      surface.attachGate!.complete();
+
+      await tester.runAsync(
+        () => pumpUntilReal(
+          tester,
+          () => players.length == 2 && players[1].opened,
+        ),
+      );
+      await pumpUntil(tester, _playing);
+
+      expect(find.byType(Video), findsOneWidget);
+      expect(find.byType(PlayerVideoSurface), findsNothing);
+      expect(_log, contains('dispose 76'));
+      expect(
+        _log,
+        isNot(contains('detach 76')),
+        reason: 'the plugin already tore the lost surface down',
+      );
+      await tester.runAsync(() async {
+        expect(await rig.settings.getSurfaceFailedVersion(), isNull);
+      });
+
+      await _unmount(tester);
+    });
+
     testWidgets('a surface lost during the start check falls back without '
         'recording', (tester) async {
       onLinux();
@@ -1357,7 +1416,7 @@ void main() {
       }
 
       // With nothing attached the plugin answers the check with `failed`.
-      final surface = _FakeSurface(start: VideoOutputStart.failed)
+      final surface = _FakeSurface(start: HdrOutputStart.failed)
         ..startGate = Completer<void>();
       await _mount(tester, rig, createPlayer: next, surface: surface);
       await pumpUntil(tester, () => _log.contains('awaitVideoOutput 72'));
@@ -1375,7 +1434,10 @@ void main() {
 
       expect(find.byType(Video), findsOneWidget);
       expect(find.byType(PlayerVideoSurface), findsNothing);
-      expect(_log, containsAllInOrder(['detach 72', 'dispose 72']));
+      // media_kit_hdr sends no detach for a lost surface: the plugin has
+      // already torn it down, and leaves mpv alone.
+      expect(_log, contains('dispose 72'));
+      expect(_log, isNot(contains('detach 72')));
       await tester.runAsync(() async {
         expect(await rig.settings.getSurfaceFailedVersion(), isNull);
       });
@@ -1412,7 +1474,10 @@ void main() {
 
       expect(find.byType(Video), findsOneWidget);
       expect(find.byType(PlayerVideoSurface), findsNothing);
-      expect(_log, containsAllInOrder(['detach 73', 'dispose 73']));
+      // media_kit_hdr sends no detach for a lost surface: the plugin has
+      // already torn it down, and leaves mpv alone.
+      expect(_log, contains('dispose 73'));
+      expect(_log, isNot(contains('detach 73')));
       final reopened = players[1].openedWith! as Media;
       expect(reopened.uri, (first.openedWith! as Media).uri);
       expect(reopened.start, const Duration(seconds: 42));

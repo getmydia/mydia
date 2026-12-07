@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
 import 'package:player/core/player/video_output.dart';
 
 VideoOutputPath _choose({
@@ -9,7 +9,7 @@ VideoOutputPath _choose({
   bool legacyHatch = false,
   String? failedVersion,
   String appVersion = '1.5.0',
-  SurfaceEligibility linux = SurfaceEligibility.none,
+  HdrEligibility linux = HdrEligibility.unsupported,
 }) => chooseVideoOutputPath(
   platform: platform,
   isWeb: isWeb,
@@ -19,7 +19,7 @@ VideoOutputPath _choose({
   linux: linux,
 );
 
-const _eligibleLinux = SurfaceEligibility(surface: true, gpuNextRenderer: true);
+const _eligibleLinux = HdrEligibility(eligible: true);
 
 void main() {
   test('macOS with nothing against it uses the surface', () {
@@ -88,10 +88,9 @@ void main() {
     expect(
       _choose(
         platform: TargetPlatform.linux,
-        linux: const SurfaceEligibility(
-          surface: false,
-          gpuNextRenderer: true,
-          reason: SurfaceIneligibleReason.notWayland,
+        linux: const HdrEligibility(
+          eligible: false,
+          reason: HdrIneligibleReason.notWayland,
         ),
       ),
       VideoOutputPath.texture,
@@ -102,7 +101,10 @@ void main() {
     expect(
       _choose(
         platform: TargetPlatform.linux,
-        linux: const SurfaceEligibility(surface: true, gpuNextRenderer: false),
+        linux: const HdrEligibility(
+          eligible: false,
+          reason: HdrIneligibleReason.rendererUnavailable,
+        ),
       ),
       VideoOutputPath.texture,
     );

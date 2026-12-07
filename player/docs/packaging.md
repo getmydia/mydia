@@ -29,11 +29,12 @@ Windows build on a fresh VM needs `vc_redist.x64.exe`
 ## The Windows libmpv is a current shinchiro build
 
 media_kit's `media_kit_libs_windows_video` ships mpv 0.36 (2023), too old for
-`gpu-next` HDR output on d3d11. `player/pubspec.yaml` overrides it through
-`dependency_overrides` with `packages/media_kit_libs_windows_video_hdr`, which
-downloads a release of shinchiro/mpv-winbuild-cmake (currently `20261204`, mpv
-0.42, the plain `x86_64` build) and verifies its MD5. The package README has
-the bump steps; after one, run `integration_test/windows_libmpv_test.dart`.
+`gpu-next` HDR output on d3d11. The player depends on
+`media_kit_hdr_libs_windows` instead, from github.com/getmydia/media_kit_hdr,
+which downloads a release of shinchiro/mpv-winbuild-cmake (currently
+`20261204`, mpv 0.42, the plain `x86_64` build) and verifies its hashes. Its
+README (`packages/media_kit_hdr_libs_windows/README.md` there) has the bump
+steps; after one, run `integration_test/windows_libmpv_test.dart`.
 
 That build is GPLv3, not LGPL: its statically linked FFmpeg is configured with
 `--enable-gpl --enable-version3`. Distributing the Windows player must follow
@@ -67,7 +68,7 @@ The archive changes only when the pin does. `docs/contributing/releasing.md`
 uploads it to every draft release before the release workflow publishes.
 Answer any request for the source with the same archive. The build recipe is
 how the DLL is reproduced and does not replace the source. macOS and iOS use
-their own libmpv (`playback.md`, "The libmpv build").
+their own libmpv, from `media_kit_hdr_libs_macos` and `media_kit_hdr_libs_ios`.
 
 ## Getting a Windows VM for player testing
 

@@ -1,151 +1,63 @@
+// Mydia's frame around media_kit_hdr's surface. The surface's own mechanics
+// (platform views, the Linux rect box, attach and detach) are the package's
+// and are tested there.
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:player/core/player/video_output.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
 import 'package:player/core/player/subtitle_size.dart';
+import 'package:player/core/player/video_output.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/update/update_provider.dart';
+import 'package:player/presentation/widgets/video_controls/chrome_subtitle_lift.dart';
+import 'package:player/presentation/widgets/video_surface/mydia_subtitle_view.dart';
 import 'package:player/presentation/widgets/video_surface/player_video_surface.dart';
+import 'package:player/presentation/widgets/video_surface/surface_subtitle_lift.dart';
 
 import '../../../test_utils/mock_auth_storage.dart';
 
-class _FakeSurface implements MpvSurface {
-  @override
-  Future<void> attach(
-    int handle,
-    int viewId, {
-    Rect? rect,
-    double? devicePixelRatio,
-  }) async {}
-
-  @override
-  Future<VideoOutputStart> awaitVideoOutput(int handle) async =>
-      VideoOutputStart.started;
-
-  @override
-  Future<void> setOption(int handle, String name, String value) async {}
-
-  @override
-  Future<void> detach(int handle) async {}
-
-  @override
-  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
-
-  @override
-  Stream<DisplayInfo> get display => const Stream.empty();
-
-  @override
-  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
-
-  @override
-  Future<AppliedTarget?> appliedTarget(int handle) async => null;
-
-  @override
-  Stream<int> get surfaceLost => const Stream.empty();
-}
-
-/// Records the plugin calls in order; [attach] stays pending until
-/// [attachReply] completes.
-class _RecordingSurface implements MpvSurface {
-  final calls = <String>[];
-  final attachReply = Completer<void>();
-
-  @override
-  Future<void> attach(
-    int handle,
-    int viewId, {
-    Rect? rect,
-    double? devicePixelRatio,
-  }) {
-    calls.add('attach($handle, $viewId)');
-    return attachReply.future;
-  }
-
-  @override
-  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
-
-  @override
-  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
-
-  @override
-  Future<AppliedTarget?> appliedTarget(int handle) async => null;
-
-  @override
-  Future<VideoOutputStart> awaitVideoOutput(int handle) async =>
-      VideoOutputStart.started;
-
-  @override
-  Future<void> setOption(int handle, String name, String value) async {}
-
-  @override
-  Future<void> detach(int handle) async => calls.add('detach($handle)');
-
-  @override
-  Stream<DisplayInfo> get display => const Stream.empty();
-
-  @override
-  Stream<int> get surfaceLost => const Stream.empty();
-}
-
 class _FakePlayer extends PlatformPlayer {
-  _FakePlayer({this.resolvedHandle})
-    : super(configuration: const PlayerConfiguration());
-
-  final int? resolvedHandle;
+  _FakePlayer() : super(configuration: const PlayerConfiguration());
 
   @override
-  Future<int> get handle {
-    final resolved = resolvedHandle;
-    return resolved == null ? Completer<int>().future : Future.value(resolved);
-  }
+  Future<int> get handle => Completer<int>().future;
 
   @override
   // ignore: must_call_super, the fake has no native player to release.
   Future<void> dispose() async {}
 }
 
-Future<MpvSurfaceBinding> _mountSurface(
+/// Mounts the surface on Windows, where [HdrVideo] is a transparent box with
+/// no platform view, so nothing native is needed.
+Future<HdrVideoController> _mountSurface(
   WidgetTester tester, {
-  required TargetPlatform platform,
-  MpvSurface? surface,
-  int? handle,
+  VideoScaling scaling = VideoScaling.fit,
+  Widget Function(Player player, SubtitleLift lift)? chrome,
+  Widget? overlay,
 }) async {
-  debugDefaultTargetPlatformOverride = platform;
+  debugDefaultTargetPlatformOverride = TargetPlatform.windows;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    SystemChannels.platform_views,
-    (call) async => null,
-  );
-  addTearDown(
-    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform_views,
-      null,
-    ),
-  );
-  final binding = MpvSurfaceBinding(
-    player: Player(platformPlayer: _FakePlayer(resolvedHandle: handle)),
-    surface: surface ?? _FakeSurface(),
-  );
+  final controller = HdrVideoController(Player(platformPlayer: _FakePlayer()));
   await tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
       child: PlayerVideoSurface(
-        binding: binding,
-        scaling: VideoScaling.fit,
+        controller: controller,
+        scaling: scaling,
         subtitleSize: SubtitleSize.medium,
+        chrome: chrome,
+        overlay: overlay,
       ),
     ),
   );
-  await tester.pump();
-  return binding;
+  return controller;
 }
 
 Future<VideoOutputChoice> _resolveOnPlatform(
@@ -175,83 +87,108 @@ Future<VideoOutputChoice> _resolveOnPlatform(
 }
 
 void main() {
-  testWidgets('renders UiKitView on iOS', (tester) async {
-    await _mountSurface(tester, platform: TargetPlatform.iOS);
-
-    final finder = find.byType(UiKitView);
-    expect(finder, findsOneWidget);
-    expect(find.byType(AppKitView), findsNothing);
-    expect(tester.widget<UiKitView>(finder).viewType, mpvSurfaceViewType);
-  });
-
-  testWidgets('renders AppKitView on macOS', (tester) async {
-    await _mountSurface(tester, platform: TargetPlatform.macOS);
-
-    final finder = find.byType(AppKitView);
-    expect(finder, findsOneWidget);
-    expect(find.byType(UiKitView), findsNothing);
-    expect(tester.widget<AppKitView>(finder).viewType, mpvSurfaceViewType);
-  });
-
-  group('on Windows', () {
-    testWidgets('builds no platform view over a transparent backdrop', (
+  group('PlayerVideoSurface', () {
+    testWidgets('leaves the wakelock and background pause to the screen', (
       tester,
     ) async {
-      await _mountSurface(tester, platform: TargetPlatform.windows);
+      final controller = await _mountSurface(tester);
 
-      expect(find.byType(AppKitView), findsNothing);
-      expect(find.byType(UiKitView), findsNothing);
-      final backdrop = tester.widget<ColoredBox>(
+      final video = tester.widget<HdrVideo>(find.byType(HdrVideo));
+      expect(video.controller, same(controller));
+      expect(video.wakelock, isFalse);
+      expect(video.pauseUponEnteringBackgroundMode, isFalse);
+    });
+
+    testWidgets('maps the scaling to the surface fit', (tester) async {
+      await _mountSurface(tester);
+      expect(
+        tester.widget<HdrVideo>(find.byType(HdrVideo)).fit,
+        HdrVideoFit.contain,
+      );
+
+      await _mountSurface(tester, scaling: VideoScaling.fill);
+      expect(
+        tester.widget<HdrVideo>(find.byType(HdrVideo)).fit,
+        HdrVideoFit.cover,
+      );
+    });
+
+    testWidgets('while loading it is the bare surface under the overlay', (
+      tester,
+    ) async {
+      await _mountSurface(tester, overlay: const SizedBox(key: Key('overlay')));
+
+      expect(find.byType(HdrVideo), findsOneWidget);
+      expect(find.byKey(const Key('overlay')), findsOneWidget);
+      expect(find.byType(MydiaSubtitleView), findsNothing);
+    });
+
+    testWidgets('stacks the subtitles and the chrome over the surface', (
+      tester,
+    ) async {
+      SubtitleLift? lift;
+      await _mountSurface(
+        tester,
+        chrome: (player, subtitleLift) {
+          lift = subtitleLift;
+          return const SizedBox(key: Key('chrome'));
+        },
+      );
+
+      expect(find.byType(MydiaSubtitleView), findsOneWidget);
+      expect(find.byKey(const Key('chrome')), findsOneWidget);
+      expect(lift, isA<SurfaceSubtitleLift>());
+
+      final stack = tester.widget<Stack>(
         find
             .descendant(
               of: find.byType(PlayerVideoSurface),
-              matching: find.byType(ColoredBox),
+              matching: find.byType(Stack),
             )
             .first,
       );
-      expect(backdrop.color, const Color(0x00000000));
+      expect(stack.children.first, isA<HdrVideo>());
+    });
+  });
+
+  test('hdrVideoFitFor matches the texture path\'s BoxFit', () {
+    expect(hdrVideoFitFor(VideoScaling.fit), HdrVideoFit.contain);
+    expect(hdrVideoFitFor(VideoScaling.fill), HdrVideoFit.cover);
+  });
+
+  group('surfaceAttachFailureRecords', () {
+    test('records only a refusal on Windows and Linux', () {
+      for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
+        for (final outcome in HdrAttachResult.values) {
+          expect(
+            surfaceAttachFailureRecords(outcome, platform),
+            outcome == HdrAttachResult.refused,
+            reason: '$platform $outcome',
+          );
+        }
+      }
     });
 
-    testWidgets('attaches with view id 0 without waiting for a view', (
-      tester,
-    ) async {
-      final surface = _RecordingSurface();
-      final binding = await _mountSurface(
-        tester,
-        platform: TargetPlatform.windows,
-        surface: surface,
-        handle: 42,
-      );
-
-      final attached = binding.attach();
-      await tester.pump();
-      expect(surface.calls, ['attach(42, 0)']);
-
-      surface.attachReply.complete();
-      expect(await attached, SurfaceAttach.attached);
-      await binding.detach();
+    test('never records on macOS or iOS', () {
+      for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+        for (final outcome in HdrAttachResult.values) {
+          expect(
+            surfaceAttachFailureRecords(outcome, platform),
+            isFalse,
+            reason: '$platform $outcome',
+          );
+        }
+      }
     });
 
-    testWidgets('a detach during a pending attach still detaches after it', (
-      tester,
-    ) async {
-      final surface = _RecordingSurface();
-      final binding = await _mountSurface(
-        tester,
-        platform: TargetPlatform.windows,
-        surface: surface,
-        handle: 42,
-      );
-
-      final attached = binding.attach();
-      await tester.pump();
-      expect(surface.calls, ['attach(42, 0)']);
-
-      final detached = binding.detach();
-      surface.attachReply.complete();
-      await detached;
-      expect(await attached, SurfaceAttach.cancelled);
-      expect(surface.calls, ['attach(42, 0)', 'detach(42)']);
+    test('a surface lost during the attach never records', () {
+      for (final platform in TargetPlatform.values) {
+        expect(
+          surfaceAttachFailureRecords(HdrAttachResult.lost, platform),
+          isFalse,
+          reason: '$platform',
+        );
+      }
     });
   });
 

@@ -6,17 +6,17 @@ import 'dart:js_interop';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:web/web.dart' as web;
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrEligibility;
 
 import 'device_profile.dart';
 import 'hdr_claims.dart';
-import 'mpv_surface_channel.dart' show SurfaceEligibility;
 import 'video_output.dart';
 
 const _hevcMain10 = 'video/mp4; codecs="hvc1.2.4.L153.B0"';
 
 Future<DeviceProfile> detectDeviceProfile({
   Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
-  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
+  Future<HdrEligibility> Function()? resolveLinuxEligibility,
 }) async {
   final highDynamicRange = _displayIsHdr();
   final pq = highDynamicRange && await _decodesTransfer('pq');

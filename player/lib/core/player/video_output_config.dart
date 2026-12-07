@@ -42,8 +42,8 @@ const androidZeroCopyHwdec = 'mediacodec';
 /// platform keeps media_kit's own default.
 ///
 /// macOS on the surface path (`video_output.dart`) builds no
-/// `VideoController` and does not use this: `surfaceAttachOptions` sets its
-/// output and decoder instead.
+/// `VideoController` and does not use this: media_kit_hdr's
+/// `defaultHdrAttachOptions` sets its output and decoder instead.
 VideoControllerConfiguration videoControllerConfigurationFor(
   TargetPlatform platform, {
   required bool isWeb,

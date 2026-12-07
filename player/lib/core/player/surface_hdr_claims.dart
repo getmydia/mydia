@@ -16,9 +16,9 @@
 library;
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrEligibility;
 
 import 'hdr_claims.dart';
-import 'mpv_surface_channel.dart' show SurfaceEligibility;
 import 'video_output.dart';
 
 /// Dolby Vision is not gated behind a compile-time flag on macOS, iOS and
@@ -67,7 +67,7 @@ List<String> iosHdrFormats(VideoOutputPath path) {
 /// [linuxHdrFormats] on Linux, resolving the path with [resolvePath], and
 /// [nativeHdrFormats] anywhere else. Linux also asks
 /// [resolveLinuxEligibility] whether libmpv renders with gpu-next; without
-/// one it counts as [SurfaceEligibility.none].
+/// one it counts as [HdrEligibility.unsupported].
 ///
 /// A resolver that throws falls back to [nativeHdrFormats]. Without a
 /// [resolvePath] macOS, iOS, Windows and Linux claim the texture's list,
@@ -78,7 +78,7 @@ Future<List<String>> nativeProfileHdrFormats({
   bool isIOS = false,
   bool isWindows = false,
   bool isLinux = false,
-  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
+  Future<HdrEligibility> Function()? resolveLinuxEligibility,
   Future<VideoOutputPath> Function()? resolvePath,
   bool dolbyVisionVerified = linuxDolbyVisionVerified,
 }) async {
@@ -90,10 +90,10 @@ Future<List<String>> nativeProfileHdrFormats({
     if (isWindows) return windowsHdrFormats(path);
     if (isLinux) {
       final eligibility =
-          await resolveLinuxEligibility?.call() ?? SurfaceEligibility.none;
+          await resolveLinuxEligibility?.call() ?? HdrEligibility.unsupported;
       return linuxHdrFormats(
         path,
-        gpuNextRenderer: eligibility.gpuNextRenderer,
+        gpuNextRenderer: eligibility.eligible,
         dolbyVisionVerified: dolbyVisionVerified,
       );
     }

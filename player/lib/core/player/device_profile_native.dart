@@ -7,12 +7,12 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrEligibility;
 
 import 'android_codec_capabilities.dart';
 import 'device_profile.dart';
 import 'hdr_claims.dart';
 import 'ios_codec_capabilities.dart';
-import 'mpv_surface_channel.dart' show SurfaceEligibility;
 import 'surface_hdr_claims.dart';
 import 'video_output.dart';
 
@@ -101,7 +101,7 @@ const DeviceProfile _staticNativeProfile = DeviceProfile(
 /// perfectly well.
 Future<DeviceProfile> detectDeviceProfile({
   Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
-  Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
+  Future<HdrEligibility> Function()? resolveLinuxEligibility,
 }) async {
   var profile = await _probeMpvProfile();
 

@@ -1,6 +1,5 @@
 // The Linux surface path end to end: the real `PlayerScreen`, a real
-// media_kit `Player`, the real `MpvSurfacePlugin`
-// (`linux/runner/mpv_surface/`) and the app's libmpv rendering gpu-next into
+// media_kit `Player`, media_kit_hdr's real Linux plugin and the app's libmpv rendering gpu-next into
 // a colour-managed Wayland subsurface, playing local files.
 //
 // Run on a Wayland session whose compositor offers `wp_color_management_v1`,
@@ -31,7 +30,7 @@
 // cannot use this file; the HDR cases also skip their PQ checks on an output
 // in SDR mode. It is not in `all_tests.dart`.
 //
-// Run with `MYDIA_FORCE_SURFACE_FAIL=1` in the environment (debug builds
+// Run with `MEDIA_KIT_HDR_FORCE_ATTACH_FAIL=1` in the environment (debug builds
 // only: the plugin's attach then fails before it creates anything), only
 // the fallback case runs, and every other case skips.
 //
@@ -47,11 +46,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
+// The package's test seam: HdrVideoController(platform:) takes a fake.
+// ignore: implementation_imports
+import 'package:media_kit_hdr/src/surface_platform.dart'
+    show HdrSurfaceChannel, HdrSurfacePlatform;
 import 'package:media_kit_video/media_kit_video.dart' show Video;
 import 'package:player/core/playback/loading_step.dart';
 import 'package:player/core/playback/playback_controller.dart';
 import 'package:player/core/playback/playback_plan.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/player/stream_timeline.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/playback/stats/stats_report.dart' show StatsRowId;
@@ -96,7 +99,7 @@ const _subtitleText = 'Mydia surface subtitle check';
 
 /// Whether the plugin was told to fail every attach (debug builds only).
 final _forceFail = (() {
-  final v = Platform.environment['MYDIA_FORCE_SURFACE_FAIL'] ?? '';
+  final v = Platform.environment['MEDIA_KIT_HDR_FORCE_ATTACH_FAIL'] ?? '';
   return v.isNotEmpty && v != '0';
 })();
 
@@ -126,8 +129,8 @@ final _log = <String>[];
 
 /// The plugin, with every call logged when it starts, when it returns, and
 /// when it throws.
-class _RecordingSurface implements MpvSurface {
-  final _inner = const MpvSurfaceChannel();
+class _RecordingSurface implements HdrSurfacePlatform {
+  final _inner = const HdrSurfaceChannel();
 
   Future<T> _traced<T>(String what, Future<T> Function() call) async {
     _log.add('$what start');
@@ -142,7 +145,7 @@ class _RecordingSurface implements MpvSurface {
   }
 
   @override
-  Future<SurfaceEligibility> eligibility() => _inner.eligibility();
+  Future<HdrEligibility> eligibility() => _inner.eligibility();
 
   @override
   Future<void> attach(
@@ -150,6 +153,7 @@ class _RecordingSurface implements MpvSurface {
     int viewId, {
     Rect? rect,
     double? devicePixelRatio,
+    List<(String, String)>? options,
   }) => _traced(
     'attach $handle',
     () => _inner.attach(
@@ -157,6 +161,7 @@ class _RecordingSurface implements MpvSurface {
       viewId,
       rect: rect,
       devicePixelRatio: devicePixelRatio,
+      options: options,
     ),
   );
 
@@ -165,14 +170,14 @@ class _RecordingSurface implements MpvSurface {
       _inner.setRect(handle, rect, devicePixelRatio);
 
   @override
-  Future<AppliedTarget?> appliedTarget(int handle) =>
+  Future<HdrAppliedTarget?> appliedTarget(int handle) =>
       _inner.appliedTarget(handle);
 
   @override
   Stream<int> get surfaceLost => _inner.surfaceLost;
 
   @override
-  Future<VideoOutputStart> awaitVideoOutput(int handle) =>
+  Future<HdrOutputStart> awaitVideoOutput(int handle) =>
       _traced('awaitVideoOutput $handle', () async {
         final start = await _inner.awaitVideoOutput(handle);
         _log.add('awaitVideoOutput $handle ${start.name}');
@@ -190,23 +195,23 @@ class _RecordingSurface implements MpvSurface {
       _traced('detach $handle', () => _inner.detach(handle));
 
   @override
-  Stream<DisplayInfo> get display =>
+  Stream<HdrDisplayInfo> get display =>
       _inner.display.map((info) => _lastDisplay = info);
 }
 
 /// The plugin's latest display report, as the screen received it.
-DisplayInfo? _lastDisplay;
+HdrDisplayInfo? _lastDisplay;
 
 /// The plugin's probe, asked once.
-Future<SurfaceEligibility> _eligibility() =>
-    _eligibilityProbe ??= const MpvSurfaceChannel().eligibility().then((e) {
+Future<HdrEligibility> _eligibility() =>
+    _eligibilityProbe ??= hdrSurfaceEligibility().then((e) {
       debugPrint(
-        '[linux_surface_test] eligibility surface=${e.surface} '
-        'gpuNextRenderer=${e.gpuNextRenderer} reason=${e.reason}',
+        '[linux_surface_test] eligibility eligible=${e.eligible} '
+        'reason=${e.reason}',
       );
       return e;
     });
-Future<SurfaceEligibility>? _eligibilityProbe;
+Future<HdrEligibility>? _eligibilityProbe;
 
 /// False, with the test marked skipped, when the surface cannot run here, or
 /// when the plugin was told to fail and this case is not the fallback one.
@@ -214,17 +219,14 @@ Future<bool> _surfaceRuns({bool forcedFailureCase = false}) async {
   if (_forceFail != forcedFailureCase) {
     markTestSkipped(
       _forceFail
-          ? 'MYDIA_FORCE_SURFACE_FAIL is set: only the fallback case runs'
-          : 'needs MYDIA_FORCE_SURFACE_FAIL=1 and a debug build',
+          ? 'MEDIA_KIT_HDR_FORCE_ATTACH_FAIL is set: only the fallback case runs'
+          : 'needs MEDIA_KIT_HDR_FORCE_ATTACH_FAIL=1 and a debug build',
     );
     return false;
   }
   final e = await _eligibility();
-  if (e.surface && e.gpuNextRenderer) return true;
-  markTestSkipped(
-    'the surface cannot run here: surface=${e.surface} '
-    'gpuNextRenderer=${e.gpuNextRenderer} reason=${e.reason}',
-  );
+  if (e.eligible) return true;
+  markTestSkipped('the surface cannot run here: reason=${e.reason}');
   return false;
 }
 
@@ -398,7 +400,8 @@ Future<void> _mount(
             title: 'The Lantern Field',
             session: _LocalSession(clip),
             createPlayer: rig.create,
-            surface: rig.surface,
+            createSurfaceController: (player) =>
+                HdrVideoController(player, platform: rig.surface),
           ),
         ),
       ),
@@ -492,7 +495,7 @@ Future<String> _settledProp(
   return _prop(p, name);
 }
 
-Future<AppliedTarget?> _target(_Rig rig) =>
+Future<HdrAppliedTarget?> _target(_Rig rig) =>
     rig.surface.appliedTarget(rig.last.handleValue!);
 
 /// Prints a phase marker and holds the picture for an outside capture, when

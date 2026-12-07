@@ -43,8 +43,7 @@ jobs:
           sparse-checkout: .github/actions
           persist-credentials: false
 
-      # The runner's mpv video surface (player/linux/runner/CMakeLists.txt)
-      # needs wayland-client, wayland-egl, egl, wayland-scanner and
+      # media_kit_hdr's Linux plugin (the mpv video surface) needs wayland-client, wayland-egl, egl, wayland-scanner and
       # wayland-protocols >= 1.41 for color-management-v1. ubuntu-latest is
       # 26.04, whose wayland-protocols is 1.47. Its libmpv (0.41, client API
       # 2.5) predates MPV_RENDER_PARAM_RENDERER: the surface compiles against

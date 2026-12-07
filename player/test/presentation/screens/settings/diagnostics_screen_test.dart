@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
 import 'package:player/core/p2p/p2p_service.dart';
 import 'package:player/core/sources/mydia/mydia_credentials.dart';
 import 'package:player/core/sources/sources_providers.dart';
@@ -12,7 +13,7 @@ import 'package:player/core/player/fullscreen/fullscreen_failure.dart';
 import 'package:player/core/player/fullscreen/fullscreen_mode.dart';
 import 'package:player/core/player/fullscreen/fullscreen_report.dart';
 import 'package:player/core/player/fullscreen/fullscreen_report_signal.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
+import 'package:player/core/player/surface_eligibility.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/l10n/l10n.dart';
@@ -59,7 +60,7 @@ Future<void> _pump(
   required P2pStatus status,
   SettingsService? settings,
   int? iosMajorVersion,
-  SurfaceEligibility? linux,
+  HdrEligibility? linux,
 }) async {
   // The active source is a Mydia instance paired over p2p.
   final source = testMydiaSourceOver(
@@ -416,7 +417,7 @@ void main() {
           tester,
           status: const P2pStatus.initial(),
           settings: SettingsService(storage: MockAuthStorage()),
-          linux: const SurfaceEligibility(surface: true, gpuNextRenderer: true),
+          linux: const HdrEligibility(eligible: true),
         );
         await tester.pump();
 
@@ -444,10 +445,9 @@ void main() {
           tester,
           status: const P2pStatus.initial(),
           settings: SettingsService(storage: MockAuthStorage()),
-          linux: const SurfaceEligibility(
-            surface: false,
-            gpuNextRenderer: true,
-            reason: SurfaceIneligibleReason.noColorManagement,
+          linux: const HdrEligibility(
+            eligible: false,
+            reason: HdrIneligibleReason.noColorManagement,
           ),
         );
         await tester.pump();

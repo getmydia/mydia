@@ -209,8 +209,9 @@ jobs:
           path: ${{ matrix.artifact_path }}
           retention-days: 7
 
-  # The macOS native tests: RunnerTests (MpvSurfacePlugin, WindowPlugin and
-  # the rest of macos/RunnerTests) through xcodebuild. Not a required
+  # The macOS native tests: RunnerTests (WindowPlugin and the rest of
+  # macos/RunnerTests) through xcodebuild. media_kit_hdr's surface plugin is
+  # tested in its own repository. Not a required
   # context, like everything in this workflow.
   #
   # integration_test/mac_surface_test.dart cannot run here. The hosted
@@ -304,10 +305,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The iOS native tests: ios/RunnerTests (MpvSurfacePlugin, CloudKitPlugin)
-  # on a simulator through xcodebuild. Before this job nothing in PR CI
-  # compiled the iOS Runner; the release workflow was its first build. Not a
-  # required context, like everything in this workflow.
+  # The iOS native tests: ios/RunnerTests (CloudKitPlugin) on a simulator
+  # through xcodebuild. Before this job nothing in PR CI compiled the iOS
+  # Runner; the release workflow was its first build. Not a required context,
+  # like everything in this workflow.
   test-ios-native:
     name: Test / iOS native
     # The same image and Xcode as the macOS jobs above.
@@ -371,11 +372,11 @@ jobs:
       # A scheme that builds but runs no test bundle still exits 0, and a
       # test file that drops out of the Sources phase just runs fewer tests.
       # The scheme runs RunnerTests in parallel simulator clones, whose output
-      # has no "Executed N tests" summary, so look for each MpvSurface suite.
+      # has no "Executed N tests" summary, so look for each suite.
       - name: Check that tests ran
         run: |
           log="$RUNNER_TEMP/runner-tests-ios.log"
-          for suite in MpvSurfacePluginCoreTests MpvSurfacePluginIOSTests; do
+          for suite in CloudKitPluginTests; do
             grep -q "Test case '$suite\.[^']*' passed" "$log" \
               || { echo "::error::no passing $suite test in the log"; exit 1; }
           done
@@ -394,7 +395,7 @@ jobs:
   # The Windows surface path on a real runner: integration_test/
   # windows_libmpv_test.dart (the bundled libmpv is new enough and takes
   # vo=gpu-next) and integration_test/windows_surface_test.dart (the real
-  # PlayerScreen, Player and runner MpvSurfacePlugin: gpu-next on Direct3D
+  # PlayerScreen, Player and media_kit_hdr's plugin: gpu-next on Direct3D
   # 11 in the host window, the HDR colorspace hint, detach before disposal,
   # and the texture fallback when an attach option is refused). Not a
   # required context, like everything in this workflow.
@@ -419,19 +420,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      # The runner's platform-independent C++ (player/windows/runner/tests):
-      # the attach and detach sequences, the serial worker, the host window's
-      # geometry and the display headroom. Configured on its own, so it needs
-      # no Flutter build, and compiled with MSVC, as the runner is. First, so
-      # a broken sequence fails in minutes rather than after the app build.
-      - name: Run the runner's C++ unit tests
-        timeout-minutes: 15
-        run: |
-          build="$(cygpath -m "$RUNNER_TEMP")/runner-tests"
-          cmake -S player/windows/runner/tests -B "$build"
-          cmake --build "$build" --config Release
-          ctest --test-dir "$build" -C Release --output-on-failure
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2

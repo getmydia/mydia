@@ -19,6 +19,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrVideoController;
+// The package's test seam: HdrVideoController(platform:) takes a fake.
+import 'package:media_kit_hdr/testing.dart' show HdrSurfacePlatform;
 import 'package:player/core/sources/files/smb_native.dart'
     show SmbNative, smbNativeProvider;
 import 'package:player/core/sources/media_source.dart'
@@ -44,7 +47,6 @@ import 'package:player/core/playback/playback_progress_store.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/player/video_output.dart';
-import 'package:player/core/player/mpv_surface_channel.dart';
 import 'package:player/core/update/update_provider.dart';
 import 'package:player/core/window/player_window_sizer.dart';
 import 'package:player/domain/models/cast_device.dart';
@@ -814,7 +816,7 @@ Future<void> pumpPlayerScreen(
   PlaybackSession? session,
   Player Function()? createPlayer,
   PlayerWindowSizer Function()? createWindowSizer,
-  MpvSurface? surface,
+  HdrSurfacePlatform? surface,
   VideoOutputPath Function()? outputPath,
 }) async {
   session ??= MydiaPlaybackSession(
@@ -847,7 +849,9 @@ Future<void> pumpPlayerScreen(
           session: session,
           createPlayer: createPlayer,
           createWindowSizer: createWindowSizer,
-          surface: surface,
+          createSurfaceController: surface == null
+              ? null
+              : (player) => HdrVideoController(player, platform: surface),
           outputPath: outputPath,
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_hdr/media_kit_hdr.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:go_router/go_router.dart';
 
@@ -21,7 +22,6 @@ import '../../../core/player/audio_language.dart';
 import '../../../core/player/codec_support.dart';
 import '../../../core/player/hls_engine.dart';
 import '../../../core/player/media_start.dart';
-import '../../../core/player/playback_session_policy.dart';
 import '../../../core/player/subtitle_cues.dart';
 import '../../../core/player/subtitle_size.dart';
 import '../../../core/player/player_presentation_lease_controller.dart';
@@ -34,7 +34,7 @@ import '../../../core/player/hdr_tonemap.dart';
 import '../../../core/player/subtitle_render.dart';
 import '../../../core/player/video_output_config.dart';
 import '../../../core/player/video_output.dart';
-import '../../../core/player/mpv_surface_channel.dart';
+import '../../../core/player/surface_eligibility.dart';
 import '../../../core/player/video_scaling.dart';
 import '../../../core/player/scrub_controller.dart';
 import '../../../core/player/scrub_thumbnails.dart';
@@ -196,9 +196,10 @@ class PlayerScreen extends ConsumerStatefulWidget {
   @visibleForTesting
   final PlayerWindowSizer Function()? createWindowSizer;
 
-  /// The mpv surface (macOS, iOS, Linux). Null uses the plugin's channels;
-  /// tests pass a recording fake.
-  final MpvSurface? surface;
+  /// Creates the HDR surface's controller for a surface playback. Null
+  /// uses media_kit_hdr's plugin; tests pass one over a recording fake.
+  @visibleForTesting
+  final HdrVideoController Function(Player player)? createSurfaceController;
 
   /// Picks the video output for each playback. Null decides from the
   /// platform and settings (`resolveSurfaceVideoOutput`); tests force a path.
@@ -220,7 +221,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
     this.createPlayer,
     required this.session,
     this.createWindowSizer,
-    this.surface,
+    this.createSurfaceController,
     this.outputPath,
   });
 
@@ -280,7 +281,10 @@ class PlayerScreen extends ConsumerStatefulWidget {
     TargetPlatform? platform,
   }) =>
       showsSurface &&
-          !surfaceUsesPlatformView(platform ?? defaultTargetPlatform)
+          switch (platform ?? defaultTargetPlatform) {
+            TargetPlatform.windows || TargetPlatform.linux => true,
+            _ => false,
+          }
       ? Colors.transparent
       : Colors.black;
 
@@ -440,7 +444,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// The surface holding `_player`'s output, when this playback took
   /// [VideoOutputPath.surface]. Null on the texture path, which has
   /// `_videoController` instead; never both.
-  MpvSurfaceBinding? _surfaceBinding;
+  HdrVideoController? _surfaceController;
 
   /// The source `_player` has open: what [_openPlayerAndStart] opened, or
   /// the one a native source switch put on the same player since. A
@@ -451,12 +455,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// it.
   late final VideoSurfaceOutputNotifier _surfaceOutput;
 
-  /// The only writer of [_surfaceBinding] outside [dispose]: the OSD's glass
+  /// The only writer of [_surfaceController] outside [dispose]: the OSD's glass
   /// mode follows whether the macOS surface, which the shader cannot sample,
   /// holds the video.
-  void _setSurfaceBinding(MpvSurfaceBinding? binding) {
-    _surfaceBinding = binding;
-    _publishSurfaceOutput(binding != null);
+  void _setSurfaceController(HdrVideoController? controller) {
+    _surfaceController = controller;
+    _publishSurfaceOutput(controller != null);
   }
 
   /// Deferred: this runs from `didUpdateWidget` and `dispose`, which Riverpod
@@ -495,12 +499,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// while the stats collector runs. Null until the plugin reports one.
   double? _edrHeadroom;
   double? _edrPotentialHeadroom;
-  StreamSubscription<DisplayInfo>? _displaySubscription;
+  StreamSubscription<HdrDisplayInfo>? _displaySubscription;
 
   /// The Linux surface's output description and applied transfer for the
   /// stats panel, kept only while the stats collector runs.
   OutputDescriptionInfo? _outputDescription;
-  AppliedTarget? _appliedTarget;
+  HdrAppliedTarget? _appliedTarget;
   bool _refreshingAppliedTarget = false;
   ProgressReporter? _progressService;
 
@@ -2979,7 +2983,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     collector.start();
     // The headroom is read from the plugin's own stream, so the panel's
     // cadence is the collector's and no timer is added.
-    _displaySubscription = _surfaceBinding?.surface.display.listen((info) {
+    _displaySubscription = _surfaceController?.display.listen((info) {
       _edrHeadroom = info.edrHeadroom;
       _edrPotentialHeadroom = info.potentialHeadroom;
       if (defaultTargetPlatform == TargetPlatform.linux) {
@@ -3192,10 +3196,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (identical(_player, player)) {
       _setPlayer(null);
       _videoController = null;
-      final binding = _surfaceBinding;
-      _setSurfaceBinding(null);
+      final controller = _surfaceController;
+      _setSurfaceController(null);
       releaseHlsEngine(player);
-      await binding?.detach();
+      await controller?.detach();
       await player.dispose();
       // Again, for an `open()` still queued on media_kit's lock: see
       // `releaseHlsEngine`.
@@ -3308,20 +3312,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final player = widget.createPlayer?.call() ?? Player();
     _setPlayer(player);
     _openSource = (url: mediaSource, headers: httpHeaders);
-    MpvSurfaceBinding? surfaceBinding;
+    HdrVideoController? surfaceController;
     if (videoOutput == VideoOutputPath.surface) {
       // No `VideoController` on the surface: it would put media_kit's own
       // `vo=libmpv` output on the player, and on Linux a second render
-      // context, which libmpv refuses on a handle that has one. The binding
+      // context, which libmpv refuses on a handle that has one. The controller
       // mounts the view (behind the loading view) and attaches before
       // `open`.
-      surfaceBinding = MpvSurfaceBinding(
-        player: player,
-        surface: widget.surface ?? const MpvSurfaceChannel(),
-      );
+      surfaceController =
+          widget.createSurfaceController?.call(player) ??
+          HdrVideoController(player);
       _surfaceStarting = player;
       _fallbackAfterSurfaceStart = null;
-      if (mounted) setState(() => _setSurfaceBinding(surfaceBinding));
+      if (mounted) setState(() => _setSurfaceController(surfaceController));
     } else {
       _videoController = VideoController(
         player,
@@ -3331,7 +3334,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ),
       );
     }
-    // After the binding or controller exists: a quit already under way
+    // After the surface or texture controller exists: a quit already under way
     // releases this player at once, and that release must reach them.
     _exitRegistration?.unregister();
     _exitRegistration = PlayerExitGuard.instance.register(_disposePlayer);
@@ -3473,14 +3476,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       return reopened;
     }
 
-    if (surfaceBinding != null) {
-      final outcome = await surfaceBinding.attach();
+    if (surfaceController != null) {
+      final outcome = await surfaceController.attach();
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
       }
-      if (outcome != SurfaceAttach.attached) {
+      if (outcome != HdrAttachResult.attached) {
+        // A surface the plugin lost during the attach falls back like an
+        // unavailable one, without recording. So does any outcome that
+        // arrives after this screen let go of the controller: the attach can
+        // still report a refusal then, and it says nothing about this
+        // version.
         return fallBackToTexture(
-          record: surfaceAttachFailureRecords(outcome, defaultTargetPlatform),
+          record:
+              identical(_surfaceController, surfaceController) &&
+              surfaceAttachFailureRecords(outcome, defaultTargetPlatform),
         );
       }
     }
@@ -3653,13 +3663,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     // Only now does mpv know whether the source has video at all, which an
     // audio-only file needs for the start check not to read as a failure.
-    if (surfaceBinding != null) {
-      final start = await surfaceBinding.awaitVideoOutput();
+    if (surfaceController != null) {
+      final start = await surfaceController.awaitVideoOutput();
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
       }
       switch (start) {
-        case VideoOutputStart.started:
+        case HdrOutputStart.started:
           // The output is up, so a fault reported meanwhile is the
           // source's, and the transcode it asked for goes ahead.
           final deferred = _endSurfaceStart(player);
@@ -3670,17 +3680,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           }
           _textureIfSurfaceLost(
             player,
-            surfaceBinding,
+            surfaceController,
             loadGeneration: loadGeneration,
             fallBack: () =>
                 fallBackToTexture(record: false, lostMidPlayback: true),
           );
-        case VideoOutputStart.failed:
+        case HdrOutputStart.failed:
           return fallBackToTexture(
             record: defaultTargetPlatform != TargetPlatform.linux,
           );
-        case VideoOutputStart.timedOut:
-        case VideoOutputStart.lost:
+        case HdrOutputStart.timedOut:
+        case HdrOutputStart.lost:
           return fallBackToTexture(record: false);
       }
     }
@@ -3800,17 +3810,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// the player's position describe the same source again.
   void _textureIfSurfaceLost(
     Player player,
-    MpvSurfaceBinding binding, {
+    HdrVideoController controller, {
     required int? loadGeneration,
     required Future<Player> Function() fallBack,
   }) {
     bool current() =>
         mounted &&
         identical(_player, player) &&
-        identical(_surfaceBinding, binding) &&
+        identical(_surfaceController, controller) &&
         (loadGeneration == null || _isCurrentLoad(loadGeneration));
     unawaited(
-      binding.lost.then((_) async {
+      controller.lost.then((_) async {
         await _switchGate.untilOpen();
         if (!current()) return;
         // The local player is idle under a cast; reopening it would start
@@ -6153,8 +6163,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final player = _player;
     _setPlayer(null);
     _videoController = null;
-    final surfaceBinding = _surfaceBinding;
-    _surfaceBinding = null;
+    final surfaceController = _surfaceController;
+    _surfaceController = null;
     _publishSurfaceOutput(false);
     // Before `dispose()`, or the hls.js media_kit leaks restarts playback on
     // the detached element, and again once it completes, because an `open()`
@@ -6168,9 +6178,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // media_kit runs after dispose. `detach` never throws.
     if (player != null) {
       releaseHlsEngine(player);
-      final disposed = surfaceBinding == null
+      final disposed = surfaceController == null
           ? player.dispose()
-          : surfaceBinding.detach().then((_) => player.dispose());
+          : surfaceController.detach().then((_) => player.dispose());
       // Tracked so a quit right after leaving the player waits for it.
       unawaited(
         PlayerExitGuard.instance.track(
@@ -6454,7 +6464,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // `_buildBody` builds the surface while loading and playing, and the
     // error view in its place.
     final showsSurface =
-        !showsCastPlaceholder && _surfaceBinding != null && _error == null;
+        !showsCastPlaceholder && _surfaceController != null && _error == null;
     Widget body = showsCastPlaceholder
         ? CastPlaceholderView(
             session: castSession,
@@ -6587,8 +6597,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final player = _player;
     _setPlayer(null);
     _videoController = null;
-    final surfaceBinding = _surfaceBinding;
-    _setSurfaceBinding(null);
+    final surfaceController = _surfaceController;
+    _setSurfaceController(null);
     if (player != null) _endSurfaceStart(player);
 
     await _positionSubscription?.cancel();
@@ -6620,7 +6630,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     if (player != null) releaseHlsEngine(player);
     // Detach before dispose, as `dispose()` does, for the same reason.
-    await surfaceBinding?.detach();
+    await surfaceController?.detach();
     await player?.dispose();
     if (player != null) releaseHlsEngine(player);
   }
@@ -6701,7 +6711,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Widget _buildBody() {
-    final surfaceBinding = _surfaceBinding;
+    final surfaceController = _surfaceController;
     final subtitleSize =
         ref.watch(subtitleSizeSettingProvider).value ?? SubtitleSize.medium;
 
@@ -6714,9 +6724,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       );
       // The surface's view has to exist while loading: attach waits for it,
       // and attach comes before `open`.
-      if (surfaceBinding == null) return loading;
+      if (surfaceController == null) return loading;
       return PlayerVideoSurface(
-        binding: surfaceBinding,
+        controller: surfaceController,
         scaling: _scaling,
         subtitleSize: subtitleSize,
         overlay: loading,
@@ -6730,7 +6740,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
 
     final videoController = _videoController;
-    if (videoController == null && surfaceBinding == null) {
+    if (videoController == null && surfaceController == null) {
       return _withCastAffordance(
         const Center(child: CircularProgressIndicator(color: Colors.red)),
       );
@@ -6812,9 +6822,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     // Video widget fills available space with black background
     // Using SizedBox.expand ensures proper sizing on all platforms
-    Widget videoPlayer = surfaceBinding != null
+    Widget videoPlayer = surfaceController != null
         ? PlayerVideoSurface(
-            binding: surfaceBinding,
+            controller: surfaceController,
             scaling: _scaling,
             subtitleSize: subtitleSize,
             chrome: chrome,
@@ -6949,17 +6959,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// reading: the plugin answers over a channel, and the context is built
   /// synchronously. One read in flight at a time.
   void _refreshAppliedTarget() {
-    final binding = _surfaceBinding;
-    if (binding == null ||
+    final controller = _surfaceController;
+    if (controller == null ||
         defaultTargetPlatform != TargetPlatform.linux ||
         _refreshingAppliedTarget) {
       return;
     }
     _refreshingAppliedTarget = true;
-    binding
+    controller
         .appliedTarget()
         .then((target) {
-          if (mounted && identical(binding, _surfaceBinding)) {
+          if (mounted && identical(controller, _surfaceController)) {
             _appliedTarget = target;
           }
         })
@@ -7010,19 +7020,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       videoOutputFellBack: _videoOutputFellBack,
       // Null until the plugin reports the screen: an unmeasured headroom is
       // not SDR, and the row keeps its plain wording until it is known.
-      outputHeadroom: _surfaceBinding == null ? null : _edrHeadroom,
-      outputPotentialHeadroom: _surfaceBinding == null
+      outputHeadroom: _surfaceController == null ? null : _edrHeadroom,
+      outputPotentialHeadroom: _surfaceController == null
           ? null
           : _edrPotentialHeadroom,
-      outputDescription: _surfaceBinding == null ? null : _outputDescription,
-      appliedTransfer: _surfaceBinding == null
+      outputDescription: _surfaceController == null ? null : _outputDescription,
+      appliedTransfer: _surfaceController == null
           ? null
           : _appliedTarget?.transfer,
-      appliedOutputColor: _surfaceBinding == null
+      appliedOutputColor: _surfaceController == null
           ? null
           : appliedOutputColorOf(_appliedTarget),
       // Only the texture path has something to explain.
-      surfaceIneligibleReason: _surfaceBinding == null
+      surfaceIneligibleReason: _surfaceController == null
           ? ref.read(surfaceEligibilityProvider).value?.reason
           : null,
     );

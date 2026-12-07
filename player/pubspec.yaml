@@ -62,10 +62,17 @@ dependencies:
   shimmer: ^4.0.0
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
-  media_kit_libs_video: ^1.0.7
-  # Keeps the screen on while playing, on every video output. See
-  # lib/core/player/screen_wakelock.dart.
-  wakelock_plus: ^1.8.2
+  # media_kit's libmpv for Android and Linux. macOS, iOS and Windows take
+  # the HDR builds from media_kit_hdr_libs_* below instead of
+  # media_kit_libs_video's.
+  media_kit_libs_android_video: ^1.3.8
+  media_kit_libs_linux: ^1.2.1
+  # The HDR video surface (mpv gpu-next on macOS, iOS, Windows and Wayland)
+  # and the libmpv builds it needs. See player/docs/playback.md.
+  media_kit_hdr: ^0.1.0
+  media_kit_hdr_libs_macos: ^0.1.0
+  media_kit_hdr_libs_ios: ^0.1.0
+  media_kit_hdr_libs_windows: ^0.1.0
   dio: ^5.11.1
   # Talks to org.freedesktop.portal.Flatpak so the Flatpak build can update
   # itself. Plain Dart rather than a Flutter plugin, so it adds no platform
@@ -115,17 +122,7 @@ dependencies:
   material_ui: 1.11.1
   cupertino_ui: ^1.1.7
 
-# macOS and iOS ship getmydia's video-hdr libmpv (mpv 0.42, libplacebo, MoltenVK)
-# instead of media_kit's prebuilt one. Windows ships a current shinchiro libmpv
-# (mpv 0.42) instead of media_kit's 2023 build (0.36). Linux is untouched. See
-# packages/media_kit_libs_{macos,ios,windows}_video_hdr/README.md.
 dependency_overrides:
-  media_kit_libs_macos_video:
-    path: packages/media_kit_libs_macos_video_hdr
-  media_kit_libs_ios_video:
-    path: packages/media_kit_libs_ios_video_hdr
-  media_kit_libs_windows_video:
-    path: packages/media_kit_libs_windows_video_hdr
   # media_kit_video 2.0.1 with a Linux fix: under Flutter 3.50 it found no
   # current EGL context and fell back to CPU rendering on the GTK thread. See
   # packages/media_kit_video/MYDIA_PATCHES.md.
