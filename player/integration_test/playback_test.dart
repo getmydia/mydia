@@ -88,8 +88,9 @@ void main() {
 
   // Flutter 3.50 left no EGL context current on the GTK thread, so upstream
   // media_kit_video found no display and fell back to software rendering
-  // without a word to the app: playback still advances. The vendored patch
-  // resolves the platform display instead (MYDIA_PATCHES.md).
+  // without a word to the app: playback still advances. The patched fork
+  // resolves the platform display instead (forks/media_kit_video/PATCHES.md
+  // in getmydia/media_kit_hdr).
   //
   // A published `hw` passes outright: only the patched lookup gets there.
   // Today this VM does not. Its Mesa is llvmpipe under Xvfb, and there the
