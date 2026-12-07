@@ -215,13 +215,15 @@ StatsWhy? _why({
     ),
     PlanReason.recentStallOnPath => _recentStallWhy(recentStall, now),
     PlanReason.fixedRungRequested => StatsWhyCapped(selectedQuality),
-    // Both mean the server decided this file needs re-encoding for every
-    // device, not just this one -- the same generic sentence the plan-blind
-    // version of this function always fell back to.
-    PlanReason.noDirectPlayCandidate || PlanReason.noCopyCandidate =>
-      const StatsWhyPlain(StatsWhyKind.serverReencoding),
+    // All three mean the server offered nothing this device can take as-is,
+    // so it re-encodes. On web the plan reports `webNeverDirectPlays` only
+    // when there was no copy candidate either: a browser that gets a copy
+    // carries `copyAccepted` instead, so this is never "every browser play
+    // re-encodes", which is what a browser-specific sentence implied.
+    PlanReason.noDirectPlayCandidate ||
+    PlanReason.noCopyCandidate ||
     PlanReason.webNeverDirectPlays => const StatsWhyPlain(
-      StatsWhyKind.browserReencodes,
+      StatsWhyKind.serverReencoding,
     ),
     // Unreachable in practice: `_fallbackToTranscode` sets `lastFallback` in
     // the same breath it sets a plan with this reason, so the

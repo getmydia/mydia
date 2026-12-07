@@ -793,7 +793,6 @@ extension AppFormatters on AppLocalizations {
       StatsWhyKind.containerNotDirect => statsWhyContainerNotDirect,
       StatsWhyKind.copyRejectedByMime => statsWhyCopyRejected,
       StatsWhyKind.serverReencoding => statsWhyServerReencoding,
-      StatsWhyKind.browserReencodes => statsWhyBrowserReencodes,
       StatsWhyKind.switchedEarlier => statsWhySwitchedEarlier,
       StatsWhyKind.recentStall => statsWhyRecentStall,
       StatsWhyKind.macSurfaceFallback => statsWhyMacSurfaceFallback,
