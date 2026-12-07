@@ -331,10 +331,11 @@ subtitles and the OSD rendered by mpv into the surface.
   so on the surface path the screen builds no `VideoController`, as on macOS.
   The texture fallback detaches (freeing the plugin's context) before it
   builds the controller.
-- Settings become platform-neutral: `legacy_video_output` and
-  `video_surface_failed_version`. A one-time migration copies
-  `legacy_mac_video_output` and `mac_surface_failed_version` and removes them.
-  Diagnostics shows the switch on macOS, iOS 16+ and Linux.
+- Settings are platform-neutral, in the shape the Windows surface already
+  gave them: the hatch is `legacy_video_output`, which honours a stored
+  `legacy_mac_video_output` while it is absent, and the failure record keeps
+  its macOS-era key `mac_surface_failed_version`. Nothing is migrated.
+  Diagnostics shows the switch on macOS, iOS 16+, Windows and Linux.
 - `PlayerVideoSurface` and `MpvSurfaceBinding` gain the Linux branch; the
   attach, await, fallback and dispose sequence is shared code.
 
@@ -400,7 +401,7 @@ A recorded failure is cleared by an app update, as on macOS.
 ## Testing
 
 - Dart unit tests: Linux eligibility in `chooseVideoOutputPath`; claims per
-  path and per libmpv renderer; the settings migration; the stats strings; the
+  path and per libmpv renderer; the stats strings; the
   per-frame rect coalescing.
 - Native unit tests (a small C++ test target in `linux/`): parsing an image
   description into the output model, and the colour mapping table in section 3

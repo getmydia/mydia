@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -549,6 +550,23 @@ void main() {
         'HDR10, HDR output, PQ, headroom 13.8x',
       );
       expect((await l10n('es')).statsValue(value), contains('13,8'));
+    });
+
+    test('the HDR output row on Windows names the display', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const value = StatsHdrValue(
+        StatsHdr(
+          format: 'HDR10',
+          by: HdrTonemapper.edr,
+          transfer: 'pq',
+          headroom: 3.0,
+        ),
+      );
+      expect(
+        (await l10n('en')).statsValue(value),
+        'HDR10, HDR display, pq, 3.0x',
+      );
     });
 
     test('every row and mode has a label in every language', () async {

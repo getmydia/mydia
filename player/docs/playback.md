@@ -606,15 +606,18 @@ file the viewer already moved past is dropped instead of landing on the new
 one.
 
 
-## macOS video output
+## macOS and Windows video output
 
 On macOS every file plays through mpv's `gpu-next` output in a platform view,
 not through media_kit's texture. libplacebo renders over Vulkan (MoltenVK) into
 a Metal layer that macOS composites with EDR, so HDR highlights go brighter
 than UI white on a screen with headroom, and libplacebo tonemaps to SDR on a
 screen without. The design is
-`design/specs/2026-11-17-player-apple-hdr-output-design.md`. Every other
-platform keeps media_kit's `Video` widget and stock libraries.
+`design/specs/2026-11-17-player-apple-hdr-output-design.md`. iOS shares the
+same path. Windows has its own native side, described under "The Windows
+surface" below. Linux has its own path on Wayland, described under "Linux
+video output". Every other platform keeps media_kit's `Video` widget and
+stock libraries.
 
 ### The surface path
 
@@ -656,11 +659,13 @@ in each `RunnerTests`.
 - `detach` sets `vid=no` and waits for `current-vo` to clear, so the output is
   gone while its host view still exists. Both dispose paths call it before
   `player.dispose()`. The plugin gives up after 3 seconds; if the output is
-  still there it keeps the host views alive for good, since mpv may still
-  reach them. The Dart side waits for the reply for at most 5 seconds, which
-  also covers a `vid=no` write stuck behind a blocked mpv core, then disposes
-  anyway. A host view leaving its window without a detach (hot restart, an
-  error path) detaches from `viewWillMove(toWindow: nil)`.
+  still there it keeps the host views alive for good, since mpv may still reach
+  them. The Dart side waits for the reply for at most 7 seconds, then disposes
+  anyway: the plugin's serial queue may hold an `awaitVideoOutput` (2 seconds)
+  ahead of the detach's own wait (3 seconds), and giving up sooner would free
+  the mpv handle while the queue still reads it. A host view leaving its window
+  without a detach (hot restart, an error path) detaches from
+  `viewWillMove(toWindow: nil)`.
 - `target-colorspace-hint` starts off and `MpvSurfaceBinding` turns it on
   once `videoParams` reports a PQ or HLG source (`colorspaceHintFor`), so
   only HDR gets the PQ or HLG swapchain that macOS composites with EDR. SDR
@@ -704,8 +709,11 @@ in each `RunnerTests`.
 
 `core/player/video_output.dart` decides the path for each playback, and the
 device profile uses the same resolution, so the HDR formats the player claims
-match the output that renders them (`surface_hdr_claims.dart`). The surface claims
-`dolby_vision` ahead of `nativeHdrFormats` on both macOS and iOS 16+, and
+match the output that renders them (`surface_hdr_claims.dart`). The surface
+claims `dolby_vision` ahead of `nativeHdrFormats` on macOS, iOS 16+ and
+Windows (`windowsHdrFormats`), and on Linux under the conditions in "Linux
+video output" below (`linuxHdrFormats`); the texture path claims
+`nativeHdrFormats`, and
 `syncSurfaceProfileHdrFormats` keeps `DeviceProfileHolder.instance` in sync
 (dropping `dolby_vision` and clearing `FetchLog`) whenever the legacy output
 hatch is toggled or a surface failure falls back to the texture path.
@@ -713,7 +721,8 @@ hatch is toggled or a surface failure falls back to the texture path.
 ### The escape hatch and the automatic fallback
 
 Settings, Diagnostics has "Use the legacy video output", stored under
-`legacy_video_output` (was `legacy_mac_video_output`, migrated on first read) (bool, default false). On, the next playback uses the
+`legacy_video_output` (bool, default false; a stored `legacy_mac_video_output`
+is honored while the new key is absent). On, the next playback uses the
 texture path and the stock media_kit behaviour; it is for a viewer whose video
 looks wrong or does not start. The row under it says which output the next
 playback is set to use, from the switch and any recorded failure. It is not
@@ -722,7 +731,9 @@ the renderer of a playback in progress: one that fell back only for itself
 
 When `awaitVideoOutput` reports that mpv rejected `gpu-next`, the screen
 detaches, rebuilds the playback on the texture path, and records the running
-app version under `video_surface_failed_version` (was `mac_surface_failed_version`). Later playbacks on that version
+app version under `mac_surface_failed_version`, a key that kept its macOS-era
+name on every platform and is read through
+`SettingsService.getSurfaceFailedVersion`. Later playbacks on that version
 go straight to the texture path, the stats Why row says the HDR renderer
 could not start, and Diagnostics shows "(fallback recorded)". An app update
 changes the version, so the surface gets one more try.
@@ -731,15 +742,62 @@ An output that is merely not up after 2 seconds also falls back to the
 texture path, for that playback only. Nothing is recorded, so a slow but
 healthy start never turns HDR off until the next update.
 
+### The Windows surface
+
+On Windows the same `MpvSurface` interface
+(`core/player/mpv_surface_channel.dart`) is implemented by
+`windows/runner/mpv_surface/mpv_surface_plugin.cpp`, so the player screen has
+one code path for both surfaces. There is no platform view, so the `viewId`
+passed to `attach` is ignored. mpv runs `gpu-next` on d3d11 and draws into a
+host window; the design is
+`design/specs/2026-12-06-player-windows-hdr-output-design.md`, whose "Spike
+findings" record what was verified.
+
+- The host window is borderless, black, unowned and `WS_EX_NOACTIVATE`, and
+  returns `HTTRANSPARENT` from `WM_NCHITTEST`, so input always reaches
+  Flutter. It is unowned because Windows always keeps an owned window above
+  its owner. The runner re-places it directly behind the Flutter window on
+  every `WM_WINDOWPOSCHANGED` and mirrors the Flutter window's topmost state.
+  The first `attach` creates it and a later one reuses it. A `detach` whose
+  output cleared destroys it; one that timed out hides it and keeps it for
+  the life of the app, since mpv may still render into it.
+- While a player is attached the Flutter window is made see-through, so the
+  video shows under Flutter's chrome and overlays. `SetTransparent` turns on
+  DWM blur-behind with an empty region (`DwmEnableBlurBehindWindow` with
+  `CreateRectRgn(0, 0, -1, -1)`), and the player route clears to
+  `Colors.transparent`. `DwmExtendFrameIntoClientArea` does not work: since
+  Windows 8 the extended frame shows the caption color, not what is behind
+  the window. `detach` turns blur-behind off again.
+- `attach` follows the macOS order (`wid`, then `surfaceAttachOptions()`,
+  then `vid=auto` last), and `detach` sets `vid=no` and waits for the output
+  to clear before the host window goes away.
+- A `display` event stream reports the screen's HDR headroom. The stats HDR
+  row words it `HDR display, pq, 3.0x` on Windows (`statsHdrOutputWindows`)
+  where macOS reads `HDR output, PQ, headroom 3.0x`.
+- The legacy switch and the failure marker above apply on Windows too: the
+  switch puts the next playback back on media_kit's texture path.
+- Unlike macOS, an attach mpv refused records the failure marker on Windows.
+  The plugin fails the attach on any option mpv refuses (`attach-failed`),
+  and the next playback on this libmpv would be refused the same way. Only
+  that refusal records (`surfaceAttachFailureRecords`), and so does an attach
+  that succeeded but whose `awaitVideoOutput` then reports `failed` (mpv
+  accepted the options and never brought up the video output). A host window
+  that could not be created or made transparent (both `host-failed`), an
+  attach with no reply within 5 seconds or a detach that came first falls back
+  for that playback only.
+  There is no platform view to wait for, so an attach started while the
+  window is minimized, or behind the cast placeholder, does not time out.
+
 ### The libmpv build
 
-Stock libmpv cannot embed `gpu-next` on macOS: its mac output ignores `wid` and
-opens a window of its own. The app therefore ships a `video-hdr` build from
-the fork `getmydia/libmpv-darwin-build` (branch `mydia/video-hdr`), consumed by
-`packages/media_kit_libs_macos_video_hdr` through `dependency_overrides`. It
-adds libplacebo (with shaderc), MoltenVK linked directly (no Vulkan loader),
-and a patch that makes `wid` an `NSView` host. The package README lists the
-Apache-2.0 notices.
+This section is about macOS and iOS; Windows has its own libmpv, covered in
+`packaging.md`. Stock libmpv cannot embed `gpu-next` on macOS: its mac output
+ignores `wid` and opens a window of its own. The app therefore ships a
+`video-hdr` build from the fork `getmydia/libmpv-darwin-build` (branch
+`mydia/video-hdr`), consumed by `packages/media_kit_libs_macos_video_hdr`
+through `dependency_overrides`. It adds libplacebo (with shaderc), MoltenVK
+linked directly (no Vulkan loader), and a patch that makes `wid` an `NSView`
+host. The package README lists the Apache-2.0 notices.
 
 To bump it:
 
@@ -798,7 +856,7 @@ Two more rules follow from the same `DispatchQueue.main.sync`:
   the output by then, or, when it timed out, kept the host views it may
   still reach alive.
 
-### The integration test
+### The integration tests
 
 `integration_test/mac_surface_test.dart` drives the real `PlayerScreen`, a
 real `Player`, the plugin and the shipped libmpv against local clips:
@@ -845,6 +903,24 @@ app (leave it out to use that account's `~/mydia-hdr/fixtures`). Copy the app
 over and, from the directory holding it, run
 `"./Mydia Player.app/Contents/MacOS/Mydia Player"` (quoted: both names have
 spaces). The results print to stdout.
+
+`integration_test/windows_surface_test.dart` is the Windows counterpart: the
+real `PlayerScreen`, `Player` and plugin against the same clips, through the
+host window. `integration_test/windows_libmpv_test.dart` checks the
+bundled libmpv's version and that it accepts `vo=gpu-next`, without opening
+media; `windows_surface_test.dart` is the one that exercises playback. Unlike the macOS file, both run in CI: the
+`test-windows-native` job in `.github/workflows/ci-player.yml` runs them on a
+hosted runner (no GPU, so d3d11 is WARP and the display is SDR), uploads the
+mpv logs and, from `tool/capture_screen.ps1`, screen captures of the composed
+desktop that show whether the transparent Flutter window sits over the host
+window. A manual (`workflow_dispatch`) run also builds the surface test as a
+standalone profile app, the `windows-surface-test-app` artifact, for a
+machine with Windows HDR on: it reads clips from `C:/mydia-hdr/fixtures`
+and writes mpv logs to `C:/mydia-hdr/logs`; run `mydia-player.exe` from a
+console to see the results. HDR output itself is only checked there and on
+the maintainer's hardware. The same job first builds and runs the runner's
+C++ unit tests (`windows/runner/tests`, GoogleTest under ctest); they also
+configure standalone on Linux with `cmake -S windows/runner/tests`.
 
 ## Linux video output
 
@@ -930,10 +1006,10 @@ presented frame) before it treats the surface as live. Detach sets `vid=no`,
 waits up to 2 s for the output to go, tears down, and replies within 3 s. A
 source switch detaches the old handle before the new one attaches.
 
-What records `video_surface_failed_version` and what does not:
+What records `mac_surface_failed_version` and what does not:
 
-- `attach-failed` from the plugin (Linux only): records. The plugin names the
-  failed step and tears down whatever it built.
+- `attach-failed` from the plugin: records, as on Windows and unlike macOS.
+  The plugin names the failed step and tears down whatever it built.
 - `window-gone` from the plugin (an attach after the window was destroyed):
   falls back for that playback only.
 - `awaitVideoOutput` answering `failed`: falls back for that playback only,

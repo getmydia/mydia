@@ -1,4 +1,5 @@
-/// What the mpv surface sets on a player when it attaches.
+/// What the mpv surface (macOS, iOS, Windows, Linux) sets on a player when it
+/// attaches.
 library;
 
 import 'package:flutter/foundation.dart'
@@ -18,6 +19,10 @@ import 'video_scaling.dart';
 /// names an algorithm, and mpv's default is `fruit`: it has no `auto`, and
 /// mpv rejects one.
 ///
+/// On Windows the output is gpu-next over Direct3D 11 with D3D11VA decode,
+/// and no `gpu-context`: d3d11 has only the one. The quality options are the
+/// same.
+///
 /// `wid` and `vid` are absent on purpose: the plugin writes the host view's
 /// pointer first and `vid=auto` last, since mpv creates the output when
 /// `vid` turns on and reads everything else at that moment.
@@ -30,6 +35,15 @@ import 'video_scaling.dart';
 /// than handing it to mpv, which ignores it on the render API.
 List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
   final target = platform ?? defaultTargetPlatform;
+  if (target == TargetPlatform.windows) {
+    return const [
+      ('vo', 'gpu-next'),
+      ('gpu-api', 'd3d11'),
+      ('target-colorspace-hint', 'no'),
+      ('hwdec', 'd3d11va'),
+      ..._qualityOptions,
+    ];
+  }
   if (target == TargetPlatform.linux) {
     return const [
       ('vo', 'libmpv'),
@@ -48,8 +62,7 @@ List<(String, String)> surfaceAttachOptions({TargetPlatform? platform}) {
   ];
 }
 
-/// mpv's own defaults for the quality options media_kit lowers on every
-/// player for its texture path.
+/// mpv's defaults for the options media_kit lowers on its texture path.
 const _qualityOptions = [
   ('scale', 'lanczos'),
   ('dscale', 'hermite'),

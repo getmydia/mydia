@@ -318,4 +318,47 @@ void main() {
       expect(e.gpuNextRenderer, isFalse);
     });
   });
+
+  group('MpvSurfaceChannel.attach', () {
+    Future<Object?> sent(MpvSurfaceChannel surface) async {
+      Object? arguments;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            expect(call.method, 'attach');
+            arguments = call.arguments;
+            return null;
+          });
+      await surface.attach(5, 0);
+      return arguments;
+    }
+
+    test('sends the attach options', () async {
+      expect(await sent(const MpvSurfaceChannel()), {
+        'handle': 5,
+        'viewId': 0,
+        'options': [
+          for (final (name, value) in surfaceAttachOptions()) [name, value],
+        ],
+      });
+    });
+
+    test('sends the override instead, when given one', () async {
+      expect(
+        await sent(
+          const MpvSurfaceChannel.withAttachOptions([
+            ('vo', 'gpu-next'),
+            ('gpu-api', 'nonexistent'),
+          ]),
+        ),
+        {
+          'handle': 5,
+          'viewId': 0,
+          'options': [
+            ['vo', 'gpu-next'],
+            ['gpu-api', 'nonexistent'],
+          ],
+        },
+      );
+    });
+  });
 }

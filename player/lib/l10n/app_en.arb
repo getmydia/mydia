@@ -1406,6 +1406,8 @@
   "@statsHdrOutput": {"description": "Value of the stats panel HDR row on the macOS video surface when the HDR picture is sent to the screen as HDR. {transfer} is PQ or HLG. {headroom} is how many times brighter than SDR white the screen can draw, to one decimal, for example 13.8.", "placeholders": {"transfer": {"type": "String"}, "headroom": {"type": "String"}}},
   "statsHdrOutputPeak": "HDR output, {transfer}, peak {nits} nits",
   "@statsHdrOutputPeak": {"description": "Value of the stats panel HDR row on the Linux video surface when the HDR picture is sent to the screen as HDR. {transfer} is PQ or HLG. {nits} is the output's peak brightness in nits, a whole number, for example 1000.", "placeholders": {"transfer": {"type": "String"}, "nits": {"type": "String"}}},
+  "statsHdrOutputWindows": "HDR display, {transfer}, {headroom}x",
+  "@statsHdrOutputWindows": {"description": "Value of the stats panel HDR row on the Windows video surface when the HDR picture is sent to the screen as HDR. {transfer} is the output transfer, for example pq. {headroom} is how many times brighter than SDR white the screen can draw, to one decimal, for example 3.0.", "placeholders": {"transfer": {"type": "String"}, "headroom": {"type": "String"}}},
   "statsHdrRpuApplied": "{format}, RPU applied",
   "@statsHdrRpuApplied": {"description": "The source format in the stats panel HDR row when the Dolby Vision metadata (RPU) is being applied. {format} is the format name, for example Dolby Vision 8.", "placeholders": {"format": {"type": "String"}}},
   "statsHdrSourceThenOutput": "{source}, {output}",

@@ -1,4 +1,5 @@
-/// Which video output playback uses on macOS, iOS 16+ and eligible Linux.
+/// Which video output macOS, iOS 16+, Windows and eligible Linux playback
+/// uses.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -28,13 +29,13 @@ int? parseIosMajorVersion(String osVersion) {
 int? currentIosMajorVersion() => ios_os.currentIosMajorVersion();
 
 /// Whether [platform] (with [iosMajorVersion] on iOS) supports the native
-/// mpv gpu-next surface.
+/// mpv gpu-next surface: macOS, iOS 16+, Windows and eligible Linux.
 ///
 /// Treats a `null` [iosMajorVersion] on iOS as unknown (ineligible); callers
 /// resolving the live host OS version should pass [currentIosMajorVersion].
 /// Linux follows the plugin's probe, [linux]: the surface renders only
 /// through the gpu-next render API, so it needs both.
-bool supportsSurface({
+bool supportsMpvSurface({
   required TargetPlatform platform,
   required bool isWeb,
   int? iosMajorVersion,
@@ -44,13 +45,15 @@ bool supportsSurface({
   return switch (platform) {
     TargetPlatform.macOS => true,
     TargetPlatform.iOS => (iosMajorVersion ?? 0) >= minIosHdrMajorVersion,
+    TargetPlatform.windows => true,
     TargetPlatform.linux => linux.surface && linux.gpuNextRenderer,
     _ => false,
   };
 }
 
 /// [texture] is media_kit's stock `Video` widget. [surface] is the mpv
-/// gpu-next platform view that can reach the display's HDR range.
+/// gpu-next output (a platform view on Apple, a host window on Windows, a
+/// Wayland subsurface on Linux) that can reach the display's HDR range.
 enum VideoOutputPath { texture, surface }
 
 /// Which output one playback uses, and whether a failure recorded for this
@@ -59,10 +62,10 @@ typedef VideoOutputChoice = ({VideoOutputPath path, bool failedEarlier});
 
 /// Decides the output for one playback.
 ///
-/// The surface is used only on native macOS, iOS 16+ or eligible Linux, with
-/// the legacy escape hatch off, and unless the surface failed to start on
-/// this very app version. A failure recorded by an older version is ignored,
-/// so an update gets one more try.
+/// The surface is used only on native macOS, iOS 16+, Windows or eligible
+/// Linux, with the legacy escape hatch off, and unless the surface failed to
+/// start on this very app version. A failure recorded by an older version is
+/// ignored, so an update gets one more try.
 VideoOutputPath chooseVideoOutputPath({
   required TargetPlatform platform,
   required bool isWeb,
@@ -73,7 +76,7 @@ VideoOutputPath chooseVideoOutputPath({
   SurfaceEligibility linux = SurfaceEligibility.none,
 }) {
   final eligible =
-      supportsSurface(
+      supportsMpvSurface(
         platform: platform,
         isWeb: isWeb,
         iosMajorVersion: iosMajorVersion,

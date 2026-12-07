@@ -1,5 +1,5 @@
-/// The device-level "use the legacy video output" escape hatch, read when
-/// playback picks its output and written by the diagnostics screen.
+/// The device-level "use the legacy video output" escape hatch,
+/// read when playback picks its output and written by the diagnostics screen.
 library;
 
 import 'package:flutter/foundation.dart';

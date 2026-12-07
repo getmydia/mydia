@@ -1,7 +1,7 @@
 name: CI / Player Desktop
 
 # The player jobs Nix CI does not cover: the Windows and macOS builds, the
-# macOS native tests and the Flatpak checks. Test / Player, Build / Web,
+# macOS and Windows native tests and the Flatpak checks. Test / Player, Build / Web,
 # Build / Linux, Check / Web icons and Build / Android live in ci.yml
 # (.github/ci.md, "ci.yml: the flake-check graph"), so nothing here is a
 # required context and a path filter is safe: a workflow the filter skips
@@ -19,6 +19,9 @@ name: CI / Player Desktop
 #                                  symlink to it, so filtering on the symlink's
 #                                  own path would never fire
 #   rust-toolchain.toml            cargokit pins its Rust toolchain from it
+#   scripts/generate-hdr-fixtures.sh
+#                                  test-windows-native generates its clips
+#                                  with it
 #
 # A pull request that changes only translated ARB files (not the app_en.arb
 # template) runs none of this: translations cannot break a desktop build that
@@ -40,6 +43,7 @@ on:
       - 'native/**'
       - 'priv/graphql/schema.graphql'
       - 'rust-toolchain.toml'
+      - 'scripts/generate-hdr-fixtures.sh'
       - '.github/workflows/ci-player.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -50,6 +54,7 @@ on:
       - 'native/**'
       - 'priv/graphql/schema.graphql'
       - 'rust-toolchain.toml'
+      - 'scripts/generate-hdr-fixtures.sh'
       - '.github/workflows/ci-player.yml'
   workflow_dispatch:
 
@@ -384,6 +389,179 @@ jobs:
             ${{ runner.temp }}/runner-tests-ios.log
             ${{ runner.temp }}/RunnerTests-ios.xcresult
           if-no-files-found: ignore
+          retention-days: 7
+
+  # The Windows surface path on a real runner: integration_test/
+  # windows_libmpv_test.dart (the bundled libmpv is new enough and takes
+  # vo=gpu-next) and integration_test/windows_surface_test.dart (the real
+  # PlayerScreen, Player and runner MpvSurfacePlugin: gpu-next on Direct3D
+  # 11 in the host window, the HDR colorspace hint, detach before disposal,
+  # and the texture fallback when an attach option is refused). Not a
+  # required context, like everything in this workflow.
+  #
+  # GitHub's Windows runners have no GPU: Direct3D 11 there is WARP, the
+  # software rasterizer, and no monitor has Windows HDR on, so the HDR10
+  # case checks only that the output is not PQ. If gpu-next cannot start on
+  # WARP at all, this job is cut back to the build and
+  # windows_libmpv_test.dart, and the surface test runs on a Windows machine
+  # with a GPU instead.
+  #
+  # mpv's verbose log (one file per player) is uploaded on every run: it
+  # holds the swapchain format and colorspace libplacebo picked.
+  test-windows-native:
+    name: Test / Windows native
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The runner's platform-independent C++ (player/windows/runner/tests):
+      # the attach and detach sequences, the serial worker, the host window's
+      # geometry and the display headroom. Configured on its own, so it needs
+      # no Flutter build, and compiled with MSVC, as the runner is. First, so
+      # a broken sequence fails in minutes rather than after the app build.
+      - name: Run the runner's C++ unit tests
+        timeout-minutes: 15
+        run: |
+          build="$(cygpath -m "$RUNNER_TEMP")/runner-tests"
+          cmake -S player/windows/runner/tests -B "$build"
+          cmake --build "$build" --config Release
+          ctest --test-dir "$build" -C Release --output-on-failure
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: player/.fvmrc
+          channel: 'stable'
+
+      - name: Cache pub dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.pub-cache
+            ${{ env.PLAYER_PATH }}/.dart_tool
+          key: ${{ runner.os }}-pub-${{ hashFiles('**/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
+
+      - name: Install dependencies
+        working-directory: ${{ env.PLAYER_PATH }}
+        run: flutter pub get --enforce-lockfile
+
+      - name: Run code generation
+        working-directory: ${{ env.PLAYER_PATH }}
+        run: flutter pub run build_runner build
+
+      # The script needs ffmpeg with zscale, libx265 and libx264. It re-execs
+      # under Nix when any is missing, and there is no Nix here, so check
+      # first and fail with a reason instead of "nix: command not found".
+      # The Dolby Vision clip (and its dovi_tool) is skipped: no test here
+      # plays it.
+      - name: Generate HDR fixtures
+        env:
+          MYDIA_HDR_FIXTURES_SKIP_DV: '1'
+        run: |
+          choco install ffmpeg -y --no-progress
+
+          filters=$(ffmpeg -nostdin -hide_banner -filters)
+          encoders=$(ffmpeg -nostdin -hide_banner -encoders)
+          grep -qw zscale <<<"$filters" || { echo "::error::choco's ffmpeg has no zscale filter"; exit 1; }
+          for need in libx265 libx264; do
+            grep -qw "$need" <<<"$encoders" || { echo "::error::choco's ffmpeg has no $need encoder"; exit 1; }
+          done
+
+          fixtures="$(cygpath -m "$RUNNER_TEMP")/hdr-fixtures"
+          bash scripts/generate-hdr-fixtures.sh "$fixtures"
+          ls -l "$fixtures"
+          echo "HDR_FIXTURES=$fixtures" >> "$GITHUB_ENV"
+          echo "MPV_LOG_DIR=$(cygpath -m "$RUNNER_TEMP")/mpv-logs" >> "$GITHUB_ENV"
+
+      # flutter test builds the Windows debug app (runner, plugin and the
+      # bundled libmpv) and runs both files in it, one after the other.
+      #
+      # Bounded well inside the job's 60 minutes: a wedged mpv blocks the
+      # test's UI isolate, and each case's own 3-minute timeout cannot fire
+      # while it does.
+      #
+      # tool/capture_screen.ps1 runs alongside and saves the composed desktop
+      # every 2 seconds while the test app (mydia-player) is up, so the
+      # artifact shows whether DWM composites the transparent Flutter window
+      # over the mpv host window, or leaves a black rectangle. The SDR and
+      # HDR10 cases hold playback on screen for 6 seconds and log that
+      # window's UTC times; frame names carry the same clock. The capture
+      # never decides the step's result.
+      - name: Run the Windows integration tests
+        working-directory: ${{ env.PLAYER_PATH }}
+        timeout-minutes: 20
+        run: |
+          mkdir -p "$MPV_LOG_DIR"
+          temp=$(cygpath -m "$RUNNER_TEMP")
+          pwsh -NoProfile -File tool/capture_screen.ps1 \
+            -Dir "$temp/screens" -StopFile "$temp/screen-capture.stop" &
+          capture=$!
+
+          status=0
+          flutter test \
+            integration_test/windows_libmpv_test.dart \
+            integration_test/windows_surface_test.dart \
+            -d windows \
+            --dart-define=MYDIA_HDR_FIXTURES="$HDR_FIXTURES" \
+            --dart-define=MYDIA_MPV_LOG="$MPV_LOG_DIR" || status=$?
+
+          touch "$temp/screen-capture.stop"
+          wait "$capture" || true
+          exit "$status"
+
+      - name: Upload the mpv logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-windows-native-mpv-logs
+          path: ${{ runner.temp }}/mpv-logs
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the screen captures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-windows-native-screens
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # Manual runs only: the surface test as a standalone profile app, for a
+      # Windows machine with HDR on (no runner has an HDR display). It reads
+      # its clips from C:/mydia-hdr/fixtures and writes mpv logs to
+      # C:/mydia-hdr/logs; run mydia-player.exe from a console to see results.
+      - name: Build the surface test app for an HDR machine
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: ${{ env.PLAYER_PATH }}
+        timeout-minutes: 20
+        run: |
+          flutter build windows --profile \
+            -t integration_test/windows_surface_test.dart \
+            --dart-define=MYDIA_HDR_FIXTURES=C:/mydia-hdr/fixtures \
+            --dart-define=MYDIA_MPV_LOG=C:/mydia-hdr/logs
+
+      # The Profile build links the same VC++ runtime as Release, so the
+      # artifact needs the same app-local DLLs to start on a clean machine.
+      - name: Bundle VC++ runtime into the surface test app
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: pwsh ${{ env.PLAYER_PATH }}/tool/bundle_windows_runtime.ps1 -ReleaseDir ${{ env.PLAYER_PATH }}/build/windows/x64/runner/Profile
+
+      - name: Upload the surface test app
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-surface-test-app
+          path: ${{ env.PLAYER_PATH }}/build/windows/x64/runner/Profile
           retention-days: 7
 
   flatpak-validate:

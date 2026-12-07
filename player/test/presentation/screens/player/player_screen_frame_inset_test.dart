@@ -47,4 +47,74 @@ void main() {
       },
     );
   });
+
+  group('PlayerScreen.frameBackground', () {
+    test('is transparent over the Windows surface', () {
+      expect(
+        PlayerScreen.frameBackground(
+          showsSurface: true,
+          platform: TargetPlatform.windows,
+        ),
+        Colors.transparent,
+      );
+    });
+
+    test('is transparent over the Linux subsurface', () {
+      expect(
+        PlayerScreen.frameBackground(
+          showsSurface: true,
+          platform: TargetPlatform.linux,
+        ),
+        Colors.transparent,
+      );
+    });
+
+    test('is black on Linux when the surface is not shown', () {
+      expect(
+        PlayerScreen.frameBackground(
+          showsSurface: false,
+          platform: TargetPlatform.linux,
+        ),
+        Colors.black,
+      );
+    });
+
+    test('is black on Windows when the surface is not shown', () {
+      expect(
+        PlayerScreen.frameBackground(
+          showsSurface: false,
+          platform: TargetPlatform.windows,
+        ),
+        Colors.black,
+      );
+    });
+
+    test('is black over the platform-view surfaces', () {
+      for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+        expect(
+          PlayerScreen.frameBackground(showsSurface: true, platform: platform),
+          Colors.black,
+          reason: '$platform',
+        );
+      }
+    });
+
+    testWidgets('playerFrame paints the Scaffold in the given color', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayerScreen.playerFrame(
+            background: Colors.transparent,
+            child: const SizedBox(key: _childKey),
+          ),
+        ),
+      );
+
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+        Colors.transparent,
+      );
+    });
+  });
 }

@@ -1,11 +1,17 @@
-/// The Dart side of `MpvSurfacePlugin`: `macos/Runner/MpvSurface/` on macOS
-/// and iOS, `linux/runner/mpv_surface/` on Linux.
+/// The Dart side of `MpvSurfacePlugin`: `macos/Runner/MpvSurface/` on macOS,
+/// `ios/Runner/MpvSurface/` on iOS, `windows/runner/mpv_surface/` on Windows
+/// and `linux/runner/mpv_surface/` on Linux.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
+    show
+        TargetPlatform,
+        debugPrint,
+        defaultTargetPlatform,
+        kIsWeb,
+        visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,6 +19,15 @@ import 'surface_attach_options.dart';
 
 /// The platform view type the plugin registers.
 const mpvSurfaceViewType = 'mydia/mpv-surface';
+
+/// Whether the surface on [platform] is a Flutter platform view.
+///
+/// False on Windows, where mpv draws into a host window behind the
+/// transparent Flutter window, and on Linux, where it draws into a Wayland
+/// subsurface under the Flutter view: there is no view, and the plugin
+/// ignores the attach's `viewId` (sent as 0).
+bool surfaceUsesPlatformView(TargetPlatform platform) =>
+    platform != TargetPlatform.windows && platform != TargetPlatform.linux;
 
 /// What the host window's screen offers, as the plugin reports it.
 ///
@@ -170,23 +185,29 @@ enum VideoOutputStart {
   lost,
 }
 
-/// Puts an mpv player's video output into a platform view (macOS, iOS) or a
-/// Wayland subsurface under the Flutter view (Linux), and takes it out.
+/// Puts an mpv player's video output into a platform view (macOS, iOS), a
+/// host window behind the Flutter window (Windows) or a Wayland subsurface
+/// under the Flutter view (Linux), and takes it out.
 ///
 /// On macOS every call reaches mpv on the plugin's own serial queue, never on
 /// the main thread: mpv's mac output does `DispatchQueue.main.sync` while it
 /// is created and destroyed. The Linux plugin runs on GTK's main loop.
 abstract interface class MpvSurface {
   /// macOS and iOS: writes `wid` (the view [viewId]), [surfaceAttachOptions],
-  /// then `vid=auto`. Linux: [viewId] is 0, and the plugin writes the
-  /// options, then creates the subsurface at [rect] (the box's global rect
-  /// in logical pixels, scaled by [devicePixelRatio]) and a gpu-next render
-  /// context on it, then writes `vid=auto`. Returns once the writes are
-  /// done, before the output exists. Throws a [PlatformException]
-  /// (`attach-failed`) when mpv or the compositor refuses; the caller still
-  /// detaches. Linux throws `window-gone` instead when the window has
-  /// already been destroyed, which says nothing about this machine's
-  /// surface.
+  /// then `vid=auto`. Windows: the same into its host window, with [viewId]
+  /// 0. Linux: [viewId] is 0, and the plugin writes the options, then
+  /// creates the subsurface at [rect] (the box's global rect in logical
+  /// pixels, scaled by [devicePixelRatio]) and a gpu-next render context on
+  /// it, then writes `vid=auto`. Returns once the writes are done, before
+  /// the output exists.
+  ///
+  /// Throws a [PlatformException] (`attach-failed`) when mpv or the
+  /// compositor refuses: on macOS only `wid` or `vid` (a refused option is
+  /// logged), on Windows any write, the first refusal stopping the sequence.
+  /// `wid` may already be set, so the caller still detaches. Windows throws
+  /// `host-failed` when it could not create the host window, and Linux
+  /// `window-gone` when the window has already been destroyed: failures
+  /// outside mpv that say nothing about this machine's surface.
   Future<void> attach(
     int handle,
     int viewId, {
@@ -234,7 +255,15 @@ abstract interface class MpvSurface {
 
 /// [MpvSurface] over the plugin's method and event channels.
 class MpvSurfaceChannel implements MpvSurface {
-  const MpvSurfaceChannel();
+  const MpvSurfaceChannel() : _attachOptions = null;
+
+  /// Sends [options] with every attach instead of [surfaceAttachOptions]:
+  /// how the Windows integration test makes the plugin refuse one.
+  @visibleForTesting
+  const MpvSurfaceChannel.withAttachOptions(List<(String, String)> options)
+    : _attachOptions = options;
+
+  final List<(String, String)>? _attachOptions;
 
   static const _methods = MethodChannel('mydia/mpv-surface');
   static const _display = EventChannel('mydia/mpv-surface/display');
@@ -290,7 +319,8 @@ class MpvSurfaceChannel implements MpvSurface {
     'handle': handle,
     'viewId': viewId,
     'options': [
-      for (final (name, value) in surfaceAttachOptions()) [name, value],
+      for (final (name, value) in _attachOptions ?? surfaceAttachOptions())
+        [name, value],
     ],
     if (rect != null) 'rect': _rectArg(rect),
     'devicePixelRatio': ?devicePixelRatio,

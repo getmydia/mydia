@@ -4,6 +4,8 @@
 /// and widgets format them here with `context.l10n`.
 library;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:intl/intl.dart';
 
 import '../core/channels/pairing_service.dart';
@@ -552,10 +554,14 @@ extension AppFormatters on AppLocalizations {
         ),
       ),
       HdrTonemapper.edr => () {
-        final output = statsHdrOutput(
-          hdr.transfer ?? '',
-          NumberFormat('0.0', localeName).format(hdr.headroom ?? 1),
-        );
+        final transfer = hdr.transfer ?? '';
+        final headroom = NumberFormat(
+          '0.0',
+          localeName,
+        ).format(hdr.headroom ?? 1);
+        final output = defaultTargetPlatform == TargetPlatform.windows
+            ? statsHdrOutputWindows(transfer, headroom)
+            : statsHdrOutput(transfer, headroom);
         return statsHdrSourceThenOutput(source, output);
       }(),
     };

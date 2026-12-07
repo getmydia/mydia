@@ -246,7 +246,7 @@ class _PlaybackSection extends ConsumerWidget {
     // SurfaceEligibility.none off Linux, without asking the plugin.
     final linux =
         ref.watch(surfaceEligibilityProvider).value ?? SurfaceEligibility.none;
-    final showSurfaceRows = supportsSurface(
+    final showSurfaceOutput = supportsMpvSurface(
       platform: defaultTargetPlatform,
       isWeb: kIsWeb,
       iosMajorVersion: resolvedIosMajorVersion,
@@ -255,7 +255,7 @@ class _PlaybackSection extends ConsumerWidget {
     return SettingsSection(
       label: l10n.settingsPlayback,
       children: [
-        if (showSurfaceRows)
+        if (showSurfaceOutput)
           ..._videoOutputRows(
             context,
             ref,

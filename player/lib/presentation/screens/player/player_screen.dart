@@ -200,7 +200,7 @@ class PlayerScreen extends ConsumerStatefulWidget {
   final MpvSurface? surface;
 
   /// Picks the video output for each playback. Null decides from the
-  /// platform and settings (`resolveVideoOutput`); tests force a path.
+  /// platform and settings (`resolveSurfaceVideoOutput`); tests force a path.
   @visibleForTesting
   final VideoOutputPath Function()? outputPath;
 
@@ -250,22 +250,38 @@ class PlayerScreen extends ConsumerStatefulWidget {
   /// controls keep their own `SafeArea`, and edge-to-edge video is what
   /// video players do.
   ///
-  /// [transparent] is for the Linux surface, which is a Wayland subsurface
-  /// below the Flutter view and shows only through pixels Flutter leaves
-  /// clear. The runner paints the window black behind it until the plugin
-  /// attaches.
-  ///
   /// Public and `@visibleForTesting` so a test can assert the seam directly
   /// (see `player_screen_frame_inset_test.dart`) without mounting the full
   /// screen, which needs a live player controller and platform channels.
+  ///
+  /// [background] is black except over the Windows and Linux surfaces: see
+  /// [frameBackground].
   @visibleForTesting
   static Widget playerFrame({
     required Widget child,
-    bool transparent = false,
+    Color background = Colors.black,
   }) => Scaffold(
-    backgroundColor: transparent ? Colors.transparent : Colors.black,
+    backgroundColor: background,
     body: SafeArea(top: false, child: child),
   );
+
+  /// The frame's color: transparent where the body shows the mpv surface on
+  /// a platform without a platform view, whose video shows only through
+  /// pixels Flutter leaves clear: a host window behind the Flutter window on
+  /// Windows, a Wayland subsurface below the Flutter view on Linux (the
+  /// runner paints the window black behind it until the plugin attaches).
+  /// Black everywhere else, including the error and cast views that replace
+  /// the surface: a failed Linux surface can still be attached under the
+  /// error page, holding its last video frame.
+  @visibleForTesting
+  static Color frameBackground({
+    required bool showsSurface,
+    TargetPlatform? platform,
+  }) =>
+      showsSurface &&
+          !surfaceUsesPlatformView(platform ?? defaultTargetPlatform)
+      ? Colors.transparent
+      : Colors.black;
 
   /// The loading/error state's top bar: the cast capsule alone.
   ///
@@ -3183,7 +3199,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // `ref` is unusable once unmounted; the caller's supersede check then
     // throws before anything is built.
     if (!mounted) return (path: VideoOutputPath.texture, fellBack: null);
-    final choice = await resolveVideoOutput(ref);
+    final choice = await resolveSurfaceVideoOutput(ref);
     return (path: choice.path, fellBack: choice.failedEarlier);
   }
 
@@ -3302,15 +3318,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // media_kit's, with `vo`, `hwdec` and `vid=auto` set by its controller.
     // Nothing has played yet when it runs, unless [lostMidPlayback].
     //
-    // [record] only when mpv rejected gpu-next on macOS (it deselected the
-    // video track), or the Linux plugin refused the attach
-    // ([MpvSurfaceBinding.attachRefused]): those hold for this app version.
-    // A view that never appeared, a refused attach on macOS, a surface the
-    // plugin lost, an output still not up after 2 seconds, or a deselected
-    // video track on Linux costs this playback only, and the next one tries
-    // the surface again. On Linux the attach already built the gpu-next
-    // render context, so a later deselection is this file's, not the
-    // machine's.
+    // [record] when mpv rejected gpu-next on macOS or Windows (it deselected
+    // the video track): that failure holds for this app version. So does an
+    // attach refused on Windows, where any option mpv refuses fails the
+    // attach and would fail the next one the same way, or on Linux, where
+    // the plugin could not build its subsurface or gpu-next render context
+    // (see [surfaceAttachFailureRecords]). Anything else costs this playback
+    // only, and the next one tries the surface again: a view that never
+    // appeared, an attach with no reply in time, a refused attach on macOS,
+    // a surface the plugin lost, an output still not up after 2 seconds, or
+    // a deselected video track on Linux. On Linux the attach already built
+    // the gpu-next render context, so a later deselection is this file's,
+    // not the machine's.
     //
     // A transcode the policy asked for during the start check is dropped:
     // the texture player arms its own verification, which sees again
@@ -3415,12 +3434,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
 
     if (surfaceBinding != null) {
-      final attached = await surfaceBinding.attach();
+      final outcome = await surfaceBinding.attach();
       if (await _bailIfPlayerSuperseded(player, superseded: superseded)) {
         return player;
       }
-      if (!attached) {
-        return fallBackToTexture(record: surfaceBinding.attachRefused);
+      if (outcome != SurfaceAttach.attached) {
+        return fallBackToTexture(
+          record: surfaceAttachFailureRecords(outcome, defaultTargetPlatform),
+        );
       }
     }
     // Hands the backend the media_kit player so the web backend can reach the
@@ -6380,7 +6401,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     final isCasting = ref.watch(isCastingProvider);
     final castSession = ref.watch(castSessionProvider).value;
-    Widget body = _castSupported && isCasting && castSession != null
+    final showsCastPlaceholder =
+        _castSupported && isCasting && castSession != null;
+    // `_buildBody` builds the surface while loading and playing, and the
+    // error view in its place.
+    final showsSurface =
+        !showsCastPlaceholder && _surfaceBinding != null && _error == null;
+    Widget body = showsCastPlaceholder
         ? CastPlaceholderView(
             session: castSession,
             title: widget.title ?? context.l10n.playerUntitled,
@@ -6440,15 +6467,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // screen's own `setState`, so `canPop` has to be recomputed on every
     // notification or it goes stale and back either never exits or always
     // does.
-    // Transparent only while the Linux subsurface is what shows through.
-    // The error page keeps the opaque frame: a failed surface can still be
-    // attached under it, holding its last video frame.
     final frame = PlayerScreen.playerFrame(
+      background: PlayerScreen.frameBackground(showsSurface: showsSurface),
       child: body,
-      transparent:
-          _surfaceBinding != null &&
-          _error == null &&
-          defaultTargetPlatform == TargetPlatform.linux,
     );
 
     BackAction backAction() => PlayerScreen.resolveBackAction(

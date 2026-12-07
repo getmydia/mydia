@@ -27,12 +27,14 @@ class SettingsService {
   static const _librarySortKeyPrefix = 'library_sort_';
   static const _statsOverlayEnabledKey = 'stats_overlay_enabled';
   static const _legacyVideoOutputKey = 'legacy_video_output';
-  static const _surfaceFailedVersionKey = 'video_surface_failed_version';
 
-  // Keys from before the video surface was named for every platform. Read
-  // once by the getters, which move the value to the new key.
-  static const _oldLegacyMacVideoOutputKey = 'legacy_mac_video_output';
-  static const _oldMacSurfaceFailedVersionKey = 'mac_surface_failed_version';
+  /// The key the hatch had while it was macOS only. Read when
+  /// [_legacyVideoOutputKey] is absent, never written or deleted.
+  static const _legacyMacVideoOutputKey = 'legacy_mac_video_output';
+
+  /// Keeps its macOS-era name so a failure recorded by an earlier build
+  /// still counts.
+  static const _surfaceFailedVersionKey = 'mac_surface_failed_version';
   static const _subtitleSizeKey = 'subtitle_size';
   static const _updateTrackKey = 'update_track';
   static const _themePresetKey = 'theme_preset';
@@ -120,33 +122,14 @@ class SettingsService {
     await _write(_statsOverlayEnabledKey, enabled.toString());
   }
 
-  /// Reads [key], moving a value left under [oldKey] onto it first. When both
-  /// exist the new key wins and the old one is dropped.
-  ///
-  /// The move is best effort: a refused write keeps the old key so the next
-  /// read retries, and a refused write or delete still answers with the value
-  /// read.
-  Future<String?> _readMigrating(String key, String oldKey) async {
-    final current = await _storage.read(key);
-    final old = await _storage.read(oldKey);
-    if (old == null) return current;
-    try {
-      if (current == null) await _write(key, old);
-      await _delete(oldKey);
-    } catch (_) {
-      // Left for the next read to retry.
-    }
-    return current ?? old;
-  }
-
   /// Whether playback uses media_kit's texture instead of the mpv gpu-next
   /// surface. Off by default; the escape hatch for a display or driver the
-  /// surface does not suit.
+  /// surface does not suit. Falls back to the macOS-only key an earlier
+  /// build wrote while the new one is unset.
   Future<bool> getLegacyVideoOutput() async {
-    final value = await _readMigrating(
-      _legacyVideoOutputKey,
-      _oldLegacyMacVideoOutputKey,
-    );
+    final value =
+        await _storage.read(_legacyVideoOutputKey) ??
+        await _storage.read(_legacyMacVideoOutputKey);
     return value == 'true';
   }
 
@@ -157,7 +140,7 @@ class SettingsService {
   /// The app version on which the mpv surface failed to start, or null.
   /// A failure only counts against the version that recorded it.
   Future<String?> getSurfaceFailedVersion() =>
-      _readMigrating(_surfaceFailedVersionKey, _oldMacSurfaceFailedVersionKey);
+      _storage.read(_surfaceFailedVersionKey);
 
   Future<void> setSurfaceFailedVersion(String version) async {
     await _write(_surfaceFailedVersionKey, version);

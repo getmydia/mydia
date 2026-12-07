@@ -132,7 +132,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PlayerScreen.playerFrame(
-          transparent: true,
+          background: Colors.transparent,
           child: PlayerVideoSurface(
             binding: binding,
             scaling: VideoScaling.fit,
@@ -185,7 +185,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(await binding.attach(), isTrue);
+    expect(await binding.attach(), SurfaceAttach.attached);
     expect(surface.rects, isEmpty, reason: 'the attach carried the rect');
 
     // A resize and a move in the same frame.
@@ -213,7 +213,7 @@ void main() {
     await tester.pumpWidget(_surfaceAt(binding, rect));
     await tester.pump();
 
-    expect(await binding.attach(), isTrue);
+    expect(await binding.attach(), SurfaceAttach.attached);
 
     final (handle, viewId, sent, dpr) = surface.attaches.single;
     expect(handle, 4);
@@ -231,7 +231,7 @@ void main() {
     final surface = _Surface();
     final binding = _binding(surface);
 
-    bool? attached;
+    SurfaceAttach? attached;
     unawaited(binding.attach().then((v) => attached = v));
     await tester.pump();
     expect(surface.attaches, isEmpty, reason: 'no box has been laid out');
@@ -242,7 +242,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(attached, isTrue);
+    expect(attached, SurfaceAttach.attached);
     expect(surface.attaches.single, (
       4,
       0,
@@ -266,7 +266,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(await binding.attach(), isTrue);
+    expect(await binding.attach(), SurfaceAttach.attached);
 
     var lost = false;
     unawaited(binding.lost.then((_) => lost = true));

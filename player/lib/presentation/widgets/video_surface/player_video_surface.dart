@@ -1,5 +1,6 @@
-/// The video surface: mpv's gpu-next output under Flutter's subtitles and
-/// chrome. On macOS and iOS it is a platform view; on Linux it is a Wayland
+/// The mpv video surface: mpv's gpu-next output under Flutter's subtitles
+/// and chrome. On macOS and iOS it is a platform view; on Windows it is a
+/// host window behind the Flutter window; on Linux it is a Wayland
 /// subsurface the plugin places under the Flutter view, behind a transparent
 /// box that reports where it is.
 ///
@@ -37,17 +38,64 @@ import 'surface_subtitle_lift.dart';
 /// missing, not slow.
 const _viewCreationTimeout = Duration(seconds: 5);
 
-/// How long a detach waits for the plugin's reply. The plugin itself gives
-/// up on `current-vo` after 3 seconds; this also bounds the `vid=no` write
-/// before that, and a serial queue held up by an mpv core that stopped
-/// answering. On expiry the plugin keeps the host views alive, so the
-/// player may still be disposed.
-const _detachReplyTimeout = Duration(seconds: 5);
+/// How long a detach waits for the plugin's reply.
+///
+/// The plugin runs every call on one serial queue, so the reply can sit
+/// behind an `awaitVideoOutput` still polling (up to 2 seconds) before the
+/// detach's own `current-vo` poll (up to 3 seconds) even starts. 7 seconds
+/// is that 2 + 3 plus slack for the writes around them. Expiring sooner
+/// would let the caller dispose the player, freeing the mpv handle, while
+/// the queue is still reading properties of it. Past this bound the queue
+/// is stuck on an mpv core that stopped answering; the plugin keeps the
+/// host views alive, so the player may still be disposed.
+const _detachReplyTimeout = Duration(seconds: 7);
 
 /// How long the attach writes may take. They are a handful of option
 /// writes; no reply by then means the plugin's queue is stuck, and the
 /// playback goes to the texture instead of waiting on it.
 const _attachReplyTimeout = Duration(seconds: 5);
+
+/// The error code the plugins give an attach that mpv or the compositor
+/// refused: a write of `wid`, `vid` or (on Windows) any attach option failed,
+/// or (on Linux) the plugin could not build its subsurface, 10-bit EGL
+/// surface or gpu-next render context.
+const surfaceAttachRefusedCode = 'attach-failed';
+
+/// What [MpvSurfaceBinding.attach] came to.
+enum SurfaceAttach {
+  /// The output is in the surface.
+  attached,
+
+  /// mpv refused an attach write ([surfaceAttachRefusedCode]): this libmpv
+  /// cannot run the surface as configured.
+  refused,
+
+  /// The surface could not be used this time, for a reason that says
+  /// nothing about the libmpv: the platform view (or, on Linux, the box's
+  /// first rect) never appeared, the plugin did not reply in time, was
+  /// unavailable, failed outside mpv (the Windows host window, a Linux
+  /// window already gone), or lost the surface during the attach.
+  unavailable,
+
+  /// [MpvSurfaceBinding.detach] ran first.
+  cancelled,
+}
+
+/// Whether a failed attach is recorded against the app version, so later
+/// playbacks take the texture path until an update.
+///
+/// Only a refusal on Windows or Linux. Windows refuses on any attach option
+/// mpv rejects, and the Linux plugin when it cannot build the subsurface,
+/// its 10-bit EGL surface or the gpu-next render context; the next playback
+/// would be refused the same way. On macOS and iOS a refused attach costs
+/// this playback only. Every other outcome may be transient (a minimized
+/// window, a busy queue), so it never records.
+bool surfaceAttachFailureRecords(
+  SurfaceAttach outcome,
+  TargetPlatform platform,
+) =>
+    outcome == SurfaceAttach.refused &&
+    (platform == TargetPlatform.windows || platform == TargetPlatform.linux);
 
 /// The surface's hold on one [Player]: its platform view (or, on Linux, the
 /// box's rect), its handle while attached, and the panscan it last sent.
@@ -57,7 +105,19 @@ const _attachReplyTimeout = Duration(seconds: 5);
 /// be a new `NSView`, and the old one leaving its window detaches the
 /// output.
 class MpvSurfaceBinding {
-  MpvSurfaceBinding({required this.player, required this.surface});
+  MpvSurfaceBinding({required this.player, required this.surface}) {
+    // Without a platform view there is nothing to wait for: the plugin
+    // ignores the view id. Completed here, not when the surface widget is
+    // built, so an attach whose widget is not on screen (a minimized
+    // window, the cast placeholder) does not wait for a view that never
+    // comes. Linux has no view either, but its attach needs the box's rect,
+    // so the first rect completes it instead (see [_onRect]).
+    final platform = defaultTargetPlatform;
+    if (!surfaceUsesPlatformView(platform) &&
+        platform != TargetPlatform.linux) {
+      _viewId.complete(0);
+    }
+  }
 
   final Player player;
   final MpvSurface surface;
@@ -84,20 +144,11 @@ class MpvSurfaceBinding {
   /// (a failed swap or a lost EGL context on its render thread). The plugin
   /// has torn the surface down by then and leaves mpv alone from there on,
   /// so the playback goes on with the texture, without recording a failure.
-  /// Never completes on macOS or iOS.
+  /// Never completes on macOS, iOS or Windows.
   Future<void> get lost => _lost.future;
 
   /// Whether [lost] has completed.
   bool get isLost => _lost.isCompleted;
-
-  /// Linux: the plugin answered the attach with `attach-failed`, so it could
-  /// not build the subsurface, its 10-bit EGL surface or the gpu-next render
-  /// context. Like mpv rejecting gpu-next, that holds for this app version.
-  /// Stays false on macOS and iOS, whose refused `wid` or `vid` costs only
-  /// the one playback, and for a view that never appeared or a reply that
-  /// never came.
-  bool get attachRefused => _attachRefused;
-  bool _attachRefused = false;
 
   /// The `target-colorspace-hint` mpv has: the attach options' until the
   /// source's gamma is known.
@@ -152,25 +203,25 @@ class MpvSurfaceBinding {
   }
 
   /// Waits for the platform view (on Linux, the box's first rect) and the
-  /// player's handle, then attaches. False when the surface cannot be used:
-  /// the view never appeared, the plugin refused or lost it, or [detach] ran
-  /// first.
-  Future<bool> attach() async {
+  /// player's handle, then attaches. Anything but [SurfaceAttach.attached]
+  /// means the surface cannot be used for this playback;
+  /// [surfaceAttachFailureRecords] says whether for longer.
+  Future<SurfaceAttach> attach() async {
     final int viewId;
     final int handle;
     try {
       final view = await _unlessCancelled(_viewId.future)
           .timeout(_viewCreationTimeout);
-      if (view == null) return false;
+      if (view == null) return SurfaceAttach.cancelled;
       viewId = view;
       final resolved = await _unlessCancelled(player.handle);
-      if (resolved == null) return false;
+      if (resolved == null) return SurfaceAttach.cancelled;
       handle = resolved;
     } on TimeoutException {
       debugPrint('[MpvSurface] platform view never appeared');
-      return false;
+      return SurfaceAttach.unavailable;
     }
-    if (_cancelled.isCompleted) return false;
+    if (_cancelled.isCompleted) return SurfaceAttach.cancelled;
     // Before the call, so a detach racing this attach still detaches it:
     // the plugin runs both on one serial queue, in the order they arrive.
     _handle = handle;
@@ -189,26 +240,31 @@ class MpvSurfaceBinding {
           .timeout(_attachReplyTimeout);
     } on PlatformException catch (e) {
       debugPrint('[MpvSurface] attach failed: ${e.code} ${e.message}');
-      _attachRefused =
-          defaultTargetPlatform == TargetPlatform.linux &&
-          e.code == 'attach-failed';
-      return false;
+      return e.code == surfaceAttachRefusedCode
+          ? SurfaceAttach.refused
+          : SurfaceAttach.unavailable;
+    } on MissingPluginException {
+      debugPrint('[MpvSurface] no native surface plugin on this platform');
+      return SurfaceAttach.unavailable;
     } on TimeoutException {
       // The caller's teardown detaches whatever the writes got to.
       debugPrint(
         '[MpvSurface] attach got no reply within '
         '${_attachReplyTimeout.inSeconds}s',
       );
-      return false;
+      return SurfaceAttach.unavailable;
     }
     // A detach sent while the attach was in flight is already queued behind
     // it: nothing more may go to a handle on its way out.
-    if (_cancelled.isCompleted || isLost) return false;
+    if (_cancelled.isCompleted) return SurfaceAttach.cancelled;
+    // Lost between the writes and here: nothing to record, the plugin has
+    // already torn the surface down.
+    if (isLost) return SurfaceAttach.unavailable;
     final scaling = _scaling;
     if (scaling != null) await _sendScaling(handle, scaling);
-    if (_cancelled.isCompleted) return false;
+    if (_cancelled.isCompleted) return SurfaceAttach.cancelled;
     _followColorspace(handle);
-    return true;
+    return SurfaceAttach.attached;
   }
 
   /// Turns `target-colorspace-hint` on for an HDR source and off for SDR,
@@ -371,6 +427,11 @@ class _PlayerVideoSurfaceState extends State<PlayerVideoSurface> {
                 devicePixelRatio: View.of(context).devicePixelRatio,
                 onRect: binding._onRect,
               ),
+              // On Windows mpv draws behind the Flutter window, which shows
+              // through wherever Flutter paints nothing.
+              TargetPlatform.windows => const ColoredBox(
+                color: Color(0x00000000),
+              ),
               TargetPlatform.iOS => ColoredBox(
                 color: const Color(0xFF000000),
                 child: UiKitView(
@@ -512,14 +573,14 @@ class _RenderSurfaceRectBox extends RenderBox {
 ///
 /// Takes its reads before any await, so it is safe from a `State` that may
 /// unmount meanwhile.
-Future<VideoOutputChoice> resolveVideoOutput(WidgetRef ref) async {
+Future<VideoOutputChoice> resolveSurfaceVideoOutput(WidgetRef ref) async {
   final settings = ref.read(coreSettingsServiceProvider);
   final readVersion = ref.read(installedVersionReaderProvider);
   final eligibility = ref.read(surfaceEligibilityProvider.future);
   final linux = defaultTargetPlatform == TargetPlatform.linux
       ? await eligibility
       : SurfaceEligibility.none;
-  if (!supportsSurface(
+  if (!supportsMpvSurface(
     platform: defaultTargetPlatform,
     isWeb: kIsWeb,
     iosMajorVersion: currentIosMajorVersion(),

@@ -100,21 +100,26 @@ const DeviceProfile _staticNativeProfile = DeviceProfile(
 /// keeps the unconstrained claim: mpv software-decodes 10-bit HEVC there
 /// perfectly well.
 Future<DeviceProfile> detectDeviceProfile({
-  Future<VideoOutputPath> Function()? resolveOutputPath,
+  Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
   Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
 }) async {
   var profile = await _probeMpvProfile();
 
-  // macOS, iOS and Linux claim HDR from the output that will render it, not
-  // the desktop set: see [macHdrFormats], [iosHdrFormats], [linuxHdrFormats].
-  if (Platform.isMacOS || Platform.isIOS || Platform.isLinux) {
+  // macOS, iOS, Windows and Linux claim HDR from the output that will render
+  // it, not the desktop set: see [macHdrFormats], [iosHdrFormats],
+  // [windowsHdrFormats], [linuxHdrFormats].
+  if (Platform.isMacOS ||
+      Platform.isIOS ||
+      Platform.isWindows ||
+      Platform.isLinux) {
     profile = profile.copyWith(
       hdrFormats: await nativeProfileHdrFormats(
         isMacOS: Platform.isMacOS,
         isIOS: Platform.isIOS,
+        isWindows: Platform.isWindows,
         isLinux: Platform.isLinux,
         resolveLinuxEligibility: resolveLinuxEligibility,
-        resolvePath: resolveOutputPath,
+        resolvePath: resolveSurfaceOutputPath,
       ),
     );
   }

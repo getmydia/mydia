@@ -52,20 +52,71 @@ class _FakeSurface implements MpvSurface {
   Stream<int> get surfaceLost => const Stream.empty();
 }
 
-class _FakePlayer extends PlatformPlayer {
-  _FakePlayer() : super(configuration: const PlayerConfiguration());
+/// Records the plugin calls in order; [attach] stays pending until
+/// [attachReply] completes.
+class _RecordingSurface implements MpvSurface {
+  final calls = <String>[];
+  final attachReply = Completer<void>();
 
   @override
-  Future<int> get handle => Completer<int>().future;
+  Future<void> attach(
+    int handle,
+    int viewId, {
+    Rect? rect,
+    double? devicePixelRatio,
+  }) {
+    calls.add('attach($handle, $viewId)');
+    return attachReply.future;
+  }
+
+  @override
+  Future<void> setRect(int handle, Rect rect, double devicePixelRatio) async {}
+
+  @override
+  Future<SurfaceEligibility> eligibility() async => SurfaceEligibility.none;
+
+  @override
+  Future<AppliedTarget?> appliedTarget(int handle) async => null;
+
+  @override
+  Future<VideoOutputStart> awaitVideoOutput(int handle) async =>
+      VideoOutputStart.started;
+
+  @override
+  Future<void> setOption(int handle, String name, String value) async {}
+
+  @override
+  Future<void> detach(int handle) async => calls.add('detach($handle)');
+
+  @override
+  Stream<DisplayInfo> get display => const Stream.empty();
+
+  @override
+  Stream<int> get surfaceLost => const Stream.empty();
+}
+
+class _FakePlayer extends PlatformPlayer {
+  _FakePlayer({this.resolvedHandle})
+    : super(configuration: const PlayerConfiguration());
+
+  final int? resolvedHandle;
+
+  @override
+  Future<int> get handle {
+    final resolved = resolvedHandle;
+    return resolved == null ? Completer<int>().future : Future.value(resolved);
+  }
 
   @override
   // ignore: must_call_super, the fake has no native player to release.
   Future<void> dispose() async {}
 }
 
-Future<void> _mountSurface(
+Future<MpvSurfaceBinding> _mountSurface(
   WidgetTester tester, {
   required TargetPlatform platform,
+  MpvSurface? surface,
+  int? handle,
 }) async {
   debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -80,8 +131,8 @@ Future<void> _mountSurface(
     ),
   );
   final binding = MpvSurfaceBinding(
-    player: Player(platformPlayer: _FakePlayer()),
-    surface: _FakeSurface(),
+    player: Player(platformPlayer: _FakePlayer(resolvedHandle: handle)),
+    surface: surface ?? _FakeSurface(),
   );
   await tester.pumpWidget(
     Directionality(
@@ -94,6 +145,7 @@ Future<void> _mountSurface(
     ),
   );
   await tester.pump();
+  return binding;
 }
 
 Future<VideoOutputChoice> _resolveOnPlatform(
@@ -119,7 +171,7 @@ Future<VideoOutputChoice> _resolveOnPlatform(
       ),
     ),
   );
-  return resolveVideoOutput(capturedRef);
+  return resolveSurfaceVideoOutput(capturedRef);
 }
 
 void main() {
@@ -141,7 +193,69 @@ void main() {
     expect(tester.widget<AppKitView>(finder).viewType, mpvSurfaceViewType);
   });
 
-  group('resolveVideoOutput', () {
+  group('on Windows', () {
+    testWidgets('builds no platform view over a transparent backdrop', (
+      tester,
+    ) async {
+      await _mountSurface(tester, platform: TargetPlatform.windows);
+
+      expect(find.byType(AppKitView), findsNothing);
+      expect(find.byType(UiKitView), findsNothing);
+      final backdrop = tester.widget<ColoredBox>(
+        find
+            .descendant(
+              of: find.byType(PlayerVideoSurface),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(backdrop.color, const Color(0x00000000));
+    });
+
+    testWidgets('attaches with view id 0 without waiting for a view', (
+      tester,
+    ) async {
+      final surface = _RecordingSurface();
+      final binding = await _mountSurface(
+        tester,
+        platform: TargetPlatform.windows,
+        surface: surface,
+        handle: 42,
+      );
+
+      final attached = binding.attach();
+      await tester.pump();
+      expect(surface.calls, ['attach(42, 0)']);
+
+      surface.attachReply.complete();
+      expect(await attached, SurfaceAttach.attached);
+      await binding.detach();
+    });
+
+    testWidgets('a detach during a pending attach still detaches after it', (
+      tester,
+    ) async {
+      final surface = _RecordingSurface();
+      final binding = await _mountSurface(
+        tester,
+        platform: TargetPlatform.windows,
+        surface: surface,
+        handle: 42,
+      );
+
+      final attached = binding.attach();
+      await tester.pump();
+      expect(surface.calls, ['attach(42, 0)']);
+
+      final detached = binding.detach();
+      surface.attachReply.complete();
+      await detached;
+      expect(await attached, SurfaceAttach.cancelled);
+      expect(surface.calls, ['attach(42, 0)', 'detach(42)']);
+    });
+  });
+
+  group('resolveSurfaceVideoOutput', () {
     testWidgets('returns surface on macOS when eligible', (tester) async {
       final choice = await _resolveOnPlatform(
         tester,
@@ -150,7 +264,17 @@ void main() {
       expect(choice, (path: VideoOutputPath.surface, failedEarlier: false));
     });
 
-    testWidgets('returns texture on non-Apple platforms', (tester) async {
+    testWidgets('returns surface on Windows when eligible', (tester) async {
+      final choice = await _resolveOnPlatform(
+        tester,
+        platform: TargetPlatform.windows,
+      );
+      expect(choice, (path: VideoOutputPath.surface, failedEarlier: false));
+    });
+
+    testWidgets('returns texture on platforms without the surface', (
+      tester,
+    ) async {
       final choice = await _resolveOnPlatform(
         tester,
         platform: TargetPlatform.android,

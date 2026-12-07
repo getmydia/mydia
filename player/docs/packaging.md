@@ -26,6 +26,49 @@ which is why it can survive releases unnoticed. Until this lands, testing a
 Windows build on a fresh VM needs `vc_redist.x64.exe`
 (https://aka.ms/vs/17/release/vc_redist.x64.exe) run once first.
 
+## The Windows libmpv is a current shinchiro build
+
+media_kit's `media_kit_libs_windows_video` ships mpv 0.36 (2023), too old for
+`gpu-next` HDR output on d3d11. `player/pubspec.yaml` overrides it through
+`dependency_overrides` with `packages/media_kit_libs_windows_video_hdr`, which
+downloads a release of shinchiro/mpv-winbuild-cmake (currently `20261204`, mpv
+0.42, the plain `x86_64` build) and verifies its MD5. The package README has
+the bump steps; after one, run `integration_test/windows_libmpv_test.dart`.
+
+That build is GPLv3, not LGPL: its statically linked FFmpeg is configured with
+`--enable-gpl --enable-version3`. Distributing the Windows player must follow
+GPLv3 terms for `libmpv-2.dll`, which means shipping or offering the
+corresponding source, not only the build recipe. For release `20261204` that is:
+
+- mpv at commit `97f1d50712` (the `git-97f1d50712` in the archive name), from
+  github.com/mpv-player/mpv.
+- shinchiro/mpv-winbuild-cmake at release tag `20261204`
+  (github.com/shinchiro/mpv-winbuild-cmake), whose `packages/*.cmake` name
+  every library the DLL links.
+
+The recipe's FFmpeg and libplacebo packages (and some others) name no git tag,
+so they fetch the branch head at build time; checking the tag out later does not
+reproduce that source. Pin every package to the revision the release built:
+
+- the recipe itself at `75033c1e5b`, the commit release `20261204` was built
+  from (its workflow run started `2026-12-04T00:00:02Z`);
+- FFmpeg at `2c28a8c9a` (the `git-2c28a8c9a` in the release's FFmpeg asset
+  names);
+- every other git package at its last commit before that run started
+  (`git rev-list -1 --before=2026-12-04T00:00:02Z HEAD` in its checkout);
+  packages fetched as tarballs are pinned by URL and hash in
+  `packages/*.cmake` already.
+
+Procedure: configure an `x86_64` build directory of the recipe at `75033c1e5b`
+as its README describes and run `ninja download`, which fetches every
+package's source without compiling. Check each git package out at the revision
+above (mpv at `97f1d50712`), then pack every package source into one archive.
+The archive changes only when the pin does. `docs/contributing/releasing.md`
+uploads it to every draft release before the release workflow publishes.
+Answer any request for the source with the same archive. The build recipe is
+how the DLL is reproduced and does not replace the source. macOS and iOS use
+their own libmpv (`playback.md`, "The libmpv build").
+
 ## Getting a Windows VM for player testing
 
 `compose.windows.yml` at the repo root runs a `dockurr/windows` VM. Web viewer on

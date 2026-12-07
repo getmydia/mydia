@@ -15,7 +15,7 @@ import 'video_output.dart';
 const _hevcMain10 = 'video/mp4; codecs="hvc1.2.4.L153.B0"';
 
 Future<DeviceProfile> detectDeviceProfile({
-  Future<VideoOutputPath> Function()? resolveOutputPath,
+  Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
   Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
 }) async {
   final highDynamicRange = _displayIsHdr();

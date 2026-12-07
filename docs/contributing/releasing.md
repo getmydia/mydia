@@ -54,7 +54,18 @@ Pinning also fixes what the release contains. Anything merged to master after
 this point is simply not in the release, which is what you want, and the
 workflow tells you about it rather than absorbing it silently.
 
-**3. Dispatch the workflow.**
+**3. Attach the Windows libmpv source.** The Windows player bundles a GPLv3
+`libmpv-2.dll`, so each release carries its corresponding source. Build the
+archive as `player/docs/packaging.md` describes ("The Windows libmpv is a
+current shinchiro build"), or reuse the last one if the libmpv pin has not
+changed. Upload it to the draft before dispatching, because a published
+release cannot take new assets:
+
+```bash
+gh release upload v0.13.0 libmpv-source-20261204.tar.xz --repo getmydia/mydia
+```
+
+**4. Dispatch the workflow.**
 
 ```bash
 gh workflow run release.yml --repo getmydia/mydia -f version=v0.13.0

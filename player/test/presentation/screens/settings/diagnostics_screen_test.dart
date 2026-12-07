@@ -25,7 +25,7 @@ import '../../../test_utils/mock_auth_storage.dart';
 import '../../../test_utils/mydia_test_source.dart';
 import '../../../test_utils/toast_harness.dart';
 
-/// Holds each macOS output read until the test releases it.
+/// Holds each video output read until the test releases it.
 class _HeldOutputReads extends SettingsService {
   _HeldOutputReads() : super(storage: MockAuthStorage());
 
@@ -303,6 +303,22 @@ void main() {
       }
     });
 
+    testWidgets('is present on Windows', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        await _pump(
+          tester,
+          status: const P2pStatus.initial(),
+          settings: SettingsService(storage: MockAuthStorage()),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const Key('legacy-video-output')), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     testWidgets('waits for both reads before reporting an output', (
       tester,
     ) async {
@@ -444,7 +460,7 @@ void main() {
     });
 
     testWidgets('is absent on other platforms', (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
       try {
         await _pump(tester, status: const P2pStatus.initial());
 

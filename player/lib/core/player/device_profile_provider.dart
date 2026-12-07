@@ -66,15 +66,15 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
   // Notifier's `state =`. applyDetectedProfile preserves that contract: its
   // own fetch-log clear is awaited inside this same continuation, never by
   // the provider body above.
-  // macOS, iOS and Linux claim HDR from their output path, decided the way
-  // the player screen decides it, and never through `watch`. Linux's probe
-  // is [surfaceEligibilityProvider], the one the player screen asks, so the
-  // claim and the output share it; off Linux it answers none without asking
-  // the plugin. Taken here rather than after the probe's awaits, when this
-  // provider's `ref` may already be gone.
+  // macOS, iOS, Windows and Linux claim HDR from their output path, decided
+  // the way the player screen decides it, and never through `watch`. Linux's
+  // probe is [surfaceEligibilityProvider], the one the player screen asks, so
+  // the claim and the output share it; off Linux it answers none without
+  // asking the plugin. Taken here rather than after the probe's awaits, when
+  // this provider's `ref` may already be gone.
   final linuxEligibility = ref.read(surfaceEligibilityProvider.future);
   Future<SurfaceEligibility> resolveLinuxEligibility() => linuxEligibility;
-  Future<VideoOutputPath> resolveOutputPath() async {
+  Future<VideoOutputPath> resolveSurfaceOutputPath() async {
     final settings = ref.read(coreSettingsServiceProvider);
     final readVersion = ref.read(installedVersionReaderProvider);
     final eligibility = resolveLinuxEligibility();
@@ -89,7 +89,7 @@ final deviceProfileHolderProvider = Provider<DeviceProfileHolder>((ref) {
 
   unawaited(
     detectDeviceProfile(
-      resolveOutputPath: resolveOutputPath,
+      resolveSurfaceOutputPath: resolveSurfaceOutputPath,
       resolveLinuxEligibility: resolveLinuxEligibility,
     ).then((profile) async {
       final eligibility = await resolveLinuxEligibility();
@@ -148,6 +148,7 @@ Future<void> applyDetectedProfile(
     final nextHdr = switch (target) {
       TargetPlatform.iOS => iosHdrFormats(pendingPath),
       TargetPlatform.macOS => macHdrFormats(pendingPath),
+      TargetPlatform.windows => windowsHdrFormats(pendingPath),
       TargetPlatform.linux => linuxHdrFormats(
         pendingPath,
         gpuNextRenderer: gpuNextRenderer,
@@ -172,17 +173,17 @@ Future<void> applyDetectedProfile(
   }
 }
 
-/// Updates [holder.profile]'s `hdrFormats` to match the active output [path]
-/// on macOS, iOS and Linux, and clears [fetchLog] when the advertised HDR
-/// tokens change so cached `directPlaySupported` / `streamingCandidates`
-/// answers are refreshed. Linux also needs [gpuNextRenderer], from
-/// [surfaceEligibilityProvider].
+/// Updates [holder.profile]'s `hdrFormats` to match the active
+/// surface-capable output [path] (macOS, iOS, Windows and Linux), and clears
+/// [fetchLog] when the advertised HDR tokens change so cached
+/// `directPlaySupported` / `streamingCandidates` answers are refreshed. Linux
+/// also needs [gpuNextRenderer], from [surfaceEligibilityProvider].
 ///
 /// If called before the initial probe settles (`holder.profile == null`),
 /// records [path] on `holder.pendingSurfaceOutputPath` so
 /// [applyDetectedProfile] applies it as soon as the profile is assigned.
-/// No-op on web, on other platforms, or when the HDR token list is
-/// unchanged.
+/// No-op on web, on platforms without a surface path, or when the HDR token
+/// list is unchanged.
 Future<void> syncSurfaceProfileHdrFormats(
   DeviceProfileHolder holder,
   VideoOutputPath path,
@@ -196,6 +197,7 @@ Future<void> syncSurfaceProfileHdrFormats(
   final nextHdr = switch (target) {
     TargetPlatform.iOS => iosHdrFormats(path),
     TargetPlatform.macOS => macHdrFormats(path),
+    TargetPlatform.windows => windowsHdrFormats(path),
     TargetPlatform.linux => linuxHdrFormats(
       path,
       gpuNextRenderer: gpuNextRenderer,
@@ -216,7 +218,7 @@ Future<void> syncSurfaceProfileHdrFormats(
     await fetchLog.clearAll();
   } catch (error, stackTrace) {
     debugPrint(
-      'Failed to clear fetch log after the output path changed: $error',
+      'Failed to clear fetch log after surface output path changed: $error',
     );
     debugPrintStack(stackTrace: stackTrace);
   }

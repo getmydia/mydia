@@ -28,10 +28,36 @@ void main() {
 
   test('other platforms keep the texture', () {
     for (final p in TargetPlatform.values.where(
-      (p) => p != TargetPlatform.macOS,
+      (p) => p != TargetPlatform.macOS && p != TargetPlatform.windows,
     )) {
       expect(_choose(platform: p), VideoOutputPath.texture, reason: '$p');
     }
+  });
+
+  test('Windows with nothing against it uses the surface', () {
+    expect(
+      chooseVideoOutputPath(
+        platform: TargetPlatform.windows,
+        legacyHatch: false,
+        failedVersion: null,
+        appVersion: '1.0.0',
+        isWeb: false,
+      ),
+      VideoOutputPath.surface,
+    );
+  });
+
+  test('the legacy hatch forces the texture on Windows', () {
+    expect(
+      chooseVideoOutputPath(
+        platform: TargetPlatform.windows,
+        legacyHatch: true,
+        failedVersion: null,
+        appVersion: '1.0.0',
+        isWeb: false,
+      ),
+      VideoOutputPath.texture,
+    );
   });
 
   test('web keeps the texture', () {
@@ -164,14 +190,14 @@ void main() {
     });
   });
 
-  group('supportsSurface', () {
+  group('supportsMpvSurface', () {
     test('returns true on native macOS and iOS 16+', () {
       expect(
-        supportsSurface(platform: TargetPlatform.macOS, isWeb: false),
+        supportsMpvSurface(platform: TargetPlatform.macOS, isWeb: false),
         isTrue,
       );
       expect(
-        supportsSurface(
+        supportsMpvSurface(
           platform: TargetPlatform.iOS,
           isWeb: false,
           iosMajorVersion: 16,
@@ -179,7 +205,7 @@ void main() {
         isTrue,
       );
       expect(
-        supportsSurface(
+        supportsMpvSurface(
           platform: TargetPlatform.iOS,
           isWeb: false,
           iosMajorVersion: 18,
@@ -188,15 +214,26 @@ void main() {
       );
     });
 
+    test('returns true on native Windows and false on Windows web', () {
+      expect(
+        supportsMpvSurface(platform: TargetPlatform.windows, isWeb: false),
+        isTrue,
+      );
+      expect(
+        supportsMpvSurface(platform: TargetPlatform.windows, isWeb: true),
+        isFalse,
+      );
+    });
+
     test(
       'returns false on web, iOS < 16, unknown iOS, and other platforms',
       () {
         expect(
-          supportsSurface(platform: TargetPlatform.macOS, isWeb: true),
+          supportsMpvSurface(platform: TargetPlatform.macOS, isWeb: true),
           isFalse,
         );
         expect(
-          supportsSurface(
+          supportsMpvSurface(
             platform: TargetPlatform.iOS,
             isWeb: true,
             iosMajorVersion: 17,
@@ -204,7 +241,7 @@ void main() {
           isFalse,
         );
         expect(
-          supportsSurface(
+          supportsMpvSurface(
             platform: TargetPlatform.iOS,
             isWeb: false,
             iosMajorVersion: 15,
@@ -212,7 +249,7 @@ void main() {
           isFalse,
         );
         expect(
-          supportsSurface(
+          supportsMpvSurface(
             platform: TargetPlatform.iOS,
             isWeb: false,
             iosMajorVersion: null,
@@ -220,7 +257,11 @@ void main() {
           isFalse,
         );
         expect(
-          supportsSurface(platform: TargetPlatform.android, isWeb: false),
+          supportsMpvSurface(platform: TargetPlatform.android, isWeb: false),
+          isFalse,
+        );
+        expect(
+          supportsMpvSurface(platform: TargetPlatform.linux, isWeb: false),
           isFalse,
         );
       },

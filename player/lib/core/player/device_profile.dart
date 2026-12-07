@@ -97,15 +97,15 @@ class DeviceProfile {
 /// profile since there is nothing to probe. See `device_profile_native.dart`
 /// and `device_profile_web.dart`.
 ///
-/// [resolveOutputPath] decides the output path on macOS, iOS and Linux, which
-/// the HDR claim follows; it is ignored elsewhere. [resolveLinuxEligibility]
-/// answers the libmpv renderer question on Linux and defaults to
-/// [SurfaceEligibility.none].
+/// [resolveSurfaceOutputPath] decides the macOS, iOS, Windows or Linux output
+/// path, which the HDR claim follows; it is ignored on every other platform.
+/// [resolveLinuxEligibility] answers the libmpv renderer question on Linux
+/// and defaults to [SurfaceEligibility.none].
 Future<DeviceProfile> detectDeviceProfile({
-  Future<VideoOutputPath> Function()? resolveOutputPath,
+  Future<VideoOutputPath> Function()? resolveSurfaceOutputPath,
   Future<SurfaceEligibility> Function()? resolveLinuxEligibility,
 }) => platform.detectDeviceProfile(
-  resolveOutputPath: resolveOutputPath,
+  resolveSurfaceOutputPath: resolveSurfaceOutputPath,
   resolveLinuxEligibility: resolveLinuxEligibility,
 );
 
@@ -138,8 +138,8 @@ class DeviceProfileHolder {
   /// the global.
   static final DeviceProfileHolder instance = DeviceProfileHolder();
 
-  /// Null until the probe resolves, then kept in sync with the active output
-  /// path when [syncSurfaceProfileHdrFormats] runs.
+  /// Null until the probe resolves, then kept in sync with the active surface
+  /// output path when [syncSurfaceProfileHdrFormats] runs.
   DeviceProfile? get profile => _profile;
   set profile(DeviceProfile? value) {
     _profile = value;
@@ -168,7 +168,7 @@ class DeviceProfileHolder {
         .timeout(timeout, onTimeout: () => _profile);
   }
 
-  /// Latest output path requested before [profile] was populated by the
+  /// Latest surface output path requested before [profile] was populated by the
   /// startup probe, applied as soon as [applyDetectedProfile] assigns it.
   VideoOutputPath? pendingSurfaceOutputPath;
 }

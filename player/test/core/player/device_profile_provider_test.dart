@@ -307,6 +307,56 @@ void main() {
       },
     );
 
+    test('drops dolby_vision and clears fetchLog once when Windows falls to texture', () async {
+      final holder = DeviceProfileHolder()
+        ..profile = const DeviceProfile(
+          containers: ['mkv'],
+          videoCodecs: ['hevc'],
+          audioCodecs: ['aac'],
+          hdrFormats: ['dolby_vision', 'hdr10+', 'hdr10', 'hlg'],
+        );
+      final fetchLog = InMemoryFetchLog({
+        QueryKeys.home: DateTime(2026, 8, 22),
+      });
+
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.texture,
+        fetchLog,
+        platform: TargetPlatform.windows,
+        isWeb: false,
+      );
+
+      expect(holder.profile!.hdrFormats, nativeHdrFormats);
+      expect(fetchLog.lastFetchedAt(QueryKeys.home), isNull);
+    });
+
+    test('Windows surface claim is recorded for a late profile', () async {
+      final holder = DeviceProfileHolder();
+      final fetchLog = InMemoryFetchLog({});
+      await syncSurfaceProfileHdrFormats(
+        holder,
+        VideoOutputPath.surface,
+        fetchLog,
+        platform: TargetPlatform.windows,
+        isWeb: false,
+      );
+      expect(holder.pendingSurfaceOutputPath, VideoOutputPath.surface);
+      await applyDetectedProfile(
+        holder,
+        textureProfile,
+        fetchLog,
+        platform: TargetPlatform.windows,
+        isWeb: false,
+      );
+      expect(holder.profile!.hdrFormats, [
+        'dolby_vision',
+        'hdr10+',
+        'hdr10',
+        'hlg',
+      ]);
+    });
+
     test('is a no-op on platforms that never sync and web', () async {
       final holder = DeviceProfileHolder()..profile = surfaceProfile;
       final fetchLog = InMemoryFetchLog({
