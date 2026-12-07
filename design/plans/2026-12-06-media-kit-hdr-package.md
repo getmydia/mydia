@@ -23,7 +23,9 @@
 - `attach`, `awaitVideoOutput`, `detach` and `hdrSurfaceEligibility` never throw.
 - No `dart:io` imported at the top level of `package:media_kit_hdr`.
 - Mydia side: run git inside the devenv-loaded worktree; plain `git commit -F <file>`; verify each commit with `git show --stat`. No em dashes in prose. No real movie or TV titles in fixtures.
-- Creating the GitHub repo and publishing to pub.dev are outward-facing: ask the user before each.
+- Creating the GitHub repo is outward-facing: ask the user first. Publishing is approved by the user, to the verified publisher `mydia.dev` (https://pub.dev/publishers/mydia.dev/packages), once Task 13's device checks pass.
+- Every package's pubspec sets `repository: https://github.com/getmydia/media_kit_hdr` (with the package's subdirectory as `issue_tracker`/path where pub supports it) and no `publish_to`.
+- `git filter-repo` is not installed on this machine: run it as `nix shell nixpkgs#git-filter-repo -c git filter-repo ...`.
 
 ## Review Focus
 
@@ -245,11 +247,23 @@ Answers the spec's six "Risks, checked first". Code here is thrown away; only th
 - [ ] **Step 2: Push a branch, open a PR.** Expected: all jobs green. Fix and re-push until they are.
 - [ ] **Step 3: Merge** to `main`.
 
-### Task 13: Device checks and first publish
+### Task 13: Device checks and first publish to `mydia.dev`
 
-- [ ] **Step 1: Manual checks** from `RELEASING.md` with the example: EDR Mac (headroom above 1.2 on a PQ clip), iOS 16+ device, Windows HDR display, colour-managed Wayland desktop in HDR mode (tagged bt.2020/PQ; retags when HDR is toggled mid-playback). Record results in the release PR.
-- [ ] **Step 2: Ask the user** to approve publishing `0.1.0` of all four packages. Wait.
-- [ ] **Step 3: Publish** in dependency order (libs packages, then `media_kit_hdr`) with `dart pub publish`; tag `v0.1.0`.
+pub.dev creates a new package under the uploading user's account; only an
+existing package can be transferred to a publisher, and automated publishing
+from GitHub Actions can only be enabled on an existing package. So 0.1.0 goes
+out by hand, then every later release goes out from CI.
+
+**Files:**
+- Create: `.github/workflows/publish.yml`
+
+- [ ] **Step 1: Manual checks** from `RELEASING.md` with the example: EDR Mac (headroom above 1.2 on a PQ clip), iOS 16+ device, Windows HDR display, colour-managed Wayland desktop in HDR mode (tagged bt.2020/PQ; retags when HDR is toggled mid-playback). Record results in the release PR. Any failure stops the publish.
+- [ ] **Step 2: Dry run.** `dart pub publish --dry-run` in each of the four package directories. Expected: `Package has 0 warnings.` for each.
+- [ ] **Step 3: Log in.** No pub credentials exist on this machine (`~/.config/dart/pub-credentials.json` is absent). Run `dart pub login`; it prints a Google OAuth URL that the user (an admin of `mydia.dev`) must open and approve. Wait for them.
+- [ ] **Step 4: Publish 0.1.0** in dependency order: `media_kit_hdr_libs_macos`, `media_kit_hdr_libs_ios`, `media_kit_hdr_libs_windows`, then `media_kit_hdr`, each with `dart pub publish --force`. Tag `v0.1.0`.
+- [ ] **Step 5: Transfer to the publisher.** pub.dev has no CLI for this: the user opens `https://pub.dev/packages/<name>/admin` for each of the four packages and chooses "Transfer to publisher" `mydia.dev`. Verify with `curl -s https://pub.dev/api/packages/<name>/publisher` returning `{"publisherId":"mydia.dev"}` for all four.
+- [ ] **Step 6: Automated publishing.** On each package's admin page the user enables "Automated publishing" from GitHub Actions: repository `getmydia/media_kit_hdr`, tag pattern `<name>-v{{version}}`, environment `pub.dev`. Add `.github/workflows/publish.yml`: on tag push matching `*-v[0-9]+.[0-9]+.[0-9]+*`, in environment `pub.dev`, `permissions: id-token: write`, run `dart pub publish --force` in the directory named by the tag prefix, using `dart-lang/setup-dart`'s reusable publish workflow. Document the release flow in `RELEASING.md`. Commit `ci: publish from tags`.
+- [ ] **Step 7: Check the listing.** `https://pub.dev/publishers/mydia.dev/packages` lists all four; each package page shows the verified publisher badge, MIT, and the platforms macOS, iOS, Windows, Linux for `media_kit_hdr`.
 
 ---
 
