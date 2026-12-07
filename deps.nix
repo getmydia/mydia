@@ -10,12 +10,12 @@ let
   packages = with beamPackages; with self; {
     absinthe = buildMix rec {
       name = "absinthe";
-      version = "1.12.0";
+      version = "1.14.0";
 
       src = fetchHex {
         pkg = "absinthe";
         version = "${version}";
-        sha256 = "b0672939fa75c24b6286c784edc01bec1bedfbe58885acdda5d097c7053b03c6";
+        sha256 = "23886f15fe9a5b82dbbb957ba6cfd6f1fee1db8bf601aec14b62d6a897b3b2da";
       };
 
       beamDeps = [ dataloader decimal nimble_parsec telemetry ];
@@ -23,12 +23,12 @@ let
 
     absinthe_plug = buildMix rec {
       name = "absinthe_plug";
-      version = "1.5.10";
+      version = "1.6.0";
 
       src = fetchHex {
         pkg = "absinthe_plug";
         version = "${version}";
-        sha256 = "489ac1951c8e4128571141c60a0669a720619bc161f801a8c6be8cfaf7ab0979";
+        sha256 = "818d8dcec84e59b599beb7f806bfca657171e4002a060fbf0f096a4d92013f57";
       };
 
       beamDeps = [ absinthe plug ];
@@ -36,12 +36,12 @@ let
 
     absinthe_relay = buildMix rec {
       name = "absinthe_relay";
-      version = "1.6.0";
+      version = "1.7.0";
 
       src = fetchHex {
         pkg = "absinthe_relay";
         version = "${version}";
-        sha256 = "32d6397a7af3fd02678ef9bc8e2f574487f14593cb3e4f9110fb1c695d4d2ac0";
+        sha256 = "8770cfa660da5a182fb692fbe249ca7e1a6af276f61b84aee208e12617ee5ac3";
       };
 
       beamDeps = [ absinthe ecto ];
@@ -283,12 +283,12 @@ let
 
     dataloader = buildMix rec {
       name = "dataloader";
-      version = "2.0.2";
+      version = "2.1.0";
 
       src = fetchHex {
         pkg = "dataloader";
         version = "${version}";
-        sha256 = "4c6cabc0b55e96e7de74d14bf37f4a5786f0ab69aa06764a1f39dda40079b098";
+        sha256 = "b49753edff713235784f3e7f23e49a279f085352fee339d675b7fbe767826de6";
       };
 
       beamDeps = [ ecto telemetry ];
@@ -348,12 +348,12 @@ let
 
     earmark = buildMix rec {
       name = "earmark";
-      version = "1.4.49";
+      version = "1.4.50";
 
       src = fetchHex {
         pkg = "earmark";
         version = "${version}";
-        sha256 = "ffad0257b92ac342b236d1744f7f19793da77bbd7281f32ccdfb44c047a05bf2";
+        sha256 = "c229e6dd886ce560b0940dc99f593efb198ddbdb565615a907fbe986554f6d2b";
       };
 
       beamDeps = [];
@@ -361,12 +361,12 @@ let
 
     ecto = buildMix rec {
       name = "ecto";
-      version = "3.14.3";
+      version = "3.15.0";
 
       src = fetchHex {
         pkg = "ecto";
         version = "${version}";
-        sha256 = "da2548bd3ced0f56c27d54255389bbbb8f110150ce15cffc95ec0cafa364465c";
+        sha256 = "96b5880c69c37e842e0f7ab2dfdc971c60b80a499da8a7b335bd00d09cf74bb9";
       };
 
       beamDeps = [ decimal jason telemetry ];
@@ -374,12 +374,12 @@ let
 
     ecto_sql = buildMix rec {
       name = "ecto_sql";
-      version = "3.14.0";
+      version = "3.15.0";
 
       src = fetchHex {
         pkg = "ecto_sql";
         version = "${version}";
-        sha256 = "f4d8d36faf294c9417b5a37ec7ac8217ee2abdef5fcf197ba690f361548d3949";
+        sha256 = "8f9a72453df35a68a94b1dbc3666da392197accd5c9008f5e3dcb2b15707098d";
       };
 
       beamDeps = [ db_connection decimal ecto postgrex telemetry ];
@@ -413,12 +413,12 @@ let
 
     eqrcode = buildMix rec {
       name = "eqrcode";
-      version = "0.2.1";
+      version = "0.3.0";
 
       src = fetchHex {
         pkg = "eqrcode";
         version = "${version}";
-        sha256 = "d5828a222b904c68360e7dc2a40c3ef33a1328b7c074583898040f389f928025";
+        sha256 = "72bff3693d2354152692d61cd05b438fb19e277d7a85c99b6c95874f13e2f898";
       };
 
       beamDeps = [];
@@ -1310,12 +1310,12 @@ let
 
     wax_ = buildMix rec {
       name = "wax_";
-      version = "0.7.0";
+      version = "0.7.1";
 
       src = fetchHex {
         pkg = "wax_";
         version = "${version}";
-        sha256 = "473b3378608418747e67746b7164576f1690a4ed1e044a4c8085a754269d21ce";
+        sha256 = "059677b8505435161a38c127cd12e06852fd6553d74a10d5672eaa6c5d6af8f1";
       };
 
       beamDeps = [ asn1_compiler cbor jason x509 ];
