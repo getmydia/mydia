@@ -196,6 +196,15 @@ when its inputs change"), and Windows and macOS stay in `ci-player.yml`.
   (Nix reads no YAML; `scripts/regenerate-derived.sh` writes the JSON and
   `check-generated-freshness.sh` keeps it current). Each archive is fetched
   by nixpkgs' `pub2nix`, fixed-output on the lock's sha256.
+- **Git packages.** A `git:` dependency or override (today only
+  `media_kit_video`, from getmydia/media_kit_hdr) is fetched at the lock's
+  `resolved-ref` with its `.git`, fixed-output on its entry in `gitHashes`
+  in `nix/ci/player.nix`. Changing the ref changes the hash: build once and
+  copy the `got:` hash from the mismatch. A git package with no entry fails
+  evaluation and says so. The cache lays each one out as pub does offline:
+  a bare mirror under `git/cache/` and a checkout under `git/`, both named
+  after the repository, plus the checkout's `.git/pub-packages`, which pub
+  would otherwise try to write into the store.
 - **Patched sources.** `pub2nix` applies nixpkgs' own package-source
   builders, the ones `buildFlutterApplication` uses, so a few plugins come
   in with nixpkgs' Linux patches rather than byte for byte from pub.dev:
@@ -206,7 +215,7 @@ when its inputs change"), and Windows and macOS stay in `ci-player.yml`.
   tree that differs from what developers and the release run.
 - **Writable `/build/pub-cache`.** Pub writes bookkeeping (`active_roots/`)
   into `PUB_CACHE` even offline, so the cache every check sees is a writable
-  `/build/pub-cache` whose `hosted/` and `hosted-hashes/` link into the
+  `/build/pub-cache` whose `hosted/`, `hosted-hashes/` and `git/` link into the
   store. The path is fixed in `player-codegen` and every check, because pub
   writes it into `.dart_tool/package_config.json`.
 - **Codegen once.** `player-codegen` runs `flutter pub get --offline

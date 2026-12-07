@@ -7,6 +7,9 @@
 #                      keeps it current). Each archive is fetched by
 #                      nixpkgs' pub2nix, the fetcher buildFlutterApplication
 #                      uses, so each is fixed-output on the lock's sha256.
+#                      Git packages (a dependency_overrides `git:` entry)
+#                      sit under git/ the way pub lays them out, each
+#                      fixed-output on its hash in gitHashes below.
 #                      ciInternal.player-pub-cache.
 #   player-codegen     the repo tree sources.playerCodegen gives, after
 #                      `flutter pub get --offline --enforce-lockfile`,
@@ -36,14 +39,24 @@
 
       pubspecLock = lib.importJSON ../../player/pubspec.lock.json;
 
-      # Only hosted packages go into the cache. readPubspecLock forces every
-      # entry's source to drop nulls, so the path and sdk entries need a src
-      # and builders to evaluate; their derivations are never built here
-      # (path deps resolve inside the project tree, sdk deps from Flutter).
+      # Every git package in player/pubspec.lock, by package name. Changing a
+      # package's ref changes its hash: build once and copy the `got:` hash
+      # from the mismatch.
+      gitHashes = {
+        media_kit_video = "sha256-SZpWUyvyUKWLNeIfHjP9bgDwADGMOCpMi6UZaFc3H2M=";
+      };
+
+      git = lib.filterAttrs (_: details: details.source == "git") pubspecLock.packages;
+
+      # Only hosted packages come from readPubspecLock. It forces every
+      # entry's source to drop nulls, so the path, sdk and git entries need a
+      # src, builders and hashes to evaluate; their derivations are never
+      # built here (path deps resolve inside the project tree, sdk deps from
+      # Flutter, git deps from gitSources below, which keep .git).
       lockData = pkgs.pub2nix.readPubspecLock {
         src = ci.sources.toSource ci.sources.playerApp;
         inherit pubspecLock;
-        gitHashes = { };
+        gitHashes = lib.mapAttrs (_: _: lib.fakeHash) git;
         sdkSourceBuilders = {
           flutter = name: pkgs.runCommand "flutter-sdk-${name}" { passthru.packageRoot = "."; } ''
             ln -s ${flutter}/packages/${name} $out
@@ -53,14 +66,53 @@
 
       hosted = lib.filterAttrs (_: details: details.source == "hosted") pubspecLock.packages;
 
+      # Each git package at its locked commit, with its .git: offline pub
+      # runs git against both the bare mirror and the checkout built from it.
+      gitSources = lib.mapAttrs
+        (name: details: pkgs.fetchgit {
+          url = details.description.url;
+          rev = details.description.resolved-ref;
+          leaveDotGit = true;
+          hash = gitHashes.${name} or (throw
+            "${name} is a git package in player/pubspec.lock; add its hash to gitHashes in nix/ci/player.nix");
+        })
+        git;
+
+      # Pub names both git directories after the repository, not the package:
+      # the bare mirror git/cache/<repo>-<sha1 of the url>, and the checkout
+      # git/<repo>-<resolved-ref>, whose origin is that mirror. Pub reads
+      # them offline without writing, so they can stay in the store.
+      gitCacheScript = lib.concatStrings (lib.mapAttrsToList
+        (name: details:
+          let
+            url = details.description.url;
+            repo = lib.removeSuffix ".git" (baseNameOf url);
+            mirror = "cache/${repo}-${builtins.hashString "sha1" url}";
+            checkout = "${repo}-${details.description.resolved-ref}";
+          in
+          ''
+            mkdir -p $out/git/cache
+            cp -r ${gitSources.${name}}/.git $out/git/${mirror}
+            chmod -R u+w $out/git/${mirror}
+            git --git-dir=$out/git/${mirror} config core.bare true
+            cp -r ${gitSources.${name}} $out/git/${checkout}
+            chmod -R u+w $out/git/${checkout}
+            git -C $out/git/${checkout} remote remove origin 2>/dev/null || true
+            git -C $out/git/${checkout} remote add origin /build/pub-cache/git/${mirror}
+            # The package paths pub has used from this checkout. Pub writes
+            # this file when it is missing, which a store path refuses.
+            printf '%s' ${lib.escapeShellArg details.description.path} > $out/git/${checkout}/.git/pub-packages
+          '')
+        git);
+
       # Pub's cache layout: the extracted package under hosted/<host>/, and
       # the archive's sha256 under hosted-hashes/<host>/, which
       # --enforce-lockfile compares with the lock instead of downloading
       # again. Sources are nixpkgs' (with its Linux patches for a few
       # plugins, as buildFlutterApplication uses them).
-      pubCache = pkgs.runCommand "player-pub-cache" { } (''
+      pubCache = pkgs.runCommand "player-pub-cache" { nativeBuildInputs = [ pkgs.git ]; } (''
         mkdir -p $out
-      '' + lib.concatStrings (lib.mapAttrsToList
+      '' + gitCacheScript + lib.concatStrings (lib.mapAttrsToList
         (name: details:
           let
             host = lib.removePrefix "https://" details.description.url;
@@ -85,6 +137,8 @@
         mkdir -p $PUB_CACHE
         ln -sfn ${pubCache}/hosted $PUB_CACHE/hosted
         ln -sfn ${pubCache}/hosted-hashes $PUB_CACHE/hosted-hashes
+        ${lib.optionalString (git != { }) "ln -sfn ${pubCache}/git $PUB_CACHE/git"}
+        export PATH=${pkgs.git}/bin:$PATH
         export FLUTTER_SUPPRESS_ANALYTICS=true
         flutter config --no-analytics >/dev/null 2>&1
       '';
