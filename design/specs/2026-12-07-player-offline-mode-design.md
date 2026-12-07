@@ -98,8 +98,9 @@ When the reconnector sees a source go from `unreachable` to `local` or
 `FamilyTarget` for every operation in `SourceOps.all` under that source's
 prefix. The `Invalidator` refetches each live watcher in place (the freshness
 header shows its refreshing state) and clears the fetch log for the rest, so
-the next mount is cold. Mydia screens that still use Mydia's own query keys
-get their families added to the same rule; the plan lists them.
+the next mount is cold. Mydia screens use `SourceKeys` like every other
+source (no `QueryKey('…')` literals remain in `lib/`), so the rule covers
+them too.
 
 ### 5. Retry
 
