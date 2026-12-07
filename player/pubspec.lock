@@ -991,39 +991,35 @@ packages:
   media_kit_hdr:
     dependency: "direct main"
     description:
-      path: "packages/media_kit_hdr"
-      ref: main
-      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
-      url: "https://github.com/getmydia/media_kit_hdr.git"
-    source: git
-    version: "0.1.0-dev"
+      name: media_kit_hdr
+      sha256: "4babdc1b7f094bfca1ecbe31b7449a9967930bd974af6e3fb88c0d0cacc94dfd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   media_kit_hdr_libs_ios:
     dependency: "direct main"
     description:
-      path: "packages/media_kit_hdr_libs_ios"
-      ref: main
-      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
-      url: "https://github.com/getmydia/media_kit_hdr.git"
-    source: git
-    version: "0.1.0-dev"
+      name: media_kit_hdr_libs_ios
+      sha256: "560879dacf7d0ae6393448d36398cd7b69a9cf4c1d5500ee791d18d17c05707d"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   media_kit_hdr_libs_macos:
     dependency: "direct main"
     description:
-      path: "packages/media_kit_hdr_libs_macos"
-      ref: main
-      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
-      url: "https://github.com/getmydia/media_kit_hdr.git"
-    source: git
-    version: "0.1.0-dev"
+      name: media_kit_hdr_libs_macos
+      sha256: "6504639e109250eafa6873378b8c3af07510c89df2f97ada2bab5760e75d2fc1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   media_kit_hdr_libs_windows:
     dependency: "direct main"
     description:
-      path: "packages/media_kit_hdr_libs_windows"
-      ref: main
-      resolved-ref: f5e491c7609c297e51029c32aa97c53966d3f5a5
-      url: "https://github.com/getmydia/media_kit_hdr.git"
-    source: git
-    version: "0.1.0-dev"
+      name: media_kit_hdr_libs_windows
+      sha256: "7c2c2d42a3ae9340eb0839cd5af7dbdcb4d721b087bc773bd8230dc3f7a78f84"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   media_kit_libs_android_video:
     dependency: "direct main"
     description:

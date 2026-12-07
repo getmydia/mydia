@@ -21,9 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_hdr/media_kit_hdr.dart' show HdrVideoController;
 // The package's test seam: HdrVideoController(platform:) takes a fake.
-// ignore: implementation_imports
-import 'package:media_kit_hdr/src/surface_platform.dart'
-    show HdrSurfacePlatform;
+import 'package:media_kit_hdr/testing.dart' show HdrSurfacePlatform;
 import 'package:player/core/sources/files/smb_native.dart'
     show SmbNative, smbNativeProvider;
 import 'package:player/core/sources/media_source.dart'

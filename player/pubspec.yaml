@@ -69,26 +69,10 @@ dependencies:
   media_kit_libs_linux: ^1.2.1
   # The HDR video surface (mpv gpu-next on macOS, iOS, Windows and Wayland)
   # and the libmpv builds it needs. See player/docs/playback.md.
-  media_kit_hdr:
-    git:
-      url: https://github.com/getmydia/media_kit_hdr.git
-      ref: main
-      path: packages/media_kit_hdr
-  media_kit_hdr_libs_macos:
-    git:
-      url: https://github.com/getmydia/media_kit_hdr.git
-      ref: main
-      path: packages/media_kit_hdr_libs_macos
-  media_kit_hdr_libs_ios:
-    git:
-      url: https://github.com/getmydia/media_kit_hdr.git
-      ref: main
-      path: packages/media_kit_hdr_libs_ios
-  media_kit_hdr_libs_windows:
-    git:
-      url: https://github.com/getmydia/media_kit_hdr.git
-      ref: main
-      path: packages/media_kit_hdr_libs_windows
+  media_kit_hdr: ^0.1.0
+  media_kit_hdr_libs_macos: ^0.1.0
+  media_kit_hdr_libs_ios: ^0.1.0
+  media_kit_hdr_libs_windows: ^0.1.0
   dio: ^5.11.1
   # Talks to org.freedesktop.portal.Flatpak so the Flatpak build can update
   # itself. Plain Dart rather than a Flutter plugin, so it adds no platform

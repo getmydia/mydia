@@ -16,6 +16,12 @@ import 'package:media_kit_hdr/media_kit_hdr.dart';
 /// ([supportsMpvSurface]) and read nothing from this, so it answers
 /// [HdrEligibility.unsupported] there without a channel call.
 ///
+/// Not auto-dispose: the answer is kept for the life of the app, so every
+/// playback and the profile agree. A desktop change that alters it (a
+/// compositor gaining colour management, a session moving off X11) takes
+/// effect at the next launch. Turning HDR on or off does not change it: the
+/// plugin retags an attached surface instead.
+///
 /// Never completes with an error: [hdrSurfaceEligibility] answers
 /// [HdrEligibility.unsupported] for a missing or failing plugin, and a
 /// profile left unset would block playback.

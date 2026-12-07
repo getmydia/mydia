@@ -17,9 +17,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_hdr/media_kit_hdr.dart';
 // The package's test seam: HdrVideoController(platform:) takes a fake.
-// ignore: implementation_imports
-import 'package:media_kit_hdr/src/surface_platform.dart'
-    show HdrSurfacePlatform;
+import 'package:media_kit_hdr/testing.dart' show HdrSurfacePlatform;
 import 'package:media_kit_video/media_kit_video.dart' show Video;
 import 'package:player/core/cast/cast_providers.dart';
 import 'package:player/core/player/device_profile.dart';
@@ -307,7 +305,14 @@ ScriptedMydiaTransport _server() {
 }
 
 /// Accepts every platform view the screen creates.
+/// Builds a desktop surface: [HdrVideo] renders no platform view on
+/// Android, which the test host reports unless a test or its variant picks a
+/// platform, so it defaults to macOS.
 void _mockPlatformViews(WidgetTester tester) {
+  if (debugDefaultTargetPlatformOverride == null) {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  }
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform_views,
     (call) async => null,
