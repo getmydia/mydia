@@ -22,17 +22,20 @@ Success means:
 Prior designs this builds on: `2026-11-17-player-apple-hdr-output-design.md`,
 `2026-11-28-player-ios-hdr-output-design.md`,
 `2026-12-06-player-shared-mpv-surface-design.md`,
-`2026-12-06-player-windows-hdr-output-design.md` and
-`2026-12-06-player-linux-hdr-output-design.md`.
+`2026-12-06-player-windows-hdr-output-design.md`,
+`2026-12-06-player-linux-hdr-output-design.md` and
+`2026-12-06-player-playback-session-policy-design.md`.
 
 ### Baseline
 
 This spec describes the code as of `origin/master` at `532963dc1` (Windows
 HDR output, #1589, merged) plus PR #1590 (Linux HDR output on Wayland, head
-`e86d7607f`, open). #1590 branched before #1589 merged, so the two have not
-yet met in `mpv_surface_channel.dart`, `surface_attach_options.dart` and
-`player_video_surface.dart`. The extraction starts only after #1590 merges,
-from the reconciled master, and the plan re-checks this baseline first.
+`e86d7607f`, open) plus PR #1592 (screen wakelock and background pause on
+every video output, open). #1590 branched before #1589 merged, so the two have
+not yet met in `mpv_surface_channel.dart`, `surface_attach_options.dart` and
+`player_video_surface.dart`; #1590 and #1592 both touch `player_screen.dart`.
+The extraction starts only after #1590 and #1592 merge, from the reconciled
+master, and the plan re-checks this baseline first.
 
 ## Decisions
 
@@ -67,7 +70,7 @@ The repo is a pub workspace:
 
 | Package | Contents | Depends on |
 | --- | --- | --- |
-| `media_kit_hdr` | Dart API; `darwin/` (shared Swift, `sharedDarwinSource: true`); `windows/` (C++); `linux/` (C++, GTK, Wayland, EGL) | `flutter`, `media_kit` |
+| `media_kit_hdr` | Dart API; `darwin/` (shared Swift, `sharedDarwinSource: true`); `windows/` (C++); `linux/` (C++, GTK, Wayland, EGL) | `flutter`, `media_kit`, `wakelock_plus` |
 | `media_kit_hdr_libs_macos` | podspec and Makefile fetching the `video-hdr` macOS xcframeworks | none |
 | `media_kit_hdr_libs_ios` | the same for iOS | none |
 | `media_kit_hdr_libs_windows` | CMake fetching the pinned shinchiro libmpv (mpv 0.42) | none |
@@ -107,6 +110,11 @@ carries the renderer, the README points at it instead of a commit.
   handling, and the platform-view part of `PlayerVideoSurface`
   (`presentation/widgets/video_surface/player_video_surface.dart`);
   `surfaceUsesPlatformView`.
+- Dart, from #1592: `PlaybackSessionPolicy`
+  (`core/player/playback_session_policy.dart`) and `ScreenWakelockCounter`
+  (`core/player/screen_wakelock.dart`), with
+  `test/core/player/playback_session_policy_test.dart`. See "Playback session
+  rules" below for why they belong to the package.
 - Native: `player/darwin/MpvSurface/`, `player/{macos,ios}/Runner/MpvSurface/`,
   `player/windows/runner/mpv_surface/`, `player/linux/runner/mpv_surface/`
   (with the color-management-v1 protocol generation from
@@ -140,6 +148,9 @@ carries the renderer, the README points at it instead of a commit.
   `integration_test/linux_surface_test.dart` and
   `integration_test/windows_libmpv_test.dart`, which check Mydia playback and
   its fallback, not the plugin alone.
+- Where `PlayerScreen` creates and disposes the policy (`_setPlayer`), the
+  `Video` widget's own copies of both rules turned off, and the log lines that
+  record which output a playback took.
 
 ### Names
 
@@ -291,6 +302,64 @@ their reply. The `attachOptions` override replaces Mydia's
 `@visibleForTesting` `MpvSurfaceChannel.withAttachOptions`, and lets apps tune
 quality options.
 
+## Playback session rules
+
+media_kit_video's `Video` keeps the screen awake while playing and pauses on
+backgrounding (`wakelock`, `pauseUponEnteringBackgroundMode`). `HdrVideo`
+replaces `Video`, so an app that switches loses both: on iOS the screen
+auto-locks mid-video and the episode keeps playing as audio (#1592). The
+package therefore carries the rules, in the form #1592 gave them:
+
+```dart
+/// One per Player, for any video output (surface or texture). Holds the
+/// shared wakelock while the player plays; pauses it when the app goes to
+/// `paused` or `detached`, and when playback starts while the app is already
+/// there. Nothing resumes on return.
+class PlaybackSessionPolicy {
+  PlaybackSessionPolicy({
+    required Player player,
+    bool holdWakelock = true,       // new: #1592 always does both
+    bool pauseOnBackground = true,  // new
+    ScreenWakelockCounter? wakelock,
+  });
+  void handleLifecycle(AppLifecycleState state); // visible for tests
+  void dispose();
+}
+
+/// Process-wide reference count over wakelock_plus, so a superseded player
+/// releasing cannot turn the screen off under the one that replaced it.
+class ScreenWakelockCounter {
+  static ScreenWakelockCounter shared;
+  void acquire();
+  void release();
+  bool get held;
+}
+```
+
+`HdrVideo` takes `Video`'s two flags with `Video`'s defaults:
+
+```dart
+const HdrVideo({
+  ...,
+  bool wakelock = true,
+  bool pauseUponEnteringBackgroundMode = true,
+});
+```
+
+With either on, the widget owns a `PlaybackSessionPolicy` for its
+controller's player for as long as it is mounted, passing the two flags as
+`holdWakelock` and `pauseOnBackground`. Those two constructor flags are the
+only change to #1592's class. An app that keeps one player across several widgets or outputs (as
+Mydia does) turns both off and owns a `PlaybackSessionPolicy` per `Player`
+itself, with `Video`'s flags off too, so each rule has one implementation.
+The README says so, and that every other wakelock user in the app should go
+through `ScreenWakelockCounter.shared` rather than call wakelock_plus
+directly. iOS still stops the GPU output natively on backgrounding
+(`BackgroundSuspension`); the policy does not replace that.
+
+The policy's `debugPrint` lines move to the `[media_kit_hdr]` prefix.
+`wakelock_plus` supports every platform the package does, web included.
+
 ## Native changes needed to become a plugin
 
 Today each runner wires the plugin by hand. As a plugin, registration happens
@@ -409,6 +478,12 @@ One PR, after #1590 has merged, as a clean break with no dual path:
   fallback. `surfaceAttachFailureRecords`, the failure marker, the legacy
   switch, `surfaceEligibilityProvider` and the claims sync stay, keyed on the
   package's types.
+- `PlayerScreen._setPlayer` creates the package's `PlaybackSessionPolicy`;
+  `HdrVideo` and `Video` both get `wakelock: false` and
+  `pauseUponEnteringBackgroundMode: false`. Mydia's
+  `playback_session_policy.dart`, `screen_wakelock.dart` and their test are
+  deleted, and its direct `wakelock_plus` dependency goes unless something
+  else uses it.
 - `player/docs/playback.md`: the surface sections shrink to Mydia's policy and
   a pointer to the package README. The native mechanics (the EDR commit tick,
   `hitTest`, blur-behind, z-order, the Wayland subsurface, colour targets and
@@ -448,7 +523,8 @@ The implementation plan starts with a spike on:
 4. The Darwin podspec and `Package.swift` side by side, with the libs packages
    on CocoaPods.
 5. wayland-protocols 1.41 or newer on the new repo's Linux CI runner.
-6. Mydia's web build with the package in its dependencies.
+6. Mydia's web build with the package (and `wakelock_plus`) in its
+   dependencies.
 
 ## Verification
 
@@ -463,7 +539,10 @@ The implementation plan starts with a spike on:
   `integration_test/linux_surface_test.dart` (with and without the forced
   attach failure), and the same device checks against real Mydia playback,
   including the texture fallback through the legacy switch and the stats HDR,
-  Color and Display rows on every platform.
+  Color and Display rows on every platform. #1592's device checks repeat: on
+  an iPhone the screen stays on past auto-lock, locking pauses playback, and
+  locking before the first frame plays no audio; on Windows with HDR output
+  the screensaver does not start mid-playback.
 
 ## Out of scope
 
