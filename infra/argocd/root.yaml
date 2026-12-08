@@ -1,0 +1,29 @@
+# The can-1 root Application: syncs every Application and ApplicationSet in
+# infra/argocd/apps/, so adding one there and merging is the deploy.
+#
+# Apply this file once by hand (kubectl apply -f infra/argocd/root.yaml). It
+# lives outside apps/ so it never manages itself. prune is off: deleting a file
+# from apps/ should not delete a running Application and everything under it;
+# remove the Application by hand after the merge.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: can-1
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/getmydia/mydia.git
+    targetRevision: master
+    path: infra/argocd/apps
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

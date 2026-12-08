@@ -1,0 +1,19 @@
+# ArgoCD IngressRoute with SSO authentication
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd-ingress
+  namespace: argocd
+spec:
+  entryPoints:
+    - web
+    - websecure
+  routes:
+    - match: PathPrefix(`/argocd`)
+      kind: Rule
+      middlewares:
+        - name: oauth2-proxy-auth
+          namespace: auth
+      services:
+        - name: argocd-server
+          port: 80

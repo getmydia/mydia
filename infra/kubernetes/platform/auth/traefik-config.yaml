@@ -1,0 +1,45 @@
+---
+# Traefik configuration for k3s
+# - Enable cross-namespace references for IngressRoutes
+# - Add external IPs for direct access to can-1
+# - Enable JSON access logs to stdout (client IP via ClientHost field)
+# - Preserve real client source IP (externalTrafficPolicy: Local; single node, safe)
+# - Raise the websecure read timeout so large uploads can finish (see below)
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    providers:
+      kubernetesCRD:
+        allowCrossNamespace: true
+        allowExternalNameServices: true
+    service:
+      spec:
+        externalTrafficPolicy: Local  # preserve real client source IP
+        externalIPs:
+          - 149.56.129.39  # can-1 public IP
+    # Traefik v3 changed entryPoint respondingTimeouts.readTimeout to default
+    # 60s. That timeout bounds how long Traefik will spend reading a REQUEST
+    # BODY, so it caps upload duration, not just header latency. attic must
+    # accept large NAR uploads from CI — unfree packages (vscode) are never
+    # built by Hydra, so they are absent from cache.nixos.org and every CI run
+    # has to push them itself. Those uploads exceed 60s and died with
+    # 504/499 on every attempt, at exactly 60s each, which no amount of
+    # retrying can fix. 600s matches the responseHeaderTimeout already set on
+    # attic's ServersTransport. Bounded rather than 0 (unlimited) so a stalled
+    # client still cannot hold a connection open forever.
+    additionalArguments:
+      - "--entryPoints.websecure.transport.respondingTimeouts.readTimeout=600s"
+    logs:
+      access:
+        enabled: true
+        format: json
+        fields:
+          headers:
+            defaultMode: drop  # don't log arbitrary headers
+            names:
+              Cf-Connecting-Ip: keep  # true client IP behind Cloudflare
+              X-Forwarded-For: keep   # fallback for direct (non-CF) clients

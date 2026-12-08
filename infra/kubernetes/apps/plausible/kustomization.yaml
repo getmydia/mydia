@@ -13,8 +13,8 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
-  # Note: secret.yaml must be created from secret.yaml.example
-  # and applied separately, or let the deploy script create it
+  # plausible-secrets is not in git: infra/secrets apply plausible/plausible-secrets
+  # writes it from Bitwarden (secret.yaml.example lists its keys).
 
 labels:
   - pairs:

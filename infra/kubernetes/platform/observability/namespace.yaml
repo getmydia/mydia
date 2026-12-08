@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  # Holds Grafana, Prometheus and VictoriaMetrics data volumes. getmydia/mydia's
+  # infra/kubernetes/apps/monitoring deploys into it too, so ArgoCD must
+  # never prune or delete it on either app's behalf.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

@@ -1,0 +1,16 @@
+[Unit]
+Description=Drop admin and cluster ports on the public interface
+Wants=network-pre.target
+Before=network-pre.target k3s.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# No ExecStop: a restart would run it first and leave the ports open until
+# ExecStart reloads. The file deletes and recreates the table in one
+# transaction, so ExecStart alone replaces the rules atomically. To remove
+# them on purpose: nft delete table inet public_guard.
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/public-guard.nft
+
+[Install]
+WantedBy=multi-user.target

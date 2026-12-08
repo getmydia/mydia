@@ -1,0 +1,35 @@
+# cert-manager-config - ClusterIssuers (the Cloudflare token Secret comes from infra/secrets)
+# Depends on cert-manager CRDs being installed first
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-config
+  namespace: argocd
+  annotations:
+    # Ensure cert-manager is synced first (CRDs need to exist)
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/getmydia/mydia.git
+    path: infra/kubernetes/platform/cert-manager
+    targetRevision: master
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # Unlimited retries: on a rebuild the ClusterIssuers sync before the
+    # cert-manager chart has installed its CRDs, and a sync that ran out of
+    # retries is not attempted again at the same revision.
+    retry:
+      limit: -1
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+      - CreateNamespace=true
