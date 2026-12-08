@@ -361,12 +361,12 @@ let
 
     ecto = buildMix rec {
       name = "ecto";
-      version = "3.15.0";
+      version = "3.14.3";
 
       src = fetchHex {
         pkg = "ecto";
         version = "${version}";
-        sha256 = "96b5880c69c37e842e0f7ab2dfdc971c60b80a499da8a7b335bd00d09cf74bb9";
+        sha256 = "da2548bd3ced0f56c27d54255389bbbb8f110150ce15cffc95ec0cafa364465c";
       };
 
       beamDeps = [ decimal jason telemetry ];
@@ -374,12 +374,12 @@ let
 
     ecto_sql = buildMix rec {
       name = "ecto_sql";
-      version = "3.15.0";
+      version = "3.14.0";
 
       src = fetchHex {
         pkg = "ecto_sql";
         version = "${version}";
-        sha256 = "8f9a72453df35a68a94b1dbc3666da392197accd5c9008f5e3dcb2b15707098d";
+        sha256 = "f4d8d36faf294c9417b5a37ec7ac8217ee2abdef5fcf197ba690f361548d3949";
       };
 
       beamDeps = [ db_connection decimal ecto postgrex telemetry ];
