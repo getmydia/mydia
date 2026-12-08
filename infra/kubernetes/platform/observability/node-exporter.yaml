@@ -24,7 +24,7 @@ spec:
         - operator: Exists
       containers:
         - name: node-exporter
-          image: prom/node-exporter:v1.12.1
+          image: prom/node-exporter:v1.13.1
           args:
             - --path.procfs=/host/proc
             - --path.sysfs=/host/sys

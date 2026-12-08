@@ -37,7 +37,7 @@ spec:
                     operator: Exists
       containers:
         - name: victoria-metrics
-          image: victoriametrics/victoria-metrics:v1.155.0
+          image: victoriametrics/victoria-metrics:v1.157.0
           args:
             - -storageDataPath=/data
             - -retentionPeriod=7d
