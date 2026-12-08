@@ -33,8 +33,7 @@
 ### Task 0 (human): Bitwarden access
 
 - [ ] **Step 1:** `rbw config set email <bitwarden email>` then `rbw login` and `rbw unlock`.
-- [ ] **Step 2:** In the Bitwarden web vault, create folder `can-1`. (`rbw` cannot create folders.)
-- [ ] **Step 3:** `rbw sync && rbw list --fields folder | grep -c '^can-1$'` prints `0` without error.
+- [ ] **Step 2:** `bw login` (official CLI, `nix run nixpkgs#bitwarden-cli --`) against the same server, then `export BW_SESSION=$(bw unlock --raw)` before Task 2. `rbw` cannot write here: Vaultwarden 1.37.5 rejects ciphers without `encryptedFor`, which rbw 1.15.0 does not send (fixed on Vaultwarden master, unreleased as of 2026-12-07). `seed` creates the `can-1` folder.
 
 ### Task 1: `infra/secrets`
 
@@ -48,10 +47,10 @@
   - `render`: reads one `rbw get --raw` JSON on stdin, prints a `v1 Secret` manifest (JSON) with `stringData`. Pure; used by tests and by `apply`.
   - `apply`: for each named item (default: every item in folder `can-1`), `render | kubectl apply --server-side --field-manager=infra-secrets --force-conflicts -f -`.
   - `diff`: per item, prints `<ns>/<name>: ok`, or the key names that are missing, extra, or differ (comparing sha256 of values, never values). Exit 1 if any differ.
-  - `seed`: one-time; for each Secret in `SEED_SECRETS`, refuses if the item exists, else creates it from the live Secret via `rbw add --folder can-1 <ns>/<name>` with `EDITOR` set to a helper that writes the prepared body into the file `rbw` opens.
+  - `seed`: one-time; for each Secret in `SEED_SECRETS`, refuses if the item exists, else creates it from the live Secret as a Secure Note via `bw encode | bw create item` (body on stdin, never argv), creating folder `can-1` if absent.
 - `SEED_SECRETS` (exact): `auth/oauth2-proxy cert-manager/cloudflare-api-token external-dns/cloudflare-api-token metadata-relay/metadata-relay-secrets monitoring/grafana-secrets nix-cache/niks3-db nix-cache/niks3-s3 nix-cache/niks3-signing nix-cache/niks3-token oauth2-proxy/oauth2-proxy-secrets plausible/plausible-secrets`
 
-- [ ] **Step 1: Confirm the `rbw` formats the script relies on.** Create a throwaway item `can-1/zz-probe` by hand with notes `A=1`, then run `rbw get --raw --folder can-1 zz-probe | jq 'keys'` and `EDITOR=cat rbw add --folder can-1 zz-probe2` (abort it). Record in a comment at the top of `infra/secrets`: the JSON path of the notes (expected `.notes`) and the editor file layout (expected: line 1 password, then a blank line, then notes). Delete both probe items.
+- [ ] **Step 1: Confirm the `rbw get --raw` shape** on any existing Secure Note: top-level `name`, `folder`, `notes`. (Done 2026-12-07: matches.)
 
 - [ ] **Step 2: Write the failing tests** in `infra/test/secrets_test.sh` (plain bash, `assert_eq` helper, exits non-zero on first failure), each piping a fixture through `infra/secrets render`:
   - `render_basic`: item name `plausible/plausible-secrets`, notes `A=1\nB=two` → `.metadata.namespace=="plausible"`, `.metadata.name=="plausible-secrets"`, `.stringData=={"A":"1","B":"two"}`, `.type=="Opaque"`.
