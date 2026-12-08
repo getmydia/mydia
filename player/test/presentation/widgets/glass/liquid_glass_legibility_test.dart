@@ -223,6 +223,38 @@ void main() {
         });
       });
 
+      // The kit's own modal glass (glassModalSurface: GlassDialog,
+      // showGlassSheet, GlassPopoverSurface) ramps later than the shared
+      // curve, so app content on a sheet, which draws the theme's solid
+      // secondary, is rated over that ramp too.
+      test('kit modal: text 4.5:1 and secondary 3:1 at every grey', () {
+        for (final v in greys) {
+          final alpha = liquidAdaptiveAlpha(
+            base: GlassTokens.modalTintOpacity,
+            max: GlassTokens.modalAdaptiveMax,
+            backdropLuma: v,
+            lo: GlassTokens.modalAdaptiveLumaLow,
+            hi: GlassTokens.modalAdaptiveLumaHigh,
+          );
+          final bg = _overGrey(
+            tint.surface,
+            alpha,
+            v,
+            LiquidGlassProfile.panel.brightness,
+          );
+          expect(
+            contrastRatio(glass.resolvedForeground, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: 'text at grey $v',
+          );
+          expect(
+            contrastRatio(glass.resolvedForegroundSecondary, bg),
+            greaterThanOrEqualTo(3.0),
+            reason: 'secondary at grey $v',
+          );
+        }
+      });
+
       test('control: icons clear 3:1 at every grey', () {
         for (final v in greys) {
           final alpha = liquidAdaptiveAlpha(
@@ -294,14 +326,14 @@ void main() {
     // over the glass, because pills draw translucent whites, not pure white.
     final osdRoles = <String, (double, double, double)>{
       'pill': (
-        GlassTokens.controlTintOpacity,
+        GlassTokens.osdPillTintOpacity,
         GlassTokens.controlAdaptiveMax,
-        LiquidGlassProfile.lens.brightness,
+        LiquidGlassProfile.osdPill.brightness,
       ),
       'panel': (
-        GlassTokens.modalTintOpacity,
+        GlassTokens.osdPanelTintOpacity,
         GlassTokens.modalAdaptiveMax,
-        LiquidGlassProfile.panel.brightness,
+        LiquidGlassProfile.osdPanel.brightness,
       ),
     };
     osdRoles.forEach((name, role) {
@@ -328,7 +360,7 @@ void main() {
       test('${preset.name}: sampled', () {
         for (final v in greys) {
           final alpha = liquidAdaptiveAlpha(
-            base: GlassTokens.modalTintOpacity,
+            base: GlassTokens.osdPanelTintOpacity,
             max: GlassTokens.modalAdaptiveMax,
             backdropLuma: v,
           );
@@ -336,7 +368,7 @@ void main() {
             DepthTokens.osdTint,
             alpha,
             v,
-            LiquidGlassProfile.panel.brightness,
+            LiquidGlassProfile.osdPanel.brightness,
           );
           expect(
             contrastRatio(palette.textSecondary, bg),

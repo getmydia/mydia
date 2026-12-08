@@ -75,10 +75,12 @@ void main() {
         final f = tester.widget<LiquidGlassFilter>(
           find.byType(LiquidGlassFilter),
         );
-        expect(f.profile, LiquidGlassProfile.lens);
+        // The OSD keeps 0.1.0's lens and pill tint, whatever the kit's
+        // controls take.
+        expect(f.profile, LiquidGlassProfile.osdPill);
         expect(
           f.tint,
-          DepthTokens.osdTint.withValues(alpha: GlassTokens.controlTintOpacity),
+          DepthTokens.osdTint.withValues(alpha: GlassTokens.osdPillTintOpacity),
         );
         expect(f.adaptiveTintMax, GlassTokens.controlAdaptiveMax);
         expect(find.byType(DryLiquidGlass), findsNothing);
@@ -92,10 +94,12 @@ void main() {
         final f = tester.widget<LiquidGlassFilter>(
           find.byType(LiquidGlassFilter),
         );
-        expect(f.profile, LiquidGlassProfile.panel);
+        expect(f.profile, LiquidGlassProfile.osdPanel);
         expect(
           f.tint,
-          DepthTokens.osdTint.withValues(alpha: GlassTokens.modalTintOpacity),
+          DepthTokens.osdTint.withValues(
+            alpha: GlassTokens.osdPanelTintOpacity,
+          ),
         );
         expect(f.adaptiveTintMax, GlassTokens.modalAdaptiveMax);
         expect(_shadows(tester), DepthTokens.osdShadowPanel);
@@ -124,7 +128,7 @@ void main() {
           _host(MydiaGlassSurface.osdPill(child: _child), surfaceOutput: true),
         );
         var d = tester.widget<DryLiquidGlass>(find.byType(DryLiquidGlass));
-        expect(d.profile, LiquidGlassProfile.lens);
+        expect(d.profile, LiquidGlassProfile.osdPill);
         expect(
           d.tint,
           DepthTokens.osdTint.withValues(alpha: GlassTokens.dryTintOpacity),
@@ -136,7 +140,7 @@ void main() {
           _host(MydiaGlassSurface.osd(child: _child), surfaceOutput: true),
         );
         d = tester.widget<DryLiquidGlass>(find.byType(DryLiquidGlass));
-        expect(d.profile, LiquidGlassProfile.panel);
+        expect(d.profile, LiquidGlassProfile.osdPanel);
         expect(
           d.tint,
           DepthTokens.osdTint.withValues(

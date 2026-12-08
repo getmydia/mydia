@@ -649,7 +649,12 @@ class AppTheme {
 /// for the same preset compare equal.
 GlassTheme mydiaGlassTheme(MydiaPalette p, SurfaceRoles roles) => GlassTheme(
   foreground: p.textPrimary,
-  foregroundSecondary: p.textSecondary,
+  // Halfway from the palette's secondary grey to its primary, as iOS
+  // lightens secondary labels on glass. liquid_glass_lens 0.1.1 made modal
+  // glass nearly clear and ramps its tint later, and the plain grey fell under
+  // 3:1 over mid-grey backdrops; the legibility sweep's modal and kit modal
+  // roles set this (0.45 is the least that passes).
+  foregroundSecondary: Color.lerp(p.textSecondary, p.textPrimary, 0.5)!,
   foregroundDisabled: p.textDisabled,
   accent: p.primary,
   background: p.background,
