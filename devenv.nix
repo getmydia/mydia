@@ -260,8 +260,9 @@ in
     # IEx shell history.
     ERL_AFLAGS = "-kernel shell_history enabled";
 
-    # Wasmex carries a local patch in its Rust half (patches/wasmex), so it is
-    # built from source instead of downloading its precompiled NIF. The first
+    # Wasmex carries a local patch in its Rust half (patches/wasmex: a portable
+    # ISA baseline for the CI-built Cardigann .cwasm), so it is built from
+    # source instead of downloading its precompiled NIF. The first
     # build compiles wasmtime (several minutes); it is cached in deps/ and _build/.
     WASMEX_BUILD = "1";
 
@@ -574,22 +575,14 @@ in
       name = "dart format";
       entry = "dart format --set-exit-if-changed --line-length 80";
       files = "\\.dart$";
-      # player/packages/media_kit_video is vendored upstream source, kept
-      # byte-identical apart from its documented patch.
-      excludes = [
-        "\\.(g|freezed)\\.dart$"
-        "^player/packages/media_kit_video/"
-      ];
+      excludes = [ "\\.(g|freezed)\\.dart$" ];
     };
     dart-analyze = {
       enable = true;
       name = "dart analyze";
       entry = "dart analyze --fatal-infos";
       files = "\\.dart$";
-      excludes = [
-        "\\.(g|freezed)\\.dart$"
-        "^player/packages/media_kit_video/"
-      ];
+      excludes = [ "\\.(g|freezed)\\.dart$" ];
       pass_filenames = false;
     };
     # Recomputes the fetchNpmDeps hashes in nix/packages/flake-module.nix

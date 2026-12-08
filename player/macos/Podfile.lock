@@ -1,6 +1,6 @@
 PODS:
   - FlutterMacOS (1.0.0)
-  - media_kit_libs_macos_video (1.0.4):
+  - media_kit_hdr_libs_macos (0.1.0):
     - FlutterMacOS
   - media_kit_video (0.0.1):
     - FlutterMacOS
@@ -10,7 +10,7 @@ PODS:
 
 DEPENDENCIES:
   - FlutterMacOS (from `Flutter/ephemeral`)
-  - media_kit_libs_macos_video (from `Flutter/ephemeral/.symlinks/plugins/media_kit_libs_macos_video/macos`)
+  - media_kit_hdr_libs_macos (from `Flutter/ephemeral/.symlinks/plugins/media_kit_hdr_libs_macos/macos`)
   - media_kit_video (from `Flutter/ephemeral/.symlinks/plugins/media_kit_video/macos`)
   - mydia_player_p2p (from `Flutter/ephemeral/.symlinks/plugins/mydia_player_p2p/macos`)
   - Sparkle (~> 2.0)
@@ -22,20 +22,20 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   FlutterMacOS:
     :path: Flutter/ephemeral
-  media_kit_libs_macos_video:
-    :path: Flutter/ephemeral/.symlinks/plugins/media_kit_libs_macos_video/macos
+  media_kit_hdr_libs_macos:
+    :path: Flutter/ephemeral/.symlinks/plugins/media_kit_hdr_libs_macos/macos
   media_kit_video:
     :path: Flutter/ephemeral/.symlinks/plugins/media_kit_video/macos
   mydia_player_p2p:
     :path: Flutter/ephemeral/.symlinks/plugins/mydia_player_p2p/macos
 
 SPEC CHECKSUMS:
-  FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
-  media_kit_libs_macos_video: 85a23e549b5f480e72cae3e5634b5514bc692f65
-  media_kit_video: fa6564e3799a0a28bff39442334817088b7ca758
-  mydia_player_p2p: b6fd32b7b0a78c4f0d37830be1ca43f615ac1d68
+  FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
+  media_kit_hdr_libs_macos: 717f52bf518315b0c2198596fb5ab78f9691be6f
+  media_kit_video: 28d7d27611c7769a2464eb7621c37386a61dcc9a
+  mydia_player_p2p: 2e946ca5d1f0e4c3201373efd05ae1b39133c80c
   Sparkle: 39dbdf28637f6056fbf5ee6494bdbfae54f49f41
 
-PODFILE CHECKSUM: 4ecac08e88ce6be5e4c97c6e6dc7971c1e1a6aa9
+PODFILE CHECKSUM: 14f6aafd9caa8cce7a2018359924a864a77990a1
 
 COCOAPODS: 1.17.0

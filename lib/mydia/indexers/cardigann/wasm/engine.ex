@@ -538,9 +538,9 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Engine do
       result =
         if precompiled?(),
           do:
-            load_cached(store, cwasm, bytes) ||
-              load_published(store, cwasm, bytes) ||
-              build_cached(store, engine, cwasm, bytes),
+            load_cached(engine, cwasm) ||
+              load_published(engine, cwasm) ||
+              build_cached(engine, cwasm, bytes),
           else: nil
 
       case result || compile_component(store, bytes) do
@@ -564,10 +564,10 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Engine do
   # corruption and stale or mismatched files, not against that writer.
   #
   # nil when there is no usable cached file (a rejected one is removed).
-  defp load_cached(store, cwasm, bytes) do
+  defp load_cached(engine, cwasm) do
     with true <- File.regular?(cwasm),
          :ok <- verify_cwasm(cwasm),
-         {:ok, component} <- Components.Component.deserialize_file(store, cwasm, bytes) do
+         {:ok, component} <- Components.Component.unsafe_deserialize_file(cwasm, engine) do
       {:ok, component, "loaded precompiled"}
     else
       false ->
@@ -601,20 +601,19 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Engine do
     |> Base.encode16(case: :lower)
   end
 
-  # Compiles once, straight into the cache file (0600, in a 0700 directory),
-  # records its checksum, then loads that file. nil when the cache cannot be
-  # written or loaded (a Wasmex without the patch, a read only data directory):
-  # the caller compiles in memory instead.
-  defp build_cached(store, engine, cwasm, bytes) do
+  # Compiles once into the cache file (0600, in a 0700 directory), records its
+  # checksum, then loads that file. nil when the cache cannot be written or
+  # loaded (a read only data directory): the caller compiles in memory instead.
+  defp build_cached(engine, cwasm, bytes) do
     tmp = "#{cwasm}.part-#{Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false)}"
 
     with :ok <- Delivery.ensure_dir(Path.dirname(cwasm)),
-         :ok <- Wasmex.Engine.precompile_component_to_file(engine, bytes, tmp),
+         :ok <- precompile_to_file(engine, bytes, tmp),
          :ok <- File.chmod(tmp, 0o600),
          :ok <- Delivery.write_atomically(cwasm <> ".sha256", file_sha256(tmp) <> "
 "),
          :ok <- File.rename(tmp, cwasm),
-         {:ok, component} <- Components.Component.deserialize_file(store, cwasm, bytes) do
+         {:ok, component} <- Components.Component.unsafe_deserialize_file(cwasm, engine) do
       {:ok, component, "compiled and cached"}
     else
       error ->
@@ -634,24 +633,31 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Engine do
       nil
   end
 
+  # The artifact is a binary on the BEAM heap only until it is written; it goes
+  # out of scope here, and release_build_memory/0 collects it after loading.
+  defp precompile_to_file(engine, bytes, path) do
+    with {:ok, artifact} <- Wasmex.Engine.precompile_component(engine, bytes),
+         do: File.write(path, artifact)
+  end
+
   # The CI-built .cwasm (native/cardigann_guest/README.md, "The published
   # artifact"), verified against the pin baked into the image. nil, so the
   # caller compiles locally, when there is no pin, the download fails, or
   # wasmtime rejects the file (another CPU or engine config). A rejected file is
   # deleted so the next boot does not try it again from the cache.
-  defp load_published(store, cwasm, bytes) do
+  defp load_published(engine, cwasm) do
     if Artifact.cwasm_pin() do
       send_phase(:downloading_precompiled)
-      result = fetch_published(store, cwasm, bytes)
+      result = fetch_published(engine, cwasm)
       send_phase(:compiling)
       result
     end
   end
 
-  defp fetch_published(store, cwasm, bytes) do
+  defp fetch_published(engine, cwasm) do
     case Delivery.fetch_precompiled(cwasm, progress: &broadcast({:progress, &1, &2})) do
       :ok ->
-        case Components.Component.deserialize_file(store, cwasm, bytes) do
+        case Components.Component.unsafe_deserialize_file(cwasm, engine) do
           {:ok, component} ->
             {:ok, component, "downloaded precompiled"}
 
@@ -694,7 +700,7 @@ defmodule Mydia.Indexers.Cardigann.Wasm.Engine do
 
     if Application.get_env(:mydia, :cardigann_wasm_trim, true) do
       try do
-        Wasmex.Engine.malloc_trim()
+        Wasmex.malloc_trim()
       rescue
         ErlangError -> false
       end

@@ -15,6 +15,7 @@ import 'core/sources/sources_providers.dart';
 import 'core/diagnostics/diagnostics_provider.dart';
 import 'core/sources/connection/app_foreground.dart';
 import 'core/sources/connection/connection_refresh_bus.dart';
+import 'core/sources/connection/source_reconnector.dart';
 import 'core/layout/tv_canvas.dart';
 import 'core/layout/window_chrome_inset.dart';
 import 'core/media_session/media_session_bridge.dart';
@@ -224,6 +225,8 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     }
     // Network changes make every third-party connection look again.
     ref.read(networkChangeRefreshProvider);
+    // Unreachable sources keep being checked until they answer again.
+    ref.read(sourceReconnectorProvider);
     // Starts the decoder probe. Building a Mydia client used to be the only
     // thing that did, so with only Jellyfin or Plex sources the profile never
     // resolved and every play advertised the h264-only floor.

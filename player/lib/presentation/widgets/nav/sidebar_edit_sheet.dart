@@ -86,7 +86,6 @@ class _EditSheet extends ConsumerWidget {
         location: location,
         // Edit mode has no navigation: its rows arrange, they do not open.
         onNavigate: (_) {},
-        isOffline: false,
       ),
     );
     if (!inDialog) {

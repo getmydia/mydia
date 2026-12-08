@@ -34,7 +34,6 @@ class NativeSidebarHost extends ConsumerStatefulWidget {
     required this.location,
     required this.onNavigate,
     required this.visible,
-    required this.isOffline,
     this.showBackToMydia = false,
     this.settingsBadge,
     this.onBackToMydia = navigateToMydiaApp,
@@ -43,7 +42,6 @@ class NativeSidebarHost extends ConsumerStatefulWidget {
   final String location;
   final ValueChanged<String> onNavigate;
   final bool visible;
-  final bool isOffline;
   final bool showBackToMydia;
   final String? settingsBadge;
   final VoidCallback onBackToMydia;
@@ -158,7 +156,6 @@ class _NativeSidebarHostState extends ConsumerState<NativeSidebarHost> {
             ]
           : const [],
       canFilter: canFilter,
-      isOffline: widget.isOffline,
       showBackToMydia: widget.showBackToMydia,
       sourceHeader: current == null
           ? null

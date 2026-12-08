@@ -7,6 +7,7 @@ import 'package:player/core/playback/stream_urls.dart';
 import 'package:player/core/player/progress_reporter.dart';
 import 'package:player/core/player/stream_timeline.dart';
 import 'package:player/domain/models/media_segment.dart';
+import 'package:player/domain/models/media_stream.dart';
 import 'package:player/domain/models/subtitle_candidate.dart';
 import 'package:player/domain/models/subtitle_search_outcome.dart';
 import 'package:player/domain/models/subtitle_track.dart';
@@ -140,6 +141,8 @@ class FakePlaybackSession implements PlaybackSession {
   @override
   Future<String?> subtitleContent(String trackId) async => null;
   @override
+  Future<List<MediaStream>?> fileStreams(String fileId) async => null;
+  @override
   bool get canWrite => false;
   @override
   Future<WriteOutcome> saveSubtitleOffset({
@@ -147,7 +150,10 @@ class FakePlaybackSession implements PlaybackSession {
     required int offsetMs,
   }) async => WriteOutcome.unavailable;
   @override
-  Future<List<String>?> rememberAudioLanguage(String language) async => null;
+  Future<List<String>?> rememberAudioLanguage(
+    String? language, {
+    required String fileId,
+  }) async => null;
   @override
   Future<void> writeSubtitlePreference({
     required String fileId,

@@ -121,42 +121,86 @@ class CloudKitPluginTests: XCTestCase {
     XCTAssertNil(CloudKitPlugin.unarchiveToken(Data("garbage".utf8).base64EncodedString()))
   }
 
+  /// Stands in for the main queue's timer so the push tests never race a
+  /// real deadline: on a loaded CI simulator a 0.05s `asyncAfter` can miss a
+  /// 1s expectation, which failed these tests on runs where nothing changed.
+  private final class ManualScheduler {
+    private(set) var now: TimeInterval = 100
+    private var pending: [(at: TimeInterval, work: DispatchWorkItem)] = []
+
+    func schedule(_ delay: TimeInterval, _ work: DispatchWorkItem) {
+      pending.append((now + delay, work))
+    }
+
+    /// Moves the clock forward and runs every live item now due, in order.
+    func advance(by seconds: TimeInterval) {
+      now += seconds
+      while let index = pending.indices
+        .filter({ pending[$0].at <= now })
+        .min(by: { pending[$0].at < pending[$1].at })
+      {
+        let work = pending.remove(at: index).work
+        if !work.isCancelled { work.perform() }
+      }
+    }
+
+    func makeQueue() -> CloudKitPlugin.PushCompletionQueue {
+      CloudKitPlugin.PushCompletionQueue(
+        now: { [unowned self] in self.now },
+        schedule: { [unowned self] delay, work in self.schedule(delay, work) }
+      )
+    }
+  }
+
   func testPushCompletionQueueDeliversOutcomeAndTimeoutsFallback() {
-    let queue = CloudKitPlugin.PushCompletionQueue()
+    let clock = ManualScheduler()
+    let queue = clock.makeQueue()
     var first: String?
     queue.enqueue({ first = $0 }, timeoutSeconds: 10)
     queue.complete("newData")
     XCTAssertEqual(first, "newData")
 
-    let timedOut = expectation(description: "push completion timeout")
     var second: String?
-    queue.enqueue({
-      second = $0
-      timedOut.fulfill()
-    }, timeoutSeconds: 0.05)
-    waitForExpectations(timeout: 1.0)
+    queue.enqueue({ second = $0 }, timeoutSeconds: 0.05)
+    clock.advance(by: 0.04)
+    XCTAssertNil(second)
+    clock.advance(by: 0.02)
     XCTAssertEqual(second, "noData")
   }
 
   func testPushCompletionQueuePreservesEarlierDeadlineAcrossOverlappingPushes() {
-    let queue = CloudKitPlugin.PushCompletionQueue()
-    let firstTimedOut = expectation(description: "first push keeps its earlier deadline")
+    let clock = ManualScheduler()
+    let queue = clock.makeQueue()
     var first: String?
     var second: String?
 
-    queue.enqueue({
-      first = $0
-      firstTimedOut.fulfill()
-    }, timeoutSeconds: 0.05)
+    queue.enqueue({ first = $0 }, timeoutSeconds: 0.05)
     // A second push arriving before the first finishes must not reset the
     // earlier deadline past Apple's ~30s background-fetch limit.
     queue.enqueue({ second = $0 }, timeoutSeconds: 10)
 
-    waitForExpectations(timeout: 1.0)
+    clock.advance(by: 0.06)
     XCTAssertEqual(first, "noData")
     XCTAssertNil(second)
 
     queue.complete("newData")
     XCTAssertEqual(second, "newData")
+  }
+
+  func testPushCompletionQueueTimesOutLaterPushAtItsOwnDeadline() {
+    let clock = ManualScheduler()
+    let queue = clock.makeQueue()
+    var first: String?
+    var second: String?
+
+    queue.enqueue({ first = $0 }, timeoutSeconds: 0.05)
+    queue.enqueue({ second = $0 }, timeoutSeconds: 10)
+
+    clock.advance(by: 0.06)
+    XCTAssertEqual(first, "noData")
+    clock.advance(by: 9.9)
+    XCTAssertNil(second)
+    clock.advance(by: 0.1)
+    XCTAssertEqual(second, "noData")
   }
 }

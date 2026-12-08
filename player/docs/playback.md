@@ -711,6 +711,24 @@ the texture's (`syncSurfaceProfileOutput`), so what this playback negotiates
 next does not claim `dolby_vision` for an output that no longer renders it.
 The next surface that starts moves the claim back.
 
+#### Reading a fallback in a shared log
+
+Every fallback logs `Surface did not start (<answer>, records=<bool>)`, where
+the answer is the package's: `attach: unavailable`, `start: timedOut`,
+`lost mid-playback`, and so on. `records` is the decision, written before the
+version is stored.
+
+mpv's own messages follow under the `[mpv]` tag
+(`core/player/mpv_log_forwarder.dart`). A surface playback creates its
+`Player` asking mpv for `v`, so the open, the demuxer and the video output
+setup are visible. A texture playback asks for `warn`. mpv fixes the level
+when the handle is created, so it cannot be raised for a playback already
+running. Verbose and info lines are kept for the first 15 seconds of a
+player, at most 600 of them, and warnings and errors for its whole life.
+Read a `start: timedOut` against those lines. On iOS the surface has timed
+out with mpv still downloading the file but never reporting tracks, so look
+for where the open stops.
+
 ### Stats
 
 The stats HDR row reads `HDR output, PQ, headroom Nx` on macOS and iOS when

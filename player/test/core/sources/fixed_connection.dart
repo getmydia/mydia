@@ -9,6 +9,9 @@ class FixedConnection implements SourceConnection {
   final Uri baseUri;
   final failures = <Uri>[];
   int refreshes = 0;
+
+  /// The `refetch` flag of each refresh, in order.
+  final refetches = <bool>[];
   final _status = ValueNotifier(SourceConnectionStatus.local);
 
   @override
@@ -21,7 +24,10 @@ class FixedConnection implements SourceConnection {
   Future<Uri> base() async => baseUri;
 
   @override
-  Future<void> refresh() async => refreshes++;
+  Future<void> refresh({bool refetch = true}) async {
+    refreshes++;
+    refetches.add(refetch);
+  }
 
   @override
   void reportFailure(Uri base) => failures.add(base);

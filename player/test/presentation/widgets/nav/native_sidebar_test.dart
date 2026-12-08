@@ -31,7 +31,6 @@ NativeSidebar _build({
   List<SourceNavEntry>? entries,
   List<NativeSidebarServer> servers = const [],
   bool canFilter = true,
-  bool isOffline = false,
   bool showBackToMydia = false,
   String? sourceHeader = 'Attic Server',
   String? settingsBadge,
@@ -41,7 +40,6 @@ NativeSidebar _build({
   entries: entries ?? _entries,
   servers: servers,
   canFilter: canFilter,
-  isOffline: isOffline,
   showBackToMydia: showBackToMydia,
   sourceHeader: sourceHeader,
   settingsBadge: settingsBadge,
@@ -156,22 +154,13 @@ void main() {
     expect([for (final s in sidebar.sections) s.id], ['trailing']);
   });
 
-  test(
-    'offline disables everything but Downloads, the header, Edit and back',
-    () {
-      final sidebar = _build(isOffline: true, showBackToMydia: true);
-      final enabled = [
-        for (final i in sidebar.items)
-          if (i.enabled) i.id,
-      ];
-      expect(enabled, [
-        kMydiaBackTabId,
-        kSourceHeaderId,
-        kEditSidebarId,
-        'downloads',
-      ]);
-    },
-  );
+  test('every item is enabled: offline holds nothing back', () {
+    final sidebar = _build(showBackToMydia: true);
+    expect([
+      for (final i in sidebar.items)
+        if (!i.enabled) i.id,
+    ], isEmpty);
+  });
 
   test('Settings is last and carries the badge', () {
     final last = _build(settingsBadge: '1').items.last;
@@ -246,6 +235,6 @@ void main() {
 
   test('equal inputs give equal sidebars', () {
     expect(_build(), _build());
-    expect(_build(), isNot(_build(isOffline: true)));
+    expect(_build(), isNot(_build(showBackToMydia: true)));
   });
 }

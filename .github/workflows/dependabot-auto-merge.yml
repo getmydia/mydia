@@ -62,6 +62,14 @@ on:
     # which was nearly half of all Actions runs in the repository.
     branches: ['dependabot/**', 'weblate-mydia-default']
 
+# One gate per branch at a time, and at most one waiting: a newer run replaces
+# the pending one. Safe because the gate re-reads the whole rollup. Without
+# this every completed workflow queued its own gate, 40 at once on 2026-12-07,
+# each holding a runner slot the CI it waits on needed.
+concurrency:
+  group: dependabot-gate-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pull-requests: write
