@@ -3304,6 +3304,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }) async {
     bool superseded() =>
         loadGeneration != null && !_isCurrentLoad(loadGeneration);
+    // Before any await: a pick made while this opens supersedes the remote's
+    // initial one (see [_pendingInitialAudioGeneration]).
+    final pickGenerationAtOpen = _audioPickGeneration;
 
     if (mounted) {
       setState(() {
@@ -3747,7 +3750,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       // Applied by [_applyPendingInitialAudio] once the server's list has
       // landed and the load has reached its resume position below.
       _pendingInitialAudio = audio;
-      _pendingInitialAudioGeneration = _audioPickGeneration;
+      _pendingInitialAudioGeneration = pickGenerationAtOpen;
     } else if (audio != null) {
       await selectTrack(TrackKind.audio, audio);
     }
@@ -4138,6 +4141,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
     }
     if (!mounted || !identical(player, _player)) return;
+    // A load asked to stay paused (`LoadContent` without autoplay) never
+    // advances, and the pick's reopen waits for the new source to advance.
+    // So a pending pick waits for playback to start.
+    if (_pendingInitialAudio != null && !player.state.playing) {
+      try {
+        await player.stream.playing.firstWhere((playing) => playing);
+      } catch (_) {
+        // The player went away; the checks below decide.
+      }
+      if (!mounted || !identical(player, _player)) return;
+    }
     _webStartSettled = true;
     await _applyPendingInitialAudio();
   }
