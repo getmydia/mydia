@@ -89,6 +89,12 @@ updates:
           - "version-update:semver-patch"
           - "version-update:semver-minor"
           - "version-update:semver-major"
+      # Held on 3.14, see the ecto_sql entry in mix.exs: ecto_sql 3.15 rejects
+      # ecto_sqlite3's `check:` column option. ecto moves with it.
+      - dependency-name: ecto_sql
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: ecto
+        update-types: ["version-update:semver-minor"]
     cooldown:
       default-days: 7
 

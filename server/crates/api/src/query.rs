@@ -206,7 +206,7 @@ impl RootQueryType {
     async fn movies(
         &self,
         ctx: &Context<'_>,
-        first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] first: Option<i32>,
         after: Option<String>,
         sort: Option<SortInput>,
         category: Option<MediaCategory>,
@@ -267,7 +267,7 @@ impl RootQueryType {
     async fn tv_shows(
         &self,
         ctx: &Context<'_>,
-        first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] first: Option<i32>,
         after: Option<String>,
         sort: Option<SortInput>,
         category: Option<MediaCategory>,
@@ -352,7 +352,7 @@ impl RootQueryType {
     async fn continue_watching(
         &self,
         _ctx: &Context<'_>,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(10)")] _first: Option<i32>,
         _after: Option<String>,
     ) -> Result<Option<Vec<Option<ContinueWatchingItem>>>> {
         Ok(None)
@@ -362,7 +362,7 @@ impl RootQueryType {
     async fn recently_added(
         &self,
         _ctx: &Context<'_>,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
         _after: Option<String>,
         _types: Option<Vec<Option<MediaType>>>,
     ) -> Result<Option<Vec<Option<RecentlyAddedItem>>>> {
@@ -378,7 +378,7 @@ impl RootQueryType {
         &self,
         _ctx: &Context<'_>,
         #[graphql(name = "type")] _media_type: MediaType,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
     ) -> Result<Option<Vec<Option<RecentlyAddedItem>>>> {
         Ok(None)
     }
@@ -404,7 +404,7 @@ impl RootQueryType {
     async fn up_next(
         &self,
         _ctx: &Context<'_>,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(10)")] _first: Option<i32>,
         _after: Option<String>,
     ) -> Result<Option<Vec<Option<UpNextItem>>>> {
         Ok(None)
@@ -420,7 +420,7 @@ impl RootQueryType {
     async fn favorites(
         &self,
         _ctx: &Context<'_>,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(50)")] _first: Option<i32>,
         _after: Option<String>,
         _types: Option<Vec<Option<MediaType>>>,
         _category: Option<MediaCategory>,
@@ -436,7 +436,7 @@ impl RootQueryType {
     async fn unwatched(
         &self,
         _ctx: &Context<'_>,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(50)")] _first: Option<i32>,
         _after: Option<String>,
         _types: Option<Vec<Option<MediaType>>>,
         _category: Option<MediaCategory>,
@@ -451,7 +451,7 @@ impl RootQueryType {
         _ctx: &Context<'_>,
         _query: String,
         _types: Option<Vec<Option<SearchResultType>>>,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
     ) -> Result<Option<SearchResults>> {
         Ok(None)
     }
@@ -535,7 +535,7 @@ impl RootQueryType {
         ctx: &Context<'_>,
         _media_file_id: ID,
         _track_id: String,
-        _format: Option<SubtitleFormat>,
+        #[graphql(default_with = "Some(SubtitleFormat::Vtt)")] _format: Option<SubtitleFormat>,
     ) -> Result<Option<String>> {
         authenticated_user(ctx).await?;
 
@@ -576,7 +576,7 @@ impl RootQueryType {
     async fn collections(
         &self,
         _ctx: &Context<'_>,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(50)")] _first: Option<i32>,
     ) -> Result<Option<Vec<Option<Collection>>>> {
         Ok(None)
     }
@@ -591,7 +591,7 @@ impl RootQueryType {
         &self,
         _ctx: &Context<'_>,
         _collection_id: ID,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(50)")] _first: Option<i32>,
     ) -> Result<Option<Vec<Option<RecentlyAddedItem>>>> {
         Ok(None)
     }

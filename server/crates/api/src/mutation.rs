@@ -477,7 +477,7 @@ impl RootMutationType {
         // Media item ID (for movie) or Episode ID (for episode)
         _id: ID,
         // Target resolution
-        _resolution: Option<String>,
+        #[graphql(default_with = r#"Some("720p".to_string())"#)] _resolution: Option<String>,
     ) -> Result<Option<PrepareDownloadResult>> {
         Err(not_implemented("prepareDownload"))
     }

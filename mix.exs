@@ -183,7 +183,11 @@ defmodule Mydia.MixProject do
       # Phoenix Framework
       {:phoenix, "~> 1.8.1"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ecto_sql, "~> 3.13"},
+      # Held on 3.14: ecto_sql 3.15 raises on column options it does not
+      # know, which rejects ecto_sqlite3's own `check:` option that
+      # Mydia.Repo.Migrations.Helpers uses to rebuild SQLite tables. ecto_sqlite3
+      # 0.27 still passes it. Lift once either side resolves that.
+      {:ecto_sql, "~> 3.14.0"},
       {:ecto_sqlite3, ">= 0.0.0"},
       {:postgrex, ">= 0.0.0"},
       {:phoenix_html, "~> 4.1"},
@@ -234,7 +238,7 @@ defmodule Mydia.MixProject do
       {:floki, "~> 0.36"},
       {:codepagex, "== 0.3.0"},
       {:nimble_parsec, "~> 1.4"},
-      {:eqrcode, "~> 0.2.1"},
+      {:eqrcode, "~> 0.3.0"},
       {:earmark, "~> 1.4"},
       {:file_system, "~> 1.0", only: [:dev, :test]},
 

@@ -20,34 +20,34 @@ type RootQueryType {
   episode(id: ID!): Episode
 
   "List all movies with pagination"
-  movies(first: Int, after: String, sort: SortInput, category: MediaCategory): MovieConnection
+  movies(first: Int = 20, after: String, sort: SortInput, category: MediaCategory): MovieConnection
 
   "List all TV shows with pagination"
-  tvShows(first: Int, after: String, sort: SortInput, category: MediaCategory): TvShowConnection
+  tvShows(first: Int = 20, after: String, sort: SortInput, category: MediaCategory): TvShowConnection
 
   "Get episodes for a specific season of a TV show"
   seasonEpisodes(showId: ID!, seasonNumber: Int!): [Episode]
 
   "Get items the user is currently watching (in-progress)"
-  continueWatching(first: Int, after: String): [ContinueWatchingItem]
+  continueWatching(first: Int = 10, after: String): [ContinueWatchingItem]
 
   "Get recently added content"
-  recentlyAdded(first: Int, after: String, types: [MediaType]): [RecentlyAddedItem]
+  recentlyAdded(first: Int = 20, after: String, types: [MediaType]): [RecentlyAddedItem]
 
   "Owned, unwatched titles ranked by TMDB trending, then popular. Episodes answer an empty list."
-  trendingInLibrary(type: MediaType!, first: Int): [RecentlyAddedItem]
+  trendingInLibrary(type: MediaType!, first: Int = 20): [RecentlyAddedItem]
 
   "Get next episodes to watch across all TV shows"
-  upNext(first: Int, after: String): [UpNextItem] @deprecated(reason: "Merged into continueWatching, which now carries next episodes as well")
+  upNext(first: Int = 10, after: String): [UpNextItem] @deprecated(reason: "Merged into continueWatching, which now carries next episodes as well")
 
   "Get the user's favorite items"
-  favorites(first: Int, after: String, types: [MediaType], category: MediaCategory, sort: SortInput): [RecentlyAddedItem]
+  favorites(first: Int = 50, after: String, types: [MediaType], category: MediaCategory, sort: SortInput): [RecentlyAddedItem]
 
   "Get unwatched items with files"
-  unwatched(first: Int, after: String, types: [MediaType], category: MediaCategory, sort: SortInput): [RecentlyAddedItem]
+  unwatched(first: Int = 50, after: String, types: [MediaType], category: MediaCategory, sort: SortInput): [RecentlyAddedItem]
 
   "Search the library across movies, TV shows, episodes, and collections"
-  search(query: String!, types: [SearchResultType], first: Int): SearchResults
+  search(query: String!, types: [SearchResultType], first: Int = 20): SearchResults
 
   "List all API keys for the current user"
   apiKeys: [ApiKey]
@@ -55,20 +55,20 @@ type RootQueryType {
   "List all devices for the current user"
   devices: [RemoteDevice]
 
-  "Get remote access \/ P2P connection status"
+  "Get remote access / P2P connection status"
   remoteAccessStatus: RemoteAccessStatus
 
   "Get streaming candidates for a media item"
   streamingCandidates(contentType: String!, id: ID!): StreamingCandidatesResult
 
   "List user's collections (excluding system collections)"
-  collections(first: Int): [Collection]
+  collections(first: Int = 50): [Collection]
 
   "Get a single collection by ID"
   collection(id: ID!): Collection
 
   "Get items in a collection"
-  collectionItems(collectionId: ID!, first: Int): [RecentlyAddedItem]
+  collectionItems(collectionId: ID!, first: Int = 50): [RecentlyAddedItem]
 
   "Search every enabled subtitle provider for a media file"
   subtitleSearch(
@@ -84,7 +84,7 @@ type RootQueryType {
   `MediaFile` does not implement `Node`, so this field takes the media file
   id and track id together rather than nesting through a movie or episode.
   """
-  subtitleContent(mediaFileId: ID!, trackId: String!, format: SubtitleFormat): String
+  subtitleContent(mediaFileId: ID!, trackId: String!, format: SubtitleFormat = VTT): String
 
   """
   Stored timing corrections for a media file's subtitle tracks. Tracks with
@@ -151,7 +151,7 @@ type RootMutationType {
   "Delete an API key"
   deleteApiKey(id: ID!): Boolean
 
-  "Login with username\/password and device information"
+  "Login with username/password and device information"
   login(input: LoginInput!): LoginResult
 
   "Complete a login that returned totpRequired"
@@ -233,7 +233,7 @@ type RootMutationType {
     id: ID!
 
     "Target resolution"
-    resolution: String
+    resolution: String = "720p"
   ): PrepareDownloadResult
 
   "Get current status and progress of a transcode job"
@@ -263,7 +263,7 @@ interface Node {
   "Parent node in the hierarchy"
   parent: Node
 
-  children(first: Int, after: String): NodeConnection
+  children(first: Int = 20, after: String): NodeConnection
 
   "Full path from root to this node"
   ancestors: [Node]
@@ -410,7 +410,7 @@ type Movie implements Node {
 
   parent: Node
 
-  children(first: Int, after: String): NodeConnection
+  children(first: Int = 20, after: String): NodeConnection
 
   ancestors: [Node]
 
@@ -434,7 +434,7 @@ type Movie implements Node {
 
   addedAt: DateTime!
 
-  "Movie overview\/synopsis"
+  "Movie overview/synopsis"
   overview: String
 
   "Movie runtime in minutes"
@@ -488,7 +488,7 @@ type TvShow implements Node {
 
   parent: Node
 
-  children(first: Int, after: String): NodeConnection
+  children(first: Int = 20, after: String): NodeConnection
 
   ancestors: [Node]
 
@@ -512,7 +512,7 @@ type TvShow implements Node {
 
   addedAt: DateTime!
 
-  "Show overview\/synopsis"
+  "Show overview/synopsis"
   overview: String
 
   "Show status (Continuing, Ended, etc.)"
@@ -571,7 +571,7 @@ type Season implements Node {
 
   parent: Node
 
-  children(first: Int, after: String): NodeConnection
+  children(first: Int = 20, after: String): NodeConnection
 
   ancestors: [Node]
 
@@ -598,7 +598,7 @@ type Episode implements Node {
 
   parent: Node
 
-  children(first: Int, after: String): NodeConnection
+  children(first: Int = 20, after: String): NodeConnection
 
   ancestors: [Node]
 
@@ -614,7 +614,7 @@ type Episode implements Node {
 
   monitored: Boolean!
 
-  "Episode overview\/synopsis"
+  "Episode overview/synopsis"
   overview: String
 
   "Episode runtime in minutes"
@@ -670,7 +670,7 @@ type Artwork {
   "Poster image URL"
   posterUrl: String
 
-  "Backdrop\/fanart image URL"
+  "Backdrop/fanart image URL"
   backdropUrl: String
 
   "Thumbnail image URL"
@@ -885,9 +885,9 @@ type Progress {
 
 "Input for sorting lists"
 input SortInput {
-  field: SortField
+  field: SortField = TITLE
 
-  direction: SortDirection
+  direction: SortDirection = ASC
 
   "Seed for the random sort. Send the same value across pages of one shuffle."
   seed: Int
@@ -960,7 +960,7 @@ type LibraryPath implements Node {
 
   parent: Node
 
-  children(first: Int, after: String): NodeConnection
+  children(first: Int = 20, after: String): NodeConnection
 
   ancestors: [Node]
 
@@ -1180,7 +1180,7 @@ type ClaimCode {
   relayRegistered: Boolean!
 }
 
-"Remote access \/ P2P connection status"
+"Remote access / P2P connection status"
 type RemoteAccessStatus {
   "Whether remote access is enabled and running"
   enabled: Boolean!
@@ -1308,7 +1308,7 @@ type StreamingMetadata {
   "Resolution label (e.g., 1080p)"
   resolution: String
 
-  "HDR format for display (e.g. Dolby Vision, HDR10, HLG). Computed by Mydia.Streaming.Candidates.build_metadata_response\/2, which also backs the REST candidates payload, so the two never disagree."
+  "HDR format for display (e.g. Dolby Vision, HDR10, HLG). Computed by Mydia.Streaming.Candidates.build_metadata_response/2, which also backs the REST candidates payload, so the two never disagree."
   hdrFormat: String
 
   "Dolby Vision profile (5, 7, 8) if present"
@@ -1424,10 +1424,10 @@ type SubtitleTrack {
   hearingImpaired: Boolean!
 
   "Subtitle body in the requested format. Null when the track is not deliverable"
-  content(format: SubtitleFormat): String
+  content(format: SubtitleFormat = VTT): String
 
   "URL to download this subtitle in the requested format"
-  url(format: SubtitleFormat): String
+  url(format: SubtitleFormat = VTT): String
 }
 
 "A subtitle available from a provider, not yet downloaded"
@@ -1639,7 +1639,7 @@ enum MediaCategory {
   "Anime movie"
   ANIME_MOVIE
 
-  "Animated\/cartoon movie"
+  "Animated/cartoon movie"
   CARTOON_MOVIE
 
   "Standard TV show"
@@ -1648,7 +1648,7 @@ enum MediaCategory {
   "Anime series"
   ANIME_SERIES
 
-  "Animated\/cartoon series"
+  "Animated/cartoon series"
   CARTOON_SERIES
 }
 
