@@ -123,7 +123,7 @@ dependencies:
   cupertino_ui: ^1.1.7
   # Liquid Glass: the lens shader, glass surfaces and controls, and the
   # native accessibility flags (getmydia/liquid_glass_lens).
-  liquid_glass_lens: ^0.1.3
+  liquid_glass_lens: ^0.2.0
 
 dependency_overrides:
   # media_kit_video 2.0.1 with local patches: a Linux fix (under Flutter 3.50
