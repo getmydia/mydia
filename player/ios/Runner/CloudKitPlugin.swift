@@ -55,16 +55,35 @@ final class CloudKitPlugin: NSObject, FlutterStreamHandler {
       let completion: (String) -> Void
     }
 
+    /// Seconds on a monotonic clock.
+    typealias Clock = () -> TimeInterval
+    /// Runs [work] on the main queue after [delay] seconds.
+    typealias Scheduler = (_ delay: TimeInterval, _ work: DispatchWorkItem) -> Void
+
     private var entries: [Entry] = []
     private var timeoutWork: DispatchWorkItem?
     private var scheduledDeadline: TimeInterval?
+    private let now: Clock
+    private let schedule: Scheduler
+
+    /// Tests pass a manual clock and scheduler: the real main queue misses a
+    /// sub-second deadline on a loaded CI simulator.
+    init(
+      now: @escaping Clock = { ProcessInfo.processInfo.systemUptime },
+      schedule: @escaping Scheduler = { delay, work in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+      }
+    ) {
+      self.now = now
+      self.schedule = schedule
+    }
 
     func enqueue(
       _ completion: @escaping (String) -> Void,
       timeoutSeconds: TimeInterval = 25
     ) {
       let work = {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = self.now()
         let deadline = now + max(0, timeoutSeconds)
         self.entries.append(Entry(deadline: deadline, completion: completion))
         self.scheduleNextTimeoutIfNeeded(now: now)
@@ -108,17 +127,14 @@ final class CloudKitPlugin: NSObject, FlutterStreamHandler {
       }
       timeoutWork = item
       scheduledDeadline = earliest
-      DispatchQueue.main.asyncAfter(
-        deadline: .now() + max(0, earliest - now),
-        execute: item
-      )
+      schedule(max(0, earliest - now), item)
     }
 
     private func expireDueEntries() {
       timeoutWork = nil
       scheduledDeadline = nil
       guard !entries.isEmpty else { return }
-      let now = ProcessInfo.processInfo.systemUptime
+      let now = self.now()
       var expired: [(String) -> Void] = []
       var remaining: [Entry] = []
       for entry in entries {
