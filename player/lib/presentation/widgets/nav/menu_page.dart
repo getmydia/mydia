@@ -8,7 +8,7 @@ import 'sidebar_content.dart';
 
 /// What the menu shows: the shell's navigation location and whether its
 /// source is offline. A record, so an unchanged shell notifies no one.
-typedef MenuPageState = ({String location, bool isOffline});
+typedef MenuPageState = ({String location});
 
 /// The phone navigation in the iOS app: the sidebar's rows as a full page.
 ///
@@ -72,7 +72,6 @@ class MenuPage extends StatelessWidget {
           valueListenable: state,
           builder: (context, value, _) => SidebarContent(
             location: value.location,
-            isOffline: value.isOffline,
             onNavigate: (route) {
               Navigator.of(context).pop();
               onNavigate(route);

@@ -27,7 +27,6 @@ on:
       - 'player/build.yaml'
       - 'player/l10n.yaml'
       - 'player/rust_builder/**'
-      - 'player/packages/**'
       - 'player/assets/**'
       - 'player/shaders/**'
       - 'priv/graphql/schema.graphql'

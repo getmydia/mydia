@@ -1063,12 +1063,12 @@ let
 
     rustler_precompiled = buildMix rec {
       name = "rustler_precompiled";
-      version = "0.9.0";
+      version = "0.10.1";
 
       src = fetchHex {
         pkg = "rustler_precompiled";
         version = "${version}";
-        sha256 = "471d97315bd3bf7b64623418b3693eedd8e47de3d1cb79a0ac8f9da7d770d94c";
+        sha256 = "0efa66bc2a4206aec64a2c422ca0b1d69bdc411c7b359ec928feb889357b4abb";
       };
 
       beamDeps = [ rustler ];
@@ -1297,12 +1297,12 @@ let
 
     wasmex = buildMix rec {
       name = "wasmex";
-      version = "0.15.1";
+      version = "0.18.1";
 
       src = fetchHex {
         pkg = "wasmex";
         version = "${version}";
-        sha256 = "d34a765811a2cec520299978072f0a4c0b697148c43430d6c414e350a5e9c954";
+        sha256 = "ca36b6650c797a4ac86362494a884eb8d4e89279147938bf21a0082cdef39e20";
       };
 
       beamDeps = [ rustler rustler_precompiled ];

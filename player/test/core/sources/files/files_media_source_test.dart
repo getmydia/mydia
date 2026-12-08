@@ -471,6 +471,13 @@ void main() {
     }
   });
 
+  test('checking_the_connection_probes_the_backend', () async {
+    // The banner's Retry for an unplugged drive or a share that was down.
+    final b = await _build(probeFailure: const BackendUnreachable('unplugged'));
+    await b.source.checkConnection();
+    expect(b.source.connection, SourceConnectionStatus.unreachable);
+  });
+
   test('a_reachable_backend_is_local', () async {
     final b = await _build();
     await b.source.probe();

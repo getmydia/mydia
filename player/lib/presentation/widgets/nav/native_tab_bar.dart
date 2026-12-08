@@ -38,13 +38,10 @@ String nativeTabSymbol(String id) => _tabSymbols[id] ?? 'circle';
 String? settingsTabBadge({required bool updatePending}) =>
     updatePending ? '1' : null;
 
-/// The native tabs for the bar [entries] (see `bottomNavEntries`). Offline,
-/// everything but Downloads is disabled, as on `BottomNav`; the back item
-/// stays usable.
+/// The native tabs for the bar [entries] (see `bottomNavEntries`).
 List<NativeTab> nativeTabsFor(
   List<SourceNavEntry> entries, {
   required AppLocalizations l10n,
-  required bool isOffline,
   required bool showBackToMydia,
   String? settingsBadge,
 }) => [
@@ -60,7 +57,6 @@ List<NativeTab> nativeTabsFor(
       title: l10n.navEntryTabLabel(entry),
       symbol: nativeTabSymbol(entry.id),
       badge: entry.id == 'settings' ? settingsBadge : null,
-      enabled: !isOffline || entry.id == 'downloads',
     ),
 ];
 
@@ -88,7 +84,6 @@ class NativeTabBar extends ConsumerStatefulWidget {
     required this.entries,
     required this.onNavigate,
     required this.visible,
-    this.isOffline = false,
     this.showBackToMydia = false,
     this.settingsBadge,
     this.onBackToMydia = navigateToMydiaApp,
@@ -102,7 +97,6 @@ class NativeTabBar extends ConsumerStatefulWidget {
   final List<SourceNavEntry> entries;
   final ValueChanged<String> onNavigate;
   final bool visible;
-  final bool isOffline;
   final bool showBackToMydia;
   final String? settingsBadge;
   final VoidCallback onBackToMydia;
@@ -173,7 +167,6 @@ class _NativeTabBarState extends ConsumerState<NativeTabBar> {
         nativeTabsFor(
           widget.entries,
           l10n: context.l10n,
-          isOffline: widget.isOffline,
           showBackToMydia: widget.showBackToMydia,
           settingsBadge: widget.settingsBadge,
         ),

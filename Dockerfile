@@ -59,9 +59,6 @@ COPY player/l10n.yaml ./
 COPY player/lib ./lib
 COPY player/web ./web
 COPY player/rust_builder ./rust_builder
-# Path dependencies pubspec.yaml declares (the macOS video-hdr libmpv). The web
-# build never compiles them, but `pub get` cannot resolve without them.
-COPY player/packages ./packages
 # Everything `pubspec.yaml` declares under `flutter: assets:`/`fonts:`/`shaders:`
 # — the bundled Inter faces, their license and the fragment shaders.
 # `flutter build web` hard-fails ("No file or variants found for asset") if a
@@ -300,11 +297,11 @@ RUN --mount=type=cache,target=/root/.hex,sharing=locked \
 # advertise but don't properly support
 COPY patches/ueberauth_oidcc_request.ex ./deps/ueberauth_oidcc/lib/ueberauth_oidcc/request.ex
 
-# Patch Wasmex to add precompile-to-file and deserialize-file, which the opt-in
-# Cardigann engine uses to keep one compiled copy of its 75 MB guest on disk
-# instead of a GB of compiler heap (native/cardigann_guest/BENCH.md, "Memory
-# spike"). The patch lives in the Rust half of the NIF, so Wasmex is built from
-# source below instead of downloading its precompiled NIF.
+# Patch Wasmex to add a portable ISA baseline (EngineConfig.isa_baseline), which
+# the `cwasm` stage below compiles the published Cardigann .cwasm with so it
+# loads on any CPU of its architecture. The patch lives in the Rust half of the
+# NIF, so Wasmex is built from source below instead of downloading its
+# precompiled NIF.
 # `mix deps.patch` is the step every `mix deps.get` runs in dev and CI. It
 # skipped in the deps.get layer above, which has no patches/ yet.
 COPY patches/wasmex ./patches/wasmex
@@ -321,10 +318,14 @@ RUN --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     --mount=type=cache,target=/app/deps/wasmex/native/wasmex/target,sharing=locked \
     mix deps.compile
 
-# Prove the Wasmex patch took effect: this fails if the NIF came from Wasmex's
-# precompiled download (which has neither function) instead of the patched source.
-RUN elixir -pa "_build/prod/lib/*/ebin" \
-      -e 'true = is_boolean(Wasmex.Engine.malloc_trim()); IO.puts("wasmex NIF is patched")'
+# Prove the Wasmex patch took effect: the patched NIF decodes isa_baseline as
+# a bool and rejects anything else, while Wasmex's precompiled download never
+# reads the field and builds the engine.
+RUN elixir -pa "_build/prod/lib/*/ebin" -e ' \
+      config = %{%Wasmex.EngineConfig{} | isa_baseline: :not_a_boolean}; \
+      patched = try do Wasmex.Engine.new(config); false rescue ErlangError -> true end; \
+      true = patched; \
+      IO.puts("wasmex NIF is patched")'
 
 # ── builder: the application on top of deps (cwasm below also reuses deps) ───
 FROM deps AS builder

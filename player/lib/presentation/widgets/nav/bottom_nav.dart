@@ -59,7 +59,6 @@ class BottomNav extends StatelessWidget {
 
   /// Rows listed by a long-press on Home (see [libraryNavEntries]).
   final List<SourceNavEntry> libraryEntries;
-  final bool isOffline;
   final bool showBackToMydia;
 
   /// The narrowest share of the bar an item may have and still show its
@@ -74,7 +73,6 @@ class BottomNav extends StatelessWidget {
     required this.onNavigate,
     required this.entries,
     this.libraryEntries = const [],
-    this.isOffline = false,
     this.showBackToMydia = false,
   });
 
@@ -143,7 +141,6 @@ class BottomNav extends StatelessWidget {
                                 ? SettingsNavItem(
                                     location: location,
                                     isSelected: entry.matches(location),
-                                    isDisabled: isOffline,
                                     compact: compact,
                                     onTap: () => onNavigate(entry.route),
                                   )
@@ -152,8 +149,6 @@ class BottomNav extends StatelessWidget {
                                     selectedIcon: entry.selectedIcon,
                                     label: context.l10n.navEntryTabLabel(entry),
                                     isSelected: entry.matches(location),
-                                    isDisabled:
-                                        isOffline && entry.id != 'downloads',
                                     compact: compact,
                                     onTap: () => onNavigate(entry.route),
                                     onLongPress:

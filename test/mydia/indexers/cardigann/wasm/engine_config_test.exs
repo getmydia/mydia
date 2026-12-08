@@ -16,4 +16,15 @@ defmodule Mydia.Indexers.Cardigann.Wasm.EngineConfigTest do
     assert %Wasmex.Engine{} = Wasmex.Engine.new(EngineConfig.runtime_config()) |> elem(1)
     assert %Wasmex.Engine{} = Wasmex.Engine.new(EngineConfig.ci_config()) |> elem(1)
   end
+
+  # isa_baseline exists only in patches/wasmex. The patched NIF decodes it as a
+  # bool, so any other value fails to decode; a NIF built without the patch
+  # never reads the field and builds the engine. Comparing artifacts compiled
+  # with and without the baseline would not do: on an aarch64 host that detects
+  # no optional features they are identical either way.
+  test "the NIF reads isa_baseline (patches/wasmex is built in)" do
+    config = %{EngineConfig.runtime_config() | isa_baseline: :not_a_boolean}
+
+    assert_raise ErlangError, fn -> Wasmex.Engine.new(config) end
+  end
 end

@@ -51,7 +51,6 @@ Future<_Harness> _pump(
   required ProviderContainer container,
   String location = '/s/aa',
   bool visible = true,
-  bool isOffline = false,
   double homeIndicator = 0,
   ValueSetter<double>? onDockInset,
   List<String>? navigated,
@@ -90,7 +89,6 @@ Future<_Harness> _pump(
               location: location,
               entries: _bar,
               visible: visible,
-              isOffline: isOffline,
               onNavigate: routes.add,
               onBackToMydia: () => routes.add('mydia-app'),
             ),
@@ -136,12 +134,7 @@ Future<void> _fromNative(
 void main() {
   group('nativeTabsFor', () {
     test('the bar entries, in order, with symbols and short labels', () {
-      final tabs = nativeTabsFor(
-        _bar,
-        l10n: _en,
-        isOffline: false,
-        showBackToMydia: false,
-      );
+      final tabs = nativeTabsFor(_bar, l10n: _en, showBackToMydia: false);
       expect(
         [for (final t in tabs) t.id],
         ['home', 'movies', 'shows', 'downloads', 'settings'],
@@ -164,7 +157,6 @@ void main() {
       final tabs = nativeTabsFor(
         bottomNavEntries(_all, downloadSupported: false),
         l10n: _en,
-        isOffline: false,
         showBackToMydia: false,
       );
       expect(
@@ -175,43 +167,24 @@ void main() {
     });
 
     test('embed mode leads with the Mydia back item', () {
-      final tabs = nativeTabsFor(
-        _bar,
-        l10n: _en,
-        isOffline: true,
-        showBackToMydia: true,
-      );
+      final tabs = nativeTabsFor(_bar, l10n: _en, showBackToMydia: true);
       expect(tabs.first.id, kMydiaBackTabId);
       expect(tabs.first.title, 'Mydia');
       expect(tabs.first.symbol, 'chevron.backward');
-      // The way back out stays usable offline.
-      expect(tabs.first.enabled, isTrue);
     });
 
-    test('offline disables everything except Downloads', () {
-      final tabs = nativeTabsFor(
-        _bar,
-        l10n: _en,
-        isOffline: true,
-        showBackToMydia: false,
-      );
-      expect(
-        {for (final t in tabs) t.id: t.enabled},
-        {
-          'home': false,
-          'movies': false,
-          'shows': false,
-          'downloads': true,
-          'settings': false,
-        },
-      );
+    test('every tab is enabled: offline holds nothing back', () {
+      final tabs = nativeTabsFor(_bar, l10n: _en, showBackToMydia: false);
+      expect([
+        for (final t in tabs)
+          if (!t.enabled) t.id,
+      ], isEmpty);
     });
 
     test('the badge goes on Settings only', () {
       final tabs = nativeTabsFor(
         _bar,
         l10n: _en,
-        isOffline: false,
         showBackToMydia: false,
         settingsBadge: '1',
       );
