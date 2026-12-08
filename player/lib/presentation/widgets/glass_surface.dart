@@ -39,13 +39,15 @@ class MydiaGlassSurface extends GlassSurface {
 
   /// Modal / sheet glass: modal blur sigma, the ambient surface at the modal
   /// fill opacity, the palette border @0.2 border, radius 20. Takes the panel
-  /// Liquid Glass profile.
+  /// Liquid Glass profile. Its content takes the theme's modal content
+  /// builder through [GlassModalContent], as the kit's sheets do.
   MydiaGlassSurface.modal({
     super.key,
     BorderRadius? borderRadius,
     super.grouped,
-    super.child,
+    Widget? child,
   }) : super(
+         child: child == null ? null : GlassModalContent(child: child),
          blurSigma: DepthTokens.blurModal,
          tint: GlassTint.surface,
          tintOpacity: DepthTokens.modalFillOpacity,

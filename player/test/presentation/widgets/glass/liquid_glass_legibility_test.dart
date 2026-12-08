@@ -214,8 +214,13 @@ void main() {
               greaterThanOrEqualTo(4.5),
               reason: 'text at grey $v',
             );
+            // Content on Mydia's own modal glass (MydiaGlassSurface.modal)
+            // takes the modal content lift too.
+            final secondary = name == 'modal'
+                ? mydiaGlassSecondary(palette)
+                : glass.resolvedForegroundSecondary;
             expect(
-              contrastRatio(glass.resolvedForegroundSecondary, bg),
+              contrastRatio(secondary, bg),
               greaterThanOrEqualTo(3.0),
               reason: 'secondary at grey $v',
             );
@@ -225,8 +230,10 @@ void main() {
 
       // The kit's own modal glass (glassModalSurface: GlassDialog,
       // showGlassSheet, GlassPopoverSurface) ramps later than the shared
-      // curve, so app content on a sheet, which draws the theme's solid
-      // secondary, is rated over that ramp too.
+      // curve. Two secondaries sit on it: the glass dialog's body, which the
+      // kit draws as the foreground at glassSecondaryAlpha, and app content
+      // on a sheet, which draws the palette's secondary lifted by
+      // mydiaGlassSecondary (the theme's modalContentBuilder).
       test('kit modal: text 4.5:1 and secondary 3:1 at every grey', () {
         for (final v in greys) {
           final alpha = liquidAdaptiveAlpha(
@@ -247,10 +254,21 @@ void main() {
             greaterThanOrEqualTo(4.5),
             reason: 'text at grey $v',
           );
+          final dialogSecondary = Color.alphaBlend(
+            glass.resolvedForeground.withValues(
+              alpha: GlassTokens.glassSecondaryAlpha,
+            ),
+            bg,
+          );
           expect(
-            contrastRatio(glass.resolvedForegroundSecondary, bg),
+            contrastRatio(dialogSecondary, bg),
             greaterThanOrEqualTo(3.0),
-            reason: 'secondary at grey $v',
+            reason: 'glass dialog secondary at grey $v',
+          );
+          expect(
+            contrastRatio(mydiaGlassSecondary(palette), bg),
+            greaterThanOrEqualTo(3.0),
+            reason: 'sheet content secondary at grey $v',
           );
         }
       });

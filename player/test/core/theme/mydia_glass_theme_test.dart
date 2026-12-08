@@ -72,4 +72,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(themeAtButton()?.resolvedForeground, _paletteOf(next).textPrimary);
   });
+
+  group('content on Liquid modal glass', () {
+    tearDown(() => LiquidGlassSupport.debugOverride = null);
+
+    const p = Palettes.projectionBooth;
+    final seen = <Color>[];
+    Widget probe() => Builder(
+      builder: (context) {
+        seen.add(context.palette.textSecondary);
+        return const SizedBox.square(dimension: 10);
+      },
+    );
+
+    Widget host({required bool liquid, required Widget child}) => MaterialApp(
+      theme: AppTheme.build(p, liquid: liquid),
+      home: Scaffold(body: Center(child: child)),
+    );
+
+    setUp(seen.clear);
+
+    testWidgets('lifts the palette secondary', (tester) async {
+      LiquidGlassSupport.debugOverride = true;
+      await tester.pumpWidget(
+        host(liquid: true, child: GlassModalContent(child: probe())),
+      );
+      expect(seen.last, mydiaGlassSecondary(p));
+      expect(seen.last, isNot(p.textSecondary));
+    });
+
+    testWidgets('a nested modal keeps the first lift', (tester) async {
+      LiquidGlassSupport.debugOverride = true;
+      await tester.pumpWidget(
+        host(
+          liquid: true,
+          child: GlassModalContent(child: GlassModalContent(child: probe())),
+        ),
+      );
+      expect(seen.last, mydiaGlassSecondary(p));
+    });
+
+    testWidgets('Frosted modal content keeps the palette secondary', (
+      tester,
+    ) async {
+      LiquidGlassSupport.debugOverride = true;
+      await tester.pumpWidget(
+        host(liquid: false, child: GlassModalContent(child: probe())),
+      );
+      expect(seen.last, p.textSecondary);
+    });
+  });
 }

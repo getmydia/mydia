@@ -649,12 +649,7 @@ class AppTheme {
 /// for the same preset compare equal.
 GlassTheme mydiaGlassTheme(MydiaPalette p, SurfaceRoles roles) => GlassTheme(
   foreground: p.textPrimary,
-  // Halfway from the palette's secondary grey to its primary, as iOS
-  // lightens secondary labels on glass. liquid_glass_lens 0.1.1 made modal
-  // glass nearly clear and ramps its tint later, and the plain grey fell under
-  // 3:1 over mid-grey backdrops; the legibility sweep's modal and kit modal
-  // roles set this (0.45 is the least that passes).
-  foregroundSecondary: Color.lerp(p.textSecondary, p.textPrimary, 0.5)!,
+  foregroundSecondary: p.textSecondary,
   foregroundDisabled: p.textDisabled,
   accent: p.primary,
   background: p.background,
@@ -674,7 +669,45 @@ GlassTheme mydiaGlassTheme(MydiaPalette p, SurfaceRoles roles) => GlassTheme(
   focusBuilder: _glassFocus,
   pressBuilder: _glassPress,
   directionalInput: InputCapabilities.directionalPrimary,
+  modalContentBuilder: _glassModalContent,
 );
+
+/// Secondary text on Liquid modal glass (sheets, dialogs, menus): halfway
+/// from the palette's secondary grey to its primary, as iOS brightens
+/// secondary labels on glass. Liquid modal glass is nearly clear, and the
+/// plain grey falls under 3:1 over mid-grey backdrops; the legibility sweep's
+/// modal and kit modal roles rate this colour.
+Color mydiaGlassSecondary(MydiaPalette p) =>
+    Color.lerp(p.textSecondary, p.textPrimary, 0.5)!;
+
+/// The theme under content on Liquid modal glass: the app theme rebuilt with
+/// [mydiaGlassSecondary] as the palette's secondary text, so every widget
+/// that reads `palette.textSecondary` or the theme's secondary roles lifts.
+/// Nested modal glass (a dialog over a sheet) keeps the first lift.
+Widget _glassModalContent(BuildContext context, Widget child) {
+  if (_OnModalGlass.of(context)) return child;
+  final p = context.palette;
+  return _OnModalGlass(
+    child: Theme(
+      data: AppTheme.build(
+        p.copyWith(textSecondary: mydiaGlassSecondary(p)),
+        liquid: true,
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// Marks content already lifted by [_glassModalContent].
+class _OnModalGlass extends InheritedWidget {
+  const _OnModalGlass({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_OnModalGlass>() != null;
+
+  @override
+  bool updateShouldNotify(_OnModalGlass oldWidget) => false;
+}
 
 GlassTintColors _glassAmbientTint(BuildContext context) {
   final t = AmbientTint.of(context);
