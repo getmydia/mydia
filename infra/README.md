@@ -115,9 +115,10 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    ```
    The drop-in makes k3s refuse to start while the rules are not loaded.
    It is a denylist in its own table: it drops new connections on `ens3` to
-   SSH, the API server, the kubelet, the node exporter, flannel's VXLAN port
-   and the NodePort range, and nothing else. Never `flush ruleset` on this
-   host: kube-proxy and flannel keep their rules in nftables too.
+   SSH, LLMNR (5355), the API server, the kubelet, the node exporter,
+   flannel's VXLAN port and the NodePort range, and nothing else. Never
+   `flush ruleset` on this host: kube-proxy and flannel keep their rules in
+   nftables too.
 2. k3s, on the channel `k3s-plan.yaml` names, bound to the Tailscale address
    (`<ts-ip>`, from `tailscale ip -4`) the way can-1 runs it:
    ```bash

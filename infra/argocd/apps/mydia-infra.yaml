@@ -7,12 +7,18 @@
 #
 # prune is off while these are adopted from hand-applied state; turn it on
 # per app once a sync has shown nothing would be deleted.
+#
+# preserveResourcesOnDeletion keeps the same promise when an element is
+# removed: its Application goes, its workloads stay until deleted by hand.
+# Without it, Argo CD's resources finalizer deletes them with the Application.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: mydia-infra
   namespace: argocd
 spec:
+  syncPolicy:
+    preserveResourcesOnDeletion: true
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   generators:
