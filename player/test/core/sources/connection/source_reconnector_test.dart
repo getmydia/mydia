@@ -135,7 +135,8 @@ void main() {
       fakeAsync((async) {
         final source = _Scripted()..hold = Completer<void>();
         build().attach(_id, source);
-        async.elapse(const Duration(seconds: 2));
+        unawaited(reconnector.retryNow(_id));
+        async.flushMicrotasks();
         expect(source.checks, 1);
         reconnector.onRefreshBus();
         reconnector.onRefreshBus();
@@ -451,6 +452,100 @@ void main() {
         reconnector.dispose();
       });
     });
+
+    test('attaching a previously-unreachable source in connecting schedules backoff', () {
+      fakeAsync((async) {
+        final first = _Scripted(status: SourceConnectionStatus.unreachable);
+        final second = _Scripted(status: SourceConnectionStatus.connecting);
+        build().attach(_id, first);
+        reconnector.detach(_id, first);
+
+        reconnector.attach(_id, second);
+        async.elapse(const Duration(seconds: 2));
+        expect(second.checks, 1);
+        reconnector.dispose();
+      });
+    });
+
+    test('retryNow(refetch: true) runs a follow-up refetch after a non-refetch check', () {
+      fakeAsync((async) {
+        final gate = Completer<void>();
+        final second = Completer<void>();
+        final source = _Scripted()..holds.addAll([gate, second]);
+        build().attach(_id, source);
+
+        // Trigger the 2s scheduled check (refetch: false).
+        async.elapse(const Duration(seconds: 2));
+        expect(source.refetches, [false]);
+
+        var retryDone = false;
+        unawaited(reconnector.retryNow(_id).then((_) => retryDone = true));
+        reconnector.onRefreshBus();
+        async.flushMicrotasks();
+        expect(retryDone, isFalse);
+
+        // First check finishes still unreachable -> follow-up refetch: true runs.
+        gate.complete();
+        async.flushMicrotasks();
+        expect(source.refetches, [false, true]);
+        expect(retryDone, isFalse);
+
+        second.complete();
+        async.flushMicrotasks();
+        expect(retryDone, isTrue);
+        reconnector.dispose();
+      });
+    });
+
+    test('retryNow skips follow-up refetch when in-flight non-refetch check recovers', () {
+      fakeAsync((async) {
+        final gate = Completer<void>();
+        final source = _Scripted()
+          ..hold = gate
+          ..answer = SourceConnectionStatus.remote;
+        build().attach(_id, source);
+
+        async.elapse(const Duration(seconds: 2));
+        var retryDone = false;
+        unawaited(reconnector.retryNow(_id).then((_) => retryDone = true));
+        gate.complete();
+        async.flushMicrotasks();
+        expect(retryDone, isTrue);
+        expect(source.refetches, [false]);
+        reconnector.dispose();
+      });
+    });
+
+    test(
+      'connecting source that stopped on stopRetrying retries on onRefreshBus',
+      () {
+        fakeAsync((async) {
+          const idIdle = SourceId('acc1:owner:idle');
+          final locked = _Scripted(status: SourceConnectionStatus.connecting)
+            ..result = ConnectionCheckResult.stopRetrying;
+          final idle = _Scripted(
+            id: idIdle,
+            status: SourceConnectionStatus.connecting,
+          );
+          build()
+            ..attach(_id, locked)
+            ..attach(idIdle, idle);
+
+          unawaited(reconnector.retryNow(_id));
+          async.flushMicrotasks();
+          expect(locked.checks, 1);
+
+          locked
+            ..result = ConnectionCheckResult.completed
+            ..answer = SourceConnectionStatus.remote;
+          reconnector.onRefreshBus();
+          async.flushMicrotasks();
+          expect(locked.checks, 2);
+          expect(idle.checks, 0);
+          reconnector.dispose();
+        });
+      },
+    );
 
     test('attach defers invalidation to microtask when already reachable after unreachable', () {
       fakeAsync((async) {

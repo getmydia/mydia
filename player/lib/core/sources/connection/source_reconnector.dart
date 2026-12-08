@@ -111,7 +111,7 @@ class SourceReconnector {
   void onRefreshBus() {
     for (final MapEntry(key: id, value: t) in _tracked.entries.toList()) {
       if (t.media.kind == SourceKind.files) continue;
-      if (_shouldRetry(id, t)) {
+      if (_shouldRetry(id, t) || t.needsResumeRetry) {
         unawaited(retryNow(id, refetch: true));
       } else if (_isReachable(t.status)) {
         unawaited(_refreshConnected(id, t));
@@ -120,14 +120,28 @@ class SourceReconnector {
   }
 
   /// Checks source [id] now and restarts its backoff. Completes when the
-  /// check returns; joins one already running.
+  /// check returns; joins one already running unless [refetch] is true and the
+  /// running check did not refetch, in which case one follow-up refetch runs.
   Future<void> retryNow(SourceId id, {bool refetch = true}) {
     final t = _tracked[id];
     if (t == null) return Future.value();
     t.timer?.cancel();
     t.timer = null;
     t.attempt = 0;
-    return t.inFlight ?? _check(id, t, refetch: refetch);
+    final existing = t.inFlight;
+    if (existing == null) return _check(id, t, refetch: refetch);
+    if (!refetch || t.inFlightRefetch) return existing;
+    return t.pendingRefetch ??= () async {
+      await existing;
+      if (!identical(_tracked[id], t) ||
+          (!_shouldRetry(id, t) && !t.needsResumeRetry)) {
+        return;
+      }
+      t.timer?.cancel();
+      t.timer = null;
+      t.attempt = 0;
+      await (t.inFlight ?? _check(id, t, refetch: true));
+    }().whenComplete(() => t.pendingRefetch = null);
   }
 
   Future<void> _refreshConnected(SourceId id, _Tracked t) =>
@@ -158,11 +172,16 @@ class SourceReconnector {
         t.timer?.cancel();
         t.timer = null;
         t.attempt = 0;
+        t.needsResumeRetry = false;
         if (_wasUnreachable.remove(id)) {
           _scheduleReconnectInvalidation(id, defer: deferInvalidate);
         }
       case SourceConnectionStatus.connecting:
-        break;
+        if (_wasUnreachable.contains(id) &&
+            t.timer == null &&
+            t.inFlight == null) {
+          _scheduleNext(id, t);
+        }
     }
   }
 
@@ -221,6 +240,7 @@ class SourceReconnector {
     final completer = Completer<void>();
     final running = completer.future;
     t.inFlight = running;
+    t.inFlightRefetch = refetch;
     unawaited(() async {
       var result = ConnectionCheckResult.completed;
       try {
@@ -232,12 +252,19 @@ class SourceReconnector {
       } catch (e) {
         debugPrint('[Reconnect] Check for $id failed: $e');
       } finally {
-        if (identical(t.inFlight, running)) t.inFlight = null;
-        if (identical(_tracked[id], t) &&
-            result != ConnectionCheckResult.stopRetrying &&
-            t.timer == null &&
-            _shouldRetry(id, t)) {
-          _scheduleNext(id, t);
+        if (identical(t.inFlight, running)) {
+          t.inFlight = null;
+          t.inFlightRefetch = false;
+        }
+        if (identical(_tracked[id], t)) {
+          if (result == ConnectionCheckResult.stopRetrying) {
+            t.needsResumeRetry = t.status == SourceConnectionStatus.connecting;
+          } else {
+            t.needsResumeRetry = false;
+            if (t.timer == null && _shouldRetry(id, t)) {
+              _scheduleNext(id, t);
+            }
+          }
         }
         completer.complete();
       }
@@ -253,6 +280,9 @@ class _Tracked {
   final VoidCallback listener;
   Timer? timer;
   Future<void>? inFlight;
+  bool inFlightRefetch = false;
+  Future<void>? pendingRefetch;
+  bool needsResumeRetry = false;
   int attempt = 0;
 
   SourceConnectionStatus get status => media.statusListenable.value;

@@ -147,10 +147,20 @@ class _LockedThenUnlockedStorage extends _CountingStorage {
   bool locked = true;
   @override
   Future<String?> read(String key) async {
-    reads++;
-    if (locked) throw StateError('keychain locked');
-    await Future<void>.delayed(Duration.zero);
+    if (locked) {
+      reads++;
+      return null;
+    }
     return super.read(key);
+  }
+
+  @override
+  Future<String?> readStrict(String key) async {
+    if (locked) {
+      reads++;
+      throw StateError('keychain locked');
+    }
+    return super.readStrict(key);
   }
 }
 ```
