@@ -7,6 +7,7 @@ import 'package:player/core/player/device_profile.dart';
 import 'package:player/core/sources/media_source.dart';
 import 'package:player/core/sources/mydia/mydia_client.dart';
 import 'package:player/core/sources/mydia/mydia_credentials.dart';
+import 'package:player/core/sources/mydia/mydia_gql_transport.dart';
 import 'package:player/domain/sources/source_error.dart';
 import 'package:player/core/sources/mydia/root_typename.dart';
 import 'package:player/graphql/queries/mydia_queries.dart';
@@ -819,5 +820,104 @@ void main() {
       rootQuery({'subtitleTrackSettings': <Object>[]}),
     );
     expect(parsed.subtitleTrackSettings, isEmpty);
+  });
+
+  group('checkConnection', () {
+    setUp(() {
+      transport.handlers['ServerCompatibility'] = (_) => {
+        'serverCompatibility': {'version': '1.0.0'},
+      };
+    });
+
+    test('marks the server reachable when the query answers', () async {
+      final client = build();
+      transport.unreachable = true;
+      await client.checkConnection();
+      expect(client.status.value, SourceConnectionStatus.unreachable);
+
+      transport.unreachable = false;
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+    });
+
+    test('marks it unreachable when the transport cannot connect', () async {
+      final client = build();
+      transport.unreachable = true;
+      await expectLater(client.checkConnection(), completes);
+      expect(client.status.value, SourceConnectionStatus.unreachable);
+    });
+
+    test('counts a GraphQL error as reachable', () async {
+      final client = build();
+      transport.unreachable = true;
+      await client.checkConnection();
+      transport.unreachable = false;
+      transport.handlers['ServerCompatibility'] = (_) =>
+          throw const MydiaGraphqlError('boom');
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+    });
+
+    // A reverse proxy in front of a stopped server, or a captive portal,
+    // answers too; neither proves Mydia is there.
+    for (final (name, error) in [
+      (
+        'a gateway error',
+        const SourceException.fault(SourceFault.serverHttp, detail: '502'),
+      ),
+      (
+        'an unreadable body',
+        const SourceException.fault(SourceFault.serverUnreadable),
+      ),
+    ]) {
+      test('$name leaves an unreachable server unreachable', () async {
+        final client = build();
+        transport.unreachable = true;
+        await client.checkConnection();
+        transport.unreachable = false;
+        transport.handlers['ServerCompatibility'] = (_) => throw error;
+        await client.checkConnection();
+        expect(client.status.value, SourceConnectionStatus.unreachable);
+      });
+    }
+
+    // 502, 503 and 504 are a gateway saying the server behind it did not
+    // answer.
+    for (final code in ['502', '503', '504']) {
+      test('a gateway $code marks a reachable server unreachable', () async {
+        final client = build();
+        await client.checkConnection();
+        expect(client.status.value, transport.reachedVia);
+        transport.handlers['ServerCompatibility'] = (_) =>
+            throw SourceException.fault(SourceFault.serverHttp, detail: code);
+        await client.checkConnection();
+        expect(client.status.value, SourceConnectionStatus.unreachable);
+      });
+    }
+
+    test('another server error leaves a reachable server reachable', () async {
+      final client = build();
+      await client.checkConnection();
+      transport.handlers['ServerCompatibility'] = (_) =>
+          throw const SourceException.fault(
+            SourceFault.serverHttp,
+            detail: '500',
+          );
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+    });
+
+    test('with a refused token is reachable and flags reauth', () async {
+      final client = build();
+      transport.unreachable = true;
+      await client.checkConnection();
+      transport.unreachable = false;
+      transport.validTokens = {};
+      transport.handlers['RefreshAccessToken'] = (_) =>
+          throw const SourceException.server('unknown device');
+      await client.checkConnection();
+      expect(client.status.value, transport.reachedVia);
+      expect(unauthorized, greaterThan(0));
+    });
   });
 }

@@ -123,9 +123,12 @@ dependencies:
   cupertino_ui: ^1.1.7
 
 dependency_overrides:
-  # media_kit_video 2.0.1 with local Linux patches: under Flutter 3.50 it
-  # found no current EGL context and fell back to CPU rendering on the GTK
-  # thread. See forks/media_kit_video/PATCHES.md in getmydia/media_kit_hdr.
+  # media_kit_video 2.0.1 with local patches: a Linux fix (under Flutter 3.50
+  # it found no current EGL context and fell back to CPU rendering on the GTK
+  # thread), and macOS and iOS podspecs that recognise the
+  # media_kit_hdr_libs_* packages (without that they build a stub plugin and
+  # every texture Video is black). See forks/media_kit_video/PATCHES.md in
+  # getmydia/media_kit_hdr.
   media_kit_video:
     git:
       url: https://github.com/getmydia/media_kit_hdr

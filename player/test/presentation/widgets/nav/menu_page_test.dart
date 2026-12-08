@@ -53,7 +53,7 @@ _openMenu(WidgetTester tester) async {
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final state = ValueNotifier<MenuPageState>((location: '/', isOffline: false));
+  final state = ValueNotifier<MenuPageState>((location: '/'));
   addTearDown(state.dispose);
   final navigated = <String>[];
   final switched = <String>[];
@@ -140,18 +140,14 @@ void main() {
     expect(find.byType(MenuPage), findsOneWidget);
   });
 
-  testWidgets('follows the shell location and offline state while open', (
-    tester,
-  ) async {
+  testWidgets('follows the shell location while open', (tester) async {
     final menu = await _openMenu(tester);
     expect(_content(tester).location, '/');
-    expect(_content(tester).isOffline, isFalse);
 
-    menu.state.value = (location: '/downloads', isOffline: true);
+    menu.state.value = (location: '/downloads');
     await tester.pump();
 
     expect(_content(tester).location, '/downloads');
-    expect(_content(tester).isOffline, isTrue);
   });
 
   testWidgets('leaving the menu exits sidebar edit mode', (tester) async {

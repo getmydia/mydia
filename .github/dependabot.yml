@@ -59,7 +59,8 @@ updates:
   #   fine       fineVersion and its sha256; arrives through lazy_html
   #   lazy_html  the lexbor override copies into a directory named after the
   #              commit lazy_html's Makefile expects
-  #   wasmex     wasmexVersion and four per-platform NIF hashes
+  #   wasmex     patches/wasmex/isa-baseline.patch, @dep_patches in mix.exs and
+  #              nix/wasmex-Cargo.lock move with it
   #   heroicons  fetchFromGitHub rev and hash
   - package-ecosystem: mix
     directory: /
@@ -282,6 +283,38 @@ updates:
         patterns: ["*"]
     ignore:
       - dependency-name: nixpkgs-android
+    cooldown:
+      default-days: 7
+
+  # --- infra: image tags in the can-1 Kubernetes manifests -------------------
+  #
+  # ArgoCD deploys these directories from master (arsfeld/argocd,
+  # apps/mydia-infra.yaml), so merging one of these pull requests is the
+  # deploy. Weekly rather than monthly because these images face the
+  # internet and Docker images get no Dependabot security updates.
+  #
+  # Left out or ignored, and bumped by hand:
+  #   metadata-relay  Keel owns its image tag at runtime, and the tag in its
+  #                   manifest is deliberately stale.
+  #   iroh-relay      a new image must pass verify-image.sh first; a boot
+  #                   check misses the panic-on-traffic class (its README).
+  #   niks3           niks3.yaml is rendered from niks3-values.yaml, which
+  #                   Dependabot cannot read, so render.sh would undo a bump.
+  - package-ecosystem: docker
+    directories:
+      - /infra/kubernetes/apps/monitoring
+      - /infra/kubernetes/apps/nix-cache
+      - /infra/kubernetes/apps/oauth2-proxy
+      - /infra/kubernetes/apps/plausible
+    schedule:
+      interval: weekly
+    groups:
+      infra:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "*niks3"
     cooldown:
       default-days: 7
 

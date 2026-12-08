@@ -329,10 +329,16 @@ MydiaSource buildMydiaSource(Ref ref, Source source) {
     save: (c) => writeMydiaCredentials(secrets, source.account, c),
     onUnauthorized: () => _flagReauth(ref, source),
   );
-  return MydiaSource(
+  late final MydiaSource media;
+  final events = ref
+      .read(connectionRefreshBusProvider)
+      .events
+      .listen((_) => unawaited(media.checkConnection()));
+  return media = MydiaSource(
     source: source,
     client: client,
     proxy: () => ref.read(localProxyServiceProvider),
+    onDispose: events.cancel,
   );
 }
 

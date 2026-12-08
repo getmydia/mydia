@@ -89,6 +89,10 @@ abstract class MediaSource {
   /// Null when the source has no artwork for [art].
   Future<ArtworkRequest?> artwork(ArtworkRef art, {required int width});
 
+  /// Looks once for the server and updates [statusListenable]. Never
+  /// throws. A source that needs no server (a files index) does nothing.
+  Future<void> checkConnection() async {}
+
   /// Releases timers and connections. Called when the source is removed.
   void dispose() {}
 }

@@ -214,6 +214,9 @@ class FilesMediaSource extends MediaSource
     return this is T ? this as T : null;
   }
 
+  @override
+  Future<void> checkConnection() => probe();
+
   /// Checks the backend: reachable is `local`; a refused credential or a
   /// lost folder permission flags the account for sign-in. Browsing reads the
   /// index whatever this says.

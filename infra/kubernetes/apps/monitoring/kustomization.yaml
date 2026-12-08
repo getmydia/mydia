@@ -4,13 +4,16 @@ kind: Kustomization
 namespace: monitoring
 
 resources:
-  - namespace.yaml
+  # namespace.yaml is not listed: arsfeld/argocd's observability app owns the
+  # monitoring Namespace, and two ArgoCD apps claiming it fight over its
+  # tracking label. infra/deploy still applies the file on a fresh cluster.
   - prometheus-configmap.yaml
   - prometheus-pvc.yaml
   - prometheus-deployment.yaml
   - prometheus-service.yaml
   - grafana-configmap.yaml
   - grafana-dashboard-configmap.yaml
+  - grafana-alerting-configmap.yaml
   - grafana-pvc.yaml
   - grafana-deployment.yaml
   - grafana-service.yaml

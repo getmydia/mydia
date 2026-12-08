@@ -77,7 +77,7 @@ class SettingsSidebarRow extends ConsumerWidget {
     super.key,
     required this.location,
     required this.isSelected,
-    required this.isDisabled,
+    this.isDisabled = false,
     required this.onTap,
     this.isEditing = false,
     this.isHidden = false,
@@ -119,7 +119,7 @@ class SettingsNavItem extends ConsumerWidget {
     super.key,
     required this.location,
     required this.isSelected,
-    required this.isDisabled,
+    this.isDisabled = false,
     required this.onTap,
     this.compact = false,
   });

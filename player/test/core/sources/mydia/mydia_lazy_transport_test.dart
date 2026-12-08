@@ -6,6 +6,7 @@ import 'package:gql/language.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:player/core/p2p/p2p_service.dart';
+import 'package:player/core/sources/connection/connection_refresh_bus.dart';
 import 'package:player/core/sources/mydia/mydia_credentials.dart';
 import 'package:player/core/sources/mydia/mydia_secrets.dart';
 import 'package:player/core/sources/mydia/mydia_source.dart';
@@ -35,6 +36,7 @@ class _CountingStorage extends MockAuthStorage {
 
 class _RecordingP2p extends P2pService {
   final peers = <String>[];
+  final queries = <String>[];
   @override
   Future<Map<String, dynamic>> sendGraphQLRequest({
     required String peer,
@@ -45,6 +47,7 @@ class _RecordingP2p extends P2pService {
     String? deviceProfile,
   }) async {
     peers.add(peer);
+    queries.add(query);
     return {'ok': 1};
   }
 }
@@ -174,5 +177,24 @@ void main() {
     await Future.wait([client.request(_ping), client.request(_ping)]);
     // One read for the client's credentials and one for the transport.
     expect(storage.reads, 2);
+  });
+
+  test('a resume ping makes a Mydia source check its connection', () async {
+    final storage = _CountingStorage();
+    final p2p = _RecordingP2p();
+    await writeMydiaCredentials(
+      SourceSecrets(storage),
+      guest.account,
+      const MydiaCredentials(
+        instanceId: 'inst-2',
+        accessToken: 'at',
+        nodeAddr: '{"id":"n1"}',
+      ),
+    );
+    final c = _container(storage, p2p: p2p);
+    c.read(_sourceProvider);
+    c.read(connectionRefreshBusProvider).ping(ConnectionRefreshReason.resume);
+    await pumpEventQueue();
+    expect(p2p.queries, contains(contains('query ServerCompatibility')));
   });
 }

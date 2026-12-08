@@ -17,7 +17,7 @@ PODS:
     - Protobuf (~> 3.13)
   - integration_test (0.0.1):
     - Flutter
-  - media_kit_libs_ios_video (1.0.4):
+  - media_kit_hdr_libs_ios (0.1.0):
     - Flutter
   - media_kit_video (0.0.1):
     - Flutter
@@ -50,7 +50,7 @@ DEPENDENCIES:
   - flutter_chrome_cast (from `.symlinks/plugins/flutter_chrome_cast/ios`)
   - flutter_secure_storage_darwin (from `.symlinks/plugins/flutter_secure_storage_darwin/darwin`)
   - integration_test (from `.symlinks/plugins/integration_test/ios`)
-  - media_kit_libs_ios_video (from `.symlinks/plugins/media_kit_libs_ios_video/ios`)
+  - media_kit_hdr_libs_ios (from `.symlinks/plugins/media_kit_hdr_libs_ios/ios`)
   - media_kit_video (from `.symlinks/plugins/media_kit_video/ios`)
   - mobile_scanner (from `.symlinks/plugins/mobile_scanner/darwin`)
   - mydia_player_p2p (from `.symlinks/plugins/mydia_player_p2p/ios`)
@@ -81,8 +81,8 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/flutter_secure_storage_darwin/darwin"
   integration_test:
     :path: ".symlinks/plugins/integration_test/ios"
-  media_kit_libs_ios_video:
-    :path: ".symlinks/plugins/media_kit_libs_ios_video/ios"
+  media_kit_hdr_libs_ios:
+    :path: ".symlinks/plugins/media_kit_hdr_libs_ios/ios"
   media_kit_video:
     :path: ".symlinks/plugins/media_kit_video/ios"
   mobile_scanner:
@@ -111,7 +111,7 @@ SPEC CHECKSUMS:
   flutter_secure_storage_darwin: acdb3f316ed05a3e68f856e0353b133eec373a23
   google-cast-sdk: 1fb6724e94cc5ff23b359176e0cf6360586bb97a
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
-  media_kit_libs_ios_video: 5a18affdb97d1f5d466dc79988b13eff6c5e2854
+  media_kit_hdr_libs_ios: d93ea69573dee16aa6ecdafe396084952504c3fe
   media_kit_video: 1746e198cb697d1ffb734b1d05ec429d1fcd1474
   mobile_scanner: 9157936403f5a0644ca3779a38ff8404c5434a93
   mydia_player_p2p: 5589005210c00910ad3e3a601ecffadbf830aa41

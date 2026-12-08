@@ -33,7 +33,6 @@ class SidebarContent extends ConsumerWidget {
     super.key,
     required this.location,
     required this.onNavigate,
-    required this.isOffline,
     this.onSwitchSource,
     this.backToMydiaWidget,
     this.selectedRowFocusNode,
@@ -48,7 +47,6 @@ class SidebarContent extends ConsumerWidget {
   /// Where a server switch navigates, when it should differ from
   /// [onNavigate]. The mobile drawer uses it to stay open across a switch.
   final ValueChanged<String>? onSwitchSource;
-  final bool isOffline;
   final Widget? backToMydiaWidget;
 
   /// Node for the row matching the current route, so the shell can focus the
@@ -362,7 +360,6 @@ class SidebarContent extends ConsumerWidget {
             selectedIcon: entry.selectedIcon,
             label: context.l10n.navEntryLabel(entry),
             isSelected: isSelected,
-            isDisabled: isOffline,
             onTap: () => onNavigate(entry.route),
           ),
         );
@@ -512,7 +509,6 @@ class SidebarContent extends ConsumerWidget {
   }) {
     final target = route ?? destination.route;
     final isSelected = isSelectedOverride ?? selected?.id == destination.id;
-    final isDisabled = isOffline && destination.id != 'downloads';
     final canCustomise = !destination.isAnchored;
 
     // The row that carries the shell's node. Not the same test as `isSelected`:
@@ -535,7 +531,6 @@ class SidebarContent extends ConsumerWidget {
         location: location,
         focusNode: carriesFocusNode ? selectedRowFocusNode : null,
         isSelected: isSelected,
-        isDisabled: isDisabled,
         onTap: () => onNavigate(target),
         isEditing: isEditing,
         isHidden: isHidden,
@@ -551,7 +546,6 @@ class SidebarContent extends ConsumerWidget {
         selectedIcon: destination.selectedIcon,
         label: destination.label,
         isSelected: isSelected,
-        isDisabled: isDisabled,
         onTap: () => onNavigate(target),
         canCustomise: canCustomise,
         onHide: canCustomise
@@ -586,7 +580,6 @@ class SidebarContent extends ConsumerWidget {
       selectedIcon: destination.selectedIcon,
       label: context.l10n.navDestinationLabel(destination),
       isSelected: isSelected,
-      isDisabled: isDisabled,
       onTap: () => onNavigate(target),
       canCustomise: canCustomise,
       onHide: canCustomise

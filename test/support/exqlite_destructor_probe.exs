@@ -1,19 +1,14 @@
 # Measures whether dropping an Exqlite prepared statement stalls the VM while
 # its connection is busy-waiting on another connection's write lock.
 #
-# Upstream Exqlite's statement destructor locks the connection mutex, which a
-# busy-waiting call holds for the whole busy timeout. The destructor runs on a
-# scheduler thread, so dropping the statement stalls that scheduler (and,
-# through thread progress, the VM) until the busy wait gives up. With the patch
-# in patches/exqlite/ nothing waits.
+# Before Exqlite 0.42.0 (elixir-sqlite/exqlite#361) the statement destructor
+# locked the connection mutex, which a busy-waiting call holds for the whole
+# busy timeout. The destructor runs on a scheduler thread, so dropping the
+# statement stalled that scheduler (and, through thread progress, the VM)
+# until the busy wait gave up.
 #
-# Used two ways:
-#   * The Dockerfile calls assert_patched!/0 against the NIF it just built,
-#     failing the build unless the patch works.
-#   * test/mydia/repo/exqlite_patch_test.exs runs measure/1 in a child VM
-#     against the NIF the test run uses, failing unless it is the patched
-#     one. Run against a freshly bumped, unpatched release, it also says
-#     whether upstream still needs the patch.
+# test/mydia/repo/exqlite_patch_test.exs runs measure/1 in a child VM against
+# the NIF the test run uses, failing if a release reintroduces the stall.
 
 defmodule ExqliteDestructorProbe do
   alias Exqlite.Sqlite3
@@ -109,29 +104,6 @@ defmodule ExqliteDestructorProbe do
       @tick_ms ->
         now = System.monotonic_time(:millisecond)
         tick(now, max(worst, now - last - @tick_ms))
-    end
-  end
-
-  @doc """
-  Halts the VM with a non-zero status unless the drop left the VM running.
-  Run it under `elixir --erl "+S 1:1"`; see measure/1.
-  """
-  def assert_patched! do
-    busy_timeout_ms = 2_000
-    stall_ms = measure(busy_timeout_ms)
-
-    if stall_ms < div(busy_timeout_ms, 4) do
-      IO.puts("exqlite destructor probe: worst stall #{stall_ms}ms, patch in effect")
-    else
-      IO.puts(:stderr, """
-      exqlite destructor probe FAILED: dropping a statement stalled the VM for \
-      #{stall_ms}ms while its connection busy-waited (busy timeout #{busy_timeout_ms}ms).
-      The built sqlite3_nif is not the patched one. Either the patch in \
-      patches/exqlite/ did not apply, or Exqlite downloaded its precompiled NIF \
-      instead of building from source.\
-      """)
-
-      System.halt(1)
     end
   end
 end

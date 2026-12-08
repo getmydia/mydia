@@ -3,6 +3,8 @@
 /// is used from the next request on.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../domain/sources/source_error.dart';
@@ -19,8 +21,10 @@ abstract interface class SourceConnection {
   /// nothing answers.
   Future<Uri> base();
 
-  /// Looks again: on resume, on a network change, on a timer.
-  Future<void> refresh();
+  /// Looks again: on resume, on a network change, on a timer. With
+  /// [refetch] false, a server whose addresses come from elsewhere (Plex's
+  /// plex.tv) is retried at the addresses it already has.
+  Future<void> refresh({bool refetch = true});
 
   /// A request through [base] failed to connect.
   void reportFailure(Uri base);
@@ -56,7 +60,7 @@ class SingleConnection implements SourceConnection {
   }
 
   @override
-  Future<void> refresh() async {
+  Future<void> refresh({bool refetch = true}) async {
     await _check();
   }
 
@@ -65,6 +69,9 @@ class SingleConnection implements SourceConnection {
     if (_disposed) return;
     _up = false;
     _status.value = SourceConnectionStatus.connecting;
+    // Find out now rather than on the next request, so a server that went
+    // away shows as unreachable and the reconnector starts looking for it.
+    unawaited(_check());
   }
 
   Future<bool> _check() => _checking ??= () async {

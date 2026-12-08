@@ -56,7 +56,7 @@ wasmtime-wasi sync `block_on` panic, so use `panic = "abort"` or
 
 A wasip2 component's imported WASI world version tracks the Rust toolchain
 version. rustc 1.96 emits `wasi 0.2.6` and newer stable emits `0.2.9`. The
-runtime host is wasmex 0.15.1 and wasmtime 47, which implements
+runtime host is wasmex 0.18.1 and wasmtime 51, which implements
 `wasi:cli/command@0.2.12`, so both worlds link today.
 
 A guest built with a too-new Rust fails `Wasmex.Components.Component.new`, and

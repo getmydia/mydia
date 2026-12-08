@@ -1,0 +1,191 @@
+# Grafana alerting, provisioned from files: one email contact point, the
+# notification policy that routes everything to it, and the rules.
+#
+# Mail goes out through Resend (GF_SMTP_* in grafana-deployment.yaml) to
+# ops@mydia.dev, which Cloudflare Email Routing forwards to the maintainer.
+#
+# The rules watch whether can-1 keeps itself patched. unattended-upgrades,
+# the apt timers and system-upgrade-controller all run unattended, and in
+# November 2026 the apt timers stopped firing for a month without anyone
+# noticing. The apt metrics come from the host's
+# prometheus-node-exporter-collectors package, read by node-exporter's
+# textfile collector.
+#
+# node-exporter is scraped twice (job node-exporter and kubernetes-pods), so
+# every expression aggregates with max() to fire once.
+#
+# datasourceUid is VictoriaMetrics' uid, which Grafana derived from its name
+# when grafana-datasources first provisioned it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-alerting
+  namespace: monitoring
+data:
+  alerting.yaml: |
+    apiVersion: 1
+
+    contactPoints:
+      - orgId: 1
+        name: ops-email
+        receivers:
+          - uid: ops-email
+            type: email
+            settings:
+              addresses: ops@mydia.dev
+              singleEmail: true
+
+    policies:
+      - orgId: 1
+        receiver: ops-email
+        group_by: ["alertname"]
+        group_wait: 1m
+        group_interval: 10m
+        repeat_interval: 24h
+
+    groups:
+      - orgId: 1
+        name: can-1-updates
+        folder: Infrastructure
+        interval: 5m
+        rules:
+          - uid: can1-apt-cache-stale
+            title: can-1 apt has not refreshed in 2 days
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: P4169E866C3094E38
+                model:
+                  refId: A
+                  instant: true
+                  expr: time() - max(apt_package_cache_timestamp_seconds)
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator: { type: gt, params: [172800] }
+            for: 1h
+            noDataState: Alerting
+            execErrState: Error
+            labels: { severity: warning }
+            annotations:
+              summary: apt-daily has not updated the package lists on can-1 for over 2 days.
+              description: >-
+                Check `systemctl list-timers apt-daily.timer apt-daily-upgrade.timer`
+                on can-1. A timer showing NEXT as "-" is stuck; restart it.
+
+          - uid: can1-security-updates-pending
+            title: can-1 has security updates pending for 2 days
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: P4169E866C3094E38
+                model:
+                  refId: A
+                  instant: true
+                  expr: sum(max by (origin, arch) (apt_upgrades_pending{origin=~".*[Ss]ecurity.*"}))
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator: { type: gt, params: [0] }
+            for: 48h
+            # The series is absent when nothing is pending.
+            noDataState: OK
+            execErrState: Error
+            labels: { severity: warning }
+            annotations:
+              summary: unattended-upgrades has left security updates uninstalled on can-1 for 2 days.
+              description: >-
+                Read /var/log/unattended-upgrades/unattended-upgrades.log on can-1.
+
+          - uid: can1-reboot-required
+            title: can-1 has needed a reboot for 36 hours
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: P4169E866C3094E38
+                model:
+                  refId: A
+                  instant: true
+                  expr: max(node_reboot_required)
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator: { type: gt, params: [0] }
+            for: 36h
+            noDataState: OK
+            execErrState: Error
+            labels: { severity: warning }
+            annotations:
+              summary: can-1 is running an old kernel or libraries; the 04:00 UTC automatic reboot did not happen.
+
+          - uid: can1-apt-metrics-missing
+            title: can-1 apt metrics are stale
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: P4169E866C3094E38
+                model:
+                  refId: A
+                  instant: true
+                  expr: time() - max(node_textfile_mtime_seconds{file=~".*/apt\\.prom"})
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator: { type: gt, params: [10800] }
+            for: 30m
+            # Missing means the collector or node-exporter's textfile flag is
+            # gone, and the three rules above are blind.
+            noDataState: Alerting
+            execErrState: Error
+            labels: { severity: warning }
+            annotations:
+              summary: prometheus-node-exporter-apt.timer on can-1 has not written apt.prom for 3 hours.
+
+          - uid: can1-k3s-upgrade-failing
+            title: k3s upgrade job is failing on can-1
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: P4169E866C3094E38
+                model:
+                  refId: A
+                  instant: true
+                  expr: sum(max by (job_name) (kube_job_status_failed{namespace="system-upgrade"}))
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator: { type: gt, params: [0] }
+            for: 30m
+            noDataState: OK
+            execErrState: Error
+            labels: { severity: warning }
+            annotations:
+              summary: A system-upgrade-controller job has failed pods.
+              description: >-
+                `kubectl -n system-upgrade get plans,jobs,pods` and the failed
+                pod's logs.

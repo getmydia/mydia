@@ -56,4 +56,16 @@ void main() {
       SourceRules.watchedChanged(_a),
     );
   });
+
+  test('reconnected covers every operation of that source only', () {
+    expect(SourceRules.reconnected(_a), {
+      for (final op in SourceOps.all) SourceKeys.family(_a, op),
+    });
+    expect(
+      SourceRules.reconnected(_a).every(
+        (t) => (t as FamilyTarget).operationName.startsWith('${_a.value}/'),
+      ),
+      isTrue,
+    );
+  });
 }
