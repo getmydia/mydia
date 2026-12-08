@@ -23,6 +23,7 @@ import '../../../core/player/audio_language.dart';
 import '../../../core/player/codec_support.dart';
 import '../../../core/player/hls_engine.dart';
 import '../../../core/player/media_start.dart';
+import '../../../core/player/mpv_log_forwarder.dart';
 import '../../../core/player/subtitle_cues.dart';
 import '../../../core/player/subtitle_size.dart';
 import '../../../core/player/player_presentation_lease_controller.dart';
@@ -3344,7 +3345,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
 
     // Create media_kit player
-    final player = widget.createPlayer?.call() ?? Player();
+    final player =
+        widget.createPlayer?.call() ??
+        Player(configuration: playerConfigurationFor(videoOutput));
+    // mpv's own messages into the app log (see mpv_log_forwarder.dart). The
+    // subscription ends when the player's dispose closes its log stream.
+    if (!kIsWeb) MpvLogForwarder().attach(player);
     _setPlayer(player);
     _openSource = (url: mediaSource, headers: httpHeaders);
     HdrVideoController? surfaceController;
