@@ -860,6 +860,8 @@
   "@audioTracksTitle": {"description": "Title of the bottom sheet that picks the audio track."},
   "audioTracksEmpty": "No audio tracks available",
   "@audioTracksEmpty": {"description": "Shown in the audio track sheet when the video has no audio tracks."},
+  "audioTrackSwitchFailed": "Could not switch the audio track",
+  "@audioTrackSwitchFailed": {"description": "Toast when the web player could not switch to the audio track the viewer picked."},
   "castErrorUnreachableMydia": "Could not reach the device. Check that both devices are online and paired in Mydia.",
   "@castErrorUnreachableMydia": {"description": "Toast when casting to another Mydia player on a paired device could not connect."},
   "castErrorUnreachable": "The device could not reach your media. Check that both are on the same network and that your firewall is not blocking Mydia.",

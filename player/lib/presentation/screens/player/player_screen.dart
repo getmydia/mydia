@@ -18,6 +18,7 @@ import '../../../core/sources/cache/source_rules.dart';
 import '../../../core/sources/files/smb_native.dart'
     show SmbNative, smbNativeProvider;
 import '../../../core/cache/watcher_registry.dart';
+import '../../../core/language/language_equivalents.dart';
 import '../../../core/player/audio_language.dart';
 import '../../../core/player/codec_support.dart';
 import '../../../core/player/hls_engine.dart';
@@ -101,6 +102,7 @@ import '../../widgets/video_controls/up_next_policy.dart';
 import '../../widgets/video_controls/up_next_prompt.dart';
 import '../../widgets/toast/toaster.dart';
 import '../../../domain/models/audio_track.dart' as app_models_audio;
+import '../../../domain/models/media_stream.dart';
 import '../../../domain/models/quality_delivery_subtitle.dart';
 import '../../../domain/models/quality_rung.dart';
 import '../../../domain/models/subtitle_candidate.dart';
@@ -137,6 +139,7 @@ import 'session/playback_session_types.dart';
 import 'session/source_playback_session.dart';
 import 'session/source_playback_sessions.dart' show playsFromSmb;
 import 'audio_track_detection.dart';
+import 'server_audio_tracks.dart';
 import 'remote_control_mapping.dart';
 import 'stats_context_builder.dart';
 import 'subtitle_delay_controller.dart';
@@ -707,6 +710,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   app_models.SubtitleTrack? _selectedSubtitleTrack;
   List<app_models_audio.AudioTrack> _audioTracks = [];
   app_models_audio.AudioTrack? _selectedAudioTrack;
+
+  /// The playing file's streams as the server analysed them. Web only, and
+  /// null until fetched: while set, [_audioTracks] comes from here rather
+  /// than from media_kit, whose web backend reports no tracks at all. See
+  /// `server_audio_tracks.dart`.
+  List<MediaStream>? _serverAudioStreams;
+
+  /// A remote `LoadContent`'s first audio pick that arrived before
+  /// [_serverAudioStreams] on the web, applied once the list lands.
+  String? _pendingInitialAudio;
+
+  /// Whether the web load has reached its resume position. The initial
+  /// audio pick waits for it: its reopen reads the player's position, which
+  /// is near zero until a resumed web load has sought.
+  bool _webStartSettled = false;
+
+  /// [_audioPickGeneration] when [_pendingInitialAudio] was set. A pick made
+  /// since supersedes the pending one.
+  int _pendingInitialAudioGeneration = 0;
+
+  /// Bumped by every web audio pick, so one still waiting behind a source
+  /// switch drops itself when a newer one arrives.
+  int _audioPickGeneration = 0;
 
   /// Audio languages this playback should open on, most preferred first, as
   /// resolved by the server from the operator's config and the item's own
@@ -1867,6 +1893,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _osdDetail = null;
     _totalDuration = null;
     _serverSubtitleTracks = [];
+    _serverAudioStreams = null;
+    _pendingInitialAudio = null;
+    _webStartSettled = false;
     _showId = widget.showId;
     _seasonNumber = widget.seasonNumber;
     _upNext.clearSeason();
@@ -2210,6 +2239,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _serverKey = serverKey;
       _streamViaP2p = setup.viaP2p;
       _playFileId = playFileId;
+      // In the background: the list is only needed once the viewer opens
+      // the audio sheet, and a slow answer must not hold playback.
+      if (kIsWeb) unawaited(_fetchServerAudio(gen, playFileId));
       final thumbnails = setup.scrubThumbnails;
       if (thumbnails != null) {
         _attachScrubThumbnails(
@@ -3276,6 +3308,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }) async {
     bool superseded() =>
         loadGeneration != null && !_isCurrentLoad(loadGeneration);
+    // Before any await: a pick made while this opens supersedes the remote's
+    // initial one (see [_pendingInitialAudioGeneration]).
+    final pickGenerationAtOpen = _audioPickGeneration;
 
     if (mounted) {
       setState(() {
@@ -3732,8 +3767,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     // every other call site leaves these null, which is a no-op here.
     // A continuation ([play] set) carries the viewer's own track in
     // [audioTrack] instead of replaying the remote's first pick.
-    final audio = play == null ? widget.audioTrack : audioTrack;
-    if (audio != null) {
+    // A web source switch ([isSourceSwitch]) reopens the same playback, so
+    // the remote's first pick is not replayed there either: on the web it
+    // would store that language for the show and undo the viewer's pick.
+    final audio = play == null && !isSourceSwitch
+        ? widget.audioTrack
+        : audioTrack;
+    if (audio != null && kIsWeb) {
+      // Applied by [_applyPendingInitialAudio] once the server's list has
+      // landed and the load has reached its resume position below.
+      _pendingInitialAudio = audio;
+      _pendingInitialAudioGeneration = pickGenerationAtOpen;
+    } else if (audio != null) {
       await selectTrack(TrackKind.audio, audio);
     }
     // Not on a continuation ([play] set, the texture after a lost surface):
@@ -3757,6 +3802,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         return player;
       }
     }
+    if (kIsWeb) unawaited(_settleWebStart(player, plan.position));
 
     // The bar a position has to clear to count as playback: the plan's
     // player-local position. A windowed HLS session normally arrives with
@@ -4088,6 +4134,179 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _onTracksChanged(player.state.tracks);
   }
 
+  /// Fills the audio list from the server's stream analysis, for the browser
+  /// player. Leaves the list as it is when the server cannot answer.
+  Future<void> _fetchServerAudio(int gen, String fileId) async {
+    final streams = await _session.fileStreams(fileId);
+    if (!mounted || !_isCurrentLoad(gen) || streams == null) return;
+    _serverAudioStreams = streams;
+    setState(_applyServerAudio);
+    debugPrint(
+      '[PlayerScreen] ${_audioTracks.length} audio tracks from the server',
+    );
+    await _applyPendingInitialAudio();
+  }
+
+  /// Marks the web load as at its resume position once the player reports
+  /// it, then applies a pending initial audio pick.
+  ///
+  /// On the web `Player.seek` returns once it has set the element's
+  /// `currentTime`; `state.position` only follows on the next `timeupdate`,
+  /// after the seek has fetched. Reading the position earlier sees the
+  /// pre-seek value, and a reopen from it, or the progress save before it,
+  /// would send the viewer back to the start. Gives up waiting after
+  /// [_webSettleCap], so a seek that never reports still lets the pick run.
+  Future<void> _settleWebStart(Player player, Duration target) async {
+    const slack = Duration(seconds: 1);
+    if (player.state.position + slack < target) {
+      try {
+        await player.stream.position
+            .firstWhere((p) => p + slack >= target)
+            .timeout(_webSettleCap);
+      } catch (_) {
+        // Timed out, or the player went away; the checks below decide.
+      }
+    }
+    if (!mounted || !identical(player, _player)) return;
+    // A load asked to stay paused (`LoadContent` without autoplay) never
+    // advances, and the pick's reopen waits for the new source to advance.
+    // So a pending pick waits for playback to start.
+    if (_pendingInitialAudio != null && !player.state.playing) {
+      try {
+        await player.stream.playing.firstWhere((playing) => playing);
+      } catch (_) {
+        // The player went away; the checks below decide.
+      }
+      if (!mounted || !identical(player, _player)) return;
+    }
+    _webStartSettled = true;
+    await _applyPendingInitialAudio();
+  }
+
+  static const _webSettleCap = Duration(seconds: 10);
+
+  /// Applies a remote `LoadContent`'s first audio pick on the web once both
+  /// the server's list and the resume position are in place, whichever
+  /// arrives last. Consumed once.
+  Future<void> _applyPendingInitialAudio() async {
+    final pending = _pendingInitialAudio;
+    if (pending == null || _serverAudioStreams == null || !_webStartSettled) {
+      return;
+    }
+    _pendingInitialAudio = null;
+    // The viewer, or the controller, picked since: theirs stands.
+    if (_pendingInitialAudioGeneration != _audioPickGeneration) return;
+    await selectTrack(TrackKind.audio, pending);
+  }
+
+  /// Rebuilds [_audioTracks] and [_selectedAudioTrack] from
+  /// [_serverAudioStreams] and the current language preferences, which is
+  /// what the server's HLS session picks from. Call inside a `setState`.
+  void _applyServerAudio() {
+    final streams = _serverAudioStreams;
+    if (streams == null) return;
+    final audio = serverAudioTracks(
+      streams,
+      preferences: _preferredAudioLanguages,
+    );
+    _audioTracks = audio.tracks;
+    _mediaKitAudioTrackMap = {};
+    _selectedAudioTrack = audio.selected;
+  }
+
+  /// Switches audio on the web, where an HLS session carries exactly one
+  /// audio stream and the server chooses it by language. Stores [selected]'s
+  /// language for the show, as a native pick does, then reopens the stream
+  /// at the current position so a new session starts with it.
+  ///
+  /// The server selects by language, so only a pick in another language can
+  /// land: an untagged track, or a second track in the language already
+  /// playing, is refused before anything is stored, and the sheet keeps
+  /// showing the track that is really playing.
+  ///
+  /// Serialised behind source switches rather than racing them: a quality
+  /// change in flight finishes first, and the reopen waits again for any
+  /// switch that started during the preference write. That switch may have
+  /// opened with either language, so the reopen runs regardless and the
+  /// session ends up on the stored one. A newer pick supersedes one still
+  /// waiting, and a new file supersedes both.
+  Future<void> _switchServerAudio(app_models_audio.AudioTrack selected) async {
+    // Navigation can reuse this State for another file while any await below
+    // is pending; nothing here may then touch the new file.
+    final gen = _loadGeneration;
+    final pick = ++_audioPickGeneration;
+    bool current() =>
+        mounted && _isCurrentLoad(gen) && pick == _audioPickGeneration;
+
+    await _switchGate.untilOpen();
+    if (!current()) return;
+
+    // Read after the wait: a switch that just landed may have changed it.
+    final before = _selectedAudioTrack;
+    final wanted = canonicalLanguage(selected.language);
+    if (wanted.isEmpty ||
+        (before != null && canonicalLanguage(before.language) == wanted)) {
+      debugPrint(
+        '[PlayerScreen] Audio pick ${selected.id} cannot change the '
+        "server's choice; not reopening",
+      );
+      return;
+    }
+    if (_player == null || _plan == null) return;
+    // What the playing session was chosen by, for the rollback.
+    final preferencesBefore = _preferredAudioLanguages;
+
+    final stored = await _rememberAudioLanguage(selected.language);
+    if (!current()) return;
+    if (!stored) {
+      // Unlike a native pick, nothing has changed yet: the server picks by
+      // the stored language, so without it there is nothing to reopen into.
+      _showToast((l10n) => l10n.audioTrackSwitchFailed);
+      return;
+    }
+    setState(_applyServerAudio);
+
+    await _switchGate.untilOpen();
+    if (!current()) return;
+    final player = _player;
+    final plan = _plan;
+    if (player == null || plan == null) return;
+
+    var switched = false;
+    Object? failure;
+    try {
+      // Read now, not before the waits: playback kept going.
+      switched = await _switchSource(
+        plan,
+        at: _timeline.toReal(player.state.position),
+      );
+    } catch (e) {
+      failure = e;
+      debugPrint('[PlayerScreen] Audio switch failed: $e');
+    }
+    if (switched || !mounted || !_isCurrentLoad(gen)) return;
+
+    // Undo the stored language, or the next session opens in one that never
+    // played.
+    await _restoreAudioLanguage(before, preferencesBefore);
+    if (!mounted || !_isCurrentLoad(gen)) return;
+    if (identical(player, _player)) {
+      // Refused or failed before the old player was replaced: it is still
+      // playing its own language.
+      setState(_applyServerAudio);
+      _showToast((l10n) => l10n.audioTrackSwitchFailed);
+    } else {
+      // The web continuation disposed the old player before the new source
+      // failed, so nothing is playing. Report it, as a failed quality change
+      // does, rather than show the old track as playing.
+      final error = failure ?? StateError('audio switch did not land');
+      setState(() {
+        _error = (l10n) => _loadFailureText(l10n, error);
+        _isLoading = false;
+      });
+    }
+  }
+
   /// Point [_selectedAudioTrack] at whichever detected track media_kit is
   /// actually playing, so the selector opens on the real current choice.
   void _syncSelectedAudioTrack() {
@@ -4195,10 +4414,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final previousSubtitleId = _selectedSubtitleTrack?.id;
 
     setState(() {
-      final audio = detectAudioTracks(tracks.audio);
-      _audioTracks = audio.tracks;
-      _mediaKitAudioTrackMap = audio.byId;
-      _syncSelectedAudioTrack();
+      // The server's list stands on the web; media_kit's there is empty.
+      if (_serverAudioStreams == null) {
+        final audio = detectAudioTracks(tracks.audio);
+        _audioTracks = audio.tracks;
+        _mediaKitAudioTrackMap = audio.byId;
+        _syncSelectedAudioTrack();
+      }
 
       _applySubtitleTracks(tracks.subtitle);
     });
@@ -5500,6 +5722,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
 
     if (selected != null && selected != _selectedAudioTrack && mounted) {
+      if (_serverAudioStreams != null) {
+        await _switchServerAudio(selected);
+        return;
+      }
       setState(() {
         _selectedAudioTrack = selected;
       });
@@ -5526,6 +5752,35 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
   }
 
+  /// Undoes a web audio pick that did not land.
+  ///
+  /// The stored choice from before the pick cannot be read back (the schema
+  /// has no read for it), so this restores its effect on this file instead:
+  /// it stores the language of the track that was [playing], which makes the
+  /// server choose that track again, or forgets the choice when that track
+  /// was untagged and no language can name it. The local [preferences] the
+  /// playing session was chosen by are put back first, so the sheet matches
+  /// what is playing even if this write fails.
+  Future<void> _restoreAudioLanguage(
+    app_models_audio.AudioTrack? playing,
+    List<String> preferences,
+  ) async {
+    _preferredAudioLanguages = preferences;
+    if (widget.fileId == 'offline') return;
+    final language = playing == null
+        ? null
+        : canonicalLanguage(playing.language).isEmpty
+        ? null
+        : playing.language;
+    final restored = await _session.rememberAudioLanguage(
+      language,
+      fileId: _playFileId ?? widget.fileId,
+    );
+    if (restored == null) {
+      debugPrint('[PlayerScreen] Could not restore the audio language');
+    }
+  }
+
   /// Stores the picked language against the show or film, so later episodes
   /// open on it without another pick.
   ///
@@ -5537,11 +5792,17 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   /// Skips an untagged track. `'und'` is ffprobe's "undetermined", and
   /// storing it would pin the show to a preference that can never match
   /// anything on the next file.
-  Future<void> _rememberAudioLanguage(String language) async {
-    if (language.isEmpty || language == 'und') return;
-    if (widget.fileId == 'offline') return;
+  ///
+  /// Returns whether the server stored it. Native callers ignore that; the
+  /// web switch depends on it.
+  Future<bool> _rememberAudioLanguage(String language) async {
+    if (language.isEmpty || language == 'und') return false;
+    if (widget.fileId == 'offline') return false;
 
-    final updated = await _session.rememberAudioLanguage(language);
+    final updated = await _session.rememberAudioLanguage(
+      language,
+      fileId: _playFileId ?? widget.fileId,
+    );
 
     // Kept for the next media this State opens if it is reused (a `go`
     // between two declarative player locations), where `initState` does not
@@ -5551,6 +5812,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     if (updated != null) {
       _preferredAudioLanguages = updated;
     }
+    return updated != null;
   }
 
   /// Stores the picked subtitle against the show or film, so later episodes
@@ -6265,6 +6527,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       case TrackKind.audio:
         if (id == null) return;
         final track = findTrackById(_audioTracks, id, idOf: (t) => t.id);
+        if (track != null && _serverAudioStreams != null) {
+          if (track != _selectedAudioTrack) await _switchServerAudio(track);
+          return;
+        }
         final mkTrack = _mediaKitAudioTrackMap[id];
         final player = _player;
         if (track == null || mkTrack == null || player == null) return;
