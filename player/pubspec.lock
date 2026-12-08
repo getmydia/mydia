@@ -309,10 +309,10 @@ packages:
     dependency: "direct main"
     description:
       name: dart_cast
-      sha256: "576aed48e050d8ca259fe7b41e0467638a30b1b9670d0a8de0db8e5c274c172d"
+      sha256: ba38e2f80738e6784849779db12efe39bcca0fa88082e697f64a1d49bdbbe01a
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.4"
+    version: "0.8.1"
   dart_style:
     dependency: transitive
     description:

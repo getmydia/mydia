@@ -79,7 +79,7 @@ dependencies:
   # channel and no build step, and it is only constructed inside the sandbox.
   dbus: ^0.8.1
   path_provider: ^2.1.6
-  dart_cast: 0.7.4
+  dart_cast: 0.8.1
   bonsoir: ^7.1.6
   web: ^1.1.2
   crypto: ^3.0.8
