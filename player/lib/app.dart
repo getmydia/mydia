@@ -694,9 +694,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       // window edge, so they must NOT be pushed down by the very inset that
       // exists to reserve room for them.
       //
-      // `GlassAccessibilityHost` sits outermost inside `TvCanvas` so every
-      // surface, including the window chrome, sees the glass accessibility
-      // flags.
+      // `GlassAccessibilityHost` (liquid_glass_lens, which reads the flags
+      // over its own plugin channel) sits outermost inside `TvCanvas` so
+      // every surface, including the window chrome, sees the glass
+      // accessibility flags. `OsdGlassHost` sits below it to read them.
       builder: (context, child) => TvCanvas(
         child: GlassAccessibilityHost(
           child: OsdGlassHost(

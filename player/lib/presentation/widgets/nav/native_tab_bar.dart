@@ -142,8 +142,7 @@ class _NativeTabBarState extends ConsumerState<NativeTabBar> {
       case NativeAccessoryTapped() ||
           NativeAccessoryPlayPause() ||
           NativeLayoutChanged() ||
-          NativeSystemAccentChanged() ||
-          NativeGlassAccessibilityChanged():
+          NativeSystemAccentChanged():
         break;
     }
   }
