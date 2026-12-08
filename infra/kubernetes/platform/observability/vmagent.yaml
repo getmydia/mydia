@@ -146,7 +146,7 @@ spec:
                     operator: Exists
       containers:
         - name: vmagent
-          image: victoriametrics/vmagent:v1.155.0
+          image: victoriametrics/vmagent:v1.157.0
           args:
             - -promscrape.config=/config/prometheus.yml
             - -remoteWrite.url=http://victoria-metrics.monitoring.svc:8428/api/v1/write
