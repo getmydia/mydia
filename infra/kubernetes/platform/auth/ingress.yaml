@@ -30,6 +30,7 @@ spec:
     - match: Path(`/`)
       kind: Rule
       middlewares:
+        - name: forwarded-proto-https
         - name: oauth2-proxy-signin
         - name: oauth2-proxy-auth
       services:
@@ -50,6 +51,7 @@ spec:
     - match: PathPrefix(`/headlamp`)
       kind: Rule
       middlewares:
+        - name: forwarded-proto-https
         - name: oauth2-proxy-signin
         - name: oauth2-proxy-auth
       services:

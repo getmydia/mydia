@@ -16,6 +16,21 @@ spec:
       - X-Auth-Request-Access-Token
       - Authorization
 ---
+# The tailnet name reaches Traefik through `tailscale serve`, which ends TLS
+# on the host and proxies plain HTTP to port 80, and Traefik replaces the
+# X-Forwarded-Proto it sends. Without this, oauth2-proxy-signin builds an
+# http:// return URL, on which the Secure session cookie is never sent, and
+# sign-in loops. List it first on the tailnet routes.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: forwarded-proto-https
+  namespace: auth
+spec:
+  headers:
+    customRequestHeaders:
+      X-Forwarded-Proto: https
+---
 # Turns oauth2-proxy-auth's bare 401 into a redirect to GitHub sign-in that
 # comes back to the requested page. List it before oauth2-proxy-auth on a
 # route. oauth2-proxy only honours the return URL because of its
