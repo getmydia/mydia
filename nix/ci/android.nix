@@ -29,7 +29,7 @@
       shell = config.devShells.android.inputDerivation;
 
       # What the job reads besides the toolchain: the Flutter app (Dart,
-      # pub inputs, rust_builder, packages/), player/android, the p2p crate
+      # pub inputs, rust_builder), player/android, the p2p crate
       # cargokit cross-compiles with its path deps, the GraphQL schema
       # build_runner reads through player/lib/graphql's symlink, the ABI
       # check, and the workflow that defines the steps. Markdown is left out

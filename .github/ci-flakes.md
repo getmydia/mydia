@@ -947,7 +947,7 @@ flutter tool itself hung, in the build or launch before the first test, and
 its own output above is the place to read. Otherwise, look first at the main
 thread's stack. A `g_mutex_lock` inside
 `video_output.cc`'s software redraw is the use-after-free that
-`MYDIA_PATCHES.md` (in `player/packages/media_kit_video/`) says is fixed,
+`PATCHES.md` (in getmydia/media_kit_hdr, `forks/media_kit_video/`) says is fixed,
 come back. For a native crash or freeze during a playback teardown, the first
 suspect is the `TextureSW` bare-pointer hazard that same file documents: the
 raster thread can copy pixels from a buffer dispose has already freed. Not
