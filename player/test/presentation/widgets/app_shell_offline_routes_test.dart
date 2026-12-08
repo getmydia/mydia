@@ -11,6 +11,7 @@ import 'package:player/core/sources/media_source.dart';
 import 'package:player/core/sources/source.dart';
 import 'package:player/core/sources/sources_providers.dart';
 import 'package:player/presentation/widgets/app_shell.dart';
+import 'package:player/presentation/widgets/nav/sidebar_row.dart';
 import 'package:player/presentation/widgets/offline_banner.dart';
 
 import '../../test_utils/mydia_test_source.dart';
@@ -57,6 +58,9 @@ Future<void> _pumpShell(
         supportedLocales: AppLocalizations.supportedLocales,
         builder: toastLayerBuilder,
         routerConfig: GoRouter(
+          // Any route the shell navigates to lands here, so a test can see
+          // that the tap went through.
+          errorBuilder: (_, state) => Text('navigated to ${state.uri}'),
           routes: [
             GoRoute(
               path: '/',
@@ -72,17 +76,44 @@ Future<void> _pumpShell(
 }
 
 void main() {
-  test('offline mode still reaches downloads and third-party sources', () {
-    expect(offlineRouteAllowed('/downloads'), isTrue);
-    expect(offlineRouteAllowed('/s/acc1:owner:aa11'), isTrue);
-    expect(offlineRouteAllowed('/s/acc1:owner:aa11/library/movies'), isTrue);
-    expect(offlineRouteAllowed('/sources/manage'), isTrue);
-  });
+  group('offline never holds navigation back', () {
+    testWidgets('every sidebar row stays enabled while offline', (
+      tester,
+    ) async {
+      await _pumpShell(
+        tester,
+        '/downloads',
+        mydia: SourceConnectionStatus.remote,
+        plex: SourceConnectionStatus.unreachable,
+      );
+      expect(find.byType(OfflineBanner), findsOneWidget);
+      final rows = tester.widgetList<SidebarRow>(find.byType(SidebarRow));
+      expect(rows, isNotEmpty);
+      expect([
+        for (final r in rows)
+          if (r.isDisabled) r.key,
+      ], isEmpty);
+    });
 
-  test('offline mode still blocks Mydia library routes', () {
-    expect(offlineRouteAllowed('/movies'), isFalse);
-    expect(offlineRouteAllowed('/'), isFalse);
-    expect(offlineRouteAllowed('/settings'), isFalse);
+    testWidgets('tapping a row while offline navigates, with no toast', (
+      tester,
+    ) async {
+      await _pumpShell(
+        tester,
+        '/downloads',
+        mydia: SourceConnectionStatus.remote,
+        plex: SourceConnectionStatus.unreachable,
+      );
+      // Straight to the row's handler: the collapsed rail draws its hover
+      // layer over the rows, and the handler is what reaches the shell's
+      // navigation, where the gate was.
+      tester
+          .widget<SidebarRow>(find.byKey(const ValueKey('sidebar-row-search')))
+          .onTap();
+      await tester.pumpAndSettle();
+      expect(find.text('Connect to server to access this'), findsNothing);
+      expect(find.textContaining('navigated to '), findsOneWidget);
+    });
   });
 
   group('the shell follows the source its route belongs to', () {

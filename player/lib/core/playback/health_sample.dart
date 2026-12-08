@@ -90,7 +90,8 @@ class FrameStats {
 
   /// Whether the video output fell back to drawing frames on the CPU, for
   /// the stats panel. Null where the platform does not say, which is every
-  /// platform but Linux (see `packages/media_kit_video/MYDIA_PATCHES.md`).
+  /// platform but Linux (see `forks/media_kit_video/PATCHES.md` in
+  /// getmydia/media_kit_hdr).
   final bool? softwareRendering;
 
   /// The decoded source's colour, for the stats panel. Null when unset.

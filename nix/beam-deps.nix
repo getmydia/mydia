@@ -38,11 +38,11 @@ let
   };
 
   # Wasmex is built from source, with patches/wasmex applied: the patch adds
-  # the precompile-to-file and deserialize-file calls the opt-in Cardigann
-  # engine needs, and lives in the Rust half of the NIF, so Wasmex's
-  # precompiled NIF cannot be used. The crates come from nix/wasmex-Cargo.lock,
-  # a copy of the lock the patched crate resolves (the patch adds a direct
-  # `libc` dependency, which the published lock lacks). Regenerate it when
+  # the portable ISA baseline the CI-built Cardigann .cwasm is compiled with,
+  # and lives in the Rust half of the NIF, so Wasmex's precompiled NIF cannot
+  # be used. The crates come from nix/wasmex-Cargo.lock, a copy of the lock the
+  # patched crate resolves (the patch adds a direct `target-lexicon`
+  # dependency, which the published lock lacks). Regenerate it when
   # wasmex is bumped: copy deps/wasmex/native/wasmex/Cargo.lock after
   # `mix deps.patch` and a build.
   wasmexCargoLock = ./wasmex-Cargo.lock;
@@ -143,7 +143,7 @@ let
       # wasmex: patched and built from source (see wasmexCargoDeps), with its
       # crates vendored because the sandbox has no network.
       wasmex = prev.wasmex.override {
-        patches = [ ../patches/wasmex/component-precompile-and-deserialize.patch ];
+        patches = [ ../patches/wasmex/isa-baseline.patch ];
         # Rustler decodes `cargo metadata` with Jason while compiling
         # Wasmex.Native (the precompiled path never does). Jason is only
         # Rustler's own dependency, and the offline `mix compile

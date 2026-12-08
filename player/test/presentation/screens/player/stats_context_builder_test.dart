@@ -410,35 +410,32 @@ void main() {
     expect(context.why, const StatsWhyPlain(StatsWhyKind.serverReencoding));
   });
 
-  test(
-    'web reads its own inherent limit, not a file or connection problem',
-    () {
-      final context = buildStatsContext(
-        plan: const HlsPlan(
-          strategy: HlsStrategy.transcode,
-          rung: QualityRung.original,
-          adaptive: false,
-          reason: PlanReason.webNeverDirectPlays,
-        ),
-        isDownloadedSource: false,
-        selectedQuality: QualityRung.auto,
-        effectiveQuality: null,
-        duration: const Duration(minutes: 90),
-        lastFallback: null,
-        knownFailures: const {},
-        sourceHeight: 1080,
-        sourceCodec: 'h264',
-        sourceBitrateKbps: 8000,
-        sourceContainer: 'mkv',
-        videoTrack: null,
-        audioTrack: null,
-        linkLabel: 'direct p2p - 1 peer',
-        linkHealthy: true,
-      );
+  test('web with no copy candidate reads as the server re-encoding, not a browser-wide limit', () {
+    final context = buildStatsContext(
+      plan: const HlsPlan(
+        strategy: HlsStrategy.transcode,
+        rung: QualityRung.original,
+        adaptive: false,
+        reason: PlanReason.webNeverDirectPlays,
+      ),
+      isDownloadedSource: false,
+      selectedQuality: QualityRung.auto,
+      effectiveQuality: null,
+      duration: const Duration(minutes: 90),
+      lastFallback: null,
+      knownFailures: const {},
+      sourceHeight: 1080,
+      sourceCodec: 'h264',
+      sourceBitrateKbps: 8000,
+      sourceContainer: 'mkv',
+      videoTrack: null,
+      audioTrack: null,
+      linkLabel: 'direct p2p - 1 peer',
+      linkHealthy: true,
+    );
 
-      expect(context.why, const StatsWhyPlain(StatsWhyKind.browserReencodes));
-    },
-  );
+    expect(context.why, const StatsWhyPlain(StatsWhyKind.serverReencoding));
+  });
 
   // Also unreachable in a real session: `_fallbackToTranscode` sets
   // `lastFallback` in the same breath as a plan carrying this reason, so

@@ -37,6 +37,11 @@ enum SourceCapability {
 /// How the player currently reaches a source.
 enum SourceConnectionStatus { connecting, local, remote, relay, unreachable }
 
+/// Whether a connection check may be scheduled again if the source is still
+/// unreachable. [stopRetrying] tells the reconnector to pause backoff (for
+/// example when a Mydia account has no stored credentials to reach it with).
+enum ConnectionCheckResult { completed, stopRetrying }
+
 /// What the image cache fetches for one piece of artwork.
 @immutable
 class ArtworkRequest {
@@ -88,6 +93,12 @@ abstract class MediaSource {
 
   /// Null when the source has no artwork for [art].
   Future<ArtworkRequest?> artwork(ArtworkRef art, {required int width});
+
+  /// Looks once for the server and updates [statusListenable]. Never throws.
+  /// With [refetch] true, sources whose addresses come from elsewhere (Plex,
+  /// Jellyfin) re-fetch their candidate list before probing.
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) async =>
+      ConnectionCheckResult.completed;
 
   /// Releases timers and connections. Called when the source is removed.
   void dispose() {}

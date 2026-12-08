@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/sources/source_error.dart';
 import '../p2p/local_proxy_service.dart';
 import '../p2p/p2p_service.dart';
-import 'connection/connection_refresh_bus.dart';
 import 'connection/racing_connection.dart';
 import 'jellyfin/jellyfin_client.dart';
 import 'jellyfin/jellyfin_connections.dart';
@@ -108,10 +107,6 @@ PlexMediaSource _plex(Ref ref, Source source) {
     refetch: () =>
         _rediscoverPlex(ref, source, http, secrets, identity, rediscoveries),
   );
-  final events = ref
-      .read(connectionRefreshBusProvider)
-      .events
-      .listen((_) => unawaited(connection.refresh()));
   return PlexMediaSource(
     source: source,
     client: PlexServerClient(
@@ -124,7 +119,6 @@ PlexMediaSource _plex(Ref ref, Source source) {
         _flagReauth(ref, source);
       },
     ),
-    onDispose: events.cancel,
   );
 }
 
@@ -204,10 +198,6 @@ StashMediaSource _stash(Ref ref, Source source) {
     connection: source.server.connections.first,
     probe: (base) => stashProbe(http, base, apiKey.call),
   );
-  final events = ref
-      .read(connectionRefreshBusProvider)
-      .events
-      .listen((_) => unawaited(connection.refresh()));
   return StashMediaSource(
     source: source,
     client: StashClient(
@@ -219,7 +209,6 @@ StashMediaSource _stash(Ref ref, Source source) {
         _flagReauth(ref, source);
       },
     ),
-    onDispose: events.cancel,
   );
 }
 
@@ -237,10 +226,6 @@ JellyfinMediaSource _jellyfin(Ref ref, Source source) {
     refetch: () =>
         _rediscoverJellyfin(ref, source, http, () => connection.currentBase),
   );
-  final events = ref
-      .read(connectionRefreshBusProvider)
-      .events
-      .listen((_) => unawaited(connection.refresh()));
   return JellyfinMediaSource(
     source: source,
     client: JellyfinClient(
@@ -255,7 +240,6 @@ JellyfinMediaSource _jellyfin(Ref ref, Source source) {
         _flagReauth(ref, source);
       },
     ),
-    onDispose: events.cancel,
   );
 }
 
@@ -294,6 +278,7 @@ MydiaClient buildMydiaClient(
   required Future<void> Function(MydiaCredentials) save,
   required void Function() onUnauthorized,
   GetDeviceProfile? getDeviceProfile,
+  bool Function()? isCredentialsAbsent,
 }) {
   final holder = ref.read(deviceProfileHolderProvider);
   return MydiaClient(
@@ -302,6 +287,7 @@ MydiaClient buildMydiaClient(
     save: save,
     onUnauthorized: onUnauthorized,
     getDeviceProfile: getDeviceProfile ?? () => holder.profile,
+    isCredentialsAbsent: isCredentialsAbsent,
   );
 }
 
@@ -313,10 +299,15 @@ MydiaSource buildMydiaSource(Ref ref, Source source) {
   // one's app data) flag the account, as a refused token does. A failed
   // read does not: a keychain that is merely locked would flag every
   // account.
+  var credentialsAbsent = false;
   Future<MydiaCredentials> load() async {
     final stored = await readMydiaCredentials(secrets, source.account);
-    if (stored != null) return stored;
+    if (stored != null) {
+      credentialsAbsent = false;
+      return stored;
+    }
     if (await secrets.hasAccountToken(source.account) == false) {
+      credentialsAbsent = true;
       _flagReauth(ref, source);
     }
     throw const SourceException.unauthorized();
@@ -328,6 +319,7 @@ MydiaSource buildMydiaSource(Ref ref, Source source) {
     load: load,
     save: (c) => writeMydiaCredentials(secrets, source.account, c),
     onUnauthorized: () => _flagReauth(ref, source),
+    isCredentialsAbsent: () => credentialsAbsent,
   );
   return MydiaSource(
     source: source,

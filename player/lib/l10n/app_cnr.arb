@@ -1021,10 +1021,6 @@
             }
         }
     },
-    "shellOfflineNavBlocked": "Povežite se sa serverom da biste pristupili ovome",
-    "@shellOfflineNavBlocked": {
-        "description": "Toast shown when the viewer taps a navigation entry that needs the server while the server is unreachable."
-    },
     "audioTracksTitle": "Audio zapisi",
     "@audioTracksTitle": {
         "description": "Title of the bottom sheet that picks the audio track."
@@ -1623,9 +1619,13 @@
     "@qualityDirectPlay": {
         "description": "Detail on a file version in the quality list: the device can play the file as it is, with no conversion."
     },
-    "offlineBannerMessage": "Nijeste na mreži – dostupna su samo preuzimanja",
+    "offlineBannerMessage": "Server nije dostupan. Prikazuje se keširani sadržaj gdje je dostupan.",
     "@offlineBannerMessage": {
         "description": "Banner shown at the top of the screen when the server cannot be reached."
+    },
+    "offlineBannerFilesMessage": "Ova biblioteka nije dostupna. Prikazuje se sačuvani indeks.",
+    "@offlineBannerFilesMessage": {
+        "description": "Banner shown at the top of the screen when a files library's folder, share or lending device cannot be reached."
     },
     "resumeTitle": "Nastavi reprodukciju",
     "@resumeTitle": {
@@ -4337,10 +4337,6 @@
     "statsWhyServerReencoding": "Server ponovo kodira sadržaj za ovaj uređaj",
     "@statsWhyServerReencoding": {
         "description": "Stats panel Why row: the server converts the video because this device cannot play the original."
-    },
-    "statsWhyBrowserReencodes": "Reprodukcija u pregledaču uvijek zahtijeva ponovno kodiranje",
-    "@statsWhyBrowserReencodes": {
-        "description": "Stats panel Why row: in a browser the server always converts the video."
     },
     "statsWhySwitchedEarlier": "Ranije u ovoj sesiji je prebačeno na transkodiranje",
     "@statsWhySwitchedEarlier": {

@@ -53,11 +53,7 @@ void main() {
               body: SizedBox(
                 width: 260,
                 height: 1400,
-                child: SidebarContent(
-                  location: location,
-                  onNavigate: (_) {},
-                  isOffline: false,
-                ),
+                child: SidebarContent(location: location, onNavigate: (_) {}),
               ),
             ),
           ),
@@ -80,7 +76,6 @@ void main() {
         entries: container.read(sourceNavEntriesProvider(location)),
         servers: const [],
         canFilter: flutterRows.contains('new-filter'),
-        isOffline: false,
         showBackToMydia: false,
         sourceHeader: null,
       );

@@ -463,9 +463,10 @@ MB) `.wasm`. Compile at boot takes 3.8 s on glibc and 18 s on musl (standalone
 binary, and the same in the Alpine image: 18.2 to 18.6 s); loading the `.cwasm`
 takes 83 to 92 ms in a glibc BEAM and 576 to 714 ms in the Alpine image.
 
-Wasmex 0.15.1 has no component precompile or deserialize, so the build carries
-`patches/wasmex/component-precompile-and-deserialize.patch` (`@dep_patches` in
-`mix.exs`; it needs a source build of Wasmex, `WASMEX_BUILD=1`). `Engine` loads the
+Wasmex 0.15.1 had no component precompile or deserialize, so the build carried a
+patch adding them until Wasmex 0.18 shipped both (`Wasmex.Engine.precompile_component/2`,
+`Wasmex.Components.Component.unsafe_deserialize_file/2`) and `Wasmex.malloc_trim/0`.
+`patches/wasmex/isa-baseline.patch` now only adds the portable ISA baseline. `Engine` loads the
 cached `.cwasm` when present, otherwise compiles once, serializes it into the data
 directory and loads that. The `.cwasm` is tied to the wasmtime version, the
 architecture and the CPU features of the machine that built it, so it is built on

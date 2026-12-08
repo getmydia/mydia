@@ -29,19 +29,3 @@ spec:
   resources:
     requests:
       storage: 5Gi
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: plausible-data
-  namespace: plausible
-  labels:
-    app.kubernetes.io/name: plausible
-    app.kubernetes.io/component: analytics
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: local-path
-  resources:
-    requests:
-      storage: 1Gi

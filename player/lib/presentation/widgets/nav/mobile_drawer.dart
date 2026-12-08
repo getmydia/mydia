@@ -22,7 +22,6 @@ class MobileDrawer extends StatelessWidget {
   final ValueChanged<String> onNavigate;
   final ValueChanged<String>? onSwitchSource;
   final bool showBackToMydia;
-  final bool isOffline;
 
   const MobileDrawer({
     super.key,
@@ -30,7 +29,6 @@ class MobileDrawer extends StatelessWidget {
     required this.onNavigate,
     this.onSwitchSource,
     this.showBackToMydia = false,
-    this.isOffline = false,
   });
 
   @override
@@ -39,7 +37,6 @@ class MobileDrawer extends StatelessWidget {
       location: location,
       onNavigate: onNavigate,
       onSwitchSource: onSwitchSource,
-      isOffline: isOffline,
       backToMydiaWidget: showBackToMydia
           ? SidebarRow(
               icon: Icons.arrow_back_rounded,

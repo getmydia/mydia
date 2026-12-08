@@ -84,6 +84,16 @@ class PlexMediaSource extends MediaSource
       client.connection.status;
 
   @override
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) async {
+    try {
+      await client.connection.refresh(refetch: refetch);
+    } catch (e) {
+      debugPrint('[${source.kind.name}] Connection check failed: $e');
+    }
+    return ConnectionCheckResult.completed;
+  }
+
+  @override
   T? as<T extends Object>() => this is T ? this as T : null;
 
   @override

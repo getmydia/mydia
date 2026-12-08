@@ -176,6 +176,10 @@ class MydiaSource extends MediaSource
       _status ?? client.status;
 
   @override
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) =>
+      client.checkConnection();
+
+  @override
   T? as<T extends Object>() => this is T ? this as T : null;
 
   Future<Map<String, dynamic>> _q(
