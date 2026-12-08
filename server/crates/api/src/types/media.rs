@@ -102,7 +102,10 @@ impl SubtitleTrack {
     /// Every `SubtitleFormat` variant is matched: Elixir's `Atom.to_string/1`
     /// lowercases the enum atom into the query value, including ssa/pgs/
     /// vobsub/unknown which the plan's three-arm match omitted.
-    async fn url(&self, format: Option<SubtitleFormat>) -> Option<String> {
+    async fn url(
+        &self,
+        #[graphql(default_with = "Some(SubtitleFormat::Vtt)")] format: Option<SubtitleFormat>,
+    ) -> Option<String> {
         let format = match format.unwrap_or(SubtitleFormat::Vtt) {
             SubtitleFormat::Srt => "srt",
             SubtitleFormat::Vtt => "vtt",
@@ -135,7 +138,10 @@ impl SubtitleTrack {
     /// server does serve. Returning null is a valid contract response: the
     /// Elixir field is nullable precisely because an undeliverable track has no
     /// body to give.
-    async fn content(&self, _format: Option<SubtitleFormat>) -> Option<String> {
+    async fn content(
+        &self,
+        #[graphql(default_with = "Some(SubtitleFormat::Vtt)")] _format: Option<SubtitleFormat>,
+    ) -> Option<String> {
         None
     }
 }
@@ -387,7 +393,7 @@ impl Movie {
 
     pub async fn children(
         &self,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
         _after: Option<String>,
     ) -> Option<&NodeConnection> {
         None
@@ -449,7 +455,7 @@ impl TvShow {
 
     pub async fn children(
         &self,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
         _after: Option<String>,
     ) -> Option<&NodeConnection> {
         None
@@ -485,7 +491,7 @@ impl Season {
 
     pub async fn children(
         &self,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
         _after: Option<String>,
     ) -> Option<&NodeConnection> {
         None
@@ -528,7 +534,7 @@ impl Episode {
 
     pub async fn children(
         &self,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
         _after: Option<String>,
     ) -> Option<&NodeConnection> {
         None
@@ -599,7 +605,7 @@ impl LibraryPath {
 
     pub async fn children(
         &self,
-        _first: Option<i32>,
+        #[graphql(default_with = "Some(20)")] _first: Option<i32>,
         _after: Option<String>,
     ) -> Option<&NodeConnection> {
         None

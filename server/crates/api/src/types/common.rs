@@ -33,7 +33,9 @@ pub struct NodeConnection {
 
 #[derive(InputObject)]
 pub struct SortInput {
+    #[graphql(default_with = "Some(SortField::Title)")]
     pub field: Option<SortField>,
+    #[graphql(default_with = "Some(SortDirection::Asc)")]
     pub direction: Option<SortDirection>,
     /// Seed for the random sort, held so the permutation stays stable across
     /// pages. Unused here until this server implements `SortField::Random`.
@@ -47,7 +49,7 @@ pub struct SortInput {
     field(
         name = "children",
         ty = "Option<&NodeConnection>",
-        arg(name = "first", ty = "Option<i32>"),
+        arg(name = "first", ty = "Option<i32>", default_with = "Some(20)"),
         arg(name = "after", ty = "Option<String>")
     ),
     field(name = "ancestors", ty = "Option<&Vec<Option<Node>>>"),
