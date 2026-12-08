@@ -1,6 +1,4 @@
----
 # Secret oauth2-proxy is not in git: infra/secrets applies it from Bitwarden.
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:

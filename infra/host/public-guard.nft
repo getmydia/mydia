@@ -2,8 +2,10 @@
 # Own table, never "flush ruleset": kube-proxy and flannel keep their rules
 # in nft via iptables-nft, and a flush would take the cluster down.
 # Prerouting at -150 runs before kube-proxy DNAT (-100), so NodePorts are
-# caught too. Only 80/443 (traefik) stay public; SSH, the API server and
-# everything else are reached over tailscale0.
+# caught too. A denylist: only the ports below are dropped. Everything else on
+# ens3 stays reachable, on purpose for 80/443 (traefik) and the iroh relay's
+# UDP 3478 and 7842 (hostPorts). SSH, the API server, the kubelet and the
+# node exporter are reached over tailscale0.
 table inet public_guard
 delete table inet public_guard
 table inet public_guard {

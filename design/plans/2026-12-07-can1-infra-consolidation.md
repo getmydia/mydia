@@ -91,7 +91,7 @@
 - Delete: `infra/kubernetes/cert-manager/` (dead copy of the issuers).
 
 - [ ] **Step 1:** Copy and edit as above. `grep -rn -E 'sops|ksops|ENC\[|arsfeld/argocd' infra/` prints nothing.
-- [ ] **Step 2: Build check.** For each platform dir: `kubectl kustomize infra/kubernetes/platform/<x> > /dev/null`. Expected: exit 0 with no `--enable-alpha-plugins`.
+- [ ] **Step 2: Build check.** For each platform dir with a `kustomization.yaml`: `kubectl kustomize infra/kubernetes/platform/<x> > /dev/null`. Expected: exit 0 with no `--enable-alpha-plugins`. `observability` is a plain directory source with no kustomization: check it with `kubectl diff -f infra/kubernetes/platform/observability` in Step 3 instead.
 - [ ] **Step 3: Live diff.** For each platform dir: `kubectl kustomize ... | kubectl --context k3s-can1 diff --server-side --field-manager=argocd-controller -f -`. Expected (filtering out `argocd.argoproj.io/tracking-id`, which only ArgoCD adds): no changes at all. The ksops fields do not show as removals because `kubectl`, `kubectl-replace` and `kubectl-patch` co-own them from the original hand setup, and server-side apply only drops a field no manager owns; Task 7 removes them by hand. (Checked 2026-12-07: empty for all six.) Paste anything else into the PR description and resolve it before continuing.
 - [ ] **Step 4: Commit** as `feat(infra): move the can-1 platform and ArgoCD apps from arsfeld/argocd`.
 
@@ -137,3 +137,15 @@
 - [ ] **Step 2:** Delete the now-unused secrets: `argocd/age-key`, and `argocd/argocd-repo-creds` and `argocd/github-creds` after confirming their `url` key names only `arsfeld/argocd` (print the url, never the password).
 - [ ] **Step 3:** In `~/Code/argocd`, replace `README.md` with a pointer to `getmydia/mydia` `infra/`, commit, push, then `gh repo archive arsfeld/argocd`.
 - [ ] **Step 4:** Update memory `reference_can1_auto_updates` (Renovate and system-upgrade now live in mydia) and `reference_relay_deploys_only_on_tag_manifest_stale` (no `infra/deploy`).
+
+### Task 8: Follow-up PR, after cutover (pre-existing defects in the moved manifests)
+
+CodeRabbit found these on #1616. Each predates the move, so they wait until the cutover has proven to be a no-op:
+
+- `platform/observability/victoria-metrics.yaml`: `strategy: Recreate`, because a rolling update deadlocks on the exclusive `/data` lock. The live `rollingUpdate` block is an API-server default that no field manager owns, so server-side apply rejects `type: Recreate` while it is there (checked 2026-12-07 with `--dry-run=server`). Ship it with a one-time `kubectl -n monitoring patch deploy victoria-metrics --type json -p '[{"op":"remove","path":"/spec/strategy/rollingUpdate"},{"op":"replace","path":"/spec/strategy/type","value":"Recreate"}]'`.
+- `platform/observability/vmagent.yaml`: `-promscrape.configCheckInterval=30s`, so a ConfigMap-only change takes effect.
+- `platform/observability/kube-state-metrics.yaml`: either restrict `--resources` to the collectors the ClusterRole covers, or grant the rest.
+- `platform/argocd/ingress.yaml` and `platform/auth/traefik-middleware.yaml`: send a 401 from ForwardAuth to `/oauth2/start`, so `/argocd` without a session lands on sign-in instead of a bare "Unauthorized".
+- `platform/auth/landing-page.yaml`: the Grafana link should point at `https://grafana.mydia.dev/`.
+
+Left as is: an element removed from `mydia-infra`'s list deletes its Application and leaves the workloads running. That matches the `prune: false` stance (live objects outlive their manifests until a human deletes them), so `applicationsSync: create-update` is not added.

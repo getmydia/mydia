@@ -137,8 +137,11 @@ run `verify-image.sh` on a new tag and `kubectl diff -k` this directory against
 can-1 before merging the bump.
 
 `replicas: 1` with `strategy: Recreate` means every apply is a real outage window.
-Roll back with `kubectl set image` to the recorded digest if the pod is not Ready
-within 90s or enters CrashLoopBackOff; do not wait out restart backoff.
+If the pod is not Ready within 90s or enters CrashLoopBackOff, roll back by
+reverting the bump on master; ArgoCD deploys the revert like any merge. A
+`kubectl set image` alone does not hold: ArgoCD self-heals this app back to the
+bad digest within minutes, and the `mydia-infra` ApplicationSet resets any
+edit to the Application's sync policy, so there is no lasting way around git.
 
 ## Verifying a rollout actually worked
 

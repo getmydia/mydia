@@ -6,8 +6,11 @@ Before=network-pre.target k3s.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# No ExecStop: a restart would run it first and leave the ports open until
+# ExecStart reloads. The file deletes and recreates the table in one
+# transaction, so ExecStart alone replaces the rules atomically. To remove
+# them on purpose: nft delete table inet public_guard.
 ExecStart=/usr/sbin/nft -f /etc/nftables.d/public-guard.nft
-ExecStop=/usr/sbin/nft delete table inet public_guard
 
 [Install]
 WantedBy=multi-user.target

@@ -1,30 +1,53 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "can-1 only: the versions Dependabot cannot read. Helm charts in ArgoCD Applications and the release URLs in two kustomizations. Container images stay with Dependabot (.github/dependabot.yml). Run by .github/workflows/infra-renovate.yml.",
-  "extends": ["config:recommended"],
+  "description": "can-1 only: the versions Dependabot cannot read. Helm charts in ArgoCD Applications and the release URLs in two kustomizations. Container images stay with Dependabot (.github/dependabot.yml). Run by .github/workflows/infra-renovate.yml. statusCheckNames turns off renovate/stability-days: Renovate already holds a branch until the release is three days old (internalChecksFilter strict), and writing that status would need commit-status permission the App token does not request.",
+  "extends": [
+    "config:recommended"
+  ],
   "timezone": "UTC",
-  "includePaths": ["infra/**"],
-  "enabledManagers": ["argocd", "custom.regex"],
+  "includePaths": [
+    "infra/**"
+  ],
+  "enabledManagers": [
+    "argocd",
+    "custom.regex"
+  ],
   "dependencyDashboard": false,
-  "labels": ["renovate", "infra"],
+  "labels": [
+    "renovate",
+    "infra"
+  ],
   "minimumReleaseAge": "3 days",
+  "statusCheckNames": {
+    "minimumReleaseAge": null
+  },
   "argocd": {
-    "managerFilePatterns": ["/^infra/argocd/apps/.+\\.ya?ml$/"]
+    "managerFilePatterns": [
+      "/^infra/argocd/apps/.+\\.ya?ml$/"
+    ]
   },
   "customManagers": [
     {
       "customType": "regex",
       "description": "ArgoCD's own install.yaml, pulled by URL",
-      "managerFilePatterns": ["/^infra/kubernetes/platform/argocd/kustomization\\.yaml$/"],
-      "matchStrings": ["raw\\.githubusercontent\\.com/argoproj/argo-cd/(?<currentValue>v[0-9.]+)/"],
+      "managerFilePatterns": [
+        "/^infra/kubernetes/platform/argocd/kustomization\\.yaml$/"
+      ],
+      "matchStrings": [
+        "raw\\.githubusercontent\\.com/argoproj/argo-cd/(?<currentValue>v[0-9.]+)/"
+      ],
       "depNameTemplate": "argoproj/argo-cd",
       "datasourceTemplate": "github-releases"
     },
     {
       "customType": "regex",
       "description": "system-upgrade-controller release manifests",
-      "managerFilePatterns": ["/^infra/kubernetes/platform/system-upgrade/kustomization\\.yaml$/"],
-      "matchStrings": ["rancher/system-upgrade-controller/releases/download/(?<currentValue>v[0-9.]+)/"],
+      "managerFilePatterns": [
+        "/^infra/kubernetes/platform/system-upgrade/kustomization\\.yaml$/"
+      ],
+      "matchStrings": [
+        "rancher/system-upgrade-controller/releases/download/(?<currentValue>v[0-9.]+)/"
+      ],
       "depNameTemplate": "rancher/system-upgrade-controller",
       "datasourceTemplate": "github-releases"
     }
@@ -32,8 +55,13 @@
   "packageRules": [
     {
       "description": "Patch and digest bumps get the automerge label, which dependabot-auto-merge.yml merges once every check is green. Renovate itself never merges: master's ruleset requires checks it cannot see.",
-      "matchUpdateTypes": ["patch", "digest"],
-      "addLabels": ["automerge"]
+      "matchUpdateTypes": [
+        "patch",
+        "digest"
+      ],
+      "addLabels": [
+        "automerge"
+      ]
     }
   ]
 }

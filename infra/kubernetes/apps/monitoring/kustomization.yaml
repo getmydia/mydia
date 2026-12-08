@@ -18,8 +18,8 @@ resources:
   - grafana-deployment.yaml
   - grafana-service.yaml
   - ingress.yaml
-  # Note: grafana-secret.yaml must be created from grafana-secret.yaml.example
-  # and applied separately, or let the deploy script create it
+  # grafana-secrets is not in git: infra/secrets apply monitoring/grafana-secrets
+  # writes it from Bitwarden (grafana-secret.yaml.example lists its keys).
 
 labels:
   - pairs:

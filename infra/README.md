@@ -110,21 +110,29 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    scp infra/host/public-guard.service root@<host>:/etc/systemd/system/
    ssh root@<host> systemctl enable --now public-guard
    ```
-   It drops everything on `ens3` except 80 and 443, in its own table. Never
-   `flush ruleset` on this host: kube-proxy and flannel keep their rules in
-   nftables too.
-2. k3s, on the channel `k3s-plan.yaml` names:
+   It is a denylist in its own table: it drops new connections on `ens3` to
+   SSH, the API server, the kubelet, the node exporter, flannel's VXLAN port
+   and the NodePort range, and nothing else. Never `flush ruleset` on this
+   host: kube-proxy and flannel keep their rules in nftables too.
+2. k3s, on the channel `k3s-plan.yaml` names, bound to the Tailscale address
+   (`<ts-ip>`, from `tailscale ip -4`) the way can-1 runs it:
    ```bash
-   ssh root@<host> 'curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=v1.36 sh -'
+   ssh root@<host> "curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=v1.36 \
+     INSTALL_K3S_EXEC='server --node-ip=<ts-ip> --advertise-address=<ts-ip> \
+       --flannel-iface=tailscale0 --tls-san=<ts-ip> --tls-san=<public-ip>' sh -"
    ```
    Copy `/etc/rancher/k3s/k3s.yaml` into your kubeconfig as context
-   `k3s-can1`, with the server address changed to the host's Tailscale name.
-3. ArgoCD, then the root Application, which brings up everything else:
+   `k3s-can1`, with the server changed to `https://<ts-ip>:6443` (a name the
+   API certificate covers through `--tls-san`).
+3. The metadata-relay namespace, which no ArgoCD app creates, then ArgoCD,
+   then the root Application, which brings up everything else:
    ```bash
+   kubectl --context k3s-can1 apply -f infra/kubernetes/apps/metadata-relay/namespace.yaml
    kubectl --context k3s-can1 apply --server-side -k infra/kubernetes/platform/argocd
    kubectl --context k3s-can1 apply -f infra/argocd/root.yaml
    ```
-4. Secrets, once the namespaces exist (`kubectl get ns`):
+4. Secrets, once ArgoCD has created the namespaces (`kubectl get ns` lists
+   every namespace in `infra/secrets diff`'s output):
    ```bash
    infra/secrets apply
    ```

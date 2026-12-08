@@ -22,5 +22,14 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    # Unlimited retries: on a rebuild the ClusterIssuers sync before the
+    # cert-manager chart has installed its CRDs, and a sync that ran out of
+    # retries is not attempted again at the same revision.
+    retry:
+      limit: -1
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
     syncOptions:
       - CreateNamespace=true
