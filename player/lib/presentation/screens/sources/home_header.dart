@@ -53,7 +53,7 @@ PreferredSizeWidget homeHeader(
         const SizedBox(width: 8),
       ],
     ],
-    decorate: (row) => GlassSurface.appBar(child: row),
+    decorate: (row) => MydiaGlassSurface.appBar(child: row),
   );
 }
 

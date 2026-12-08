@@ -3,11 +3,11 @@
 /// from a hardware keyboard.
 library;
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../l10n/l10n.dart';
-import '../../widgets/glass/glass_dialog.dart';
 
 /// True once [submit] accepted a PIN, false when the viewer cancelled.
 /// [submit] answers null when the PIN worked, or the message to show; on a

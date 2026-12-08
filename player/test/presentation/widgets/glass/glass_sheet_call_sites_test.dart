@@ -2,10 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// In-app sheets go through showGlassSheet. These stay as they are: the
-/// helper itself, the OSD sheet helper, and sheets opened from the player.
+/// In-app sheets go through showGlassSheet (liquid_glass_lens). These stay as
+/// they are: the OSD sheet helper and sheets opened from the player.
 const _allowed = {
-  'lib/presentation/widgets/glass/glass_sheet.dart',
   'lib/presentation/widgets/osd_sheet.dart',
   'lib/presentation/widgets/quality_selector.dart',
 };
@@ -33,7 +32,7 @@ void main() {
     expect(
       offenders,
       isEmpty,
-      reason: 'Use showGlassSheet (lib/presentation/widgets/glass/).',
+      reason: 'Use showGlassSheet from liquid_glass_lens.',
     );
   });
 

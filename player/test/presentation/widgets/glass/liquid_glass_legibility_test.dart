@@ -10,15 +10,19 @@
 // that set the worst case it only darkens. It can lift near-black, but only
 // up to 0.1 times lumaMix, never above 0.1. All presets are dark, so white is the worst backdrop. Text
 // holds WCAG SC 1.4.3 (4.5:1), icons and secondary text SC 1.4.11 (3:1).
+//
+// The kit's colours come from Mydia's `GlassTheme` (`mydiaGlassTheme`) for
+// every preset; the OSD glyphs are Mydia's own (`osd_contrast.dart`).
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/ambient_tint/ambient_tint_colors.dart';
+import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/contrast.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/core/theme/liquid_glass/liquid_glass_profile.dart';
-import 'package:player/core/theme/liquid_glass/liquid_glass_adaptive.dart';
 import 'package:player/core/theme/palette.dart';
+import 'package:player/core/theme/surface_roles.dart';
 import 'package:player/core/theme/theme_preset.dart';
 
 import 'package:player/presentation/widgets/video_controls/chrome_scrim.dart';
@@ -29,6 +33,12 @@ import '../../../test_utils/osd_contrast.dart'
     show compositeOver, osdIconOnlyColors, osdTextColors;
 
 const _white = Color(0xFFFFFFFF);
+
+/// Mydia's glass theme for [preset].
+GlassTheme _glassFor(ThemePreset preset) {
+  final palette = preset.palette(systemAccent: Palettes.macosDefaultAccent);
+  return mydiaGlassTheme(palette, SurfaceRoles.fromPalette(palette));
+}
 
 Color _over(Color base, double alpha) =>
     Color.alphaBlend(base.withValues(alpha: alpha), _white);
@@ -91,32 +101,33 @@ void main() {
       <String, (Color Function(AmbientTintColors), double, double, double)>{
         'chrome (ground)': (
           (t) => t.ground,
-          DepthTokens.liquidChromeTintOpacity,
-          DepthTokens.liquidChromeAdaptiveMax,
+          GlassTokens.chromeTintOpacity,
+          GlassTokens.chromeAdaptiveMax,
           LiquidGlassProfile.lens.brightness,
         ),
         'chrome (surface)': (
           (t) => t.surface,
-          DepthTokens.liquidChromeTintOpacity,
-          DepthTokens.liquidChromeAdaptiveMax,
+          GlassTokens.chromeTintOpacity,
+          GlassTokens.chromeAdaptiveMax,
           LiquidGlassProfile.lens.brightness,
         ),
         'sidebar': (
           (t) => t.surface,
-          DepthTokens.liquidChromeTintOpacity,
-          DepthTokens.liquidChromeAdaptiveMax,
+          GlassTokens.chromeTintOpacity,
+          GlassTokens.chromeAdaptiveMax,
           LiquidGlassProfile.panel.brightness,
         ),
         'modal': (
           (t) => t.surface,
-          DepthTokens.liquidModalTintOpacity,
-          DepthTokens.liquidModalAdaptiveMax,
+          GlassTokens.modalTintOpacity,
+          GlassTokens.modalAdaptiveMax,
           LiquidGlassProfile.panel.brightness,
         ),
       };
 
   for (final preset in ThemePreset.values) {
     final palette = preset.palette(systemAccent: Palettes.macosDefaultAccent);
+    final glass = _glassFor(preset);
     final tint = AmbientTintColors.neutralFor(palette);
 
     group('${preset.name} over pure white', () {
@@ -130,13 +141,13 @@ void main() {
         final bg = _over(pick(tint), alpha);
         test('$name: text clears 4.5:1', () {
           expect(
-            contrastRatio(palette.textPrimary, bg),
+            contrastRatio(glass.resolvedForeground, bg),
             greaterThanOrEqualTo(4.5),
           );
         });
         test('$name: secondary clears 3:1', () {
           expect(
-            contrastRatio(palette.textSecondary, bg),
+            contrastRatio(glass.resolvedForegroundSecondary, bg),
             greaterThanOrEqualTo(3.0),
           );
         });
@@ -144,13 +155,13 @@ void main() {
 
       test('control: icons clear 3:1', () {
         final alpha = liquidAdaptiveAlpha(
-          base: DepthTokens.liquidControlTintOpacity,
-          max: DepthTokens.liquidControlAdaptiveMax,
+          base: GlassTokens.controlTintOpacity,
+          max: GlassTokens.controlAdaptiveMax,
           backdropLuma: 1.0,
         );
         final bg = _over(tint.surface, alpha);
         expect(
-          contrastRatio(palette.textPrimary, bg),
+          contrastRatio(glass.resolvedForeground, bg),
           greaterThanOrEqualTo(3.0),
         );
       });
@@ -158,15 +169,18 @@ void main() {
       test(
         'control: frosted fallback keeps white labels at 4.5:1 over white',
         () {
-          final bg = _over(tint.surface, DepthTokens.liquidControlAdaptiveMax);
-          expect(contrastRatio(Colors.white, bg), greaterThanOrEqualTo(4.5));
+          final bg = _over(tint.surface, GlassTokens.controlAdaptiveMax);
+          expect(
+            contrastRatio(glass.resolvedOnGlass, bg),
+            greaterThanOrEqualTo(4.5),
+          );
         },
       );
 
       test('scroll edge band top: title text clears 4.5:1', () {
-        final bg = _over(tint.ground, DepthTokens.liquidScrollEdgeTopOpacity);
+        final bg = _over(tint.ground, GlassTokens.scrollEdgeTopOpacity);
         expect(
-          contrastRatio(palette.textPrimary, bg),
+          contrastRatio(glass.resolvedForeground, bg),
           greaterThanOrEqualTo(4.5),
         );
       });
@@ -181,6 +195,7 @@ void main() {
 
   for (final preset in ThemePreset.values) {
     final palette = preset.palette(systemAccent: Palettes.macosDefaultAccent);
+    final glass = _glassFor(preset);
     final tint = AmbientTintColors.neutralFor(palette);
 
     group('${preset.name} over grey backdrops', () {
@@ -195,12 +210,17 @@ void main() {
             );
             final bg = _overGrey(pick(tint), alpha, v, lift);
             expect(
-              contrastRatio(palette.textPrimary, bg),
+              contrastRatio(glass.resolvedForeground, bg),
               greaterThanOrEqualTo(4.5),
               reason: 'text at grey $v',
             );
+            // Content on Mydia's own modal glass (MydiaGlassSurface.modal)
+            // takes the modal content lift too.
+            final secondary = name == 'modal'
+                ? mydiaGlassSecondary(palette)
+                : glass.resolvedForegroundSecondary;
             expect(
-              contrastRatio(palette.textSecondary, bg),
+              contrastRatio(secondary, bg),
               greaterThanOrEqualTo(3.0),
               reason: 'secondary at grey $v',
             );
@@ -208,11 +228,56 @@ void main() {
         });
       });
 
+      // The kit's own modal glass (glassModalSurface: GlassDialog,
+      // showGlassSheet, GlassPopoverSurface) ramps later than the shared
+      // curve. Two secondaries sit on it: the glass dialog's body, which the
+      // kit draws as the foreground at glassSecondaryAlpha, and app content
+      // on a sheet, which draws the palette's secondary lifted by
+      // mydiaGlassSecondary (the theme's modalContentBuilder).
+      test('kit modal: text 4.5:1 and secondary 3:1 at every grey', () {
+        for (final v in greys) {
+          final alpha = liquidAdaptiveAlpha(
+            base: GlassTokens.modalTintOpacity,
+            max: GlassTokens.modalAdaptiveMax,
+            backdropLuma: v,
+            lo: GlassTokens.modalAdaptiveLumaLow,
+            hi: GlassTokens.modalAdaptiveLumaHigh,
+          );
+          final bg = _overGrey(
+            tint.surface,
+            alpha,
+            v,
+            LiquidGlassProfile.panel.brightness,
+          );
+          expect(
+            contrastRatio(glass.resolvedForeground, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: 'text at grey $v',
+          );
+          final dialogSecondary = Color.alphaBlend(
+            glass.resolvedForeground.withValues(
+              alpha: GlassTokens.glassSecondaryAlpha,
+            ),
+            bg,
+          );
+          expect(
+            contrastRatio(dialogSecondary, bg),
+            greaterThanOrEqualTo(3.0),
+            reason: 'glass dialog secondary at grey $v',
+          );
+          expect(
+            contrastRatio(mydiaGlassSecondary(palette), bg),
+            greaterThanOrEqualTo(3.0),
+            reason: 'sheet content secondary at grey $v',
+          );
+        }
+      });
+
       test('control: icons clear 3:1 at every grey', () {
         for (final v in greys) {
           final alpha = liquidAdaptiveAlpha(
-            base: DepthTokens.liquidControlTintOpacity,
-            max: DepthTokens.liquidControlAdaptiveMax,
+            base: GlassTokens.controlTintOpacity,
+            max: GlassTokens.controlAdaptiveMax,
             backdropLuma: v,
           );
           final bg = _overGrey(
@@ -222,7 +287,7 @@ void main() {
             LiquidGlassProfile.lens.brightness,
           );
           expect(
-            contrastRatio(palette.textPrimary, bg),
+            contrastRatio(glass.resolvedForeground, bg),
             greaterThanOrEqualTo(3.0),
             reason: 'icon at grey $v',
           );
@@ -234,8 +299,8 @@ void main() {
         () {
           for (final v in greys) {
             final alpha = liquidAdaptiveAlpha(
-              base: DepthTokens.liquidControlTintOpacity,
-              max: DepthTokens.liquidControlAdaptiveMax,
+              base: GlassTokens.controlTintOpacity,
+              max: GlassTokens.controlAdaptiveMax,
               backdropLuma: v,
             );
             final bg = _overGrey(
@@ -245,7 +310,7 @@ void main() {
               LiquidGlassProfile.lens.brightness,
             );
             expect(
-              contrastRatio(Colors.white, bg),
+              contrastRatio(glass.resolvedOnGlass, bg),
               greaterThanOrEqualTo(4.5),
               reason: 'label at grey $v',
             );
@@ -256,14 +321,16 @@ void main() {
   }
 
   test('the prominent pill label clears 4.5:1 over pure black', () {
-    final bg = Color.alphaBlend(
-      Colors.white.withValues(alpha: DepthTokens.liquidProminentTintOpacity),
-      const Color(0xFF000000),
-    );
     for (final preset in ThemePreset.values) {
-      final palette = preset.palette(systemAccent: Palettes.macosDefaultAccent);
+      final glass = _glassFor(preset);
+      final bg = Color.alphaBlend(
+        glass.resolvedProminentFill.withValues(
+          alpha: GlassTokens.prominentTintOpacity,
+        ),
+        const Color(0xFF000000),
+      );
       expect(
-        contrastRatio(palette.background, bg),
+        contrastRatio(glass.resolvedBackground, bg),
         greaterThanOrEqualTo(4.5),
         reason: preset.name,
       );
@@ -277,14 +344,14 @@ void main() {
     // over the glass, because pills draw translucent whites, not pure white.
     final osdRoles = <String, (double, double, double)>{
       'pill': (
-        DepthTokens.liquidControlTintOpacity,
-        DepthTokens.liquidControlAdaptiveMax,
-        LiquidGlassProfile.lens.brightness,
+        GlassTokens.osdPillTintOpacity,
+        GlassTokens.controlAdaptiveMax,
+        LiquidGlassProfile.osdPill.brightness,
       ),
       'panel': (
-        DepthTokens.liquidModalTintOpacity,
-        DepthTokens.liquidModalAdaptiveMax,
-        LiquidGlassProfile.panel.brightness,
+        GlassTokens.osdPanelTintOpacity,
+        GlassTokens.modalAdaptiveMax,
+        LiquidGlassProfile.osdPanel.brightness,
       ),
     };
     osdRoles.forEach((name, role) {
@@ -311,15 +378,15 @@ void main() {
       test('${preset.name}: sampled', () {
         for (final v in greys) {
           final alpha = liquidAdaptiveAlpha(
-            base: DepthTokens.liquidModalTintOpacity,
-            max: DepthTokens.liquidModalAdaptiveMax,
+            base: GlassTokens.osdPanelTintOpacity,
+            max: GlassTokens.modalAdaptiveMax,
             backdropLuma: v,
           );
           final bg = _overGrey(
             DepthTokens.osdTint,
             alpha,
             v,
-            LiquidGlassProfile.panel.brightness,
+            LiquidGlassProfile.osdPanel.brightness,
           );
           expect(
             contrastRatio(palette.textSecondary, bg),
@@ -332,10 +399,10 @@ void main() {
       test('${preset.name}: dry', () {
         for (final v in greys) {
           final bg = Color.alphaBlend(
-            Colors.white.withValues(alpha: DepthTokens.osdDryCatchLightAlpha),
+            Colors.white.withValues(alpha: GlassTokens.dryCatchLightAlpha),
             _overGrey(
               DepthTokens.osdTint,
-              DepthTokens.osdDryPanelTintOpacity,
+              GlassTokens.dryPanelTintOpacity,
               v,
               0,
             ),
@@ -360,15 +427,15 @@ void main() {
     // every grey the video can show.
     final greys = [for (var i = 0; i <= 20; i++) i / 20];
     final roles = <String, double>{
-      'pill': DepthTokens.osdDryTintOpacity,
-      'panel': DepthTokens.osdDryPanelTintOpacity,
+      'pill': GlassTokens.dryTintOpacity,
+      'panel': GlassTokens.dryPanelTintOpacity,
     };
     roles.forEach((name, tint) {
       test('$name: every OSD text colour clears 4.5:1 and icon 3:1', () {
         for (final v in greys) {
           // Tint, then the catch light at its peak, then the glyph.
           final bg = Color.alphaBlend(
-            Colors.white.withValues(alpha: DepthTokens.osdDryCatchLightAlpha),
+            Colors.white.withValues(alpha: GlassTokens.dryCatchLightAlpha),
             _overGrey(DepthTokens.osdTint, tint, v, 0),
           );
           _expectOsdColours(name, bg, '$name dry grey $v');
@@ -380,17 +447,17 @@ void main() {
   group('OSD dry, pressed', () {
     // The press glow is white at its peak alpha over the tint and the catch
     // light, so it lifts the fill the glyph sits on. Dry-specific token: the sampled
-    // shader keeps DepthTokens.liquidPressGlow.
+    // shader keeps GlassTokens.pressGlow.
     final greys = [for (var i = 0; i <= 20; i++) i / 20];
     test('pill: every OSD text colour clears 4.5:1', () {
       // Icon-only colours (the error red) never sit on a pill: as in the
       // unpressed sweep, they are rated on panels, which are not pressable.
       for (final v in greys) {
         final bg = Color.alphaBlend(
-          Colors.white.withValues(alpha: DepthTokens.osdDryPressGlow),
+          Colors.white.withValues(alpha: GlassTokens.dryPressGlow),
           Color.alphaBlend(
-            Colors.white.withValues(alpha: DepthTokens.osdDryCatchLightAlpha),
-            _overGrey(DepthTokens.osdTint, DepthTokens.osdDryTintOpacity, v, 0),
+            Colors.white.withValues(alpha: GlassTokens.dryCatchLightAlpha),
+            _overGrey(DepthTokens.osdTint, GlassTokens.dryTintOpacity, v, 0),
           ),
         );
         for (final c in _osdTextFor('pill')) {
@@ -414,10 +481,10 @@ void main() {
             .primary;
         for (final v in [for (var i = 0; i <= 20; i++) i / 20]) {
           final bg = Color.alphaBlend(
-            Colors.white.withValues(alpha: DepthTokens.osdDryCatchLightAlpha),
+            Colors.white.withValues(alpha: GlassTokens.dryCatchLightAlpha),
             _overGrey(
               DepthTokens.osdTint,
-              DepthTokens.osdDryPanelTintOpacity,
+              GlassTokens.dryPanelTintOpacity,
               v,
               0,
             ),
@@ -477,10 +544,10 @@ void main() {
 
   test('every adaptive max clears the legibility floor', () {
     for (final alpha in [
-      DepthTokens.liquidChromeAdaptiveMax,
-      DepthTokens.liquidModalAdaptiveMax,
-      DepthTokens.liquidControlAdaptiveMax,
-      DepthTokens.liquidScrollEdgeTopOpacity,
+      GlassTokens.chromeAdaptiveMax,
+      GlassTokens.modalAdaptiveMax,
+      GlassTokens.controlAdaptiveMax,
+      GlassTokens.scrollEdgeTopOpacity,
     ]) {
       expect(alpha, greaterThanOrEqualTo(DepthTokens.glassLegibilityFloor));
     }

@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/core/theme/liquid_glass/liquid_glass_profile.dart';
 import 'package:player/core/theme/palette.dart';
 
 void main() {
@@ -116,90 +115,6 @@ void main() {
       // Ordered fast < medium < slow.
       expect(DepthTokens.motionFast, lessThan(DepthTokens.motionMedium));
       expect(DepthTokens.motionMedium, lessThan(DepthTokens.motionSlow));
-    });
-  });
-
-  group('Liquid Glass', () {
-    test('every profile has a positive depth and rim', () {
-      for (final p in [
-        LiquidGlassProfile.lens,
-        LiquidGlassProfile.panel,
-        LiquidGlassProfile.clear,
-      ]) {
-        expect(p.depth, greaterThan(0));
-        expect(p.distortion, greaterThan(0));
-        expect(p.rimWidth, greaterThan(0));
-      }
-    });
-
-    test('press swells the glass', () {
-      expect(DepthTokens.liquidPressScale, greaterThan(1));
-    });
-
-    test('press is brighter than hover', () {
-      expect(
-        LiquidGlassProfile.lens.specular + DepthTokens.liquidPressSpecularBoost,
-        greaterThan(
-          LiquidGlassProfile.lens.specular +
-              DepthTokens.liquidHoverSpecularBoost,
-        ),
-      );
-    });
-
-    test('the resting light sits inside the surface', () {
-      expect(DepthTokens.liquidLightRest.dx, inInclusiveRange(0.0, 1.0));
-      expect(DepthTokens.liquidLightRest.dy, inInclusiveRange(0.0, 1.0));
-    });
-
-    test('tint opacities are valid and the contrast boost is positive', () {
-      for (final opacity in [
-        DepthTokens.liquidChromeTintOpacity,
-        DepthTokens.liquidModalTintOpacity,
-        DepthTokens.liquidControlTintOpacity,
-        DepthTokens.liquidProminentTintOpacity,
-      ]) {
-        expect(opacity, inInclusiveRange(0.0, 1.0));
-      }
-      expect(DepthTokens.liquidHighContrastTintBoost, greaterThan(0));
-    });
-
-    test('adaptive tint tokens are ordered and valid', () {
-      for (final v in [
-        DepthTokens.liquidChromeAdaptiveMax,
-        DepthTokens.liquidModalAdaptiveMax,
-        DepthTokens.liquidControlAdaptiveMax,
-        DepthTokens.liquidAdaptiveLumaLow,
-        DepthTokens.liquidAdaptiveLumaHigh,
-        LiquidGlassProfile.lens.innerGlow,
-        DepthTokens.liquidPressGlow,
-        DepthTokens.liquidPressGlowRadius,
-        DepthTokens.liquidScrollEdgeTopOpacity,
-        DepthTokens.liquidScrollEdgeBottomOpacity,
-      ]) {
-        expect(v, inInclusiveRange(0.0, 1.0));
-      }
-      expect(
-        DepthTokens.liquidAdaptiveLumaLow,
-        lessThan(DepthTokens.liquidAdaptiveLumaHigh),
-      );
-      expect(
-        DepthTokens.liquidChromeAdaptiveMax,
-        greaterThanOrEqualTo(DepthTokens.liquidChromeTintOpacity),
-      );
-      expect(
-        DepthTokens.liquidModalAdaptiveMax,
-        greaterThanOrEqualTo(DepthTokens.liquidModalTintOpacity),
-      );
-      expect(
-        DepthTokens.liquidControlAdaptiveMax,
-        greaterThanOrEqualTo(DepthTokens.liquidControlTintOpacity),
-      );
-      expect(LiquidGlassProfile.lens.rimHairline, inInclusiveRange(0.0, 1.0));
-      expect(LiquidGlassProfile.lens.bottomLight, inInclusiveRange(0.0, 1.0));
-      expect(
-        DepthTokens.liquidScrollEdgeBottomOpacity,
-        lessThan(DepthTokens.liquidScrollEdgeTopOpacity),
-      );
     });
   });
 

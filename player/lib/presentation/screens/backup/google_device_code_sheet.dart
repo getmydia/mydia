@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -15,7 +16,6 @@ import '../../../core/backup/cloud/google_auth.dart';
 import '../../../core/backup/cloud/google_oauth_flows.dart';
 import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
-import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/toast/toaster.dart';
 
 /// How this device signs in to Google: [signIn] runs a sign-in that needs

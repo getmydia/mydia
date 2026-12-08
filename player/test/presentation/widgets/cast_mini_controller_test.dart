@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -31,8 +32,6 @@ import 'package:player/presentation/widgets/cast_bar/dock_extents.dart';
 import 'package:player/presentation/widgets/cast_bar/cast_bar_state.dart';
 import 'package:player/presentation/widgets/cast_controls_sheet.dart';
 import 'package:player/presentation/widgets/cast_mini_controller.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
-import 'package:player/presentation/widgets/glass/glass_slider.dart';
 import 'package:player/presentation/widgets/nav/bottom_nav.dart';
 
 import '../../test_utils/dock_harness.dart' show kDockNavEntries;

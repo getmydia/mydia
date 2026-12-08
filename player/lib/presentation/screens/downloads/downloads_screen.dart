@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,8 +13,6 @@ import '../../widgets/controls/app_select.dart';
 import '../../widgets/controls/app_switch.dart';
 import '../../widgets/focus_highlight.dart';
 import '../../widgets/freshness_header.dart';
-import '../../widgets/glass/glass_dialog.dart';
-import '../../widgets/glass/glass_sheet.dart';
 import '../../widgets/glass_surface.dart';
 import '../../widgets/rail_grab_cursor.dart';
 import '../../widgets/toast/toaster.dart';
@@ -1132,7 +1131,7 @@ class DownloadsScreen extends ConsumerWidget {
 
     return PreferredSize(
       preferredSize: Size.fromHeight(WindowTitleRow.heightOf(context)),
-      child: GlassSurface.appBar(
+      child: MydiaGlassSurface.appBar(
         opacity: 0.85,
         child: WindowTitleRow(
           title: Row(

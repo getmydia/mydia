@@ -1,11 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/depth_tokens.dart';
-import '../../../core/theme/liquid_glass/glass_style.dart';
 import '../../../core/theme/palette.dart';
 import '../../../core/theme/surface_roles.dart';
-import '../glass_surface.dart';
 import 'toast_models.dart';
 
 /// The glass pill a toast renders as.

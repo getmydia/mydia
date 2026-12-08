@@ -2,6 +2,7 @@
 // clashes with the app's. Tasks 2 and 7 hit this too.
 import 'dart:typed_data';
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,7 +32,6 @@ import 'package:player/core/crash_reporting/crash_reporter_provider.dart';
 import 'package:player/core/settings/settings_providers.dart';
 import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/update/update_backend.dart';
-import 'package:player/presentation/widgets/glass/glass_dialog.dart';
 import 'package:player/core/update/update_provider.dart';
 import 'package:player/domain/models/user_settings.dart';
 import 'package:player/presentation/screens/settings/settings_controller.dart';

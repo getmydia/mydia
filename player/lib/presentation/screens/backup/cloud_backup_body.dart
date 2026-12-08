@@ -6,6 +6,7 @@ library;
 
 import 'dart:async';
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,7 +18,6 @@ import '../../../core/backup/slot_transport.dart';
 import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/controls/app_switch.dart';
-import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/toast/toaster.dart';
 import '../connections/connections_hub_cards.dart' show HubChip;
 import 'backup_manage_disclosure.dart';

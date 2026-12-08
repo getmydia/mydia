@@ -1,11 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/web_config.dart';
 import '../../../core/layout/breakpoints.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/depth_tokens.dart';
-import '../../../core/theme/liquid_glass/glass_style.dart';
-import '../../../core/theme/liquid_glass/liquid_glass_support.dart';
 import '../../../l10n/l10n.dart';
 import '../glass_surface.dart';
 import 'sidebar_content.dart';
@@ -65,7 +64,7 @@ class MobileDrawer extends StatelessWidget {
     return Drawer(
       backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(borderRadius: radius),
-      child: GlassSurface.sidebar(
+      child: MydiaGlassSurface.sidebar(
         borderRadius: radius,
         child: SafeArea(child: content),
       ),
@@ -107,7 +106,7 @@ class MobileDrawer extends StatelessWidget {
             ),
             child: Listener(
               behavior: HitTestBehavior.opaque,
-              child: GlassSurface.sidebar(
+              child: MydiaGlassSurface.sidebar(
                 borderRadius: const BorderRadius.all(
                   Radius.circular(AppTheme.radiusRail),
                 ),

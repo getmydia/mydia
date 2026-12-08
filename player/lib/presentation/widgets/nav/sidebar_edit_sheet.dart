@@ -6,12 +6,12 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/navigation/sidebar_layout_providers.dart';
 import '../../../core/theme/palette.dart';
-import '../glass/glass_sheet.dart';
 import 'sidebar_content.dart';
 
 /// Opens on the root navigator, so the iPad native sidebar hides while it is

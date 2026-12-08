@@ -1,9 +1,8 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/web_config.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/liquid_glass/glass_style.dart';
-import '../../../core/theme/liquid_glass/liquid_geometry.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/navigation/source_nav.dart';
 import '../../../l10n/l10n.dart';
@@ -100,7 +99,7 @@ class BottomNav extends StatelessWidget {
               borderRadius: barRadius,
               boxShadow: DockGlass.shadow,
             ),
-            child: GlassSurface.chrome(
+            child: MydiaGlassSurface.chrome(
               opacity: DockGlass.fillOpacity,
               borderRadius: barRadius,
               border: DockGlass.border(context.palette),

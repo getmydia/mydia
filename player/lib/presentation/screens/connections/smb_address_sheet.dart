@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,8 +18,6 @@ import '../../../core/sources/files/smb_native.dart';
 import '../../../core/sources/sources_providers.dart';
 import '../../../core/sources/store/source_records.dart';
 import '../../../l10n/l10n.dart';
-import '../../widgets/glass/glass_dialog.dart';
-import '../../widgets/glass/glass_sheet.dart';
 
 /// Window width below which the sheet rises from the bottom instead of
 /// opening as a dialog.

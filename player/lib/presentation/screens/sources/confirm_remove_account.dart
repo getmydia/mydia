@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +8,6 @@ import '../../../core/sources/source.dart';
 import '../../../core/sources/sources_providers.dart';
 import '../../../domain/models/download.dart';
 import '../../../l10n/l10n.dart';
-import '../../widgets/glass/glass_dialog.dart';
 
 /// The downloads removing [accountId] deletes. Best effort: a lookup that
 /// fails or times out reads as none, so the dialog still opens.

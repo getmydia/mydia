@@ -163,6 +163,23 @@ void main() {
     expect(events[3], isA<NativeAccessoryPlayPause>());
   });
 
+  // The glass accessibility flags come from liquid_glass_lens's own plugin
+  // now; an older native build that still pushes them here is ignored.
+  test(
+    'a glassAccessibilityChanged push is ignored without throwing',
+    () async {
+      final events = <NativeTabBarEvent>[];
+      final sub = bar.events.listen(events.add);
+      addTearDown(sub.cancel);
+      await fromNative('glassAccessibilityChanged', {
+        'reduceTransparency': true,
+        'increaseContrast': false,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(events, isEmpty);
+    },
+  );
+
   test('a failing native side never throws', () async {
     messenger.setMockMethodCallHandler(_channel, (call) async {
       throw PlatformException(code: 'boom');

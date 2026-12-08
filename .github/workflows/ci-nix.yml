@@ -53,12 +53,9 @@ jobs:
       - name: Assert the iOS fastlane metadata helpers behave
         run: ./scripts/check-ios-fastlane-metadata.sh
 
-      # Pre-commit hook contract tests: scratch-docs and Liquid Glass visual diff gates.
+      # Pre-commit hook contract test: the scratch-docs gate.
       - name: Assert the scratch-docs guard holds its contract
         run: ./scripts/check-no-scratch-docs-test.sh
-
-      - name: Assert the glass-diff guard holds its contract
-        run: ./scripts/check-glass-diff-test.sh
 
       - name: Assert the E2E test count guard holds its contract
         run: ./scripts/ci/assert-test-count-test.sh

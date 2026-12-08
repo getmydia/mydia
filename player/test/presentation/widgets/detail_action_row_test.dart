@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,8 +7,6 @@ import 'package:player/core/theme/colors.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/widgets/detail_action_row.dart';
-import 'package:player/presentation/widgets/glass/glass_interaction.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 
 Widget _host(Widget child, {bool? liquid}) => ProviderScope(
   child: MaterialApp(

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/domain/models/audio_track.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/widgets/audio_track_selector.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 
 import '../../test_utils/osd_contrast.dart';
 
@@ -45,7 +45,7 @@ void main() {
     expect(
       find.ancestor(
         of: find.text('Audio Tracks'),
-        matching: find.byType(GlassSurface),
+        matching: find.byType(MydiaGlassSurface),
       ),
       findsOneWidget,
     );

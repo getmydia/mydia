@@ -1,8 +1,8 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/navigation/sidebar_layout_providers.dart';
-import '../../../core/theme/liquid_glass/glass_style.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/navigation/media_filter.dart';
 import '../../../domain/navigation/nav_destination.dart';
@@ -10,7 +10,6 @@ import '../../../l10n/l10n.dart';
 import '../library/library_sort.dart';
 import '../../widgets/controls/app_segmented.dart';
 import '../../widgets/controls/app_select.dart';
-import '../../widgets/glass/glass_sheet.dart';
 import '../library/library_sort_sheet.dart';
 
 /// Opens the filter create/edit sheet.

@@ -208,7 +208,7 @@ isolation, confirm against CI rather than bisecting the suite.
 `test/presentation/widgets/video_controls/chrome_bottom_bar_golden_test.dart` is
 gated `@TestOn('mac-os')`, so it skips silently on Linux and on CI's
 ubuntu-latest. Changes to the OSD tokens in `DepthTokens`, `ChromeScrim`,
-`GlassSurface.osdPill` or the `ChromeBottomBar` layout invalidate its committed
+`MydiaGlassSurface.osdPill` or the `ChromeBottomBar` layout invalidate its committed
 goldens with no Linux run noticing. Regenerate on a Mac with
 `cd player && flutter test --update-goldens <path>`.
 

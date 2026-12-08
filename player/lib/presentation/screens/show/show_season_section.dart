@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,14 +6,12 @@ import '../../../core/downloads/download_service.dart' show isDownloadSupported;
 import '../../../core/focus/focus_memory.dart';
 import '../../../core/player/input_capabilities.dart';
 import '../../../core/theme/colors.dart';
-import '../../../core/theme/liquid_glass/glass_style.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/detail/detail_views.dart';
 import '../../../domain/models/watch_status.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/episode_rail.dart';
 import '../../widgets/focus_highlight.dart';
-import '../../widgets/glass_surface.dart';
 import '../../widgets/rail_grab_cursor.dart';
 import '../../widgets/toast/toaster.dart';
 import '../../widgets/watch_indicator.dart';

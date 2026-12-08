@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,7 +6,6 @@ import '../../core/cast/cast_providers.dart';
 import '../../l10n/l10n.dart';
 import 'cast_bar/cast_bar_state.dart';
 import 'cast_visuals.dart';
-import 'glass/glass_icon_button.dart';
 
 /// The cast affordance, drawn flat at the end of every `WindowTitleRow`.
 ///
@@ -67,6 +67,7 @@ class CastButton extends ConsumerWidget {
       return GlassIconButton(
         key: const Key('cast-button'),
         icon: icon,
+        diameter: LiquidGeometry.toolbarButton,
         onPressed: onPressed,
         tooltip: visuals.tooltip,
       );

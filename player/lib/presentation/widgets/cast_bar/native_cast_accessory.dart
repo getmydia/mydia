@@ -137,8 +137,7 @@ class _NativeCastAccessoryState extends ConsumerState<NativeCastAccessory> {
       case NativeTabSelected() ||
           NativeInsetsChanged() ||
           NativeLayoutChanged() ||
-          NativeSystemAccentChanged() ||
-          NativeGlassAccessibilityChanged():
+          NativeSystemAccentChanged():
         break;
     }
   }

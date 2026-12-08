@@ -1,6 +1,6 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/liquid_glass/glass_style.dart';
 import '../../../core/theme/palette.dart';
 import '../glass_surface.dart';
 import '../nav/dock_glass.dart';
@@ -49,7 +49,7 @@ class CastPill extends StatelessWidget {
           borderRadius: shape,
           boxShadow: DockGlass.shadow,
         ),
-        child: GlassSurface.chrome(
+        child: MydiaGlassSurface.chrome(
           opacity: DockGlass.fillOpacity,
           borderRadius: shape,
           border: DockGlass.border(context.palette),

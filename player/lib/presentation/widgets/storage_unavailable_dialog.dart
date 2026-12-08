@@ -1,7 +1,7 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
-import 'glass/glass_dialog.dart';
 
 /// Warns that credentials were accepted but could not be saved.
 ///

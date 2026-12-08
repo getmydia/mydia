@@ -1,11 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/focus/focus_memory.dart';
 import '../../../../core/player/input_capabilities.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/liquid_glass/glass_style.dart';
 import '../../../../core/theme/palette.dart';
-import '../../../widgets/glass_surface.dart';
 
 /// A grouped container for settings rows.
 ///

@@ -1,6 +1,7 @@
 import 'dart:async' show StreamSubscription, unawaited;
 
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -54,7 +55,6 @@ import 'core/router/legacy_routes.dart';
 import 'core/router/navigator_keys.dart';
 import 'core/router/push_route.dart';
 import 'core/scroll/app_scroll_behavior.dart';
-import 'core/theme/liquid_glass/glass_accessibility.dart';
 import 'presentation/widgets/glass/osd_glass.dart';
 import 'presentation/screens/detail/load_content_fetchers.dart';
 import 'presentation/screens/settings/dialog/open_settings.dart'
@@ -694,9 +694,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       // window edge, so they must NOT be pushed down by the very inset that
       // exists to reserve room for them.
       //
-      // `GlassAccessibilityHost` sits outermost inside `TvCanvas` so every
-      // surface, including the window chrome, sees the glass accessibility
-      // flags.
+      // `GlassAccessibilityHost` (liquid_glass_lens, which reads the flags
+      // over its own plugin channel) sits outermost inside `TvCanvas` so
+      // every surface, including the window chrome, sees the glass
+      // accessibility flags. `OsdGlassHost` sits below it to read them.
       builder: (context, child) => TvCanvas(
         child: GlassAccessibilityHost(
           child: OsdGlassHost(

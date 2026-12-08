@@ -1,5 +1,6 @@
 library;
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,7 +31,6 @@ import '../../../core/sources/files/peer_files_sources.dart'
     show refreshPeerFilesSources;
 import '../../widgets/files/files_scan_banner.dart';
 import '../../widgets/browse_scaffold.dart';
-import '../../widgets/glass/glass_chip.dart';
 import '../../widgets/source_artwork.dart';
 import '../detail/detail_links.dart';
 import 'source_browse_providers.dart';

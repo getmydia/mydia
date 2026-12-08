@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,7 +11,6 @@ import '../../core/update/update_backend.dart';
 import '../../core/update/update_provider.dart';
 import '../../domain/models/available_update.dart';
 import '../../l10n/l10n.dart';
-import 'glass/glass_dialog.dart';
 
 /// Opens a URL. Injectable so tests can observe the read-only branch without
 /// a url_launcher platform implementation.

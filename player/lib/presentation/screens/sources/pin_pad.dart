@@ -1,11 +1,11 @@
 /// Digit entry that works with touch, a mouse and a TV remote's D-pad.
 library;
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/sources/lock/pin_store.dart';
 import '../../../l10n/l10n.dart';
-import '../../widgets/glass/glass_dialog.dart';
 
 class PinPad extends StatefulWidget {
   const PinPad({super.key, required this.onSubmit, this.autofocus = true});

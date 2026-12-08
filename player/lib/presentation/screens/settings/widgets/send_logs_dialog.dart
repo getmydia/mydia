@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -6,7 +7,6 @@ import '../../../../core/player/input_capabilities.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../widgets/focus_highlight.dart';
 import '../../../widgets/toast/toaster.dart';
-import '../../../widgets/glass/glass_dialog.dart';
 
 /// Asks for an optional note, sends this device's logs once, and shows the
 /// report code to quote, or what went wrong with a way to try again.

@@ -23,11 +23,10 @@ Deeper reference lives alongside this file in `player/docs/`:
   ordering, touch pass-through, the `mydia/native-tab-bar` channel, insets,
   `chromeLeading`, the cast accessory, and how the native sidebars mirror
   `SidebarContent`'s rows.
-- [liquid-glass.md](docs/liquid-glass.md) - the Liquid Glass material
-  setting: the shader, where glass goes, the startup gate, Reduce
-  Transparency and Increase Contrast, the lab, and how tests select it. Any
-  staged Liquid Glass change needs `./dev player glass-diff` before the commit
-  hook lets it through; put the artwork side-by-side in the PR.
+- Liquid Glass: the material, its widgets, tokens and accessibility flags come
+  from the `liquid_glass_lens` package (`getmydia/liquid_glass_lens`); its docs
+  and visual-diff lab live there. Mydia keeps only `mydiaGlassTheme` in
+  `app_theme.dart`, `MydiaGlassSurface` and `OsdGlassHost`.
 
 ## Project Overview
 

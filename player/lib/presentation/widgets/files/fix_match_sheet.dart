@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +8,6 @@ import '../../../core/sources/media_source.dart';
 import '../../../domain/sources/item.dart';
 import '../../../domain/sources/source_error.dart';
 import '../../../l10n/l10n.dart';
-import '../glass/glass_sheet.dart';
 import '../../../core/sources/sources_providers.dart' show mediaSourceProvider;
 import '../source_artwork.dart';
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce/hive.dart' show Hive;
@@ -47,7 +48,6 @@ import 'core/navigation/sidebar_layout_providers.dart';
 import 'core/relay/relay_api_client.dart' show metadataRelayBaseUrl;
 import 'core/sources/cache/source_cache.dart';
 import 'core/storage/app_hive.dart';
-import 'core/theme/liquid_glass/liquid_glass_support.dart';
 import 'core/window/desktop_window.dart';
 import 'core/startup/startup_error_app.dart';
 import 'core/startup/startup_gate.dart';

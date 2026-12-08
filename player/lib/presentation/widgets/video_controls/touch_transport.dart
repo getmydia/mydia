@@ -1,10 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../../../core/focus/focus_memory.dart';
 import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
-import '../glass/osd_glass.dart';
 import '../controls/press_scale.dart';
 import '../focus_highlight.dart';
 import '../glass_surface.dart';
@@ -17,7 +17,7 @@ import 'transport_cluster.dart';
 /// Replaces the touch-only centre play button. It reuses the
 /// [TransportSurface] keys, tooltips and focus-memory ids, so key lookups and
 /// keyboard behaviour match every other tier. Seek and episode discs are
-/// blur-free [GlassSurface.osdPill]s; the play disc is an opaque filled
+/// blur-free [MydiaGlassSurface.osdPill]s; the play disc is an opaque filled
 /// circle with a drop shadow. While the player buffers, the play disc swaps
 /// its glyph for a dark spinner ([bufferingKey]): the global white spinner
 /// would sit on this near-white disc and vanish.
@@ -102,7 +102,7 @@ class TouchTransport extends StatelessWidget {
       index: index,
       // No PressScale: ControlButton already scales its own glyph on press,
       // and two press animations would compound.
-      child: GlassSurface.osdPill(
+      child: MydiaGlassSurface.osdPill(
         borderRadius: BorderRadius.circular(size / 2),
         child: ControlButton(
           key: key,
@@ -141,7 +141,7 @@ class TouchTransport extends StatelessWidget {
             ),
     );
     if (glass) {
-      return GlassSurface.osdPill(
+      return MydiaGlassSurface.osdPill(
         borderRadius: BorderRadius.circular(diameter / 2),
         child: SizedBox(width: diameter, height: diameter, child: content),
       );

@@ -1,12 +1,9 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/app_theme.dart';
-import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/core/theme/liquid_glass/liquid_geometry.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
-import 'package:player/presentation/widgets/glass/glass_interaction.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/primary_play_button.dart';
 
 Widget _host(VoidCallback? onPressed, {required bool liquid}) => MaterialApp(
@@ -39,8 +36,8 @@ void main() {
     final glass = tester.widget<GlassSurface>(
       find.byKey(PrimaryPlayButton.pillKey),
     );
-    expect(glass.liquidAdaptiveMax, DepthTokens.liquidControlAdaptiveMax);
-    expect(glass.liquidTintOpacity, DepthTokens.liquidControlTintOpacity);
+    expect(glass.liquidAdaptiveMax, GlassTokens.controlAdaptiveMax);
+    expect(glass.liquidTintOpacity, GlassTokens.controlTintOpacity);
     expect(
       tester.widget<Icon>(find.byIcon(Icons.play_arrow_rounded)).color,
       Colors.white,

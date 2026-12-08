@@ -2,11 +2,11 @@
 /// already in its own, which one to keep.
 library;
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/backup/backup_sync_service.dart';
 import '../../../l10n/l10n.dart';
-import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/toast/toaster.dart';
 
 /// Shows the choice and settles it on [service]. Closing the dialog without

@@ -1,8 +1,11 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../presentation/widgets/controls/press_scale.dart';
+import '../../presentation/widgets/focus_emphasis.dart';
 import '../player/input_capabilities.dart';
+import 'ambient_tint/ambient_tint.dart';
 import 'colors.dart';
-import 'liquid_glass/glass_style.dart';
 import 'palette.dart';
 import 'surface_roles.dart';
 
@@ -45,7 +48,7 @@ class AppTheme {
   static ThemeData build(MydiaPalette p, {required bool liquid}) {
     // Liquid Glass: content buttons take the capsule shape and an
     // Apple-style highlight instead of the Material ripple, to sit beside
-    // the glass controls. See player/docs/liquid-glass.md.
+    // the glass controls from liquid_glass_lens.
     final OutlinedBorder buttonShape = liquid
         ? const StadiumBorder()
         : RoundedRectangleBorder(
@@ -143,6 +146,7 @@ class AppTheme {
         p,
         GlassStyle(liquid: liquid),
         roles,
+        mydiaGlassTheme(p, roles),
       ],
 
       // Font family - matches web app
@@ -636,3 +640,94 @@ class AppTheme {
     );
   }
 }
+
+/// The glass kit's theme (`liquid_glass_lens`) for palette [p] and [roles]:
+/// the palette's text, accent and surface tones, the surface roles' hairlines
+/// and radii, the ambient tint, and Mydia's focus ring and press scale.
+///
+/// The hooks are top-level functions rather than closures so two themes built
+/// for the same preset compare equal.
+GlassTheme mydiaGlassTheme(MydiaPalette p, SurfaceRoles roles) => GlassTheme(
+  foreground: p.textPrimary,
+  foregroundSecondary: p.textSecondary,
+  foregroundDisabled: p.textDisabled,
+  accent: p.primary,
+  background: p.background,
+  surface: p.surface,
+  surfaceVariant: p.surfaceVariant,
+  surfaceHigh: p.surfaceHigh,
+  border: p.border,
+  hairline: roles.hairlineStrong,
+  hairlineSubtle: roles.hairline,
+  error: AppColors.error,
+  controlRadius: roles.radiusControl,
+  modalRadius: roles.radiusModal,
+  buttonHeight: AppTheme.secondaryButtonHeight,
+  prominentButtonHeight: AppTheme.primaryButtonHeight,
+  fontFamily: AppTheme.displayFamily,
+  ambientTintOf: _glassAmbientTint,
+  focusBuilder: _glassFocus,
+  pressBuilder: _glassPress,
+  directionalInput: InputCapabilities.directionalPrimary,
+  modalContentBuilder: _glassModalContent,
+);
+
+/// Secondary text on Liquid modal glass (sheets, dialogs, menus): halfway
+/// from the palette's secondary grey to its primary, as iOS brightens
+/// secondary labels on glass. Liquid modal glass is nearly clear, and the
+/// plain grey falls under 3:1 over mid-grey backdrops; the legibility sweep's
+/// modal and kit modal roles rate this colour.
+Color mydiaGlassSecondary(MydiaPalette p) =>
+    Color.lerp(p.textSecondary, p.textPrimary, 0.5)!;
+
+/// The theme under content on Liquid modal glass: the app theme rebuilt with
+/// [mydiaGlassSecondary] as the palette's secondary text, so every widget
+/// that reads `palette.textSecondary` or the theme's secondary roles lifts.
+/// Nested modal glass (a dialog over a sheet) keeps the first lift.
+Widget _glassModalContent(BuildContext context, Widget child) {
+  if (_OnModalGlass.of(context)) return child;
+  final p = context.palette;
+  return _OnModalGlass(
+    child: Theme(
+      data: AppTheme.build(
+        p.copyWith(textSecondary: mydiaGlassSecondary(p)),
+        liquid: true,
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// Marks content already lifted by [_glassModalContent].
+class _OnModalGlass extends InheritedWidget {
+  const _OnModalGlass({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_OnModalGlass>() != null;
+
+  @override
+  bool updateShouldNotify(_OnModalGlass oldWidget) => false;
+}
+
+GlassTintColors _glassAmbientTint(BuildContext context) {
+  final t = AmbientTint.of(context);
+  return GlassTintColors(ground: t.ground, surface: t.surface);
+}
+
+Widget _glassFocus(
+  BuildContext context,
+  Widget child,
+  BorderRadius radius, {
+  bool circular = false,
+}) => FocusEmphasis(
+  borderRadius: radius,
+  circular: circular,
+  size: FocusSize.control,
+  child: child,
+);
+
+Widget _glassPress(
+  BuildContext context,
+  Widget child, {
+  required bool enabled,
+}) => PressScale(enabled: enabled, child: child);

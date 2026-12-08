@@ -1,12 +1,13 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/core/playback/playback_memory.dart';
 import 'package:player/core/playback/stats/playback_stats.dart';
 import 'package:player/core/playback/stats/stats_metrics.dart';
 import 'package:player/core/playback/stats/stats_report.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/playback_stats/stats_panel.dart';
 import 'package:player/presentation/widgets/playback_stats/stats_sparkline.dart';
 import 'package:player/presentation/widgets/video_controls/chrome_bottom_bar.dart';
@@ -312,7 +313,7 @@ void main() {
     final surface = tester.widget<GlassSurface>(
       find.descendant(
         of: find.byKey(StatsPanel.panelKey),
-        matching: find.byType(GlassSurface),
+        matching: find.byType(MydiaGlassSurface),
       ),
     );
     expect(surface.blurSigma, DepthTokens.osdBlurSigma);

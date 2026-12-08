@@ -1,6 +1,6 @@
 // U4 — glass top bars and overlays (plan R4, R10).
 //
-// The top bars run through the centralized `GlassSurface.appBar` preset, which
+// The top bars run through the centralized `MydiaGlassSurface.appBar` preset, which
 // U2 token-ized. This asserts the bar glass resolves to the chrome blur sigma
 // and that its fill — at both the default opacity and the 0.85 used by the
 // library/downloads bars — clears the R10 legibility floor while staying
@@ -10,11 +10,18 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/core/theme/depth_tokens.dart';
 import 'package:player/presentation/widgets/glass_surface.dart';
 
+/// A non-default preset, so the fill proves AppTheme carries
+/// mydiaGlassTheme for the active palette rather than matching the package's
+/// fallback background (which equals Projection Booth's).
+const _palette = Palettes.slate;
+
 Widget _host(Widget child) => MaterialApp(
+  theme: AppTheme.build(_palette, liquid: false),
   home: Scaffold(
     body: Stack(
       children: [
@@ -40,12 +47,12 @@ BoxDecoration _fillOf(WidgetTester tester) =>
         as BoxDecoration;
 
 void main() {
-  group('GlassSurface.appBar token glass (R4/R10)', () {
+  group('MydiaGlassSurface.appBar token glass (R4/R10)', () {
     testWidgets(
       'default bar: chrome sigma + fill clears the legibility floor',
       (tester) async {
         await tester.pumpWidget(
-          _host(const GlassSurface.appBar(child: SizedBox(height: 56))),
+          _host(const MydiaGlassSurface.appBar(child: SizedBox(height: 56))),
         );
 
         expect(
@@ -62,9 +69,7 @@ void main() {
         expect(fill.a, lessThan(1.0));
         expect(
           fill,
-          Palettes.projectionBooth.background.withValues(
-            alpha: DepthTokens.chromeFillOpacity,
-          ),
+          _palette.background.withValues(alpha: DepthTokens.chromeFillOpacity),
         );
       },
     );
@@ -73,12 +78,12 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        _host(const GlassSurface.appBar(opacity: 0.85, child: SizedBox())),
+        _host(const MydiaGlassSurface.appBar(opacity: 0.85, child: SizedBox())),
       );
 
       final fill = _fillOf(tester).color!;
       expect(fill.a, greaterThanOrEqualTo(DepthTokens.glassLegibilityFloor));
-      expect(fill, Palettes.projectionBooth.background.withValues(alpha: 0.85));
+      expect(fill, _palette.background.withValues(alpha: 0.85));
     });
   });
 }

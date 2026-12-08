@@ -1,12 +1,9 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/liquid_glass/glass_style.dart';
-import '../../core/theme/liquid_glass/liquid_geometry.dart';
 import '../../core/theme/palette.dart';
 import 'focus_highlight.dart';
-import 'glass/glass_interaction.dart';
-import 'glass_surface.dart';
 
 /// The detail pages' Play / Resume control: a play icon and a label on a pill.
 ///

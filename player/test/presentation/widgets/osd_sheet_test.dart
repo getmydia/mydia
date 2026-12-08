@@ -1,7 +1,8 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:player/core/theme/depth_tokens.dart';
 import 'package:player/presentation/widgets/glass_surface.dart';
+import 'package:player/core/theme/depth_tokens.dart';
 import 'package:player/presentation/widgets/osd_sheet.dart';
 
 Widget _host(ValueChanged<String?> onResult) => MaterialApp(
@@ -34,7 +35,7 @@ void main() {
     final surface = tester.widget<GlassSurface>(
       find.ancestor(
         of: find.text('sheet body'),
-        matching: find.byType(GlassSurface),
+        matching: find.byType(MydiaGlassSurface),
       ),
     );
     expect(surface.blurSigma, DepthTokens.osdBlurSigma);

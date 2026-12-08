@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -15,8 +16,6 @@ import '../../../core/backup/backup_sync_service.dart';
 import '../../../core/backup/recovery_key.dart';
 import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
-import '../../widgets/glass/glass_dialog.dart';
-import '../../widgets/glass/glass_sheet.dart';
 import '../../widgets/toast/toaster.dart';
 
 /// Window width below which the sheet rises from the bottom instead of

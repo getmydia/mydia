@@ -8,7 +8,7 @@ import 'glass_surface.dart';
 ///
 /// [AlertDialog] paints its own Material and has no way to put a backdrop
 /// blur behind it, so this rebuilds its layout (title, scrollable content,
-/// end-aligned actions) inside [GlassSurface.osd]. The [IntrinsicWidth] is
+/// end-aligned actions) inside [MydiaGlassSurface.osd]. The [IntrinsicWidth] is
 /// kept from [AlertDialog], so content that already worked there, including
 /// a `SizedBox(width: double.maxFinite)` list, sizes the same way here.
 class OsdDialog extends StatelessWidget {
@@ -34,7 +34,7 @@ class OsdDialog extends StatelessWidget {
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       elevation: 0,
-      child: GlassSurface.osd(
+      child: MydiaGlassSurface.osd(
         borderRadius: const BorderRadius.all(
           Radius.circular(DepthTokens.radiusOsdSheet),
         ),
