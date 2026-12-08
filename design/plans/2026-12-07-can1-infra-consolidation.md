@@ -98,11 +98,10 @@
 ### Task 4: Adopt Keel
 
 **Files:**
-- Create: `infra/kubernetes/platform/keel/{kustomization.yaml,keel.yaml}`
-- Create: `infra/argocd/apps/keel.yaml` (namespace `kube-system`, `prune: false`, `selfHeal: true`, `ServerSideApply=true`)
+- Create: `infra/argocd/apps/keel.yaml`: a Helm-chart Application (`https://charts.keel.sh`, chart `keel` `1.0.5`, release `keel`, values `basicauth.enabled: false`, `service: {enabled: true, type: ClusterIP}`, `image.tag: 0.20.0`), namespace `kube-system`, `prune: false`, `selfHeal: true`, `ServerSideApply=true`. Live Keel came from a hand-run `helm install` of that chart with the image bumped later, so a chart source reproduces it and lets Renovate see the version.
 
-- [ ] **Step 1:** Write `keel.yaml` from the upstream Keel 0.20.0 manifest matching what is live: `kubectl -n kube-system get deploy,svc,sa keel -o yaml` and `kubectl get clusterrole,clusterrolebinding -o name | grep -i keel` name every object to include. Image `keelhq/keel:0.20.0`. The `keel` Secret is empty; leave it out.
-- [ ] **Step 2:** `kubectl kustomize infra/kubernetes/platform/keel | kubectl --context k3s-can1 diff --server-side -f -`. Expected: no spec changes (labels or annotations only).
+- [x] **Step 1:** `helm get values keel -n kube-system` for the installed values; `helm template keel keel/keel --version 1.0.5` with them plus `image.tag: 0.20.0`.
+- [x] **Step 2:** `kubectl diff --server-side` of that render against can-1. Expected: empty. (Checked 2026-12-07: empty.)
 - [ ] **Step 3: Commit** as `feat(infra): track Keel in git`.
 
 ### Task 5: Updates, runbook, and removal of `infra/deploy`

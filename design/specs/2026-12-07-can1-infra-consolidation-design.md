@@ -43,7 +43,8 @@ already deleted hand-added keys once.
    which waits on the full check rollup.
 6. **`infra/deploy` is deleted.** `infra/README.md` becomes a runbook for
    rebuilding can-1 from nothing: k3s, ArgoCD, root app, secrets.
-7. **Keel is adopted into git** under `infra/kubernetes/platform/keel`, with
+7. **Keel is adopted into git** as a Helm-chart Application
+   (`infra/argocd/apps/keel.yaml`, the chart it was installed from), with
    prune off. metadata-relay stays on Keel and outside ArgoCD; moving it
    under ArgoCD is a separate change.
 
@@ -59,7 +60,7 @@ infra/
   kubernetes/
     apps/*                  mydia's services (unchanged)
     platform/
-      argocd auth cert-manager external-dns keel observability system-upgrade
+      argocd auth cert-manager external-dns observability system-upgrade
 ```
 
 ## Safety constraints
