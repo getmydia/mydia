@@ -108,8 +108,12 @@ ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
    ```bash
    scp infra/host/public-guard.nft root@<host>:/etc/nftables.d/
    scp infra/host/public-guard.service root@<host>:/etc/systemd/system/
-   ssh root@<host> systemctl enable --now public-guard
+   ssh root@<host> 'mkdir -p /etc/systemd/system/k3s.service.d'
+   scp infra/host/k3s-requires-public-guard.conf \
+     root@<host>:/etc/systemd/system/k3s.service.d/public-guard.conf
+   ssh root@<host> 'systemctl daemon-reload && systemctl enable --now public-guard'
    ```
+   The drop-in makes k3s refuse to start while the rules are not loaded.
    It is a denylist in its own table: it drops new connections on `ens3` to
    SSH, the API server, the kubelet, the node exporter, flannel's VXLAN port
    and the NodePort range, and nothing else. Never `flush ruleset` on this

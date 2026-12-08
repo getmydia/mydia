@@ -91,7 +91,7 @@
 - Delete: `infra/kubernetes/cert-manager/` (dead copy of the issuers).
 
 - [ ] **Step 1:** Copy and edit as above. `grep -rn -E 'sops|ksops|ENC\[|arsfeld/argocd' infra/` prints nothing.
-- [ ] **Step 2: Build check.** For each platform dir with a `kustomization.yaml`: `kubectl kustomize infra/kubernetes/platform/<x> > /dev/null`. Expected: exit 0 with no `--enable-alpha-plugins`. `observability` is a plain directory source with no kustomization: check it with `kubectl diff -f infra/kubernetes/platform/observability` in Step 3 instead.
+- [ ] **Step 2: Build check.** For each platform dir with a `kustomization.yaml`: `kubectl kustomize infra/kubernetes/platform/<x> > /dev/null`. Expected: exit 0 with no `--enable-alpha-plugins`. `observability` is a plain directory source with no kustomization: check it with `kubectl --context k3s-can1 diff --server-side --field-manager=argocd-controller -f infra/kubernetes/platform/observability` in Step 3 instead.
 - [ ] **Step 3: Live diff.** For each platform dir: `kubectl kustomize ... | kubectl --context k3s-can1 diff --server-side --field-manager=argocd-controller -f -`. Expected (filtering out `argocd.argoproj.io/tracking-id`, which only ArgoCD adds): no changes at all. The ksops fields do not show as removals because `kubectl`, `kubectl-replace` and `kubectl-patch` co-own them from the original hand setup, and server-side apply only drops a field no manager owns; Task 7 removes them by hand. (Checked 2026-12-07: empty for all six.) Paste anything else into the PR description and resolve it before continuing.
 - [ ] **Step 4: Commit** as `feat(infra): move the can-1 platform and ArgoCD apps from arsfeld/argocd`.
 

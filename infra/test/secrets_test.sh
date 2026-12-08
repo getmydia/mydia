@@ -145,6 +145,36 @@ else
   pass apply_rejects_item_with_other_name
 fi
 
+# The guard must still let an exact match through: kubectl applies exactly
+# one Secret with the right identity and data, server-side, as infra-secrets.
+cat >"$work/rbw" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = sync ] && exit 0
+jq -n '{name: "auth/oauth2-proxy", folder: "can-1", notes: "client-id=abc"}'
+EOF
+cat >"$work/kubectl" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$work/kubectl.calls"
+for a in "\$@"; do [ -f "\$a" ] && cp "\$a" "$work/applied.json"; done
+exit 0
+EOF
+chmod +x "$work/rbw" "$work/kubectl"
+rm -f "$work/kubectl.calls" "$work/applied.json"
+if ! RBW="$work/rbw" KUBECTL="$work/kubectl" "$secrets" apply auth/oauth2-proxy >/dev/null 2>"$work/err"; then
+  fail apply_writes_matching_item "apply failed: $(cat "$work/err")"
+else
+  calls=$(wc -l <"$work/kubectl.calls")
+  got=$(jq -c '{ns: .metadata.namespace, name: .metadata.name, data: (.data | map_values(@base64d))}' "$work/applied.json")
+  if [ "$calls" -eq 1 ] \
+     && grep -q -- '--server-side' "$work/kubectl.calls" \
+     && grep -q -- '--field-manager=infra-secrets' "$work/kubectl.calls" \
+     && [ "$got" = '{"ns":"auth","name":"oauth2-proxy","data":{"client-id":"abc"}}' ]; then
+    pass apply_writes_matching_item
+  else
+    fail apply_writes_matching_item "calls=$calls applied=$got"
+  fi
+fi
+
 # seed stubs: rbw lists auth/oauth2-proxy as already seeded; kubectl serves
 # every live Secret with one key whose value comes from $LIVE_VALUE; bw
 # records each `create item` body.
