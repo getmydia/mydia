@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
+import 'package:player/core/theme/app_theme.dart';
+import 'package:player/core/theme/palette.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/widgets/detail_hero_app_bar.dart';
 
@@ -19,8 +22,9 @@ GoRouter _router(String initialLocation) => GoRouter(
   ],
 );
 
-Widget _app(GoRouter router) => MaterialApp.router(
+Widget _app(GoRouter router, {ThemeData? theme}) => MaterialApp.router(
   routerConfig: router,
+  theme: theme,
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
 );
@@ -64,5 +68,29 @@ void main() {
     );
     expect(button.tooltip, 'Back');
     expect(button.style?.backgroundColor, isNull);
+  });
+
+  testWidgets('under Liquid Glass it draws the 44 px toolbar circle', (
+    tester,
+  ) async {
+    // The kit's GlassIconButton defaults to SwiftUI's 34 px circle; a toolbar
+    // button over artwork passes LiquidGeometry.toolbarButton.
+    await tester.pumpWidget(
+      _app(
+        _router('/detail'),
+        theme: AppTheme.build(Palettes.projectionBooth, liquid: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSize(
+        find.descendant(
+          of: find.byType(DetailHeroBackButton),
+          matching: find.byType(GlassSurface),
+        ),
+      ),
+      const Size.square(LiquidGeometry.toolbarButton),
+    );
   });
 }

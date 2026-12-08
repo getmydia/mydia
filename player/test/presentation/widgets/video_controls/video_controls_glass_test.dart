@@ -28,9 +28,12 @@ void main() {
       testWidgets('paints no BackdropFilter (liquid: $liquid)', (tester) async {
         await tester.pumpWidget(pill(liquid: liquid));
 
+        // MydiaGlassSurface is a GlassSurface subclass, and byType matches
+        // the exact runtime type, so the finder names the subclass.
+        expect(find.byType(MydiaGlassSurface), findsOneWidget);
         expect(
           find.descendant(
-            of: find.byType(GlassSurface),
+            of: find.byType(MydiaGlassSurface),
             matching: find.byType(BackdropFilter),
           ),
           findsNothing,

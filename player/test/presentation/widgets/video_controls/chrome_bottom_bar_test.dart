@@ -312,7 +312,9 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ChromeBottomBar),
-          matching: find.byType(GlassSurface),
+          // Any GlassSurface, MydiaGlassSurface included: byType would match
+          // only the exact class.
+          matching: find.byWidgetPredicate((w) => w is GlassSurface),
         ),
         findsNothing,
       );

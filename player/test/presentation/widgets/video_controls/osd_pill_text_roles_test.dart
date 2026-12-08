@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// OSD pills are only rated for white glyphs: their dry tint
-/// (`osdDryTintOpacity`) and their sampled control tokens clear 4.5:1 for
+/// (`GlassTokens.dryTintOpacity`) and their sampled control tokens clear 4.5:1 for
 /// white but not 3:1 for `textSecondary`. Anything in the video controls that
 /// draws secondary or tertiary text must sit on a panel
 /// (`MydiaGlassSurface.osd`), whose tokens are rated for it.

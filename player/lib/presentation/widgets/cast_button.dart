@@ -67,6 +67,7 @@ class CastButton extends ConsumerWidget {
       return GlassIconButton(
         key: const Key('cast-button'),
         icon: icon,
+        diameter: LiquidGeometry.toolbarButton,
         onPressed: onPressed,
         tooltip: visuals.tooltip,
       );

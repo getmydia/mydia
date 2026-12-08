@@ -10,11 +10,18 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/core/theme/depth_tokens.dart';
 import 'package:player/presentation/widgets/glass_surface.dart';
 
+/// A non-default preset, so the fill proves AppTheme carries
+/// mydiaGlassTheme for the active palette rather than matching the package's
+/// fallback background (which equals Projection Booth's).
+const _palette = Palettes.slate;
+
 Widget _host(Widget child) => MaterialApp(
+  theme: AppTheme.build(_palette, liquid: false),
   home: Scaffold(
     body: Stack(
       children: [
@@ -62,9 +69,7 @@ void main() {
         expect(fill.a, lessThan(1.0));
         expect(
           fill,
-          Palettes.projectionBooth.background.withValues(
-            alpha: DepthTokens.chromeFillOpacity,
-          ),
+          _palette.background.withValues(alpha: DepthTokens.chromeFillOpacity),
         );
       },
     );
@@ -78,7 +83,7 @@ void main() {
 
       final fill = _fillOf(tester).color!;
       expect(fill.a, greaterThanOrEqualTo(DepthTokens.glassLegibilityFloor));
-      expect(fill, Palettes.projectionBooth.background.withValues(alpha: 0.85));
+      expect(fill, _palette.background.withValues(alpha: 0.85));
     });
   });
 }

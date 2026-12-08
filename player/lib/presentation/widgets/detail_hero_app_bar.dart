@@ -120,6 +120,7 @@ class DetailHeroBackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassIconButton(
       icon: const Icon(Icons.arrow_back_rounded),
+      diameter: LiquidGeometry.toolbarButton,
       color: Colors.white,
       tooltip: context.l10n.commonBack,
       onPressed: () {
