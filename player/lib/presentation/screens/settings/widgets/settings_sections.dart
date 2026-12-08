@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,7 +23,6 @@ import '../../../../domain/models/quality_rung.dart';
 import '../../../../domain/models/user_settings.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../widgets/hls_quality_selector.dart';
-import '../../../widgets/glass/glass_dialog.dart';
 import '../settings_controller.dart';
 import 'glass_material_row.dart';
 import 'language_row.dart';

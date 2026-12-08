@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// (`osdDryTintOpacity`) and their sampled control tokens clear 4.5:1 for
 /// white but not 3:1 for `textSecondary`. Anything in the video controls that
 /// draws secondary or tertiary text must sit on a panel
-/// (`GlassSurface.osd`), whose tokens are rated for it.
+/// (`MydiaGlassSurface.osd`), whose tokens are rated for it.
 void main() {
   test('video_controls never draw textSecondary or textTertiary', () {
     final offenders = <String>[];

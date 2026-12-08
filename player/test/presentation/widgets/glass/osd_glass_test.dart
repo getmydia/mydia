@@ -1,111 +1,105 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:player/core/theme/app_theme.dart';
-import 'package:player/core/theme/liquid_glass/liquid_glass_support.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/glass/osd_glass.dart';
 
-OsdGlassMode _resolve({
-  bool liquidStyle = true,
-  bool isWeb = false,
-  TargetPlatform platform = TargetPlatform.iOS,
-  bool reduceTransparency = false,
-  bool shaderAvailable = true,
-  bool surfaceOutput = false,
-}) => resolveOsdGlassMode(
-  liquidStyle: liquidStyle,
-  isWeb: isWeb,
-  platform: platform,
-  reduceTransparency: reduceTransparency,
-  shaderAvailable: shaderAvailable,
-  surfaceOutput: surfaceOutput,
-);
-
 void main() {
-  group('resolveOsdGlassMode', () {
-    test('iOS with the shader is sampled', () {
-      expect(_resolve(), OsdGlassMode.sampled);
-    });
-
-    test('macOS without surface output is sampled', () {
-      expect(_resolve(platform: TargetPlatform.macOS), OsdGlassMode.sampled);
-    });
-
-    test('macOS with surface output is dry', () {
-      expect(
-        _resolve(platform: TargetPlatform.macOS, surfaceOutput: true),
-        OsdGlassMode.dry,
-      );
-    });
-
-    test('iOS with surface output is dry', () {
-      expect(_resolve(surfaceOutput: true), OsdGlassMode.dry);
-    });
-
-    test('no shader is dry on iOS and macOS', () {
-      for (final p in [TargetPlatform.iOS, TargetPlatform.macOS]) {
-        expect(_resolve(platform: p, shaderAvailable: false), OsdGlassMode.dry);
-      }
-    });
-
-    test('non-liquid style is off', () {
-      expect(_resolve(liquidStyle: false), OsdGlassMode.off);
-    });
-
-    test('reduce transparency is off', () {
-      expect(_resolve(reduceTransparency: true), OsdGlassMode.off);
-    });
-
-    test('web is off on any platform', () {
-      for (final p in TargetPlatform.values) {
-        expect(_resolve(isWeb: true, platform: p), OsdGlassMode.off);
-      }
-    });
-
-    test('other platforms are off', () {
-      for (final p in [
-        TargetPlatform.android,
-        TargetPlatform.windows,
-        TargetPlatform.linux,
-        TargetPlatform.fuchsia,
-      ]) {
-        expect(_resolve(platform: p), OsdGlassMode.off);
-      }
-    });
-  });
-
-  group('OsdGlass.of', () {
-    Future<OsdGlassMode> read(WidgetTester tester, Widget? scopeWrap) async {
+  // resolveOsdGlassMode itself is tested in liquid_glass_lens; these check
+  // that OsdGlassHost feeds it the app's style, the accessibility flags and
+  // the video surface output.
+  group('OsdGlassHost', () {
+    Future<OsdGlassMode> read(
+      WidgetTester tester, {
+      bool liquid = true,
+      bool surfaceOutput = false,
+      bool reduceTransparency = false,
+    }) async {
       late OsdGlassMode mode;
-      Widget probe = Builder(
-        builder: (context) {
-          mode = OsdGlass.of(context);
-          return const SizedBox();
-        },
-      );
-      if (scopeWrap != null) {
-        probe = OsdGlassScope(surfaceOutput: true, child: probe);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      if (surfaceOutput) {
+        container.read(videoSurfaceOutputProvider.notifier).claim(Object());
       }
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.build(Palettes.projectionBooth, liquid: true),
-          home: probe,
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.build(Palettes.projectionBooth, liquid: liquid),
+            home: GlassAccessibilityScope(
+              value: GlassAccessibility(reduceTransparency: reduceTransparency),
+              child: OsdGlassHost(
+                child: Builder(
+                  builder: (context) {
+                    mode = OsdGlass.of(context);
+                    return const SizedBox();
+                  },
+                ),
+              ),
+            ),
+          ),
         ),
       );
       return mode;
     }
 
-    testWidgets('reads the scope, defaulting to no surface output', (
-      tester,
-    ) async {
+    // The platform override is a foundation debug variable, checked before
+    // tearDown runs, so each test restores it itself.
+    Future<OsdGlassMode> onMac(Future<OsdGlassMode> Function() body) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       LiquidGlassSupport.debugOverride = true;
-      addTearDown(() => LiquidGlassSupport.debugOverride = null);
-      expect(await read(tester, const SizedBox()), OsdGlassMode.dry);
-      expect(await read(tester, null), OsdGlassMode.sampled);
-      debugDefaultTargetPlatformOverride = null;
+      try {
+        return await body();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        LiquidGlassSupport.debugOverride = null;
+      }
+    }
+
+    testWidgets('liquid style without surface output is sampled', (
+      tester,
+    ) async {
+      expect(await onMac(() => read(tester)), OsdGlassMode.sampled);
+    });
+
+    testWidgets('a claimed video surface makes it dry', (tester) async {
+      expect(
+        await onMac(() => read(tester, surfaceOutput: true)),
+        OsdGlassMode.dry,
+      );
+    });
+
+    testWidgets('the frosted style is off', (tester) async {
+      expect(await onMac(() => read(tester, liquid: false)), OsdGlassMode.off);
+    });
+
+    testWidgets('Reduce Transparency is off', (tester) async {
+      expect(
+        await onMac(() => read(tester, reduceTransparency: true)),
+        OsdGlassMode.off,
+      );
+    });
+
+    testWidgets('outside the host it is off', (tester) async {
+      late OsdGlassMode mode;
+      await onMac(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.build(Palettes.projectionBooth, liquid: true),
+            home: Builder(
+              builder: (context) {
+                mode = OsdGlass.of(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        return mode;
+      });
+      expect(mode, OsdGlassMode.off);
     });
   });
 

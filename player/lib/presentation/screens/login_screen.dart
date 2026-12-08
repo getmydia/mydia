@@ -730,7 +730,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Widget _buildTvLeftCard(LoginState loginState, bool isCompact) {
-    return GlassSurface.modal(
+    return MydiaGlassSurface.modal(
       child: Padding(
         padding: EdgeInsets.all(isCompact ? 16 : 22),
         child: Column(
@@ -782,7 +782,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Widget _buildTvRightCard(LoginState loginState) {
-    return GlassSurface.modal(
+    return MydiaGlassSurface.modal(
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: TvKeypad(
@@ -1064,7 +1064,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Widget _buildClaimCodeCard(LoginState loginState, bool isCompact) {
     return Container(
       constraints: const BoxConstraints(maxWidth: 380),
-      child: GlassSurface.modal(
+      child: MydiaGlassSurface.modal(
         child: Padding(
           padding: EdgeInsets.all(isCompact ? 20 : 24),
           child: Column(

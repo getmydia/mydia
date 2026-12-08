@@ -1,6 +1,6 @@
 // U4 — glass top bars and overlays (plan R4, R10).
 //
-// The top bars run through the centralized `GlassSurface.appBar` preset, which
+// The top bars run through the centralized `MydiaGlassSurface.appBar` preset, which
 // U2 token-ized. This asserts the bar glass resolves to the chrome blur sigma
 // and that its fill — at both the default opacity and the 0.85 used by the
 // library/downloads bars — clears the R10 legibility floor while staying
@@ -40,12 +40,12 @@ BoxDecoration _fillOf(WidgetTester tester) =>
         as BoxDecoration;
 
 void main() {
-  group('GlassSurface.appBar token glass (R4/R10)', () {
+  group('MydiaGlassSurface.appBar token glass (R4/R10)', () {
     testWidgets(
       'default bar: chrome sigma + fill clears the legibility floor',
       (tester) async {
         await tester.pumpWidget(
-          _host(const GlassSurface.appBar(child: SizedBox(height: 56))),
+          _host(const MydiaGlassSurface.appBar(child: SizedBox(height: 56))),
         );
 
         expect(
@@ -73,7 +73,7 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        _host(const GlassSurface.appBar(opacity: 0.85, child: SizedBox())),
+        _host(const MydiaGlassSurface.appBar(opacity: 0.85, child: SizedBox())),
       );
 
       final fill = _fillOf(tester).color!;

@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,7 +6,6 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/theme/ambient_tint/ambient_tint.dart';
 import '../../l10n/l10n.dart';
 import '../screens/sources/source_drawer_button.dart';
-import 'glass/glass_icon_button.dart';
 import 'shell_rail_inset.dart';
 import 'window_chrome/window_title_row.dart';
 

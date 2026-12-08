@@ -1,10 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/colors.dart';
 import '../../core/theme/palette.dart';
 import '../../l10n/l10n.dart';
-import 'glass/glass_dialog.dart';
 import 'toast/toaster.dart';
 
 /// Dialog that asks the user to trust a certificate on first connection.

@@ -25,7 +25,7 @@ String scalingTooltip(AppLocalizations l10n, VideoScaling scaling) =>
     };
 
 /// A 36px-tall pill in the unblurred OSD pill material
-/// ([GlassSurface.osdPill]).
+/// ([MydiaGlassSurface.osdPill]).
 ///
 /// Used for the corner overlays. Text and icons carry no shadow: the OSD
 /// fill holds their contrast on its own over a pure-white frame
@@ -71,7 +71,7 @@ class GlassPill extends StatelessWidget {
       ),
     );
 
-    content = GlassSurface.osdPill(
+    content = MydiaGlassSurface.osdPill(
       borderRadius: const BorderRadius.all(
         Radius.circular(DepthTokens.radiusOsdPill),
       ),
@@ -196,7 +196,7 @@ class ChromeTopBar extends StatelessWidget {
       if (trailing != null) ...[
         SizedBox(
           height: side,
-          child: GlassSurface.osdPill(
+          child: MydiaGlassSurface.osdPill(
             key: trailingPillKey,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -209,7 +209,7 @@ class ChromeTopBar extends StatelessWidget {
         if (trailing != null) SizedBox(width: gap),
         SizedBox(
           height: side,
-          child: GlassSurface.osdPill(
+          child: MydiaGlassSurface.osdPill(
             key: actionsPillKey,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -277,7 +277,7 @@ class ChromeTopBar extends StatelessWidget {
       key: backKey,
       width: side,
       height: side,
-      child: GlassSurface.osdPill(
+      child: MydiaGlassSurface.osdPill(
         key: backDiscKey,
         borderRadius: BorderRadius.circular(side / 2),
         child: const Center(

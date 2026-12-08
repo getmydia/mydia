@@ -2,6 +2,7 @@
 /// device, the add-a-server ghost and the pair call to action.
 library;
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/sources/source.dart';
@@ -9,7 +10,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/focus_highlight.dart';
-import '../../widgets/glass_surface.dart';
 import 'connections_constellation_card.dart';
 import 'connections_overview.dart';
 

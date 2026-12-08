@@ -1,15 +1,13 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/focus/focus_memory.dart';
 import '../../core/player/input_capabilities.dart';
 import '../../core/theme/colors.dart';
-import '../../core/theme/liquid_glass/glass_style.dart';
 import '../../core/theme/palette.dart';
 import '../../l10n/l10n.dart';
 import 'focus_highlight.dart';
-import 'glass/glass_interaction.dart';
-import 'glass_surface.dart';
 import 'toast/toaster.dart';
 
 /// Width of one action's slot when the row is [DetailActionRow.compact]. Wide

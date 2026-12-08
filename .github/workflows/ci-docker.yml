@@ -28,7 +28,6 @@ on:
       - 'player/l10n.yaml'
       - 'player/rust_builder/**'
       - 'player/assets/**'
-      - 'player/shaders/**'
       - 'priv/graphql/schema.graphql'
       # The vpn-netns-e2e job's inputs: its script, the root loop it sources,
       # vpn-exec, and the gluetun and passt stages. A change here also runs the

@@ -1,9 +1,9 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/theme/app_theme.dart';
-import 'package:player/presentation/widgets/glass/glass_slider.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/video_controls/control_button.dart';
 import 'package:player/presentation/widgets/video_controls/panel_controls.dart';

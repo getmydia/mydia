@@ -1,8 +1,8 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/screens/settings/widgets/settings_identity.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 
 Future<void> _pump(
   WidgetTester tester, {

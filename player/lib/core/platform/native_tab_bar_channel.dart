@@ -4,8 +4,8 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 
-import '../theme/liquid_glass/glass_accessibility.dart';
 import 'native_tab_bar_support.dart';
 
 /// One native tab. `toMap` is what `NativeTabSpec(channelValue:)` reads.

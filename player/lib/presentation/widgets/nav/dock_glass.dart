@@ -8,7 +8,7 @@ abstract final class DockGlass {
   static const double sideMargin = 12;
 
   /// Fill alpha. The colour is the ambient tint's surface, applied by
-  /// `GlassSurface.chrome`.
+  /// `MydiaGlassSurface.chrome`.
   static const double fillOpacity = 0.7;
 
   static Border border(MydiaPalette palette) =>

@@ -198,7 +198,7 @@ class WindowTitleBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> actions;
   final bool showCast;
 
-  /// Wraps the row in a background (for example `GlassSurface.appBar`).
+  /// Wraps the row in a background (for example `MydiaGlassSurface.appBar`).
   final Widget Function(Widget row)? decorate;
 
   /// A transparent bar with only a back button and the cast button, for a

@@ -1,5 +1,5 @@
 /// WCAG contrast arithmetic for glyphs drawn on the OSD material
-/// (`GlassSurface.osd`).
+/// (`MydiaGlassSurface.osd`).
 ///
 /// The contract is the fill alone over a pure-white frame. A Gaussian blur of
 /// a uniform backdrop is that same backdrop, and the drop shadow is not

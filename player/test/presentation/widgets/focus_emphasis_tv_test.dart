@@ -6,6 +6,7 @@
 //
 // Requires --dart-define=MYDIA_FORCE_TV=true.
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/app_theme.dart';
@@ -13,7 +14,6 @@ import 'package:player/core/theme/palette.dart';
 import 'package:player/core/theme/surface_roles.dart';
 import 'package:player/presentation/widgets/focus_emphasis.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
-import 'package:player/presentation/widgets/glass/glass_button.dart';
 import 'package:player/presentation/widgets/primary_play_button.dart';
 
 import '../../test_utils/tv_shell_harness.dart';

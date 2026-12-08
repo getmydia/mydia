@@ -1,9 +1,9 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/palette.dart';
 import '../../domain/models/media_file.dart';
 import '../../l10n/l10n.dart';
-import 'glass/glass_dialog.dart';
 
 class DownloadDialog extends StatefulWidget {
   final List<MediaFile> files;

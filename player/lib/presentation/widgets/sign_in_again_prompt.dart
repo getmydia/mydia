@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/router/page_cover_observer.dart';
@@ -11,7 +12,6 @@ import '../../core/sources/source.dart';
 import '../../core/sources/sources_providers.dart';
 import '../../l10n/l10n.dart';
 import '../screens/settings/settings_nav.dart';
-import 'glass/glass_sheet.dart';
 
 /// One source per account that needs signing in again, in stored order.
 /// Hidden servers are left out while the app is locked, as everywhere.

@@ -55,7 +55,7 @@ class StatsPanel extends StatelessWidget {
       width: metrics.width,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: metrics.maxHeight),
-        child: GlassSurface.osd(
+        child: MydiaGlassSurface.osd(
           child: Padding(
             // The old Container counted its 1px border into its padding;
             // GlassSurface's hairline takes no layout space. Adding it back

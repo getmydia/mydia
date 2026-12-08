@@ -1,6 +1,7 @@
 import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyEvent;
@@ -28,8 +29,6 @@ import '../../core/router/page_cover_observer.dart';
 import '../../core/router/root_routes.dart';
 import '../../core/player/input_capabilities.dart';
 import '../../core/theme/depth_tokens.dart';
-import '../../core/theme/liquid_glass/glass_style.dart';
-import '../../core/theme/liquid_glass/liquid_glass_support.dart';
 import '../../core/ui/reduced_motion.dart';
 import '../../core/playback/playback_progress_providers.dart';
 import '../../core/layout/breakpoints.dart';

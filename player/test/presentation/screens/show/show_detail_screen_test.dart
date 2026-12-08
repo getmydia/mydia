@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -12,8 +13,6 @@ import 'package:player/presentation/screens/show/show_detail_screen.dart';
 import 'package:player/presentation/widgets/cast_rail.dart';
 import 'package:player/presentation/widgets/detail_action_row.dart';
 import 'package:player/presentation/widgets/episode_rail_card.dart';
-import 'package:player/presentation/widgets/glass/glass_badge.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/hero_play_control.dart';
 import 'package:player/presentation/widgets/primary_play_button.dart';
 

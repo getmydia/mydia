@@ -900,6 +900,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
+  liquid_glass_lens:
+    dependency: "direct main"
+    description:
+      path: "../../../../../liquid_glass_lens"
+      relative: true
+    source: path
+    version: "0.1.0-dev"
   listen:
     dependency: transitive
     description:

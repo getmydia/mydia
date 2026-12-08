@@ -1,12 +1,13 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/core/player/video_scaling.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/video_controls/chrome_top_bar.dart';
 
 Widget _host(Widget child) => MaterialApp(
@@ -113,7 +114,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ChromeTopBar),
-          matching: find.byType(GlassSurface),
+          matching: find.byType(MydiaGlassSurface),
         ),
         findsNothing,
       );
@@ -503,7 +504,9 @@ void main() {
         ),
       );
 
-      final surface = tester.widget<GlassSurface>(find.byType(GlassSurface));
+      final surface = tester.widget<GlassSurface>(
+        find.byType(MydiaGlassSurface),
+      );
       expect(surface.shadows, DepthTokens.osdShadowPill);
       expect(
         surface.borderRadius,

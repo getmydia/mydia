@@ -1,11 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/colors.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/core/theme/liquid_glass/glass_style.dart';
 import 'package:player/core/theme/palette.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/toast/toast_models.dart';
 import 'package:player/presentation/widgets/toast/toast_pill.dart';
 

@@ -5,7 +5,7 @@ import 'glass_surface.dart';
 
 /// [showModalBottomSheet] on the OSD material.
 ///
-/// The sheet's own Material is transparent so [GlassSurface.osd] owns the
+/// The sheet's own Material is transparent so [MydiaGlassSurface.osd] owns the
 /// fill, hairline, blur and top-corner radius. No drop shadow: the modal
 /// barrier already separates the sheet from the video.
 Future<T?> showOsdBottomSheet<T>({
@@ -18,7 +18,7 @@ Future<T?> showOsdBottomSheet<T>({
     isScrollControlled: isScrollControlled,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    builder: (context) => GlassSurface.osd(
+    builder: (context) => MydiaGlassSurface.osd(
       elevation: OsdElevation.none,
       borderRadius: const BorderRadius.vertical(
         top: Radius.circular(DepthTokens.radiusOsdSheet),

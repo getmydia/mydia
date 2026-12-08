@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_color_utilities/material_color_utilities.dart';
 
@@ -226,10 +227,9 @@ abstract final class Palettes {
   /// plus the catch light at its peak. Dry panels are fixed-tint, so this is
   /// the lightest background accent text can sit on there.
   static final Color _osdDryPanelWorstCase = Color.alphaBlend(
-    const Color(0xFFFFFFFF)
-        .withValues(alpha: DepthTokens.osdDryCatchLightAlpha),
+    const Color(0xFFFFFFFF).withValues(alpha: GlassTokens.dryCatchLightAlpha),
     Color.alphaBlend(
-      DepthTokens.osdTint.withValues(alpha: DepthTokens.osdDryPanelTintOpacity),
+      DepthTokens.osdTint.withValues(alpha: GlassTokens.dryPanelTintOpacity),
       const Color(0xFFFFFFFF),
     ),
   );

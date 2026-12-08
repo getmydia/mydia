@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/l10n/gen/app_localizations.dart';
 import 'package:player/core/player/subtitle_language_prefs.dart';
 import 'package:player/core/settings/settings_providers.dart';
@@ -12,7 +13,6 @@ import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/domain/models/subtitle_candidate.dart';
 import 'package:player/domain/models/subtitle_track.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/subtitle_track_selector.dart';
 
 import '../../test_utils/in_memory_subtitle_prefs.dart';
@@ -150,7 +150,7 @@ void main() {
     expect(
       find.ancestor(
         of: find.text('Subtitles'),
-        matching: find.byType(GlassSurface),
+        matching: find.byType(MydiaGlassSurface),
       ),
       findsOneWidget,
     );

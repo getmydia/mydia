@@ -1,15 +1,14 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/core/theme/app_theme.dart';
-import 'package:player/core/theme/liquid_glass/liquid_glass_support.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/l10n/l10n.dart';
-import 'package:player/presentation/widgets/glass/dry_liquid_glass.dart';
-import 'package:player/presentation/widgets/glass/liquid_glass_filter.dart';
 import 'package:player/presentation/widgets/glass/osd_glass.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/video_controls/touch_transport.dart';
 import 'package:player/presentation/widgets/video_controls/transport_cluster.dart';
 import 'package:player/presentation/widgets/video_controls/video_progress_bar.dart';
@@ -30,10 +29,15 @@ Widget _host(Widget child, _Mode mode) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   theme: AppTheme.build(Palettes.projectionBooth, liquid: mode != _Mode.off),
-  home: OsdGlassScope(
-    surfaceOutput: mode == _Mode.dry,
-    child: Scaffold(
-      body: Center(child: SizedBox(width: 400, child: child)),
+  home: ProviderScope(
+    overrides: [
+      if (mode == _Mode.dry)
+        videoSurfaceOutputProvider.overrideWith(_SurfaceOn.new),
+    ],
+    child: OsdGlassHost(
+      child: Scaffold(
+        body: Center(child: SizedBox(width: 400, child: child)),
+      ),
     ),
   ),
 );
@@ -66,7 +70,7 @@ void main() {
 
   Finder playDisc() => find.descendant(
     of: find.byKey(TransportSurface.playPauseKey),
-    matching: find.byType(GlassSurface),
+    matching: find.byType(MydiaGlassSurface),
   );
 
   Color glyph(WidgetTester tester) => tester
@@ -181,3 +185,8 @@ void main() {
 }
 
 void _noop(double _) {}
+
+class _SurfaceOn extends VideoSurfaceOutputNotifier {
+  @override
+  bool build() => true;
+}

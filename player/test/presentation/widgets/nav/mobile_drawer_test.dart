@@ -1,6 +1,8 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/core/layout/breakpoints.dart';
 import 'package:player/core/navigation/sidebar_layout_providers.dart';
@@ -8,10 +10,7 @@ import 'package:player/core/navigation/sidebar_layout_store.dart';
 import 'package:player/core/sources/sources_providers.dart';
 import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/core/theme/liquid_glass/liquid_glass_profile.dart';
-import 'package:player/core/theme/liquid_glass/liquid_glass_support.dart';
 import 'package:player/core/theme/palette.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/nav/mobile_drawer.dart';
 
 import '../../screens/sources/fake_capable_source.dart';
@@ -67,7 +66,7 @@ Future<void> _openDrawer(
 
 Finder get _glass => find.descendant(
   of: find.byType(MobileDrawer),
-  matching: find.byType(GlassSurface),
+  matching: find.byType(MydiaGlassSurface),
 );
 
 void main() {

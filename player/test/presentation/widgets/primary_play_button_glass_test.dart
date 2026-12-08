@@ -1,12 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/app_theme.dart';
-import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/core/theme/liquid_glass/liquid_geometry.dart';
+import 'package:player/core/theme/liquid_kit_geometry.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
-import 'package:player/presentation/widgets/glass/glass_interaction.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/primary_play_button.dart';
 
 Widget _host(VoidCallback? onPressed, {required bool liquid}) => MaterialApp(
@@ -20,8 +18,8 @@ void main() {
   testWidgets('Liquid Glass: a 50pt Large capsule', (tester) async {
     await tester.pumpWidget(_host(() {}, liquid: true));
     final size = tester.getSize(find.byKey(PrimaryPlayButton.pillKey));
-    expect(size.height, LiquidGeometry.buttonLarge);
-    expect(size.height, greaterThanOrEqualTo(LiquidGeometry.minHitTarget));
+    expect(size.height, LiquidKitGeometry.buttonLarge);
+    expect(size.height, greaterThanOrEqualTo(LiquidKitGeometry.minHitTarget));
     final glass = tester.widget<GlassSurface>(
       find.byKey(PrimaryPlayButton.pillKey),
     );
@@ -39,8 +37,8 @@ void main() {
     final glass = tester.widget<GlassSurface>(
       find.byKey(PrimaryPlayButton.pillKey),
     );
-    expect(glass.liquidAdaptiveMax, DepthTokens.liquidControlAdaptiveMax);
-    expect(glass.liquidTintOpacity, DepthTokens.liquidControlTintOpacity);
+    expect(glass.liquidAdaptiveMax, GlassTokens.controlAdaptiveMax);
+    expect(glass.liquidTintOpacity, GlassTokens.controlTintOpacity);
     expect(
       tester.widget<Icon>(find.byIcon(Icons.play_arrow_rounded)).color,
       Colors.white,

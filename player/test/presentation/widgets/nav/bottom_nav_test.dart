@@ -1,12 +1,13 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/domain/navigation/sidebar_layout.dart';
 import 'package:player/domain/navigation/source_nav.dart';
 import 'package:player/domain/sources/library.dart';
 import 'package:player/core/theme/app_theme.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/nav/bottom_nav.dart';
 
 import '../../screens/sources/fake_capable_source.dart';
@@ -129,9 +130,9 @@ void main() {
     tester,
   ) async {
     await _pumpBar(tester, padding: const EdgeInsets.only(bottom: 34));
-    final glass = tester.widget<GlassSurface>(find.byType(GlassSurface));
+    final glass = tester.widget<GlassSurface>(find.byType(MydiaGlassSurface));
     expect(glass.borderRadius, BorderRadius.circular(AppTheme.radiusBottomBar));
-    final rect = tester.getRect(find.byType(GlassSurface));
+    final rect = tester.getRect(find.byType(MydiaGlassSurface));
     expect(rect.bottom, 800 - 34 - 12);
     expect(rect.left, 12);
     expect(rect.right, 400 - 12);
@@ -258,7 +259,7 @@ void main() {
           await _pump(tester, showBackToMydia: back);
 
           expect(tester.takeException(), isNull);
-          final bar = tester.getRect(find.byType(GlassSurface).first);
+          final bar = tester.getRect(find.byType(MydiaGlassSurface).first);
           final items = find.byType(NavItem);
           expect(items, findsNWidgets(back ? 6 : 5));
           for (final element in items.evaluate()) {

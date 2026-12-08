@@ -154,7 +154,7 @@ class BrowseScaffold extends ConsumerWidget {
 
     return PreferredSize(
       preferredSize: Size.fromHeight(barHeight),
-      child: GlassSurface.appBar(
+      child: MydiaGlassSurface.appBar(
         opacity: 0.85,
         child: Column(
           mainAxisSize: MainAxisSize.min,

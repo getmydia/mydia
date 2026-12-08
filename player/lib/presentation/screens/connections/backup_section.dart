@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,7 +16,6 @@ import '../../../core/backup/backup_relay_client.dart';
 import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/controls/app_switch.dart';
-import '../../widgets/glass/glass_dialog.dart';
 import '../../widgets/toast/toaster.dart';
 import '../backup/backup_manage_disclosure.dart';
 import '../backup/cloud_backup_body.dart';

@@ -1,8 +1,9 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/osd_dialog.dart';
 
 Future<void> _open(WidgetTester tester, Widget dialog) async {
@@ -41,7 +42,10 @@ void main() {
     expect(find.text('OK'), findsOneWidget);
 
     final surface = tester.widget<GlassSurface>(
-      find.ancestor(of: find.text('Body'), matching: find.byType(GlassSurface)),
+      find.ancestor(
+        of: find.text('Body'),
+        matching: find.byType(MydiaGlassSurface),
+      ),
     );
     expect(surface.blurSigma, DepthTokens.osdBlurSigma);
     expect(surface.shadows, DepthTokens.osdShadowPanel);

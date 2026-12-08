@@ -3,6 +3,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,15 +14,12 @@ import '../../../core/layout/breakpoints.dart';
 import '../../../core/sources/media_source.dart' show ArtworkRequest;
 import '../../../core/sources/source.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/liquid_glass/glass_style.dart';
-import '../../../core/theme/liquid_glass/liquid_geometry.dart';
+import '../../../core/theme/liquid_kit_geometry.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/sources/item.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/ambient_backdrop_provider.dart';
 import '../../widgets/focus_emphasis.dart';
-import '../../widgets/glass/glass_badge.dart';
-import '../../widgets/glass/glass_button.dart';
 import '../../widgets/primary_play_button.dart';
 import '../../widgets/shell_rail_inset.dart';
 import '../../widgets/source_artwork.dart';
@@ -371,7 +369,7 @@ class _HeroActions extends StatelessWidget {
       label: secondaryLabel,
       onPressed: onSecondary,
       grouped: grouped,
-      height: glass ? LiquidGeometry.buttonLarge : _height,
+      height: glass ? LiquidKitGeometry.buttonLarge : _height,
     );
     if (glass) {
       // Play carries a ring gap around its pill; match it so both pills share

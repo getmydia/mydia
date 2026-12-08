@@ -1,13 +1,13 @@
 // The OSD pill material paints no blur and uses the OSD fill.
 
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/depth_tokens.dart';
-import 'package:player/core/theme/liquid_glass/glass_style.dart';
 import 'package:player/presentation/widgets/glass_surface.dart';
 
 void main() {
-  group('GlassSurface.osdPill', () {
+  group('MydiaGlassSurface.osdPill', () {
     Widget pill({required bool liquid}) => MaterialApp(
       theme: ThemeData(extensions: [GlassStyle(liquid: liquid)]),
       home: Scaffold(
@@ -15,7 +15,7 @@ void main() {
           children: [
             const Positioned.fill(child: ColoredBox(color: Colors.white)),
             Center(
-              child: GlassSurface.osdPill(
+              child: MydiaGlassSurface.osdPill(
                 child: const SizedBox(width: 120, height: 36),
               ),
             ),

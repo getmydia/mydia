@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +8,6 @@ import '../../../../core/theme/colors.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../../domain/models/download.dart';
 import '../../../../l10n/l10n.dart';
-import '../../../widgets/glass/glass_dialog.dart';
 
 /// "Specials" for season 0, "Season N" otherwise. Season 0 is the conventional
 /// home for specials in both TVDB and TMDB data.

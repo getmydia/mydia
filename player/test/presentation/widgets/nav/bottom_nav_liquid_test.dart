@@ -1,11 +1,12 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/domain/navigation/source_nav.dart';
-import 'package:player/presentation/widgets/glass_surface.dart';
 import 'package:player/presentation/widgets/nav/bottom_nav.dart';
 
 const _home = SourceNavEntry(
@@ -60,7 +61,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, liquid: true);
-    final glass = find.byType(GlassSurface);
+    final glass = find.byType(MydiaGlassSurface);
     expect(tester.getSize(glass).height, 62);
     expect(
       tester.widget<GlassSurface>(glass).borderRadius,
@@ -86,10 +87,10 @@ void main() {
   testWidgets('Frosted: the bar keeps its 24 point pill', (tester) async {
     await _pump(tester, liquid: false);
     expect(
-      tester.widget<GlassSurface>(find.byType(GlassSurface)).borderRadius,
+      tester.widget<GlassSurface>(find.byType(MydiaGlassSurface)).borderRadius,
       BorderRadius.circular(AppTheme.radiusBottomBar),
     );
-    expect(tester.getSize(find.byType(GlassSurface)).height, isNot(62));
+    expect(tester.getSize(find.byType(MydiaGlassSurface)).height, isNot(62));
   });
 
   testWidgets('Liquid Glass: a large text scale grows the bar, no overflow', (
@@ -97,7 +98,10 @@ void main() {
   ) async {
     await _pump(tester, liquid: true, textScale: 3.0);
     expect(tester.takeException(), isNull);
-    expect(tester.getSize(find.byType(GlassSurface)).height, greaterThan(62));
+    expect(
+      tester.getSize(find.byType(MydiaGlassSurface)).height,
+      greaterThan(62),
+    );
     expect(tester.getSize(find.byType(NavItem).first).height, greaterThan(54));
   });
 }

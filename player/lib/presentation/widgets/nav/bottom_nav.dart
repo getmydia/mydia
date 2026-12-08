@@ -1,9 +1,9 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/web_config.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/liquid_glass/glass_style.dart';
-import '../../../core/theme/liquid_glass/liquid_geometry.dart';
+import '../../../core/theme/liquid_kit_geometry.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/navigation/source_nav.dart';
 import '../../../l10n/l10n.dart';
@@ -80,7 +80,7 @@ class BottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     final liquid = GlassStyle.of(context);
     final barRadius = BorderRadius.circular(
-      liquid ? LiquidGeometry.tabBarHeight / 2 : AppTheme.radiusBottomBar,
+      liquid ? LiquidKitGeometry.tabBarHeight / 2 : AppTheme.radiusBottomBar,
     );
     return SafeArea(
       child: Padding(
@@ -100,13 +100,13 @@ class BottomNav extends StatelessWidget {
               borderRadius: barRadius,
               boxShadow: DockGlass.shadow,
             ),
-            child: GlassSurface.chrome(
+            child: MydiaGlassSurface.chrome(
               opacity: DockGlass.fillOpacity,
               borderRadius: barRadius,
               border: DockGlass.border(context.palette),
               child: Padding(
                 padding: liquid
-                    ? const EdgeInsets.all(LiquidGeometry.tabSelectionInset)
+                    ? const EdgeInsets.all(LiquidKitGeometry.tabSelectionInset)
                     : const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 // Every item takes an equal share of the bar, so the row can
                 // never be wider than the bar. Where a share is too narrow for
@@ -247,7 +247,7 @@ class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final liquid = GlassStyle.of(context);
-    final pillRadius = liquid ? LiquidGeometry.tabSelectionHeight / 2 : 12.0;
+    final pillRadius = liquid ? LiquidKitGeometry.tabSelectionHeight / 2 : 12.0;
     final palette = context.palette;
     final effectiveColor = widget.isDisabled
         ? palette.textDisabled
@@ -276,7 +276,7 @@ class _NavItemState extends State<NavItem> with SingleTickerProviderStateMixin {
             // grows the item and the bar with it.
             constraints: liquid
                 ? const BoxConstraints(
-                    minHeight: LiquidGeometry.tabSelectionHeight,
+                    minHeight: LiquidKitGeometry.tabSelectionHeight,
                   )
                 : null,
             alignment: liquid ? Alignment.center : null,

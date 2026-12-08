@@ -1,0 +1,70 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:player/core/theme/app_theme.dart';
+import 'package:player/core/theme/palette.dart';
+import 'package:player/core/theme/surface_roles.dart';
+import 'package:player/core/theme/theme_preset.dart';
+
+MydiaPalette _paletteOf(ThemePreset preset) =>
+    preset.palette(systemAccent: Palettes.macosDefaultAccent);
+
+void main() {
+  group('mydiaGlassTheme', () {
+    for (final preset in ThemePreset.values) {
+      test('${preset.name}: the kit draws the palette text and accent', () {
+        final p = _paletteOf(preset);
+        final glass = mydiaGlassTheme(p, SurfaceRoles.fromPalette(p));
+        expect(glass.resolvedForeground, p.textPrimary);
+        expect(glass.resolvedAccent, p.primary);
+      });
+    }
+
+    test('two themes for the same preset compare equal', () {
+      final p = _paletteOf(ThemePreset.projectionBooth);
+      final roles = SurfaceRoles.fromPalette(p);
+      expect(mydiaGlassTheme(p, roles), mydiaGlassTheme(p, roles));
+    });
+
+    test('AppTheme carries it next to GlassStyle', () {
+      final theme = AppTheme.build(Palettes.projectionBooth, liquid: true);
+      expect(theme.extension<GlassStyle>()?.liquid, isTrue);
+      expect(
+        theme.extension<GlassTheme>()?.resolvedForeground,
+        Palettes.projectionBooth.textPrimary,
+      );
+    });
+  });
+
+  testWidgets('switching preset reaches a GlassButton', (tester) async {
+    Widget app(ThemePreset preset) => MaterialApp(
+      theme: AppTheme.build(_paletteOf(preset), liquid: false),
+      home: Scaffold(
+        body: Center(
+          child: GlassButton(label: 'Play', onPressed: () {}),
+        ),
+      ),
+    );
+
+    GlassTheme? themeAtButton() =>
+        Theme.of(tester.element(find.byType(GlassButton)))
+            .extension<GlassTheme>();
+
+    await tester.pumpWidget(app(ThemePreset.projectionBooth));
+    expect(
+      themeAtButton()?.resolvedForeground,
+      _paletteOf(ThemePreset.projectionBooth).textPrimary,
+    );
+
+    final next = ThemePreset.values.firstWhere(
+      (p) =>
+          _paletteOf(p).textPrimary !=
+          _paletteOf(ThemePreset.projectionBooth).textPrimary,
+      orElse: () => ThemePreset.oledBlack,
+    );
+    await tester.pumpWidget(app(next));
+    // MaterialApp animates the theme change.
+    await tester.pumpAndSettle();
+    expect(themeAtButton()?.resolvedForeground, _paletteOf(next).textPrimary);
+  });
+}

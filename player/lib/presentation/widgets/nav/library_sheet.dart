@@ -1,9 +1,9 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/palette.dart';
 import '../../../domain/navigation/source_nav.dart';
 import '../../../l10n/l10n.dart';
-import '../glass/glass_sheet.dart';
 
 /// Bottom sheet listing the source's libraries and saved filters, opened by
 /// a long-press on the phone bar's Home item.

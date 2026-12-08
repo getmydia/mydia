@@ -1,10 +1,10 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/colors.dart';
 import '../../core/theme/palette.dart';
 import '../../domain/models/download_option.dart';
 import '../../l10n/l10n.dart';
-import 'glass/glass_dialog.dart';
 
 /// Dialog for choosing what to download before a download starts.
 ///

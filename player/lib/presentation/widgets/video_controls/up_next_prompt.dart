@@ -212,7 +212,7 @@ class _UpNextPromptState extends State<UpNextPrompt> {
       onTap: () => _setExpanded(false),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: cardWidth.toDouble()),
-        child: GlassSurface.osd(
+        child: MydiaGlassSurface.osd(
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(

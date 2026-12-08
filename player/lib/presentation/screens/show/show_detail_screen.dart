@@ -1,8 +1,8 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../widgets/detail_art_image.dart';
-import '../../widgets/glass/glass_badge.dart';
 import '../../../core/focus/focus_memory.dart';
 import '../../../core/layout/dock_insets.dart';
 import '../../../core/downloads/download_providers.dart';
