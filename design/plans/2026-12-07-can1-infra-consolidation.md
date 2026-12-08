@@ -106,6 +106,8 @@
 
 ### Task 5: Updates, runbook, and removal of `infra/deploy`
 
+> As built (2026-12-07): Renovate reads `.github/renovate.json` from the repo (no `RENOVATE_CONFIG_FILE`); the dry run found cert-manager, Headlamp, Keel, ArgoCD and system-upgrade-controller. The App is `mydia-dependabot-fixup`, so the gate admits `app/mydia-dependabot-fixup` on `renovate/**` branches. Dependabot gained `platform/auth` and `platform/observability`; external-dns stays out (its pin). The host firewall (`public-guard.nft` and its systemd unit) moved into `infra/host/`, copied byte for byte from can-1. The README notes the hard-coded `149.56.129.39` record targets a rebuild must change.
+
 **Files:**
 - Create: `.github/renovate.json`: `enabledManagers: ["argocd","custom.regex"]`, `includePaths: ["infra/**"]`, the two regex managers from `~/Code/argocd/renovate.json` with paths rewritten to `infra/kubernetes/platform/{argocd,system-upgrade}/kustomization.yaml`, `labels: ["renovate","infra"]`, `minimumReleaseAge: "3 days"`, a rule adding label `automerge` to `patch`/`digest` updates, and the external-dns `enabled: false` rule copied with its description. No `automerge: true`.
 - Create: `.github/workflows/infra-renovate.yml`: `schedule: cron "17 5 * * 1"` plus `workflow_dispatch`; mints a token with `actions/create-github-app-token@v3` from `DEPENDABOT_APP_CLIENT_ID`/`DEPENDABOT_APP_PRIVATE_KEY` with `permission-contents: write`, `permission-pull-requests: write`; runs `renovatebot/github-action@v48.0.2` with that token, `RENOVATE_REPOSITORIES: getmydia/mydia`, `RENOVATE_ONBOARDING: "false"`, `RENOVATE_REQUIRE_CONFIG: required`, `RENOVATE_CONFIG_FILE: .github/renovate.json`.

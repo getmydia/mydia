@@ -4,6 +4,13 @@ name: Dependabot auto-merge
 # branch `weblate-mydia-default` in this repository, never a fork) through the
 # same gate. The name stays because the gate's fixtures and docs cite it.
 #
+# And Renovate's can-1 infrastructure pull requests (author
+# `app/mydia-dependabot-fixup`, the GitHub App whose token infra-renovate.yml
+# runs Renovate with, on `renovate/**` branches), but only those carrying the
+# `automerge` label Renovate puts on patch and digest bumps, and only when
+# every changed file is under infra/ or is .github/renovate.json. Anything
+# else from that author is left for a human.
+#
 # workflow_run rather than check_suite, and neither of them pull_request_target.
 #
 # GitHub's native auto-merge (`gh pr merge --auto`, which this file used to
@@ -60,7 +67,7 @@ on:
     # The run's head branch. Without this every listed workflow on every
     # branch woke the gate only for it to find no Dependabot pull request,
     # which was nearly half of all Actions runs in the repository.
-    branches: ['dependabot/**', 'weblate-mydia-default']
+    branches: ['dependabot/**', 'weblate-mydia-default', 'renovate/**']
 
 permissions:
   contents: write
@@ -114,7 +121,8 @@ jobs:
           # never turn a Weblate pull request into an unchecked one.
           prs=""
           weblate_prs=""
-          for author in app/dependabot app/hosted-weblate; do
+          renovate_prs=""
+          for author in app/dependabot app/hosted-weblate app/mydia-dependabot-fixup; do
             # One author's failed lookup must not drop the other's PRs.
             list_status=0
             found="$(gh pr list --author "$author" --state open \
@@ -128,6 +136,9 @@ jobs:
               prs="${prs:+$prs$'\n'}$found"
               if [ "$author" = app/hosted-weblate ]; then
                 weblate_prs="${weblate_prs:+$weblate_prs$'\n'}$found"
+              fi
+              if [ "$author" = app/mydia-dependabot-fixup ]; then
+                renovate_prs="${renovate_prs:+$renovate_prs$'\n'}$found"
               fi
             fi
           done
@@ -162,6 +173,26 @@ jobs:
               and (.files | length) == .changedFiles
               and all(.files[].path;
                       test("^(player/lib/l10n/app_[A-Za-z_]+\\.arb|priv/gettext/[A-Za-z_]+/LC_MESSAGES/[a-z_]+\\.po)$"))
+            ' > /dev/null
+          }
+
+          is_renovate() {
+            printf '%s\n' "$renovate_prs" | grep -qx "$1"
+          }
+
+          # Renovate merges unreviewed only for patch and digest bumps of
+          # can-1's infrastructure, which ArgoCD deploys on merge. Fails
+          # closed exactly like weblate_paths_only, plus the label check.
+          renovate_infra_only() {
+            local snapshot status=0
+            snapshot="$(gh pr view "$1" --json headRefOid,changedFiles,files,labels)" || status=$?
+            [ "$status" -eq 0 ] || return 1
+            printf '%s' "$snapshot" | HEAD_SHA="$HEAD_SHA" jq -e '
+              .headRefOid == env.HEAD_SHA
+              and any(.labels[].name; . == "automerge")
+              and .changedFiles > 0
+              and (.files | length) == .changedFiles
+              and all(.files[].path; test("^(infra/|\\.github/renovate\\.json$)"))
             ' > /dev/null
           }
 
@@ -301,6 +332,10 @@ jobs:
               MERGE)
                 if is_weblate "$pr" && ! weblate_paths_only "$pr"; then
                   echo "  Weblate PR #$pr changes files outside the translation catalogs. Not merging." >&2
+                  continue
+                fi
+                if is_renovate "$pr" && ! renovate_infra_only "$pr"; then
+                  echo "  Renovate PR #$pr is not a labelled patch bump confined to infra/. Leaving it for review." >&2
                   continue
                 fi
                 state="$(merge_state "$pr")"

@@ -1,4 +1,5 @@
-# Configuration files with secrets
+# Left over from the deleted infra/deploy; an old checkout may still hold
+# real credentials in them.
 config.yaml
 ovh.conf
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=Drop admin and cluster ports on the public interface
+Wants=network-pre.target
+Before=network-pre.target k3s.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/public-guard.nft
+ExecStop=/usr/sbin/nft delete table inet public_guard
+
+[Install]
+WantedBy=multi-user.target

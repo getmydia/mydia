@@ -4,9 +4,9 @@ kind: Kustomization
 namespace: monitoring
 
 resources:
-  # namespace.yaml is not listed: arsfeld/argocd's observability app owns the
-  # monitoring Namespace, and two ArgoCD apps claiming it fight over its
-  # tracking label. infra/deploy still applies the file on a fresh cluster.
+  # namespace.yaml is not listed: the observability app
+  # (infra/kubernetes/platform/observability) owns the monitoring Namespace,
+  # and two ArgoCD apps claiming it fight over its tracking label.
   - prometheus-configmap.yaml
   - prometheus-pvc.yaml
   - prometheus-deployment.yaml

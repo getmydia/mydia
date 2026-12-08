@@ -1,0 +1,50 @@
+name: Infra / Renovate
+
+# Opens pull requests for the can-1 versions Dependabot cannot read: Helm
+# charts in infra/argocd/apps/ and the ArgoCD and system-upgrade-controller
+# release URLs (see .github/renovate.json). Merging one is the deploy: the
+# can-1 root Application in ArgoCD syncs master.
+#
+# The token comes from the mydia-dependabot-fixup GitHub App, not
+# GITHUB_TOKEN: pull requests opened with GITHUB_TOKEN start no workflows, so
+# CI would never run on them and master's ruleset would never let them merge.
+# Patch and digest bumps carry the `automerge` label, and
+# dependabot-auto-merge.yml merges them once the whole check rollup is green.
+#
+# Weekly and dispatchable; it only reads registries and opens pull requests.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    name: Renovate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Mint an App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.DEPENDABOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDABOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Renovate
+        uses: renovatebot/github-action@v48.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          LOG_LEVEL: info
