@@ -903,10 +903,11 @@ packages:
   liquid_glass_lens:
     dependency: "direct main"
     description:
-      path: "../../../../../liquid_glass_lens"
-      relative: true
-    source: path
-    version: "0.1.0-dev"
+      name: liquid_glass_lens
+      sha256: "6b02cabc6481e36e67752e4df2199b9b622e4677d9019cda6701be481236f3c9"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   listen:
     dependency: transitive
     description:
