@@ -53,7 +53,7 @@ class MydiaGlassSurface extends GlassSurface {
          liquidAdaptiveMax: GlassTokens.modalAdaptiveMax,
          liquidProfile: LiquidGlassProfile.panel,
          borderRadius: borderRadius ?? BorderRadius.circular(20),
-         paletteBorderAlpha: 0.2,
+         borderAlpha: 0.2,
        );
 
   /// Chrome glass that follows the ambient tint: the bottom dock pill and the
