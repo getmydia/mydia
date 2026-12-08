@@ -1040,8 +1040,8 @@ packages:
     dependency: "direct main"
     description:
       path: "forks/media_kit_video"
-      ref: "forks/media_kit_video/2.0.1+1"
-      resolved-ref: c43983db0f35274569b0643f684d6f8402c14a01
+      ref: "forks/media_kit_video/2.0.1+2"
+      resolved-ref: c85adf46bf6e7934f369a88a043ef3d50f6e2809
       url: "https://github.com/getmydia/media_kit_hdr"
     source: git
     version: "2.0.1"

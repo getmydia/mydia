@@ -133,7 +133,7 @@ dependency_overrides:
     git:
       url: https://github.com/getmydia/media_kit_hdr
       path: forks/media_kit_video
-      ref: forks/media_kit_video/2.0.1+1
+      ref: forks/media_kit_video/2.0.1+2
 
 dev_dependencies:
   flutter_test:
