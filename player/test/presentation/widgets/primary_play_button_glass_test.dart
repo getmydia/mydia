@@ -2,7 +2,6 @@ import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/app_theme.dart';
-import 'package:player/core/theme/liquid_kit_geometry.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
 import 'package:player/presentation/widgets/primary_play_button.dart';
@@ -18,8 +17,8 @@ void main() {
   testWidgets('Liquid Glass: a 50pt Large capsule', (tester) async {
     await tester.pumpWidget(_host(() {}, liquid: true));
     final size = tester.getSize(find.byKey(PrimaryPlayButton.pillKey));
-    expect(size.height, LiquidKitGeometry.buttonLarge);
-    expect(size.height, greaterThanOrEqualTo(LiquidKitGeometry.minHitTarget));
+    expect(size.height, LiquidGeometry.buttonLarge);
+    expect(size.height, greaterThanOrEqualTo(LiquidGeometry.minHitTarget));
     final glass = tester.widget<GlassSurface>(
       find.byKey(PrimaryPlayButton.pillKey),
     );

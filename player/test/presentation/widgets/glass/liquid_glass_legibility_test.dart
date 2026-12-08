@@ -34,23 +34,6 @@ import '../../../test_utils/osd_contrast.dart'
 
 const _white = Color(0xFFFFFFFF);
 
-/// The tint alpha the shader uses at a pixel whose brightest nearby backdrop
-/// luma is [backdropLuma]: [base] over dark content, rising by smoothstep to
-/// [max] over bright content. A copy of the package's `liquidAdaptiveAlpha`
-/// (not exported), which mirrors `liquid_glass.frag`.
-double liquidAdaptiveAlpha({
-  required double base,
-  required double max,
-  required double backdropLuma,
-}) {
-  const lo = GlassTokens.adaptiveLumaLow;
-  const hi = GlassTokens.adaptiveLumaHigh;
-  final t = ((backdropLuma - lo) / (hi - lo)).clamp(0.0, 1.0);
-  final s = t * t * (3 - 2 * t);
-  final ceiling = max > base ? max : base;
-  return base + (ceiling - base) * s;
-}
-
 /// Mydia's glass theme for [preset].
 GlassTheme _glassFor(ThemePreset preset) {
   final palette = preset.palette(systemAccent: Palettes.macosDefaultAccent);

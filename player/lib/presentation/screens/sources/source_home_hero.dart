@@ -14,7 +14,6 @@ import '../../../core/layout/breakpoints.dart';
 import '../../../core/sources/media_source.dart' show ArtworkRequest;
 import '../../../core/sources/source.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/liquid_kit_geometry.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/sources/item.dart';
 import '../../../l10n/l10n.dart';
@@ -369,7 +368,7 @@ class _HeroActions extends StatelessWidget {
       label: secondaryLabel,
       onPressed: onSecondary,
       grouped: grouped,
-      height: glass ? LiquidKitGeometry.buttonLarge : _height,
+      height: glass ? LiquidGeometry.buttonLarge : _height,
     );
     if (glass) {
       // Play carries a ring gap around its pill; match it so both pills share
