@@ -18,6 +18,10 @@ metadata:
   namespace: monitoring
 spec:
   replicas: 1
+  # A second pod cannot start while the first holds the exclusive lock on
+  # /data, so a rolling update never finishes.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: victoria-metrics

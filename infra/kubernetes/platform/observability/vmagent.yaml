@@ -149,6 +149,8 @@ spec:
           image: victoriametrics/vmagent:v1.157.0
           args:
             - -promscrape.config=/config/prometheus.yml
+            # Re-read the ConfigMap, so a scrape-config change needs no restart.
+            - -promscrape.configCheckInterval=30s
             - -remoteWrite.url=http://victoria-metrics.monitoring.svc:8428/api/v1/write
           ports:
             - containerPort: 8429

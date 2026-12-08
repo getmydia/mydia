@@ -57,7 +57,7 @@ data:
           <h2>ArgoCD</h2>
           <p>GitOps continuous delivery</p>
         </a>
-        <a href="/grafana" class="service">
+        <a href="https://grafana.mydia.dev/" class="service">
           <h2>Grafana</h2>
           <p>Metrics and dashboards</p>
         </a>

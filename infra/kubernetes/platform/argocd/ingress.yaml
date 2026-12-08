@@ -12,6 +12,8 @@ spec:
     - match: PathPrefix(`/argocd`)
       kind: Rule
       middlewares:
+        - name: oauth2-proxy-signin
+          namespace: auth
         - name: oauth2-proxy-auth
           namespace: auth
       services:

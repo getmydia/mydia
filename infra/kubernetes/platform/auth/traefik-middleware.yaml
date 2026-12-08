@@ -16,6 +16,25 @@ spec:
       - X-Auth-Request-Access-Token
       - Authorization
 ---
+# Turns oauth2-proxy-auth's bare 401 into a redirect to GitHub sign-in that
+# comes back to the requested page. List it before oauth2-proxy-auth on a
+# route. oauth2-proxy only honours the return URL because of its
+# --whitelist-domain flag.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: oauth2-proxy-signin
+  namespace: auth
+spec:
+  errors:
+    status: ["401"]
+    statusRewrites:
+      "401": 302
+    service:
+      name: oauth2-proxy
+      port: 4180
+    query: "/oauth2/start?rd={url}"
+---
 # Strip path prefix middleware for services that don't expect a prefix
 apiVersion: traefik.io/v1alpha1
 kind: Middleware

@@ -20,6 +20,7 @@ spec:
           args:
             - --provider=github
             - --redirect-url=https://can-1.bat-boa.ts.net/oauth2/callback
+            - --whitelist-domain=can-1.bat-boa.ts.net
             - --http-address=0.0.0.0:4180
             - --email-domain=*
             # Fronts headlamp (cluster-admin) and argocd: --email-domain=* alone
