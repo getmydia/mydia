@@ -224,6 +224,10 @@ jobs:
   # "The integration test").
   test-macos-native:
     name: Test / macOS native
+    # On demand only (Actions > CI / Player Desktop > Run workflow). Every
+    # player push ran it, and with the account's few macOS slots three Mac
+    # jobs per push queued CI for hours on 2026-12-07.
+    if: github.event_name == 'workflow_dispatch'
     # The same image and Xcode as the macOS build leg above.
     runs-on: xcode-27
     timeout-minutes: 45
@@ -311,6 +315,10 @@ jobs:
   # like everything in this workflow.
   test-ios-native:
     name: Test / iOS native
+    # On demand only (Actions > CI / Player Desktop > Run workflow). Every
+    # player push ran it, and with the account's few macOS slots three Mac
+    # jobs per push queued CI for hours on 2026-12-07.
+    if: github.event_name == 'workflow_dispatch'
     # The same image and Xcode as the macOS jobs above.
     runs-on: xcode-27
     timeout-minutes: 45
@@ -411,6 +419,10 @@ jobs:
   # holds the swapchain format and colorspace libplacebo picked.
   test-windows-native:
     name: Test / Windows native
+    # On demand only (Actions > CI / Player Desktop > Run workflow). Every
+    # player push ran it, and with the account's few macOS slots three Mac
+    # jobs per push queued CI for hours on 2026-12-07.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:

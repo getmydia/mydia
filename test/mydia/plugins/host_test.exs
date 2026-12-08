@@ -80,10 +80,9 @@ defmodule Mydia.Plugins.HostTest do
   end
 
   describe "memory limiting (StoreLimits)" do
-    # Wasmex 0.15 enforces StoreLimits.memory_size on a component store at
-    # *instantiation* (a component whose minimum linear memory exceeds the cap is
-    # refused), but not on runtime memory.grow — see Host's moduledoc residual.
-    # This guards the instantiation-time cap, which is the verified guarantee.
+    # StoreLimits.memory_size refuses a component whose minimum linear memory
+    # exceeds the cap at instantiation (and, on Wasmex 0.18, a runtime
+    # memory.grow past it). This guards the instantiation-time refusal.
     test "a memory cap below the component's minimum refuses the invocation" do
       start!("hc-mem")
 

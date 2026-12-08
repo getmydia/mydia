@@ -14,8 +14,8 @@
 #
 # Bumping `channel` is not just a newer compiler. The bundled plugin guests are
 # wasip2 components whose WASI world tracks the Rust version (1.96 emits wasi
-# 0.2.6; newer stable emits 0.2.9), and the runtime host is wasmex 0.15.1 /
-# wasmtime 47, which implements wasi:cli/command@0.2.12. A guest whose world the
+# 0.2.6; newer stable emits 0.2.9), and the runtime host is wasmex 0.18.1 /
+# wasmtime 51, which implements wasi:cli/command@0.2.12. A guest whose world the
 # host's wasmtime does not implement fails to instantiate at runtime, so a
 # channel bump moves both sides and needs the plugin tests re-run.
 #
@@ -25,6 +25,6 @@
 # wasm32-unknown-unknown is absent because only devenv wants it, and devenv
 # takes its targets from Nix rather than from rustup.
 [toolchain]
-channel = "1.96.0"
+channel = "1.97.0"
 profile = "minimal"
 targets = ["wasm32-wasip2"]

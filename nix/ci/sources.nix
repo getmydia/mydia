@@ -147,7 +147,7 @@ let
   ]);
 
   # The player as the Linux and web checks see it: pub inputs (pubspec.*,
-  # the JSON form of the lock, the rust_builder and packages/ path deps),
+  # the JSON form of the lock, the rust_builder path dep),
   # the Dart sources and their codegen config, linux/ and web/. Leaves out
   # build output, the Rust crates under player/rust (playerCrate), the
   # other platforms, and generated Dart, which is gitignored and produced

@@ -97,13 +97,13 @@ class RacingConnection implements SourceConnection {
   }
 
   @override
-  Future<void> refresh() async {
+  Future<void> refresh({bool refetch = true}) async {
     if (_disposed) return;
     _ensureTimer();
-    final refetch = _refetch;
-    if (refetch != null) {
+    final fetch = refetch ? _refetch : null;
+    if (fetch != null) {
       try {
-        final fresh = await refetch();
+        final fresh = await fetch();
         if (_disposed) return;
         if (fresh.isNotEmpty) _candidates = fresh;
       } catch (e) {
@@ -128,7 +128,13 @@ class RacingConnection implements SourceConnection {
     final answered = <ServerConnection>[];
     final ranked = _rank(_candidates);
     _order = {for (var i = 0; i < ranked.length; i++) ranked[i].uri: i};
-    if (_current == null) _status.value = SourceConnectionStatus.connecting;
+    // A server already known to be unreachable stays so while it is looked
+    // for again; flipping to connecting would lift the offline banner for
+    // every probe window of every retry.
+    if (_current == null &&
+        _status.value != SourceConnectionStatus.unreachable) {
+      _status.value = SourceConnectionStatus.connecting;
+    }
 
     await Future.wait([
       for (final candidate in ranked)

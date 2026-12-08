@@ -1,0 +1,14 @@
+# ArgoCD manages itself through infra/argocd/apps/argocd.yaml. To upgrade, bump
+# the version in the install.yaml URL (Renovate opens that PR) and let it sync.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: argocd
+
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.10/manifests/install.yaml
+  - ingress.yaml
+
+patches:
+  - path: config-patch.yaml

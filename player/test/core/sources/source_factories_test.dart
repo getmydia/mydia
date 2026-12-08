@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:player/core/sources/connection/connection_refresh_bus.dart';
+import 'package:player/core/sources/connection/source_reconnector.dart';
 import 'package:player/core/sources/jellyfin/jellyfin_identity.dart';
 import 'package:player/core/sources/jellyfin/jellyfin_media_source.dart';
 import 'package:player/core/sources/media_source.dart';
@@ -57,6 +58,13 @@ final atticRecord = SourceAccountRecord(
 
 const atticId = SourceId('acc1:owner:aa11');
 
+Future<http.Response> _forward(http.Client inner, http.Request request) async {
+  final copy = http.Request(request.method, request.url)
+    ..headers.addAll(request.headers)
+    ..bodyBytes = request.bodyBytes;
+  return http.Response.fromStream(await inner.send(copy));
+}
+
 Future<void> settle() async {
   for (var i = 0; i < 20; i++) {
     await Future<void>.delayed(Duration.zero);
@@ -98,6 +106,7 @@ Future<ProviderContainer> containerFor({
   );
   addTearDown(container.dispose);
   await container.read(sourceRecordsProvider.future);
+  container.read(sourceReconnectorProvider);
   return container;
 }
 
@@ -228,7 +237,7 @@ void main() {
         resourceCalls++;
         return http.Response(resourcesJson, 200);
       }
-      return http.Response.fromStream(await inner.send(request));
+      return _forward(inner, request);
     });
     final twoServers = SourceAccountRecord(
       account: atticRecord.account,
@@ -257,12 +266,42 @@ void main() {
         'source/acc1/owner/bb22/token': FakePlexServer.token,
       },
     );
-    c.listen(mediaSourceProvider(atticId), (_, _) {});
-    c.listen(mediaSourceProvider(const SourceId('acc1:owner:bb22')), (_, _) {});
+    final first = c.read(mediaSourceProvider(atticId))!;
+    final second = c.read(
+      mediaSourceProvider(const SourceId('acc1:owner:bb22')),
+    )!;
+    await first.libraries();
+    await second.checkConnection();
     c.read(connectionRefreshBusProvider).ping(ConnectionRefreshReason.resume);
     await settle();
     expect(resourceCalls, 1);
   });
+
+  test(
+    'a resume ping checks an unreachable Plex source once, not twice',
+    () async {
+      var identityProbes = 0;
+      final client = MockClient((request) async {
+        if (request.url.path == '/identity') {
+          identityProbes++;
+          return http.Response('', 500);
+        }
+        return _forward(plex.client, request);
+      });
+      final c = await containerFor(
+        record: atticRecord,
+        http: SourceHttp(client: client),
+        secrets: {'source/acc1/owner/aa11/token': FakePlexServer.token},
+      );
+      final media = c.read(mediaSourceProvider(atticId))!;
+      await media.checkConnection();
+      expect(media.connection, SourceConnectionStatus.unreachable);
+      final before = identityProbes;
+      c.read(connectionRefreshBusProvider).ping(ConnectionRefreshReason.resume);
+      await settle();
+      expect(identityProbes - before, 1);
+    },
+  );
 
   test('a Home user re-reads plex.tv with their own token', () async {
     final resourceTokens = <String?>[];
@@ -272,7 +311,7 @@ void main() {
         resourceTokens.add(request.headers['X-Plex-Token']);
         return http.Response(resourcesJson, 200);
       }
-      return http.Response.fromStream(await inner.send(request));
+      return _forward(inner, request);
     });
     final kidRecord = SourceAccountRecord(
       account: atticRecord.account.copyWith(activeProfileId: 'kid0001'),
@@ -307,10 +346,10 @@ void main() {
         'source/acc1/kid0001/aa11/token': FakePlexServer.token,
       },
     );
-    c.listen(
+    final media = c.read(
       mediaSourceProvider(const SourceId('acc1:kid0001:aa11')),
-      (_, _) {},
-    );
+    )!;
+    await media.libraries();
     c.read(connectionRefreshBusProvider).ping(ConnectionRefreshReason.resume);
     await settle();
     expect(resourceTokens, isNotEmpty);
@@ -329,7 +368,7 @@ void main() {
           await release.future;
           return http.Response(resourcesJson, 200);
         }
-        return http.Response.fromStream(await inner.send(request));
+        return _forward(inner, request);
       });
       SourceServer server(String id, String profileId) => SourceServer(
         id: id,
@@ -361,10 +400,10 @@ void main() {
           'source/acc1/kid0001/aa11/token': FakePlexServer.token,
         },
       );
-      c.listen(
+      final media = c.read(
         mediaSourceProvider(const SourceId('acc1:kid0001:aa11')),
-        (_, _) {},
-      );
+      )!;
+      await media.libraries();
       c.read(connectionRefreshBusProvider).ping(ConnectionRefreshReason.resume);
       await settle();
       expect(resourceCalls, 1, reason: 'the kid re-read is in flight');

@@ -1,0 +1,17 @@
+# Drop admin and cluster-internal ports arriving on the public interface.
+# Own table, never "flush ruleset": kube-proxy and flannel keep their rules
+# in nft via iptables-nft, and a flush would take the cluster down.
+# Prerouting at -150 runs before kube-proxy DNAT (-100), so NodePorts are
+# caught too. A denylist: only the ports below are dropped. Everything else on
+# ens3 stays reachable, on purpose for 80/443 (traefik) and the iroh relay's
+# UDP 3478 and 7842 (hostPorts). SSH, the API server, the kubelet and the
+# node exporter are reached over tailscale0.
+table inet public_guard
+delete table inet public_guard
+table inet public_guard {
+  chain prerouting {
+    type filter hook prerouting priority -150; policy accept;
+    iifname "ens3" ct state new tcp dport { 22, 5355, 6443, 9100, 10250, 30000-32767 } drop
+    iifname "ens3" ct state new udp dport { 5355, 8472, 30000-32767 } drop
+  }
+}

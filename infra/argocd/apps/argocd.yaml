@@ -1,0 +1,22 @@
+# ArgoCD managing its own installation. prune is off: a mistake here should
+# leave ArgoCD running rather than delete the controller that would fix it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/getmydia/mydia.git
+    targetRevision: master
+    path: infra/kubernetes/platform/argocd
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

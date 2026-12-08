@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: external-dns
+  namespace: external-dns
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: external-dns
+  template:
+    metadata:
+      labels:
+        app: external-dns
+    spec:
+      serviceAccountName: external-dns
+      containers:
+        - name: external-dns
+          image: registry.k8s.io/external-dns/external-dns:v0.14.2
+          args:
+            - --source=ingress
+            - --source=service
+            - --source=traefik-proxy
+            - --traefik-disable-legacy
+            - --provider=cloudflare
+            - --cloudflare-proxied
+            - --txt-owner-id=argocd-k8s
+            - --txt-prefix=_externaldns.
+            - --policy=sync
+            - --log-level=debug
+            - --interval=1m
+            # Default target IP for DNS records (can-1 public IP)
+            - --default-targets=149.56.129.39
+          env:
+            - name: CF_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflare-api-token
+                  key: api-token
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"

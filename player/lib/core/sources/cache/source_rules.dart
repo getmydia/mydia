@@ -50,6 +50,11 @@ abstract final class SourceRules {
   static Set<InvalidationTarget> offlineProgressSynced(SourceId id) =>
       watchedChanged(id);
 
+  /// The source came back; everything it serves may have moved.
+  static Set<InvalidationTarget> reconnected(SourceId id) => {
+    for (final op in SourceOps.all) SourceKeys.family(id, op),
+  };
+
   /// The periodic progress report refreshes nothing; playback finishing
   /// does, through [watchedChanged].
   static const Set<InvalidationTarget> progressSynced = <InvalidationTarget>{};

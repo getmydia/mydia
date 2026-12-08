@@ -167,8 +167,8 @@ kubectl -n metadata-relay logs deploy/metadata-relay | grep CLIENT_CONFIG_RELAYS
 curl -sS https://relay.mydia.dev/client-config   # Cloudflare edge-caches this response; see "Edge caching" below
 ```
 
-Keep it in the ConfigMap, not `metadata-relay-secrets`: `infra/deploy`
-rebuilds that secret from scratch and drops keys it does not write.
+Keep it in the ConfigMap, not `metadata-relay-secrets`: it is not secret, and
+that Secret's keys come from Bitwarden through `infra/secrets`.
 
 ### Cache Configuration
 

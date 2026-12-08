@@ -11,7 +11,7 @@ spec:
   strategy:
     type: Recreate
   # Immutable, and predates this repo owning grafana: it was created by the
-  # arsfeld/argocd observability app. Changing it means deleting and
+  # observability app back when that app owned grafana. Changing it means deleting and
   # recreating the Deployment.
   selector:
     matchLabels:
@@ -34,7 +34,7 @@ spec:
                     operator: Exists
       containers:
         - name: grafana
-          image: grafana/grafana:13.2.7
+          image: grafana/grafana:13.3.2
           env:
             - name: GF_SECURITY_ADMIN_PASSWORD
               valueFrom:

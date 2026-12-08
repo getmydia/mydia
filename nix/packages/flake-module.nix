@@ -86,7 +86,7 @@
       # Pre-fetch npm dependencies (required for sandbox build)
       npmDeps = pkgs.fetchNpmDeps {
         src = ../../assets;
-        hash = "sha256-ZpbP4Ysw08a9/DRB3/xzZRLhbfl21T/G98rJIGm6RYM=";
+        hash = "sha256-24XjAke9eHUa+BScCpoO7jB4qV7/+ubTmBl/2N8Nwl0=";
       };
 
       # Tailwind CSS v4 standalone binary. nixpkgs does ship tailwindcss_4, but
@@ -444,7 +444,7 @@
 
       relayNpmDeps = pkgs.fetchNpmDeps {
         src = relayDir + "/assets";
-        hash = "sha256-9UZzOcVjgOo725daWQCxAG6gEy/E2n3HRYydJGg5fVM=";
+        hash = "sha256-jwE7ol1onc6v0Qdv47aL8N+HSkXX/HwtcwmTyNkQ0fE=";
       };
 
       metadataRelay = ciRelay.beamPackages.mixRelease {

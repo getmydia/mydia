@@ -156,7 +156,6 @@ void main() {
                     location: allServersRoot,
                     onNavigate: navigated.add,
                     visible: true,
-                    isOffline: false,
                   ),
                 ),
               ],

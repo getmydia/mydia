@@ -1,232 +1,170 @@
-# Metadata Relay Infrastructure
+# can-1
 
-Automated deployment of metadata-relay on OVHcloud VPS with k3s and external-dns.
+can-1 is the OVH VPS (Debian, single-node k3s) behind `relay.mydia.dev`, the
+iroh relay, `grafana.mydia.dev`, Plausible and the nix cache
+(`cache.mydia.dev`). Everything on it is described here, except secret values,
+which live in Bitwarden.
 
-## Architecture
+| Path | What it holds | Applied by |
+| --- | --- | --- |
+| `argocd/root.yaml` | the `can-1` root Application | `kubectl apply`, once |
+| `argocd/apps/` | every Application, and the `mydia-infra` ApplicationSet | the root Application |
+| `kubernetes/platform/` | ArgoCD itself, cert-manager issuers, external-dns, the `auth` sign-in proxy and landing page, the VictoriaMetrics stack, system-upgrade-controller | their Applications |
+| `kubernetes/apps/` | mydia's services: iroh-relay, monitoring (Grafana, Prometheus), nix-cache, oauth2-proxy, plausible | the `mydia-infra` ApplicationSet |
+| `kubernetes/apps/metadata-relay/` | the metadata relay | by hand; Keel moves its image (below) |
+| `secrets` | Bitwarden to cluster, for every Secret a person created | you |
+| `host/` | the public-interface firewall, a host file rather than a cluster object | by hand |
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         Cloudflare                               │
-│  ┌─────────────────┐                                            │
-│  │ relay.mydia.dev │                                            │
-│  └────────┬────────┘                                            │
-└───────────┼─────────────────────────────────────────────────────┘
-            │
-            │    DNS managed by
-            │    external-dns
-            ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    OVHcloud VPS ($4.20/mo)                       │
-│                    4 vCPU / 8GB RAM / Unlimited BW               │
-│  ┌───────────────────────────────────────────────────────────┐  │
-│  │                         k3s                                │  │
-│  │  ┌─────────────┐  ┌──────────────┐  ┌─────────────────┐   │  │
-│  │  │   Traefik   │  │ cert-manager │  │  external-dns   │   │  │
-│  │  │  (ingress)  │  │ (Let's Enc.) │  │  (Cloudflare)   │   │  │
-│  │  └─────────────┘  └──────────────┘  └─────────────────┘   │  │
-│  │                                                            │  │
-│  │  ┌─────────────────────────────────────────────────────┐  │  │
-│  │  │              metadata-relay (Phoenix)               │  │  │
-│  │  │                                                     │  │  │
-│  │  │  • TVDB/TMDB API proxy                             │  │  │
-│  │  │  • Device pairing via Redis                        │  │  │
-│  │  │  • SQLite database (persistent volume)             │  │  │
-│  │  └─────────────────────────────────────────────────────┘  │  │
-│  │                                                            │  │
-│  │  ┌─────────────────────────────────────────────────────┐  │  │
-│  │  │                     Keel                            │  │  │
-│  │  │           (auto-deploy on new images)               │  │  │
-│  │  └─────────────────────────────────────────────────────┘  │  │
-│  └───────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────┘
-```
+cert-manager, Headlamp and Keel come straight from their Helm charts; their
+Applications in `argocd/apps/` carry the chart version and values.
 
-## Cost
+## Deploying
 
-| Resource | Monthly Cost |
-|----------|-------------|
-| OVHcloud VPS-1 (4 vCPU, 8GB, unlimited BW) | $4.20 |
-| **Total** | **$4.20/month** |
+Merge to master. ArgoCD polls the repo and syncs within about three minutes.
+The root Application picks up new files in `argocd/apps/` too, so adding a
+service is a directory under `kubernetes/` plus an Application.
 
-## Prerequisites
+Two things a merge does not do:
 
-1. **OVHcloud Account** with API credentials
-2. **Cloudflare Account** with your domain configured
-3. **Local tools**: `kubectl`, `helm`, `ssh`, `uv` (Python)
+- **Delete.** The root Application and the mydia apps run with `prune: false`.
+  Removing a manifest leaves the live object behind; delete it by hand after
+  the merge. Moving a resource between apps leaves the old app's
+  `argocd.argoproj.io/tracking-id` annotation on it: rewrite it to name the
+  new owner, or both apps report a SharedResourceWarning.
+- **Deploy metadata-relay.** Keel owns its image tag at runtime, and the tag
+  in `deployment.yaml` is deliberately stale, so it is not an ArgoCD app. A
+  relay release is a `metadata-relay-v*` tag (see `metadata-relay/CLAUDE.md`);
+  Keel rolls it out within five minutes. Change its other manifests with
+  `kubectl apply -f <file>`, never `apply -k` on the directory, which would
+  roll the image back until Keel's next poll.
 
-## Quick Start
+## Secrets
 
-### 1. Create OVH API Credentials
-
-Go to https://api.us.ovhcloud.com/createToken/ and create a token with:
-- **GET/POST/PUT** on `/vps/*`
-- **GET/POST** on `/order/*`
-- **GET** on `/me/*`
-
-Copy `ovh.conf.example` to `ovh.conf` and fill in your credentials:
+Secret values are never in git. The source of truth is the Bitwarden folder
+`can-1`: one Secure Note per Kubernetes Secret, named `<namespace>/<secret>`,
+whose notes hold the keys as `KEY=value` lines.
 
 ```bash
-cp infra/ovh.conf.example infra/ovh.conf
-# Edit infra/ovh.conf with your API keys
+rbw unlock
+infra/secrets diff                          # which keys differ (names only, never values)
+infra/secrets apply                         # every item in the folder
+infra/secrets apply plausible/plausible-secrets
 ```
 
-### 2. Create Cloudflare API Token
+`apply` uses server-side apply with field manager `infra-secrets`: it adds,
+changes and removes only the keys it wrote, so a key set on the live Secret by
+hand survives, and `diff` reports it as "extra". It renders every item before
+writing any, so one malformed item changes nothing.
 
-Go to https://dash.cloudflare.com/profile/api-tokens and create a token with:
-- **Zone:DNS:Edit** permission for your domain
+To add or change a secret, edit the item in the Bitwarden web vault or app,
+then `infra/secrets apply <ns>/<name>` and restart whatever reads it. `rbw`
+cannot create items on our Vaultwarden (1.37.5 rejects ciphers without
+`encryptedFor`, which rbw 1.15 does not send), so `infra/secrets seed`, the
+one-time import from the cluster, writes through the official `bw` CLI.
 
-### 3. Configure Deployment
+Secrets a controller generates are not in Bitwarden and need nothing on a
+rebuild: cert-manager's CA and ACME account keys, TLS certificates, ArgoCD's
+own secrets and service-account tokens.
 
-```bash
-cp infra/config.yaml.example infra/config.yaml
-# Edit infra/config.yaml with your settings
-```
+The three Secrets that used to be SOPS files in the old platform repo
+(`auth/oauth2-proxy`, `cert-manager/cloudflare-api-token`,
+`external-dns/cloudflare-api-token`) carry
+`argocd.argoproj.io/sync-options: Prune=false`. Leave it: their apps prune.
 
-Generate secrets:
-```bash
-# Generate relay secret
-openssl rand -hex 32
-```
+## Updates
 
-### 4. Deploy
+- **Container images**: Dependabot, weekly, for the directories listed in
+  `.github/dependabot.yml`. That file also lists what is left out on purpose
+  and why (metadata-relay, iroh-relay, niks3, external-dns).
+- **Helm charts and release URLs** (cert-manager, Headlamp, Keel, ArgoCD,
+  system-upgrade-controller): Renovate, weekly, through
+  `.github/workflows/infra-renovate.yml`. Patch bumps merge on their own once
+  every check is green (`dependabot-auto-merge.yml`); anything bigger waits
+  for a human. Keel's `image.tag` value is not seen by Renovate: bump it with
+  the chart.
+- **k3s and its bundled Traefik**: system-upgrade-controller, newest patch on
+  the channel in `kubernetes/platform/system-upgrade/k3s-plan.yaml`,
+  Monday to Thursday 02:00-03:30 UTC.
+- **Debian**: unattended-upgrades on the host, rebooting at 04:00 UTC when
+  needed.
 
-```bash
-# Full deployment (provisions VPS, installs k3s, deploys everything)
-./infra/deploy
+Grafana alerts on stalled updates, by email to ops@mydia.dev
+(`kubernetes/apps/monitoring/grafana-alerting-configmap.yaml`).
 
-# Or step by step
-./infra/deploy --phase vps         # Provision/find VPS
-./infra/deploy --phase kubeconfig  # Install k3s, get kubeconfig
-./infra/deploy --phase kubernetes  # Install Traefik, cert-manager, external-dns, ArgoCD
-./infra/deploy --phase app         # Deploy metadata-relay
-./infra/deploy --phase verify      # Check health
-```
+## Access
 
-### 5. Verify
+`ssh root@can-1` over Tailscale. The kube context is `k3s-can1`. Its client
+certificate expires; refresh it from `/etc/rancher/k3s/k3s.yaml` on the host
+(`kubectl config set-cluster` / `set-credentials --embed-certs`), or run
+`ssh can-1 sudo k3s kubectl ...` meanwhile.
 
-```bash
-# Check status
-./infra/deploy --status
+ArgoCD (`/argocd`), Headlamp (`/headlamp`) and the landing page are on
+`https://can-1.bat-boa.ts.net` over Tailscale, behind the `auth` sign-in proxy.
 
-# Check health endpoint
-curl https://relay.mydia.dev/health
-```
+## Rebuilding from nothing
 
-## Commands
+1. A Debian VPS on Tailscale. Install the firewall before k3s so the API
+   server and kubelet are never public:
+   ```bash
+   scp infra/host/public-guard.nft root@<host>:/etc/nftables.d/
+   scp infra/host/public-guard.service root@<host>:/etc/systemd/system/
+   ssh root@<host> 'mkdir -p /etc/systemd/system/k3s.service.d'
+   scp infra/host/k3s-requires-public-guard.conf \
+     root@<host>:/etc/systemd/system/k3s.service.d/public-guard.conf
+   ssh root@<host> 'systemctl daemon-reload && systemctl enable --now public-guard'
+   ```
+   The drop-in makes k3s refuse to start while the rules are not loaded.
+   It is a denylist in its own table: it drops new connections on `ens3` to
+   SSH, LLMNR (5355), the API server, the kubelet, the node exporter,
+   flannel's VXLAN port and the NodePort range, and nothing else. Never
+   `flush ruleset` on this host: kube-proxy and flannel keep their rules in
+   nftables too.
+2. k3s, on the channel `k3s-plan.yaml` names, bound to the Tailscale address
+   (`<ts-ip>`, from `tailscale ip -4`) the way can-1 runs it:
+   ```bash
+   ssh root@<host> "curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=v1.36 \
+     INSTALL_K3S_EXEC='server --node-ip=<ts-ip> --advertise-address=<ts-ip> \
+       --flannel-iface=tailscale0 --tls-san=<ts-ip> --tls-san=<public-ip>' sh -"
+   ```
+   Copy `/etc/rancher/k3s/k3s.yaml` into your kubeconfig as context
+   `k3s-can1`, with the server changed to `https://<ts-ip>:6443` (a name the
+   API certificate covers through `--tls-san`).
+3. The metadata-relay namespace, which no ArgoCD app creates, then ArgoCD,
+   then the root Application, which brings up everything else:
+   ```bash
+   kubectl --context k3s-can1 apply -f infra/kubernetes/apps/metadata-relay/namespace.yaml
+   kubectl --context k3s-can1 apply --server-side -k infra/kubernetes/platform/argocd
+   kubectl --context k3s-can1 apply -f infra/argocd/root.yaml
+   ```
+4. Secrets, once ArgoCD has created the namespaces (`kubectl get ns` lists
+   every namespace in `infra/secrets diff`'s output):
+   ```bash
+   infra/secrets apply
+   ```
+   Pods that started without their Secret need a `rollout restart`.
+5. metadata-relay, by hand:
+   ```bash
+   kubectl --context k3s-can1 apply -k infra/kubernetes/apps/metadata-relay
+   ```
+   Keel moves it to the newest image within five minutes.
+6. DNS: external-dns writes the Cloudflare records, but the public address
+   `149.56.129.39` is hard-coded as the record target in several manifests
+   (`grep -rn 149.56.129.39 infra/`). On a new address, change them all in
+   one PR; external-dns follows within a minute of the sync. The tailnet
+   name in `kubernetes/platform/auth/oauth2-proxy.yaml`'s `--redirect-url`
+   changes only if the Tailscale machine name does.
 
-```bash
-# Full deployment
-./infra/deploy
-
-# Dry run (see what would happen)
-./infra/deploy --dry-run
-
-# Run specific phase
-./infra/deploy --phase kubernetes
-
-# Skip phases
-./infra/deploy --skip vps --skip kubeconfig
-
-# Check status
-./infra/deploy --status
-```
-
-## Directory Structure
-
-```
-infra/
-├── deploy                 # Main deployment script (Python/uv)
-├── config.yaml.example    # Configuration template
-├── ovh.conf.example       # OVH API credentials template
-├── README.md              # This file
-└── kubernetes/
-    ├── cert-manager/
-    │   ├── values.yaml         # Helm values
-    │   └── cluster-issuer.yaml # Let's Encrypt issuers
-    └── apps/
-        └── metadata-relay/
-            ├── namespace.yaml
-            ├── deployment.yaml
-            ├── service.yaml
-            ├── ingress.yaml
-            ├── configmap.yaml
-            ├── pvc.yaml
-            └── secret.yaml.example
-```
-
-## How It Works
-
-1. **VPS Phase**: Uses OVH API to find existing VPS or order a new one
-2. **Kubeconfig Phase**: Installs k3s via SSH, fetches kubeconfig
-3. **Kubernetes Phase**: Installs via Helm:
-   - Traefik (ingress controller)
-   - cert-manager (Let's Encrypt TLS)
-   - external-dns (automatic Cloudflare DNS)
-   - Keel (auto-deploy on new images)
-4. **App Phase**: Deploys metadata-relay manifests
-5. **Verify Phase**: Checks health endpoint
-
-## Auto-Deploy
-
-Keel watches for new container images and automatically updates deployments.
-When a new `metadata-relay` image is pushed to GHCR, Keel triggers a rolling update.
-
-The deployment is annotated with:
-```yaml
-keel.sh/policy: major      # Update on any new semver version
-keel.sh/trigger: poll      # Poll registry for new images
-keel.sh/pollSchedule: "@every 5m"
-```
-
-## DNS Management
-
-DNS is managed automatically by **external-dns**:
-- When an Ingress is created with a hostname, external-dns creates the DNS record in Cloudflare
-- When an Ingress is deleted, the DNS record is removed
-- No manual DNS configuration needed
+Persistent data (the relay's SQLite database, Grafana, Plausible's Postgres
+and ClickHouse, the nix cache's Postgres) lives on local-path volumes on the
+host and is not covered by this runbook. Restore it into the PVCs before
+step 3 brings the workloads up, or start empty.
 
 ## Troubleshooting
 
-### Can't connect to VPS via SSH
 ```bash
-# Check VPS status
-./infra/deploy --status
-
-# Manually SSH
-ssh root@<vps-ip>
-```
-
-### kubectl not connecting
-```bash
-# Re-fetch kubeconfig
-./infra/deploy --phase kubeconfig
-```
-
-### Pods not starting
-```bash
-kubectl get pods -A
-kubectl describe pod <pod-name> -n <namespace>
-kubectl logs <pod-name> -n <namespace>
-```
-
-### Certificate not issued
-```bash
-kubectl get certificates -A
-kubectl describe certificate metadata-relay-tls -n metadata-relay
-kubectl logs -n cert-manager -l app=cert-manager
-```
-
-### DNS not updating
-```bash
-kubectl logs -n external-dns -l app.kubernetes.io/name=external-dns
-```
-
-## Keel Dashboard
-
-Keel provides a simple web UI for monitoring deployments:
-```bash
-# Port-forward to access Keel UI
-kubectl port-forward -n kube-system svc/keel 9300:9300
-
-# Access at http://localhost:9300
+kubectl --context k3s-can1 -n argocd get applications      # sync and health per app
+kubectl --context k3s-can1 get certificates -A             # TLS
+kubectl --context k3s-can1 -n cert-manager logs deploy/cert-manager
+kubectl --context k3s-can1 -n external-dns logs deploy/external-dns
+kubectl --context k3s-can1 -n kube-system port-forward svc/keel 9300:9300
 ```

@@ -1,0 +1,38 @@
+# Upgrades the k3s server (and with it containerd, runc and the bundled
+# Traefik) to the newest patch release on the v1.36 channel.
+#
+# The channel pins the minor version on purpose: a Kubernetes minor upgrade
+# can remove APIs, so moving to v1.37 is a deliberate edit of `channel`, not
+# something that happens overnight.
+#
+# can-1 is a single node, so an upgrade restarts the control plane and every
+# workload briefly. The window keeps that inside the quiet hours and clear of
+# unattended-upgrades' 04:00 UTC reboot.
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-server
+  namespace: system-upgrade
+spec:
+  concurrency: 1
+  cordon: true
+  channel: https://update.k3s.io/v1-release/channels/v1.36
+  serviceAccountName: system-upgrade
+  nodeSelector:
+    matchExpressions:
+      - key: node-role.kubernetes.io/control-plane
+        operator: In
+        values: ["true"]
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+    - key: CriticalAddonsOnly
+      operator: Exists
+  window:
+    days: ["monday", "tuesday", "wednesday", "thursday"]
+    startTime: "02:00"
+    endTime: "03:30"
+    timeZone: UTC
+  upgrade:
+    image: rancher/k3s-upgrade

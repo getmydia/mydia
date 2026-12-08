@@ -42,7 +42,6 @@ Future<void> _pump(WidgetTester tester, {required bool native}) async {
             shellCurrent: true,
             location: '/',
             entries: kDockNavEntries,
-            isOffline: false,
             showBackToMydia: false,
             settingsBadge: null,
             onNavigate: (_) {},

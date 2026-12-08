@@ -40,6 +40,19 @@ void main() {
     expect(connection.status.value, SourceConnectionStatus.local);
   });
 
+  test('a failed request checks again and reports unreachable', () async {
+    var up = true;
+    final connection = SingleConnection(
+      connection: lan,
+      probe: (_) async => up,
+    );
+    expect(await connection.base(), lan.uri);
+    up = false;
+    connection.reportFailure(lan.uri);
+    await pumpEventQueue();
+    expect(connection.status.value, SourceConnectionStatus.unreachable);
+  });
+
   test(
     'base after dispose fails cleanly and leaves the notifier alone',
     () async {

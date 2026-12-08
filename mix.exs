@@ -223,7 +223,7 @@ defmodule Mydia.MixProject do
       {:websockex, "~> 0.5"},
 
       # WASM plugin runtime (wasmtime via Rustler NIF) + pooling
-      {:wasmex, "~> 0.14"},
+      {:wasmex, "~> 0.18"},
       {:nimble_pool, "~> 1.1"},
 
       # Utilities
@@ -257,7 +257,7 @@ defmodule Mydia.MixProject do
       # CORS support for cross-origin API requests (standalone player)
       {:corsica, "~> 2.1"},
 
-      # Rustler for the p2p NIF (native crate is on rustler 0.38.0; wasmex 0.15 needs ~> 0.38)
+      # Rustler for the p2p NIF (native crate is on rustler 0.38.0; wasmex 0.18 needs ~> 0.38)
       {:rustler, "~> 0.38", runtime: false},
 
       # GraphQL
@@ -325,7 +325,7 @@ defmodule Mydia.MixProject do
   # A version bump stops at the pin rather than silently dropping the fix:
   # whoever bumps rebases the patch or retires it.
   @dep_patches [
-    {:wasmex, "0.15.1", "patches/wasmex/component-precompile-and-deserialize.patch"}
+    {:wasmex, "0.18.1", "patches/wasmex/isa-baseline.patch"}
   ]
 
   # Runs after every `mix deps.get`, so dev, CI and the Docker image all build

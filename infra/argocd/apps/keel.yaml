@@ -1,0 +1,41 @@
+# Keel rolls metadata-relay forward when a new image tag lands in GHCR
+# (keel.sh/* annotations on its Deployment). metadata-relay stays outside
+# ArgoCD because of it; see mydia-infra.yaml.
+#
+# Adopted on 2026-12-07 from a hand-run `helm install` of chart 1.0.5 with
+# the image later bumped by hand; these values render it byte for byte.
+# image.tag pins the app version the chart would otherwise pick (0.19.1 for
+# 1.0.5): bump both together, Renovate only sees the chart version.
+#
+# prune is off: an empty render must not delete the controller that deploys
+# the relay.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keel
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.keel.sh
+    chart: keel
+    targetRevision: 1.0.5
+    helm:
+      releaseName: keel
+      values: |
+        basicauth:
+          enabled: false
+        service:
+          enabled: true
+          type: ClusterIP
+        image:
+          tag: 0.20.0
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

@@ -1,0 +1,10 @@
+# Rancher's system-upgrade-controller keeps k3s on the latest patch release of
+# its minor line. Renovate bumps the controller version below; the k3s version
+# itself comes from the channel in k3s-plan.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/crd.yaml
+  - https://github.com/rancher/system-upgrade-controller/releases/download/v0.21.1/system-upgrade-controller.yaml
+  - k3s-plan.yaml

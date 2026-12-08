@@ -165,7 +165,6 @@ NativeSidebar nativeSidebarFor({
   required List<SourceNavEntry> entries,
   required List<NativeSidebarServer> servers,
   required bool canFilter,
-  required bool isOffline,
   required bool showBackToMydia,
   required String? sourceHeader,
   String? settingsBadge,
@@ -186,8 +185,6 @@ NativeSidebar nativeSidebarFor({
     title: l10n.navEntryLabel(entry),
     symbol: nativeSidebarSymbol(entry.id),
     badge: entry.id == 'settings' ? settingsBadge : null,
-    // The Flutter rows' offline rule (`SidebarContent._buildRow`).
-    enabled: !isOffline || entry.id == 'downloads',
     inTabBar: entry.id == 'search' || barIds.contains(entry.id),
   );
 
@@ -202,7 +199,6 @@ NativeSidebar nativeSidebarFor({
           id: kNewFilterId,
           title: l10n.navNewFilter,
           symbol: 'plus',
-          enabled: !isOffline,
           kind: NativeSidebarItemKind.action,
         )
       : null;
@@ -261,7 +257,6 @@ NativeSidebar nativeSidebarFor({
             id: serverItemId(server.id),
             title: server.name,
             symbol: 'server.rack',
-            enabled: !isOffline,
           ),
       ],
     ),

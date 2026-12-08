@@ -1,0 +1,58 @@
+---
+# IngressRoute for oauth2-proxy callback and sign-in
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: oauth2-proxy
+  namespace: auth
+spec:
+  entryPoints:
+    - web
+    - websecure
+  routes:
+    - match: PathPrefix(`/oauth2`)
+      kind: Rule
+      services:
+        - name: oauth2-proxy
+          port: 4180
+---
+# Landing page with links to all services
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: landing-page
+  namespace: auth
+spec:
+  entryPoints:
+    - web
+    - websecure
+  routes:
+    - match: Path(`/`)
+      kind: Rule
+      middlewares:
+        - name: oauth2-proxy-signin
+        - name: oauth2-proxy-auth
+      services:
+        - name: landing-page
+          port: 80
+---
+# Headlamp IngressRoute (cross-namespace)
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: headlamp
+  namespace: auth
+spec:
+  entryPoints:
+    - web
+    - websecure
+  routes:
+    - match: PathPrefix(`/headlamp`)
+      kind: Rule
+      middlewares:
+        - name: oauth2-proxy-signin
+        - name: oauth2-proxy-auth
+      services:
+        - name: headlamp
+          namespace: headlamp
+          port: 80

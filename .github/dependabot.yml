@@ -59,7 +59,8 @@ updates:
   #   fine       fineVersion and its sha256; arrives through lazy_html
   #   lazy_html  the lexbor override copies into a directory named after the
   #              commit lazy_html's Makefile expects
-  #   wasmex     wasmexVersion and four per-platform NIF hashes
+  #   wasmex     patches/wasmex/isa-baseline.patch, @dep_patches in mix.exs and
+  #              nix/wasmex-Cargo.lock move with it
   #   heroicons  fetchFromGitHub rev and hash
   - package-ecosystem: mix
     directory: /
@@ -287,9 +288,10 @@ updates:
 
   # --- infra: image tags in the can-1 Kubernetes manifests -------------------
   #
-  # ArgoCD deploys these directories from master (arsfeld/argocd,
-  # apps/mydia-infra.yaml), so merging one of these pull requests is the
-  # deploy. Weekly rather than monthly because these images face the
+  # ArgoCD deploys these directories from master (infra/argocd/apps/), so
+  # merging one of these pull requests is the deploy. Helm chart versions and
+  # release URLs are Renovate's (.github/renovate.json), which Dependabot
+  # cannot read. Weekly rather than monthly because these images face the
   # internet and Docker images get no Dependabot security updates.
   #
   # Left out or ignored, and bumped by hand:
@@ -299,12 +301,15 @@ updates:
   #                   check misses the panic-on-traffic class (its README).
   #   niks3           niks3.yaml is rendered from niks3-values.yaml, which
   #                   Dependabot cannot read, so render.sh would undo a bump.
+  #   external-dns    pinned back to v0.14.2 after v0.24.0 misbehaved on can-1.
   - package-ecosystem: docker
     directories:
       - /infra/kubernetes/apps/monitoring
       - /infra/kubernetes/apps/nix-cache
       - /infra/kubernetes/apps/oauth2-proxy
       - /infra/kubernetes/apps/plausible
+      - /infra/kubernetes/platform/auth
+      - /infra/kubernetes/platform/observability
     schedule:
       interval: weekly
     groups:

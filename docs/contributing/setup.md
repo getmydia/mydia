@@ -156,7 +156,7 @@ Database → Tests, with a compact per-step summary.
 
 Pre-commit hooks are managed by devenv (`git-hooks.hooks` in `devenv.nix`) and
 installed automatically when you enter the shell. They lint Rust (cargo
-fmt/clippy against the pinned 1.96.0 toolchain), the WASM plugin guests, and
+fmt/clippy against the pinned toolchain in `rust-toolchain.toml`), the WASM plugin guests, and
 Elixir/Dart formatting. No `nix develop` needed. devenv owns the generated
 `.pre-commit-config.yaml` (git-ignored); edit `devenv.nix` to change hooks.
 

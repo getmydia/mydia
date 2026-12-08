@@ -16,7 +16,6 @@ Future<List<String>> _pump(
   WidgetTester tester, {
   bool withMovies = true,
   bool downloadSupported = true,
-  bool isOffline = false,
   bool showBackToMydia = false,
 }) async {
   final source = FakeCapableSource();
@@ -45,7 +44,6 @@ Future<List<String>> _pump(
             location: '/s/${fakeSourceId.value}',
             onNavigate: navigations.add,
             entries: entries,
-            isOffline: isOffline,
             showBackToMydia: showBackToMydia,
           ),
         ),

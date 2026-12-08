@@ -102,7 +102,6 @@ Future<_Harness> _pump(
             location: location,
             onNavigate: navigated.add,
             visible: true,
-            isOffline: false,
           ),
         ),
       ),
