@@ -92,7 +92,7 @@
 
 - [ ] **Step 1:** Copy and edit as above. `grep -rn -E 'sops|ksops|ENC\[|arsfeld/argocd' infra/` prints nothing.
 - [ ] **Step 2: Build check.** For each platform dir: `kubectl kustomize infra/kubernetes/platform/<x> > /dev/null`. Expected: exit 0 with no `--enable-alpha-plugins`.
-- [ ] **Step 3: Live diff.** For each platform dir: `kubectl kustomize ... | kubectl --context k3s-can1 diff --server-side --field-manager=argocd-controller -f -`. Expected: no changes, except `argocd-repo-server` (ksops initContainer, `custom-tools`/`age-key` volumes and env removed) and `argocd-cm` (`kustomize.buildOptions` removed). Paste anything else into the PR description and resolve it before continuing.
+- [ ] **Step 3: Live diff.** For each platform dir: `kubectl kustomize ... | kubectl --context k3s-can1 diff --server-side --field-manager=argocd-controller -f -`. Expected (filtering out `argocd.argoproj.io/tracking-id`, which only ArgoCD adds): no changes at all. The ksops fields do not show as removals because `kubectl`, `kubectl-replace` and `kubectl-patch` co-own them from the original hand setup, and server-side apply only drops a field no manager owns; Task 7 removes them by hand. (Checked 2026-12-07: empty for all six.) Paste anything else into the PR description and resolve it before continuing.
 - [ ] **Step 4: Commit** as `feat(infra): move the can-1 platform and ArgoCD apps from arsfeld/argocd`.
 
 ### Task 4: Adopt Keel
@@ -127,11 +127,12 @@
 - [ ] **Step 2:** Push `HEAD:worktree-infra-merge-argocd`, open the PR (not draft) with the Task 3 Step 3 diff summary. Babysit CI and CodeRabbit. The user merges by hand.
 - [ ] **Step 3:** `git fetch origin && git ls-tree --name-only origin/master infra/argocd/apps/ infra/kubernetes/platform/` lists every file from Tasks 3 and 4.
 - [ ] **Step 4: Cutover.** `kubectl --context k3s-can1 apply -f infra/argocd/root.yaml`.
-- [ ] **Step 5:** Within 5 minutes: `kubectl -n argocd get applications` shows `can-1`, `keel` and the 13 existing apps all Synced/Healthy; `kubectl -n argocd get application <each> -o jsonpath='{.spec.source.repoURL}'` is `https://github.com/getmydia/mydia.git` for all but the two Helm-chart apps; `argocd-repo-server` has no `install-ksops` initContainer.
+- [ ] **Step 5:** Within 5 minutes: `kubectl -n argocd get applications` shows `can-1`, `keel` and the 13 existing apps all Synced/Healthy; `kubectl -n argocd get application <each> -o jsonpath='{.spec.source.repoURL}'` is `https://github.com/getmydia/mydia.git` for all but the two Helm-chart apps. `argocd-repo-server` still has its `install-ksops` initContainer (see Task 3 Step 3); Task 7 removes it.
 - [ ] **Step 6:** `infra/secrets diff` → 11 × `ok`. `kubectl get certificate -A` all Ready. `curl -sfo /dev/null -w '%{http_code}\n'` on `https://relay.mydia.dev/health`, `https://grafana.mydia.dev`, `https://cache.mydia.dev/nix-cache-info` returns 200 (grafana may 302 to sign-in).
 
 ### Task 7: Retire `arsfeld/argocd` (ask the user before each step; all are outward-facing)
 
-- [ ] **Step 1:** Delete the now-unused secrets: `argocd/age-key`, and `argocd/argocd-repo-creds` and `argocd/github-creds` after confirming their `url` key names only `arsfeld/argocd` (print the url, never the password).
-- [ ] **Step 2:** In `~/Code/argocd`, replace `README.md` with a pointer to `getmydia/mydia` `infra/`, commit, push, then `gh repo archive arsfeld/argocd`.
-- [ ] **Step 3:** Update memory `reference_can1_auto_updates` (Renovate and system-upgrade now live in mydia) and `reference_relay_deploys_only_on_tag_manifest_stale` (no `infra/deploy`).
+- [ ] **Step 1: Remove ksops by hand, before deleting `age-key`.** Deleting the Secret first leaves the next repo-server pod stuck in ContainerCreating on its `age-key` volume, which halts every sync. JSON-patch `deploy/argocd-repo-server` to remove the `install-ksops` initContainer, the `custom-tools` and `age-key` volumes, their two mounts on the `argocd-repo-server` container, and the `SOPS_AGE_KEY_FILE`, `XDG_CONFIG_HOME` and `PATH` env entries the ksops patch added (resolve each index from the live object first); remove `kustomize.buildOptions` from `cm/argocd-cm`. Expected: repo-server rolls out Ready, `kubectl -n argocd get applications` all Synced, and `kubectl diff` of `infra/kubernetes/platform/argocd` stays empty.
+- [ ] **Step 2:** Delete the now-unused secrets: `argocd/age-key`, and `argocd/argocd-repo-creds` and `argocd/github-creds` after confirming their `url` key names only `arsfeld/argocd` (print the url, never the password).
+- [ ] **Step 3:** In `~/Code/argocd`, replace `README.md` with a pointer to `getmydia/mydia` `infra/`, commit, push, then `gh repo archive arsfeld/argocd`.
+- [ ] **Step 4:** Update memory `reference_can1_auto_updates` (Renovate and system-upgrade now live in mydia) and `reference_relay_deploys_only_on_tag_manifest_stale` (no `infra/deploy`).

@@ -1,0 +1,43 @@
+# mydia's can-1 services, deployed from getmydia/mydia master. Merging a
+# change there (Dependabot's image bumps included) is the deploy.
+#
+# metadata-relay is not here: Keel owns its image tag at runtime (keel.sh/*
+# annotations), and the tag in its manifest is deliberately stale, so ArgoCD
+# would fight Keel.
+#
+# prune is off while these are adopted from hand-applied state; turn it on
+# per app once a sync has shown nothing would be deleted.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: mydia-infra
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - app: iroh-relay
+          - app: monitoring
+          - app: nix-cache
+          - app: oauth2-proxy
+          - app: plausible
+  template:
+    metadata:
+      name: "mydia-{{ .app }}"
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/getmydia/mydia.git
+        targetRevision: master
+        path: "infra/kubernetes/apps/{{ .app }}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ .app }}"
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - ServerSideApply=true

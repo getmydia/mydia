@@ -1,0 +1,10 @@
+# Local settings layered over the upstream ConfigMaps.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cmd-params-cm
+data:
+  # Served from /argocd behind Traefik, which terminates TLS.
+  server.basehref: /argocd
+  server.rootpath: /argocd
+  server.insecure: "true"

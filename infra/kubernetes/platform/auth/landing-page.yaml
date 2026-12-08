@@ -1,0 +1,118 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: landing-page
+  namespace: auth
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Cluster Dashboard</title>
+      <style>
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          max-width: 800px;
+          margin: 50px auto;
+          padding: 20px;
+          background: #0f172a;
+          color: #e2e8f0;
+        }
+        h1 { color: #f8fafc; margin-bottom: 30px; }
+        .services {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+          gap: 20px;
+        }
+        .service {
+          background: #1e293b;
+          border-radius: 8px;
+          padding: 20px;
+          text-decoration: none;
+          color: inherit;
+          transition: transform 0.2s, background 0.2s;
+        }
+        .service:hover {
+          background: #334155;
+          transform: translateY(-2px);
+        }
+        .service h2 { margin: 0 0 8px 0; color: #38bdf8; }
+        .service p { margin: 0; font-size: 14px; color: #94a3b8; }
+        .user-info {
+          background: #1e293b;
+          padding: 15px;
+          border-radius: 8px;
+          margin-bottom: 30px;
+        }
+      </style>
+    </head>
+    <body>
+      <div class="user-info">
+        Logged in via Tailscale
+      </div>
+      <h1>Cluster Services</h1>
+      <div class="services">
+        <a href="/argocd" class="service">
+          <h2>ArgoCD</h2>
+          <p>GitOps continuous delivery</p>
+        </a>
+        <a href="/grafana" class="service">
+          <h2>Grafana</h2>
+          <p>Metrics and dashboards</p>
+        </a>
+        <a href="/headlamp" class="service">
+          <h2>Headlamp</h2>
+          <p>Kubernetes dashboard</p>
+        </a>
+      </div>
+    </body>
+    </html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: landing-page
+  namespace: auth
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: landing-page
+  template:
+    metadata:
+      labels:
+        app: landing-page
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: html
+              mountPath: /usr/share/nginx/html
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "10m"
+            limits:
+              memory: "32Mi"
+              cpu: "50m"
+      volumes:
+        - name: html
+          configMap:
+            name: landing-page
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: landing-page
+  namespace: auth
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 80
+  selector:
+    app: landing-page

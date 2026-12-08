@@ -1,0 +1,48 @@
+---
+# Traefik ForwardAuth middleware for oauth2-proxy
+# This middleware checks authentication before forwarding requests
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: oauth2-proxy-auth
+  namespace: auth
+spec:
+  forwardAuth:
+    address: http://oauth2-proxy.auth.svc.cluster.local:4180/oauth2/auth
+    trustForwardHeader: true
+    authResponseHeaders:
+      - X-Auth-Request-User
+      - X-Auth-Request-Email
+      - X-Auth-Request-Access-Token
+      - Authorization
+---
+# Strip path prefix middleware for services that don't expect a prefix
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-grafana-prefix
+  namespace: auth
+spec:
+  stripPrefix:
+    prefixes:
+      - /grafana
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-argocd-prefix
+  namespace: auth
+spec:
+  stripPrefix:
+    prefixes:
+      - /argocd
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-headlamp-prefix
+  namespace: auth
+spec:
+  stripPrefix:
+    prefixes:
+      - /headlamp
