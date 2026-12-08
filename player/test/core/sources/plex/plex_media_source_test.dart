@@ -88,6 +88,15 @@ void main() {
     expect(b.connection.refetches, [false]);
   });
 
+  test('a connection check forwards refetch when asked', () async {
+    final b = build();
+    expect(
+      await b.source.checkConnection(refetch: true),
+      ConnectionCheckResult.completed,
+    );
+    expect(b.connection.refetches, [true]);
+  });
+
   test('skip segments come from the episode markers', () async {
     final b = build();
     b.server.markers = [

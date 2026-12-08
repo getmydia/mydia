@@ -13,6 +13,7 @@ import '../downloads/download_providers.dart';
 import '../downloads/download_service.dart';
 import 'all_servers_inclusion.dart';
 import 'cache/source_cache.dart';
+import 'connection/source_reconnector.dart' show sourceReconnectorProvider;
 import '../p2p/peer_files_host.dart'
     show hasHiddenServer, peerFilesHostProvider;
 import 'files/files_providers.dart'
@@ -579,6 +580,11 @@ final activeSourceIdProvider = Provider<SourceId?>((ref) {
       sources.firstOrNull?.id;
 });
 
+/// Builds a [MediaSource] for a stored [Source]. Overridable in tests.
+final mediaSourceBuilderProvider = Provider<MediaSource Function(Ref, Source)>(
+  (_) => buildThirdPartySource,
+);
+
 /// The [MediaSource] for [id], or null when no such source exists, or when
 /// it cannot be built on this launch (a files source whose storage failed to
 /// open), so the lists that read every source carry on without it.
@@ -594,8 +600,13 @@ final mediaSourceProvider = Provider.family<MediaSource?, SourceId>((ref, id) {
   if (!exists) return null;
   final source = ref.read(sourcesProvider).firstWhere((s) => s.id == id);
   if (!canBuildSource(ref, source)) return null;
-  final MediaSource media = buildThirdPartySource(ref, source);
-  ref.onDispose(media.dispose);
+  final MediaSource media = ref.read(mediaSourceBuilderProvider)(ref, source);
+  final reconnector = ref.read(sourceReconnectorProvider);
+  reconnector.attach(id, media);
+  ref.onDispose(() {
+    reconnector.detach(id, media);
+    media.dispose();
+  });
   return media;
 });
 

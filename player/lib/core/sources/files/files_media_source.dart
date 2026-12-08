@@ -215,7 +215,10 @@ class FilesMediaSource extends MediaSource
   }
 
   @override
-  Future<void> checkConnection() => probe();
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) async {
+    await probe();
+    return ConnectionCheckResult.completed;
+  }
 
   /// Checks the backend: reachable is `local`; a refused credential or a
   /// lost folder permission flags the account for sign-in. Browsing reads the

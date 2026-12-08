@@ -51,15 +51,17 @@ const jellyfinSid = SourceId(
 ({
   JellyfinMediaSource source,
   FakeJellyfinServer server,
+  FixedConnection connection,
   List<int> unauthorized,
 })
 build() {
   final server = FakeJellyfinServer();
+  final connection = FixedConnection(FakeJellyfinServer.base);
   final unauthorized = <int>[];
   final source = JellyfinMediaSource(
     source: jellyfinRecord.sources.single,
     client: JellyfinClient(
-      connection: FixedConnection(FakeJellyfinServer.base),
+      connection: connection,
       http: SourceHttp(client: server.client),
       identity: () async => identity,
       token: () async => FakeJellyfinServer.token,
@@ -67,7 +69,12 @@ build() {
       onUnauthorized: () => unauthorized.add(1),
     ),
   );
-  return (source: source, server: server, unauthorized: unauthorized);
+  return (
+    source: source,
+    server: server,
+    connection: connection,
+    unauthorized: unauthorized,
+  );
 }
 
 void main() {
@@ -110,6 +117,16 @@ void main() {
       contains('Token="${FakeJellyfinServer.token}"'),
     );
     expect(plan.url, isNot(contains(FakeJellyfinServer.token)));
+  });
+
+  test('checkConnection defaults refetch to false and forwards true', () async {
+    final b = build();
+    expect(await b.source.checkConnection(), ConnectionCheckResult.completed);
+    expect(
+      await b.source.checkConnection(refetch: true),
+      ConnectionCheckResult.completed,
+    );
+    expect(b.connection.refetches, [false, true]);
   });
 
   test('lists film and show libraries, not music', () async {

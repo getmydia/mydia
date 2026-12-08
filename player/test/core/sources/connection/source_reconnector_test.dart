@@ -22,25 +22,34 @@ const _id = SourceId('acc1:owner:aa11');
 class _Scripted extends FakeMediaSource {
   _Scripted({
     SourceConnectionStatus status = SourceConnectionStatus.unreachable,
-  }) : super(id: _id) {
+    this.kind = SourceKind.plex,
+    super.id = _id,
+  }) {
     setStatus(status);
   }
 
+  @override
+  final SourceKind kind;
   int checks = 0;
+  final refetches = <bool>[];
 
   /// What the next check finds. Null leaves the status alone.
   SourceConnectionStatus? answer;
+  ConnectionCheckResult result = ConnectionCheckResult.completed;
 
   /// When set, a check waits for it before answering.
   Completer<void>? hold;
+  final holds = <Completer<void>>[];
 
   @override
-  Future<void> checkConnection() async {
+  Future<ConnectionCheckResult> checkConnection({bool refetch = false}) async {
     checks++;
-    final gate = hold;
+    refetches.add(refetch);
+    final gate = holds.isNotEmpty ? holds.removeAt(0) : hold;
     if (gate != null) await gate.future;
     final next = answer;
     if (next != null) setStatus(next);
+    return result;
   }
 }
 
@@ -113,7 +122,7 @@ void main() {
         build().attach(_id, source);
         async.elapse(const Duration(seconds: 20));
         expect(source.checks, 2); // at 2s and 7s
-        reconnector.checkAllNow();
+        reconnector.onRefreshBus();
         async.flushMicrotasks();
         expect(source.checks, 3);
         async.elapse(const Duration(seconds: 2));
@@ -126,10 +135,11 @@ void main() {
       fakeAsync((async) {
         final source = _Scripted()..hold = Completer<void>();
         build().attach(_id, source);
-        async.elapse(const Duration(seconds: 2));
+        unawaited(reconnector.retryNow(_id));
+        async.flushMicrotasks();
         expect(source.checks, 1);
-        reconnector.checkAllNow();
-        reconnector.checkAllNow();
+        reconnector.onRefreshBus();
+        reconnector.onRefreshBus();
         async.flushMicrotasks();
         expect(source.checks, 1);
         final gate = source.hold!;
@@ -191,18 +201,407 @@ void main() {
         reconnector.dispose();
       });
     });
+
+    test(
+      'refetches addresses on the last backoff tier and on retryNow/bus',
+      () {
+        fakeAsync((async) {
+          final source = _Scripted();
+          build().attach(_id, source);
+          // 2s, 5s, 15s, 30s -> refetch: false; 60s, 60s -> refetch: true
+          async.elapse(const Duration(seconds: 172));
+          expect(source.refetches, [false, false, false, false, true, true]);
+          reconnector.retryNow(_id);
+          async.flushMicrotasks();
+          expect(source.refetches.last, isTrue);
+          reconnector.onRefreshBus();
+          async.flushMicrotasks();
+          expect(source.refetches.last, isTrue);
+          reconnector.dispose();
+        });
+      },
+    );
+
+    test('stopRetrying halts backoff until retryNow or rebuild', () {
+      fakeAsync((async) {
+        final source = _Scripted()..result = ConnectionCheckResult.stopRetrying;
+        build().attach(_id, source);
+        async.elapse(const Duration(seconds: 2));
+        expect(source.checks, 1);
+        async.elapse(const Duration(minutes: 10));
+        expect(source.checks, 1);
+        expect(async.pendingTimers, isEmpty);
+
+        // Explicit retry runs once and stops again if still stopRetrying.
+        unawaited(reconnector.retryNow(_id));
+        async.flushMicrotasks();
+        expect(source.checks, 2);
+        async.elapse(const Duration(minutes: 5));
+        expect(source.checks, 2);
+        reconnector.dispose();
+      });
+    });
+
+    test(
+      'times out a hung check, unblocks retryNow, and reschedules backoff',
+      () {
+        fakeAsync((async) {
+          final hung = Completer<void>();
+          final second = Completer<void>();
+          final source = _Scripted()..holds.addAll([hung, second]);
+          reconnector = SourceReconnector(
+            invalidate: (targets) async => invalidated.add(targets.toSet()),
+            checkTimeout: const Duration(seconds: 10),
+          );
+          reconnector.attach(_id, source);
+
+          var retryDone = false;
+          unawaited(reconnector.retryNow(_id).then((_) => retryDone = true));
+          async.flushMicrotasks();
+          expect(source.checks, 1);
+          expect(retryDone, isFalse);
+
+          // Timeout fires at 10s -> retryNow completes and 2s backoff starts.
+          async.elapse(const Duration(seconds: 10));
+          expect(retryDone, isTrue);
+
+          // 2s later, second check starts.
+          async.elapse(const Duration(seconds: 2));
+          expect(source.checks, 2);
+
+          // Completing the earlier hung check must not clear the second check's
+          // inFlight slot.
+          hung.complete();
+          async.flushMicrotasks();
+          unawaited(reconnector.retryNow(_id));
+          async.flushMicrotasks();
+          expect(source.checks, 2);
+
+          second.complete();
+          async.flushMicrotasks();
+          reconnector.dispose();
+        });
+      },
+    );
+
+    test('a check ending in connecting continues backoff', () {
+      fakeAsync((async) {
+        final source = _Scripted()..answer = SourceConnectionStatus.connecting;
+        build().attach(_id, source);
+        async.elapse(const Duration(seconds: 2));
+        expect(source.checks, 1);
+        expect(source.connection, SourceConnectionStatus.connecting);
+        async.elapse(const Duration(seconds: 5));
+        expect(source.checks, 2);
+        reconnector.dispose();
+      });
+    });
+
+    test('flaky link: first reconnect invalidates immediately with no timer, flaps coalesce into one trailing refresh', () {
+      fakeAsync((async) {
+        final clock = async.getClock(DateTime(2026, 12, 7, 12));
+        final source = _Scripted();
+        reconnector = SourceReconnector(
+          invalidate: (targets) async => invalidated.add(targets.toSet()),
+          reconnectCooldown: const Duration(seconds: 10),
+          now: clock.now,
+        );
+        reconnector.attach(_id, source);
+
+        // First recovery: immediate invalidation, zero pending timers.
+        source.setStatus(SourceConnectionStatus.remote);
+        expect(invalidated, [SourceRules.reconnected(_id)]);
+        expect(async.pendingTimers, isEmpty);
+
+        // Flap twice within cooldown window (at t=2s and t=5s).
+        async.elapse(const Duration(seconds: 2));
+        source.setStatus(SourceConnectionStatus.unreachable);
+        source.setStatus(SourceConnectionStatus.remote);
+        expect(invalidated, hasLength(1));
+
+        async.elapse(const Duration(seconds: 3));
+        source.setStatus(SourceConnectionStatus.unreachable);
+        source.setStatus(SourceConnectionStatus.remote);
+        expect(invalidated, hasLength(1));
+
+        // Cooldown expires at t=10s -> single trailing invalidation.
+        async.elapse(const Duration(seconds: 5));
+        expect(invalidated, hasLength(2));
+        expect(async.pendingTimers, isEmpty);
+        reconnector.dispose();
+      });
+    });
+
+    test('trailing cooldown invalidation is skipped if source drops back to unreachable', () {
+      fakeAsync((async) {
+        final clock = async.getClock(DateTime(2026, 12, 7, 12));
+        final source = _Scripted();
+        reconnector = SourceReconnector(
+          invalidate: (targets) async => invalidated.add(targets.toSet()),
+          reconnectCooldown: const Duration(seconds: 10),
+          now: clock.now,
+        );
+        reconnector.attach(_id, source);
+        source.setStatus(SourceConnectionStatus.remote);
+        expect(invalidated, hasLength(1));
+
+        async.elapse(const Duration(seconds: 2));
+        source.setStatus(SourceConnectionStatus.unreachable);
+        source.setStatus(SourceConnectionStatus.remote);
+        async.elapse(const Duration(seconds: 2));
+        source.setStatus(SourceConnectionStatus.unreachable);
+
+        // Cooldown expires while unreachable -> no trailing invalidation.
+        async.elapse(const Duration(seconds: 6));
+        expect(invalidated, hasLength(1));
+        reconnector.dispose();
+      });
+    });
+
+    test('onRefreshBus refreshes reachable, retries unreachable, skips idle connecting and files', () {
+      fakeAsync((async) {
+        const idReachable = SourceId('acc1:owner:r1');
+        const idIdle = SourceId('acc1:owner:i1');
+        const idFiles = SourceId('files:owner:f1');
+        final down = _Scripted(
+          id: _id,
+          status: SourceConnectionStatus.unreachable,
+        );
+        final up = _Scripted(
+          id: idReachable,
+          status: SourceConnectionStatus.remote,
+        );
+        final idle = _Scripted(
+          id: idIdle,
+          status: SourceConnectionStatus.connecting,
+        );
+        final files = _Scripted(
+          id: idFiles,
+          kind: SourceKind.files,
+          status: SourceConnectionStatus.unreachable,
+        );
+        build()
+          ..attach(_id, down)
+          ..attach(idReachable, up)
+          ..attach(idIdle, idle)
+          ..attach(idFiles, files);
+
+        reconnector.onRefreshBus();
+        async.flushMicrotasks();
+        expect(down.checks, 1);
+        expect(down.refetches, [true]);
+        expect(up.checks, 1);
+        expect(up.refetches, [true]);
+        expect(idle.checks, 0);
+        expect(files.checks, 0);
+        reconnector.dispose();
+      });
+    });
+
+    test('onRefreshBus retries connecting source remembered as unreachable, and refreshes reachable into backoff if dropped', () {
+      fakeAsync((async) {
+        const idReachable = SourceId('acc1:owner:r1');
+        final recoveredConnecting = _Scripted(
+          id: _id,
+          status: SourceConnectionStatus.unreachable,
+        );
+        final rebuiltConnecting = _Scripted(
+          id: _id,
+          status: SourceConnectionStatus.connecting,
+        );
+        final up = _Scripted(
+          id: idReachable,
+          status: SourceConnectionStatus.remote,
+        )..answer = SourceConnectionStatus.unreachable;
+
+        build()
+          ..attach(_id, recoveredConnecting)
+          ..detach(_id, recoveredConnecting)
+          ..attach(_id, rebuiltConnecting)
+          ..attach(idReachable, up);
+
+        reconnector.onRefreshBus();
+        async.flushMicrotasks();
+        expect(rebuiltConnecting.checks, 1);
+        expect(rebuiltConnecting.refetches, [true]);
+        expect(up.checks, 1);
+        expect(up.refetches, [true]);
+        // Reachable source that failed its refresh now schedules 2s backoff.
+        async.elapse(const Duration(seconds: 2));
+        expect(up.checks, 2);
+        reconnector.dispose();
+      });
+    });
+
+    test('detach(id, media) is identity-guarded and preserves wasUnreachable across rebuild', () {
+      fakeAsync((async) {
+        final first = _Scripted(status: SourceConnectionStatus.unreachable);
+        final second = _Scripted(status: SourceConnectionStatus.connecting);
+        build().attach(_id, first);
+
+        // Detaching the first instance preserves wasUnreachable.
+        reconnector.detach(_id, first);
+        async.elapse(const Duration(minutes: 1));
+        expect(first.checks, 0);
+
+        reconnector.attach(_id, second);
+        // Late detach of first must not detach second.
+        reconnector.detach(_id, first);
+        second.setStatus(SourceConnectionStatus.remote);
+        expect(invalidated, [SourceRules.reconnected(_id)]);
+        reconnector.dispose();
+      });
+    });
+
+    test('attaching a previously-unreachable source in connecting schedules backoff', () {
+      fakeAsync((async) {
+        final first = _Scripted(status: SourceConnectionStatus.unreachable);
+        final second = _Scripted(status: SourceConnectionStatus.connecting);
+        build().attach(_id, first);
+        reconnector.detach(_id, first);
+
+        reconnector.attach(_id, second);
+        async.elapse(const Duration(seconds: 2));
+        expect(second.checks, 1);
+        reconnector.dispose();
+      });
+    });
+
+    test('retryNow(refetch: true) runs a follow-up refetch after a non-refetch check', () {
+      fakeAsync((async) {
+        final gate = Completer<void>();
+        final second = Completer<void>();
+        final source = _Scripted()..holds.addAll([gate, second]);
+        build().attach(_id, source);
+
+        // Trigger the 2s scheduled check (refetch: false).
+        async.elapse(const Duration(seconds: 2));
+        expect(source.refetches, [false]);
+
+        var retryDone = false;
+        unawaited(reconnector.retryNow(_id).then((_) => retryDone = true));
+        reconnector.onRefreshBus();
+        async.flushMicrotasks();
+        expect(retryDone, isFalse);
+
+        // First check finishes still unreachable -> follow-up refetch: true runs.
+        gate.complete();
+        async.flushMicrotasks();
+        expect(source.refetches, [false, true]);
+        expect(retryDone, isFalse);
+
+        second.complete();
+        async.flushMicrotasks();
+        expect(retryDone, isTrue);
+        reconnector.dispose();
+      });
+    });
+
+    test('retryNow skips follow-up refetch when in-flight non-refetch check recovers', () {
+      fakeAsync((async) {
+        final gate = Completer<void>();
+        final source = _Scripted()
+          ..hold = gate
+          ..answer = SourceConnectionStatus.remote;
+        build().attach(_id, source);
+
+        async.elapse(const Duration(seconds: 2));
+        var retryDone = false;
+        unawaited(reconnector.retryNow(_id).then((_) => retryDone = true));
+        gate.complete();
+        async.flushMicrotasks();
+        expect(retryDone, isTrue);
+        expect(source.refetches, [false]);
+        reconnector.dispose();
+      });
+    });
+
+    test(
+      'connecting source that stopped on stopRetrying retries on onRefreshBus',
+      () {
+        fakeAsync((async) {
+          const idIdle = SourceId('acc1:owner:idle');
+          final locked = _Scripted(status: SourceConnectionStatus.connecting)
+            ..result = ConnectionCheckResult.stopRetrying;
+          final idle = _Scripted(
+            id: idIdle,
+            status: SourceConnectionStatus.connecting,
+          );
+          build()
+            ..attach(_id, locked)
+            ..attach(idIdle, idle);
+
+          unawaited(reconnector.retryNow(_id));
+          async.flushMicrotasks();
+          expect(locked.checks, 1);
+
+          locked
+            ..result = ConnectionCheckResult.completed
+            ..answer = SourceConnectionStatus.remote;
+          reconnector.onRefreshBus();
+          async.flushMicrotasks();
+          expect(locked.checks, 2);
+          expect(idle.checks, 0);
+          reconnector.dispose();
+        });
+      },
+    );
+
+    test('attach defers invalidation to microtask when already reachable after unreachable', () {
+      fakeAsync((async) {
+        final first = _Scripted(status: SourceConnectionStatus.unreachable);
+        final second = _Scripted(status: SourceConnectionStatus.remote);
+        build().attach(_id, first);
+        reconnector.detach(_id, first);
+
+        reconnector.attach(_id, second);
+        // Synchronous build has not invalidated yet.
+        expect(invalidated, isEmpty);
+        async.flushMicrotasks();
+        expect(invalidated, [SourceRules.reconnected(_id)]);
+        reconnector.dispose();
+      });
+    });
+
+    test('forget(id) clears remembered wasUnreachable, knownIds, and cancels cooldown timer', () {
+      fakeAsync((async) {
+        final clock = async.getClock(DateTime(2026, 12, 7, 12));
+        final source = _Scripted();
+        reconnector = SourceReconnector(
+          invalidate: (targets) async => invalidated.add(targets.toSet()),
+          reconnectCooldown: const Duration(seconds: 10),
+          now: clock.now,
+        );
+        reconnector.attach(_id, source);
+        expect(reconnector.knownIds, contains(_id));
+        source.setStatus(SourceConnectionStatus.remote);
+        async.elapse(const Duration(seconds: 2));
+        source.setStatus(SourceConnectionStatus.unreachable);
+        source.setStatus(SourceConnectionStatus.remote);
+        expect(async.pendingTimers, hasLength(1));
+
+        reconnector.forget(_id);
+        expect(async.pendingTimers, isEmpty);
+        expect(reconnector.knownIds, isEmpty);
+        reconnector.dispose();
+      });
+    });
   });
 
   group('sourceReconnectorProvider', () {
     late List<Source> sources;
     late Map<SourceId, MediaSource> built;
+    late List<SourceId> buildCalls;
     late _RecordingInvalidator invalidator;
 
     ProviderContainer container() {
       final c = ProviderContainer(
         overrides: [
           sourcesProvider.overrideWith((ref) => sources),
-          mediaSourceProvider.overrideWith((ref, id) => built[id]),
+          mediaSourceBuilderProvider.overrideWithValue((ref, source) {
+            buildCalls.add(source.id);
+            return built[source.id]!;
+          }),
           invalidatorProvider.overrideWithValue(invalidator),
         ],
       );
@@ -212,19 +611,35 @@ void main() {
 
     setUp(() {
       invalidator = _RecordingInvalidator();
+      buildCalls = [];
     });
 
-    test('removing the source cancels its timer', () {
+    test('reading sourceReconnectorProvider builds zero saved sources', () {
       fakeAsync((async) {
         final source = _Scripted();
         sources = [source.source];
         built = {_id: source};
         final c = container();
+        async.elapse(const Duration(minutes: 5));
+        expect(buildCalls, isEmpty);
+        expect(source.checks, 0);
+        expect(async.pendingTimers, isEmpty);
+        c.dispose();
+      });
+    });
+
+    test('building mediaSourceProvider attaches it and removal forgets it', () {
+      fakeAsync((async) {
+        final source = _Scripted();
+        sources = [source.source];
+        built = {_id: source};
+        final c = container();
+        c.read(mediaSourceProvider(_id));
+        expect(buildCalls, [_id]);
         async.elapse(const Duration(seconds: 1));
         sources = [];
         c.invalidate(sourcesProvider);
-        c.read(sourceReconnectorProvider);
-        async.flushMicrotasks();
+        c.read(sourcesProvider);
         async.elapse(const Duration(minutes: 10));
         expect(source.checks, 0);
         expect(async.pendingTimers, isEmpty);
@@ -232,35 +647,40 @@ void main() {
       });
     });
 
-    test('follows a rebuilt source instance', () {
+    test('follows a rebuilt source instance and preserves wasUnreachable', () {
       fakeAsync((async) {
-        final first = _Scripted();
+        final first = _Scripted(status: SourceConnectionStatus.unreachable);
         sources = [first.source];
         built = {_id: first};
         final c = container();
-        final second = _Scripted();
+        c.read(mediaSourceProvider(_id));
+
+        final second = _Scripted(status: SourceConnectionStatus.remote);
         built = {_id: second};
         c.invalidate(mediaSourceProvider(_id));
-        c.read(sourceReconnectorProvider);
+        c.read(mediaSourceProvider(_id));
         async.flushMicrotasks();
-        async.elapse(const Duration(seconds: 2));
+        expect(invalidator.calls, [SourceRules.reconnected(_id)]);
+        async.elapse(const Duration(seconds: 10));
         expect(first.checks, 0);
-        expect(second.checks, 1);
+        expect(second.checks, 0);
         c.dispose();
       });
     });
 
-    test('a resume ping checks unreachable sources now', () {
+    test('a resume ping checks attached unreachable sources once', () {
       fakeAsync((async) {
         final source = _Scripted();
         sources = [source.source];
         built = {_id: source};
         final c = container();
+        c.read(mediaSourceProvider(_id));
         c
             .read(connectionRefreshBusProvider)
             .ping(ConnectionRefreshReason.resume);
         async.flushMicrotasks();
         expect(source.checks, 1);
+        expect(source.refetches, [true]);
         c.dispose();
       });
     });
@@ -271,59 +691,11 @@ void main() {
         sources = [source.source];
         built = {_id: source};
         final c = container();
+        c.read(mediaSourceProvider(_id));
         async.elapse(const Duration(seconds: 2));
         expect(invalidator.calls, [SourceRules.reconnected(_id)]);
         c.dispose();
       });
     });
-
-    test('a source that arrives while another provider builds it', () {
-      // The app's cold start: the store loads after the reconnector is up,
-      // and the first read of the new source comes from elsewhere (node
-      // registrations), so sourcesProvider flushes inside that build.
-      fakeAsync((async) {
-        final source = _Scripted();
-        final upstream = _Upstream([]);
-        final c = ProviderContainer(
-          overrides: [
-            sourcesProvider.overrideWith((ref) => ref.watch(upstream.provider)),
-            mediaSourceProvider.overrideWith((ref, id) {
-              // As the real provider does.
-              final exists = ref.watch(
-                sourcesProvider.select((all) => all.any((s) => s.id == id)),
-              );
-              return exists ? source : null;
-            }),
-            invalidatorProvider.overrideWithValue(invalidator),
-          ],
-        );
-        addTearDown(c.dispose);
-        c.read(sourceReconnectorProvider);
-
-        c.read(upstream.provider.notifier).set([source.source]);
-        expect(c.read(mediaSourceProvider(_id)), same(source));
-        async.flushMicrotasks();
-        async.elapse(const Duration(seconds: 2));
-        expect(source.checks, 1);
-      });
-    });
   });
-}
-
-class _UpstreamNotifier extends Notifier<List<Source>> {
-  _UpstreamNotifier(this._initial);
-  final List<Source> _initial;
-
-  @override
-  List<Source> build() => _initial;
-
-  void set(List<Source> next) => state = next;
-}
-
-class _Upstream {
-  _Upstream(List<Source> initial)
-    : provider = NotifierProvider<_UpstreamNotifier, List<Source>>(
-        () => _UpstreamNotifier(initial),
-      );
-  final NotifierProvider<_UpstreamNotifier, List<Source>> provider;
 }

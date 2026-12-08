@@ -919,5 +919,46 @@ void main() {
       expect(client.status.value, transport.reachedVia);
       expect(unauthorized, greaterThan(0));
     });
+
+    test(
+      'returns stopRetrying when credentials fail with unauthorized',
+      () async {
+        var loads = 0;
+        final client = MydiaClient(
+          transport: transport,
+          load: () async {
+            loads++;
+            throw const SourceException.unauthorized();
+          },
+          save: (_) async {},
+          onUnauthorized: () => unauthorized++,
+        );
+        expect(
+          await client.checkConnection(),
+          ConnectionCheckResult.stopRetrying,
+        );
+        expect(client.status.value, SourceConnectionStatus.connecting);
+        expect(loads, 1);
+      },
+    );
+
+    test('skips load when isCredentialsAbsent reports true', () async {
+      var loads = 0;
+      final client = MydiaClient(
+        transport: transport,
+        load: () async {
+          loads++;
+          throw const SourceException.unauthorized();
+        },
+        save: (_) async {},
+        onUnauthorized: () => unauthorized++,
+        isCredentialsAbsent: () => true,
+      );
+      expect(
+        await client.checkConnection(),
+        ConnectionCheckResult.stopRetrying,
+      );
+      expect(loads, 0);
+    });
   });
 }
