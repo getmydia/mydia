@@ -134,7 +134,7 @@ void main() {
       expect(f.adaptiveTintMax, GlassTokens.chromeAdaptiveMax);
     });
 
-    testWidgets('chrome, modal and control use their adaptive roles', (
+    testWidgets('chrome adapts; modal and control frost instead', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -147,7 +147,8 @@ void main() {
       await tester.pumpWidget(_host(MydiaGlassSurface.modal(child: _box)));
       f = filterOf(tester);
       expect(f.tint.a, closeTo(GlassTokens.modalTintOpacity, 0.002));
-      expect(f.adaptiveTintMax, GlassTokens.modalAdaptiveMax);
+      expect(f.adaptiveTintMax, isNull);
+      expect(f.profile, LiquidGlassProfile.panel);
 
       await tester.pumpWidget(
         _host(
@@ -159,7 +160,8 @@ void main() {
       );
       f = filterOf(tester);
       expect(f.tint.a, closeTo(GlassTokens.controlTintOpacity, 0.002));
-      expect(f.adaptiveTintMax, GlassTokens.controlAdaptiveMax);
+      expect(f.adaptiveTintMax, isNull);
+      expect(f.profile, LiquidGlassProfile.lens);
     });
 
     testWidgets('prominent white control never adapts', (tester) async {

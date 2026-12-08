@@ -36,7 +36,8 @@ void main() {
     final glass = tester.widget<GlassSurface>(
       find.byKey(PrimaryPlayButton.pillKey),
     );
-    expect(glass.liquidAdaptiveMax, GlassTokens.controlAdaptiveMax);
+    // Control glass frosts on the lens profile instead of darkening.
+    expect(glass.liquidAdaptiveMax, isNull);
     expect(glass.liquidTintOpacity, GlassTokens.controlTintOpacity);
     expect(
       tester.widget<Icon>(find.byIcon(Icons.play_arrow_rounded)).color,

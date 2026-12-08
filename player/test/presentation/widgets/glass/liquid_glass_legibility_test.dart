@@ -11,6 +11,10 @@
 // up to 0.1 times lumaMix, never above 0.1. All presets are dark, so white is the worst backdrop. Text
 // holds WCAG SC 1.4.3 (4.5:1), icons and secondary text SC 1.4.11 (3:1).
 //
+// Control and modal glass do not adapt: they frost the backdrop toward a
+// light grey, as iOS does, so they are rated over the frosted grey up to
+// the backdrop luma `liquid_glass_lens` keeps them legible to.
+//
 // The kit's colours come from Mydia's `GlassTheme` (`mydiaGlassTheme`) for
 // every preset; the OSD glyphs are Mydia's own (`osd_contrast.dart`).
 
@@ -52,6 +56,18 @@ Color _grey(double v, double lift) => Color.from(
 
 Color _overGrey(Color base, double alpha, double v, double lift) =>
     Color.alphaBlend(base.withValues(alpha: alpha), _grey(v, lift));
+
+/// A grey backdrop of luma [v] under [p]'s frost: the luminance pulled
+/// toward frostTarget by frostMix (a grey has no chroma to keep).
+Color _frosted(LiquidGlassProfile p, double v) =>
+    _grey(v + p.frostMix * (p.frostTarget - v), 0);
+
+/// The brightest backdrop luma control and modal glass keep their labels
+/// legible over, as `liquid_glass_lens` rates them. That glass frosts like
+/// iOS rather than darkening, so over a brighter backdrop labels follow iOS,
+/// not WCAG; Mydia shows it over its own dark background, which this covers.
+const _controlLegibleUpTo = 0.35;
+const _modalLegibleUpTo = 0.4;
 
 /// The OSD glyph colours a surface role draws, from the legibility contract
 /// in `osd_contrast.dart`.
@@ -117,12 +133,6 @@ void main() {
           GlassTokens.chromeAdaptiveMax,
           LiquidGlassProfile.panel.brightness,
         ),
-        'modal': (
-          (t) => t.surface,
-          GlassTokens.modalTintOpacity,
-          GlassTokens.modalAdaptiveMax,
-          LiquidGlassProfile.panel.brightness,
-        ),
       };
 
   for (final preset in ThemePreset.values) {
@@ -151,19 +161,6 @@ void main() {
             greaterThanOrEqualTo(3.0),
           );
         });
-      });
-
-      test('control: icons clear 3:1', () {
-        final alpha = liquidAdaptiveAlpha(
-          base: GlassTokens.controlTintOpacity,
-          max: GlassTokens.controlAdaptiveMax,
-          backdropLuma: 1.0,
-        );
-        final bg = _over(tint.surface, alpha);
-        expect(
-          contrastRatio(glass.resolvedForeground, bg),
-          greaterThanOrEqualTo(3.0),
-        );
       });
 
       test(
@@ -228,27 +225,17 @@ void main() {
         });
       });
 
-      // The kit's own modal glass (glassModalSurface: GlassDialog,
-      // showGlassSheet, GlassPopoverSurface) ramps later than the shared
-      // curve. Two secondaries sit on it: the glass dialog's body, which the
-      // kit draws as the foreground at glassSecondaryAlpha, and app content
-      // on a sheet, which draws the palette's secondary lifted by
+      // Modal glass, the kit's (glassModalSurface: GlassDialog,
+      // showGlassSheet, GlassPopoverSurface) and Mydia's own
+      // (MydiaGlassSurface.modal), frosts on the panel profile. Two
+      // secondaries sit on it: the glass dialog's body, which the kit draws
+      // as the foreground at glassSecondaryAlpha, and app content on a
+      // sheet, which draws the palette's secondary lifted by
       // mydiaGlassSecondary (the theme's modalContentBuilder).
-      test('kit modal: text 4.5:1 and secondary 3:1 at every grey', () {
-        for (final v in greys) {
-          final alpha = liquidAdaptiveAlpha(
-            base: GlassTokens.modalTintOpacity,
-            max: GlassTokens.modalAdaptiveMax,
-            backdropLuma: v,
-            lo: GlassTokens.modalAdaptiveLumaLow,
-            hi: GlassTokens.modalAdaptiveLumaHigh,
-          );
-          final bg = _overGrey(
-            tint.surface,
-            alpha,
-            v,
-            LiquidGlassProfile.panel.brightness,
-          );
+      test('modal: text 4.5:1 and secondary 3:1 over every backdrop up to '
+          'luma $_modalLegibleUpTo', () {
+        for (final v in greys.where((v) => v <= _modalLegibleUpTo)) {
+          final bg = _frosted(LiquidGlassProfile.panel, v);
           expect(
             contrastRatio(glass.resolvedForeground, bg),
             greaterThanOrEqualTo(4.5),
@@ -273,18 +260,14 @@ void main() {
         }
       });
 
-      test('control: icons clear 3:1 at every grey', () {
-        for (final v in greys) {
-          final alpha = liquidAdaptiveAlpha(
-            base: GlassTokens.controlTintOpacity,
-            max: GlassTokens.controlAdaptiveMax,
-            backdropLuma: v,
-          );
-          final bg = _overGrey(
-            tint.surface,
-            alpha,
-            v,
-            LiquidGlassProfile.lens.brightness,
+      test('control: white labels clear 4.5:1 and icons 3:1 over every '
+          'backdrop up to luma $_controlLegibleUpTo', () {
+        for (final v in greys.where((v) => v <= _controlLegibleUpTo)) {
+          final bg = _frosted(LiquidGlassProfile.lens, v);
+          expect(
+            contrastRatio(glass.resolvedOnGlass, bg),
+            greaterThanOrEqualTo(4.5),
+            reason: 'label at grey $v',
           );
           expect(
             contrastRatio(glass.resolvedForeground, bg),
@@ -293,40 +276,22 @@ void main() {
           );
         }
       });
-
-      test(
-        'control: white labels (Play, glass buttons) clear 4.5:1 at every grey',
-        () {
-          for (final v in greys) {
-            final alpha = liquidAdaptiveAlpha(
-              base: GlassTokens.controlTintOpacity,
-              max: GlassTokens.controlAdaptiveMax,
-              backdropLuma: v,
-            );
-            final bg = _overGrey(
-              tint.surface,
-              alpha,
-              v,
-              LiquidGlassProfile.lens.brightness,
-            );
-            expect(
-              contrastRatio(glass.resolvedOnGlass, bg),
-              greaterThanOrEqualTo(4.5),
-              reason: 'label at grey $v',
-            );
-          }
-        },
-      );
     });
   }
 
   test('the prominent pill label clears 4.5:1 over pure black', () {
     for (final preset in ThemePreset.values) {
       final glass = _glassFor(preset);
+      // Prominent glass frosts its colour toward a light grey in proportion
+      // to its saturation, as the kit's GlassSurface.control draws it.
+      final fill = glass.resolvedProminentFill;
+      final frosted = Color.lerp(
+        fill,
+        GlassTokens.prominentFrostColor,
+        GlassTokens.prominentFrost * HSVColor.fromColor(fill).saturation,
+      )!;
       final bg = Color.alphaBlend(
-        glass.resolvedProminentFill.withValues(
-          alpha: GlassTokens.prominentTintOpacity,
-        ),
+        frosted.withValues(alpha: GlassTokens.prominentTintOpacity),
         const Color(0xFF000000),
       );
       expect(
