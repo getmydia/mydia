@@ -59,10 +59,8 @@ Mydia uses a companion service called **metadata-relay**, which is a developer-o
 
 The Flutter player has additional workflow guidance in `player/CLAUDE.md`.
 
-Liquid Glass changes (the shader, `player/lib/core/theme/liquid_glass/`,
-`depth_tokens.dart`, the glass widgets, the lab) need
-`./dev player glass-diff` before committing: a pre-commit hook refuses the
-commit otherwise. See `player/docs/liquid-glass.md`, "Visual diff".
+The Liquid Glass material (shader, glass widgets, tokens, accessibility flags and
+its visual-diff lab) lives in the `getmydia/liquid_glass_lens` package.
 
 ### Player Android Builds
 
