@@ -62,6 +62,11 @@ void main() {
           _paletteOf(ThemePreset.projectionBooth).textPrimary,
       orElse: () => ThemePreset.oledBlack,
     );
+    // Without a different foreground the switch would prove nothing.
+    expect(
+      _paletteOf(next).textPrimary,
+      isNot(_paletteOf(ThemePreset.projectionBooth).textPrimary),
+    );
     await tester.pumpWidget(app(next));
     // MaterialApp animates the theme change.
     await tester.pumpAndSettle();
