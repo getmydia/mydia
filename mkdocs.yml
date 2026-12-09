@@ -65,6 +65,12 @@ theme:
 
 plugins:
   - search
+  # Every published version names /latest/ as canonical, so search engines
+  # index one copy of each page. mike applies it by rewriting site_url, which
+  # also moves sitemap.xml. See design/specs/2026-12-09-site-seo-design.md.
+  - mike:
+      canonical_version: latest
+      redirect_template: docs/overrides/mike-redirect.html
 
 markdown_extensions:
   - admonition
