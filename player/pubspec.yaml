@@ -121,6 +121,8 @@ dependencies:
   qr_flutter: ^4.1.0
   material_ui: 1.12.0
   cupertino_ui: ^1.1.7
+  # The glyph font behind CupertinoIcons (the Apple settings tiles).
+  cupertino_icons: ^1.0.9
   # Liquid Glass: the lens shader, glass surfaces and controls, and the
   # native accessibility flags (getmydia/liquid_glass_lens).
   liquid_glass_lens: ^0.2.1

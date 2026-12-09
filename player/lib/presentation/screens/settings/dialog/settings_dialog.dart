@@ -3,12 +3,14 @@
 /// switching to Diagnostics and back keeps your place.
 library;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../../l10n/l10n.dart';
+import '../widgets/settings_idiom.dart';
 import 'settings_dialog_sidebar.dart';
 
 enum SettingsCategory {
@@ -22,6 +24,28 @@ enum SettingsCategory {
   const SettingsCategory(this.icon);
 
   final IconData icon;
+
+  /// The coloured glyph tile the Apple idioms draw for this category.
+  SettingsTile get tile => switch (this) {
+    connections => const SettingsTile(
+      CupertinoIcons.antenna_radiowaves_left_right,
+      Color(0xFF0A84FF),
+    ),
+    backup => const SettingsTile(CupertinoIcons.cloud, Color(0xFF40C8E0)),
+    playback => const SettingsTile(
+      CupertinoIcons.play_rectangle,
+      Color(0xFFFF453A),
+    ),
+    appearance => const SettingsTile(
+      CupertinoIcons.paintbrush,
+      Color(0xFF5E5CE6),
+    ),
+    diagnostics => const SettingsTile(
+      CupertinoIcons.waveform_path_ecg,
+      Color(0xFF8E8E93),
+    ),
+    about => const SettingsTile(CupertinoIcons.info, Color(0xFF8E8E93)),
+  };
 
   /// The sidebar label, which is also the category's root page title.
   String label(AppLocalizations l10n) => switch (this) {
