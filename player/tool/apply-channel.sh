@@ -60,6 +60,15 @@ rewrite() {
   ' "$file"
 }
 
+# Refuse to run if a flavor-named config is back beside pubspec.yaml (see the
+# flutter_launcher_icons call below).
+for f in "$root"/flutter_launcher_icons-*.yaml; do
+  if [ -e "$f" ]; then
+    echo "apply-channel: $(basename "$f") puts flutter_launcher_icons in flavor mode; move it to tool/launcher-icons/" >&2
+    exit 1
+  fi
+done
+
 if [ "$channel" != stable ]; then
   rewrite android/app/src/main/AndroidManifest.xml '(android:label=")Mydia Player(")'
   rewrite ios/Runner/Info.plist '(<key>CFBundleDisplayName</key>\s*<string>)Mydia Player(</string>)'
@@ -71,7 +80,12 @@ if [ "$channel" != stable ]; then
   rewrite flatpak/dev.mydia.player.metainfo.xml '(<component[^>]*>\s*<id>dev\.mydia\.player</id>\s*<name>)Mydia Player(</name>)'
 
   if [ "$names_only" = false ]; then
-    (cd "$root" && dart run flutter_launcher_icons -f "flutter_launcher_icons-$channel.yaml")
+    # The channel configs live in tool/launcher-icons/, never beside
+    # pubspec.yaml: flutter_launcher_icons treats any
+    # flutter_launcher_icons-*.yaml in its working directory as a flavor,
+    # then ignores -f and runs every flavor into src/<flavor>/ dirs this
+    # build never reads, leaving the last one's icon on macOS and Windows.
+    (cd "$root" && dart run flutter_launcher_icons -f "tool/launcher-icons/$channel.yaml")
   fi
 fi
 

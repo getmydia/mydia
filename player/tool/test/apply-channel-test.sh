@@ -80,4 +80,14 @@ if GITHUB_ENV= "$SCRIPT" --names-only --root "$WORK/p" 0.16.0-beta.1 >/dev/null 
   fail "script succeeded although AndroidManifest lost its expected label"
 fi
 
+# flavor guard: a flutter_launcher_icons-*.yaml beside pubspec.yaml would put
+# the icon generator in flavor mode, so the script must refuse it
+fresh_copy
+touch "$WORK/p/flutter_launcher_icons-beta.yaml"
+if GITHUB_ENV= "$SCRIPT" --names-only --root "$WORK/p" 0.16.0-beta.1 >/dev/null 2>&1; then
+  fail "script succeeded although a flavor-mode launcher icon config was present"
+fi
+ls "$PLAYER"/flutter_launcher_icons-*.yaml >/dev/null 2>&1 \
+  && fail "flutter_launcher_icons-*.yaml beside pubspec.yaml; keep channel configs in tool/launcher-icons/"
+
 echo "apply-channel: all checks passed"
