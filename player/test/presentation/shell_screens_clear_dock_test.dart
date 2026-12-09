@@ -24,7 +24,7 @@ final RegExp _shellBuilder = RegExp(
 );
 
 /// A page widget built inside `buildSettingsRoute`: its root screen after
-/// `=>`, and the iOS category pages as a `child:`. `CupertinoPage<void>(` and
+/// `=>`, and the iOS category pages as a `child:`. `shellPage(` and
 /// `ShellPageInset(` do not match, being the route's frame, not its content.
 final RegExp _settingsRouteBuilder = RegExp(
   r'(?:=>|child:)\s*(?:const\s+)?([A-Z]\w*(?:Screen|Page))\(',

@@ -1,4 +1,3 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPage;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -189,9 +188,9 @@ GoRoute buildSettingsRoute({
                 _settingsCategoryOf(state) == null
             ? '/settings'
             : null,
-        pageBuilder: (context, state) => CupertinoPage<void>(
-          key: state.pageKey,
-          child: ShellPageInset(
+        pageBuilder: (context, state) => shellPage(
+          state,
+          ShellPageInset(
             child: AppleSettingsPage(
               // The redirect above has already turned away unknown names.
               category:
