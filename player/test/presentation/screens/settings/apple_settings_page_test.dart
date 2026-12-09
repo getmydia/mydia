@@ -1,12 +1,13 @@
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoNavigationBar, CupertinoPage;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoNavigationBar;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:player/core/router/app_router.dart';
+import 'package:player/core/router/shell_pages.dart';
+import 'package:player/core/theme/app_theme.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/screens/settings/apple_settings_page.dart';
 import 'package:player/presentation/screens/settings/diagnostics_screen.dart';
@@ -29,11 +30,15 @@ Future<GoRouter> _pump(
   final router = GoRouter(
     initialLocation: initial,
     routes: [
-      buildSettingsRoute(
-        idiom: idiom,
-        rootBuilder: (context, state) =>
-            const Scaffold(body: Text('settings root')),
-      ),
+      // The app builds the settings route under shellPages, which gives the
+      // root its page transition.
+      ...shellPages([
+        buildSettingsRoute(
+          idiom: idiom,
+          rootBuilder: (context, state) =>
+              const Scaffold(body: Text('settings root')),
+        ),
+      ]),
       GoRoute(
         path: '/settings/diagnostics',
         builder: (context, state) => const DiagnosticsScreen(),
@@ -48,6 +53,11 @@ Future<GoRouter> _pump(
         child: MaterialApp.router(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
+          // The app's page transitions, on the platform the pages are for.
+          theme: ThemeData(
+            platform: TargetPlatform.iOS,
+            pageTransitionsTheme: AppTheme.darkTheme.pageTransitionsTheme,
+          ),
           routerConfig: router,
         ),
       ),
@@ -77,16 +87,28 @@ void main() {
     expect(body.category, SettingsCategory.appearance);
   });
 
-  testWidgets('the page is pushed with the iOS transition', (tester) async {
+  // The category page is translucent, so the root shows through it unless
+  // the root fades out. A CupertinoPage gave the root Cupertino's delegated
+  // exit, a slide with no fade, and the root stayed in view for the whole
+  // push.
+  testWidgets('the root fades out as a page is pushed over it', (tester) async {
     final router = await _pump(tester, '/settings');
     expect(find.text('settings root'), findsOneWidget);
 
     unawaited(router.push('/settings/page/about'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
+    final fades = tester.widgetList<FadeTransition>(
+      find.ancestor(
+        of: find.text('settings root'),
+        matching: find.byType(FadeTransition),
+      ),
+    );
+    expect(fades.map((f) => f.opacity.value), contains(0.0));
+
+    await tester.pumpAndSettle();
     expect(find.byType(AppleSettingsPage), findsOneWidget);
-    final route = ModalRoute.of(tester.element(find.byType(AppleSettingsPage)));
-    expect(route?.settings, isA<CupertinoPage<void>>());
   });
 
   testWidgets('unknown category goes back to /settings', (tester) async {

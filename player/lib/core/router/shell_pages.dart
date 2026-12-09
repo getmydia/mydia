@@ -56,19 +56,31 @@ GoRoute _destination(GoRoute route, {required bool inset}) {
     routes: route.routes,
     pageBuilder: (context, state) {
       final page = builder(context, state);
-      return CustomTransitionPage<void>(
-        key: state.pageKey,
-        name: state.name,
-        restorationId: state.pageKey.value,
-        // app_theme.dart gives every platform FadeForwards.
-        transitionDuration: _fadeForwards.transitionDuration,
-        reverseTransitionDuration: _fadeForwards.reverseTransitionDuration,
-        transitionsBuilder: _destinationTransition,
-        child: inset ? ShellPageInset(child: page) : page,
-      );
+      return shellPage(state, inset ? ShellPageInset(child: page) : page);
     },
   );
 }
+
+/// The page every shell route is pushed with: the theme's transition, so the
+/// page below slides back and fades out the same way whichever page covers
+/// it.
+///
+/// A route that builds its own page under the shell uses this too. Pushing a
+/// `CupertinoPage` over a shell page hands that page Cupertino's delegated
+/// exit, which slides it a third of the way left without fading and
+/// suppresses the theme's fade, so it stays in view through a translucent
+/// page for the whole push.
+Page<void> shellPage(GoRouterState state, Widget child) =>
+    CustomTransitionPage<void>(
+      key: state.pageKey,
+      name: state.name,
+      restorationId: state.pageKey.value,
+      // app_theme.dart gives every platform FadeForwards.
+      transitionDuration: _fadeForwards.transitionDuration,
+      reverseTransitionDuration: _fadeForwards.reverseTransitionDuration,
+      transitionsBuilder: _destinationTransition,
+      child: child,
+    );
 
 const _fadeForwards = FadeForwardsPageTransitionsBuilder();
 
