@@ -620,10 +620,7 @@ README covers the API and the rules an app must follow, and its
 `media_kit_hdr_libs_macos`, `media_kit_hdr_libs_ios` and
 `media_kit_hdr_libs_windows` packages, each with its own README and license
 notices. Android keeps `media_kit_libs_android_video`, and Linux links the
-system libmpv through `media_kit_libs_linux`. The designs are
-`design/specs/2026-11-17-player-apple-hdr-output-design.md` and
-`design/specs/2026-12-06-player-windows-hdr-output-design.md`; the move into
-the package is `design/specs/2026-12-06-media-kit-hdr-package-design.md`.
+system libmpv through `media_kit_libs_linux`.
 
 What stays in Mydia is the policy around it: which path a playback takes,
 what a failure means, what the device profile claims, and what the stats
@@ -643,8 +640,7 @@ implementation. The wakelock is the package's process-wide
 `ScreenWakelockCounter.shared`, so a superseded load releasing cannot turn the
 screen off under its replacement. The log carries `[media_kit_hdr] wakelock
 on`/`off`, `[media_kit_hdr] paused for background` and `[PlayerScreen] Video
-output: ...`. Design:
-`design/specs/2026-12-06-player-playback-session-policy-design.md`.
+output: ...`.
 
 ### Choosing the path
 

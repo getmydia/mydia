@@ -1,8 +1,8 @@
 name: CI
 
 # The backend's checks are flake checks (nix/ci/), built as derivations and
-# cached in niks3 (cache.mydia.dev); design/specs/2026-11-20-nix-ci-checks-design.md
-# and .github/ci.md, "ci.yml: the flake-check graph".
+# cached in niks3 (cache.mydia.dev); see .github/ci.md, "ci.yml: the
+# flake-check graph".
 #
 #   plan          nix-eval-jobs --check-cache-status: which checks the cache lacks
 #   inputs        ciInternal derivations two or more of those checks need, built once
@@ -457,7 +457,7 @@ jobs:
   # stamp only after the APK built and passed its ABI check. It cannot be a
   # derivation: Gradle has no dependency lockfile for nixpkgs' mitmCache to
   # fetch from, and Flutter's Android engine artifacts in the sandbox are
-  # unproven (design/specs/2026-11-21-nix-ci-phase-2-design.md, "Android").
+  # unproven.
   #
   # The toolchain is the .#android dev shell `./dev player android build`
   # uses (Flutter from player/.fvmrc, the Android SDK and NDK, JDK 17, Rust

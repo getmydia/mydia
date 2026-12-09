@@ -1,8 +1,7 @@
 # TV D-pad focus: a row remembers its place
 
 On the television tier (`InputCapabilities.directionalPrimary`), every D-pad
-landing inside the content area and the player OSD obeys one rule. The design
-is in `design/specs/2026-11-05-tv-dpad-focus-rule-design.md`; the code is
+landing inside the content area and the player OSD obeys one rule. The code is
 `lib/core/focus/focus_memory.dart`.
 
 ## The rule

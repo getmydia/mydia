@@ -1,7 +1,7 @@
 # Nix-native CI
 
 CI checks are flake derivations, built with `nix build` and cached in the
-niks3 binary cache. Design: `design/specs/2026-11-20-nix-ci-checks-design.md`.
+niks3 binary cache.
 
 ## Layout
 

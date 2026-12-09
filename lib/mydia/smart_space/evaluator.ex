@@ -7,8 +7,7 @@ defmodule Mydia.SmartSpace.Evaluator do
   side of keeping media: anything unknown, missing or malformed makes the
   affected unit ineligible rather than eligible.
 
-  The rules, from the "Eligibility" section of
-  `design/specs/2026-11-27-smart-space-design.md`:
+  The rules:
 
     * A show's effective rule is its `"custom"` override, nothing when the
       override is `"off"`, and otherwise the global rule when it is enabled.

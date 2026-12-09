@@ -10,8 +10,6 @@ defmodule MydiaWeb.MediaLive.Show.FileChoiceEvents do
   `.torrent` body) lives only there, and is dropped when the modal closes.
   Nothing is added to the client before the confirm, so closing undoes
   nothing.
-
-  See `design/specs/2026-11-28-torrent-file-tree-design.md`, "Part 2 > UI".
   """
 
   use Gettext, backend: MydiaWeb.Gettext

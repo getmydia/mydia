@@ -18,9 +18,9 @@
 #            over the tree as E2E_PREBUILT, so the client compiles next to
 #            nothing in nested QEMU.
 #
-# iroh: the player connects to the server directly over the VLAN (the
-# "Spike 2, iroh between VM nodes" section of
-# design/plans/2026-11-21-nix-ci-phase-2.md). Discovery and
+# iroh: the player connects to the server directly over the VLAN. A spike
+# proved a production client dialing only the server's node ID and VLAN
+# address gets a direct path with no relay node and no code change. Discovery and
 # the default relays stay configured but unreachable, as for a real player
 # with no internet. The server binds iroh to a fixed UDP port so the
 # firewall can open it; without P2P_BIND_PORT iroh picks a random port and

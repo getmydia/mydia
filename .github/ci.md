@@ -704,8 +704,7 @@ the path the failed check prints.
 `Build / Android` is the one player build that is not a derivation. Making it
 one needs a Gradle dependency lockfile for nixpkgs' `mitmCache` to fetch
 from, refreshed on every Android dependency bump, and Flutter's Android
-engine artifacts have never been proven inside the sandbox
-(`design/specs/2026-11-21-nix-ci-phase-2-design.md`, "Android"). So it is an
+engine artifacts have never been proven inside the sandbox. So it is an
 ordinary job in `ci.yml`, but the plan still decides whether it runs, through
 a stamp (`nix/ci/android.nix`):
 

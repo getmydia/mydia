@@ -1,6 +1,8 @@
 # nix-cache: niks3 on can-1
 
-CI's Nix binary cache. See `design/specs/2026-11-20-nix-ci-checks-design.md`.
+CI's Nix binary cache: the flake checks in `nix/ci/` are built as derivations
+and their outputs pushed here, so a check whose inputs did not change is never
+rebuilt. See `nix/ci/README.md`.
 
 | | |
 | --- | --- |

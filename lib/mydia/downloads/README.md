@@ -160,11 +160,12 @@ seeding), so it needs no warning.
 
 `Mydia.Downloads.BuiltIn` runs rqbit. The VPN that can tunnel it is
 `Mydia.Vpn` (`lib/mydia/vpn/`), which runs on its own, whether or not the client is enabled, since
-Mydia's own requests can use its proxy too. The designs are
-`design/specs/2026-11-12-ui-builtin-torrent-vpn-design.md` and
-`design/specs/2026-11-28-vpn-split-routing-design.md` (split mode, since
-removed) and `design/specs/2026-11-30-vpn-netns-design.md` (the namespace
-below).
+Mydia's own requests can use its proxy too. An earlier split mode, which
+marked sockets of a `SPLIT_TUNNEL_GID` group into a VPN routing table while
+the container ran in its own network namespace, was removed: that namespace
+cost iroh its host IPv6 addresses and router port mapping and left p2p
+relay-only. The VPN now gets a namespace of its own instead (below), so Mydia
+can keep host networking.
 
 **Configuration.** The `built_in_torrent` section of `Mydia.Config.Schema`
 (`Config.Schema.BuiltInTorrent`) and the `vpn` section (`Config.Schema.Vpn`) are

@@ -382,8 +382,7 @@
       #
       # A prebuilt binary run without `flutter test` was ruled out: only
       # `flutter test` writes the per-test JSON report assert-test-count.sh
-      # reads ("Probe outcome" in
-      # design/specs/2026-12-03-faster-pr-ci-design.md).
+      # reads.
       e2eBundle = (mkPlayerCheck {
         name = "player-e2e-bundle";
         nativeBuildInputs = linuxBuildInputs ++ [ pkgs.xvfb-run ];
