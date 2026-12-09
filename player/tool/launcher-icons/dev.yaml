@@ -1,0 +1,23 @@
+# Dev channel launcher icons. tool/apply-channel.sh runs
+# `dart run flutter_launcher_icons -f tool/launcher-icons/dev.yaml` on this in
+# CI; mirrors the flutter_launcher_icons block in pubspec.yaml. Paths resolve
+# from player/. Never move this beside pubspec.yaml as
+# flutter_launcher_icons-dev.yaml: that name turns on flavor mode.
+flutter_launcher_icons:
+  android: true
+  ios: true
+  windows:
+    generate: true
+    image_path: "assets/icon-dev.png"
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: "assets/icon_macos-dev.png"
+  image_path: "assets/icon-dev.png"
+  image_path_ios: "assets/icon_ios-dev.png"
+  remove_alpha_ios: true
+  adaptive_icon_background: "#0f172a"
+  adaptive_icon_foreground: "assets/icon-foreground-dev.png"
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/icon-monochrome.png"
+  min_sdk_android: 21

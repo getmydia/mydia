@@ -176,11 +176,16 @@ flutter_launcher_icons:
     generate: true
     image_path: "assets/icon.png"
     icon_size: 256
+  macos:
+    generate: true
+    image_path: "assets/icon_macos.png"
   image_path: "assets/icon.png"
   image_path_ios: "assets/icon_ios.png"
   remove_alpha_ios: true
   adaptive_icon_background: "#0f172a"
-  adaptive_icon_foreground: "assets/icon.png"
+  adaptive_icon_foreground: "assets/icon-foreground.png"
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/icon-monochrome.png"
   min_sdk_android: 21
 
 flutter:
