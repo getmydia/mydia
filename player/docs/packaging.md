@@ -195,7 +195,7 @@ Every platform workflow runs `player/tool/apply-channel.sh <version>` before
 action. A `-beta.N` version becomes "Mydia Player Beta" with an amber
 ribboned icon, `-dev.N` becomes "Mydia Player Dev" with a red one, and anything
 else is left alone. It rewrites eight display-name sites in place, regenerates
-launcher icons with `flutter_launcher_icons -f flutter_launcher_icons-<channel>.yaml`,
+launcher icons with `flutter_launcher_icons -f tool/launcher-icons/<channel>.yaml`,
 and exports `MYDIA_CHANNEL` for `--dart-define`, which drives the in-app
 BETA/DEV pill (`ChannelBadge`) and `BuildChannel.appName`.
 
@@ -206,8 +206,11 @@ When a display-name site is reworded, the script fails the build rather than
 ship a beta under the stable name. Update its regex, and
 `tool/test/apply-channel-test.sh`, which CI runs.
 
-To change the ribbon, edit `assets/icon{,_ios}-{beta,dev}.svg` and run
-`tool/gen-channel-icons.sh` (needs `rsvg-convert`). Commit the PNGs.
+To change the ribbon, edit `assets/icon{,_ios,_macos}-{beta,dev}.svg` (and
+`assets/icon-foreground-{beta,dev}.svg`, where the adaptive icon shows the
+channel as the mark's colour because launchers mask a ribbon away) and run
+`tool/gen-channel-icons.sh` (needs `rsvg-convert`). Commit the PNGs. Every icon
+source and where it ships is listed in `design/brand/README.md`.
 
 A local `flutter run` has no define and shows the DEV pill, but keeps the
 stable native name and icon. Run the script by hand for the full treatment;

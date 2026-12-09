@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <!-- Mydia Logo: Apple-style squircle with M -->
-
-  <!-- Outer squircle -->
-  <rect x="1" y="1" width="46" height="46" rx="10" fill="#3b82f6"/>
-
-  <!-- Inner squircle (dark) -->
-  <rect x="5" y="5" width="38" height="38" rx="7" fill="#0f172a"/>
-
-  <!-- Stylized M letterform -->
-  <path
-    d="M12 34 L12 14 L18 14 L24 24 L30 14 L36 14 L36 34 L31 34 L31 22 L25.5 31 L22.5 31 L17 22 L17 34 Z"
-    fill="#3b82f6"
-  />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Mydia"><title>Mydia</title><rect x="0" y="0" width="1024" height="1024" rx="230" fill="#0f172a"/><path fill="#3b82f6" fill-rule="evenodd" d="M780.36 512L330.44 771.76L330.44 252.24ZM639.94 512L400.65 650.16L400.65 373.84Z"/><path fill="#3b82f6" d="M622.39 512a87.76 87.76 0 1 0 175.52 0a87.76 87.76 0 1 0 -175.52 0ZM277.78 710.96a87.76 87.76 0 1 0 175.52 0a87.76 87.76 0 1 0 -175.52 0ZM277.78 313.04a87.76 87.76 0 1 0 175.52 0a87.76 87.76 0 1 0 -175.52 0Z"/></svg>

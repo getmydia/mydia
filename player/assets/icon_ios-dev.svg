@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <!-- iOS icon: full square background (iOS applies its own mask) -->
-
-  <!-- Full blue background -->
-  <rect width="48" height="48" fill="#3b82f6"/>
-
-  <!-- Inner squircle (dark) -->
-  <rect x="5" y="5" width="38" height="38" rx="7" fill="#0f172a"/>
-
-  <!-- Stylized M letterform -->
-  <path
-    d="M12 34 L12 14 L18 14 L24 24 L30 14 L36 14 L36 34 L31 34 L31 22 L25.5 31 L22.5 31 L17 22 L17 34 Z"
-    fill="#3b82f6"
-  />
-  <rect x="0" y="33" width="48" height="7" fill="#ef4444"/>
-  <text x="24" y="38.4" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif"
-        font-size="5.5" font-weight="800" letter-spacing="0.4" fill="#ffffff">DEV</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Mydia Dev"><title>Mydia Dev</title><rect width="1024" height="1024" fill="#0f172a"/><path fill="#3b82f6" fill-rule="evenodd" d="M780.36 512L330.44 771.76L330.44 252.24ZM639.94 512L400.65 650.16L400.65 373.84Z"/><path fill="#3b82f6" d="M622.39 512a87.76 87.76 0 1 0 175.52 0a87.76 87.76 0 1 0 -175.52 0ZM277.78 710.96a87.76 87.76 0 1 0 175.52 0a87.76 87.76 0 1 0 -175.52 0ZM277.78 313.04a87.76 87.76 0 1 0 175.52 0a87.76 87.76 0 1 0 -175.52 0Z"/><g><rect x="0" y="819.2" width="1024" height="149.5" fill="#ef4444"/><text x="512.0" y="932.82" text-anchor="middle" font-family="Inter, DejaVu Sans, sans-serif" font-size="116.61" font-weight="800" letter-spacing="8.19" fill="#ffffff">DEV</text></g></svg>

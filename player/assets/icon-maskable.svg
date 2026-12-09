@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
-  <!-- Mydia Logo: Maskable version with safe zone padding -->
-
-  <!-- Background fill for maskable icon -->
-  <rect width="48" height="48" fill="#0f172a"/>
-
-  <!-- Outer squircle (scaled down for safe zone) -->
-  <rect x="6" y="6" width="36" height="36" rx="8" fill="#3b82f6"/>
-
-  <!-- Inner squircle (dark) -->
-  <rect x="9" y="9" width="30" height="30" rx="6" fill="#0f172a"/>
-
-  <!-- Stylized M letterform (scaled and centered) -->
-  <path
-    d="M14 32 L14 16 L19 16 L24 24 L29 16 L34 16 L34 32 L30 32 L30 22 L25 30 L23 30 L18 22 L18 32 Z"
-    fill="#3b82f6"
-  />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Mydia"><title>Mydia</title><rect width="1024" height="1024" fill="#0f172a"/><path fill="#3b82f6" fill-rule="evenodd" d="M830.51 512L296.51 820.3L296.51 203.7ZM663.85 512L379.84 675.98L379.84 348.02Z"/><path fill="#3b82f6" d="M643.02 512a104.16 104.16 0 1 0 208.32 0a104.16 104.16 0 1 0 -208.32 0ZM234.01 748.14a104.16 104.16 0 1 0 208.32 0a104.16 104.16 0 1 0 -208.32 0ZM234.01 275.86a104.16 104.16 0 1 0 208.32 0a104.16 104.16 0 1 0 -208.32 0Z"/></svg>
