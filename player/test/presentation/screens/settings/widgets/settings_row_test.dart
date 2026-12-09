@@ -795,7 +795,8 @@ void _appleTests() {
       final gesture = await tester.startGesture(
         tester.getCenter(find.text('Nav')),
       );
-      await tester.pump();
+      // Past the press delay, when an enabled row would show its fill.
+      await tester.pump(kPressTimeout);
       expect(_pressFill(tester), findsNothing);
       await gesture.up();
     });

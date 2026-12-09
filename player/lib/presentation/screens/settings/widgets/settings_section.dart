@@ -28,23 +28,28 @@ class SettingsCard extends StatelessWidget {
   }
 
   /// Apple's grouped inset list: a flat fill, no glass, and a clip so a
-  /// row's own press fill follows the corners.
+  /// row's own press fill follows the corners. Text the rows' callers pass
+  /// in (trailing values, buttons, bespoke content) reads in SF rather than
+  /// the theme's Inter.
   Widget _buildApple(BuildContext context, SettingsIdiom idiom) {
     final palette = context.palette;
     final isMac = idiom == SettingsIdiom.macos;
     final radius = BorderRadius.circular(isMac ? 8 : 10);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.surfaceVariant,
-        borderRadius: radius,
-        border: isMac ? Border.all(color: palette.border, width: 0.5) : null,
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _withAppleDividers(children, palette, isMac),
+    return DefaultTextStyle.merge(
+      style: const TextStyle(fontFamily: kAppleSystemFont),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.surfaceVariant,
+          borderRadius: radius,
+          border: isMac ? Border.all(color: palette.border, width: 0.5) : null,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _withAppleDividers(children, palette, isMac),
+          ),
         ),
       ),
     );

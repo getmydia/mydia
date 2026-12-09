@@ -306,5 +306,30 @@ void _appleTests() {
       );
       expect(tester.widget<Divider>(find.byType(Divider)).indent, 44);
     });
+
+    testWidgets('text a caller passes in reads in SF, only under Apple', (
+      tester,
+    ) async {
+      String? fontOf(String text) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style
+          ?.fontFamily;
+      const section = SettingsSection(
+        label: 'Section',
+        children: [SettingsRow.action(title: 'Row', trailing: Text('x'))],
+      );
+
+      await _pumpApple(tester, section);
+      expect(fontOf('x'), kAppleSystemFont);
+
+      await _pump(tester, section);
+      expect(fontOf('x'), isNot(kAppleSystemFont));
+    });
   });
 }

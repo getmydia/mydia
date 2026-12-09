@@ -21,8 +21,8 @@ import '../widgets/settings_idiom.dart';
 import '../widgets/settings_sections.dart';
 import 'settings_dialog.dart';
 
-/// The inset around a pane's body: System Settings' tighter 20 on macOS,
-/// 40 elsewhere.
+/// The inset around a pane's body: System Settings' tighter 20 under the
+/// Apple idioms (only macOS hosts the dialog), 40 elsewhere.
 EdgeInsets settingsBodyPadding(BuildContext context) =>
     SettingsIdiom.of(context).isApple
     ? const EdgeInsets.fromLTRB(20, 4, 20, 24)

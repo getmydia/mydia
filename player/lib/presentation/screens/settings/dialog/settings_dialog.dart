@@ -420,7 +420,14 @@ class SettingsPane extends StatelessWidget {
                 ),
               ),
             ),
-          Expanded(child: child),
+          // Text the pane's sections pass in (values, buttons, notes)
+          // reads in SF rather than the theme's Inter.
+          Expanded(
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(fontFamily: kAppleSystemFont),
+              child: child,
+            ),
+          ),
         ],
       ),
     );

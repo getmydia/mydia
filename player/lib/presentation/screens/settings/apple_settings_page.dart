@@ -11,6 +11,7 @@ import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import 'dialog/settings_dialog.dart';
 import 'dialog/settings_panes.dart';
+import 'widgets/settings_idiom.dart' show kAppleSystemFont;
 
 class AppleSettingsPage extends StatelessWidget {
   const AppleSettingsPage({super.key, required this.category});
@@ -29,10 +30,19 @@ class AppleSettingsPage extends StatelessWidget {
         border: null,
       ),
       // The page sits in the shell, so the dock floats over its bottom; an
-      // explicit padding turns off the scrollable's own inset.
-      body: SettingsCategoryBody(
-        category: category,
-        padding: EdgeInsets.fromLTRB(16, 16, 16, DockInsets.bottomOf(context)),
+      // explicit padding turns off the scrollable's own inset. Text the
+      // sections pass in reads in SF rather than the theme's Inter.
+      body: DefaultTextStyle.merge(
+        style: const TextStyle(fontFamily: kAppleSystemFont),
+        child: SettingsCategoryBody(
+          category: category,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            DockInsets.bottomOf(context),
+          ),
+        ),
       ),
     );
   }

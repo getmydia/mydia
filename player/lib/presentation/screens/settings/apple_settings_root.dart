@@ -19,6 +19,7 @@ import '../../widgets/ambient_backdrop_provider.dart';
 import 'dialog/settings_dialog.dart' show SettingsCategory;
 import 'settings_controller.dart';
 import 'settings_nav.dart';
+import 'widgets/settings_idiom.dart' show kAppleSystemFont;
 import 'widgets/settings_row.dart';
 import 'widgets/settings_section.dart';
 import 'widgets/settings_sections.dart' show VersionFooter;
@@ -58,59 +59,63 @@ class AppleSettingsRoot extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: CustomScrollView(
-        slivers: [
-          CupertinoSliverNavigationBar(
-            largeTitle: Text(l10n.settingsTitle),
-            border: null,
-            backgroundColor: context.palette.surface.withValues(alpha: 0.9),
-          ),
-          // An explicit padding turns off the scrollable's own bottom inset,
-          // so the dock's height is reserved here by hand.
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              8,
-              16,
-              DockInsets.bottomOf(context),
+      // Text the sections pass in reads in SF rather than the theme's Inter.
+      body: DefaultTextStyle.merge(
+        style: const TextStyle(fontFamily: kAppleSystemFont),
+        child: CustomScrollView(
+          slivers: [
+            CupertinoSliverNavigationBar(
+              largeTitle: Text(l10n.settingsTitle),
+              border: null,
+              backgroundColor: context.palette.surface.withValues(alpha: 0.9),
             ),
-            sliver: SliverList.list(
-              children: [
-                // With several Mydia accounts this would name only the bound
-                // one; each instance's own screen carries it.
-                if (!manyMydiaAccounts && username.isNotEmpty) ...[
+            // CustomScrollView adds no inset of its own, so the dock's height
+            // is reserved here.
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                DockInsets.bottomOf(context),
+              ),
+              sliver: SliverList.list(
+                children: [
+                  // With several Mydia accounts this would name only the bound
+                  // one; each instance's own screen carries it.
+                  if (!manyMydiaAccounts && username.isNotEmpty) ...[
+                    SettingsSection(
+                      label: null,
+                      children: [
+                        SettingsRow.navigation(
+                          key: const Key('settings-account-row'),
+                          title: username,
+                          subtitle: _serverHost(serverUrl),
+                          onTap: activeId == null
+                              ? null
+                              : () =>
+                                    SettingsNavScope.of(context)
+                                        .openInstance(activeId),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: _groupGap),
+                  ],
+                  const UpdateCard(),
                   SettingsSection(
                     label: null,
-                    children: [
-                      SettingsRow.navigation(
-                        key: const Key('settings-account-row'),
-                        title: username,
-                        subtitle: _serverHost(serverUrl),
-                        onTap: activeId == null
-                            ? null
-                            : () =>
-                                  SettingsNavScope.of(context)
-                                      .openInstance(activeId),
-                      ),
-                    ],
+                    children: [for (final c in firstGroup) categoryRow(c)],
                   ),
                   const SizedBox(height: _groupGap),
+                  SettingsSection(
+                    label: null,
+                    children: [for (final c in secondGroup) categoryRow(c)],
+                  ),
+                  VersionFooter(version: currentVersion),
                 ],
-                const UpdateCard(),
-                SettingsSection(
-                  label: null,
-                  children: [for (final c in firstGroup) categoryRow(c)],
-                ),
-                const SizedBox(height: _groupGap),
-                SettingsSection(
-                  label: null,
-                  children: [for (final c in secondGroup) categoryRow(c)],
-                ),
-                VersionFooter(version: currentVersion),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
