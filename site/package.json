@@ -8,6 +8,7 @@
     "preview": "astro preview",
     "test": "vitest run",
     "check-links": "node scripts/check-links.mjs",
+    "check-seo": "node scripts/check-seo.mjs",
     "astro": "astro"
   },
   "dependencies": {
