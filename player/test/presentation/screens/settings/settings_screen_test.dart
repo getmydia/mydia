@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce/hive.dart';
@@ -14,6 +15,9 @@ import 'package:player/presentation/widgets/controls/app_switch.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/core/backup/backup_providers.dart';
 import 'package:player/core/build_channel.dart';
+import 'package:player/core/cast/cast_capabilities.dart';
+import 'package:player/core/cast/cast_providers.dart'
+    show castCapabilitiesProvider;
 import 'package:player/core/downloads/download_providers.dart';
 import 'package:player/core/downloads/download_service.dart';
 import 'package:player/core/sources/mydia/mydia_credentials.dart';
@@ -34,6 +38,7 @@ import 'package:player/core/settings/settings_service.dart';
 import 'package:player/core/update/update_backend.dart';
 import 'package:player/core/update/update_provider.dart';
 import 'package:player/domain/models/user_settings.dart';
+import 'package:player/presentation/screens/settings/apple_settings_root.dart';
 import 'package:player/presentation/screens/settings/settings_controller.dart';
 import 'package:player/core/router/app_router.dart' show buildSettingsRoute;
 import 'package:player/presentation/screens/settings/dialog/settings_dialog.dart'
@@ -52,6 +57,7 @@ import 'package:player/presentation/screens/settings/widgets/settings_row.dart';
 import 'package:player/presentation/screens/settings/widgets/settings_sections.dart'
     show PlaybackVideoSection;
 
+import '../../../helpers/cast_test_overrides.dart';
 import '../../../test_utils/dock_harness.dart';
 import '../../../core/sources/mydia/mydia_account_harness.dart'
     show mydiaRecord;
@@ -218,6 +224,7 @@ Future<void> _pump(
   FakeBackupController? backupController,
   SettingsIdiom? idiom,
   SettingsNav? nav,
+  List<Override> extraOverrides = const [],
 }) async {
   final stored = mydia ?? await _twoMydiaServers();
   final sources = stored.store;
@@ -277,6 +284,7 @@ Future<void> _pump(
         // mirroring `buildPlayerScreenContainer`'s `coreSettingsService`.
         if (coreSettingsService != null)
           coreSettingsServiceProvider.overrideWithValue(coreSettingsService),
+        ...extraOverrides,
       ],
       child: _wrap(
         idiom: idiom,
@@ -1052,6 +1060,77 @@ void main() {
       await _pump(tester, idiom: SettingsIdiom.ios);
 
       expect(find.byKey(const Key('settings-account-row')), findsNothing);
+    });
+
+    testWidgets('a nameless single account reads as signed in', (tester) async {
+      await _pump(
+        tester,
+        idiom: SettingsIdiom.ios,
+        settings: const UserSettings(
+          serverUrl: 'mydia.local:4000',
+          username: '',
+        ),
+        mydia: await _oneMydiaServer(),
+      );
+
+      final row = find.byKey(const Key('settings-account-row'));
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text(
+            tester.element(row).l10n.settingsIdentitySignedIn,
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('no Mydia account leaves the account row out', (tester) async {
+      await _pump(
+        tester,
+        idiom: SettingsIdiom.ios,
+        mydia: (
+          store: InMemorySourceStore(),
+          secrets: SourceSecrets(MockAuthStorage()),
+        ),
+      );
+
+      expect(find.byKey(const Key('settings-root-playback')), findsOneWidget);
+      expect(find.byKey(const Key('settings-account-row')), findsNothing);
+    });
+
+    testWidgets('the navigation bar ends with the cast button', (tester) async {
+      await _pump(
+        tester,
+        idiom: SettingsIdiom.ios,
+        extraOverrides: castCapableOverrides(),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byKey(AppleSettingsRoot.castKey),
+          matching: find.byKey(const Key('cast-button')),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a build that cannot cast shows no cast button', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        idiom: SettingsIdiom.ios,
+        extraOverrides: [
+          castCapabilitiesProvider.overrideWithValue(
+            const CastCapabilities.none(),
+          ),
+        ],
+      );
+
+      expect(find.byKey(AppleSettingsRoot.castKey), findsOneWidget);
+      expect(find.byKey(const Key('cast-button')), findsNothing);
     });
 
     testWidgets('material idiom still builds the long page', (tester) async {

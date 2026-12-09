@@ -16,6 +16,8 @@ import '../../../core/theme/palette.dart';
 import '../../../core/update/update_provider.dart';
 import '../../../l10n/l10n.dart';
 import '../../widgets/ambient_backdrop_provider.dart';
+import '../../widgets/cast_actions.dart' show pickCastDevice;
+import '../../widgets/cast_button.dart';
 import 'dialog/settings_dialog.dart' show SettingsCategory;
 import 'settings_controller.dart';
 import 'settings_nav.dart';
@@ -31,12 +33,18 @@ const double _groupGap = 35;
 class AppleSettingsRoot extends ConsumerWidget {
   const AppleSettingsRoot({super.key});
 
+  /// The cast control in the navigation bar's trailing slot, the same
+  /// affordance the Material screen's title bar ends with.
+  static const Key castKey = Key('settings-root-cast');
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final settings = ref.watch(settingsControllerProvider).value;
     final activeId = ref.watch(activeSourceIdProvider);
-    final manyMydiaAccounts = ref.watch(mydiaAccountCountProvider) > 1;
+    // With several Mydia accounts the row would name only the bound one, and
+    // each instance's own screen carries it; with none there is no account.
+    final oneMydiaAccount = ref.watch(mydiaAccountCountProvider) == 1;
     final currentVersion = ref.watch(updateProvider).currentVersion;
 
     // Settings shows the calm static backdrop, as the Material screen does.
@@ -68,6 +76,11 @@ class AppleSettingsRoot extends ConsumerWidget {
               largeTitle: Text(l10n.settingsTitle),
               border: null,
               backgroundColor: context.palette.surface.withValues(alpha: 0.9),
+              // Renders nothing on a build with no cast capability.
+              trailing: CastButton(
+                key: castKey,
+                onPressed: () => pickCastDevice(context, ref),
+              ),
             ),
             // CustomScrollView adds no inset of its own, so the dock's height
             // is reserved here.
@@ -80,15 +93,16 @@ class AppleSettingsRoot extends ConsumerWidget {
               ),
               sliver: SliverList.list(
                 children: [
-                  // With several Mydia accounts this would name only the bound
-                  // one; each instance's own screen carries it.
-                  if (!manyMydiaAccounts && username.isNotEmpty) ...[
+                  if (oneMydiaAccount) ...[
                     SettingsSection(
                       label: null,
                       children: [
                         SettingsRow.navigation(
                           key: const Key('settings-account-row'),
-                          title: username,
+                          // A freshly paired account may have no name yet.
+                          title: username.isEmpty
+                              ? l10n.settingsIdentitySignedIn
+                              : username,
                           subtitle: _serverHost(serverUrl),
                           onTap: activeId == null
                               ? null
@@ -122,8 +136,10 @@ class AppleSettingsRoot extends ConsumerWidget {
 }
 
 /// The server's host for the account row, or the stored string itself when
-/// it does not parse to one (a bare `host:port` has no host as a URI).
-String _serverHost(String serverUrl) {
+/// it does not parse to one (a bare `host:port` has no host as a URI). Null
+/// when nothing is stored, so the row draws no empty subtitle line.
+String? _serverHost(String serverUrl) {
+  if (serverUrl.isEmpty) return null;
   final host = Uri.tryParse(serverUrl)?.host ?? '';
   return host.isEmpty ? serverUrl : host;
 }
