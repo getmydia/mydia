@@ -10,9 +10,6 @@ defmodule Mydia.Downloads.WantedFiles do
   subtitle) is decided by `Mydia.Downloads.FileSelection`, the same rules the
   built-in client's `BuiltIn.FileSelectionPolicy` applies after an add. This
   module adds the episode rules on top.
-
-  See `design/specs/2026-11-14-builtin-torrent-per-file-and-disk-guard-design.md`,
-  "Wanted files".
   """
 
   import Ecto.Query, warn: false

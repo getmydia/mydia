@@ -10,10 +10,7 @@ store per device group:
 | `gdrive` | Drive `appDataFolder`, scope `drive.appdata` (Android, Android TV, iOS, macOS, Linux, Windows) | None. Google can read it, source sign-ins included |
 
 On a cloud store the account is the group: no recovery key, no member list,
-no pairing. Designs:
-`design/specs/2026-11-14-player-cloud-backup-design.md` (relay) and
-`design/specs/2026-11-14-player-cloud-drive-backup-design.md` (iCloud and
-Drive). Wire format and relay rules: `metadata-relay/docs/backup.md`, which
+no pairing. Wire format and relay rules: `metadata-relay/docs/backup.md`, which
 the relay client here is built against. Native only: nothing in this
 directory runs on web (`kIsWeb`), and the Backup & sync section is hidden
 there (`isWebProvider`). iCloud is hidden on a build without the CloudKit

@@ -707,8 +707,7 @@ them, so the Trash page can sweep it.
 
 ## Smart Space trashes watched TV and stops monitoring it
 
-`Mydia.Jobs.SmartSpaceCleanup` (design: `design/specs/2026-11-27-smart-space-design.md`)
-moves the files of watched seasons or episodes to the trash with
+`Mydia.Jobs.SmartSpaceCleanup` moves the files of watched seasons or episodes to the trash with
 `trashed_reason: :smart_space`, never deleting them permanently, and then
 unmonitors the episodes whose files all trashed (episodes with a failed file
 stay monitored). The Trash page labels the reason "Smart Space".

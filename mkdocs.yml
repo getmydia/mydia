@@ -9,7 +9,7 @@ copyright: >-
   This site sets no cookies. Visits are counted anonymously with
   <a href="https://plausible.io/data-policy">Plausible</a>.
 
-# Planning docs belong in design/ at the repo root, outside docs_dir.
+# Planning docs are not committed: specs and plans live in Linear (team MYD).
 # MkDocs builds every .md in docs_dir regardless of nav, so these excludes
 # keep a stray local copy under docs/ from being published.
 exclude_docs: |
@@ -70,7 +70,8 @@ plugins:
   - search
   # Every published version names /latest/ as canonical, so search engines
   # index one copy of each page. mike applies it by rewriting site_url, which
-  # also moves sitemap.xml. See design/specs/2026-12-09-site-seo-design.md.
+  # also moves sitemap.xml. Old versions are fixed up on gh-pages by
+  # scripts/docs-seo-gh-pages.sh, since mike never rebuilds them.
   - mike:
       canonical_version: latest
       redirect_template: docs/overrides/mike-redirect.html

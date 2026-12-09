@@ -2859,7 +2859,7 @@ msgstr ""
 msgid "Allow once"
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:148
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:146
 #: lib/mydia_web/live/media_live/show/manual_search_components.ex:389
 #: lib/mydia_web/live/media_live/show/manual_search_components.ex:393
 #, elixir-autogen, elixir-format
@@ -21540,7 +21540,7 @@ msgstr ""
 msgid "Searches per day"
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:218
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:216
 #: lib/mydia_web/live/media_live/show/search_events.ex:545
 #, elixir-autogen, elixir-format
 msgid "That release is no longer in the results. Search again."
@@ -23315,7 +23315,7 @@ msgstr ""
 msgid "Choose files…"
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:155
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:153
 #, elixir-autogen, elixir-format
 msgid "Couldn't fetch the file list."
 msgstr ""
@@ -23342,17 +23342,17 @@ msgid_plural "Mydia picked %{count} of %{total} files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:152
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:150
 #, elixir-autogen, elixir-format
 msgid "The download client cannot choose files for this release."
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:154
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:152
 #, elixir-autogen, elixir-format
 msgid "The torrent did not list any files."
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:149
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:147
 #, elixir-autogen, elixir-format
 msgid "These files are already in the library."
 msgstr ""

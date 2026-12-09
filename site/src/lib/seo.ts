@@ -1,5 +1,4 @@
 // Pure helpers behind components/Seo.astro.
-// See design/specs/2026-12-09-site-seo-design.md.
 
 export const SITE_ORIGIN = 'https://www.mydia.dev';
 

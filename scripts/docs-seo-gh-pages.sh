@@ -16,7 +16,6 @@
 #
 # It edits files in place and commits nothing: review `git diff`, then commit
 # and push. Rerun it after every release; a second run changes nothing.
-# See design/specs/2026-12-09-site-seo-design.md.
 #
 # Usage: scripts/docs-seo-gh-pages.sh <gh-pages checkout>
 set -euo pipefail

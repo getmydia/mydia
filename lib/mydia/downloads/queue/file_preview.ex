@@ -10,8 +10,6 @@ defmodule Mydia.Downloads.Queue.FilePreview do
   grab as `file_preview:` with the chosen `only_files:`; `confirm/2` then
   supplies the prepared input, client, listing and peers so the add fetches
   and lists nothing again.
-
-  See `design/specs/2026-11-28-torrent-file-tree-design.md`, "Part 2".
   """
 
   alias Mydia.Downloads.Client
