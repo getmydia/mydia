@@ -1,6 +1,8 @@
 ---
-// Canonical, Open Graph, Twitter and JSON-LD tags for every page.
-// See design/specs/2026-12-09-site-seo-design.md.
+// Canonical, Open Graph, Twitter and JSON-LD tags for every page. A small
+// component of our own rather than astro-seo: the tag set is short, and
+// pages own their JSON-LD facts (SoftwareApplication, BlogPosting) while
+// this only assembles the graph.
 import type { ImageMetadata } from 'astro';
 import { getImage } from 'astro:assets';
 import playerDesktop from '../assets/screenshots/player-desktop.png';

@@ -70,7 +70,8 @@ plugins:
   - search
   # Every published version names /latest/ as canonical, so search engines
   # index one copy of each page. mike applies it by rewriting site_url, which
-  # also moves sitemap.xml. See design/specs/2026-12-09-site-seo-design.md.
+  # also moves sitemap.xml. Old versions are fixed up on gh-pages by
+  # scripts/docs-seo-gh-pages.sh, since mike never rebuilds them.
   - mike:
       canonical_version: latest
       redirect_template: docs/overrides/mike-redirect.html

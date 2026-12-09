@@ -2,7 +2,6 @@
 // need: a title, description, canonical on the site origin and an absolute
 // og:image on every page, parseable JSON-LD, robots.txt, the sitemap and a
 // 404 page, and a sitemap that lists only page canonicals.
-// See design/specs/2026-12-09-site-seo-design.md.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
