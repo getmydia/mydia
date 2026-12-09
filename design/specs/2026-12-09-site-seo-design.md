@@ -137,12 +137,15 @@ operates on a checkout of `gh-pages` and:
    `Sitemap: https://docs.mydia.dev/latest/sitemap.xml`;
 2. rewrites the root `index.html` from the custom redirect template, so the
    instant redirect does not wait for the next release;
-3. for every version directory other than the one `latest` points at, and
-   for every HTML page in it:
-   - if the same relative path exists under the `latest` target, rewrites
-     the canonical to `https://docs.mydia.dev/latest/<path>`;
-   - otherwise replaces the canonical with
-     `<meta name="robots" content="noindex">`.
+3. for every version directory, the `latest` target included, and for every
+   HTML page whose canonical names its own version (on `docs.mydia.dev` or
+   the old `getmydia.github.io/mydia` host) or already names `/latest/`:
+   - if the same relative path exists under the `latest` target, the
+     canonical becomes (or stays) `https://docs.mydia.dev/latest/<path>`;
+   - otherwise the canonical is replaced with
+     `<meta name="robots" content="noindex">`. Versions built with
+     `canonical_version: latest` already name `/latest/`, so a page removed
+     in a later release is caught here too.
 
 A page gets a canonical or a `noindex`, never both: the pair sends search
 engines contradictory signals. The script is idempotent and commits nothing

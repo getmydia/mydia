@@ -30,7 +30,13 @@ page 0.19.0 "gone/"
 mkdir -p "$site/0.7.4/a"
 printf '<html><head><link rel="canonical" href="https://getmydia.github.io/mydia/0.7.4/a/"></head></html>\n' \
   > "$site/0.7.4/a/index.html"
-cp "$site/0.20.0/a/index.html" "$tmp/0.20.0-a-before.html"
+# Built after canonical_version: latest, so already on /latest/.
+mkdir -p "$site/0.19.5/a" "$site/0.19.5/gone"
+for rel in a gone; do
+  printf '<html><head><link rel="canonical" href="https://docs.mydia.dev/latest/%s/"></head></html>\n' "$rel" \
+    > "$site/0.19.5/$rel/index.html"
+done
+cp "$site/0.19.5/a/index.html" "$tmp/0.19.5-a-before.html"
 
 canonical() { grep -o 'rel="canonical" href="[^"]*"' "$1" | sed 's/.*href="//; s/"$//'; }
 
@@ -48,7 +54,11 @@ grep -q 'href="https://docs.mydia.dev/latest/"' "$site/index.html" || fail "root
 grep -q '<meta name="robots" content="noindex">' "$site/0.19.0/gone/index.html" || fail "0.19.0/gone/ has no noindex"
 ! grep -q 'rel="canonical"' "$site/0.19.0/gone/index.html" || fail "0.19.0/gone/ keeps a canonical next to noindex"
 
-cmp -s "$site/0.20.0/a/index.html" "$tmp/0.20.0-a-before.html" || fail "the latest target was modified"
+[ "$(canonical "$site/0.20.0/a/index.html")" = "https://docs.mydia.dev/latest/a/" ] || fail "latest target canonical not on /latest/"
+
+cmp -s "$site/0.19.5/a/index.html" "$tmp/0.19.5-a-before.html" || fail "a /latest/ canonical that resolves was modified"
+grep -q '<meta name="robots" content="noindex">' "$site/0.19.5/gone/index.html" || fail "0.19.5/gone/ points at a missing /latest/ page"
+! grep -q 'rel="canonical"' "$site/0.19.5/gone/index.html" || fail "0.19.5/gone/ keeps a canonical next to noindex"
 
 cp -a "$site" "$tmp/after-first"
 bash "$script" "$site" > /dev/null
