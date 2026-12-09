@@ -61,6 +61,7 @@ export function findSeoProblems(pages, files, sitemaps, origin = ORIGIN) {
     if (!files.has(f)) problems.push(`${f}: missing from the build`);
   }
 
+  if (sitemaps.length === 0) problems.push('sitemap: no numbered sitemap (sitemap-0.xml) in the build');
   for (const xml of sitemaps) {
     for (const [, loc] of xml.matchAll(/<loc>([^<]*)<\/loc>/g)) {
       if (!canonicals.has(loc)) problems.push(`sitemap: ${loc} is not the canonical of any page`);

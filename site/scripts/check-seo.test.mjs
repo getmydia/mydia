@@ -90,4 +90,11 @@ describe('findSeoProblems', () => {
     expect(problems).toHaveLength(2);
     expect(problems.every((p) => p.includes('sitemap'))).toBe(true);
   });
+
+  it('flags a build with no numbered sitemap', () => {
+    const { pages, files } = fixture();
+    const problems = findSeoProblems(pages, files, []);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('sitemap');
+  });
 });

@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 
 {% block extrahead %}
+  {#- MkDocs renders without autoescape: escape every value placed in an attribute. -#}
   <!-- Privacy-friendly analytics by Plausible -->
   <script async src="https://plausible.mydia.dev/js/pa-H3lvJys17D0-xiK_1xsxu.js"></script>
   <script>
     window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
     plausible.init()
   </script>
-  <meta property="og:title" content="{{ page.title if page and page.title and not page.is_homepage else config.site_name }}">
-  <meta property="og:description" content="{{ page.meta.description if page and page.meta and page.meta.description else config.site_description }}">
+  <meta property="og:title" content="{{ (page.title if page and page.title and not page.is_homepage else config.site_name) | striptags | e }}">
+  <meta property="og:description" content="{{ (page.meta.description if page and page.meta and page.meta.description else config.site_description) | e }}">
   {% if page and page.canonical_url %}
   <meta property="og:url" content="{{ page.canonical_url }}">
   {% endif %}
