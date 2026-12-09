@@ -1,0 +1,42 @@
+---
+// Canonical, Open Graph, Twitter and JSON-LD tags for every page.
+// See design/specs/2026-12-09-site-seo-design.md.
+import type { ImageMetadata } from 'astro';
+import { getImage } from 'astro:assets';
+import playerDesktop from '../assets/screenshots/player-desktop.png';
+import { absoluteUrl, canonicalUrl, jsonLdScript, siteNodes, type JsonLdNode } from '../lib/seo';
+
+interface Props {
+  title: string;
+  description: string;
+  image?: ImageMetadata;
+  type?: 'website' | 'article';
+  jsonLd?: JsonLdNode[];
+  noindex?: boolean;
+}
+
+const { title, description, image, type = 'website', jsonLd = [], noindex = false } = Astro.props;
+const site = Astro.site!;
+
+const canonical = canonicalUrl(Astro.url.pathname, site);
+// JPEG, not WebP: several link-preview scrapers reject WebP.
+const share = await getImage({ src: image ?? playerDesktop, width: 1200, height: 630, fit: 'cover', format: 'jpg' });
+const shareUrl = absoluteUrl(share.src, site);
+
+const nodes = jsonLd.map((node) =>
+  node['@type'] === 'BlogPosting' && !node.image ? { ...node, image: shareUrl } : node,
+);
+---
+
+<link rel="canonical" href={canonical} />
+{noindex && <meta name="robots" content="noindex" />}
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={shareUrl} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:type" content={type} />
+<meta property="og:site_name" content="Mydia" />
+<meta name="twitter:card" content="summary_large_image" />
+<script type="application/ld+json" set:html={jsonLdScript([...siteNodes(site), ...nodes])} />

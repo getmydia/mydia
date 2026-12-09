@@ -20,7 +20,21 @@ const formattedDate = post.data.date.toLocaleDateString('en-US', {
 });
 ---
 
-<Base title={`${post.data.title} - Mydia`} description={post.data.summary}>
+<Base
+  title={`${post.data.title} - Mydia`}
+  description={post.data.summary}
+  type="article"
+  image={post.data.image}
+  jsonLd={[
+    {
+      '@type': 'BlogPosting',
+      headline: post.data.title,
+      description: post.data.summary,
+      datePublished: post.data.date.toISOString(),
+      author: { '@type': 'Organization', name: 'Mydia' },
+    },
+  ]}
+>
   <article class="py-16 px-4">
     <div class="max-w-3xl mx-auto">
       <a href="/blog" class="btn btn-ghost btn-sm mb-8 -ml-2">
