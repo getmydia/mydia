@@ -182,7 +182,7 @@ incremental `.dart_tool`.
 test itself (`nix/tests/player-e2e.nix`, `scripts/e2e/`, and the count guard
 `scripts/ci/assert-test-count.sh`). So a backend or
 player PR pays a cold package build plus the VM suite (about 20 to 25
-minutes), and a docs, `test/`, workflow or `design/` PR finds it cached. The
+minutes), and a docs, `test/` or workflow PR finds it cached. The
 NixOS module tests boot the same package and follow the same rule.
 
 ## The player checks
