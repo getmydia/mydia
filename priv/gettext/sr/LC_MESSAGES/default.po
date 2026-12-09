@@ -9,7 +9,15 @@
 # # effect: edit them in PO (.po) files instead.
 #
 msgid ""
-msgstr "PO-Revision-Date: 2026-12-09 16:52+0000\nLast-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\nLanguage-Team: Serbian <https://hosted.weblate.org/projects/mydia/default/sr/>\nLanguage: sr\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\nX-Generator: Weblate 2026.12.2.dev0\n"
+msgstr ""
+"PO-Revision-Date: 2026-12-09 16:52+0000\n"
+"Last-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\n"
+"Language-Team: Serbian <https://hosted.weblate.org/projects/mydia/default/sr/>\n"
+"Language: sr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"X-Generator: Weblate 2026.12.2.dev0\n"
 
 #: lib/mydia_web/components/admin_list_components.ex:235
 #: lib/mydia_web/components/core_components.ex:332
@@ -2467,7 +2475,7 @@ msgstr "Дозволи за ову сесију"
 msgid "Allow once"
 msgstr "Дозволи једном"
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:148
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:146
 #: lib/mydia_web/live/media_live/show/manual_search_components.ex:389
 #: lib/mydia_web/live/media_live/show/manual_search_components.ex:393
 msgid "Already downloading"
@@ -17841,7 +17849,7 @@ msgstr "Опциона ограничења у периоду од 24 сата. 
 msgid "Searches per day"
 msgstr "Претрага дневно"
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:218
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:216
 #: lib/mydia_web/live/media_live/show/search_events.ex:545
 msgid "That release is no longer in the results. Search again."
 msgstr "То издање више није у резултатима. Претражите поново."
@@ -19293,7 +19301,7 @@ msgstr "Изабери бар један видео фајл."
 msgid "Choose files…"
 msgstr "Изабери фајлове…"
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:155
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:153
 msgid "Couldn't fetch the file list."
 msgstr "Није било могуће учитати листу фајлова."
 
@@ -19316,15 +19324,15 @@ msgstr[0] "Mydia је изабрала %{count} од %{total} фајлова"
 msgstr[1] "Mydia је изабрала %{count} од %{total} фајлова"
 msgstr[2] "Mydia је изабрала %{count} од %{total} фајлова"
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:152
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:150
 msgid "The download client cannot choose files for this release."
 msgstr "Клијент за преузимање не може да изабере фајлове за ово издање."
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:154
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:152
 msgid "The torrent did not list any files."
 msgstr "Торент није приказао ниједан фајл."
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:149
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:147
 msgid "These files are already in the library."
 msgstr "Ови фајлови су већ у библиотеци."
 
