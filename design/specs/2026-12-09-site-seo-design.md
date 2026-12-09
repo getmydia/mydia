@@ -53,8 +53,9 @@ seventeen.
 ### 1. www.mydia.dev
 
 **Config.** `site/astro.config.mjs` sets `site: 'https://www.mydia.dev'` and
-adds the `@astrojs/sitemap` integration with no exclusions; every page is
-public. The integration writes `sitemap-index.xml` and `sitemap-0.xml` to
+adds the `@astrojs/sitemap` integration, excluding only the 404 page.
+Pages are served with a trailing slash (`/player` 308s to `/player/`), so
+canonicals and sitemap URLs end in `/`. The integration writes `sitemap-index.xml` and `sitemap-0.xml` to
 `dist/`.
 
 **robots.txt.** `site/public/robots.txt` allows everything and names
@@ -107,17 +108,15 @@ the way `check-links.mjs` does and fails the deploy when:
 - `robots.txt`, `sitemap-index.xml` or `404.html` is missing;
 - the sitemap lists a URL outside `https://www.mydia.dev/`.
 
-Its pure helpers get vitest coverage alongside the existing tests in
-`site/src/lib/`.
+Its pure function gets vitest coverage in `site/scripts/check-seo.test.mjs`,
+as `check-links.mjs` does.
 
 ### 2. docs.mydia.dev
 
 **Canonical version.** `mkdocs.yml` declares the mike plugin explicitly with
 `canonical_version: latest`. Every build from then on, each release and
-`dev`, emits canonicals and sitemap entries under `/latest/`. The plan must
-confirm from a local `mkdocs build` that both the canonical and
-`sitemap.xml` come out on `/latest/`; if mike rewrites only one of them, the
-plan adds whatever setting covers the other.
+`dev`, emits canonicals and sitemap entries under `/latest/`. mike applies it by rewriting `site_url` in `on_config`, which moves both the
+canonicals and `sitemap.xml`.
 
 **Redirect pages.** A custom `redirect_template` makes the root and alias
 redirects an immediate refresh (`content="0; url=..."`) that also carries
@@ -136,7 +135,9 @@ operates on a checkout of `gh-pages` and:
 
 1. writes `robots.txt` at the root: allow all,
    `Sitemap: https://docs.mydia.dev/latest/sitemap.xml`;
-2. for every version directory other than the one `latest` points at, and
+2. rewrites the root `index.html` from the custom redirect template, so the
+   instant redirect does not wait for the next release;
+3. for every version directory other than the one `latest` points at, and
    for every HTML page in it:
    - if the same relative path exists under the `latest` target, rewrites
      the canonical to `https://docs.mydia.dev/latest/<path>`;
