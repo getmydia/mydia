@@ -30,31 +30,76 @@ EdgeInsets settingsBodyPadding(BuildContext context) =>
 
 Widget settingsRootPage(SettingsCategory category) => switch (category) {
   SettingsCategory.connections => const _ConnectionsPage(),
-  SettingsCategory.backup => _CategoryPane(
-    category: SettingsCategory.backup,
-    body: (padding) => SingleChildScrollView(
+  _ => _CategoryPane(
+    category: category,
+    body: (padding) =>
+        SettingsCategoryBody(category: category, padding: padding),
+  ),
+};
+
+/// What a category shows, scrollable and inset by [padding]: the dialog's
+/// pane body, and on iOS the whole of the category's pushed page.
+class SettingsCategoryBody extends ConsumerWidget {
+  const SettingsCategoryBody({
+    super.key,
+    required this.category,
+    required this.padding,
+    this.connectionsSection,
+    this.wideConnectionsHeader = false,
+  });
+
+  final SettingsCategory category;
+  final EdgeInsets padding;
+
+  /// The hub section to scroll to; only read for connections.
+  final String? connectionsSection;
+
+  /// Whether the hub draws its wide constellation header.
+  final bool wideConnectionsHeader;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (category) {
+    SettingsCategory.connections => ConnectionsHubBody(
+      padding: padding,
+      initialSection: connectionsSection,
+      wideHeader: wideConnectionsHeader,
+    ),
+    SettingsCategory.backup => SingleChildScrollView(
       padding: padding,
       child: const BackupSection(key: Key('settings-backup-section')),
     ),
-  ),
-  SettingsCategory.playback => const _PlaybackPage(),
-  SettingsCategory.appearance => _CategoryPane(
-    category: SettingsCategory.appearance,
-    body: (padding) => ListView(
+    SettingsCategory.playback => _playback(ref),
+    SettingsCategory.appearance => ListView(
       padding: padding,
       children: const [AppearanceSettingsSection(showLabel: false)],
     ),
-  ),
-  SettingsCategory.diagnostics => _CategoryPane(
-    category: SettingsCategory.diagnostics,
-    body: (padding) => DiagnosticsBody(padding: padding),
-  ),
-  SettingsCategory.about => _CategoryPane(
-    category: SettingsCategory.about,
-    body: (padding) =>
-        ListView(padding: padding, children: const [AboutSettingsSection()]),
-  ),
-};
+    SettingsCategory.diagnostics => DiagnosticsBody(padding: padding),
+    SettingsCategory.about => ListView(
+      padding: padding,
+      children: const [AboutSettingsSection()],
+    ),
+  };
+
+  Widget _playback(WidgetRef ref) {
+    final settings = ref.watch(settingsControllerProvider);
+    return ListView(
+      padding: padding,
+      children: [
+        PlaybackVideoSection(
+          settings: settings.value,
+          failed: settings.hasError,
+        ),
+        const SizedBox(height: 22),
+        PlaybackSkippingSection(
+          settings: settings.value,
+          failed: settings.hasError,
+        ),
+        const SizedBox(height: 22),
+        const RemoteControlSection(),
+      ],
+    );
+  }
+}
 
 /// A category's root page, titled with the category's sidebar label. The
 /// body is built with the idiom's [settingsBodyPadding].
@@ -70,34 +115,6 @@ class _CategoryPane extends StatelessWidget {
     description: category.description(context.l10n),
     child: body(settingsBodyPadding(context)),
   );
-}
-
-class _PlaybackPage extends ConsumerWidget {
-  const _PlaybackPage();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsControllerProvider);
-    return _CategoryPane(
-      category: SettingsCategory.playback,
-      body: (padding) => ListView(
-        padding: padding,
-        children: [
-          PlaybackVideoSection(
-            settings: settings.value,
-            failed: settings.hasError,
-          ),
-          const SizedBox(height: 22),
-          PlaybackSkippingSection(
-            settings: settings.value,
-            failed: settings.hasError,
-          ),
-          const SizedBox(height: 22),
-          const RemoteControlSection(),
-        ],
-      ),
-    );
-  }
 }
 
 /// The hub under its wide constellation, which already names the page, so
@@ -156,10 +173,11 @@ class _ConnectionsPageState extends State<_ConnectionsPage> {
   @override
   Widget build(BuildContext context) => SettingsPane(
     title: null,
-    child: ConnectionsHubBody(
+    child: SettingsCategoryBody(
+      category: SettingsCategory.connections,
       padding: settingsBodyPadding(context),
-      initialSection: _section,
-      wideHeader: true,
+      connectionsSection: _section,
+      wideConnectionsHeader: true,
     ),
   );
 }

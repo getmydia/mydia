@@ -12,6 +12,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/sources/source.dart';
 import '../detail/detail_links.dart';
+import 'dialog/settings_dialog.dart' show SettingsCategory;
+import 'widgets/settings_idiom.dart';
 
 abstract interface class SettingsNav {
   /// One Mydia instance's settings.
@@ -58,6 +60,19 @@ String backupRequestLocation() =>
 /// The [SettingsScreen.backupRequest] a Settings route at [uri] carries.
 String? backupRequestOf(Uri uri) =>
     uri.queryParameters['section'] == 'backup' ? uri.query : null;
+
+/// One category's page under the iOS settings root.
+String settingsCategoryLocation(SettingsCategory category) =>
+    '/settings/page/${category.name}';
+
+/// The `/settings` route's redirect. Under the iOS idiom Backup & sync is a
+/// page of its own rather than a section of the root list, so a backup deep
+/// link (the pairing notice's "View") lands on that page. Takes the idiom
+/// so tests can drive it without a platform.
+String? settingsRedirect(Uri uri, SettingsIdiom idiom) =>
+    idiom == SettingsIdiom.ios && backupRequestOf(uri) != null
+    ? settingsCategoryLocation(SettingsCategory.backup)
+    : null;
 
 /// Where adding a server of [kind] starts; the kind picker when null.
 String addServerLocation(SourceKind? kind) =>
