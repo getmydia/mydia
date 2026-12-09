@@ -14,12 +14,14 @@ import '../../widgets/connection_tone_color.dart';
 import '../../widgets/window_chrome/window_title_row.dart';
 import '../connections/backup_section.dart';
 import '../connections/connections_constellation_card.dart';
+import 'apple_settings_root.dart';
 import 'settings_controller.dart';
 import 'settings_nav.dart';
 import '../../../core/sources/mydia/source_link.dart';
 import '../../../core/sources/sources_providers.dart'
     show activeSourceIdProvider, isWebProvider, mydiaAccountCountProvider;
 import 'widgets/settings_identity.dart';
+import 'widgets/settings_idiom.dart';
 import 'widgets/settings_row.dart';
 import 'widgets/settings_section.dart';
 import 'widgets/settings_sections.dart';
@@ -66,6 +68,11 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // iOS gets Apple's root list of categories, each its own page. Branch
+    // before watching anything, so the root watches only what it draws.
+    if (SettingsIdiom.of(context) == SettingsIdiom.ios) {
+      return const AppleSettingsRoot();
+    }
     final settingsAsync = ref.watch(settingsControllerProvider);
     final activeId = ref.watch(activeSourceIdProvider);
     final isP2P =

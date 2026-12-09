@@ -5,6 +5,8 @@ import '../../../../core/focus/focus_memory.dart';
 import '../../../../core/player/input_capabilities.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/palette.dart';
+import 'settings_idiom.dart';
+import 'settings_row.dart';
 
 /// A grouped container for settings rows.
 ///
@@ -19,6 +21,70 @@ class SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final idiom = SettingsIdiom.of(context);
+    return idiom.isApple
+        ? _buildApple(context, idiom)
+        : _buildMaterial(context);
+  }
+
+  /// Apple's grouped inset list: a flat fill, no glass, and a clip so a
+  /// row's own press fill follows the corners. Text the rows' callers pass
+  /// in (trailing values, buttons, bespoke content) reads in SF rather than
+  /// the theme's Inter.
+  Widget _buildApple(BuildContext context, SettingsIdiom idiom) {
+    final palette = context.palette;
+    final isMac = idiom == SettingsIdiom.macos;
+    final radius = BorderRadius.circular(isMac ? 8 : 10);
+    return DefaultTextStyle.merge(
+      style: const TextStyle(fontFamily: kAppleSystemFont),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.surfaceVariant,
+          borderRadius: radius,
+          border: isMac ? Border.all(color: palette.border, width: 0.5) : null,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _withAppleDividers(children, palette, isMac),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static List<Widget> _withAppleDividers(
+    List<Widget> children,
+    MydiaPalette palette,
+    bool isMac,
+  ) {
+    if (children.length < 2) return children;
+
+    // Past the leading edge of the row's text when it carries a tile:
+    // 16 + tile + gap.
+    final tiledIndent = isMac ? 16.0 + 20 + 8 : 16.0 + 29 + 12;
+    final result = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) {
+        final above = children[i - 1];
+        final tiled = above is SettingsRow && above.icon != null;
+        result.add(
+          Divider(
+            height: 0.5,
+            thickness: 0.5,
+            indent: tiled ? tiledIndent : 16,
+            color: palette.divider,
+          ),
+        );
+      }
+      result.add(children[i]);
+    }
+    return result;
+  }
+
+  Widget _buildMaterial(BuildContext context) {
     final palette = context.palette;
     final radius = BorderRadius.circular(AppTheme.radiusSettingsCard);
     // GlassSurface.faux takes no border colour, only the light rim, so the
@@ -104,10 +170,14 @@ class SettingsSection extends StatelessWidget {
                 child: row,
               ),
           ];
+    final idiom = SettingsIdiom.of(context);
     final palette = context.palette;
     // Frosted tones the header down to textSecondary; Liquid keeps the
     // brighter textPrimary at 80%.
     final frosted = !GlassStyle.of(context);
+    if (idiom.isApple) {
+      return _buildApple(context, idiom, rows);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -134,6 +204,47 @@ class SettingsSection extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 color: context.palette.textSecondary,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildApple(
+    BuildContext context,
+    SettingsIdiom idiom,
+    List<Widget> rows,
+  ) {
+    final palette = context.palette;
+    final isMac = idiom == SettingsIdiom.macos;
+    final edge = isMac ? 2.0 : 16.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (label case final label?)
+          Padding(
+            padding: EdgeInsets.fromLTRB(edge, 0, edge, isMac ? 8 : 6),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: kAppleSystemFont,
+                fontSize: 13,
+                fontWeight: isMac ? FontWeight.w600 : FontWeight.w400,
+                color: isMac ? palette.textPrimary : palette.textSecondary,
+              ),
+            ),
+          ),
+        SettingsCard(children: rows),
+        if (footer case final footer?)
+          Padding(
+            padding: EdgeInsets.fromLTRB(edge, 6, edge, 0),
+            child: Text(
+              footer,
+              style: TextStyle(
+                fontFamily: kAppleSystemFont,
+                fontSize: isMac ? 11 : 13,
+                color: palette.textSecondary,
               ),
             ),
           ),

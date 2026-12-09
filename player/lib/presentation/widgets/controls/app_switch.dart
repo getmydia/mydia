@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSwitch;
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,7 @@ class AppSwitch extends StatelessWidget {
     this.autofocus = false,
     this.activeThumbColor,
     this.adaptive = false,
+    this.cupertino = false,
   });
 
   final bool value;
@@ -37,6 +39,10 @@ class AppSwitch extends StatelessWidget {
   /// Cupertino switch. Frosted draws its own track either way.
   final bool adaptive;
 
+  /// Always renders a [CupertinoSwitch] in the palette's primary colour,
+  /// whatever the glass style: the Apple settings idioms draw Apple's switch.
+  final bool cupertino;
+
   static const trackKey = ValueKey('app-switch-track');
   static const thumbKey = ValueKey('app-switch-thumb');
 
@@ -49,6 +55,15 @@ class AppSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (cupertino) {
+      return CupertinoSwitch(
+        value: value,
+        onChanged: onChanged,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        activeTrackColor: context.palette.primary,
+      );
+    }
     if (GlassStyle.of(context)) {
       return adaptive
           ? Switch.adaptive(

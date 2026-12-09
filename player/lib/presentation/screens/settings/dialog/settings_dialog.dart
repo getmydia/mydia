@@ -3,12 +3,15 @@
 /// switching to Diagnostics and back keeps your place.
 library;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../widgets/focus_highlight.dart';
+import '../widgets/settings_idiom.dart';
 import 'settings_dialog_sidebar.dart';
 
 enum SettingsCategory {
@@ -22,6 +25,28 @@ enum SettingsCategory {
   const SettingsCategory(this.icon);
 
   final IconData icon;
+
+  /// The coloured glyph tile the Apple idioms draw for this category.
+  SettingsTile get tile => switch (this) {
+    connections => const SettingsTile(
+      CupertinoIcons.antenna_radiowaves_left_right,
+      Color(0xFF0A84FF),
+    ),
+    backup => const SettingsTile(CupertinoIcons.cloud, Color(0xFF40C8E0)),
+    playback => const SettingsTile(
+      CupertinoIcons.play_rectangle,
+      Color(0xFFFF453A),
+    ),
+    appearance => const SettingsTile(
+      CupertinoIcons.paintbrush,
+      Color(0xFF5E5CE6),
+    ),
+    diagnostics => const SettingsTile(
+      CupertinoIcons.waveform_path_ecg,
+      Color(0xFF8E8E93),
+    ),
+    about => const SettingsTile(CupertinoIcons.info, Color(0xFF8E8E93)),
+  };
 
   /// The sidebar label, which is also the category's root page title.
   String label(AppLocalizations l10n) => switch (this) {
@@ -291,7 +316,124 @@ class SettingsPane extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsIdiom.of(context).isApple
+      ? _buildMacos(context)
+      : _buildMaterial(context);
+
+  /// System Settings' pane: a slim header row with a plain back chevron and
+  /// a small round close, over a compact title at the 20pt inset.
+  Widget _buildMacos(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    final palette = context.palette;
+    final heading = title;
+    final blurb = description;
+    return Material(
+      color: Colors.transparent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                if (canPop)
+                  _MacosPaneButton(
+                    key: const Key('settings-dialog-back'),
+                    tooltip: context.l10n.commonBack,
+                    onTap: () => Navigator.of(context).pop(),
+                    child: SizedBox.square(
+                      dimension: 24,
+                      child: Icon(
+                        CupertinoIcons.chevron_left,
+                        size: 15,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                ...actions,
+                _MacosPaneButton(
+                  key: const Key('settings-dialog-close'),
+                  tooltip: context.l10n.commonClose,
+                  circular: true,
+                  onTap: SettingsDialogScope.of(context).close,
+                  // A 24pt hit area around the 14pt circle.
+                  child: SizedBox.square(
+                    dimension: 24,
+                    child: Center(
+                      child: Container(
+                        key: const Key('settings-dialog-close-circle'),
+                        width: 14,
+                        height: 14,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: palette.surfaceHigh,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          CupertinoIcons.xmark,
+                          size: 9,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+              ],
+            ),
+          ),
+          if (heading != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        heading,
+                        style: TextStyle(
+                          fontFamily: kAppleSystemFont,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (blurb != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          blurb,
+                          style: TextStyle(
+                            fontFamily: kAppleSystemFont,
+                            fontSize: 11,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          // Text the pane's sections pass in (values, buttons, notes)
+          // reads in SF rather than the theme's Inter.
+          Expanded(
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(fontFamily: kAppleSystemFont),
+              child: child,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMaterial(BuildContext context) {
     final canPop = Navigator.of(context).canPop();
     final palette = context.palette;
     final heading = title;
@@ -367,6 +509,45 @@ class SettingsPane extends StatelessWidget {
             ),
           Expanded(child: child),
         ],
+      ),
+    );
+  }
+}
+
+/// A plain macOS pane control: no ink or fill, just its glyph, with a
+/// tooltip and keyboard activation.
+class _MacosPaneButton extends StatelessWidget {
+  const _MacosPaneButton({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+    this.circular = false,
+  });
+
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
+  final bool circular;
+
+  @override
+  Widget build(BuildContext context) {
+    // The Tooltip supplies the label to semantics, so Semantics adds only
+    // the button role and VoiceOver reads the label once.
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        child: FocusHighlight(
+          onActivate: onTap,
+          circular: circular,
+          borderRadius: BorderRadius.circular(6),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: child,
+          ),
+        ),
       ),
     );
   }

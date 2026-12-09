@@ -17,82 +17,104 @@ import '../../sources/mydia_instance_screen.dart';
 import '../diagnostics_screen.dart';
 import '../settings_controller.dart';
 import '../settings_nav.dart';
+import '../widgets/settings_idiom.dart';
 import '../widgets/settings_sections.dart';
 import 'settings_dialog.dart';
 
-const _bodyPadding = EdgeInsets.fromLTRB(40, 4, 40, 24);
+/// The inset around a pane's body: System Settings' tighter 20 under the
+/// Apple idioms (only macOS hosts the dialog), 40 elsewhere.
+EdgeInsets settingsBodyPadding(BuildContext context) =>
+    SettingsIdiom.of(context).isApple
+    ? const EdgeInsets.fromLTRB(20, 4, 20, 24)
+    : const EdgeInsets.fromLTRB(40, 4, 40, 24);
 
 Widget settingsRootPage(SettingsCategory category) => switch (category) {
   SettingsCategory.connections => const _ConnectionsPage(),
-  SettingsCategory.backup => const _CategoryPane(
-    category: SettingsCategory.backup,
-    child: SingleChildScrollView(
-      padding: _bodyPadding,
-      child: BackupSection(key: Key('settings-backup-section')),
-    ),
-  ),
-  SettingsCategory.playback => const _PlaybackPage(),
-  SettingsCategory.appearance => _CategoryPane(
-    category: SettingsCategory.appearance,
-    child: ListView(
-      padding: _bodyPadding,
-      children: const [AppearanceSettingsSection(showLabel: false)],
-    ),
-  ),
-  SettingsCategory.diagnostics => const _CategoryPane(
-    category: SettingsCategory.diagnostics,
-    child: DiagnosticsBody(padding: _bodyPadding),
-  ),
-  SettingsCategory.about => _CategoryPane(
-    category: SettingsCategory.about,
-    child: ListView(
-      padding: _bodyPadding,
-      children: const [AboutSettingsSection()],
-    ),
+  _ => _CategoryPane(
+    category: category,
+    body: (padding) =>
+        SettingsCategoryBody(category: category, padding: padding),
   ),
 };
 
-/// A category's root page, titled with the category's sidebar label.
-class _CategoryPane extends StatelessWidget {
-  const _CategoryPane({required this.category, required this.child});
+/// What a category shows, scrollable and inset by [padding]: the dialog's
+/// pane body, and on iOS the whole of the category's pushed page.
+class SettingsCategoryBody extends ConsumerWidget {
+  const SettingsCategoryBody({
+    super.key,
+    required this.category,
+    required this.padding,
+    this.connectionsSection,
+    this.wideConnectionsHeader = false,
+  });
 
   final SettingsCategory category;
-  final Widget child;
+  final EdgeInsets padding;
+
+  /// The hub section to scroll to; only read for connections.
+  final String? connectionsSection;
+
+  /// Whether the hub draws its wide constellation header.
+  final bool wideConnectionsHeader;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (category) {
+    SettingsCategory.connections => ConnectionsHubBody(
+      padding: padding,
+      initialSection: connectionsSection,
+      wideHeader: wideConnectionsHeader,
+    ),
+    SettingsCategory.backup => SingleChildScrollView(
+      padding: padding,
+      child: const BackupSection(key: Key('settings-backup-section')),
+    ),
+    SettingsCategory.playback => _playback(ref),
+    SettingsCategory.appearance => ListView(
+      padding: padding,
+      children: const [AppearanceSettingsSection(showLabel: false)],
+    ),
+    SettingsCategory.diagnostics => DiagnosticsBody(padding: padding),
+    SettingsCategory.about => ListView(
+      padding: padding,
+      children: const [AboutSettingsSection()],
+    ),
+  };
+
+  Widget _playback(WidgetRef ref) {
+    final settings = ref.watch(settingsControllerProvider);
+    return ListView(
+      padding: padding,
+      children: [
+        PlaybackVideoSection(
+          settings: settings.value,
+          failed: settings.hasError,
+        ),
+        const SizedBox(height: 22),
+        PlaybackSkippingSection(
+          settings: settings.value,
+          failed: settings.hasError,
+        ),
+        const SizedBox(height: 22),
+        const RemoteControlSection(),
+      ],
+    );
+  }
+}
+
+/// A category's root page, titled with the category's sidebar label. The
+/// body is built with the idiom's [settingsBodyPadding].
+class _CategoryPane extends StatelessWidget {
+  const _CategoryPane({required this.category, required this.body});
+
+  final SettingsCategory category;
+  final Widget Function(EdgeInsets padding) body;
 
   @override
   Widget build(BuildContext context) => SettingsPane(
     title: category.label(context.l10n),
     description: category.description(context.l10n),
-    child: child,
+    child: body(settingsBodyPadding(context)),
   );
-}
-
-class _PlaybackPage extends ConsumerWidget {
-  const _PlaybackPage();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsControllerProvider);
-    return _CategoryPane(
-      category: SettingsCategory.playback,
-      child: ListView(
-        padding: _bodyPadding,
-        children: [
-          PlaybackVideoSection(
-            settings: settings.value,
-            failed: settings.hasError,
-          ),
-          const SizedBox(height: 22),
-          PlaybackSkippingSection(
-            settings: settings.value,
-            failed: settings.hasError,
-          ),
-          const SizedBox(height: 22),
-          const RemoteControlSection(),
-        ],
-      ),
-    );
-  }
 }
 
 /// The hub under its wide constellation, which already names the page, so
@@ -151,10 +173,11 @@ class _ConnectionsPageState extends State<_ConnectionsPage> {
   @override
   Widget build(BuildContext context) => SettingsPane(
     title: null,
-    child: ConnectionsHubBody(
-      padding: _bodyPadding,
-      initialSection: _section,
-      wideHeader: true,
+    child: SettingsCategoryBody(
+      category: SettingsCategory.connections,
+      padding: settingsBodyPadding(context),
+      connectionsSection: _section,
+      wideConnectionsHeader: true,
     ),
   );
 }
@@ -172,7 +195,10 @@ class _MydiaInstancePage extends ConsumerWidget {
     );
     return SettingsPane(
       title: account?.displayName ?? context.l10n.commonServer,
-      child: MydiaInstanceBody(sourceId: sourceId, padding: _bodyPadding),
+      child: MydiaInstanceBody(
+        sourceId: sourceId,
+        padding: settingsBodyPadding(context),
+      ),
     );
   }
 }
@@ -193,7 +219,10 @@ class _AccountDetailPage extends ConsumerWidget {
         ?.account;
     return SettingsPane(
       title: account?.displayName ?? context.l10n.commonServer,
-      child: AccountDetailBody(accountId: accountId, padding: _bodyPadding),
+      child: AccountDetailBody(
+        accountId: accountId,
+        padding: settingsBodyPadding(context),
+      ),
     );
   }
 }
