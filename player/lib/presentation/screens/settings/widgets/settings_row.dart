@@ -1,9 +1,12 @@
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoIcons, CupertinoSwitch;
 import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/palette.dart';
 import '../../../widgets/controls/app_switch.dart';
 import '../../../widgets/focus_highlight.dart';
+import 'settings_idiom.dart';
 
 enum _RowKind { navigation, toggle, action, select }
 
@@ -38,6 +41,10 @@ class SettingsRow extends StatelessWidget {
   /// first row is where a remote should land.
   final bool autofocus;
 
+  /// The coloured glyph tile drawn before the title under the Apple idiom.
+  /// `.navigation` only; the Material idiom ignores it.
+  final SettingsTile? icon;
+
   /// A row that opens another screen.
   ///
   /// A null [onTap] dims the row.
@@ -48,6 +55,7 @@ class SettingsRow extends StatelessWidget {
     this.subtitleDotColor,
     required this.onTap,
     this.autofocus = false,
+    this.icon,
   }) : _kind = _RowKind.navigation,
        valueLabel = null,
        trailing = null,
@@ -72,7 +80,8 @@ class SettingsRow extends StatelessWidget {
        danger = false,
        toggleValue = value,
        subtitleDotColor = null,
-       autofocus = false;
+       autofocus = false,
+       icon = null;
 
   /// A row that does something in place, or that simply states a fact.
   ///
@@ -91,7 +100,8 @@ class SettingsRow extends StatelessWidget {
        toggleValue = false,
        onChanged = null,
        subtitleDotColor = null,
-       autofocus = false;
+       autofocus = false,
+       icon = null;
 
   /// A row that picks one value from a list, shown as a button at the trailing
   /// edge. Activating the row (not just the button) opens the picker.
@@ -110,10 +120,137 @@ class SettingsRow extends StatelessWidget {
        toggleValue = false,
        onChanged = null,
        subtitleDotColor = null,
-       autofocus = false;
+       autofocus = false,
+       icon = null;
 
   @override
   Widget build(BuildContext context) {
+    final idiom = SettingsIdiom.of(context);
+    if (idiom.isApple) return _buildApple(context, idiom);
+    return _buildMaterial(context);
+  }
+
+  bool get _dimmed =>
+      ((_kind == _RowKind.navigation || _kind == _RowKind.select) &&
+          onTap == null) ||
+      (_kind == _RowKind.toggle && onChanged == null);
+
+  /// Apple Settings: SF type, no ripple, a pressed-cell fill, Cupertino
+  /// chevrons and switch, and the optional coloured tile on navigation rows.
+  Widget _buildApple(BuildContext context, SettingsIdiom idiom) {
+    final palette = context.palette;
+    final scheme = Theme.of(context).colorScheme;
+    final ios = idiom == SettingsIdiom.ios;
+    final isToggle = _kind == _RowKind.toggle;
+    final subtitleText = subtitle;
+    final tile = _kind == _RowKind.navigation ? icon : null;
+    final vertical = ios ? 11.0 : 8.0;
+
+    final content = Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: vertical),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: (ios ? 44 : 36) - vertical * 2),
+        child: Row(
+          children: [
+            if (tile != null) ...[
+              SettingsTileBox(tile: tile, size: ios ? 29 : 20),
+              SizedBox(width: ios ? 12 : 8),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontFamily: kAppleSystemFont,
+                      fontSize: ios ? 17 : 13,
+                      fontWeight: FontWeight.w400,
+                      color: danger ? scheme.error : palette.textPrimary,
+                    ),
+                  ),
+                  if (subtitleText != null) ...[
+                    const SizedBox(height: 2),
+                    _Subtitle(
+                      text: subtitleText,
+                      dotColor: subtitleDotColor,
+                      style: TextStyle(
+                        fontFamily: kAppleSystemFont,
+                        fontSize: ios ? 15 : 11,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (_kind == _RowKind.select && valueLabel != null) ...[
+              const SizedBox(width: 12),
+              // The row is the focus target; the value is only a look.
+              ExcludeFocus(child: _AppleSelectValue(valueLabel!, idiom: idiom)),
+            ],
+            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+            if (isToggle) ...[
+              const SizedBox(width: 12),
+              ExcludeFocus(
+                child: SizedBox(
+                  key: const Key('settings-row-switch-box'),
+                  width: ios ? 51 : 51 * 0.8,
+                  height: ios ? 31 : 31 * 0.8,
+                  child: _appleSwitch(palette, ios: ios),
+                ),
+              ),
+            ],
+            if (_kind == _RowKind.navigation ||
+                (ios && _kind == _RowKind.select)) ...[
+              const SizedBox(width: 6),
+              _AppleChevron(ios: ios),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    final toggleCallback = onChanged;
+
+    // Focus and activation belong to FocusHighlight, exactly as on Material.
+    // A toggle row's pointer affordance stays the switch, so only tappable
+    // rows get the pressed fill.
+    return Opacity(
+      opacity: _dimmed ? 0.45 : 1.0,
+      child: isToggle
+          ? FocusHighlight(
+              onActivate: toggleCallback == null
+                  ? null
+                  : () => toggleCallback(!toggleValue),
+              child: MergeSemantics(child: content),
+            )
+          : FocusHighlight(
+              onActivate: onTap,
+              autofocus: autofocus,
+              child: _PressHighlight(onTap: onTap, child: content),
+            ),
+    );
+  }
+
+  Widget _appleSwitch(MydiaPalette palette, {required bool ios}) {
+    final control = CupertinoSwitch(
+      value: toggleValue,
+      onChanged: onChanged,
+      activeTrackColor: palette.primary,
+    );
+    if (ios) return control;
+    // AppKit's small switch. The scale is paint-only, so the switch is laid
+    // out at full size inside an unconstrained box and centred in the 0.8 box.
+    return OverflowBox(
+      maxWidth: 51,
+      maxHeight: 31,
+      child: Transform.scale(scale: 0.8, child: control),
+    );
+  }
+
+  Widget _buildMaterial(BuildContext context) {
     final palette = context.palette;
     final scheme = Theme.of(context).colorScheme;
     final isToggle = _kind == _RowKind.toggle;
@@ -226,6 +363,132 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
+/// Paints the pressed-cell fill while a pointer is down on a tappable row,
+/// as UIKit and AppKit highlight a cell, and forwards the tap. Focus is not
+/// this widget's job: the enclosing [FocusHighlight] owns it.
+class _PressHighlight extends StatefulWidget {
+  const _PressHighlight({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<_PressHighlight> createState() => _PressHighlightState();
+}
+
+class _PressHighlightState extends State<_PressHighlight> {
+  bool _pressed = false;
+
+  void _set(bool pressed) {
+    if (_pressed != pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
+  void didUpdateWidget(_PressHighlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null) _pressed = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    return Listener(
+      onPointerDown: enabled ? (_) => _set(true) : null,
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        // Always a ColoredBox, so pressing never reparents the content.
+        child: ColoredBox(
+          color: _pressed && enabled
+              ? context.palette.surfaceHigh
+              : const Color(0x00000000),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+class _AppleChevron extends StatelessWidget {
+  const _AppleChevron({required this.ios});
+
+  final bool ios;
+
+  @override
+  Widget build(BuildContext context) {
+    return Icon(
+      ios ? CupertinoIcons.chevron_forward : CupertinoIcons.chevron_right,
+      size: ios ? 17 : 13,
+      color: context.palette.textDisabled,
+    );
+  }
+}
+
+/// The select value under the Apple idiom: plain secondary text on iOS (the
+/// row's chevron follows it), an AppKit popup button on macOS.
+class _AppleSelectValue extends StatelessWidget {
+  const _AppleSelectValue(this.value, {required this.idiom});
+
+  final String value;
+  final SettingsIdiom idiom;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    if (idiom == SettingsIdiom.ios) {
+      return ConstrainedBox(
+        key: const Key('settings-row-select-value'),
+        constraints: const BoxConstraints(maxWidth: 200),
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: kAppleSystemFont,
+            fontSize: 15,
+            color: palette.textSecondary,
+          ),
+        ),
+      );
+    }
+    return Container(
+      key: const Key('settings-row-select-value'),
+      constraints: const BoxConstraints(minHeight: 22, maxWidth: 200),
+      padding: const EdgeInsets.only(left: 8, right: 4),
+      decoration: BoxDecoration(
+        color: palette.surfaceHigh,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: palette.border, width: 0.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: kAppleSystemFont,
+                fontSize: 13,
+                color: palette.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            CupertinoIcons.chevron_up_chevron_down,
+            size: 11,
+            color: palette.textSecondary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SelectValue extends StatelessWidget {
   const _SelectValue(this.value);
 
@@ -265,17 +528,20 @@ class _SelectValue extends StatelessWidget {
 }
 
 class _Subtitle extends StatelessWidget {
-  const _Subtitle({required this.text, this.dotColor});
+  const _Subtitle({required this.text, this.dotColor, this.style});
 
   final String text;
   final Color? dotColor;
+
+  /// Overrides the Material subtitle style (the Apple idiom's SF type).
+  final TextStyle? style;
 
   static TextStyle _style(MydiaPalette p) =>
       TextStyle(fontSize: 12.5, height: 1.4, color: p.textSecondary);
 
   @override
   Widget build(BuildContext context) {
-    final style = _style(context.palette);
+    final style = this.style ?? _style(context.palette);
     final color = dotColor;
     if (color == null) return Text(text, style: style);
 

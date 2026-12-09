@@ -1,3 +1,5 @@
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoIcons, CupertinoSwitch;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +8,7 @@ import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/controls/app_switch.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:player/presentation/screens/settings/widgets/settings_idiom.dart';
 import 'package:player/presentation/screens/settings/widgets/settings_row.dart';
 
 Future<void> _pump(WidgetTester tester, Widget row) async {
@@ -30,6 +33,7 @@ FocusNode _node(WidgetTester tester, String title) {
 
 void main() {
   _focusTests();
+  _appleTests();
   group('SettingsRow.navigation', () {
     testWidgets('shows its title, subtitle, and chevron', (tester) async {
       await _pump(
@@ -519,6 +523,329 @@ void _focusTests() {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       expect(_node(tester, 'Skip intros').hasFocus, isFalse);
+    });
+  });
+}
+
+Future<void> _pumpApple(
+  WidgetTester tester,
+  Widget row, {
+  SettingsIdiom idiom = SettingsIdiom.ios,
+  double textScale = 1,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+        child: SettingsIdiomScope(
+          idiom: idiom,
+          child: Scaffold(body: ListView(children: [row])),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+/// ColoredBoxes under the row painting the palette's pressed fill.
+Finder _pressFill(WidgetTester tester) {
+  final fill = tester.element(find.byType(SettingsRow)).palette.surfaceHigh;
+  return find.descendant(
+    of: find.byType(SettingsRow),
+    matching: find.byWidgetPredicate((w) => w is ColoredBox && w.color == fill),
+  );
+}
+
+void _appleTests() {
+  group('SettingsRow apple idiom', () {
+    testWidgets('no ink under Apple', (tester) async {
+      for (final row in <Widget>[
+        SettingsRow.navigation(title: 'Nav', onTap: () {}),
+        SettingsRow.select(title: 'Sel', value: 'Auto', onTap: () {}),
+        SettingsRow.action(title: 'Act', onTap: () {}),
+      ]) {
+        await _pumpApple(tester, row);
+        expect(find.byType(InkWell), findsNothing);
+      }
+    });
+
+    testWidgets('toggle draws a CupertinoSwitch and the row flips it', (
+      tester,
+    ) async {
+      final received = <bool>[];
+      await _pumpApple(
+        tester,
+        SettingsRow.toggle(
+          title: 'Skip intros',
+          value: false,
+          onChanged: received.add,
+        ),
+      );
+      expect(find.byType(CupertinoSwitch), findsOneWidget);
+      expect(find.byType(AppSwitch), findsNothing);
+      expect(
+        tester.getSize(find.byKey(const Key('settings-row-switch-box'))),
+        const Size(51, 31),
+      );
+
+      await tester.tap(find.byType(CupertinoSwitch));
+      await tester.pumpAndSettle();
+      expect(received, [true]);
+
+      _node(tester, 'Skip intros').requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(received, [true, true]);
+    });
+
+    testWidgets('macOS toggle is the small switch in a scaled box', (
+      tester,
+    ) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.toggle(title: 'Tog', value: true, onChanged: (_) {}),
+        idiom: SettingsIdiom.macos,
+      );
+      final box = tester.getSize(
+        find.byKey(const Key('settings-row-switch-box')),
+      );
+      expect(box.width, closeTo(51 * 0.8, 0.01));
+      expect(box.height, closeTo(31 * 0.8, 0.01));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('settings-row-switch-box')),
+          matching: find.byType(Transform),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('navigation and select still call onTap', (tester) async {
+      var taps = 0;
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', onTap: () => taps++),
+      );
+      await tester.tap(find.text('Nav'));
+      await tester.pump();
+      expect(taps, 1);
+
+      await _pumpApple(
+        tester,
+        SettingsRow.select(title: 'Sel', value: 'Auto', onTap: () => taps++),
+      );
+      await tester.tap(find.text('Auto'));
+      await tester.pump();
+      expect(taps, 2);
+    });
+
+    testWidgets('tile only on navigation with icon, never under material', (
+      tester,
+    ) async {
+      final row = SettingsRow.navigation(
+        title: 'Playback',
+        icon: const SettingsTile(Icons.play_arrow, Color(0xFFFF453A)),
+        onTap: () {},
+      );
+      expect(row.icon, isNotNull);
+      expect(const SettingsRow.action(title: 'A').icon, isNull);
+
+      await _pumpApple(tester, row);
+      expect(find.byKey(const ValueKey('settings-tile')), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('settings-tile'))),
+        const Size(29, 29),
+      );
+
+      await _pumpApple(tester, row, idiom: SettingsIdiom.macos);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('settings-tile'))),
+        const Size(20, 20),
+      );
+
+      await _pumpApple(tester, row, idiom: SettingsIdiom.material);
+      expect(find.byKey(const ValueKey('settings-tile')), findsNothing);
+    });
+
+    testWidgets('iOS navigation uses chevron_forward and SF text', (
+      tester,
+    ) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', subtitle: 'Sub', onTap: () {}),
+      );
+      expect(find.byIcon(CupertinoIcons.chevron_forward), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      final title = tester.widget<Text>(find.text('Nav')).style!;
+      expect(title.fontFamily, kAppleSystemFont);
+      expect(title.fontSize, 17);
+      final sub = tester.widget<Text>(find.text('Sub')).style!;
+      expect(sub.fontFamily, kAppleSystemFont);
+      expect(sub.fontSize, 15);
+
+      // The spec's 44 is a minimum; the rendered height depends on the font's
+      // line height, so assert the floor rather than an exact value.
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', onTap: () {}),
+      );
+      expect(
+        tester.getSize(find.byType(SettingsRow)).height,
+        greaterThanOrEqualTo(44),
+      );
+    });
+
+    testWidgets('macOS navigation uses chevron_right and 13px text', (
+      tester,
+    ) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', onTap: () {}),
+        idiom: SettingsIdiom.macos,
+      );
+      expect(find.byIcon(CupertinoIcons.chevron_right), findsOneWidget);
+      expect(tester.widget<Text>(find.text('Nav')).style!.fontSize, 13);
+      final height = tester.getSize(find.byType(SettingsRow)).height;
+      expect(height, greaterThanOrEqualTo(36));
+      expect(height, lessThan(44), reason: 'macOS rows are denser than iOS');
+    });
+
+    testWidgets('iOS select shows value and chevron_forward, no expand_more', (
+      tester,
+    ) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.select(title: 'Sel', value: 'Auto', onTap: () {}),
+      );
+      expect(find.text('Auto'), findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.chevron_forward), findsOneWidget);
+      expect(find.byIcon(Icons.expand_more), findsNothing);
+      expect(
+        find.byKey(const Key('settings-row-select-value')),
+        findsOneWidget,
+      );
+      expect(tester.widget<Text>(find.text('Auto')).style!.fontSize, 15);
+    });
+
+    testWidgets('macOS select shows the popup chevrons', (tester) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.select(title: 'Sel', value: 'Auto', onTap: () {}),
+        idiom: SettingsIdiom.macos,
+      );
+      expect(
+        find.byIcon(CupertinoIcons.chevron_up_chevron_down),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.expand_more), findsNothing);
+      expect(
+        find.byKey(const Key('settings-row-select-value')),
+        findsOneWidget,
+      );
+      expect(tester.widget<Text>(find.text('Auto')).style!.fontSize, 13);
+    });
+
+    testWidgets('select value is not a second focus stop', (tester) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.select(title: 'Sel', value: 'Auto', onTap: () {}),
+        idiom: SettingsIdiom.macos,
+      );
+      final scope = FocusScope.of(
+        tester.element(find.byKey(const Key('settings-row-select-value'))),
+      );
+      final stops = scope.traversalDescendants.where((n) => n.canRequestFocus);
+      expect(stops.single, _node(tester, 'Sel'));
+    });
+
+    testWidgets('a danger row keeps the error colour', (tester) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.action(title: 'Sign out', danger: true, onTap: () {}),
+      );
+      final context = tester.element(find.text('Sign out'));
+      expect(
+        tester.widget<Text>(find.text('Sign out')).style?.color,
+        Theme.of(context).colorScheme.error,
+      );
+    });
+
+    testWidgets('disabled rows dim and draw no press fill', (tester) async {
+      await _pumpApple(
+        tester,
+        const SettingsRow.navigation(title: 'Nav', onTap: null),
+      );
+      final opacity = tester.widget<Opacity>(
+        find
+            .descendant(
+              of: find.byType(SettingsRow),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      expect(opacity.opacity, 0.45);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Nav')),
+      );
+      await tester.pump();
+      expect(_pressFill(tester), findsNothing);
+      await gesture.up();
+    });
+
+    testWidgets('press highlights an enabled row', (tester) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', onTap: () {}),
+      );
+      expect(_pressFill(tester), findsNothing);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Nav')),
+      );
+      await tester.pump();
+      expect(_pressFill(tester), findsOneWidget);
+      await gesture.up();
+      await tester.pump();
+      expect(_pressFill(tester), findsNothing);
+    });
+
+    testWidgets('Tab focuses an Apple row and Enter activates it', (
+      tester,
+    ) async {
+      var taps = 0;
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', onTap: () => taps++),
+        idiom: SettingsIdiom.macos,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(_node(tester, 'Nav').hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(taps, 1);
+    });
+
+    testWidgets('text scale 2.0 grows the row instead of clipping', (
+      tester,
+    ) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.select(
+          title: 'Default quality',
+          subtitle: 'Used when a title has no saved preference',
+          value: 'A very long value ' * 10,
+          onTap: () {},
+        ),
+        textScale: 2,
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(SettingsRow)).height, greaterThan(44));
+      expect(
+        tester
+            .getSize(find.byKey(const Key('settings-row-select-value')))
+            .width,
+        lessThanOrEqualTo(200),
+      );
     });
   });
 }
