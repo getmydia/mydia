@@ -904,10 +904,10 @@ packages:
     dependency: "direct main"
     description:
       name: liquid_glass_lens
-      sha256: e84254c379a6373744cb6eb738b9070d915c27faf6cff4abe6475b681c37f96e
+      sha256: "52d5107f9eaae0c430f82f285abbd94e5942340fbc2adb5ddbca80a714f1ae2c"
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.2.1"
   listen:
     dependency: transitive
     description:
