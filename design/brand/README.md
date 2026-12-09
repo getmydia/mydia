@@ -1,15 +1,18 @@
-# Mydia brand: Linked Play
+# Mydia brand: Woven Play
 
-The mark is a play button drawn as three connected nodes: your media, reachable
-from your own devices. One mark serves the server, the player and the website.
+The mark is two rounded triangles woven through each other: the right-pointing
+one is a play button, the left-pointing one frames it, and their weave leaves a
+second, smaller play button in the middle. One mark serves the server, the
+player and the website.
 
 ## Files
 
 | File | Use |
 | --- | --- |
-| `mydia-mark.svg` | The mark in brand blue, transparent background |
+| `mydia-mark.svg` | The mark for light backgrounds (Blue and Night), transparent |
+| `mydia-mark-on-dark.svg` | The mark for dark backgrounds (Blue and Blue 300), transparent |
 | `mydia-mark-black.svg`, `-white.svg`, `-navy.svg` | One-colour versions |
-| `mydia-mark-small.svg` | Small-size cut (heavier edges, bigger nodes), for 32 px and below |
+| `mydia-mark-small.svg` | Small-size cut (heavier ribbons), for 32 px and below |
 | `mydia-app-icon.svg` | Navy tile with the mark: the app icon and nav logo |
 | `mydia-favicon-small.svg` | App icon built from the small cut, for 16 and 32 px favicons |
 | `mydia-lockup-horizontal.svg`, `-on-dark.svg`, `-black.svg`, `-white.svg` | Mark and wordmark side by side |
@@ -36,7 +39,7 @@ from your own devices. One mark serves the server, the player and the website.
 
 Beta and dev builds keep their ribbons on the tile icons (`icon-beta.svg`,
 `icon_ios-dev.svg`, …). The Android adaptive foreground cannot carry a ribbon
-because launchers mask it, so there the channel shows as the mark's colour:
+because launchers mask it, so there the channel shows as the mark's colours:
 amber for beta, red for dev.
 
 After editing a `player/assets/*.svg`, run `player/tool/gen-channel-icons.sh`,
@@ -54,21 +57,26 @@ The beta and dev configs live in `player/tool/launcher-icons/`, not beside
 
 | Name | HEX | RGB | Use |
 | --- | --- | --- | --- |
-| Mydia Blue | `#3b82f6` | 59 130 246 | The mark |
-| Night | `#0f172a` | 15 23 42 | Tile, dark backgrounds, wordmark on light |
+| Mydia Blue | `#3b82f6` | 59 130 246 | The play ribbon, always |
+| Blue 300 | `#93c5fd` | 147 197 253 | The frame ribbon on dark backgrounds |
+| Night | `#0f172a` | 15 23 42 | Tile, dark backgrounds, frame ribbon and wordmark on light |
 | Paper | `#f8fafc` | 248 250 252 | Wordmark on dark |
 
-Blue on Night is 4.8:1. On light backgrounds the mark may stay blue; for
-one-colour print use black or white.
+The two ribbons always take two different tones, so the weave reads at small
+sizes: Blue and Blue 300 on dark, Blue and Night on light. Blue on Night is
+4.8:1. For one-colour print use black or white; the crossings are cut out, so
+the weave still shows.
 
 ## Rules
 
-- **Clear space:** one node diameter on every side of the mark or lockup.
-- **Minimum size:** the mark at 24 px; below that use `mydia-mark-small.svg`
-  (works to 16 px). Horizontal lockup at 96 px wide.
-- **Don't:** rotate the mark (it is a play button: it always points right),
-  recolour single nodes, add outlines, shadows or gradients, put the blue mark
-  on mid-tone blues, or set the wordmark in another typeface.
+- **Clear space:** two ribbon widths on every side of the mark or lockup.
+- **Minimum size:** the mark at 24 px; below that use `mydia-mark-small.svg`.
+  At 16 px the weave closes up and the mark reads as a single knot: that is
+  expected. Horizontal lockup at 96 px wide.
+- **Don't:** rotate or mirror the mark (the play ribbon always points right),
+  swap which ribbon is on top at a crossing, give both ribbons the same colour
+  outside one-colour use, add outlines or drop shadows, or set the wordmark in
+  another typeface.
 
 ## Notes
 
@@ -76,5 +84,11 @@ one-colour print use black or white.
   before sending it to print or a cutter.
 - Channel ribbons use live text (Inter, then DejaVu Sans) and are only ever
   shipped rasterised.
-- No trademark clearance has been done. The nearest existing marks are the
-  generic "share" glyph and appbase.io's three-node triangle.
+- The mark is built from two closed ribbons; the cuts at the crossings are an
+  SVG mask, so every file works on any background. Generators: the brand
+  masters and every `player/assets/*.svg` come from one script, kept with the
+  design files outside the repo.
+- No trademark clearance has been done. A text search found no existing brand
+  with two woven triangles forming a play button; the nearest are the old
+  Google Play mark (overlapping, not woven) and generic play-button stock
+  art.
