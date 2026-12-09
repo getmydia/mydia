@@ -200,7 +200,24 @@ void main() {
           ),
         ),
       );
-      expect(outerShadow(tester), LiquidGlassProfile.lens.shadow);
+      // Since liquid_glass_lens 0.3.0 the lens casts its shadow only outside
+      // the glass, from a painter rather than a DecoratedBox under it.
+      final paint = tester.widget<CustomPaint>(
+        find
+            .descendant(
+              of: _anyGlassSurface,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is CustomPaint &&
+                    w.painter.runtimeType.toString() == '_OutsideShadowPainter',
+              ),
+            )
+            .first,
+      );
+      expect(
+        (paint.painter as dynamic).shadows,
+        LiquidGlassProfile.lens.shadow,
+      );
     });
 
     testWidgets('a modal casts the panel shadow', (tester) async {
