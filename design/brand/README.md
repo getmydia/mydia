@@ -34,6 +34,8 @@ player and the website.
 | Linux Flatpak / AppImage | `player/assets/icon.svg` | `player/flatpak/build.sh`, `player/appimage/build.sh` |
 | Player web / PWA | `player/assets/icon.svg`, `icon-maskable.svg` | `./dev player icons` |
 | Server web UI / PWA | `priv/static/images/logo.svg`, `logo-maskable.svg` | by hand: copy of the app icon |
+| Server PWA PNGs | `priv/static/images/logo.svg` | rsvg, 192 and 512 into `priv/static/images/icons/icon-*.png` |
+| Server and site apple-touch-icon | `player/assets/icon_ios.svg` | rsvg, 180 into `priv/static/images/icons/` and `site/public/` |
 | Website | `site/public/img/logo.svg`, `favicon.svg` | by hand: copy of the app icon |
 | Favicons (`.ico`) | `mydia-favicon-small.svg` at 16/32, `mydia-app-icon.svg` at 48 | by hand |
 
@@ -42,9 +44,13 @@ Beta and dev builds keep their ribbons on the tile icons (`icon-beta.svg`,
 because launchers mask it, so there the channel shows as the mark's colours:
 amber for beta, red for dev.
 
-After editing a `player/assets/*.svg`, run `player/tool/gen-channel-icons.sh`,
-then `dart run flutter_launcher_icons` from `player/` (stable) or
-`player/tool/apply-channel.sh <version>` (a channel), then `./dev player icons`.
+After editing a `player/assets/*.svg`, run from the repository root:
+
+```bash
+player/tool/gen-channel-icons.sh
+(cd player && dart run flutter_launcher_icons)   # stable; a channel: player/tool/apply-channel.sh <version>
+./dev player icons
+```
 
 The beta and dev configs live in `player/tool/launcher-icons/`, not beside
 `pubspec.yaml`: `flutter_launcher_icons` 0.14 treats any
