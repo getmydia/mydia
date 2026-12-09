@@ -18,6 +18,9 @@ exclude_docs: |
   research/
   solutions/
   superpowers/
+  # Theme overrides (custom_dir) sit inside docs_dir; without this their raw
+  # templates are published as pages under /<version>/overrides/.
+  overrides/
 
 validation:
   nav:
