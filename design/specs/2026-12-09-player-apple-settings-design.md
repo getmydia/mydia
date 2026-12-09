@@ -51,14 +51,17 @@ and TV look exactly as they do now.
 New `player/lib/presentation/screens/settings/widgets/settings_idiom.dart`:
 
 ```dart
-enum SettingsIdiom { material, apple }
+enum SettingsIdiom { material, ios, macos }
 ```
+
+`isApple` is true for `ios` and `macos`. The two Apple values exist because
+sizes and controls differ between them; "the Apple idiom" below means
+either.
 
 - `SettingsIdiom.of(context)` reads an InheritedWidget
   (`SettingsIdiomScope`) and otherwise resolves from the platform:
-  `apple` when `PlatformFeatures.isIOS || PlatformFeatures.isMacOS` (both
-  false on web) and `!InputCapabilities.directionalPrimary`; `material`
-  otherwise.
+  `ios` or `macos` when `PlatformFeatures.isIOS` / `isMacOS` (both false on
+  web) and `!InputCapabilities.directionalPrimary`; `material` otherwise.
 - Tests pin it with `SettingsIdiomScope(idiom: ..., child: ...)` instead of
   `debugDefaultTargetPlatformOverride`, so a test never depends on the
   host platform.
@@ -96,7 +99,7 @@ would spell it, and `find.text` would break), matching the existing
   and `MergeSemantics` on toggles work as before.
 - **Chevron:** `CupertinoIcons.chevron_forward` at 17px on iOS,
   `CupertinoIcons.chevron_right` at 13px on macOS, both `textDisabled`.
-- **Switch:** `CupertinoSwitch` with `activeTrackColor: palette.accent`.
+- **Switch:** `CupertinoSwitch` with `activeTrackColor: palette.primary`.
   On macOS it is scaled to 0.8 (AppKit's small switch). The 40x24
   `settings-row-switch-box` keyed box becomes the switch's own size under
   the Apple idiom; the key stays.
@@ -178,21 +181,23 @@ Android, TV and the web player) is untouched.
 
   Backup is omitted on the web player today; the Apple idiom is never web,
   so the iOS root always lists it.
-- **Pages.** A new route `/settings/:category` (`SettingsCategory.name`)
-  renders `settingsRootPage(category)` in a Cupertino-style page: back
-  chevron with the previous title, the category label as a large title.
+- **Pages.** A new route `/settings/page/:category` (`SettingsCategory.name`;
+  `/settings/diagnostics` is already taken, hence `page/`) renders the
+  category's body, the same one its dialog pane shows (extracted as
+  `SettingsCategoryBody`), under an iOS navigation bar: back chevron and
+  the category label as an inline title, as Settings' subpages do. The
+  root keeps the collapsing large title.
   The iOS page transition gives swipe-back. Drill-ins from inside a page
   already go through `SettingsNav`, so `RouterSettingsNav` needs no change.
 - **Deep link.** `settingsBackupLocation` (`/settings?section=backup`)
-  redirects to `/settings/backup` under the Apple idiom, so the pairing
-  notice's "View" lands on the Backup page. The existing
+  redirects to `/settings/page/backup` under the Apple idiom, so the
+  pairing notice's "View" lands on the Backup page. The existing
   `/settings/devices`, `/settings/diagnostics` and
-  `/settings/paired-devices` routes keep working and must not collide with
-  `:category` (register them first, or constrain `:category` to the enum's
-  names).
-- The page bodies are the dialog's panes, so the two Apple platforms share
-  one information architecture. The pane's own title header is suppressed
-  on iOS, where the navigation bar carries the title.
+  `/settings/paired-devices` routes are unchanged. An unknown
+  `:category` redirects to `/settings`.
+- The page bodies are the dialog panes' bodies, so the two Apple platforms
+  share one information architecture. The dialog's `SettingsPane` header
+  is not used on iOS; the navigation bar carries the title.
 
 ## Dependencies
 
@@ -216,7 +221,7 @@ through `SettingsIdiomScope`:
   `dialog/settings_dialog_test.dart`: tiles render, selecting a category
   switches panes, Esc closes.
 - `settings_screen_test.dart`: the Apple root lists every
-  `SettingsCategory`; tapping a row pushes `/settings/<name>`;
+  `SettingsCategory`; tapping a row pushes `/settings/page/<name>`;
   `section=backup` lands on the Backup page.
 
 The existing tests run under the `material` idiom unchanged and must keep
