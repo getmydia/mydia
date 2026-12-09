@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoIcons, CupertinoSwitch;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/palette.dart';
@@ -802,7 +803,7 @@ void _appleTests() {
       final gesture = await tester.startGesture(
         tester.getCenter(find.text('Nav')),
       );
-      await tester.pump();
+      await tester.pump(kPressTimeout);
       expect(_pressFill(tester), findsOneWidget);
       await gesture.up();
       await tester.pump();
@@ -846,6 +847,91 @@ void _appleTests() {
             .width,
         lessThanOrEqualTo(200),
       );
+    });
+
+    testWidgets('dragging a row into a scroll draws no press fill', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsIdiomScope(
+            idiom: SettingsIdiom.ios,
+            child: Scaffold(
+              body: ListView(
+                children: [
+                  for (var i = 0; i < 30; i++)
+                    SettingsRow.navigation(title: 'Row $i', onTap: () {}),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final fill = tester.element(find.byType(ListView)).palette.surfaceHigh;
+      final pressed = find.byWidgetPredicate(
+        (w) => w is ColoredBox && w.color == fill,
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Row 2')),
+      );
+      await gesture.moveBy(const Offset(0, -(kTouchSlop + 20)));
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(pressed, findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(pressed, findsNothing);
+
+      // Held long enough to light, then dragged: the scroll cancels the tap.
+      final held = await tester.startGesture(
+        tester.getCenter(find.text('Row 4')),
+      );
+      await tester.pump(kPressTimeout);
+      expect(pressed, findsOneWidget);
+      await held.moveBy(const Offset(0, -(kTouchSlop + 20)));
+      await tester.pump();
+      expect(pressed, findsNothing);
+      await held.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a secondary click does not light the row', (tester) async {
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', onTap: () {}),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Nav')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pump(kPressTimeout);
+      expect(_pressFill(tester), findsNothing);
+      await gesture.up();
+    });
+
+    testWidgets('navigation and select rows expose a tap action', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await _pumpApple(
+        tester,
+        SettingsRow.navigation(title: 'Nav', onTap: () {}),
+      );
+      expect(
+        tester.getSemantics(find.text('Nav')),
+        isSemantics(hasTapAction: true),
+      );
+      await _pumpApple(
+        tester,
+        SettingsRow.select(title: 'Sel', value: 'Auto', onTap: () {}),
+      );
+      expect(
+        tester.getSemantics(find.text('Sel')),
+        isSemantics(hasTapAction: true),
+      );
+      handle.dispose();
     });
   });
 }

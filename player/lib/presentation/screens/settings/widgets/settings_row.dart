@@ -130,6 +130,7 @@ class SettingsRow extends StatelessWidget {
     return _buildMaterial(context);
   }
 
+  // Must match the dimming rule in _buildMaterial.
   bool get _dimmed =>
       ((_kind == _RowKind.navigation || _kind == _RowKind.select) &&
           onTap == null) ||
@@ -363,7 +364,7 @@ class SettingsRow extends StatelessWidget {
   }
 }
 
-/// Paints the pressed-cell fill while a pointer is down on a tappable row,
+/// Paints the pressed-cell fill while a tappable row is pressed,
 /// as UIKit and AppKit highlight a cell, and forwards the tap. Focus is not
 /// this widget's job: the enclosing [FocusHighlight] owns it.
 class _PressHighlight extends StatefulWidget {
@@ -392,20 +393,21 @@ class _PressHighlightState extends State<_PressHighlight> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    return Listener(
-      onPointerDown: enabled ? (_) => _set(true) : null,
-      onPointerUp: (_) => _set(false),
-      onPointerCancel: (_) => _set(false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        // Always a ColoredBox, so pressing never reparents the content.
-        child: ColoredBox(
-          color: _pressed && enabled
-              ? context.palette.surfaceHigh
-              : const Color(0x00000000),
-          child: widget.child,
-        ),
+    // The tap recognizer, not raw pointer events, drives the fill: it only
+    // reports a primary-button press, and cancels when a scroll wins the
+    // gesture, so a row never stays lit while the list is dragged.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onTapDown: enabled ? (_) => _set(true) : null,
+      onTapUp: enabled ? (_) => _set(false) : null,
+      onTapCancel: enabled ? () => _set(false) : null,
+      // Always a ColoredBox, so pressing never reparents the content.
+      child: ColoredBox(
+        color: _pressed && enabled
+            ? context.palette.surfaceHigh
+            : const Color(0x00000000),
+        child: widget.child,
       ),
     );
   }
