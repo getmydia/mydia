@@ -583,7 +583,13 @@ void _appleTests() {
         ),
       );
       expect(find.byType(CupertinoSwitch), findsOneWidget);
-      expect(find.byType(AppSwitch), findsNothing);
+      // AppSwitch in its cupertino mode: no Frosted track, no Material switch.
+      expect(
+        tester.widget<AppSwitch>(find.byType(AppSwitch)).cupertino,
+        isTrue,
+      );
+      expect(find.byKey(AppSwitch.trackKey), findsNothing);
+      expect(find.byType(Switch), findsNothing);
       expect(
         tester.getSize(find.byKey(const Key('settings-row-switch-box'))),
         const Size(51, 31),

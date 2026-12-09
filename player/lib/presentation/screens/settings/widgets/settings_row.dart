@@ -1,5 +1,4 @@
-import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoIcons, CupertinoSwitch;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -200,7 +199,7 @@ class SettingsRow extends StatelessWidget {
                   key: const Key('settings-row-switch-box'),
                   width: ios ? 51 : 51 * 0.8,
                   height: ios ? 31 : 31 * 0.8,
-                  child: _appleSwitch(palette, ios: ios),
+                  child: _appleSwitch(ios: ios),
                 ),
               ),
             ],
@@ -236,11 +235,11 @@ class SettingsRow extends StatelessWidget {
     );
   }
 
-  Widget _appleSwitch(MydiaPalette palette, {required bool ios}) {
-    final control = CupertinoSwitch(
+  Widget _appleSwitch({required bool ios}) {
+    final control = AppSwitch(
       value: toggleValue,
       onChanged: onChanged,
-      activeTrackColor: palette.primary,
+      cupertino: true,
     );
     if (ios) return control;
     // AppKit's small switch. The scale is paint-only, so the switch is laid
