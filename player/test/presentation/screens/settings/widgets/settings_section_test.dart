@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/theme/app_theme.dart';
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:player/core/theme/palette.dart';
+import 'package:player/presentation/screens/settings/widgets/settings_idiom.dart';
 import 'package:player/presentation/screens/settings/widgets/settings_row.dart';
 import 'package:player/presentation/screens/settings/widgets/settings_section.dart';
 
@@ -28,7 +30,24 @@ Future<void> _pumpThemed(
   await tester.pump();
 }
 
+Future<void> _pumpApple(
+  WidgetTester tester,
+  Widget child, {
+  SettingsIdiom idiom = SettingsIdiom.ios,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: SettingsIdiomScope(
+        idiom: idiom,
+        child: Scaffold(body: ListView(children: [child])),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
 void main() {
+  _appleTests();
   testWidgets('SettingsSection renders its label above its card', (
     tester,
   ) async {
@@ -159,5 +178,133 @@ void main() {
       clip.borderRadius,
       BorderRadius.circular(AppTheme.radiusSettingsCard),
     );
+  });
+}
+
+void _appleTests() {
+  group('SettingsSection apple idiom', () {
+    testWidgets('Apple card has no faux glass', (tester) async {
+      await _pumpApple(
+        tester,
+        const SettingsCard(children: [SizedBox(height: 40)]),
+      );
+      expect(find.byType(GlassSurface), findsNothing);
+    });
+
+    testWidgets('card fill, radius and border per idiom', (tester) async {
+      for (final (idiom, radius, bordered) in [
+        (SettingsIdiom.ios, 10.0, false),
+        (SettingsIdiom.macos, 8.0, true),
+      ]) {
+        await _pumpApple(
+          tester,
+          const SettingsCard(children: [SizedBox(height: 40)]),
+          idiom: idiom,
+        );
+        final palette = tester.element(find.byType(SettingsCard)).palette;
+        final box = tester.widget<DecoratedBox>(
+          find
+              .descendant(
+                of: find.byType(SettingsCard),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        final d = box.decoration as BoxDecoration;
+        expect(d.color, palette.surfaceVariant);
+        expect(d.borderRadius, BorderRadius.circular(radius));
+        if (bordered) {
+          expect(d.border, Border.all(color: palette.border, width: 0.5));
+        } else {
+          expect(d.border, isNull);
+        }
+        final clip = tester.widget<ClipRRect>(find.byType(ClipRRect).first);
+        expect(clip.borderRadius, BorderRadius.circular(radius));
+      }
+    });
+
+    testWidgets('header and footer render as given', (tester) async {
+      await _pumpApple(
+        tester,
+        const SettingsSection(
+          label: 'Video quality',
+          footer: 'A note.',
+          children: [SizedBox(height: 40)],
+        ),
+      );
+      expect(find.text('Video quality'), findsOneWidget);
+      expect(find.text('VIDEO QUALITY'), findsNothing);
+      final header = tester.widget<Text>(find.text('Video quality')).style!;
+      expect(header.fontSize, 13);
+      expect(header.fontWeight, FontWeight.w400);
+      expect(header.fontFamily, kAppleSystemFont);
+      final footer = tester.widget<Text>(find.text('A note.')).style!;
+      expect(footer.fontSize, 13);
+      expect(footer.fontFamily, kAppleSystemFont);
+    });
+
+    testWidgets('macOS header and footer', (tester) async {
+      await _pumpApple(
+        tester,
+        const SettingsSection(
+          label: 'Video quality',
+          footer: 'A note.',
+          children: [SizedBox(height: 40)],
+        ),
+        idiom: SettingsIdiom.macos,
+      );
+      final header = tester.widget<Text>(find.text('Video quality')).style!;
+      expect(header.fontSize, 13);
+      expect(header.fontWeight, FontWeight.w600);
+      expect(
+        header.color,
+        tester.element(find.byType(SettingsCard)).palette.textPrimary,
+      );
+      expect(tester.widget<Text>(find.text('A note.')).style!.fontSize, 11);
+    });
+
+    testWidgets('divider under a tiled row is inset past the tile', (
+      tester,
+    ) async {
+      await _pumpApple(
+        tester,
+        SettingsCard(
+          children: [
+            SettingsRow.navigation(
+              title: 'One',
+              icon: const SettingsTile(Icons.play_arrow, Color(0xFFFF453A)),
+              onTap: () {},
+            ),
+            SettingsRow.navigation(title: 'Two', onTap: () {}),
+            SettingsRow.navigation(title: 'Three', onTap: () {}),
+          ],
+        ),
+      );
+      final dividers = tester
+          .widgetList<Divider>(find.byType(Divider))
+          .toList();
+      expect(dividers[0].indent, 57);
+      expect(dividers[1].indent, 16);
+      expect(dividers[0].height, 0.5);
+      expect(dividers[0].thickness, 0.5);
+    });
+
+    testWidgets('macOS tiled divider inset is 44', (tester) async {
+      await _pumpApple(
+        tester,
+        SettingsCard(
+          children: [
+            SettingsRow.navigation(
+              title: 'One',
+              icon: const SettingsTile(Icons.play_arrow, Color(0xFFFF453A)),
+              onTap: () {},
+            ),
+            SettingsRow.navigation(title: 'Two', onTap: () {}),
+          ],
+        ),
+        idiom: SettingsIdiom.macos,
+      );
+      expect(tester.widget<Divider>(find.byType(Divider)).indent, 44);
+    });
   });
 }
