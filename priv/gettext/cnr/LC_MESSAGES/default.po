@@ -9,15 +9,7 @@
 # # effect: edit them in PO (.po) files instead.
 #
 msgid ""
-msgstr ""
-"PO-Revision-Date: 2026-12-05 22:52+0000\n"
-"Last-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\n"
-"Language-Team: Montenegrin <https://hosted.weblate.org/projects/mydia/default/cnr/>\n"
-"Language: cnr\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
-"X-Generator: Weblate 2026.12.2.dev0\n"
+msgstr "PO-Revision-Date: 2026-12-09 16:51+0000\nLast-Translator: Tony <t00n1x@users.noreply.hosted.weblate.org>\nLanguage-Team: Montenegrin <https://hosted.weblate.org/projects/mydia/default/cnr/>\nLanguage: cnr\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\nX-Generator: Weblate 2026.12.2.dev0\n"
 
 #: lib/mydia_web/components/admin_list_components.ex:235
 #: lib/mydia_web/components/core_components.ex:332
@@ -992,7 +984,7 @@ msgstr "ILI UNESITE URL SLIKE"
 #: lib/mydia_web/live/admin_settings_live/components.ex:236
 #: lib/mydia_web/live/profile_live/two_factor_component.ex:173
 msgid "On"
-msgstr "Aktivno"
+msgstr "Aktivan"
 
 #: lib/mydia_web/live/profile_live/index.ex:409
 msgid "Only one image can be uploaded at a time"
@@ -9276,7 +9268,7 @@ msgstr "Tip"
 #: lib/mydia_web/live/downloads_live/list_components.ex:30
 msgctxt "download"
 msgid "Active"
-msgstr "Aktivno"
+msgstr "Aktivan"
 
 #: lib/mydia_web/live/downloads_live/list_view.ex:36
 #: lib/mydia_web/live/media_live/show/formatters.ex:28
@@ -9734,7 +9726,7 @@ msgstr "<1 min."
 #: lib/mydia_web/components/plugin_instance_components.ex:296
 msgctxt "plugin instance"
 msgid "Active"
-msgstr "Aktivno"
+msgstr "Aktivan"
 
 #: lib/mydia_web/components/plugin_instance_components.ex:152
 #: lib/mydia_web/live/admin_plugins_live/components.ex:245
@@ -9745,7 +9737,7 @@ msgstr "Onemogući"
 #: lib/mydia_web/components/plugin_instance_components.ex:255
 msgctxt "plugin instance"
 msgid "Disabled"
-msgstr "Onemogućeno"
+msgstr "Onemogućen"
 
 #: lib/mydia_web/components/plugin_instance_components.ex:153
 #: lib/mydia_web/live/admin_plugins_live/components.ex:246
@@ -9756,7 +9748,7 @@ msgstr "Omogući"
 #: lib/mydia_web/components/plugin_instance_components.ex:99
 msgctxt "plugin instance"
 msgid "Inactive"
-msgstr "Neaktivno"
+msgstr "Neaktivan"
 
 #: lib/mydia_web/components/plugin_instance_components.ex:298
 msgctxt "plugin instance"
@@ -10383,12 +10375,12 @@ msgstr "%{name} je obrisano"
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:294
 #: lib/mydia_web/live/admin_indexers_live/messages.ex:28
 msgid "%{name} disabled"
-msgstr "%{name} je onemogućeno"
+msgstr "%{name} je onemogućen"
 
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:293
 #: lib/mydia_web/live/admin_indexers_live/messages.ex:27
 msgid "%{name} enabled"
-msgstr "%{name} je omogućeno"
+msgstr "%{name} je omogućen"
 
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:163
 msgid "%{name} enabled and syncing (you'll review items before adding)"
@@ -10668,7 +10660,7 @@ msgstr[2] "Kroz %{count} stavki, oslobađa se %{size}."
 #: lib/mydia_web/live/admin_api_keys_live/components.ex:248
 #: lib/mydia_web/live/admin_indexers_live/cardigann_engine_components.ex:95
 msgid "Active"
-msgstr "Aktivno"
+msgstr "Aktivan"
 
 #: lib/mydia_web/live/admin_import_lists_live/components.ex:64
 msgid "Active Lists"
@@ -12073,7 +12065,7 @@ msgstr "Onemogući zaobilaženje Cloudflare zaštite za %{name}"
 #: lib/mydia_web/live/admin_settings_live/components.ex:254
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:62
 msgid "Disabled"
-msgstr "Onemogućeno"
+msgstr "Onemogućen"
 
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:240
 msgid "Disposition for %{path}"
@@ -12352,7 +12344,7 @@ msgstr "Omogući sinhronizaciju odgledanog"
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:62
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:157
 msgid "Enabled"
-msgstr "Omogućeno"
+msgstr "Omogućen"
 
 #: lib/mydia_web/live/admin_storage_backends_live/components.ex:124
 msgid "Endpoint"
@@ -16474,7 +16466,7 @@ msgstr "direktorijum nije dostupan (pristup odbijen)"
 
 #: lib/mydia_web/live/admin_indexers_live/modal_components.ex:321
 msgid "disabled"
-msgstr "onemogućeno"
+msgstr "onemogućen"
 
 #: lib/mydia_web/live/admin_quality_profiles_live/standards_tab.ex:228
 msgid "e.g. 0.2"
@@ -16905,7 +16897,7 @@ msgstr "Ništa"
 #: lib/mydia_web/live/admin_media_servers_live/components.ex:305
 msgctxt "health status"
 msgid "Disabled"
-msgstr "Onemogućeno"
+msgstr "Onemogućen"
 
 #: lib/mydia_web/live/admin_media_servers_live/components.ex:302
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:66
@@ -17057,12 +17049,12 @@ msgstr "Transkoduj"
 #: lib/mydia_web/live/admin_plugins_live/components.ex:205
 msgctxt "plugin status"
 msgid "active"
-msgstr "aktivno"
+msgstr "aktivan"
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:206
 msgctxt "plugin status"
 msgid "inactive"
-msgstr "neaktivno"
+msgstr "neaktivan"
 
 #: lib/mydia_web/live/admin_requests_live/components.ex:33
 msgctxt "request status"
@@ -17108,12 +17100,12 @@ msgstr "Ništa"
 #: lib/mydia_web/live/admin_media_servers_live/components.ex:137
 msgctxt "server status"
 msgid "Active"
-msgstr "Aktivno"
+msgstr "Aktivan"
 
 #: lib/mydia_web/live/admin_media_servers_live/components.ex:138
 msgctxt "server status"
 msgid "Inactive"
-msgstr "Neaktivno"
+msgstr "Neaktivan"
 
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:196
 msgctxt "subtitle provider"
@@ -18087,7 +18079,7 @@ msgstr "Ponovo pokretanje ugrađenog torent klijenta"
 
 #: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:260
 msgid "Running"
-msgstr "Pokrenuto"
+msgstr "Pokrenut"
 
 #: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:261
 msgid "Starting"
@@ -18327,7 +18319,7 @@ msgstr "Proslijeđeno od %{since}"
 #: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:264
 #: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:269
 msgid "Not running"
-msgstr "Nije pokrenuto"
+msgstr "Nije pokrenut"
 
 #: lib/mydia_web/live/admin_download_clients_live/built_in_components.ex:263
 msgid "Stopped"
