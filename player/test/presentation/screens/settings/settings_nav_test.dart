@@ -18,7 +18,9 @@ import 'package:player/core/sources/store/source_store.dart';
 import 'package:player/l10n/l10n.dart';
 import 'package:player/presentation/screens/connections/connections_hub.dart';
 import 'package:player/presentation/screens/connections/connections_overview.dart';
+import 'package:player/presentation/screens/settings/dialog/settings_dialog.dart';
 import 'package:player/presentation/screens/settings/settings_nav.dart';
+import 'package:player/presentation/screens/settings/widgets/settings_idiom.dart';
 
 import '../../../test_utils/mock_auth_storage.dart';
 import '../../../test_utils/no_downloads.dart';
@@ -126,6 +128,21 @@ Future<GoRouter> _pumpApp(WidgetTester tester) async {
 }
 
 void main() {
+  test('settingsCategoryLocation', () {
+    expect(
+      settingsCategoryLocation(SettingsCategory.backup),
+      '/settings/page/backup',
+    );
+  });
+
+  test('backup deep link redirects on iOS only', () {
+    final uri = Uri.parse('/settings?section=backup&request=1');
+    expect(settingsRedirect(uri, SettingsIdiom.ios), '/settings/page/backup');
+    expect(settingsRedirect(uri, SettingsIdiom.material), isNull);
+    expect(settingsRedirect(uri, SettingsIdiom.macos), isNull);
+    expect(settingsRedirect(Uri.parse('/settings'), SettingsIdiom.ios), isNull);
+  });
+
   testWidgets('router nav pushes the same locations the screens used to', (
     tester,
   ) async {

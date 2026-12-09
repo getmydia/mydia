@@ -79,3 +79,7 @@ jobs:
       - name: Build
         if: steps.changes.outputs.relevant == 'true'
         run: npm run build
+
+      - name: Check SEO
+        if: steps.changes.outputs.relevant == 'true'
+        run: npm run check-seo

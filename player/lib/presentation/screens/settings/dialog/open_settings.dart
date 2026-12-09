@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/player/platform_features.dart';
 import '../settings_nav.dart';
+import '../widgets/settings_idiom.dart';
 import 'settings_dialog.dart';
 import 'settings_panes.dart';
 import 'settings_sidebar_status.dart';
@@ -128,6 +129,15 @@ Future<void> openSettings(
   ).read(settingsDialogEnabledProvider);
   if (!enabled) {
     final router = GoRouter.of(context);
+    // The iOS root lists categories, each its own page, so a category opens
+    // on that page. Backup's deep link already redirects to its page there.
+    // `of` falls back to the platform default; tests can scope an idiom.
+    if (SettingsIdiom.of(context) == SettingsIdiom.ios &&
+        initial != SettingsCategory.connections &&
+        initial != SettingsCategory.backup) {
+      router.go(settingsCategoryLocation(initial));
+      return;
+    }
     switch (initial) {
       case SettingsCategory.playback ||
           SettingsCategory.appearance ||

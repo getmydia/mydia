@@ -28,6 +28,7 @@ import 'package:player/presentation/screens/settings/dialog/open_settings.dart';
 import 'package:player/presentation/screens/settings/dialog/settings_dialog.dart';
 import 'package:player/presentation/screens/settings/settings_controller.dart';
 import 'package:player/presentation/screens/settings/settings_nav.dart';
+import 'package:player/presentation/screens/settings/widgets/settings_idiom.dart';
 import 'package:player/presentation/screens/sources/mydia_instance_screen.dart';
 
 import '../../../../core/sources/mydia/mydia_account_harness.dart'
@@ -92,6 +93,7 @@ void main() {
     required bool dialog,
     SettingsCategory initial = SettingsCategory.playback,
     ConnectionsOverview? overview,
+    SettingsIdiom? idiom,
   }) async {
     final peers = InMemoryPeerSyncStore();
     final peerService = FakePeerSyncService(store: peers);
@@ -135,8 +137,20 @@ void main() {
           '/unlock',
         ])
           GoRoute(path: p, builder: (_, _) => stub(p)),
+        GoRoute(
+          path: '/settings/page/:category',
+          builder: (_, state) =>
+              stub('/settings/page/${state.pathParameters['category']}'),
+        ),
       ],
     );
+    Widget app = MaterialApp.router(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      builder: toastLayerBuilder,
+      routerConfig: router,
+    );
+    if (idiom != null) app = SettingsIdiomScope(idiom: idiom, child: app);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -172,12 +186,7 @@ void main() {
           if (overview != null)
             connectionsOverviewProvider.overrideWithValue(overview),
         ],
-        child: MaterialApp.router(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          builder: toastLayerBuilder,
-          routerConfig: router,
-        ),
+        child: app,
       ),
     );
     await tester.pumpAndSettle();
@@ -255,6 +264,43 @@ void main() {
     await pumpApp(tester, dialog: false, initial: SettingsCategory.appearance);
     await open(tester);
     expect(find.text('at /settings'), findsOneWidget);
+  });
+
+  testWidgets('off desktop under iOS, a category opens on its page', (
+    tester,
+  ) async {
+    for (final category in const [
+      SettingsCategory.playback,
+      SettingsCategory.appearance,
+      SettingsCategory.diagnostics,
+      SettingsCategory.about,
+    ]) {
+      await pumpApp(
+        tester,
+        dialog: false,
+        initial: category,
+        idiom: SettingsIdiom.ios,
+      );
+      await open(tester);
+      expect(
+        find.text('at /settings/page/${category.name}'),
+        findsOneWidget,
+        reason: category.name,
+      );
+    }
+  });
+
+  testWidgets('off desktop under iOS, connections keeps its route', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      dialog: false,
+      initial: SettingsCategory.connections,
+      idiom: SettingsIdiom.ios,
+    );
+    await open(tester);
+    expect(find.text('at /sources/manage'), findsOneWidget);
   });
 
   testWidgets('ctrl-comma opens on connections', (tester) async {

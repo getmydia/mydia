@@ -2,13 +2,27 @@
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import Seo from '../components/Seo.astro';
+import type { ImageMetadata } from 'astro';
+import type { JsonLdNode } from '../lib/seo';
 
 interface Props {
   title: string;
   description?: string;
+  image?: ImageMetadata;
+  type?: 'website' | 'article';
+  jsonLd?: JsonLdNode[];
+  noindex?: boolean;
 }
 
-const { title, description = 'Self-hosted media management for TV shows and movies' } = Astro.props;
+const {
+  title,
+  description = 'Self-hosted media management for TV shows and movies',
+  image,
+  type,
+  jsonLd,
+  noindex,
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -23,6 +37,7 @@ const { title, description = 'Self-hosted media management for TV shows and movi
     <meta name="generator" content={Astro.generator} />
     <link rel="alternate" type="application/rss+xml" title="Mydia Blog" href="/rss.xml" />
     <title>{title}</title>
+    <Seo title={title} description={description} image={image} type={type} jsonLd={jsonLd} noindex={noindex} />
     <!-- Privacy-friendly analytics by Plausible -->
     <script async src="https://plausible.mydia.dev/js/pa-H3lvJys17D0-xiK_1xsxu.js"></script>
     <script>

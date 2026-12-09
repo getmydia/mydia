@@ -22,6 +22,13 @@ const String _dockInsetsPath = 'lib/core/layout/dock_insets.dart';
 final RegExp _shellBuilder = RegExp(
   r'=>\s*(?:const\s+)?([A-Z]\w*(?:Screen|RouteStub))\(',
 );
+
+/// A page widget built inside `buildSettingsRoute`: its root screen after
+/// `=>`, and the iOS category pages as a `child:`. `CupertinoPage<void>(` and
+/// `ShellPageInset(` do not match, being the route's frame, not its content.
+final RegExp _settingsRouteBuilder = RegExp(
+  r'(?:=>|child:)\s*(?:const\s+)?([A-Z]\w*(?:Screen|Page))\(',
+);
 final RegExp _classDecl = RegExp(r'^class (\w+)', multiLine: true);
 final RegExp _import = RegExp(r"""^import '([^']+)'""", multiLine: true);
 final RegExp _reservesDock = RegExp(
@@ -40,6 +47,16 @@ String _shellRouteBlock(String router) {
     if (char == ')' && --depth == 0) return router.substring(start, i + 1);
   }
   fail('ShellRoute( in $_routerPath has no matching close paren');
+}
+
+/// The source of the top-level `buildSettingsRoute` function, up to the
+/// closing brace at column zero that ends it.
+String _settingsRouteBlock(String router) {
+  final start = router.indexOf('GoRoute buildSettingsRoute(');
+  expect(start, isNot(-1), reason: '$_routerPath has no buildSettingsRoute');
+  final end = router.indexOf('\n}\n', start);
+  expect(end, isNot(-1), reason: 'buildSettingsRoute has no closing brace');
+  return router.substring(start, end + 2);
 }
 
 /// Maps each class declared under `lib/` to the file declaring it.
@@ -96,15 +113,38 @@ void main() {
           '$_routerPath should resolve. cwd is ${Directory.current.path}',
     );
 
+    final source = router.readAsStringSync();
+    final shellBlock = _shellRouteBlock(source);
     final screens = _shellBuilder
         .allMatches(
-          _shellRouteBlock(router.readAsStringSync())
+          shellBlock
           // The search route is built by a helper so a test can mount it;
           // it is still a shell screen.
           .replaceAll('sourceSearchRoute()', '=> SourceSearchScreen('),
         )
         .map((m) => m.group(1)!)
         .toSet();
+
+    // Settings' route is built by a helper too, so the iOS category pages can
+    // hang off it. Its root and those pages are all shell pages.
+    expect(
+      shellBlock,
+      contains('buildSettingsRoute()'),
+      reason: 'The ShellRoute no longer mounts buildSettingsRoute().',
+    );
+    final settingsPages = _settingsRouteBuilder
+        .allMatches(_settingsRouteBlock(source))
+        .map((m) => m.group(1)!)
+        .toSet();
+    expect(
+      settingsPages,
+      containsAll(['SettingsScreen', 'AppleSettingsPage']),
+      reason:
+          'buildSettingsRoute no longer matches the shape this test parses. '
+          'Update _settingsRouteBuilder rather than deleting the test. '
+          'Found: $settingsPages',
+    );
+    screens.addAll(settingsPages);
 
     expect(
       screens,

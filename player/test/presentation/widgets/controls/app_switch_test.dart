@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSwitch;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -269,4 +270,28 @@ void main() {
       expect(adaptive, isNot(plain));
     },
   );
+
+  for (final liquid in [false, true]) {
+    testWidgets('cupertino draws a primary CupertinoSwitch '
+        '(${liquid ? 'Liquid' : 'Frosted'})', (tester) async {
+      final changes = <bool>[];
+      await tester.pumpWidget(
+        _host(
+          AppSwitch(value: false, onChanged: changes.add, cupertino: true),
+          liquid: liquid,
+        ),
+      );
+
+      final control = tester.widget<CupertinoSwitch>(
+        find.byType(CupertinoSwitch),
+      );
+      expect(control.activeTrackColor, _palette.primary);
+      expect(find.byType(Switch), findsNothing);
+      expect(find.byKey(AppSwitch.trackKey), findsNothing);
+
+      await tester.tap(find.byType(CupertinoSwitch));
+      await tester.pumpAndSettle();
+      expect(changes, [true]);
+    });
+  }
 }

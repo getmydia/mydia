@@ -9,7 +9,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/palette.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../widgets/focus_highlight.dart';
+import '../widgets/apple_press_highlight.dart';
 import '../widgets/settings_avatar.dart';
+import '../widgets/settings_idiom.dart';
 import 'settings_dialog.dart';
 
 /// The sidebar's width with labels. Compact mode is a 64px icon rail.
@@ -91,7 +94,12 @@ class SettingsDialogSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final current = account;
-    return SizedBox(
+    final apple = SettingsIdiom.of(context).isApple;
+    final showsAccount = !compact && current != null;
+    // System Settings puts the update notice under the account block; with
+    // no block it stays at the end of the About item.
+    final updateUnderAccount = apple && showsAccount && updateAvailable;
+    final sidebar = SizedBox(
       width: compact ? kSettingsSidebarCompactWidth : kSettingsSidebarWidth,
       child: ListView(
         padding: EdgeInsets.fromLTRB(
@@ -101,11 +109,19 @@ class SettingsDialogSidebar extends StatelessWidget {
           16,
         ),
         children: [
-          if (!compact && current != null) ...[
+          if (showsAccount) ...[
             _AccountCard(
               account: current,
               onTap: () => onSelect(SettingsCategory.connections),
             ),
+            if (updateUnderAccount)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(6, 2, 6, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _UpdatePill(),
+                ),
+              ),
             const SizedBox(height: 14),
           ],
           for (final c in SettingsCategory.values) ...[
@@ -126,7 +142,8 @@ class SettingsDialogSidebar extends StatelessWidget {
                     ? null
                     : switch (c) {
                         SettingsCategory.connections => connectionStatus,
-                        SettingsCategory.about when updateAvailable =>
+                        SettingsCategory.about
+                            when updateAvailable && !updateUnderAccount =>
                           const _UpdatePill(),
                         _ => null,
                       },
@@ -136,6 +153,8 @@ class SettingsDialogSidebar extends StatelessWidget {
         ],
       ),
     );
+    // System Settings sets its sidebar on a surface of its own.
+    return apple ? ColoredBox(color: palette.surface, child: sidebar) : sidebar;
   }
 }
 
@@ -155,7 +174,75 @@ class _CategoryItem extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsIdiom.of(context).isApple
+      ? _buildMacos(context)
+      : _buildMaterial(context);
+
+  /// System Settings' sidebar row: a 28pt row with the category's coloured
+  /// tile, filled with the accent when selected, and the rows' pressed fill
+  /// in place of ink.
+  Widget _buildMacos(BuildContext context) {
+    final palette = context.palette;
+    final label = category.label(context.l10n);
+    final radius = BorderRadius.circular(6);
+
+    Widget tile = SettingsTileBox(tile: category.tile, size: 20);
+    if (compact) tile = Tooltip(message: label, child: tile);
+
+    final end = trailing;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: FocusHighlight(
+        key: Key('settings-category-${category.name}'),
+        onActivate: onTap,
+        borderRadius: radius,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: ApplePressHighlight(
+            onTap: onTap,
+            fill: selected ? palette.primary : null,
+            child: SizedBox(
+              height: 28,
+              child: compact
+                  ? Center(child: tile)
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        children: [
+                          tile,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              label,
+                              key: Key(
+                                'settings-category-label-${category.name}',
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: kAppleSystemFont,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
+                                color: selected
+                                    ? const Color(0xFFFFFFFF)
+                                    : palette.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (end != null) ...[const SizedBox(width: 8), end],
+                          const SizedBox(width: 4),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMaterial(BuildContext context) {
     final palette = context.palette;
     final l10n = context.l10n;
     final label = category.label(l10n);
@@ -239,7 +326,80 @@ class _AccountCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsIdiom.of(context).isApple
+      ? _buildMacos(context)
+      : _buildMaterial(context);
+
+  /// System Settings' account block: a larger avatar beside the name and
+  /// server, with no card around it.
+  Widget _buildMacos(BuildContext context) {
+    final palette = context.palette;
+    final username = account.username;
+    final host = _hostOf(account.serverUrl);
+    final radius = BorderRadius.circular(6);
+    return Semantics(
+      button: true,
+      child: FocusHighlight(
+        key: const Key('settings-sidebar-account'),
+        onActivate: onTap,
+        borderRadius: radius,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: ApplePressHighlight(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: Row(
+                children: [
+                  SettingsAvatar(
+                    username: username,
+                    size: 40,
+                    color: palette.surfaceBright,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          username.isEmpty
+                              ? context.l10n.settingsIdentitySignedIn
+                              : username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: kAppleSystemFont,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        if (host.isNotEmpty)
+                          Text(
+                            host,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: kAppleSystemFont,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w400,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMaterial(BuildContext context) {
     final palette = context.palette;
     final username = account.username;
     final host = _hostOf(account.serverUrl);
@@ -313,7 +473,40 @@ class _UpdatePill extends StatelessWidget {
   const _UpdatePill();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsIdiom.of(context).isApple
+      ? _buildMacos(context)
+      : _buildMaterial(context);
+
+  /// A 6px accent dot and small accent text, in place of the pill.
+  Widget _buildMacos(BuildContext context) {
+    final palette = context.palette;
+    return Row(
+      key: const Key('settings-sidebar-update-badge'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: palette.primary,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          context.l10n.settingsUpdateBadge,
+          style: TextStyle(
+            fontFamily: kAppleSystemFont,
+            fontSize: 11,
+            fontWeight: FontWeight.w400,
+            color: palette.primary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMaterial(BuildContext context) {
     final palette = context.palette;
     return Container(
       key: const Key('settings-sidebar-update-badge'),
