@@ -21,6 +21,17 @@ const features = [
 <Base
   title="Mydia Server: self-hosted library and download manager"
   description="Mydia Server organizes your movies and TV shows, automates downloads, and streams to Mydia Player over peer-to-peer connections."
+  jsonLd={[
+    {
+      '@type': 'SoftwareApplication',
+      name: 'Mydia Server',
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'Linux, Docker',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+      url: 'https://www.mydia.dev/server/',
+    },
+  ]}
 >
   <Hero
     badge="Mydia Server"

@@ -25,6 +25,17 @@ const features = [
 <Base
   title="Mydia Player: client for Plex, Jellyfin and Mydia Server"
   description="Mydia Player connects to Plex, Jellyfin and Mydia Server on phones, tablets, TVs, desktops and the web."
+  jsonLd={[
+    {
+      '@type': 'SoftwareApplication',
+      name: 'Mydia Player',
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'Android, Android TV, iOS, iPadOS, macOS, Windows, Linux, Web',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+      url: 'https://www.mydia.dev/player/',
+    },
+  ]}
 >
   <Hero
     badge="Mydia Player"
