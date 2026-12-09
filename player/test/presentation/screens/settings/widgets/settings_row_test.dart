@@ -152,19 +152,25 @@ void main() {
   });
 
   group('SettingsRow switch adaptivity', () {
+    // The Material idiom's switch under an iOS target platform. The idiom
+    // follows the target platform, so it is pinned here, or iOS would draw
+    // the Apple row instead.
     Future<void> pumpOn(WidgetTester tester, {required bool liquid}) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.build(Palettes.oledBlack, liquid: liquid),
-          home: Scaffold(
-            body: ListView(
-              children: [
-                SettingsRow.toggle(
-                  title: 'Tog',
-                  value: true,
-                  onChanged: (_) {},
-                ),
-              ],
+          home: SettingsIdiomScope(
+            idiom: SettingsIdiom.material,
+            child: Scaffold(
+              body: ListView(
+                children: [
+                  SettingsRow.toggle(
+                    title: 'Tog',
+                    value: true,
+                    onChanged: (_) {},
+                  ),
+                ],
+              ),
             ),
           ),
         ),

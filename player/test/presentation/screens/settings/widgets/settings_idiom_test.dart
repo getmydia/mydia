@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/presentation/screens/settings/dialog/settings_dialog.dart';
 import 'package:player/presentation/screens/settings/widgets/settings_idiom.dart';
@@ -21,6 +22,20 @@ void main() {
       SettingsIdiom.resolve(isIOS: true, isMacOS: false, isTv: true),
       SettingsIdiom.material,
     );
+  });
+
+  test('platformDefault follows the target platform', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(SettingsIdiom.platformDefault, SettingsIdiom.ios);
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    expect(SettingsIdiom.platformDefault, SettingsIdiom.macos);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(SettingsIdiom.platformDefault, SettingsIdiom.material);
+    debugDefaultTargetPlatformOverride = null;
+    // flutter_test pins the target platform to android on every host, so an
+    // unscoped test is Material on a Mac as well as on Linux.
+    expect(SettingsIdiom.platformDefault, SettingsIdiom.material);
   });
 
   test('isApple', () {
