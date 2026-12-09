@@ -358,18 +358,25 @@ class SettingsPane extends StatelessWidget {
                   tooltip: context.l10n.commonClose,
                   circular: true,
                   onTap: SettingsDialogScope.of(context).close,
-                  child: Container(
-                    width: 14,
-                    height: 14,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: palette.surfaceHigh,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      CupertinoIcons.xmark,
-                      size: 9,
-                      color: palette.textSecondary,
+                  // A 24pt hit area around the 14pt circle.
+                  child: SizedBox.square(
+                    dimension: 24,
+                    child: Center(
+                      child: Container(
+                        key: const Key('settings-dialog-close-circle'),
+                        width: 14,
+                        height: 14,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: palette.surfaceHigh,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          CupertinoIcons.xmark,
+                          size: 9,
+                          color: palette.textSecondary,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -518,11 +525,12 @@ class _MacosPaneButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The Tooltip supplies the label to semantics, so Semantics adds only
+    // the button role and VoiceOver reads the label once.
     return Tooltip(
       message: tooltip,
       child: Semantics(
         button: true,
-        label: tooltip,
         child: FocusHighlight(
           onActivate: onTap,
           circular: circular,

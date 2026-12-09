@@ -229,6 +229,7 @@ void main() {
     testWidgets('macOS pane: compact title, description and close', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       await _open(tester, idiom: SettingsIdiom.macos);
       final pane = find.byType(SettingsPane);
       final title = tester.widget<Text>(
@@ -251,7 +252,26 @@ void main() {
       );
 
       final close = find.byKey(const Key('settings-dialog-close'));
-      expect(tester.getSize(close), const Size(14, 14));
+      expect(tester.getSize(close), const Size(24, 24));
+      expect(
+        tester.getSize(find.byKey(const Key('settings-dialog-close-circle'))),
+        const Size(14, 14),
+      );
+      expect(
+        find.descendant(
+          of: close,
+          matching: find.byKey(const Key('settings-dialog-close-circle')),
+        ),
+        findsOneWidget,
+      );
+      // The Tooltip alone names the button, so the name is announced once.
+      final closeSemantics = tester.getSemantics(
+        find.descendant(of: close, matching: find.byType(GestureDetector)),
+      );
+      expect(closeSemantics.tooltip, 'Close');
+      expect(closeSemantics.label, isEmpty);
+      expect(closeSemantics.flagsCollection.isButton, isTrue);
+      semantics.dispose();
       expect(
         find.descendant(of: close, matching: find.byIcon(CupertinoIcons.xmark)),
         findsOneWidget,

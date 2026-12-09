@@ -94,6 +94,11 @@ class SettingsDialogSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final current = account;
+    final apple = SettingsIdiom.of(context).isApple;
+    final showsAccount = !compact && current != null;
+    // System Settings puts the update notice under the account block; with
+    // no block it stays at the end of the About item.
+    final updateUnderAccount = apple && showsAccount && updateAvailable;
     final sidebar = SizedBox(
       width: compact ? kSettingsSidebarCompactWidth : kSettingsSidebarWidth,
       child: ListView(
@@ -104,11 +109,19 @@ class SettingsDialogSidebar extends StatelessWidget {
           16,
         ),
         children: [
-          if (!compact && current != null) ...[
+          if (showsAccount) ...[
             _AccountCard(
               account: current,
               onTap: () => onSelect(SettingsCategory.connections),
             ),
+            if (updateUnderAccount)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(6, 2, 6, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _UpdatePill(),
+                ),
+              ),
             const SizedBox(height: 14),
           ],
           for (final c in SettingsCategory.values) ...[
@@ -129,7 +142,8 @@ class SettingsDialogSidebar extends StatelessWidget {
                     ? null
                     : switch (c) {
                         SettingsCategory.connections => connectionStatus,
-                        SettingsCategory.about when updateAvailable =>
+                        SettingsCategory.about
+                            when updateAvailable && !updateUnderAccount =>
                           const _UpdatePill(),
                         _ => null,
                       },
@@ -140,9 +154,7 @@ class SettingsDialogSidebar extends StatelessWidget {
       ),
     );
     // System Settings sets its sidebar on a surface of its own.
-    return SettingsIdiom.of(context).isApple
-        ? ColoredBox(color: palette.surface, child: sidebar)
-        : sidebar;
+    return apple ? ColoredBox(color: palette.surface, child: sidebar) : sidebar;
   }
 }
 

@@ -497,5 +497,42 @@ void main() {
       await tester.tap(card);
       expect(selections, [SettingsCategory.connections]);
     });
+
+    testWidgets('update line sits under the account block, not on About', (
+      tester,
+    ) async {
+      await _pump(tester, idiom: SettingsIdiom.macos, updateAvailable: true);
+      final badge = find.byKey(const Key('settings-sidebar-update-badge'));
+      expect(badge, findsOneWidget);
+      expect(
+        find.descendant(of: _item(SettingsCategory.about), matching: badge),
+        findsNothing,
+      );
+      final card = tester.getRect(
+        find.byKey(const Key('settings-sidebar-account')),
+      );
+      final line = tester.getRect(badge);
+      expect(line.top, greaterThanOrEqualTo(card.bottom));
+      expect(
+        line.bottom,
+        lessThan(tester.getRect(_item(SettingsCategory.connections)).top),
+      );
+    });
+
+    testWidgets('with no account block the update line stays on About', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        idiom: SettingsIdiom.macos,
+        updateAvailable: true,
+        account: null,
+      );
+      final badge = find.byKey(const Key('settings-sidebar-update-badge'));
+      expect(
+        find.descendant(of: _item(SettingsCategory.about), matching: badge),
+        findsOneWidget,
+      );
+    });
   });
 }
