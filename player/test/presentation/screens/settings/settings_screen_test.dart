@@ -291,6 +291,7 @@ Future<void> _pump(
             routes: [
               // The app's own route, so the iOS root's category pages exist.
               buildSettingsRoute(
+                idiom: idiom,
                 rootBuilder: (context, state) => inShell
                     ? shellScaffold(child: const SettingsScreen())
                     : SettingsScreen(backupRequest: backupRequestOf(state.uri)),

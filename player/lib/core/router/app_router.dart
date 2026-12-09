@@ -60,6 +60,7 @@ import '../../presentation/screens/player/queue_player_screen.dart';
 import '../../presentation/screens/downloads/downloads_screen.dart';
 import '../../l10n/l10n.dart';
 import '../../presentation/widgets/app_shell.dart';
+import '../../presentation/widgets/shell_rail_inset.dart' show ShellPageInset;
 import '../config/web_config.dart' show isInstanceHostedWeb;
 import 'navigator_keys.dart';
 import 'page_cover_observer.dart';
@@ -159,32 +160,49 @@ GoRoute sourceSearchRoute() => GoRoute(
 /// `/settings` and the iOS category pages under it
 /// (`/settings/page/:category`). [rootBuilder] replaces only the root page,
 /// so tests can exercise the pages and redirects without the whole provider
-/// graph SettingsScreen needs.
-GoRoute buildSettingsRoute({GoRouterWidgetBuilder? rootBuilder}) => GoRoute(
-  path: '/settings',
-  name: 'settings',
-  redirect: (context, state) =>
-      settingsRedirect(state.uri, SettingsIdiom.platformDefault),
-  builder:
-      rootBuilder ??
-      (context, state) =>
-          SettingsScreen(backupRequest: backupRequestOf(state.uri)),
-  routes: [
-    GoRoute(
-      path: 'page/:category',
-      name: 'settings_category',
-      redirect: (context, state) =>
-          _settingsCategoryOf(state) == null ? '/settings' : null,
-      pageBuilder: (context, state) => CupertinoPage<void>(
-        key: state.pageKey,
-        child: AppleSettingsPage(
-          // The redirect above has already turned away unknown names.
-          category: _settingsCategoryOf(state) ?? SettingsCategory.connections,
+/// graph SettingsScreen needs. [idiom] stands in for
+/// [SettingsIdiom.platformDefault], read on every redirect, so tests can ask
+/// for iOS on a Linux host.
+///
+/// The category pages exist only under the iOS idiom; anywhere else they
+/// redirect to `/settings`. `shellPages` insets only top-level routes, so a
+/// page here wraps itself in [ShellPageInset] to clear the iPad sidebar.
+GoRoute buildSettingsRoute({
+  GoRouterWidgetBuilder? rootBuilder,
+  SettingsIdiom? idiom,
+}) {
+  SettingsIdiom currentIdiom() => idiom ?? SettingsIdiom.platformDefault;
+  return GoRoute(
+    path: '/settings',
+    name: 'settings',
+    redirect: (context, state) => settingsRedirect(state.uri, currentIdiom()),
+    builder:
+        rootBuilder ??
+        (context, state) =>
+            SettingsScreen(backupRequest: backupRequestOf(state.uri)),
+    routes: [
+      GoRoute(
+        path: 'page/:category',
+        name: 'settings_category',
+        redirect: (context, state) =>
+            currentIdiom() != SettingsIdiom.ios ||
+                _settingsCategoryOf(state) == null
+            ? '/settings'
+            : null,
+        pageBuilder: (context, state) => CupertinoPage<void>(
+          key: state.pageKey,
+          child: ShellPageInset(
+            child: AppleSettingsPage(
+              // The redirect above has already turned away unknown names.
+              category:
+                  _settingsCategoryOf(state) ?? SettingsCategory.connections,
+            ),
+          ),
         ),
       ),
-    ),
-  ],
-);
+    ],
+  );
+}
 
 SettingsCategory? _settingsCategoryOf(GoRouterState state) =>
     SettingsCategory.values.asNameMap()[state.pathParameters['category']];

@@ -12,15 +12,25 @@ import 'package:player/presentation/screens/settings/apple_settings_page.dart';
 import 'package:player/presentation/screens/settings/diagnostics_screen.dart';
 import 'package:player/presentation/screens/settings/dialog/settings_dialog.dart';
 import 'package:player/presentation/screens/settings/dialog/settings_panes.dart';
+import 'package:player/presentation/screens/settings/widgets/settings_idiom.dart';
+import 'package:player/presentation/widgets/shell_rail_inset.dart';
 
 /// The app's `/settings` route, with its root page stubbed: the full
 /// SettingsScreen needs the whole provider graph, and these tests are about
-/// the category pages and the redirects beside it.
-Future<GoRouter> _pump(WidgetTester tester, String initial) async {
+/// the category pages and the redirects beside it. [idiom] defaults to iOS,
+/// the only idiom the category pages exist under; [railInset] stands in for
+/// the iPad sidebar's footprint.
+Future<GoRouter> _pump(
+  WidgetTester tester,
+  String initial, {
+  SettingsIdiom idiom = SettingsIdiom.ios,
+  double railInset = 0,
+}) async {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
       buildSettingsRoute(
+        idiom: idiom,
         rootBuilder: (context, state) =>
             const Scaffold(body: Text('settings root')),
       ),
@@ -33,10 +43,13 @@ Future<GoRouter> _pump(WidgetTester tester, String initial) async {
   addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(
-      child: MaterialApp.router(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
+      child: ShellRailInset(
+        left: railInset,
+        child: MaterialApp.router(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          routerConfig: router,
+        ),
       ),
     ),
   );
@@ -91,6 +104,32 @@ void main() {
   ) async {
     await _pump(tester, '/settings/diagnostics');
     expect(find.byType(DiagnosticsScreen), findsOneWidget);
+    expect(find.byType(AppleSettingsPage), findsNothing);
+  });
+
+  testWidgets('the page clears the iPad sidebar', (tester) async {
+    await _pump(tester, '/settings/page/playback', railInset: 112);
+
+    final page = find.byType(AppleSettingsPage);
+    expect(
+      find.ancestor(of: page, matching: find.byType(ShellPageInset)),
+      findsOneWidget,
+    );
+    expect(tester.getTopLeft(page).dx, 112);
+  });
+
+  testWidgets('outside the iOS idiom the pages go back to /settings', (
+    tester,
+  ) async {
+    final router = await _pump(
+      tester,
+      '/settings/page/playback',
+      idiom: SettingsIdiom.material,
+    );
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.toString(), '/settings');
+    expect(find.text('settings root'), findsOneWidget);
     expect(find.byType(AppleSettingsPage), findsNothing);
   });
 }
