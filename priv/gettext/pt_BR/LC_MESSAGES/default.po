@@ -2423,7 +2423,7 @@ msgstr "Permitir nesta sessão"
 msgid "Allow once"
 msgstr "Permitir uma vez"
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:148
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:146
 #: lib/mydia_web/live/media_live/show/manual_search_components.ex:389
 #: lib/mydia_web/live/media_live/show/manual_search_components.ex:393
 msgid "Already downloading"
@@ -17648,7 +17648,7 @@ msgstr ""
 msgid "Searches per day"
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:218
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:216
 #: lib/mydia_web/live/media_live/show/search_events.ex:545
 msgid "That release is no longer in the results. Search again."
 msgstr ""
@@ -19083,7 +19083,7 @@ msgstr ""
 msgid "Choose files…"
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:155
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:153
 msgid "Couldn't fetch the file list."
 msgstr ""
 
@@ -19105,15 +19105,15 @@ msgid_plural "Mydia picked %{count} of %{total} files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:152
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:150
 msgid "The download client cannot choose files for this release."
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:154
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:152
 msgid "The torrent did not list any files."
 msgstr ""
 
-#: lib/mydia_web/live/media_live/show/file_choice_events.ex:149
+#: lib/mydia_web/live/media_live/show/file_choice_events.ex:147
 msgid "These files are already in the library."
 msgstr ""
 
