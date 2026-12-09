@@ -1,8 +1,13 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/l10n/l10n.dart';
+import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/screens/settings/dialog/settings_dialog.dart';
+import 'package:player/presentation/screens/settings/dialog/settings_dialog_sidebar.dart';
+import 'package:player/presentation/screens/settings/dialog/settings_panes.dart';
+import 'package:player/presentation/screens/settings/widgets/settings_idiom.dart';
 
 Widget _page(SettingsCategory c) => Builder(
   builder: (context) => SettingsPane(
@@ -27,6 +32,7 @@ Future<SettingsDialogController> _open(
   WidgetTester tester, {
   Size size = const Size(1280, 800),
   SettingsCategory initial = SettingsCategory.playback,
+  SettingsIdiom idiom = SettingsIdiom.material,
 }) async {
   // setSurfaceSize leaves MediaQuery at the default 800x600, so drive the
   // view itself.
@@ -38,6 +44,8 @@ Future<SettingsDialogController> _open(
     MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) =>
+          SettingsIdiomScope(idiom: idiom, child: child!),
       home: Builder(
         builder: (context) => TextButton(
           onPressed: () => showDialog<void>(
@@ -177,5 +185,113 @@ void main() {
       findsNothing,
       reason: 'the sidebar collapses to icons',
     );
+  });
+
+  group('macOS', () {
+    testWidgets(
+      'macOS dialog: selecting a category switches panes and Esc closes',
+      (tester) async {
+        await _open(tester, idiom: SettingsIdiom.macos);
+        expect(find.text('root playback'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SettingsDialogSidebar),
+            matching: find.byType(InkWell),
+          ),
+          findsNothing,
+        );
+
+        await tester.tap(find.byKey(const Key('settings-category-about')));
+        await tester.pumpAndSettle();
+        expect(find.text('root about'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('push-about')));
+        await tester.pumpAndSettle();
+        final back = find.byKey(const Key('settings-dialog-back'));
+        expect(back, findsOneWidget);
+        expect(
+          find.descendant(
+            of: back,
+            matching: find.byIcon(CupertinoIcons.chevron_left),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        expect(find.text('root about'), findsOneWidget);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('settings-dialog')), findsNothing);
+      },
+    );
+
+    testWidgets('macOS pane: compact title, description and close', (
+      tester,
+    ) async {
+      await _open(tester, idiom: SettingsIdiom.macos);
+      final pane = find.byType(SettingsPane);
+      final title = tester.widget<Text>(
+        find.descendant(of: pane, matching: find.text('Playback')),
+      );
+      expect(title.style?.fontSize, 15);
+      expect(title.style?.fontWeight, FontWeight.w600);
+      expect(title.style?.fontFamily, kAppleSystemFont);
+      final blurb = tester.widget<Text>(
+        find.text('How titles play on this device.'),
+      );
+      final palette = tester.element(pane).palette;
+      expect(blurb.style?.fontSize, 11);
+      expect(blurb.style?.color, palette.textSecondary);
+      // The title starts 20 in from the pane's edge.
+      expect(
+        tester.getTopLeft(find.text('Playback').last).dx -
+            tester.getTopLeft(pane).dx,
+        20,
+      );
+
+      final close = find.byKey(const Key('settings-dialog-close'));
+      expect(tester.getSize(close), const Size(14, 14));
+      expect(
+        find.descendant(of: close, matching: find.byIcon(CupertinoIcons.xmark)),
+        findsOneWidget,
+      );
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings-dialog')), findsNothing);
+    });
+
+    testWidgets('settingsBodyPadding is 20 on macOS, 40 otherwise', (
+      tester,
+    ) async {
+      late EdgeInsets mac;
+      late EdgeInsets material;
+      await tester.pumpWidget(
+        Column(
+          children: [
+            SettingsIdiomScope(
+              idiom: SettingsIdiom.macos,
+              child: Builder(
+                builder: (context) {
+                  mac = settingsBodyPadding(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+            SettingsIdiomScope(
+              idiom: SettingsIdiom.material,
+              child: Builder(
+                builder: (context) {
+                  material = settingsBodyPadding(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ],
+        ),
+      );
+      expect(mac, const EdgeInsets.fromLTRB(20, 4, 20, 24));
+      expect(material, const EdgeInsets.fromLTRB(40, 4, 40, 24));
+    });
   });
 }

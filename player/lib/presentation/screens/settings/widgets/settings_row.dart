@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../widgets/controls/app_switch.dart';
 import '../../../widgets/focus_highlight.dart';
+import 'apple_press_highlight.dart';
 import 'settings_idiom.dart';
 
 enum _RowKind { navigation, toggle, action, select }
@@ -230,7 +231,7 @@ class SettingsRow extends StatelessWidget {
           : FocusHighlight(
               onActivate: onTap,
               autofocus: autofocus,
-              child: _PressHighlight(onTap: onTap, child: content),
+              child: ApplePressHighlight(onTap: onTap, child: content),
             ),
     );
   }
@@ -360,55 +361,6 @@ class SettingsRow extends StatelessWidget {
                 child: content,
               ),
             ),
-    );
-  }
-}
-
-/// Paints the pressed-cell fill while a tappable row is pressed,
-/// as UIKit and AppKit highlight a cell, and forwards the tap. Focus is not
-/// this widget's job: the enclosing [FocusHighlight] owns it.
-class _PressHighlight extends StatefulWidget {
-  const _PressHighlight({required this.onTap, required this.child});
-
-  final VoidCallback? onTap;
-  final Widget child;
-
-  @override
-  State<_PressHighlight> createState() => _PressHighlightState();
-}
-
-class _PressHighlightState extends State<_PressHighlight> {
-  bool _pressed = false;
-
-  void _set(bool pressed) {
-    if (_pressed != pressed) setState(() => _pressed = pressed);
-  }
-
-  @override
-  void didUpdateWidget(_PressHighlight oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.onTap == null) _pressed = false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    // The tap recognizer, not raw pointer events, drives the fill: it only
-    // reports a primary-button press, and cancels when a scroll wins the
-    // gesture, so a row never stays lit while the list is dragged.
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
-      onTapDown: enabled ? (_) => _set(true) : null,
-      onTapUp: enabled ? (_) => _set(false) : null,
-      onTapCancel: enabled ? () => _set(false) : null,
-      // Always a ColoredBox, so pressing never reparents the content.
-      child: ColoredBox(
-        color: _pressed && enabled
-            ? context.palette.surfaceHigh
-            : const Color(0x00000000),
-        child: widget.child,
-      ),
     );
   }
 }

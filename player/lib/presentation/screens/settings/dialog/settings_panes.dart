@@ -17,53 +17,58 @@ import '../../sources/mydia_instance_screen.dart';
 import '../diagnostics_screen.dart';
 import '../settings_controller.dart';
 import '../settings_nav.dart';
+import '../widgets/settings_idiom.dart';
 import '../widgets/settings_sections.dart';
 import 'settings_dialog.dart';
 
-const _bodyPadding = EdgeInsets.fromLTRB(40, 4, 40, 24);
+/// The inset around a pane's body: System Settings' tighter 20 on macOS,
+/// 40 elsewhere.
+EdgeInsets settingsBodyPadding(BuildContext context) =>
+    SettingsIdiom.of(context).isApple
+    ? const EdgeInsets.fromLTRB(20, 4, 20, 24)
+    : const EdgeInsets.fromLTRB(40, 4, 40, 24);
 
 Widget settingsRootPage(SettingsCategory category) => switch (category) {
   SettingsCategory.connections => const _ConnectionsPage(),
-  SettingsCategory.backup => const _CategoryPane(
+  SettingsCategory.backup => _CategoryPane(
     category: SettingsCategory.backup,
-    child: SingleChildScrollView(
-      padding: _bodyPadding,
-      child: BackupSection(key: Key('settings-backup-section')),
+    body: (padding) => SingleChildScrollView(
+      padding: padding,
+      child: const BackupSection(key: Key('settings-backup-section')),
     ),
   ),
   SettingsCategory.playback => const _PlaybackPage(),
   SettingsCategory.appearance => _CategoryPane(
     category: SettingsCategory.appearance,
-    child: ListView(
-      padding: _bodyPadding,
+    body: (padding) => ListView(
+      padding: padding,
       children: const [AppearanceSettingsSection(showLabel: false)],
     ),
   ),
-  SettingsCategory.diagnostics => const _CategoryPane(
+  SettingsCategory.diagnostics => _CategoryPane(
     category: SettingsCategory.diagnostics,
-    child: DiagnosticsBody(padding: _bodyPadding),
+    body: (padding) => DiagnosticsBody(padding: padding),
   ),
   SettingsCategory.about => _CategoryPane(
     category: SettingsCategory.about,
-    child: ListView(
-      padding: _bodyPadding,
-      children: const [AboutSettingsSection()],
-    ),
+    body: (padding) =>
+        ListView(padding: padding, children: const [AboutSettingsSection()]),
   ),
 };
 
-/// A category's root page, titled with the category's sidebar label.
+/// A category's root page, titled with the category's sidebar label. The
+/// body is built with the idiom's [settingsBodyPadding].
 class _CategoryPane extends StatelessWidget {
-  const _CategoryPane({required this.category, required this.child});
+  const _CategoryPane({required this.category, required this.body});
 
   final SettingsCategory category;
-  final Widget child;
+  final Widget Function(EdgeInsets padding) body;
 
   @override
   Widget build(BuildContext context) => SettingsPane(
     title: category.label(context.l10n),
     description: category.description(context.l10n),
-    child: child,
+    child: body(settingsBodyPadding(context)),
   );
 }
 
@@ -75,8 +80,8 @@ class _PlaybackPage extends ConsumerWidget {
     final settings = ref.watch(settingsControllerProvider);
     return _CategoryPane(
       category: SettingsCategory.playback,
-      child: ListView(
-        padding: _bodyPadding,
+      body: (padding) => ListView(
+        padding: padding,
         children: [
           PlaybackVideoSection(
             settings: settings.value,
@@ -152,7 +157,7 @@ class _ConnectionsPageState extends State<_ConnectionsPage> {
   Widget build(BuildContext context) => SettingsPane(
     title: null,
     child: ConnectionsHubBody(
-      padding: _bodyPadding,
+      padding: settingsBodyPadding(context),
       initialSection: _section,
       wideHeader: true,
     ),
@@ -172,7 +177,10 @@ class _MydiaInstancePage extends ConsumerWidget {
     );
     return SettingsPane(
       title: account?.displayName ?? context.l10n.commonServer,
-      child: MydiaInstanceBody(sourceId: sourceId, padding: _bodyPadding),
+      child: MydiaInstanceBody(
+        sourceId: sourceId,
+        padding: settingsBodyPadding(context),
+      ),
     );
   }
 }
@@ -193,7 +201,10 @@ class _AccountDetailPage extends ConsumerWidget {
         ?.account;
     return SettingsPane(
       title: account?.displayName ?? context.l10n.commonServer,
-      child: AccountDetailBody(accountId: accountId, padding: _bodyPadding),
+      child: AccountDetailBody(
+        accountId: accountId,
+        padding: settingsBodyPadding(context),
+      ),
     );
   }
 }

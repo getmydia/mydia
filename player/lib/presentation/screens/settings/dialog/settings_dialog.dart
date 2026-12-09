@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../../l10n/l10n.dart';
+import '../../../widgets/focus_highlight.dart';
 import '../widgets/settings_idiom.dart';
 import 'settings_dialog_sidebar.dart';
 
@@ -315,7 +316,110 @@ class SettingsPane extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsIdiom.of(context).isApple
+      ? _buildMacos(context)
+      : _buildMaterial(context);
+
+  /// System Settings' pane: a slim header row with a plain back chevron and
+  /// a small round close, over a compact title at the 20pt inset.
+  Widget _buildMacos(BuildContext context) {
+    final canPop = Navigator.of(context).canPop();
+    final palette = context.palette;
+    final heading = title;
+    final blurb = description;
+    return Material(
+      color: Colors.transparent,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                if (canPop)
+                  _MacosPaneButton(
+                    key: const Key('settings-dialog-back'),
+                    tooltip: context.l10n.commonBack,
+                    onTap: () => Navigator.of(context).pop(),
+                    child: SizedBox.square(
+                      dimension: 24,
+                      child: Icon(
+                        CupertinoIcons.chevron_left,
+                        size: 15,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                ...actions,
+                _MacosPaneButton(
+                  key: const Key('settings-dialog-close'),
+                  tooltip: context.l10n.commonClose,
+                  circular: true,
+                  onTap: SettingsDialogScope.of(context).close,
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: palette.surfaceHigh,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      CupertinoIcons.xmark,
+                      size: 9,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+              ],
+            ),
+          ),
+          if (heading != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        heading,
+                        style: TextStyle(
+                          fontFamily: kAppleSystemFont,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (blurb != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          blurb,
+                          style: TextStyle(
+                            fontFamily: kAppleSystemFont,
+                            fontSize: 11,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMaterial(BuildContext context) {
     final canPop = Navigator.of(context).canPop();
     final palette = context.palette;
     final heading = title;
@@ -391,6 +495,44 @@ class SettingsPane extends StatelessWidget {
             ),
           Expanded(child: child),
         ],
+      ),
+    );
+  }
+}
+
+/// A plain macOS pane control: no ink or fill, just its glyph, with a
+/// tooltip and keyboard activation.
+class _MacosPaneButton extends StatelessWidget {
+  const _MacosPaneButton({
+    super.key,
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+    this.circular = false,
+  });
+
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
+  final bool circular;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: FocusHighlight(
+          onActivate: onTap,
+          circular: circular,
+          borderRadius: BorderRadius.circular(6),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: child,
+          ),
+        ),
       ),
     );
   }
