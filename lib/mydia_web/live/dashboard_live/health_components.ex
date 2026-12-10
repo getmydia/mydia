@@ -101,7 +101,7 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
 
       <div class={[
         "grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4",
-        if(@compact, do: "2xl:grid-cols-5", else: "lg:grid-cols-5")
+        if(@compact, do: "xl:grid-cols-2 2xl:grid-cols-5", else: "lg:grid-cols-5")
       ]}>
         <.health_tile
           :if={@clients_rollup.state != :none}
