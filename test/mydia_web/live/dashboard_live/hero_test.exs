@@ -125,6 +125,41 @@ defmodule MydiaWeb.DashboardLive.HeroTest do
     end
   end
 
+  describe "trending rails beside the hero" do
+    setup %{conn: conn} do
+      movies = for n <- 1..8, do: movie(%{"title" => "Lantern Harbor #{n}"})
+      warm_trending_cache(:movie, movies)
+      warm_trending_cache(:tv_show, [])
+      %{conn: conn, movies: movies}
+    end
+
+    test "draw landscape cards and skip the titles in the hero", ctx do
+      {:ok, view, _html} = live(log_in_user(ctx.conn, user_fixture()), ~p"/")
+
+      assert has_element?(view, "#trending-movies-rail [data-backdrop-card] .aspect-video")
+
+      hero = ids(view, "[id^=hero-movie-slide-]")
+      assert length(hero) == 5
+
+      for slide <- hero do
+        id = String.replace_prefix(slide, "hero-movie-slide-", "")
+        refute has_element?(view, "#trending-movies-rail-item-#{id}")
+      end
+
+      [sixth | _] = Enum.drop(ctx.movies, 5)
+      assert has_element?(view, "#trending-movies-rail-item-#{sixth["id"]}")
+    end
+
+    test "start from the first title when the hero is hidden", ctx do
+      user = user_fixture()
+      {:ok, _} = Accounts.put_home_widgets(user, ["trending_movies"])
+      {:ok, view, _html} = live(log_in_user(ctx.conn, user), ~p"/")
+
+      [first | _] = ctx.movies
+      assert has_element?(view, "#trending-movies-rail-item-#{first["id"]}")
+    end
+  end
+
   test "a slide with no year, genres or rating renders cleanly", %{conn: conn} do
     bare =
       movie(%{

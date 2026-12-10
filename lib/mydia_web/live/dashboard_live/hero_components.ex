@@ -11,8 +11,9 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
 
   import MydiaWeb.DiscoverComponents, only: [trending_card_action: 1]
 
+  alias MydiaWeb.DiscoverComponents
+
   alias Mydia.Metadata.ImageUrl
-  alias Mydia.Metadata.Ref
   alias MydiaWeb.DashboardLive.Hero
 
   attr :movies, :list, required: true
@@ -164,7 +165,7 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
               item={item}
               media_type={@media_type}
               current_user={@current_user}
-              adding={adding?(item, @adding_ids)}
+              adding={DiscoverComponents.adding_item?(item, @adding_ids)}
               requesting_item_id={@requesting_item_id}
               id_prefix={"hero-#{@side}"}
               class="w-auto min-w-32"
@@ -211,16 +212,5 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
   defp meta(item, genre_names) do
     year = Map.get(item, :year)
     Enum.reject([year && to_string(year)], &is_nil/1) ++ Hero.genres_for(item, genre_names)
-  end
-
-  # Home keeps ref tuples in `adding_item_ids`; plain ids are compared as
-  # strings, the same rule `MydiaWeb.DiscoverComponents` applies to its cards.
-  defp adding?(item, adding_ids) do
-    id = to_string(item.provider_id)
-
-    Enum.any?(adding_ids, fn
-      {_provider, _id} = ref -> ref == Ref.from_search_result(item)
-      other -> to_string(other) == id
-    end)
   end
 end

@@ -283,6 +283,7 @@
                     id="trending-movies-skeleton"
                     count={@trending_rail_limit}
                     size={:fluid}
+                    variant={:backdrop}
                   />
                 <% @trending_movies == [] -> %>
                   <div class="flex items-center justify-between mb-3">
@@ -298,7 +299,8 @@
                   <.media_rail
                     id="trending-movies-rail"
                     title={gettext("Trending Movies")}
-                    items={@trending_movies}
+                    items={Hero.rail_items(@trending_movies, @home_widgets)}
+                    variant={:backdrop}
                     media_type={:movie}
                     current_user={@current_user}
                     adding_ids={@adding_item_ids}
@@ -340,6 +342,7 @@
                     id="trending-tv-skeleton"
                     count={@trending_rail_limit}
                     size={:fluid}
+                    variant={:backdrop}
                   />
                 <% @trending_tv == [] -> %>
                   <div class="flex items-center justify-between mb-3">
@@ -355,7 +358,8 @@
                   <.media_rail
                     id="trending-tv-rail"
                     title={gettext("Trending TV Shows")}
-                    items={@trending_tv}
+                    items={Hero.rail_items(@trending_tv, @home_widgets)}
+                    variant={:backdrop}
                     media_type={:tv_show}
                     current_user={@current_user}
                     adding_ids={@adding_item_ids}

@@ -74,6 +74,20 @@ defmodule MydiaWeb.DashboardLive.Hero do
   defp slide_ids(items), do: items |> slides() |> MapSet.new(&to_string(&1.provider_id))
 
   @doc """
+  `items` without the titles the hero already shows, for a trending rail.
+  A pure function of the list and the layout, so the template can call it
+  with both assigns and stay change-tracked.
+  """
+  def rail_items(items, home_widgets) do
+    if :hero in (home_widgets || []) do
+      shown = slide_ids(items)
+      Enum.reject(items, &MapSet.member?(shown, to_string(&1.provider_id)))
+    else
+      items
+    end
+  end
+
+  @doc """
   A `%{genre_id => name}` map for `media_type`. A failed lookup gives an empty
   map, and the slides then show no genres.
   """

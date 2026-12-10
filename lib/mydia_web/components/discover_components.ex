@@ -9,11 +9,12 @@ defmodule MydiaWeb.DiscoverComponents do
   import MydiaWeb.CoreComponents, only: [icon: 1, poster_figure: 1]
 
   import MydiaWeb.PosterCardComponents,
-    only: [poster_card_body: 1, poster_rail: 1, rail_card_class: 1]
+    only: [backdrop_card_class: 1, poster_card_body: 1, poster_rail: 1, rail_card_class: 1]
 
   alias Mydia.Accounts.DiscoverIgnores
   alias Mydia.Metadata.ImageUrl
   alias Mydia.Metadata.Ref
+  alias MydiaWeb.BackdropCardComponents
   alias MydiaWeb.LibraryComponents
 
   use Phoenix.VerifiedRoutes,
@@ -243,7 +244,10 @@ defmodule MydiaWeb.DiscoverComponents do
   # instead. The hosts genuinely disagree about the shape and cannot cheaply be
   # made to agree, and a mismatch under MapSet.member?/2 would silently draw no
   # spinner at all.
-  defp adding?(%{item: item, adding_ids: adding_ids}) do
+  defp adding?(%{item: item, adding_ids: adding_ids}), do: adding_item?(item, adding_ids)
+
+  @doc false
+  def adding_item?(item, adding_ids) do
     provider_id = to_string(item.provider_id)
 
     Enum.any?(adding_ids, fn
@@ -307,6 +311,10 @@ defmodule MydiaWeb.DiscoverComponents do
   # 144px card everywhere else. See PosterCardComponents.rail_card_class/1.
   attr :size, :atom, default: :fixed, values: [:fixed, :fluid]
 
+  # :backdrop draws landscape cards (BackdropCardComponents.backdrop_card/1)
+  # instead of posters; only Home's trending rails use it.
+  attr :variant, :atom, default: :poster, values: [:poster, :backdrop]
+
   slot :badge
 
   def media_rail(assigns) do
@@ -353,9 +361,26 @@ defmodule MydiaWeb.DiscoverComponents do
         <div
           :for={item <- @items}
           id={rail_item_id(@id, item, @media_type)}
-          class={["snap-start flex-shrink-0", rail_card_class(@size)]}
+          class={[
+            "snap-start flex-shrink-0",
+            if(@variant == :backdrop, do: backdrop_card_class(@size), else: rail_card_class(@size))
+          ]}
         >
+          <BackdropCardComponents.backdrop_card
+            :if={@variant == :backdrop}
+            item={item}
+            media_type={Map.get(item, :media_type) || @media_type}
+            current_user={@current_user}
+            adding_ids={@adding_ids}
+            requesting_item_id={@requesting_item_id}
+            on_select={@on_select}
+            navigate={Map.get(item, :navigate)}
+            add_event={@add_event}
+            request_event={@request_event}
+            can_add={@can_add}
+          />
           <.trending_card
+            :if={@variant == :poster}
             item={item}
             media_type={Map.get(item, :media_type) || @media_type}
             current_user={@current_user}
