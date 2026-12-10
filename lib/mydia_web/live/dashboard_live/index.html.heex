@@ -63,6 +63,17 @@
         class={["min-w-0", span == :full && "xl:col-span-2"]}
       >
         <%= case key do %>
+          <% :hero -> %>
+            <HeroComponents.hero_widget
+              movies={@trending_movies}
+              tv={@trending_tv}
+              movies_loading={@trending_movies_loading}
+              tv_loading={@trending_tv_loading}
+              current_user={@current_user}
+              adding_ids={@adding_item_ids}
+              requesting_item_id={@requesting_item_id}
+              genre_names={@hero_genres}
+            />
           <% :library_stats -> %>
             <% admin? = @current_user && @current_user.role == "admin" %>
             <div
@@ -272,6 +283,7 @@
                     id="trending-movies-skeleton"
                     count={@trending_rail_limit}
                     size={:fluid}
+                    variant={:backdrop}
                   />
                 <% @trending_movies == [] -> %>
                   <div class="flex items-center justify-between mb-3">
@@ -287,7 +299,8 @@
                   <.media_rail
                     id="trending-movies-rail"
                     title={gettext("Trending Movies")}
-                    items={@trending_movies}
+                    items={Hero.rail_items(@trending_movies, @home_widgets)}
+                    variant={:backdrop}
                     media_type={:movie}
                     current_user={@current_user}
                     adding_ids={@adding_item_ids}
@@ -329,6 +342,7 @@
                     id="trending-tv-skeleton"
                     count={@trending_rail_limit}
                     size={:fluid}
+                    variant={:backdrop}
                   />
                 <% @trending_tv == [] -> %>
                   <div class="flex items-center justify-between mb-3">
@@ -344,7 +358,8 @@
                   <.media_rail
                     id="trending-tv-rail"
                     title={gettext("Trending TV Shows")}
-                    items={@trending_tv}
+                    items={Hero.rail_items(@trending_tv, @home_widgets)}
+                    variant={:backdrop}
                     media_type={:tv_show}
                     current_user={@current_user}
                     adding_ids={@adding_item_ids}

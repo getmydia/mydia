@@ -138,6 +138,13 @@ defmodule MydiaWeb.PosterCardComponents do
   def rail_card_class(:fixed), do: "w-36"
   def rail_card_class(:fluid), do: "w-36 @4xl:w-40 @6xl:w-44 @[100rem]:w-52 @[130rem]:w-60"
 
+  @doc """
+  Width classes for a landscape (backdrop) rail card, sized like
+  `rail_card_class/1`: fixed, or growing with the rail's container.
+  """
+  def backdrop_card_class(:fixed), do: "w-72"
+  def backdrop_card_class(:fluid), do: "w-72 @4xl:w-80 @[100rem]:w-96 @[130rem]:w-[26rem]"
+
   # A TMDB page. Both Metadata.trending_movies/0 and Metadata.discover/2 return
   # a provider page uncapped, so a skeleton grid of this size is replaced
   # one-for-one by real cards and the grid does not resize when they land.
@@ -204,13 +211,25 @@ defmodule MydiaWeb.PosterCardComponents do
   attr :id, :string, required: true
   attr :count, :integer, default: 10
   attr :size, :atom, default: :fixed, values: [:fixed, :fluid]
+  attr :variant, :atom, default: :poster, values: [:poster, :backdrop]
 
   def poster_card_rail_skeleton(assigns) do
     ~H"""
     <.poster_rail id={@id} role="status" aria-label={gettext("Loading titles")}>
-      <div :for={_ <- 1..@count//1} class={["flex-shrink-0", rail_card_class(@size)]}>
+      <div
+        :for={_ <- 1..@count//1}
+        data-skeleton-card
+        class={[
+          "flex-shrink-0",
+          if(@variant == :backdrop, do: backdrop_card_class(@size), else: rail_card_class(@size))
+        ]}
+      >
         <div class="card bg-base-100 shadow-lg h-full">
-          <div class="skeleton aspect-[2/3] rounded-t-box rounded-b-none"></div>
+          <div class={[
+            "skeleton rounded-t-box rounded-b-none",
+            if(@variant == :backdrop, do: "aspect-video", else: "aspect-[2/3]")
+          ]}>
+          </div>
           <div class="card-body p-3">
             <div class="skeleton h-4 w-full"></div>
             <div class="skeleton h-4 w-2/3"></div>

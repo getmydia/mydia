@@ -122,6 +122,7 @@ defmodule MydiaWeb.DashboardLive.EditHomeComponents do
 
   # The widget catalog (`Mydia.Accounts.HomeLayout`) carries English text, so the
   # web side translates by key. An unknown key falls back to the catalog text.
+  defp widget_label(%{key: :hero}), do: gettext("Trending hero")
   defp widget_label(%{key: :library_stats}), do: gettext("Library stats")
   defp widget_label(%{key: :system_health}), do: gettext("System health")
   defp widget_label(%{key: :quick_actions}), do: gettext("Quick actions")
@@ -134,6 +135,9 @@ defmodule MydiaWeb.DashboardLive.EditHomeComponents do
   defp widget_label(%{key: :regional}), do: gettext("In your country")
   defp widget_label(%{key: :episodes}), do: gettext("Your activity")
   defp widget_label(widget), do: widget.label
+
+  defp widget_description(%{key: :hero}),
+    do: gettext("Trending movies and TV shows with trailers")
 
   defp widget_description(%{key: :library_stats}),
     do: gettext("Movies, TV shows, downloads, and storage counters")

@@ -9,11 +9,12 @@ defmodule MydiaWeb.DiscoverComponents do
   import MydiaWeb.CoreComponents, only: [icon: 1, poster_figure: 1]
 
   import MydiaWeb.PosterCardComponents,
-    only: [poster_card_body: 1, poster_rail: 1, rail_card_class: 1]
+    only: [backdrop_card_class: 1, poster_card_body: 1, poster_rail: 1, rail_card_class: 1]
 
   alias Mydia.Accounts.DiscoverIgnores
   alias Mydia.Metadata.ImageUrl
   alias Mydia.Metadata.Ref
+  alias MydiaWeb.BackdropCardComponents
   alias MydiaWeb.LibraryComponents
 
   use Phoenix.VerifiedRoutes,
@@ -243,7 +244,10 @@ defmodule MydiaWeb.DiscoverComponents do
   # instead. The hosts genuinely disagree about the shape and cannot cheaply be
   # made to agree, and a mismatch under MapSet.member?/2 would silently draw no
   # spinner at all.
-  defp adding?(%{item: item, adding_ids: adding_ids}) do
+  defp adding?(%{item: item, adding_ids: adding_ids}), do: adding_item?(item, adding_ids)
+
+  @doc false
+  def adding_item?(item, adding_ids) do
     provider_id = to_string(item.provider_id)
 
     Enum.any?(adding_ids, fn
@@ -307,6 +311,10 @@ defmodule MydiaWeb.DiscoverComponents do
   # 144px card everywhere else. See PosterCardComponents.rail_card_class/1.
   attr :size, :atom, default: :fixed, values: [:fixed, :fluid]
 
+  # :backdrop draws landscape cards (BackdropCardComponents.backdrop_card/1)
+  # instead of posters; only Home's trending rails use it.
+  attr :variant, :atom, default: :poster, values: [:poster, :backdrop]
+
   slot :badge
 
   def media_rail(assigns) do
@@ -353,9 +361,26 @@ defmodule MydiaWeb.DiscoverComponents do
         <div
           :for={item <- @items}
           id={rail_item_id(@id, item, @media_type)}
-          class={["snap-start flex-shrink-0", rail_card_class(@size)]}
+          class={[
+            "snap-start flex-shrink-0",
+            if(@variant == :backdrop, do: backdrop_card_class(@size), else: rail_card_class(@size))
+          ]}
         >
+          <BackdropCardComponents.backdrop_card
+            :if={@variant == :backdrop}
+            item={item}
+            media_type={Map.get(item, :media_type) || @media_type}
+            current_user={@current_user}
+            adding_ids={@adding_ids}
+            requesting_item_id={@requesting_item_id}
+            on_select={@on_select}
+            navigate={Map.get(item, :navigate)}
+            add_event={@add_event}
+            request_event={@request_event}
+            can_add={@can_add}
+          />
           <.trending_card
+            :if={@variant == :poster}
             item={item}
             media_type={Map.get(item, :media_type) || @media_type}
             current_user={@current_user}
@@ -388,18 +413,26 @@ defmodule MydiaWeb.DiscoverComponents do
   attr :request_event, :string, default: "request_media"
   attr :can_add, :boolean, default: true
 
-  defp trending_card_action(assigns) do
+  attr :id_prefix, :string,
+    default: nil,
+    doc: "when set, the action gets the id `<prefix>-request|add|open-<provider_id>`"
+
+  attr :class, :string, default: "mt-2 w-full", doc: "sizing classes for the action"
+
+  @doc false
+  def trending_card_action(assigns) do
     assigns = assign(assigns, :ref_param, Ref.to_param(Ref.from_search_result(assigns.item)))
 
     ~H"""
     <%= cond do %>
       <% not @item.in_library and guest?(@current_user) -> %>
         <button
+          id={action_id(@id_prefix, "request", @item)}
           phx-click={@request_event}
           phx-value-ref={@ref_param}
           phx-value-media_type={@media_type}
           disabled={requested?(@item) or requesting?(@item, @requesting_item_id)}
-          class="btn btn-primary btn-sm mt-2 w-full"
+          class={["btn btn-primary btn-sm", @class]}
         >
           <%= cond do %>
             <% requesting?(@item, @requesting_item_id) -> %>
@@ -414,7 +447,7 @@ defmodule MydiaWeb.DiscoverComponents do
           <% end %>
         </button>
       <% not @item.in_library and @can_add -> %>
-        <div class="join w-full mt-2">
+        <div class={["join", @class]}>
           <%!-- The visible label is "Add", not "Add to Library". daisyUI's
                 .btn has a fixed height (32px at btn-sm) and flex-wrap: nowrap,
                 which stops the icon and label splitting but not the label's own
@@ -423,6 +456,7 @@ defmodule MydiaWeb.DiscoverComponents do
                 it wrapped to two lines and spilled out of the pill. The full
                 wording stays as the accessible name and the tooltip. --%>
           <button
+            id={action_id(@id_prefix, "add", @item)}
             phx-click={@add_event}
             phx-value-ref={@ref_param}
             phx-value-media_type={@media_type}
@@ -444,7 +478,11 @@ defmodule MydiaWeb.DiscoverComponents do
           />
         </div>
       <% @item.in_library -> %>
-        <.link navigate={library_path(@media_type, @item.id)} class="btn btn-ghost btn-sm mt-2 w-full">
+        <.link
+          id={action_id(@id_prefix, "open", @item)}
+          navigate={library_path(@media_type, @item.id)}
+          class={["btn btn-ghost btn-sm", @class]}
+        >
           <.icon name="hero-arrow-right" class="w-4 h-4" />
           {if(@media_type == :movie, do: gettext("Go to Movie"), else: gettext("Go to Show"))}
         </.link>
@@ -454,6 +492,9 @@ defmodule MydiaWeb.DiscoverComponents do
     <% end %>
     """
   end
+
+  defp action_id(nil, _kind, _item), do: nil
+  defp action_id(prefix, kind, item), do: "#{prefix}-#{kind}-#{item.provider_id}"
 
   # A guest requests rather than adds, so the guest branch is gated on the
   # request permission, not on `can_add`.

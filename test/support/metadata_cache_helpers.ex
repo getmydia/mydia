@@ -309,6 +309,50 @@ defmodule Mydia.MetadataCacheHelpers do
   end
 
   @doc """
+  Answers the relay's details request for `tmdb_id` with `videos` (raw TMDB
+  video maps such as `%{"key" => "k1", "site" => "YouTube", "type" =>
+  "Trailer", "official" => true}`), exactly once.
+
+  Unlike the warm helpers this leaves `metadata_relay_url` pointing at the
+  Bypass server until the test exits, because the lookup it serves happens
+  later, inside the LiveView. `delay: ms` holds the answer back, for a test
+  that needs the lookup still in flight. Returns the Bypass handle.
+  """
+  def stub_detail_videos(tmdb_id, media_type, videos, opts \\ []) do
+    bypass = Bypass.open()
+    previous_metadata_relay_url = Application.get_env(:mydia, :metadata_relay_url)
+    Application.put_env(:mydia, :metadata_relay_url, "http://localhost:#{bypass.port}")
+
+    on_exit(fn ->
+      case previous_metadata_relay_url do
+        nil -> Application.delete_env(:mydia, :metadata_relay_url)
+        value -> Application.put_env(:mydia, :metadata_relay_url, value)
+      end
+    end)
+
+    {path, title_key} =
+      if media_type == :tv_show,
+        do: {"/tmdb/tv/shows/#{tmdb_id}", "name"},
+        else: {"/tmdb/movies/#{tmdb_id}", "title"}
+
+    Bypass.expect_once(bypass, "GET", path, fn conn ->
+      if delay = opts[:delay], do: Process.sleep(delay)
+
+      body = %{
+        "id" => tmdb_id,
+        title_key => "Source",
+        "videos" => %{"results" => videos}
+      }
+
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.resp(200, Jason.encode!(body))
+    end)
+
+    bypass
+  end
+
+  @doc """
   Seeds the per-title certification and category `Mydia.Media.RemoteFilter`
   looks up for restricted accounts, so a restricted LiveView test makes no
   relay call.

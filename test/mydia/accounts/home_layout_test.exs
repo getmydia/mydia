@@ -6,13 +6,14 @@ defmodule Mydia.Accounts.HomeLayoutTest do
   alias Mydia.Accounts.User
 
   describe "catalog/0" do
-    test "returns all eleven widgets in default display order" do
+    test "returns all twelve widgets in default display order" do
       catalog = HomeLayout.catalog()
 
-      assert length(catalog) == 11
+      assert length(catalog) == 12
       assert Enum.all?(catalog, &match?(%Widget{}, &1))
 
       assert Enum.map(catalog, & &1.key) == [
+               :hero,
                :library_stats,
                :system_health,
                :quick_actions,
@@ -34,7 +35,7 @@ defmodule Mydia.Accounts.HomeLayoutTest do
       keys = admin |> HomeLayout.available() |> Enum.map(& &1.key)
 
       assert :system_health in keys
-      assert length(keys) == 11
+      assert length(keys) == 12
     end
 
     test "non-admin roles do not see system_health" do
@@ -43,7 +44,7 @@ defmodule Mydia.Accounts.HomeLayoutTest do
         keys = user |> HomeLayout.available() |> Enum.map(& &1.key)
 
         refute :system_health in keys
-        assert length(keys) == 10
+        assert length(keys) == 11
       end
     end
 
@@ -58,6 +59,7 @@ defmodule Mydia.Accounts.HomeLayoutTest do
       admin = %User{role: "admin"}
 
       assert HomeLayout.default_keys(admin) == [
+               :hero,
                :library_stats,
                :system_health,
                :quick_actions,
@@ -73,6 +75,7 @@ defmodule Mydia.Accounts.HomeLayoutTest do
       user = %User{role: "user"}
 
       assert HomeLayout.default_keys(user) == [
+               :hero,
                :library_stats,
                :quick_actions,
                :recently_added,
@@ -81,6 +84,18 @@ defmodule Mydia.Accounts.HomeLayoutTest do
                :trending_tv,
                :episodes
              ]
+    end
+  end
+
+  describe "hero widget" do
+    test "is the first default for every role" do
+      for role <- ["admin", "user", "guest"] do
+        assert hd(HomeLayout.default_keys(role)) == :hero
+      end
+    end
+
+    test "spans the full width" do
+      assert Enum.find(HomeLayout.catalog(), &(&1.key == :hero)).span == :full
     end
   end
 
@@ -142,6 +157,7 @@ defmodule Mydia.Accounts.HomeLayoutTest do
       visible = [:library_stats, :trending_movies]
 
       assert HomeLayout.hidden(admin, visible) == [
+               :hero,
                :system_health,
                :quick_actions,
                :recently_added,
