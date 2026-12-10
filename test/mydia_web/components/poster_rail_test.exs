@@ -13,9 +13,12 @@ defmodule MydiaWeb.PosterRailTest do
   import Phoenix.LiveViewTest
   import MydiaWeb.PosterCardComponents
 
+  # The scroller sits inside an @container wrapper, so it is found by its
+  # data-scroll-rail marker rather than as the fragment's root.
   defp scroller_classes(html) do
     html
     |> LazyHTML.from_fragment()
+    |> LazyHTML.query("[data-scroll-rail]")
     |> LazyHTML.attribute("class")
     |> List.first()
     |> String.split()

@@ -82,6 +82,31 @@ defmodule MydiaWeb.DiscoverComponentsTest do
     render_component(&DiscoverComponents.media_rail/1, assigns)
   end
 
+  describe "rail size" do
+    test "a fluid rail's cards grow with the rail's container" do
+      html = rail(%{id: "fluid-rail", size: :fluid})
+
+      assert html =~ "@[130rem]:w-60"
+      assert html =~ "@container"
+    end
+
+    test "a fixed rail keeps its 144px cards" do
+      html = rail(%{id: "fixed-rail"})
+
+      assert html =~ "w-36"
+      refute html =~ "@[130rem]:w-60"
+    end
+
+    test "rail_card_class/1 names each size's widths" do
+      alias MydiaWeb.PosterCardComponents
+
+      assert PosterCardComponents.rail_card_class(:fixed) == "w-36"
+
+      assert PosterCardComponents.rail_card_class(:fluid) ==
+               "w-36 @4xl:w-40 @6xl:w-44 @[100rem]:w-52 @[130rem]:w-60"
+    end
+  end
+
   describe "ignore controls" do
     defp admin, do: %{role: "admin", id: "admin-1"}
 

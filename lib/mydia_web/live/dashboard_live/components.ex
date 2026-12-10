@@ -14,7 +14,9 @@ defmodule MydiaWeb.DashboardLive.Components do
   use Gettext, backend: MydiaWeb.Gettext
 
   import MydiaWeb.CoreComponents, only: [icon: 1, poster_figure: 1]
-  import MydiaWeb.PosterCardComponents, only: [poster_card_body: 1, poster_rail: 1]
+
+  import MydiaWeb.PosterCardComponents,
+    only: [poster_card_body: 1, poster_rail: 1, rail_card_class: 1]
 
   alias MydiaWeb.Live.Helpers.MediaImages
 
@@ -41,7 +43,7 @@ defmodule MydiaWeb.DashboardLive.Components do
         <div
           :for={{entry, index} <- Enum.with_index(@entries)}
           id={"#{@id}-item-#{entry.media_item.id}"}
-          class="snap-start flex-shrink-0 w-36"
+          class={["snap-start flex-shrink-0", rail_card_class(:fluid)]}
         >
           <div class="card h-full bg-base-100 shadow-lg hover:shadow-xl transition-shadow duration-200 group">
             <.link navigate={~p"/media/#{entry.media_item.id}"}>
@@ -93,6 +95,7 @@ defmodule MydiaWeb.DashboardLive.Components do
   attr :value, :any, required: true
   attr :caption, :string, required: true
   attr :navigate, :string, default: nil
+  slot :detail, doc: "extra content under the caption, such as a progress bar"
 
   def stat_tile(assigns) do
     ~H"""
@@ -103,14 +106,107 @@ defmodule MydiaWeb.DashboardLive.Components do
       class="hover-3d grid w-full"
     >
       <div class="card bg-base-100 shadow-sm h-full">
-        <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
+        <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption}>
+          {render_slot(@detail)}
+        </.stat_tile_body>
       </div>
       <.hover_3d_zones />
     </.link>
     <div :if={is_nil(@navigate)} id={@id} class="card bg-base-100 shadow-sm">
-      <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
+      <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption}>
+        {render_slot(@detail)}
+      </.stat_tile_body>
     </div>
     """
+  end
+
+  @doc """
+  The Storage tile's stacked bar and legend.
+
+  With capacity known, segments are shares of the whole volume set, and space
+  used by files outside the library shows as "Other files" so the bar adds up
+  on a shared disk. Without it, segments are shares of what the library uses.
+  """
+  attr :breakdown, :map, required: true
+  attr :capacity, :any, required: true, doc: "nil while measuring, then {:ok, map} or :unknown"
+
+  def storage_bar(assigns) do
+    assigns = assign(assigns, :segments, storage_segments(assigns.breakdown, assigns.capacity))
+
+    ~H"""
+    <div :if={@segments != []} id="storage-bar" class="mt-3">
+      <div class="flex h-2 w-full rounded-full overflow-hidden bg-base-200">
+        <div
+          :for={seg <- @segments}
+          id={"storage-bar-#{seg.key}"}
+          class={["h-full", seg.class]}
+          style={"width: #{seg.percent}%"}
+          title={seg.label}
+        >
+        </div>
+      </div>
+      <ul class="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs text-base-content/60">
+        <li :for={seg <- @segments} class="flex items-center gap-1">
+          <span class={["inline-block w-2 h-2 rounded-full", seg.class]}></span>{seg.label}
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  @doc "A Movies/TV tile caption: this week's additions, or `fallback` with none."
+  def added_caption(count, _fallback) when is_integer(count) and count > 0,
+    do: ngettext("%{count} added this week", "%{count} added this week", count)
+
+  def added_caption(_count, fallback), do: fallback
+
+  @doc "The Downloads tile caption: count and speed, or that nothing is running."
+  def downloads_caption(%{active: 0}), do: gettext("Nothing downloading")
+
+  def downloads_caption(%{active: active, speed: nil}),
+    do: ngettext("%{count} downloading", "%{count} downloading", active)
+
+  def downloads_caption(%{active: active, speed: speed}) do
+    ngettext("%{count} downloading", "%{count} downloading", active) <>
+      " · " <> gettext("%{speed}/s", speed: MydiaWeb.DashboardLive.Text.format_bytes(speed))
+  end
+
+  @doc "The Storage tile caption: capacity and percentage when known."
+  def storage_caption({:ok, %{total: total, free: free}}) when total > 0 do
+    gettext("of %{size} (%{percent}%)",
+      size: MydiaWeb.DashboardLive.Text.format_bytes(total),
+      percent: round((total - free) / total * 100)
+    )
+  end
+
+  def storage_caption(_capacity), do: gettext("Total storage used")
+
+  defp storage_segments(breakdown, {:ok, %{total: total, free: free}}) when total > 0 do
+    outside = max(total - free - breakdown.total, 0)
+
+    (library_segments(breakdown, total) ++
+       [
+         segment(:outside, gettext("Other files"), "bg-base-content/30", outside, total),
+         segment(:free, gettext("Free"), "bg-base-300", free, total)
+       ])
+    |> Enum.reject(&(&1.percent == 0))
+  end
+
+  defp storage_segments(%{total: 0}, _capacity), do: []
+
+  defp storage_segments(breakdown, _capacity),
+    do: breakdown |> library_segments(breakdown.total) |> Enum.reject(&(&1.percent == 0))
+
+  defp library_segments(breakdown, whole) do
+    [
+      segment(:movies, gettext("Movies"), "bg-primary", breakdown.movies, whole),
+      segment(:tv, gettext("TV"), "bg-secondary", breakdown.tv, whole),
+      segment(:other, gettext("Other"), "bg-accent", breakdown.other, whole)
+    ]
+  end
+
+  defp segment(key, label, class, bytes, whole) do
+    %{key: key, label: label, class: class, percent: Float.round(bytes / whole * 100, 2)}
   end
 
   # The body is repeated across both branches of stat_tile/1 by way of this
@@ -120,6 +216,7 @@ defmodule MydiaWeb.DashboardLive.Components do
   attr :label, :string, required: true
   attr :value, :any, required: true
   attr :caption, :string, required: true
+  slot :inner_block
 
   defp stat_tile_body(assigns) do
     ~H"""
@@ -129,6 +226,7 @@ defmodule MydiaWeb.DashboardLive.Components do
       </h2>
       <p class="text-3xl font-bold">{@value}</p>
       <p class="text-sm text-base-content/60">{@caption}</p>
+      {render_slot(@inner_block)}
     </div>
     """
   end
@@ -145,6 +243,10 @@ defmodule MydiaWeb.DashboardLive.Components do
   attr :badge, :any, default: nil
   attr :border_class, :string, default: nil
 
+  attr :compact, :boolean,
+    default: false,
+    doc: "half-width Home layout: smaller icon, no description"
+
   def quick_action_card(assigns) do
     ~H"""
     <.link
@@ -153,16 +255,20 @@ defmodule MydiaWeb.DashboardLive.Components do
       class="hover-3d grid w-full"
     >
       <div class={["card bg-base-100 shadow-sm h-full", @border_class]}>
-        <div class="card-body flex-row items-center gap-4">
+        <div class={["card-body flex-row items-center", if(@compact, do: "gap-3 p-4", else: "gap-4")]}>
           <div class={[
-            "w-12 h-12 rounded-full flex items-center justify-center shrink-0",
+            "rounded-full flex items-center justify-center shrink-0",
+            if(@compact, do: "w-9 h-9", else: "w-12 h-12"),
             color_bg_class(@color)
           ]}>
-            <.icon name={@icon} class={"w-6 h-6 #{color_text_class(@color)}"} />
+            <.icon
+              name={@icon}
+              class={"#{if(@compact, do: "w-5 h-5", else: "w-6 h-6")} #{color_text_class(@color)}"}
+            />
           </div>
           <div class="flex-1 min-w-0">
             <h3 class="font-semibold truncate">{@title}</h3>
-            <p class="text-sm text-base-content/60 truncate">{@description}</p>
+            <p :if={not @compact} class="text-sm text-base-content/60 truncate">{@description}</p>
           </div>
           <div :if={@badge} class="badge badge-warning shrink-0">{@badge}</div>
         </div>

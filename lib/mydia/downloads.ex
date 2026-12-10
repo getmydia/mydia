@@ -224,6 +224,15 @@ defmodule Mydia.Downloads do
   defdelegate count_active_downloads(), to: Mydia.Downloads.History
 
   @doc """
+  What is downloading now (count, speed, progress), from cached client
+  answers only. See `Mydia.Downloads.ActivitySummary`.
+  """
+  @spec activity_summary(DateTime.t()) :: Mydia.Downloads.ActivitySummary.t()
+  defdelegate activity_summary(now \\ DateTime.utc_now()),
+    to: Mydia.Downloads.ActivitySummary,
+    as: :summary
+
+  @doc """
   Lists "stuck" downloads that completed but never got imported.
 
   A download is considered stuck when:

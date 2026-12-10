@@ -3,14 +3,17 @@ defmodule Mydia.Accounts.HomeLayout.Widget do
   Represents a customizable widget definition on the home dashboard.
   """
   @enforce_keys [:key, :label, :description, :roles, :default?]
-  defstruct [:key, :label, :description, :roles, :default?]
+  # `span` is how much of a row the widget takes on wide screens. Two adjacent
+  # `:half` widgets share a row (see `Mydia.Accounts.HomeLayout.rows/1`).
+  defstruct [:key, :label, :description, :roles, :default?, span: :full]
 
   @type t :: %__MODULE__{
           key: atom(),
           label: String.t(),
           description: String.t(),
           roles: [String.t()] | :all,
-          default?: boolean()
+          default?: boolean(),
+          span: :full | :half
         }
 end
 
@@ -36,14 +39,16 @@ defmodule Mydia.Accounts.HomeLayout do
       label: "System health",
       description: "Health status for clients, indexers, media servers, duplicates, and trash",
       roles: ["admin"],
-      default?: true
+      default?: true,
+      span: :half
     },
     %Widget{
       key: :quick_actions,
       label: "Quick actions",
       description: "Shortcuts to add, import, or request media",
       roles: :all,
-      default?: true
+      default?: true,
+      span: :half
     },
     %Widget{
       key: :recently_added,
@@ -190,6 +195,41 @@ defmodule Mydia.Accounts.HomeLayout do
       |> elem(0)
     end
   end
+
+  @doc """
+  Groups resolved, visible widget keys into rendered rows.
+
+  Two adjacent `:half` widgets share one `{:half, [a, b]}` row, in stored
+  order. A `:half` widget with no `:half` neighbour, and every `:full` widget,
+  gets a `{:full, key}` row of its own. Takes the output of `resolve/2`, so role
+  filtering has already happened: a guest never sees System Health, and its
+  Quick Actions then stands alone.
+  """
+  @spec rows([atom()]) :: [{:full, atom()} | {:half, [atom()]}]
+  def rows(keys), do: keys |> do_rows([]) |> Enum.reverse()
+
+  @doc """
+  `rows/1` flattened to one `{key, :full | :half}` per widget, in order: what a
+  single CSS grid needs, where a `:full` cell spans both columns.
+  """
+  @spec cells([atom()]) :: [{atom(), :full | :half}]
+  def cells(keys) do
+    Enum.flat_map(rows(keys), fn
+      {:full, key} -> [{key, :full}]
+      {:half, pair} -> Enum.map(pair, &{&1, :half})
+    end)
+  end
+
+  defp do_rows([a, b | rest], acc) do
+    if half?(a) and half?(b),
+      do: do_rows(rest, [{:half, [a, b]} | acc]),
+      else: do_rows([b | rest], [{:full, a} | acc])
+  end
+
+  defp do_rows([a], acc), do: [{:full, a} | acc]
+  defp do_rows([], acc), do: acc
+
+  defp half?(key), do: match?(%Widget{span: :half}, get_widget(key))
 
   @doc "Returns available widget keys not currently in `visible_keys`, in catalog order."
   @spec hidden(User.t() | String.t() | nil, [atom() | String.t()]) :: [atom()]

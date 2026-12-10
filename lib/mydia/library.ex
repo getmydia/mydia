@@ -8,6 +8,15 @@ defmodule Mydia.Library do
   ## Media files
 
   defdelegate total_storage_bytes(), to: Mydia.Library.MediaFiles
+  defdelegate storage_breakdown(), to: Mydia.Library.StorageSummary, as: :breakdown
+
+  defdelegate storage_capacity(
+                stat_fun \\ &Mydia.Downloads.BuiltIn.DiskSpace.stat/1,
+                paths \\ nil
+              ),
+              to: Mydia.Library.StorageSummary,
+              as: :capacity
+
   defdelegate media_file_count(), to: Mydia.Library.MediaFiles
   defdelegate list_media_files(opts \\ []), to: Mydia.Library.MediaFiles
   defdelegate list_media_ids_in_library_path(library_path), to: Mydia.Library.MediaFiles

@@ -49,6 +49,29 @@ defmodule MydiaWeb.DashboardLive.HomeLayoutTest do
     assert has_element?(view, "#home-empty button", "Edit Home")
   end
 
+  describe "wide-screen pairing" do
+    test "an admin's System Health and Quick Actions share a row", %{conn: conn} do
+      conn = log_in_user(conn, user_fixture(%{role: "admin"}))
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert has_element?(view, "#home-widget-system_health #system-health-widget")
+      assert has_element?(view, "#home-widget-quick_actions #quick-actions-widget")
+      refute has_element?(view, ~s(#home-widget-system_health[class*="col-span-2"]))
+      refute has_element?(view, ~s(#home-widget-quick_actions[class*="col-span-2"]))
+      assert has_element?(view, ~s(#home-widget-recently_added[class*="xl:col-span-2"]))
+    end
+
+    test "a user without System Health gets a full-width Quick Actions", %{conn: conn} do
+      conn = log_in_user(conn, user_fixture(%{role: "user"}))
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      refute has_element?(view, "#home-widget-system_health")
+      assert has_element?(view, ~s(#home-widget-quick_actions[class*="xl:col-span-2"]))
+    end
+  end
+
   test "getting started links to Discover when library is empty", %{conn: conn} do
     user = user_fixture(%{role: "user"})
     conn = log_in_user(conn, user)

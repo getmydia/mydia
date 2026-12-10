@@ -86,6 +86,10 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
   attr :flaresolverr_status, :atom, default: :checking
   attr :cardigann_summary, CardigannSummary, default: nil
 
+  # Half a row on wide screens: five tiles only fit across from 2xl, so the
+  # grid steps down a column count earlier than the full-width layout.
+  attr :compact, :boolean, default: false
+
   def system_health_widget(assigns) do
     ~H"""
     <div id="system-health-widget" class="mb-6 md:mb-8">
@@ -95,7 +99,10 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
         </h2>
       </div>
 
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
+      <div class={[
+        "grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4",
+        if(@compact, do: "xl:grid-cols-2 2xl:grid-cols-5", else: "lg:grid-cols-5")
+      ]}>
         <.health_tile
           :if={@clients_rollup.state != :none}
           id="health-tile-clients"
