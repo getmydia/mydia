@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: planner-data
+  namespace: planner
+  labels:
+    app.kubernetes.io/name: planner
+    app.kubernetes.io/component: planning
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi

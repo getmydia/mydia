@@ -1,0 +1,44 @@
+# Lific reads this file through --config. A relative database.path or
+# backup.dir resolves against the config file's directory, so both are
+# absolute and on the volume.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: planner-config
+  namespace: planner
+  labels:
+    app.kubernetes.io/name: planner
+    app.kubernetes.io/component: planning
+data:
+  lific.toml: |
+    [server]
+    host = "0.0.0.0"
+    port = 3456
+    # The OAuth issuer for MCP clients and the origin cookie-authenticated
+    # writes must come from.
+    public_url = "https://planner.mydia.dev"
+    cors_origins = []
+    # Traefik reaches the pod from the cluster's pod network; its
+    # X-Forwarded-For is what the rate limiter keys on.
+    trusted_proxies = ["10.42.0.0/16"]
+
+    [database]
+    path = "/data/lific/lific.db"
+
+    [backup]
+    enabled = true
+    dir = "/data/lific/backups"
+    interval_minutes = 60
+    retain = 24
+
+    [log]
+    level = "info"
+
+    [auth]
+    # One editor. Collaborators get accounts from the CLI
+    # (`lific user create` in the pod) and a project role.
+    allow_signup = false
+    required = true
+
+    [retention]
+    trash_days = 30

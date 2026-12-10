@@ -313,6 +313,7 @@ updates:
       - /infra/kubernetes/apps/monitoring
       - /infra/kubernetes/apps/nix-cache
       - /infra/kubernetes/apps/oauth2-proxy
+      - /infra/kubernetes/apps/planner
       - /infra/kubernetes/apps/plausible
       - /infra/kubernetes/platform/auth
       - /infra/kubernetes/platform/observability
