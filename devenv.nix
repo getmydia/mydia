@@ -602,6 +602,15 @@ in
       pass_filenames = false;
       always_run = true;
     };
+    # The name is "Mydia" in prose; lowercase is for the wordmark and
+    # identifiers (design/brand/README.md, "Name").
+    brand-name = {
+      enable = true;
+      name = "brand name casing";
+      entry = "scripts/check-brand-name.sh";
+      pass_filenames = false;
+      files = "^(priv/gettext/default\\.pot|player/lib/l10n/app_en\\.arb|site/src/|docs/.*\\.md$|README\\.md$|scripts/check-brand-name)";
+    };
     # Builds the pushed commit's CI outputs in the background and pushes them
     # to the CI binary cache, so CI substitutes instead of compiling. A silent
     # no-op without ~/.config/mydia/niks3-token; never blocks or fails a push.

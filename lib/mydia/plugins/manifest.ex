@@ -59,7 +59,7 @@ defmodule Mydia.Plugins.Manifest do
   An optional top-level `min_host_version` (a semantic version) declares the
   lowest Mydia release the plugin supports. `Mydia.Plugins` refuses to activate an
   index-installed plugin whose floor exceeds the running host with a clear
-  "requires mydia >= X" message, before instantiation — the friendly wrapper over
+  "requires Mydia >= X" message, before instantiation — the friendly wrapper over
   wasmtime's hard component link-time refusal. The floor is a Mydia release
   version, not a WIT contract version. Pre-release tags are ignored (0.16.0-beta.1
   meets a 0.16.0 floor), development builds (`-dev`) meet any floor, and bundled

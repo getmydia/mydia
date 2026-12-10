@@ -290,7 +290,7 @@ defmodule Mydia.Plugins.ConformanceTest do
       assert {:error, %Error{type: :host_version, message: msg}} =
                Plugins.set_enabled("floor-too-high", true)
 
-      assert msg =~ "requires mydia >= 999.0.0"
+      assert msg =~ "requires Mydia >= 999.0.0"
     end
 
     test "a floor at or below the host passes the floor check" do

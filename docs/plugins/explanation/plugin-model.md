@@ -301,7 +301,7 @@ instance whenever they choose, and a plugin author has no way to know which
 host version any given installation is running. `min_host_version` lets a
 plugin that genuinely needs a capability, event, or host function added in a
 specific release say so explicitly. Mydia refuses to activate a plugin whose
-floor exceeds the running host with a clear "requires mydia >= X" message,
+floor exceeds the running host with a clear "requires Mydia >= X" message,
 before instantiation, rather than instantiating it anyway and failing in a way
 that looks like a mysterious runtime bug. A guest that imports a function newer
 than the host serves cannot link, so the floor lets an older host decline it
