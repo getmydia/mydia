@@ -61,9 +61,9 @@ fonts are the Fontsource variable builds, split by `unicode-range`.
 | File | Use |
 | --- | --- |
 | `mydia-mark.svg` | The mark for light backgrounds (Blue and Night), transparent |
-| `mydia-mark-on-dark.svg` | The mark for dark backgrounds (Blue and Blue 300), transparent |
+| `mydia-mark-on-dark.svg` | The mark for dark backgrounds (Blue and Paper), transparent |
 | `mydia-mark-black.svg`, `-white.svg`, `-navy.svg` | One-colour versions |
-| `mydia-mark-small.svg` | Small-size cut (heavier ribbons), for 32 px and below |
+| `mydia-mark-small.svg` | Small-size cut (heavier ribbons) for dark backgrounds, for 32 px and below; the website header uses it untiled as `site/public/img/mark.svg` |
 | `mydia-app-icon.svg` | Navy tile with the mark: the app icon and nav logo |
 | `mydia-favicon-small.svg` | App icon built from the small cut, for 16 and 32 px favicons |
 | `mydia-lockup-horizontal.svg`, `-on-dark.svg`, `-black.svg`, `-white.svg` | Mark and wordmark side by side |
@@ -115,19 +115,31 @@ The beta and dev configs live in `player/tool/launcher-icons/`, not beside
 | Name | HEX | RGB | Use |
 | --- | --- | --- | --- |
 | Mydia Blue | `#3b82f6` | 59 130 246 | The play ribbon, always |
-| Blue 300 | `#93c5fd` | 147 197 253 | The frame ribbon on dark backgrounds |
 | Night | `#0f172a` | 15 23 42 | Tile, dark backgrounds, frame ribbon and wordmark on light |
-| Paper | `#f8fafc` | 248 250 252 | Wordmark on dark |
+| Paper | `#f8fafc` | 248 250 252 | Frame ribbon and wordmark on dark |
 
 The two ribbons always take two different tones, so the weave reads at small
-sizes: Blue and Blue 300 on dark, Blue and Night on light. Blue on Night is
-4.8:1. For one-colour print use black or white; the crossings are cut out, so
-the weave still shows.
+sizes: Blue and Paper on dark, Blue and Night on light. Blue on Night is
+4.8:1. Blue 300 (`#93c5fd`) was the first dark-ground frame colour and was
+dropped: next to Blue it is too close in lightness, and below 32 px the two
+ribbons merged into one shape. The beta and dev Android foregrounds keep a
+light tint of their channel colour (amber 300, red 300) for the frame, so the
+channel stays readable. For one-colour print use black or white; the crossings
+are cut out, so the weave still shows.
 
 ## Rules
 
 - **Clear space:** two ribbon widths on every side of the mark or lockup.
-- **Minimum size:** the mark at 24 px; below that use `mydia-mark-small.svg`.
+- **Tiles:** every tile icon (app icon, favicons, launcher, iOS, macOS, server
+  and site logos) uses the heavier small-cut ribbons, and the mark spans about
+  80% of the tile width (scale 4 in a 1024 tile). Masked and channel icons are
+  the exceptions: the Android adaptive foreground and themed icon (scale 2.5)
+  and the PWA maskable icon (scale 3.3) stop at their safe zones, and the beta
+  and dev tiles leave room for the channel band (scale 3.2 at
+  `translate(102.4 25.4)` on the full 1024 tile; scale 2.575 at
+  `translate(182.4 121)` on the inset macOS tile).
+- **Minimum size:** the mark at 24 px; below that, on dark backgrounds, use
+  `mydia-mark-small.svg`. There is no light-ground small cut yet.
   At 16 px the weave closes up and the mark reads as a single knot: that is
   expected. Horizontal lockup at 96 px wide.
 - **Don't:** rotate or mirror the mark (the play ribbon always points right),
@@ -144,7 +156,9 @@ the weave still shows.
 - The mark is built from two closed ribbons; the cuts at the crossings are an
   SVG mask, so every file works on any background. Generators: the brand
   masters and every `player/assets/*.svg` come from one script, kept with the
-  design files outside the repo.
+  design files outside the repo. The tile scales, heavier ribbons and Paper frame
+  above were applied to the generated SVGs directly; carry them into the
+  generator before running it again, or it will revert them.
 - No trademark clearance has been done. A text search found no existing brand
   with two woven triangles forming a play button; the nearest are the old
   Google Play mark (overlapping, not woven) and generic play-button stock
