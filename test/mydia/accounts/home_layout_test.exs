@@ -265,4 +265,39 @@ defmodule Mydia.Accounts.HomeLayoutTest do
       assert HomeLayout.reorder(@visible, "episodes") == @visible
     end
   end
+
+  describe "rows/1" do
+    test "pairs adjacent half-width widgets into one row" do
+      assert HomeLayout.rows([:library_stats, :system_health, :quick_actions, :recently_added]) ==
+               [
+                 {:full, :library_stats},
+                 {:half, [:system_health, :quick_actions]},
+                 {:full, :recently_added}
+               ]
+    end
+
+    test "keeps the stored order inside a pair" do
+      assert HomeLayout.rows([:quick_actions, :system_health]) ==
+               [{:half, [:quick_actions, :system_health]}]
+    end
+
+    test "renders non-adjacent halves full width in stored order" do
+      assert HomeLayout.rows([:system_health, :recently_added, :quick_actions]) ==
+               [{:full, :system_health}, {:full, :recently_added}, {:full, :quick_actions}]
+    end
+
+    test "a lone half widget is full width" do
+      assert HomeLayout.rows([:quick_actions]) == [{:full, :quick_actions}]
+    end
+
+    test "an empty layout has no rows" do
+      assert HomeLayout.rows([]) == []
+    end
+
+    test "system health and quick actions are the half-width widgets" do
+      assert HomeLayout.get_widget(:system_health).span == :half
+      assert HomeLayout.get_widget(:quick_actions).span == :half
+      assert HomeLayout.get_widget(:recently_added).span == :full
+    end
+  end
 end
