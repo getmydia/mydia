@@ -322,7 +322,7 @@ cheap.
 `origin/master` also moves during long runs, and a sibling worktree may be
 building the same feature right now. Before writing a spec, check
 `ls .claude/worktrees/` for an in-flight worktree matching your topic, and
-Linear team MYD for an open issue on it.
+the MYD project on Board for an open issue on it.
 
 A worktree can be **deleted mid-session**. The symptom is a sudden enormous
 failure count (one run reported 666 failures out of 9594, almost all
@@ -361,27 +361,34 @@ done | cut -d_ -f1 | sort | uniq -d
 
 ### Specs and plans
 
-Specs and implementation plans live in Linear, team MYD, never in the repo.
-The pre-commit hook rejects `design/` and the planning folders under `docs/`
-(which publishes to docs.mydia.dev). Write them with the Linear connector:
+Specs and implementation plans live on Board (https://board.mydia.dev), in
+project MYD, never in the repo. Board is a self-hosted Lific instance on can-1
+(`infra/kubernetes/apps/board/`): anyone can read it, only the maintainer and
+their agents can write. The pre-commit hook rejects `design/` and the planning
+folders under `docs/` (which publishes to docs.mydia.dev). Write them through
+the `board` MCP server:
 
-1. A brainstorm ends with one MYD issue per feature, in Backlog, titled with
+1. A brainstorm ends with one MYD issue per feature, in backlog, titled with
    the feature name and carrying its area labels (Player, Server, Downloads,
-   Media, Web UI, Infra, CI, Website, Relay). The spec is a document on that
-   issue titled `Spec: <topic>`. When it is approved, the issue moves to Todo.
-2. The implementation plan is `Plan: <topic>` on the same issue.
+   Media, Web UI, Infra, CI, Website, Relay). The spec is a page in the Specs
+   folder titled `Spec: <topic>`, with the same labels, linked from the issue's
+   description. When it is approved, the issue moves to todo.
+2. The implementation plan is `Plan: <topic>`, a page in the Plans folder,
+   linked from the same issue.
 3. The branch name and PR title carry the identifier (`MYD-N`). omp and
    subagents that need the plan as a file get a copy fetched into the
    gitignored `.superpowers/`. That copy is scratch: revisions go back to the
-   Linear document.
-4. The issue moves to In Progress when work starts and Done when the PR merges.
+   Board page.
+4. The issue moves to active when work starts and done when the PR merges;
+   its pages move to complete.
 
-The repo is public and Linear is not, so code, comments, docs and PR bodies
-never link to Linear. Where a comment needs the reasoning behind a decision,
-state it inline. The specs and plans that used to live in `design/` are on
-MYD issues; the team document "design/ import map" maps each old path to its
-issue. Agent run scratch (briefs, ledgers, review packages) stays in
-`.superpowers/`, and code never cites it.
+Board is public, so a link to an issue or page is fine in a PR body. Code,
+comments and docs still state the reasoning behind a decision inline rather
+than sending the reader elsewhere. The specs and plans that used to live in
+`design/` are Board pages, and the "design/ import map" page maps each old
+path to its issue and page. Issue numbers match the MYD numbers they had in
+Linear, which is retired. Agent run scratch (briefs, ledgers, review packages)
+stays in `.superpowers/`, and code never cites it.
 
 ### Where the deeper notes live
 
@@ -406,6 +413,7 @@ Read the relevant one before working in that area:
 | `player/docs/` | player workflow, testing, Riverpod, packaging |
 | `player/lib/core/sources/README.md` | Plex, Stash and Jellyfin sources: storage, connection race, credentials, playback seam |
 | `player/lib/core/backup/README.md` | the player's encrypted cloud backup: keys, record kinds, live vs restore, the recovery key on paired devices, failures |
+| `design/brand/README.md` | the logo, name casing ("Mydia" in text), wordmark use, colours and typefaces |
 
 ### Phoenix v1.8 guidelines
 

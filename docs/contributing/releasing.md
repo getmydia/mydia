@@ -702,4 +702,4 @@ git push origin metadata-relay-v0.12.0
 ```
 
 The relay lives in this repository at `metadata-relay/` but deploys entirely
-separately, so its version is independent of mydia's.
+separately, so its version is independent of Mydia's.

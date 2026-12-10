@@ -27,16 +27,16 @@ msgstr ""
 msgid "Actions"
 msgstr "Radnje"
 
-#: lib/mydia_web/components/layouts.ex:394
-#: lib/mydia_web/components/layouts.ex:407
+#: lib/mydia_web/components/layouts.ex:440
+#: lib/mydia_web/components/layouts.ex:453
 msgid "Attempting to reconnect"
 msgstr "Pokušaj povezivanja"
 
-#: lib/mydia_web/components/layouts.ex:402
+#: lib/mydia_web/components/layouts.ex:448
 msgid "Something went wrong!"
 msgstr "Došlo je do greške!"
 
-#: lib/mydia_web/components/layouts.ex:389
+#: lib/mydia_web/components/layouts.ex:435
 msgid "We can't find the internet"
 msgstr "Ne možemo pronaći internet vezu"
 
@@ -103,11 +103,11 @@ msgstr "+%{count} više..."
 msgid "Account menu"
 msgstr "Korisnički meni"
 
-#: lib/mydia_web/components/layouts.ex:273
+#: lib/mydia_web/components/layouts.ex:280
 msgid "Acquisition"
 msgstr "Preuzimanje"
 
-#: lib/mydia_web/components/layouts.ex:310
+#: lib/mydia_web/components/layouts.ex:317
 #: lib/mydia_web/live/activity_live/index.ex:109
 #: lib/mydia_web/live/admin_plugins_live/logs_modal_components.ex:33
 #: lib/mydia_web/live/plugin_page_live/activity.ex:17
@@ -116,12 +116,12 @@ msgstr "Preuzimanje"
 msgid "Activity"
 msgstr "Aktivnosti"
 
-#: lib/mydia_web/components/layouts.ex:217
-#: lib/mydia_web/components/layouts.ex:218
+#: lib/mydia_web/components/layouts.ex:224
+#: lib/mydia_web/components/layouts.ex:225
 msgid "Add section"
 msgstr "Dodaj sekciju"
 
-#: lib/mydia_web/components/layouts.ex:316
+#: lib/mydia_web/components/layouts.ex:323
 #: lib/mydia_web/live/admin_plugins_live/modal_components.ex:371
 #: lib/mydia_web/live/admin_users_live/components.ex:220
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:13
@@ -147,7 +147,7 @@ msgstr "Automatski"
 msgid "Avatar"
 msgstr "Profilna slika"
 
-#: lib/mydia_web/components/layouts.ex:259
+#: lib/mydia_web/components/layouts.ex:266
 #: lib/mydia_web/live/calendar_live/index.ex:27
 msgid "Calendar"
 msgstr "Kalendar"
@@ -258,11 +258,11 @@ msgstr "Otkaži"
 msgid "Cartoon"
 msgstr "Crtani"
 
-#: lib/mydia_web/components/layouts.ex:155
+#: lib/mydia_web/components/layouts.ex:159
 msgid "Close sidebar"
 msgstr "Zatvori bočni meni"
 
-#: lib/mydia_web/components/layouts.ex:253
+#: lib/mydia_web/components/layouts.ex:260
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:102
 #: lib/mydia_web/live/collection_live/index.ex:60
 #: lib/mydia_web/live/collection_live/index.ex:72
@@ -280,7 +280,7 @@ msgstr "Nastavi"
 msgid "Could not send feedback. Please try again later."
 msgstr "Slanje utisaka nije uspjelo. Pokušajte ponovo kasnije."
 
-#: lib/mydia_web/components/layouts.ex:581
+#: lib/mydia_web/components/layouts.ex:627
 #: lib/mydia_web/live/profile_live/index.html.heex:233
 msgid "Dark theme"
 msgstr "Tamna tema"
@@ -292,14 +292,14 @@ msgstr "Tamna tema"
 msgid "Devices"
 msgstr "Uređaji"
 
-#: lib/mydia_web/components/layouts.ex:198
-#: lib/mydia_web/components/layouts.ex:632
+#: lib/mydia_web/components/layouts.ex:205
+#: lib/mydia_web/components/layouts.ex:678
 #: lib/mydia_web/live/discover_live/index.ex:50
 #: lib/mydia_web/live/discover_live/index.html.heex:5
 msgid "Discover"
 msgstr "Pretraga"
 
-#: lib/mydia_web/components/layouts.ex:142
+#: lib/mydia_web/components/layouts.ex:146
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:403
 #: lib/mydia_web/live/dashboard_live/index.html.heex:49
 #: lib/mydia_web/live/downloads_live/index.html.heex:179
@@ -310,8 +310,8 @@ msgstr "Pretraga"
 msgid "Dismiss"
 msgstr "Odbaci"
 
-#: lib/mydia_web/components/layouts.ex:283
-#: lib/mydia_web/components/layouts.ex:654
+#: lib/mydia_web/components/layouts.ex:290
+#: lib/mydia_web/components/layouts.ex:700
 #: lib/mydia_web/controllers/page_html/home.html.heex:34
 #: lib/mydia_web/live/activity_live/index.ex:186
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:101
@@ -334,19 +334,19 @@ msgstr "Slanje utisaka je ograničeno. Pokušajte ponovo kasnije."
 msgid "Feedback service is temporarily unavailable. Please try again later."
 msgstr "Servis za slanje utisaka je privremeno nedostupan. Pokušajte ponovo kasnije."
 
-#: lib/mydia_web/components/layouts.ex:190
-#: lib/mydia_web/components/layouts.ex:625
+#: lib/mydia_web/components/layouts.ex:197
+#: lib/mydia_web/components/layouts.ex:671
 #: lib/mydia_web/live/dashboard_live/index.ex:315
 msgid "Home"
 msgstr "Početna"
 
-#: lib/mydia_web/components/layouts.ex:291
+#: lib/mydia_web/components/layouts.ex:298
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:325
 #: lib/mydia_web/live/import_media_live/index.html.heex:5
 msgid "Import"
 msgstr "Uvoz"
 
-#: lib/mydia_web/components/layouts.ex:304
+#: lib/mydia_web/components/layouts.ex:311
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:26
 #: lib/mydia_web/live/admin_import_lists_live/index.html.heex:4
 msgid "Import Lists"
@@ -366,14 +366,14 @@ msgstr "Integracije"
 
 #: lib/mydia_web/admin_nav.ex:73
 #: lib/mydia_web/components/add_media_components.ex:58
-#: lib/mydia_web/components/layouts.ex:211
+#: lib/mydia_web/components/layouts.ex:218
 #: lib/mydia_web/live/admin_settings_live/labels.ex:23
 #: lib/mydia_web/live/library_move_component.ex:313
 #: lib/mydia_web/live/media_live/index.html.heex:204
 msgid "Library"
 msgstr "Biblioteka"
 
-#: lib/mydia_web/components/layouts.ex:571
+#: lib/mydia_web/components/layouts.ex:617
 #: lib/mydia_web/live/profile_live/index.html.heex:225
 msgid "Light theme"
 msgstr "Svijetla tema"
@@ -406,8 +406,8 @@ msgstr "Odjavi se"
 msgid "Movie"
 msgstr "Film"
 
-#: lib/mydia_web/components/layouts.ex:227
-#: lib/mydia_web/components/layouts.ex:647
+#: lib/mydia_web/components/layouts.ex:234
+#: lib/mydia_web/components/layouts.ex:693
 #: lib/mydia_web/components/person_components.ex:179
 #: lib/mydia_web/controllers/page_html/home.html.heex:12
 #: lib/mydia_web/live/admin_dashboard_live/plays_chart_components.ex:124
@@ -432,7 +432,7 @@ msgstr "Filmovi"
 msgid "Mute/Unmute"
 msgstr "Priguši/Uključi zvuk"
 
-#: lib/mydia_web/components/layouts.ex:206
+#: lib/mydia_web/components/layouts.ex:213
 #: lib/mydia_web/live/dashboard_live/index.html.heex:139
 #: lib/mydia_web/live/my_requests_live/index.ex:14
 #: lib/mydia_web/live/my_requests_live/index.html.heex:6
@@ -451,7 +451,7 @@ msgstr "Moji zahtjevi"
 msgid "New"
 msgstr "Novi"
 
-#: lib/mydia_web/components/layouts.ex:127
+#: lib/mydia_web/components/layouts.ex:131
 msgid "New in Mydia v%{version}"
 msgstr "Novo u Mydia v%{version}"
 
@@ -465,7 +465,7 @@ msgstr "Nema profila"
 msgid "Normal"
 msgstr "Normalno"
 
-#: lib/mydia_web/components/layouts.ex:173
+#: lib/mydia_web/components/layouts.ex:180
 msgid "Open Player"
 msgstr "Otvori Plejer"
 
@@ -477,7 +477,7 @@ msgstr "Reprodukuj"
 msgid "Play/Pause"
 msgstr "Reprodukuj/Pauziraj"
 
-#: lib/mydia_web/components/layouts.ex:176
+#: lib/mydia_web/components/layouts.ex:183
 #: lib/mydia_web/live/profile_live/index.html.heex:318
 msgid "Player"
 msgstr "Plejer"
@@ -504,19 +504,19 @@ msgstr "Profil"
 msgid "Quality"
 msgstr "Kvalitet"
 
-#: lib/mydia_web/admin_nav.ex:78 lib/mydia_web/components/layouts.ex:640
+#: lib/mydia_web/admin_nav.ex:78 lib/mydia_web/components/layouts.ex:686
 #: lib/mydia_web/live/activity_live/index.ex:187
 #: lib/mydia_web/live/admin_indexers_live/search_stats_components.ex:100
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:100
 msgid "Requests"
 msgstr "Zahtjevi"
 
-#: lib/mydia_web/components/layouts.ex:277
+#: lib/mydia_web/components/layouts.ex:284
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:70
 msgid "Search"
 msgstr "Pretraži"
 
-#: lib/mydia_web/components/layouts.ex:135
+#: lib/mydia_web/components/layouts.ex:139
 msgid "See what's new"
 msgstr "Pogledaj novitete"
 
@@ -553,19 +553,19 @@ msgstr "Premotaj unaprijed 10 sekundi"
 msgid "Speed"
 msgstr "Brzina"
 
-#: lib/mydia_web/components/layouts.ex:561
+#: lib/mydia_web/components/layouts.ex:607
 msgid "System theme"
 msgstr "Sistemska tema"
 
 #: lib/mydia_web/components/core_components.ex:753
-#: lib/mydia_web/components/layouts.ex:649
+#: lib/mydia_web/components/layouts.ex:695
 #: lib/mydia_web/live/components/library_search_form.ex:73
 #: lib/mydia_web/live/downloads_live/components.ex:205
 #: lib/mydia_web/live/downloads_live/components.ex:257
 msgid "TV"
 msgstr "TV"
 
-#: lib/mydia_web/components/layouts.ex:235
+#: lib/mydia_web/components/layouts.ex:242
 #: lib/mydia_web/controllers/page_html/home.html.heex:23
 #: lib/mydia_web/live/admin_download_clients_live/category_routing_components.ex:19
 #: lib/mydia_web/live/admin_import_lists_live/components.ex:189
@@ -1494,7 +1494,7 @@ msgstr[0] "Preostao je %{count} rezervni kod"
 msgstr[1] "Preostala su %{count} rezervna koda"
 msgstr[2] "Preostalo je %{count} rezervnih kodova"
 
-#: lib/mydia_web/components/layouts.ex:692
+#: lib/mydia_web/components/layouts.ex:738
 msgid "and %{count} earlier release"
 msgid_plural "and %{count} earlier releases"
 msgstr[0] "i %{count} ranije izdanje"
@@ -8195,7 +8195,7 @@ msgid "This client's External torrents setting tells Mydia not to adopt it"
 msgstr "Podešavanje eksternih torenata ovog klijenta nalaže Mydia aplikaciji da ga ne preuzima"
 
 #: lib/mydia_web/live/integrations_live/index.html.heex:54
-msgid "This connection is managed by the third-party plugin %{name}; it will be able to read your watch history and mark items watched in mydia on your behalf."
+msgid "This connection is managed by the third-party plugin %{name}; it will be able to read your watch history and mark items watched in Mydia on your behalf."
 msgstr "Ovom vezom upravlja dodatak treće strane %{name}; moći će da čita vašu istoriju gledanja i označava stavke kao odgledane u Mydia aplikaciji u vaše ime."
 
 #: lib/mydia_web/live/downloads_live/messages.ex:51

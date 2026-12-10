@@ -31,11 +31,13 @@
   <launchable type="desktop-id">dev.mydia.player.desktop</launchable>
 
   <screenshots>
-    <!-- Served from the repo, not mydia.dev: the site bundles its screenshots
-         under content-hashed asset paths, so no URL there stays stable. -->
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/getmydia/mydia/master/screenshots/player-desktop.png</image>
-      <caption>The home screen, with Continue Watching and recently added titles</caption>
+      <caption>Home, with continue watching</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/getmydia/mydia/master/screenshots/player-theme-projectionBooth.png</image>
+      <caption>Home in the Projection Booth theme</caption>
     </screenshot>
   </screenshots>
 

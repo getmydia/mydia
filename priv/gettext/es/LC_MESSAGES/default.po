@@ -25,16 +25,16 @@ msgstr ""
 msgid "Actions"
 msgstr "Acciones"
 
-#: lib/mydia_web/components/layouts.ex:394
-#: lib/mydia_web/components/layouts.ex:407
+#: lib/mydia_web/components/layouts.ex:440
+#: lib/mydia_web/components/layouts.ex:453
 msgid "Attempting to reconnect"
 msgstr "Intentando reconectar"
 
-#: lib/mydia_web/components/layouts.ex:402
+#: lib/mydia_web/components/layouts.ex:448
 msgid "Something went wrong!"
 msgstr "¡Algo ha salido mal!"
 
-#: lib/mydia_web/components/layouts.ex:389
+#: lib/mydia_web/components/layouts.ex:435
 msgid "We can't find the internet"
 msgstr "No encontramos conexión a internet"
 
@@ -101,11 +101,11 @@ msgstr "+%{count} más..."
 msgid "Account menu"
 msgstr "Menú de la cuenta"
 
-#: lib/mydia_web/components/layouts.ex:273
+#: lib/mydia_web/components/layouts.ex:280
 msgid "Acquisition"
 msgstr "Adquisición"
 
-#: lib/mydia_web/components/layouts.ex:310
+#: lib/mydia_web/components/layouts.ex:317
 #: lib/mydia_web/live/activity_live/index.ex:109
 #: lib/mydia_web/live/admin_plugins_live/logs_modal_components.ex:33
 #: lib/mydia_web/live/plugin_page_live/activity.ex:17
@@ -114,12 +114,12 @@ msgstr "Adquisición"
 msgid "Activity"
 msgstr "Actividad"
 
-#: lib/mydia_web/components/layouts.ex:217
-#: lib/mydia_web/components/layouts.ex:218
+#: lib/mydia_web/components/layouts.ex:224
+#: lib/mydia_web/components/layouts.ex:225
 msgid "Add section"
 msgstr "Añadir sección"
 
-#: lib/mydia_web/components/layouts.ex:316
+#: lib/mydia_web/components/layouts.ex:323
 #: lib/mydia_web/live/admin_plugins_live/modal_components.ex:371
 #: lib/mydia_web/live/admin_users_live/components.ex:220
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:13
@@ -145,7 +145,7 @@ msgstr "Auto"
 msgid "Avatar"
 msgstr "Avatar"
 
-#: lib/mydia_web/components/layouts.ex:259
+#: lib/mydia_web/components/layouts.ex:266
 #: lib/mydia_web/live/calendar_live/index.ex:27
 msgid "Calendar"
 msgstr "Calendario"
@@ -256,11 +256,11 @@ msgstr "Cancelar"
 msgid "Cartoon"
 msgstr "Dibujos animados"
 
-#: lib/mydia_web/components/layouts.ex:155
+#: lib/mydia_web/components/layouts.ex:159
 msgid "Close sidebar"
 msgstr "Cerrar barra lateral"
 
-#: lib/mydia_web/components/layouts.ex:253
+#: lib/mydia_web/components/layouts.ex:260
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:102
 #: lib/mydia_web/live/collection_live/index.ex:60
 #: lib/mydia_web/live/collection_live/index.ex:72
@@ -278,7 +278,7 @@ msgstr "Continuar"
 msgid "Could not send feedback. Please try again later."
 msgstr "No se pudo enviar el comentario. Inténtalo de nuevo más tarde."
 
-#: lib/mydia_web/components/layouts.ex:581
+#: lib/mydia_web/components/layouts.ex:627
 #: lib/mydia_web/live/profile_live/index.html.heex:233
 msgid "Dark theme"
 msgstr "Tema oscuro"
@@ -290,14 +290,14 @@ msgstr "Tema oscuro"
 msgid "Devices"
 msgstr "Dispositivos"
 
-#: lib/mydia_web/components/layouts.ex:198
-#: lib/mydia_web/components/layouts.ex:632
+#: lib/mydia_web/components/layouts.ex:205
+#: lib/mydia_web/components/layouts.ex:678
 #: lib/mydia_web/live/discover_live/index.ex:50
 #: lib/mydia_web/live/discover_live/index.html.heex:5
 msgid "Discover"
 msgstr "Descubrir"
 
-#: lib/mydia_web/components/layouts.ex:142
+#: lib/mydia_web/components/layouts.ex:146
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:403
 #: lib/mydia_web/live/dashboard_live/index.html.heex:49
 #: lib/mydia_web/live/downloads_live/index.html.heex:179
@@ -308,8 +308,8 @@ msgstr "Descubrir"
 msgid "Dismiss"
 msgstr "Descartar"
 
-#: lib/mydia_web/components/layouts.ex:283
-#: lib/mydia_web/components/layouts.ex:654
+#: lib/mydia_web/components/layouts.ex:290
+#: lib/mydia_web/components/layouts.ex:700
 #: lib/mydia_web/controllers/page_html/home.html.heex:34
 #: lib/mydia_web/live/activity_live/index.ex:186
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:101
@@ -332,19 +332,19 @@ msgstr "El envío de comentarios está limitado. Inténtalo de nuevo más tarde.
 msgid "Feedback service is temporarily unavailable. Please try again later."
 msgstr "El servicio de comentarios no está disponible por el momento. Inténtalo de nuevo más tarde."
 
-#: lib/mydia_web/components/layouts.ex:190
-#: lib/mydia_web/components/layouts.ex:625
+#: lib/mydia_web/components/layouts.ex:197
+#: lib/mydia_web/components/layouts.ex:671
 #: lib/mydia_web/live/dashboard_live/index.ex:315
 msgid "Home"
 msgstr "Inicio"
 
-#: lib/mydia_web/components/layouts.ex:291
+#: lib/mydia_web/components/layouts.ex:298
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:325
 #: lib/mydia_web/live/import_media_live/index.html.heex:5
 msgid "Import"
 msgstr "Importar"
 
-#: lib/mydia_web/components/layouts.ex:304
+#: lib/mydia_web/components/layouts.ex:311
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:26
 #: lib/mydia_web/live/admin_import_lists_live/index.html.heex:4
 msgid "Import Lists"
@@ -364,14 +364,14 @@ msgstr "Integraciones"
 
 #: lib/mydia_web/admin_nav.ex:73
 #: lib/mydia_web/components/add_media_components.ex:58
-#: lib/mydia_web/components/layouts.ex:211
+#: lib/mydia_web/components/layouts.ex:218
 #: lib/mydia_web/live/admin_settings_live/labels.ex:23
 #: lib/mydia_web/live/library_move_component.ex:313
 #: lib/mydia_web/live/media_live/index.html.heex:204
 msgid "Library"
 msgstr "Biblioteca"
 
-#: lib/mydia_web/components/layouts.ex:571
+#: lib/mydia_web/components/layouts.ex:617
 #: lib/mydia_web/live/profile_live/index.html.heex:225
 msgid "Light theme"
 msgstr "Tema claro"
@@ -404,8 +404,8 @@ msgstr "Cerrar sesión"
 msgid "Movie"
 msgstr "Película"
 
-#: lib/mydia_web/components/layouts.ex:227
-#: lib/mydia_web/components/layouts.ex:647
+#: lib/mydia_web/components/layouts.ex:234
+#: lib/mydia_web/components/layouts.ex:693
 #: lib/mydia_web/components/person_components.ex:179
 #: lib/mydia_web/controllers/page_html/home.html.heex:12
 #: lib/mydia_web/live/admin_dashboard_live/plays_chart_components.ex:124
@@ -430,7 +430,7 @@ msgstr "Películas"
 msgid "Mute/Unmute"
 msgstr "Silenciar/Activar sonido"
 
-#: lib/mydia_web/components/layouts.ex:206
+#: lib/mydia_web/components/layouts.ex:213
 #: lib/mydia_web/live/dashboard_live/index.html.heex:139
 #: lib/mydia_web/live/my_requests_live/index.ex:14
 #: lib/mydia_web/live/my_requests_live/index.html.heex:6
@@ -449,7 +449,7 @@ msgstr "Mis solicitudes"
 msgid "New"
 msgstr "Nuevo"
 
-#: lib/mydia_web/components/layouts.ex:127
+#: lib/mydia_web/components/layouts.ex:131
 msgid "New in Mydia v%{version}"
 msgstr "Novedades de Mydia v%{version}"
 
@@ -463,7 +463,7 @@ msgstr "Sin perfil"
 msgid "Normal"
 msgstr "Normal"
 
-#: lib/mydia_web/components/layouts.ex:173
+#: lib/mydia_web/components/layouts.ex:180
 msgid "Open Player"
 msgstr "Abrir el reproductor"
 
@@ -475,7 +475,7 @@ msgstr "Reproducir ahora"
 msgid "Play/Pause"
 msgstr "Reproducir/Pausar"
 
-#: lib/mydia_web/components/layouts.ex:176
+#: lib/mydia_web/components/layouts.ex:183
 #: lib/mydia_web/live/profile_live/index.html.heex:318
 msgid "Player"
 msgstr "Reproductor"
@@ -502,19 +502,19 @@ msgstr "Perfil"
 msgid "Quality"
 msgstr "Calidad"
 
-#: lib/mydia_web/admin_nav.ex:78 lib/mydia_web/components/layouts.ex:640
+#: lib/mydia_web/admin_nav.ex:78 lib/mydia_web/components/layouts.ex:686
 #: lib/mydia_web/live/activity_live/index.ex:187
 #: lib/mydia_web/live/admin_indexers_live/search_stats_components.ex:100
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:100
 msgid "Requests"
 msgstr "Solicitudes"
 
-#: lib/mydia_web/components/layouts.ex:277
+#: lib/mydia_web/components/layouts.ex:284
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:70
 msgid "Search"
 msgstr "Buscar"
 
-#: lib/mydia_web/components/layouts.ex:135
+#: lib/mydia_web/components/layouts.ex:139
 msgid "See what's new"
 msgstr "Ver las novedades"
 
@@ -551,19 +551,19 @@ msgstr "Avanzar 10 segundos"
 msgid "Speed"
 msgstr "Velocidad"
 
-#: lib/mydia_web/components/layouts.ex:561
+#: lib/mydia_web/components/layouts.ex:607
 msgid "System theme"
 msgstr "Tema del sistema"
 
 #: lib/mydia_web/components/core_components.ex:753
-#: lib/mydia_web/components/layouts.ex:649
+#: lib/mydia_web/components/layouts.ex:695
 #: lib/mydia_web/live/components/library_search_form.ex:73
 #: lib/mydia_web/live/downloads_live/components.ex:205
 #: lib/mydia_web/live/downloads_live/components.ex:257
 msgid "TV"
 msgstr "TV"
 
-#: lib/mydia_web/components/layouts.ex:235
+#: lib/mydia_web/components/layouts.ex:242
 #: lib/mydia_web/controllers/page_html/home.html.heex:23
 #: lib/mydia_web/live/admin_download_clients_live/category_routing_components.ex:19
 #: lib/mydia_web/live/admin_import_lists_live/components.ex:189
@@ -1491,7 +1491,7 @@ msgid_plural "%{count} recovery codes left"
 msgstr[0] "Queda %{count} código de recuperación"
 msgstr[1] "Quedan %{count} códigos de recuperación"
 
-#: lib/mydia_web/components/layouts.ex:692
+#: lib/mydia_web/components/layouts.ex:738
 msgid "and %{count} earlier release"
 msgid_plural "and %{count} earlier releases"
 msgstr[0] "y %{count} versión anterior"
@@ -8094,7 +8094,7 @@ msgid "This client's External torrents setting tells Mydia not to adopt it"
 msgstr "El ajuste de torrents externos de este cliente indica a Mydia que no lo adopte"
 
 #: lib/mydia_web/live/integrations_live/index.html.heex:54
-msgid "This connection is managed by the third-party plugin %{name}; it will be able to read your watch history and mark items watched in mydia on your behalf."
+msgid "This connection is managed by the third-party plugin %{name}; it will be able to read your watch history and mark items watched in Mydia on your behalf."
 msgstr "Esta conexión la gestiona el complemento de terceros %{name}; podrá leer tu historial de visionado y marcar elementos como vistos en Mydia en tu nombre."
 
 #: lib/mydia_web/live/downloads_live/messages.ex:51

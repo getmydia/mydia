@@ -447,27 +447,51 @@ defmodule MydiaWeb.Features.ManualSearchLayoutTest do
     end
   end
 
-  # The no-profile seeders circle holds the arrow and the count; its contents
-  # must stay inside the circle. Returns widths so a failure shows the margin.
+  # The no-profile seeders circle holds the arrow and the count on one line,
+  # with a 2px margin each side. The fixture renders one count, so the test
+  # swaps in the widest label of every format_seeders/1 shape and measures
+  # each in the real circle. A wrapped label must fail: measuring only the
+  # width would pass it, since the union of two short lines is narrow.
   @tag :feature
-  test "the seeders circle holds a five-character count", %{session: session, movie: movie} do
+  test "the seeders circle holds every count format on one line", %{
+    session: session,
+    movie: movie
+  } do
     open_dialog(session, movie, {390, 844})
 
-    assert %{"content" => content, "circle" => circle, "text" => text} =
-             eval_js(session, """
-             var c = document.querySelector("[id$='-seeders-circle']");
-             if (!c) return null;
-             var range = document.createRange();
-             range.selectNodeContents(c);
-             var inner = range.getBoundingClientRect();
-             var cb = c.getBoundingClientRect();
-             return {content: Math.round(inner.width * 10) / 10,
-                     circle: Math.round(cb.width * 10) / 10,
-                     text: c.textContent.trim()};
-             """),
-           "no seeders circle rendered; the fixture has a quality profile"
+    results =
+      eval_js(session, """
+      var c = document.querySelector("[id$='-seeders-circle']");
+      if (!c) return null;
+      var node = Array.from(c.childNodes).filter(function (n) {
+        return n.nodeType === 3 && n.data.trim() !== "";
+      }).pop();
+      var labels = ["9999", "99.9k", "12.3k", "999k", "9.9M", "99M"];
+      return labels.map(function (label) {
+        node.data = label;
+        var range = document.createRange();
+        range.selectNodeContents(c);
+        var textRange = document.createRange();
+        textRange.selectNodeContents(node);
+        var tops = {};
+        Array.from(textRange.getClientRects()).forEach(function (r) {
+          if (r.width > 0) tops[Math.round(r.top)] = true;
+        });
+        return {text: label,
+                content: Math.round(range.getBoundingClientRect().width * 10) / 10,
+                circle: Math.round(c.getBoundingClientRect().width * 10) / 10,
+                lines: Object.keys(tops).length};
+      });
+      """)
 
-    assert content <= circle - 4,
-           "#{inspect(text)} and its arrow are #{content}px wide in a #{circle}px circle"
+    assert is_list(results), "no seeders circle rendered; the fixture has a quality profile"
+
+    for %{"text" => text, "content" => content, "circle" => circle, "lines" => lines} <-
+          results do
+      assert lines == 1, "#{inspect(text)} wraps to #{lines} lines in the seeders circle"
+
+      assert content <= circle - 4,
+             "#{inspect(text)} and its arrow are #{content}px wide in a #{circle}px circle"
+    end
   end
 end
