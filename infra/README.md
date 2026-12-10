@@ -1,16 +1,16 @@
 # can-1
 
 can-1 is the OVH VPS (Debian, single-node k3s) behind `relay.mydia.dev`, the
-iroh relay, `grafana.mydia.dev`, Plausible and the nix cache
-(`cache.mydia.dev`). Everything on it is described here, except secret values,
-which live in Bitwarden.
+iroh relay, `grafana.mydia.dev`, Plausible, the nix cache
+(`cache.mydia.dev`) and the board (`board.mydia.dev`). Everything on it is
+described here, except secret values, which live in Bitwarden.
 
 | Path | What it holds | Applied by |
 | --- | --- | --- |
 | `argocd/root.yaml` | the `can-1` root Application | `kubectl apply`, once |
 | `argocd/apps/` | every Application, and the `mydia-infra` ApplicationSet | the root Application |
 | `kubernetes/platform/` | ArgoCD itself, cert-manager issuers, external-dns, the `auth` sign-in proxy and landing page, the VictoriaMetrics stack, system-upgrade-controller | their Applications |
-| `kubernetes/apps/` | mydia's services: iroh-relay, monitoring (Grafana, Prometheus), nix-cache, oauth2-proxy, plausible | the `mydia-infra` ApplicationSet |
+| `kubernetes/apps/` | mydia's services: iroh-relay, monitoring (Grafana, Prometheus), nix-cache, oauth2-proxy, board (Lific, at `board.mydia.dev`), plausible | the `mydia-infra` ApplicationSet |
 | `kubernetes/apps/metadata-relay/` | the metadata relay | by hand; Keel moves its image (below) |
 | `secrets` | Bitwarden to cluster, for every Secret a person created | you |
 | `host/` | the public-interface firewall, a host file rather than a cluster object | by hand |

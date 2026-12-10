@@ -28,6 +28,7 @@ spec:
           - app: monitoring
           - app: nix-cache
           - app: oauth2-proxy
+          - app: board
           - app: plausible
   template:
     metadata:

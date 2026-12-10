@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: board-data
+  namespace: board
+  labels:
+    app.kubernetes.io/name: board
+    app.kubernetes.io/component: planning
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
