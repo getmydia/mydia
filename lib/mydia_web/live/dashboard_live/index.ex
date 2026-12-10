@@ -13,7 +13,6 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias Mydia.Health.Rollup
   alias Mydia.Media
   alias Mydia.Media.{RecentlyAdded, RemoteFilter}
-  alias Mydia.Downloads
   alias Mydia.Metadata
   alias Mydia.Metadata.Ref
   alias Mydia.Plugins.Shelves
@@ -79,7 +78,6 @@ defmodule MydiaWeb.DashboardLive.Index do
   defp assign_initial_widget_values(socket) do
     socket
     |> LibraryStats.init()
-    |> assign(:active_downloads_count, 0)
     |> assign(:recent_episodes, [])
     |> assign(:upcoming_episodes, [])
     |> assign(:recently_added, [])
@@ -128,7 +126,6 @@ defmodule MydiaWeb.DashboardLive.Index do
   defp load_widget(socket, :library_stats) do
     socket
     |> LibraryStats.load()
-    |> assign(:active_downloads_count, Downloads.count_active_downloads())
   end
 
   defp load_widget(socket, :system_health) do
@@ -593,10 +590,13 @@ defmodule MydiaWeb.DashboardLive.Index do
   end
 
   def handle_info({:download_updated, _download_id}, socket) do
-    # Just trigger a re-render to update the downloads counter in the sidebar
-    # The counter will be recalculated when the layout renders
-    {:noreply, socket}
+    if :library_stats in socket.assigns.home_widgets,
+      do: {:noreply, LibraryStats.download_updated(socket)},
+      else: {:noreply, socket}
   end
+
+  def handle_info(:refresh_download_activity, socket),
+    do: {:noreply, LibraryStats.refresh_downloads(socket)}
 
   def handle_info({:fetch_detail_metadata, _tmdb_id, media_type}, socket) do
     # `selected_item` was just found and assigned by the show_details handler

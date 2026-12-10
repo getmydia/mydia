@@ -158,6 +158,17 @@ defmodule MydiaWeb.DashboardLive.Components do
 
   def added_caption(_count, fallback), do: fallback
 
+  @doc "The Downloads tile caption: count and speed, or that nothing is running."
+  def downloads_caption(%{active: 0}), do: gettext("Nothing downloading")
+
+  def downloads_caption(%{active: active, speed: nil}),
+    do: ngettext("%{count} downloading", "%{count} downloading", active)
+
+  def downloads_caption(%{active: active, speed: speed}) do
+    ngettext("%{count} downloading", "%{count} downloading", active) <>
+      " · " <> gettext("%{speed}/s", speed: MydiaWeb.DashboardLive.Text.format_bytes(speed))
+  end
+
   @doc "The Storage tile caption: capacity and percentage when known."
   def storage_caption({:ok, %{total: total, free: free}}) when total > 0 do
     gettext("of %{size} (%{percent}%)",

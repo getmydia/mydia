@@ -12,6 +12,8 @@ defmodule MydiaWeb.DashboardLive.LibraryStats do
   import Phoenix.Component, only: [assign: 3]
   import Phoenix.LiveView, only: [start_async: 3]
 
+  alias Mydia.Downloads
+  alias Mydia.Downloads.ActivitySummary
   alias Mydia.Downloads.BuiltIn.DiskSpace
   alias Mydia.Library
   alias Mydia.Media
@@ -28,6 +30,8 @@ defmodule MydiaWeb.DashboardLive.LibraryStats do
     |> assign(:episode_count, 0)
     |> assign(:storage_breakdown, %{movies: 0, tv: 0, other: 0, total: 0})
     |> assign(:storage_capacity, nil)
+    |> assign(:download_activity, %ActivitySummary{})
+    |> assign(:download_refresh_ref, nil)
   end
 
   @doc "Loads the counts and breakdown and starts the capacity measurement."
@@ -46,6 +50,39 @@ defmodule MydiaWeb.DashboardLive.LibraryStats do
     |> assign(:episode_count, Media.count_downloaded_episodes(scope, opts))
     |> assign(:storage_breakdown, Library.storage_breakdown())
     |> start_async(:storage_capacity, fn -> Library.storage_capacity(stat_fun) end)
+    |> refresh_downloads()
+  end
+
+  # A burst of {:download_updated, _} broadcasts refreshes the tile once.
+  @refresh_throttle_ms 3_000
+  # While something downloads, the tile ticks this often with no broadcast.
+  @active_tick_ms 5_000
+
+  @doc """
+  Reads the Downloads tile's numbers from the client status cache and, while
+  anything is active, schedules the next tick.
+  """
+  def refresh_downloads(socket) do
+    summary = Downloads.activity_summary()
+
+    socket
+    |> assign(:download_activity, summary)
+    |> assign(:download_refresh_ref, nil)
+    |> then(fn s -> if summary.active > 0, do: schedule(s, @active_tick_ms), else: s end)
+  end
+
+  @doc "Handles a download broadcast: one refresh per throttle window."
+  def download_updated(%{assigns: %{download_refresh_ref: ref}} = socket) when ref != nil,
+    do: socket
+
+  def download_updated(socket), do: schedule(socket, @refresh_throttle_ms)
+
+  defp schedule(%{assigns: %{download_refresh_ref: ref}} = socket, _ms) when ref != nil,
+    do: socket
+
+  defp schedule(socket, ms) do
+    ref = Process.send_after(self(), :refresh_download_activity, ms)
+    assign(socket, :download_refresh_ref, ref)
   end
 
   @doc "Stores the capacity task's result; a crashed task means unknown."

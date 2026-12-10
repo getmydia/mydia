@@ -126,6 +126,65 @@ defmodule MydiaWeb.DashboardLive.StatTilesTest do
     end
   end
 
+  describe "downloads tile" do
+    import Mydia.DownloadsFixtures
+
+    alias Mydia.Downloads.ClientStatusCache
+    alias Mydia.Downloads.Structs.DownloadStatus
+
+    defp cache_torrent!(client, id, speed, downloaded, size) do
+      status = %DownloadStatus{
+        id: id,
+        name: "Lantern Harbor",
+        state: :downloading,
+        progress: downloaded / size * 100,
+        download_speed: speed,
+        downloaded: downloaded,
+        size: size
+      }
+
+      ClientStatusCache.put(client, %{id => status})
+      on_exit(fn -> :ets.delete(:download_client_status_cache, client) end)
+    end
+
+    test "shows the count, speed and progress of active downloads", %{conn: conn} do
+      client = "tile-client-#{System.unique_integer([:positive])}"
+      download_fixture(%{download_client: client, download_client_id: "t1"})
+      cache_torrent!(client, "t1", 2_097_152, 50, 100)
+      conn = log_in_user(conn, admin_user_fixture())
+
+      {:ok, view, _html} = live(conn, ~p"/")
+      tile = view |> element("#stat-tile-downloads") |> render()
+
+      assert tile =~ "1 downloading"
+      assert tile =~ "2.0 MB/s"
+      assert has_element?(view, "#stat-tile-downloads progress#downloads-progress[value='50']")
+    end
+
+    test "says nothing is downloading when idle", %{conn: conn} do
+      conn = log_in_user(conn, admin_user_fixture())
+
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert view |> element("#stat-tile-downloads") |> render() =~ "Nothing downloading"
+      refute has_element?(view, "#downloads-progress")
+    end
+
+    test "a refresh picks up new activity", %{conn: conn} do
+      conn = log_in_user(conn, admin_user_fixture())
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      client = "tile-client-#{System.unique_integer([:positive])}"
+      download_fixture(%{download_client: client, download_client_id: "t2"})
+      cache_torrent!(client, "t2", 1_048_576, 10, 100)
+
+      send(view.pid, {:download_updated, "t2"})
+      send(view.pid, :refresh_download_activity)
+
+      assert view |> element("#stat-tile-downloads") |> render() =~ "1 downloading"
+    end
+  end
+
   test "the storage tile is not a link for a guest", %{conn: conn} do
     conn = log_in_user(conn, user_fixture(%{role: "guest"}))
 
