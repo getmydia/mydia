@@ -164,8 +164,10 @@ defmodule Mydia.Accounts.Themes.Import do
         {"name", value}, acc ->
           %{acc | name: unquote_value(value)}
 
+        # daisyUI's theme generator exports `color-scheme: "light";`, quoted,
+        # while the CSS property itself takes the bare keyword. Take both.
         {"color-scheme", value}, acc ->
-          case String.downcase(value) do
+          case value |> unquote_value() |> String.downcase() do
             scheme when scheme in ["light", "dark"] ->
               %{acc | scheme: String.to_existing_atom(scheme)}
 

@@ -9,7 +9,7 @@ defmodule Mydia.Accounts.Themes.ImportTest do
     name: "Harbor Dusk";
     default: false;
     prefersdark: false;
-    color-scheme: light;
+    color-scheme: "light";
     --color-base-100: oklch(98% 0.02 240);
     --color-base-200: oklch(95% 0.03 240);
     --color-base-300: oklch(92% 0.04 240);
@@ -96,6 +96,12 @@ defmodule Mydia.Accounts.Themes.ImportTest do
 
   test "defaults color-scheme to light" do
     assert {:ok, %{scheme: :light}} = Import.parse(@base)
+  end
+
+  test "accepts color-scheme quoted, as daisyUI's theme generator exports it, or bare" do
+    assert {:ok, %{scheme: :dark}} = Import.parse(@base <> ~s(color-scheme: "dark";))
+    assert {:ok, %{scheme: :dark}} = Import.parse(@base <> "color-scheme: 'dark';")
+    assert {:ok, %{scheme: :dark}} = Import.parse(@base <> "color-scheme: dark;")
   end
 
   test "rejects an invalid color-scheme" do
