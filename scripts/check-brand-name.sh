@@ -73,8 +73,6 @@ awk '
   ext == "astro" && /<(script|style)[ >]/ { in_block = 1 }
   in_block { if (/<\/(script|style)>/) in_block = 0; next }
 
-  /brand-check: ignore/ { next }
-
   {
     text = $0
     if (ext == "pot" || ext == "po") {
@@ -95,6 +93,10 @@ awk '
       if (text !~ /^[[:space:]]*"[^@"][^"]*"[[:space:]]*:[[:space:]]*"/) next
       sub(/^[[:space:]]*"[^"]*"[[:space:]]*:/, "", text)
     }
+
+    # Only after the msgid and brace-depth state above is updated, so an
+    # ignored line never desynchronises the lines after it.
+    if ($0 ~ /brand-check: ignore/) next
 
     # A YAML or compose key.
     if (text ~ /^[[:space:]]*mydia:/) next
