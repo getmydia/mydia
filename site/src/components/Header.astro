@@ -1,4 +1,6 @@
 ---
+import Wordmark from './Wordmark.astro';
+
 const navLinks = [
   { href: '/player', label: 'Player' },
   { href: '/server', label: 'Server' },
@@ -15,8 +17,9 @@ const externalProps = (link: { external?: boolean }) =>
 <header class="navbar bg-base-200/80 backdrop-blur-md sticky top-0 z-50 border-b border-base-300">
   <div class="max-w-6xl mx-auto w-full px-4 flex items-center justify-between">
     <a href="/" class="flex items-center gap-2 hover:opacity-80 transition-opacity">
-      <img src="/img/logo.svg" alt="Mydia" class="w-7 h-7" />
-      <span class="text-xl font-bold tracking-tight">mydia</span>
+      <img src="/img/logo.svg" alt="" class="w-7 h-7" />
+      <span class="sr-only">Mydia</span>
+      <Wordmark class="h-6 w-auto text-base-content" />
     </a>
     <nav class="hidden sm:flex items-center gap-1">
       {navLinks.map(link => (
