@@ -44,6 +44,7 @@ import { LoadMoreSentinel } from "./hooks/load_more_sentinel.mjs";
 import { AlphaJumpBar } from "./hooks/alpha_jump_bar.mjs";
 import { RailWheel } from "./hooks/rail_wheel.mjs";
 import HomeWidgetSort from "./hooks/home_widget_sort.mjs";
+import HeroCarousel from "./hooks/hero_carousel.mjs";
 import {
   MediaSelection,
   setAllSelected,
@@ -456,6 +457,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
     AlphaJumpBar,
     RailWheel,
     HomeWidgetSort,
+    HeroCarousel,
     PasskeyRegister,
     PluginFrame,
   },

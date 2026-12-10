@@ -396,6 +396,9 @@ defmodule MydiaWeb.DashboardLive.Index do
     end
   end
 
+  def handle_event("hero_trailer", params, socket),
+    do: {:noreply, Hero.request_trailer(socket, params)}
+
   def handle_event("show_details", %{"id" => id, "type" => type}, socket) do
     with {:ok, media_type} <- parse_event_media_type(type),
          item when not is_nil(item) <- find_trending_item(socket, id, media_type) do
@@ -508,6 +511,9 @@ defmodule MydiaWeb.DashboardLive.Index do
       {:noreply, socket}
     end
   end
+
+  def handle_async({:hero_trailer, media_type, id}, result, socket),
+    do: {:noreply, Hero.put_trailer(socket, {media_type, id}, result)}
 
   def handle_async(:storage_capacity, result, socket),
     do: {:noreply, LibraryStats.put_capacity(socket, result)}

@@ -2393,7 +2393,7 @@ msgstr ""
 msgid "%{title} has been added to your library"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:762
+#: lib/mydia_web/live/dashboard_live/index.ex:768
 #: lib/mydia_web/live/discover_live/index.ex:784
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:217
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:329
@@ -2421,7 +2421,7 @@ msgstr ""
 msgid "%{title} removed, but %{files} could not be deleted from disk. Check permissions and remove them manually."
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:839
+#: lib/mydia_web/live/dashboard_live/index.ex:845
 #: lib/mydia_web/live/discover_live/index.ex:847
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:312
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:272
@@ -4011,8 +4011,8 @@ msgid "Could not save the download audio"
 msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/home_order.ex:54
-#: lib/mydia_web/live/dashboard_live/index.ex:452
-#: lib/mydia_web/live/dashboard_live/index.ex:483
+#: lib/mydia_web/live/dashboard_live/index.ex:455
+#: lib/mydia_web/live/dashboard_live/index.ex:486
 #, elixir-autogen, elixir-format
 msgid "Could not save your Home layout."
 msgstr ""
@@ -4464,7 +4464,7 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:259
 #: lib/mydia_web/live/admin_requests_live/components.ex:140
-#: lib/mydia_web/live/dashboard_live/hero_components.ex:166
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:180
 #: lib/mydia_web/live/downloads_live/issue_components.ex:120
 #: lib/mydia_web/live/downloads_live/issue_components.ex:374
 #: lib/mydia_web/live/downloads_live/list_components.ex:405
@@ -4980,7 +4980,7 @@ msgid "Failed to add: %{errors}"
 msgstr ""
 
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:417
-#: lib/mydia_web/live/dashboard_live/index.ex:777
+#: lib/mydia_web/live/dashboard_live/index.ex:783
 #, elixir-autogen, elixir-format
 msgid "Failed to add: %{reason}"
 msgstr ""
@@ -5035,7 +5035,7 @@ msgstr ""
 msgid "Failed to dismiss download"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:788
+#: lib/mydia_web/live/dashboard_live/index.ex:794
 #: lib/mydia_web/live/discover_live/index.ex:810
 #, elixir-autogen, elixir-format
 msgid "Failed to fetch metadata: %{reason}"
@@ -9640,7 +9640,7 @@ msgstr ""
 msgid "That library is already being imported."
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:631
+#: lib/mydia_web/live/dashboard_live/index.ex:637
 #: lib/mydia_web/live/helpers/media_add_helpers.ex:41
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:90
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:125
@@ -23778,7 +23778,12 @@ msgstr ""
 msgid "Trending movies and TV shows with trailers"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/hero_components.ex:180
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:194
 #, elixir-autogen, elixir-format
 msgid "Show slide %{number}"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:107
+#, elixir-autogen, elixir-format
+msgid "Unmute trailer"
 msgstr ""

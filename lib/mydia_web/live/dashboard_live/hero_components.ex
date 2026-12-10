@@ -102,7 +102,9 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
     ~H"""
     <section
       id={"hero-#{@side}"}
+      phx-hook="HeroCarousel"
       data-active="0"
+      data-unmute-label={gettext("Unmute trailer")}
       aria-roledescription="carousel"
       aria-label={@label}
       class={[
@@ -114,6 +116,9 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
         :for={{item, index} <- Enum.with_index(@slides)}
         id={"hero-#{@side}-slide-#{item.provider_id}"}
         data-index={index}
+        data-hero-slide
+        data-id={item.provider_id}
+        data-type={@media_type}
         aria-roledescription="slide"
         aria-label={item.title}
         class={["absolute inset-0", index > 0 && "hidden"]}
@@ -124,6 +129,15 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
           loading={if(index == 0, do: "eager", else: "lazy")}
           class="absolute inset-0 h-full w-full object-cover"
         />
+        <%!-- The hook puts the hover trailer here; ignored by patches so a
+              re-render does not tear down a playing trailer. --%>
+        <div
+          id={"hero-#{@side}-trailer-#{item.provider_id}"}
+          data-hero-trailer
+          phx-update="ignore"
+          class="absolute inset-0 overflow-hidden"
+        >
+        </div>
         <div class="absolute inset-0 bg-gradient-to-t from-base-300/95 via-base-300/50 to-transparent">
         </div>
         <span

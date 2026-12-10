@@ -1,0 +1,206 @@
+// Rotates the slides of one Home hero carousel and, on a desktop pointer,
+// plays a muted trailer while the pointer rests on the active slide.
+//
+// The server renders every slide with all but the first hidden, so the page
+// shows one complete slide without JavaScript. This hook owns which slide is
+// visible from then on. The active index is kept on the hook, not in the
+// DOM, and both mounted() and updated() re-apply it, because a LiveView
+// patch puts the server's `hidden` classes and `data-active="0"` back.
+//
+// Nothing is requested from YouTube until a hover asks for a trailer, and
+// then only from youtube-nocookie.com. The trailer key comes from the server
+// (`hero_trailer` event and reply), which looks each title up once.
+
+export const ADVANCE_MS = 8_000;
+export const TRAILER_DELAY_MS = 1_500;
+const NOCOOKIE_ORIGIN = "https://www.youtube-nocookie.com";
+
+// Heroicons "speaker-x-mark" (outline), inlined because the hook builds the
+// button after the page rendered.
+const SPEAKER_MUTED_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75 19.5 12m0 0 2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6 4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z" /></svg>';
+
+export function wrapIndex(index, count) {
+  if (count <= 0) return 0;
+  return ((index % count) + count) % count;
+}
+
+export function trailerEmbedUrl(key) {
+  const k = encodeURIComponent(key);
+  const params = [
+    "autoplay=1",
+    "mute=1",
+    "controls=0",
+    "loop=1",
+    `playlist=${k}`,
+    "playsinline=1",
+    "rel=0",
+    "enablejsapi=1",
+  ].join("&");
+  return `${NOCOOKIE_ORIGIN}/embed/${k}?${params}`;
+}
+
+function matches(query) {
+  return typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+}
+
+const HeroCarousel = {
+  mounted() {
+    this.reducedMotion = matches("(prefers-reduced-motion: reduce)");
+    this.trailersAllowed =
+      !this.reducedMotion && matches("(hover: hover) and (pointer: fine)");
+    this.hovered = false;
+    this.focused = false;
+    this.hoverSlideId = null;
+    this.trailerTimer = null;
+    this.advanceTimer = null;
+    this.listeners = [];
+    this.index = 0;
+
+    this.listen(this.el, "pointerenter", () => {
+      this.hovered = true;
+      this.armTrailer();
+    });
+    this.listen(this.el, "pointerleave", () => {
+      this.hovered = false;
+      this.hoverSlideId = null;
+      this.clearTrailer();
+    });
+    this.listen(this.el, "focusin", () => {
+      this.focused = true;
+    });
+    this.listen(this.el, "focusout", (event) => {
+      this.focused = this.el.contains(event.relatedTarget);
+    });
+    this.listen(this.el, "click", (event) => {
+      const dot = event.target.closest("[data-hero-dot]");
+      if (dot && this.el.contains(dot)) this.go(Number(dot.dataset.heroDot));
+    });
+    this.listen(this.el, "keydown", (event) => {
+      if (event.key === "ArrowRight") this.go(this.active() + 1);
+      else if (event.key === "ArrowLeft") this.go(this.active() - 1);
+    });
+
+    this.handleEvent("hero_trailer", ({ slide, key }) => {
+      if (!key || !this.hovered || slide !== this.hoverSlideId) return;
+      this.showTrailer(slide, key);
+    });
+
+    if (!this.reducedMotion) {
+      this.advanceTimer = window.setInterval(() => {
+        if (this.hovered || this.focused || document.hidden) return;
+        this.go(this.active() + 1);
+      }, ADVANCE_MS);
+    }
+
+    this.apply();
+  },
+
+  updated() {
+    this.apply();
+  },
+
+  destroyed() {
+    window.clearInterval(this.advanceTimer);
+    window.clearTimeout(this.trailerTimer);
+    for (const [target, type, handler] of this.listeners) {
+      target.removeEventListener(type, handler);
+    }
+    this.listeners = [];
+  },
+
+  listen(target, type, handler) {
+    target.addEventListener(type, handler);
+    this.listeners.push([target, type, handler]);
+  },
+
+  slides() {
+    return Array.from(this.el.querySelectorAll("[data-hero-slide]"));
+  },
+
+  active() {
+    return wrapIndex(this.index, this.slides().length);
+  },
+
+  go(index) {
+    const next = wrapIndex(index, this.slides().length);
+    if (next === this.active()) return;
+    this.clearTrailer();
+    this.index = next;
+    this.apply();
+    if (this.hovered) this.armTrailer();
+  },
+
+  apply() {
+    const active = this.active();
+    this.el.dataset.active = String(active);
+    this.slides().forEach((slide, index) => {
+      slide.classList.toggle("hidden", index !== active);
+      slide.setAttribute("aria-hidden", index === active ? "false" : "true");
+    });
+    this.el.querySelectorAll("[data-hero-dot]").forEach((dot) => {
+      const current = Number(dot.dataset.heroDot) === active;
+      dot.setAttribute("aria-current", current ? "true" : "false");
+      dot.classList.toggle("w-6", current);
+      dot.classList.toggle("bg-primary", current);
+      dot.classList.toggle("w-2", !current);
+      dot.classList.toggle("bg-base-content/40", !current);
+    });
+  },
+
+  armTrailer() {
+    window.clearTimeout(this.trailerTimer);
+    if (!this.trailersAllowed) return;
+    const slide = this.slides()[this.active()];
+    if (!slide) return;
+    this.hoverSlideId = slide.id;
+    this.trailerTimer = window.setTimeout(() => {
+      this.pushEvent("hero_trailer", {
+        id: slide.dataset.id,
+        type: slide.dataset.type,
+        slide: slide.id,
+      });
+    }, TRAILER_DELAY_MS);
+  },
+
+  showTrailer(slideId, key) {
+    const slide = document.getElementById(slideId);
+    const holder = slide && slide.querySelector("[data-hero-trailer]");
+    if (!holder || holder.querySelector("iframe")) return;
+
+    const iframe = document.createElement("iframe");
+    iframe.src = trailerEmbedUrl(key);
+    iframe.title = slide.getAttribute("aria-label") || "";
+    iframe.allow = "autoplay; encrypted-media";
+    iframe.tabIndex = -1;
+    iframe.className =
+      "absolute inset-0 h-full w-full scale-[1.35] pointer-events-none opacity-0 transition-opacity duration-700";
+    iframe.addEventListener("load", () => iframe.classList.replace("opacity-0", "opacity-100"));
+
+    const unmute = document.createElement("button");
+    unmute.type = "button";
+    unmute.className =
+      "btn btn-xs btn-circle btn-ghost bg-base-100/40 backdrop-blur absolute top-3 left-3 z-10";
+    unmute.setAttribute("aria-label", this.el.dataset.unmuteLabel || "Unmute");
+    unmute.innerHTML = SPEAKER_MUTED_SVG;
+    unmute.addEventListener("click", () => {
+      iframe.contentWindow?.postMessage(
+        JSON.stringify({ event: "command", func: "unMute", args: [] }),
+        NOCOOKIE_ORIGIN,
+      );
+      unmute.remove();
+    });
+
+    holder.append(iframe, unmute);
+  },
+
+  clearTrailer() {
+    window.clearTimeout(this.trailerTimer);
+    this.trailerTimer = null;
+    this.el.querySelectorAll("[data-hero-trailer]").forEach((holder) => {
+      holder.replaceChildren();
+    });
+  },
+};
+
+export default HeroCarousel;

@@ -10,8 +10,12 @@ defmodule MydiaWeb.DashboardLive.Hero do
   """
 
   import Phoenix.Component, only: [assign: 3]
+  import Phoenix.LiveView, only: [push_event: 3, start_async: 3]
 
   alias Mydia.Metadata
+  alias Mydia.Metadata.Ref
+  alias Mydia.Metadata.Structs.Video
+  alias MydiaWeb.Live.Helpers.MediaAddHelpers
 
   @slide_limit 5
   @genres_per_slide 2
@@ -96,4 +100,86 @@ defmodule MydiaWeb.DashboardLive.Hero do
     end)
     |> Enum.take(@genres_per_slide)
   end
+
+  @doc """
+  The YouTube key of the trailer to play: an official trailer, else any
+  trailer, else a teaser. Nil when there is none.
+  """
+  def pick_trailer(videos) do
+    youtube = Video.youtube_videos(videos)
+
+    video =
+      Enum.find(youtube, &(&1.type == "Trailer" and &1.official == true)) ||
+        Enum.find(youtube, &(&1.type == "Trailer")) ||
+        Enum.find(youtube, &(&1.type == "Teaser"))
+
+    video && video.key
+  end
+
+  @doc """
+  Handles the hook's `hero_trailer` event. Only titles currently in the
+  trending list for that type are looked up, each at most once per mount; the
+  answer, including "no trailer", is kept in `:trailer_keys`.
+  """
+  def request_trailer(socket, %{"id" => id, "type" => type, "slide" => slide})
+      when is_binary(id) and is_binary(slide) do
+    with {:ok, media_type} <- media_type(type),
+         %{} = item <- trending_item(socket, media_type, id) do
+      keys = socket.assigns[:trailer_keys] || %{}
+
+      case Map.fetch(keys, {media_type, id}) do
+        {:ok, key} ->
+          push_event(socket, "hero_trailer", %{slide: slide, key: key})
+
+        :error ->
+          start_async(socket, {:hero_trailer, media_type, id}, fn ->
+            {slide, lookup_trailer(item, media_type)}
+          end)
+      end
+    else
+      _ -> socket
+    end
+  end
+
+  def request_trailer(socket, _params), do: socket
+
+  @doc """
+  Stores a finished lookup and pushes it to the hook. A crashed lookup counts
+  as "no trailer" so the hook stops waiting.
+  """
+  def put_trailer(socket, {media_type, id}, result) do
+    {slide, key} =
+      case result do
+        {:ok, {slide, key}} -> {slide, key}
+        _ -> {slide_id(media_type, id), nil}
+      end
+
+    keys = socket.assigns[:trailer_keys] || %{}
+
+    socket
+    |> assign(:trailer_keys, Map.put(keys, {media_type, id}, key))
+    |> push_event("hero_trailer", %{slide: slide, key: key})
+  end
+
+  defp lookup_trailer(item, media_type) do
+    case MediaAddHelpers.fetch_detail_metadata(Ref.from_search_result(item), media_type) do
+      {:ok, metadata} -> pick_trailer(Map.get(metadata, :videos))
+      _ -> nil
+    end
+  end
+
+  defp media_type("movie"), do: {:ok, :movie}
+  defp media_type("tv_show"), do: {:ok, :tv_show}
+  defp media_type(_), do: :error
+
+  defp trending_item(socket, :movie, id), do: find_item(socket.assigns[:trending_movies], id)
+  defp trending_item(socket, :tv_show, id), do: find_item(socket.assigns[:trending_tv], id)
+
+  defp find_item(items, id) when is_list(items),
+    do: Enum.find(items, &(to_string(&1.provider_id) == id))
+
+  defp find_item(_, _), do: nil
+
+  defp slide_id(:movie, id), do: "hero-movie-slide-#{id}"
+  defp slide_id(:tv_show, id), do: "hero-tv-slide-#{id}"
 end
