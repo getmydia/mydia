@@ -290,6 +290,11 @@ defmodule Mydia.Accounts.HomeLayoutTest do
       assert HomeLayout.rows([:quick_actions]) == [{:full, :quick_actions}]
     end
 
+    test "cells/1 flattens rows to one span per widget" do
+      assert HomeLayout.cells([:library_stats, :system_health, :quick_actions]) ==
+               [{:library_stats, :full}, {:system_health, :half}, {:quick_actions, :half}]
+    end
+
     test "an empty layout has no rows" do
       assert HomeLayout.rows([]) == []
     end

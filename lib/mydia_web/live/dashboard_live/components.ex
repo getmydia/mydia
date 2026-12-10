@@ -145,6 +145,10 @@ defmodule MydiaWeb.DashboardLive.Components do
   attr :badge, :any, default: nil
   attr :border_class, :string, default: nil
 
+  attr :compact, :boolean,
+    default: false,
+    doc: "half-width Home layout: smaller icon, no description"
+
   def quick_action_card(assigns) do
     ~H"""
     <.link
@@ -153,16 +157,20 @@ defmodule MydiaWeb.DashboardLive.Components do
       class="hover-3d grid w-full"
     >
       <div class={["card bg-base-100 shadow-sm h-full", @border_class]}>
-        <div class="card-body flex-row items-center gap-4">
+        <div class={["card-body flex-row items-center", if(@compact, do: "gap-3 p-4", else: "gap-4")]}>
           <div class={[
-            "w-12 h-12 rounded-full flex items-center justify-center shrink-0",
+            "rounded-full flex items-center justify-center shrink-0",
+            if(@compact, do: "w-9 h-9", else: "w-12 h-12"),
             color_bg_class(@color)
           ]}>
-            <.icon name={@icon} class={"w-6 h-6 #{color_text_class(@color)}"} />
+            <.icon
+              name={@icon}
+              class={"#{if(@compact, do: "w-5 h-5", else: "w-6 h-6")} #{color_text_class(@color)}"}
+            />
           </div>
           <div class="flex-1 min-w-0">
             <h3 class="font-semibold truncate">{@title}</h3>
-            <p class="text-sm text-base-content/60 truncate">{@description}</p>
+            <p :if={not @compact} class="text-sm text-base-content/60 truncate">{@description}</p>
           </div>
           <div :if={@badge} class="badge badge-warning shrink-0">{@badge}</div>
         </div>

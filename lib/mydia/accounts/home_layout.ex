@@ -208,6 +208,18 @@ defmodule Mydia.Accounts.HomeLayout do
   @spec rows([atom()]) :: [{:full, atom()} | {:half, [atom()]}]
   def rows(keys), do: keys |> do_rows([]) |> Enum.reverse()
 
+  @doc """
+  `rows/1` flattened to one `{key, :full | :half}` per widget, in order: what a
+  single CSS grid needs, where a `:full` cell spans both columns.
+  """
+  @spec cells([atom()]) :: [{atom(), :full | :half}]
+  def cells(keys) do
+    Enum.flat_map(rows(keys), fn
+      {:full, key} -> [{key, :full}]
+      {:half, pair} -> Enum.map(pair, &{&1, :half})
+    end)
+  end
+
   defp do_rows([a, b | rest], acc) do
     if half?(a) and half?(b),
       do: do_rows(rest, [{:half, [a, b]} | acc]),
