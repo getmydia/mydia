@@ -1193,7 +1193,7 @@ defmodule Mydia.Plugins do
 
   # Refuses activation when the manifest's declared minimum host version exceeds
   # the running Mydia version, with an actionable message — before instantiation,
-  # so the admin gets "requires mydia ≥ X" rather than a cryptic link-time trap
+  # so the admin gets "requires Mydia ≥ X" rather than a cryptic link-time trap
   # (R7). A manifest with no floor (the common case) always passes.
   #
   # Bundled plugins ship with the host that runs them, so a floor is meaningless
@@ -1212,7 +1212,7 @@ defmodule Mydia.Plugins do
         {:error,
          Error.new(
            :host_version,
-           "plugin #{slug} requires mydia >= #{floor} (host is #{host_version()})"
+           "plugin #{slug} requires Mydia >= #{floor} (host is #{host_version()})"
          )}
     end
   end

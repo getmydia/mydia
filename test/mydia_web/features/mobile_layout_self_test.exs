@@ -108,10 +108,11 @@ defmodule MydiaWeb.Features.MobileLayoutSelfTest do
      ~s|<div style="overflow:hidden;height:30px;line-height:20px"><div style="padding-bottom:30px">One line</div></div>|},
     # A filled box of fixed height whose text wraps: daisyUI's `.badge` before
     # app.css let it grow, which painted a long quality label half outside its
-    # fill on phones (#1376).
+    # fill on phones (#1376). Inter's glyph box is about 1.25em (20px at 16px),
+    # so the good box's 22px lines leave room instead of sitting on the edge.
     {:spilled_text,
-     ~s|<span style="display:inline-flex;align-items:center;height:20px;width:120px;background:#9e9;line-height:16px">A considerably long fictional quality label</span>|,
-     ~s|<span style="display:inline-flex;align-items:center;min-height:20px;width:120px;background:#9e9;line-height:16px">A considerably long fictional quality label</span>|},
+     ~s|<span style="display:inline-flex;align-items:center;height:20px;width:120px;background:#9e9;line-height:20px">A considerably long fictional quality label</span>|,
+     ~s|<span style="display:inline-flex;align-items:center;min-height:20px;width:120px;background:#9e9;line-height:22px">A considerably long fictional quality label</span>|},
     # A bordered box an unbroken token runs out of sideways.
     {:spilled_text,
      ~s|<div style="width:60px;border:1px solid #333">Considerablylongfictionalunbrokentoken</div>|,

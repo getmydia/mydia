@@ -103,8 +103,12 @@ defmodule MydiaWeb.Layouts do
               <.icon name="hero-bars-3" class="w-6 h-6" />
             </label>
           </div>
-          <div class="flex-1">
-            <h1 class="text-xl font-bold">Mydia</h1>
+          <div class="flex-1 flex items-center gap-2">
+            <img src={~p"/images/logo.svg"} alt="" class="w-7 h-7" />
+            <h1 class="flex items-center">
+              <span class="sr-only">Mydia</span>
+              <.wordmark class="h-6 w-auto" />
+            </h1>
           </div>
           <div class="flex-none">
             <.theme_toggle />
@@ -162,8 +166,11 @@ defmodule MydiaWeb.Layouts do
           >
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
-                <img src={~p"/images/logo.svg"} alt="Mydia" class="w-8 h-8" />
-                <h1 class="text-2xl font-bold">Mydia</h1>
+                <img src={~p"/images/logo.svg"} alt="" class="w-8 h-8" />
+                <h1 class="flex items-center">
+                  <span class="sr-only">Mydia</span>
+                  <.wordmark class="h-7 w-auto" />
+                </h1>
               </div>
               <a
                 :if={!@hide_player and Mydia.Player.enabled?()}
@@ -356,6 +363,45 @@ defmodule MydiaWeb.Layouts do
     />
 
     <.flash_group flash={@flash} />
+    """
+  end
+
+  @doc """
+  The Mydia wordmark, drawn from `design/brand/mydia-wordmark.svg`.
+
+  The name is never typed in a font next to the mark (design/brand/README.md,
+  "Wordmark"). The strokes take `currentColor`, so the wordmark follows every
+  theme. It is decorative: put the name in a visually hidden element beside
+  it for screen readers.
+  """
+  attr :class, :any, default: nil
+
+  def wordmark(assigns) do
+    ~H"""
+    <svg
+      viewBox="0 0 610 230"
+      aria-hidden="true"
+      focusable="false"
+      class={["text-base-content", @class]}
+    >
+      <g
+        transform="translate(16 0)"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="22"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M11 100V190M11 128A28 28 0 0 1 67 128V190M67 128A28 28 0 0 1 123 128V190" />
+        <path d="M175 100V150A28 28 0 0 0 231 150V100M231 100V196A30 30 0 0 1 177 214" />
+        <circle cx="328" cy="145" r="45" />
+        <path d="M373 40V190" />
+        <path d="M425 104V190" />
+        <circle cx="522" cy="145" r="45" />
+        <path d="M567 100V190" />
+        <circle cx="425" cy="62" r="13" fill="currentColor" stroke="none" />
+      </g>
+    </svg>
     """
   end
 

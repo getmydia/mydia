@@ -74,6 +74,16 @@ case "$design_stderr" in
   *) note_failure "design/ rejection should point at Linear, got: $design_stderr" ;;
 esac
 
+# design/brand/ holds the logo files and the brand guideline, not plans.
+if ! run_in_repo bash -c '
+  mkdir -p design/brand
+  echo "# brand" > design/brand/README.md
+  git add design/brand/README.md
+  ./check-no-scratch-docs.sh
+'; then
+  note_failure "staged design/brand/ file should pass"
+fi
+
 if [ "$fail" -ne 0 ]; then
   exit 1
 fi
