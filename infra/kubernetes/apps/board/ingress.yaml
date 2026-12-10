@@ -1,0 +1,78 @@
+# Certificate for TLS
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: board-tls
+  namespace: board
+  labels:
+    app.kubernetes.io/name: board
+    app.kubernetes.io/component: planning
+spec:
+  dnsNames:
+    - board.mydia.dev
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-prod
+  secretName: board-tls-secret
+---
+# Middleware for HTTP to HTTPS redirect
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: board
+  labels:
+    app.kubernetes.io/name: board
+    app.kubernetes.io/component: planning
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+# HTTP IngressRoute (redirects to HTTPS)
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: board-http
+  namespace: board
+  labels:
+    app.kubernetes.io/name: board
+    app.kubernetes.io/component: planning
+spec:
+  entryPoints:
+    - web
+  routes:
+    - kind: Rule
+      match: Host(`board.mydia.dev`)
+      middlewares:
+        - name: redirect-https
+          namespace: board
+      services:
+        - name: board
+          port: 3456
+---
+# HTTPS IngressRoute
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: board
+  namespace: board
+  labels:
+    app.kubernetes.io/name: board
+    app.kubernetes.io/component: planning
+  annotations:
+    # external-dns will create DNS record pointing to this IP
+    external-dns.alpha.kubernetes.io/target: 149.56.129.39
+spec:
+  entryPoints:
+    - websecure
+  # Public: Lific itself decides who may read (published projects) and
+  # write (signed-in project members), so no forward-auth here.
+  routes:
+    - kind: Rule
+      match: Host(`board.mydia.dev`)
+      services:
+        - name: board
+          port: 3456
+  tls:
+    secretName: board-tls-secret

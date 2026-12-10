@@ -1,0 +1,161 @@
+# Lific (https://github.com/VoidNullable/lific) from its release binary.
+# Upstream publishes no container image, only binaries and a Dockerfile, so
+# an init container fetches the pinned release and checks its sha256 before
+# the distroless runtime (glibc, as the binary needs; it links GLIBC_2.29
+# at most) runs it. To upgrade, change LIFIC_VERSION and LIFIC_SHA256 together
+# from the release's sha256sums.txt, and read the release notes first:
+# 3.0 had breaking changes, and a migrated database cannot go back.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: board
+  namespace: board
+  labels:
+    app.kubernetes.io/name: board
+    app.kubernetes.io/component: planning
+spec:
+  replicas: 1
+  # One SQLite file on a ReadWriteOnce volume: never two pods at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: board
+      app.kubernetes.io/component: planning
+      app.kubernetes.io/part-of: mydia
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: board
+        app.kubernetes.io/component: planning
+        app.kubernetes.io/part-of: mydia
+      annotations:
+        # Restart on a config change.
+        board.mydia.dev/config-version: "1"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # No fsGroup: local-path volumes are host directories, which kubelet
+        # does not chown, and its recursive g+w would trip Lific's refusal of
+        # a group-writable data directory anyway.
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fetch-lific
+          image: curlimages/curl:8.24.0
+          env:
+            - name: LIFIC_VERSION
+              value: v3.0.2
+            - name: LIFIC_SHA256
+              value: 50e47ca2be2f359863eac46bdfd5518c17f998541af423376cd92857f0b74b15
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              curl -fsSL --retry 5 -o /opt/lific/lific.part \
+                "https://github.com/VoidNullable/lific/releases/download/${LIFIC_VERSION}/lific-linux-x86_64"
+              echo "${LIFIC_SHA256}  /opt/lific/lific.part" | sha256sum -c -
+              chmod 0555 /opt/lific/lific.part
+              mv /opt/lific/lific.part /opt/lific/lific
+              cp /config-src/lific.toml /config/lific.toml
+              # local-path creates the volume root 0777, and Lific refuses a
+              # database directory writable by group or others.
+              mkdir -p /data/lific
+              chmod 0700 /data/lific
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: bin
+              mountPath: /opt/lific
+            - name: config-src
+              mountPath: /config-src
+              readOnly: true
+            - name: config
+              mountPath: /config
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "10m"
+            limits:
+              memory: "128Mi"
+              cpu: "500m"
+      containers:
+        - name: board
+          image: gcr.io/distroless/cc-debian13:nonroot
+          command: ["/opt/lific/lific", "--config", "/config/lific.toml"]
+          # --init-if-missing creates and migrates the database on first boot
+          # and makes LIFIC_INIT_ADMIN_NAME/PASSWORD its first admin. Once the
+          # database exists both variables are ignored.
+          args: ["start", "--init-if-missing"]
+          envFrom:
+            - secretRef:
+                name: board-secrets
+          ports:
+            - name: http
+              containerPort: 3456
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: bin
+              mountPath: /opt/lific
+              readOnly: true
+            # A writable copy of the ConfigMap, made by the init container.
+            # Lific rewrites its config on start to add sections it is
+            # missing, and refuses to open one through a symlink, so neither
+            # a ConfigMap volume nor a read-only subPath mount works.
+            - name: config
+              mountPath: /config
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /api/instance
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          readinessProbe:
+            httpGet:
+              path: /api/instance
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "20m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+      volumes:
+        - name: bin
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: config-src
+          configMap:
+            name: board-config
+        - name: config
+          emptyDir:
+            sizeLimit: 1Mi
+        - name: data
+          persistentVolumeClaim:
+            claimName: board-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

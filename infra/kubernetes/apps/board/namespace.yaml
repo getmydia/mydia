@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: board
+  labels:
+    app.kubernetes.io/name: board
+    app.kubernetes.io/component: planning
