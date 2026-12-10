@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { trailerEmbedUrl, wrapIndex } from "../../js/hooks/hero_carousel.mjs";
+import {
+  arrowStep,
+  liveMode,
+  shouldAdvance,
+  trailerEmbedUrl,
+  wrapIndex,
+} from "../../js/hooks/hero_carousel.mjs";
 
 test("wrapIndex cycles in both directions", () => {
   assert.equal(wrapIndex(5, 5), 0);
@@ -30,4 +36,24 @@ test("a key cannot break out of the embed path", () => {
   assert.equal(url.origin, "https://www.youtube-nocookie.com");
   assert.ok(url.pathname.startsWith("/embed/"));
   assert.equal(url.searchParams.get("y"), null);
+});
+
+test("rotation stops while paused, hovered, focused or in a background tab", () => {
+  const idle = { paused: false, hovered: false, focused: false, hidden: false };
+  assert.equal(shouldAdvance(idle), true);
+  for (const key of ["paused", "hovered", "focused", "hidden"]) {
+    assert.equal(shouldAdvance({ ...idle, [key]: true }), false, key);
+  }
+});
+
+test("arrow keys step only from a slide dot, so other controls keep their keys", () => {
+  assert.equal(arrowStep("ArrowRight", true), 1);
+  assert.equal(arrowStep("ArrowLeft", true), -1);
+  assert.equal(arrowStep("ArrowRight", false), 0);
+  assert.equal(arrowStep("Enter", true), 0);
+});
+
+test("screen readers hear slide changes only when they are not automatic", () => {
+  assert.equal(liveMode({ rotating: true }), "off");
+  assert.equal(liveMode({ rotating: false }), "polite");
 });

@@ -95,6 +95,16 @@ defmodule MydiaWeb.DashboardLive.HeroTest do
       assert has_element?(view, "#hero-movie-slide-#{second["id"]}.hidden")
     end
 
+    test "each carousel has a pause control and announces no automatic change", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/")
+
+      assert has_element?(view, "#hero-movie[aria-live=off]")
+      assert has_element?(view, "#hero-movie-pause[data-hero-pause][aria-pressed=false]")
+
+      # One TV slide never rotates, so there is nothing to pause.
+      refute has_element?(view, "#hero-tv-pause")
+    end
+
     test "shows the genre names, year and rating", ctx do
       {:ok, view, _html} = live(ctx.conn, ~p"/")
 

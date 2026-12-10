@@ -40,6 +40,27 @@ export function trailerEmbedUrl(key) {
   return `${NOCOOKIE_ORIGIN}/embed/${k}?${params}`;
 }
 
+// Automatic rotation waits while the person has paused it, is pointing at
+// or focused inside the carousel, or the tab is in the background.
+export function shouldAdvance({ paused, hovered, focused, hidden }) {
+  return !(paused || hovered || focused || hidden);
+}
+
+// Arrow keys move between slides only while a slide dot has focus, so the
+// action buttons and the page keep their own arrow-key behaviour.
+export function arrowStep(key, onDot) {
+  if (!onDot) return 0;
+  if (key === "ArrowRight") return 1;
+  if (key === "ArrowLeft") return -1;
+  return 0;
+}
+
+// WAI carousel pattern: announce slide changes politely, except while the
+// carousel is turning on its own, when announcements would interrupt.
+export function liveMode({ rotating }) {
+  return rotating ? "off" : "polite";
+}
+
 function matches(query) {
   return typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 }
@@ -51,6 +72,7 @@ const HeroCarousel = {
       !this.reducedMotion && matches("(hover: hover) and (pointer: fine)");
     this.hovered = false;
     this.focused = false;
+    this.paused = false;
     this.hoverSlideId = null;
     this.trailerTimer = null;
     this.advanceTimer = null;
@@ -60,25 +82,38 @@ const HeroCarousel = {
     this.listen(this.el, "pointerenter", () => {
       this.hovered = true;
       this.armTrailer();
+      this.applyLive();
     });
     this.listen(this.el, "pointerleave", () => {
       this.hovered = false;
       this.hoverSlideId = null;
       this.clearTrailer();
+      this.applyLive();
     });
     this.listen(this.el, "focusin", () => {
       this.focused = true;
+      this.applyLive();
     });
     this.listen(this.el, "focusout", (event) => {
       this.focused = this.el.contains(event.relatedTarget);
+      this.applyLive();
     });
     this.listen(this.el, "click", (event) => {
+      if (event.target.closest("[data-hero-pause]")) {
+        this.paused = !this.paused;
+        this.apply();
+        return;
+      }
       const dot = event.target.closest("[data-hero-dot]");
       if (dot && this.el.contains(dot)) this.go(Number(dot.dataset.heroDot));
     });
     this.listen(this.el, "keydown", (event) => {
-      if (event.key === "ArrowRight") this.go(this.active() + 1);
-      else if (event.key === "ArrowLeft") this.go(this.active() - 1);
+      const step = arrowStep(event.key, Boolean(event.target.closest("[data-hero-dot]")));
+      if (step === 0) return;
+      event.preventDefault();
+      this.go(this.active() + step);
+      // Focus follows the active dot, so repeated presses keep working.
+      this.el.querySelector(`[data-hero-dot="${this.active()}"]`)?.focus();
     });
 
     this.handleEvent("hero_trailer", ({ slide, key }) => {
@@ -88,7 +123,8 @@ const HeroCarousel = {
 
     if (!this.reducedMotion) {
       this.advanceTimer = window.setInterval(() => {
-        if (this.hovered || this.focused || document.hidden) return;
+        const state = { paused: this.paused, hovered: this.hovered, focused: this.focused };
+        if (!shouldAdvance({ ...state, hidden: document.hidden })) return;
         this.go(this.active() + 1);
       }, ADVANCE_MS);
     }
@@ -146,6 +182,28 @@ const HeroCarousel = {
       dot.classList.toggle("w-2", !current);
       dot.classList.toggle("bg-base-content/40", !current);
     });
+    this.applyPause();
+    this.applyLive();
+  },
+
+  applyPause() {
+    const button = this.el.querySelector("[data-hero-pause]");
+    if (!button) return;
+    // With reduced motion nothing rotates, so there is nothing to pause.
+    button.classList.toggle("hidden", this.reducedMotion);
+    button.setAttribute("aria-pressed", this.paused ? "true" : "false");
+    const label = this.paused ? button.dataset.playLabel : button.dataset.pauseLabel;
+    if (label) button.setAttribute("aria-label", label);
+    button.querySelector('[data-icon="pause"]')?.classList.toggle("hidden", this.paused);
+    button.querySelector('[data-icon="play"]')?.classList.toggle("hidden", !this.paused);
+  },
+
+  applyLive() {
+    const rotating =
+      !this.reducedMotion &&
+      this.slides().length > 1 &&
+      shouldAdvance({ paused: this.paused, hovered: this.hovered, focused: this.focused });
+    this.el.setAttribute("aria-live", liveMode({ rotating }));
   },
 
   armTrailer() {
