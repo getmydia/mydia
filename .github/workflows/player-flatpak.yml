@@ -58,18 +58,24 @@ jobs:
             *) echo "::error::unknown channel '$CHANNEL', expected stable, beta or dev" >&2; exit 1 ;;
           esac
 
-      - name: Install flatpak-builder
-        run: |
-          sudo apt-get update
-          # appstream provides appstreamcli, which flatpak-builder shells out to
-          # on the host during export. Without it the build fails at the very
-          # last step, after everything has already compiled.
-          sudo apt-get install -y flatpak flatpak-builder xvfb appstream
+      # The action comes from this workflow's own commit, not from
+      # inputs.sha: player-ondemand can build any branch, which must not
+      # supply the actions this job runs, and an old one does not have it.
+      - name: Checkout CI actions
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .ci-actions
+          sparse-checkout: .github/actions
+          persist-credentials: false
 
-      - name: Allow unprivileged user namespaces
-        # Ubuntu 24.04 restricts these through AppArmor, which breaks the
-        # bubblewrap sandbox flatpak-builder needs.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Flatpak tools
+        uses: ./.ci-actions/.github/actions/flatpak-tools
+        with:
+          # ostree, rclone and gnupg are for the dry-run signing rehearsal.
+          # gnupg matches the gpg that flatpak signs through (gpgme is built
+          # against it), so the key is imported and used by one version.
+          packages: flatpak flatpak-builder appstream xvfb-run ostree rclone gnupg
 
       - name: Add Flathub and install the runtime
         run: |
@@ -113,7 +119,6 @@ jobs:
           # which carries !inputs.dry_run. So the rehearsal of signing and of
           # installing from a signed repo has to happen here, with a throwaway
           # key. The real key never enters this job in either mode.
-          sudo apt-get install -y ostree rclone
           GNUPGHOME="$(mktemp -d)"
           export GNUPGHOME
           # --pinentry-mode loopback is required even for an unprotected key,

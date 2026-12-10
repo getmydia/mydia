@@ -44,6 +44,8 @@ on:
       - 'priv/graphql/schema.graphql'
       - 'rust-toolchain.toml'
       - 'scripts/generate-hdr-fixtures.sh'
+      - 'screenshots/player-*.png'
+      - '.github/actions/flatpak-tools/**'
       - '.github/workflows/ci-player.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -55,6 +57,8 @@ on:
       - 'priv/graphql/schema.graphql'
       - 'rust-toolchain.toml'
       - 'scripts/generate-hdr-fixtures.sh'
+      - 'screenshots/player-*.png'
+      - '.github/actions/flatpak-tools/**'
       - '.github/workflows/ci-player.yml'
   workflow_dispatch:
 
@@ -587,12 +591,41 @@ jobs:
       # Seconds, not minutes. Catches most manifest metadata mistakes long
       # before the full flatpak-build job below finishes compiling mpv.
       - name: Install validators
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y desktop-file-utils appstream
+        uses: ./.github/actions/flatpak-tools
+        with:
+          packages: desktop-file-utils appstream
 
       - name: Validate desktop entry
         run: desktop-file-validate player/flatpak/dev.mydia.player.desktop
+
+      # appstreamcli only checks that each screenshot URL answers today. The
+      # ones on mydia.dev stopped answering when the site moved its images,
+      # which failed this job on every branch at once. Serving them from this
+      # repo moves that failure to the change that deletes or renames the file.
+      - name: Check the screenshots come from this repo
+        # An XML parser, so an <image> carrying attributes (type="source",
+        # width=...) is checked too rather than skipped by a pattern match.
+        shell: python3 {0}
+        run: |
+          import os, sys
+          import xml.etree.ElementTree as ET
+
+          prefix = "https://raw.githubusercontent.com/getmydia/mydia/master/"
+          root = ET.parse("player/flatpak/dev.mydia.player.metainfo.xml").getroot()
+          images = [(i.text or "").strip() for i in root.iterfind("screenshots/screenshot/image")]
+          if not images:
+              sys.exit("::error::no screenshot images found in the metainfo")
+          failed = False
+          for url in images:
+              if not url.startswith(prefix):
+                  print(f"::error::{url} is not served from this repo; use {prefix}<path>")
+                  failed = True
+              elif not os.path.isfile(url[len(prefix):]):
+                  print(f"::error::screenshot {url[len(prefix):]} is not in the repo")
+                  failed = True
+              else:
+                  print(f"ok: {url[len(prefix):]}")
+          sys.exit(1 if failed else 0)
 
       - name: Validate AppStream metainfo
         run: appstreamcli validate --explain player/flatpak/dev.mydia.player.metainfo.xml
@@ -611,18 +644,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install flatpak-builder
-        run: |
-          sudo apt-get update
-          # appstream provides appstreamcli, which flatpak-builder shells out to
-          # on the host during export. Without it the build fails at the very
-          # last step, after everything has already compiled.
-          sudo apt-get install -y flatpak flatpak-builder xvfb appstream
-
-      - name: Allow unprivileged user namespaces
-        # Ubuntu 24.04 restricts these through AppArmor, which breaks the
-        # bubblewrap sandbox flatpak-builder needs.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Flatpak tools
+        uses: ./.github/actions/flatpak-tools
 
       - name: Add Flathub and install the runtime
         run: |
