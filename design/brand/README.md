@@ -5,6 +5,57 @@ one is a play button, the left-pointing one frames it, and their weave leaves a
 second, smaller play button in the middle. One mark serves the server, the
 player and the website.
 
+## Name
+
+In text the name is **Mydia**: UI strings, docs, release notes, store
+listings, alt text, and the start of a sentence. The server is "Mydia" and
+the app is "Mydia Player".
+
+Lowercase `mydia` belongs to two places only: the drawn wordmark, and
+identifiers, where the system's own conventions win (domains, package and
+image names, database users, compose services, CLI commands, app IDs, code).
+
+| Write | Not |
+| --- | --- |
+| Mydia | mydia, MYDIA, MyDia |
+| Mydia Player | mydia player, Mydia player |
+| Mydia's settings | mydia's settings |
+| `mydia.dev`, `getmydia/mydia`, the `mydia` database user | (identifiers stay lowercase) |
+
+The logo is lowercase because it is artwork; the name in a sentence is a proper
+noun. Jellyfin and Linear follow the same split, and a name that stays
+lowercase in text forces every sentence that starts with it to be reworded.
+
+`scripts/check-brand-name.sh` enforces this on commit and in CI for the
+gettext template, the English ARB, the site, the docs and the README. Put an
+identifier in backticks; mark a real exception with `brand-check: ignore` on
+its line.
+
+## Wordmark
+
+Use the wordmark files below, or the inline components that draw the same
+paths in `currentColor` so they follow every theme:
+`MydiaWeb.Layouts.wordmark/1` in the web UI and
+`site/src/components/Wordmark.astro` on mydia.dev. They are decorative: name
+the brand in a visually hidden element beside them.
+
+Never set "mydia" (or "Mydia") in a font next to the mark. That reads as a
+second logo, and it never matches the drawn one.
+
+## Typefaces
+
+| Typeface | Use | Files |
+| --- | --- | --- |
+| Outfit | Headings and display, weights 500 to 600 | `priv/static/fonts`, `site/public/fonts`, `player/assets/fonts` |
+| Inter | Body text and UI | the same three folders |
+
+Both are under the SIL Open Font License and are self-hosted. Never load them
+from a font CDN: a self-hosted server should not call out to Google to render
+its own UI. Each surface falls back to the system sans (`ui-sans-serif,
+system-ui`) with `font-display: swap`, so text shows before, and without, the
+fonts. Outfit has no Cyrillic; there headings fall back to Inter. The web
+fonts are the Fontsource variable builds, split by `unicode-range`.
+
 ## Files
 
 | File | Use |
@@ -82,7 +133,7 @@ the weave still shows.
 - **Don't:** rotate or mirror the mark (the play ribbon always points right),
   swap which ribbon is on top at a crossing, give both ribbons the same colour
   outside one-colour use, add outlines or drop shadows, or set the wordmark in
-  another typeface.
+  another typeface or type it as text.
 
 ## Notes
 

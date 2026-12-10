@@ -406,6 +406,7 @@ Read the relevant one before working in that area:
 | `player/docs/` | player workflow, testing, Riverpod, packaging |
 | `player/lib/core/sources/README.md` | Plex, Stash and Jellyfin sources: storage, connection race, credentials, playback seam |
 | `player/lib/core/backup/README.md` | the player's encrypted cloud backup: keys, record kinds, live vs restore, the recovery key on paired devices, failures |
+| `design/brand/README.md` | the logo, name casing ("Mydia" in text), wordmark use, colours and typefaces |
 
 ### Phoenix v1.8 guidelines
 
