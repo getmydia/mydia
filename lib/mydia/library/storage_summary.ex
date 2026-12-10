@@ -19,6 +19,8 @@ defmodule Mydia.Library.StorageSummary do
   alias Mydia.Settings.LibraryPath
   alias Mydia.Storage.Location
 
+  @stat_timeout_ms 5_000
+
   @type breakdown :: %{
           movies: non_neg_integer(),
           tv: non_neg_integer(),
@@ -56,11 +58,17 @@ defmodule Mydia.Library.StorageSummary do
   be measured.
 
   `stat_fun` defaults to `DiskSpace.stat/1` and `paths` to the enabled library
-  paths; both are arguments so tests need no real volumes.
+  paths; both are arguments so tests need no real volumes. Each volume gets
+  `timeout_ms` to answer, because `df` on a hung network mount blocks forever
+  and the Storage tile would otherwise wait with it.
   """
-  @spec capacity((Path.t() -> {:ok, map()} | {:error, term()}), [LibraryPath.t()] | nil) ::
+  @spec capacity(
+          (Path.t() -> {:ok, map()} | {:error, term()}),
+          [LibraryPath.t()] | nil,
+          timeout()
+        ) ::
           {:ok, %{total: non_neg_integer(), free: non_neg_integer()}} | :unknown
-  def capacity(stat_fun \\ &DiskSpace.stat/1, paths \\ nil) do
+  def capacity(stat_fun \\ &DiskSpace.stat/1, paths \\ nil, timeout_ms \\ @stat_timeout_ms) do
     configured =
       (paths || Settings.list_library_paths())
       |> Enum.map(& &1.path)
@@ -71,25 +79,30 @@ defmodule Mydia.Library.StorageSummary do
     # the same storage as the bar it sits in.
     if configured == [] or Enum.any?(configured, &Location.s3_path?/1),
       do: :unknown,
-      else: measure(configured, stat_fun)
+      else: measure(configured, stat_fun, timeout_ms)
   end
 
-  defp measure(local, stat_fun) do
-    stats = Enum.map(local, stat_fun)
+  defp measure(local, stat_fun, timeout_ms) do
+    stats =
+      local
+      |> Task.async_stream(stat_fun, timeout: timeout_ms, on_timeout: :kill_task, ordered: false)
+      |> Enum.to_list()
 
-    cond do
-      Enum.any?(stats, &match?({:error, _}, &1)) ->
-        :unknown
+    if Enum.all?(stats, &match?({:ok, {:ok, _}}, &1)),
+      do: {:ok, sum_volumes(stats)},
+      else: :unknown
+  end
 
-      true ->
-        volumes = stats |> Enum.map(fn {:ok, v} -> v end) |> Enum.uniq_by(&{&1.source, &1.mount})
+  defp sum_volumes(stats) do
+    volumes =
+      stats
+      |> Enum.map(fn {:ok, {:ok, v}} -> v end)
+      |> Enum.uniq_by(&{&1.source, &1.mount})
 
-        {:ok,
-         %{
-           total: volumes |> Enum.map(& &1.total) |> Enum.sum(),
-           free: volumes |> Enum.map(& &1.free) |> Enum.sum()
-         }}
-    end
+    %{
+      total: volumes |> Enum.map(& &1.total) |> Enum.sum(),
+      free: volumes |> Enum.map(& &1.free) |> Enum.sum()
+    }
   end
 
   defp to_integer(nil), do: 0

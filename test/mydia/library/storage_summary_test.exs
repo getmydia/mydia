@@ -82,6 +82,20 @@ defmodule Mydia.Library.StorageSummaryTest do
       assert :unknown == Library.storage_capacity(stat, paths)
     end
 
+    test "is unknown when a volume does not answer in time, such as a hung network mount" do
+      paths = [%LibraryPath{path: "/a"}, %LibraryPath{path: "/hung"}]
+
+      stat = fn
+        "/hung" ->
+          Process.sleep(:infinity)
+
+        "/a" ->
+          {:ok, %{source: "/dev/sda1", mount: "/a", total: 10, free: 5}}
+      end
+
+      assert :unknown == Mydia.Library.StorageSummary.capacity(stat, paths, 50)
+    end
+
     test "is unknown with no local libraries" do
       assert :unknown ==
                Library.storage_capacity(fn _ -> flunk("no stat") end, [
