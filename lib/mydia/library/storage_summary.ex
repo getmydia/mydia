@@ -52,7 +52,8 @@ defmodule Mydia.Library.StorageSummary do
 
   @doc """
   Total and free bytes across the distinct volumes holding the local library
-  paths, or `:unknown` when there are none or any one cannot be measured.
+  paths, or `:unknown` when there are none, any is on S3, or any one cannot
+  be measured.
 
   `stat_fun` defaults to `DiskSpace.stat/1` and `paths` to the enabled library
   paths; both are arguments so tests need no real volumes.
@@ -60,17 +61,23 @@ defmodule Mydia.Library.StorageSummary do
   @spec capacity((Path.t() -> {:ok, map()} | {:error, term()}), [LibraryPath.t()] | nil) ::
           {:ok, %{total: non_neg_integer(), free: non_neg_integer()}} | :unknown
   def capacity(stat_fun \\ &DiskSpace.stat/1, paths \\ nil) do
-    local =
+    configured =
       (paths || Settings.list_library_paths())
       |> Enum.map(& &1.path)
-      |> Enum.reject(&(is_nil(&1) or Location.s3_path?(&1)))
+      |> Enum.reject(&is_nil/1)
 
+    # The breakdown counts S3 media too, and `df` cannot size a bucket, so a
+    # Free segment measured from the local volumes alone would not describe
+    # the same storage as the bar it sits in.
+    if configured == [] or Enum.any?(configured, &Location.s3_path?/1),
+      do: :unknown,
+      else: measure(configured, stat_fun)
+  end
+
+  defp measure(local, stat_fun) do
     stats = Enum.map(local, stat_fun)
 
     cond do
-      local == [] ->
-        :unknown
-
       Enum.any?(stats, &match?({:error, _}, &1)) ->
         :unknown
 

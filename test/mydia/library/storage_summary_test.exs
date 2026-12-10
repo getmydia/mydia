@@ -61,13 +61,13 @@ defmodule Mydia.Library.StorageSummaryTest do
       assert {:ok, %{total: 1500, free: 500}} == Library.storage_capacity(stat, paths)
     end
 
-    test "never measures an S3 library" do
+    test "is unknown when any library lives on S3, since its usage cannot be measured" do
       paths = [%LibraryPath{path: "/a"}, %LibraryPath{path: "s3://bucket/media"}]
 
       stat =
         stat_for(%{"/a" => {:ok, %{source: "/dev/sda1", mount: "/a", total: 10, free: 5}}})
 
-      assert {:ok, %{total: 10, free: 5}} == Library.storage_capacity(stat, paths)
+      assert :unknown == Library.storage_capacity(stat, paths)
     end
 
     test "is unknown when any local volume cannot be measured" do

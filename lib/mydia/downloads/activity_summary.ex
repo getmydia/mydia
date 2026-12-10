@@ -9,8 +9,8 @@ defmodule Mydia.Downloads.ActivitySummary do
   page that polls the clients, so an entry older than five minutes means the
   client has stopped answering and its numbers are not shown.
 
-  A download counts as active while it is neither completed, failed to import
-  nor marked for removal. One whose client has no fresh cache entry still
+  A download counts as active while it is neither completed, failed (in its
+  client or on import) nor marked for removal. One whose client has no fresh cache entry still
   counts; it just adds nothing to the speed or progress.
   """
 
@@ -41,7 +41,7 @@ defmodule Mydia.Downloads.ActivitySummary do
       from(d in Download,
         where:
           is_nil(d.completed_at) and is_nil(d.import_failed_at) and
-            is_nil(d.removal_requested_at),
+            is_nil(d.removal_requested_at) and is_nil(d.error_message),
         select: {d.download_client, d.download_client_id}
       )
       |> Repo.all()
@@ -68,12 +68,19 @@ defmodule Mydia.Downloads.ActivitySummary do
   defp speed([]), do: nil
   defp speed(torrents), do: torrents |> Enum.map(&(&1.download_speed || 0)) |> Enum.sum()
 
+  # Each client's own 0-100 progress, weighted by size. Byte counters are not
+  # used: Transmission's `downloadedEver` keeps counting after data is lost
+  # and fetched again, so bytes over size can pass 100%.
   defp progress(torrents) do
     sized = Enum.filter(torrents, &(is_integer(&1.size) and &1.size > 0))
     total = sized |> Enum.map(& &1.size) |> Enum.sum()
 
-    if total > 0,
-      do: (sized |> Enum.map(&(&1.downloaded || 0)) |> Enum.sum()) / total,
-      else: nil
+    if total > 0 do
+      done = sized |> Enum.map(&(&1.size * clamp(&1.progress) / 100)) |> Enum.sum()
+      done / total
+    end
   end
+
+  defp clamp(value) when is_number(value), do: value |> max(0) |> min(100)
+  defp clamp(_), do: 0
 end

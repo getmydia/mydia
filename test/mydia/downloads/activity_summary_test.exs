@@ -58,6 +58,25 @@ defmodule Mydia.Downloads.ActivitySummaryTest do
              Downloads.activity_summary()
   end
 
+  test "does not count a download its client reported as failed" do
+    download_fixture(%{})
+    |> Ecto.Changeset.change(error_message: "Removed from client")
+    |> Repo.update!()
+
+    assert %ActivitySummary{active: 0} = Downloads.activity_summary()
+  end
+
+  test "weights each download's reported progress by size, not bytes ever transferred" do
+    client = client_name()
+    download_fixture(%{download_client: client, download_client_id: "a"})
+
+    # A torrent that lost data and re-downloaded it: 125 bytes transferred in
+    # total, but the client reports it half done.
+    cache!(client, [%{torrent("a", 0, 125, 100) | progress: 50.0}])
+
+    assert %ActivitySummary{progress: 0.5} = Downloads.activity_summary()
+  end
+
   test "does not count completed or removal-requested downloads" do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     download_fixture(%{completed_at: now})

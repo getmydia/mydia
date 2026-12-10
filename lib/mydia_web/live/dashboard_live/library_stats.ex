@@ -65,6 +65,10 @@ defmodule MydiaWeb.DashboardLive.LibraryStats do
   def refresh_downloads(socket) do
     summary = Downloads.activity_summary()
 
+    # A reload (Reset in Edit Home) arrives while a tick is pending; cancel it
+    # so each reload does not start a second polling chain.
+    if ref = socket.assigns[:download_refresh_ref], do: Process.cancel_timer(ref)
+
     socket
     |> assign(:download_activity, summary)
     |> assign(:download_refresh_ref, nil)
