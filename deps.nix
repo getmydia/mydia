@@ -10,12 +10,12 @@ let
   packages = with beamPackages; with self; {
     absinthe = buildMix rec {
       name = "absinthe";
-      version = "1.14.0";
+      version = "1.14.1";
 
       src = fetchHex {
         pkg = "absinthe";
         version = "${version}";
-        sha256 = "23886f15fe9a5b82dbbb957ba6cfd6f1fee1db8bf601aec14b62d6a897b3b2da";
+        sha256 = "4ade3f9a2059d21094f506977c00c2d2965259f6ffecc97a2f21ea398bab6bba";
       };
 
       beamDeps = [ dataloader decimal nimble_parsec telemetry ];
@@ -23,12 +23,12 @@ let
 
     absinthe_plug = buildMix rec {
       name = "absinthe_plug";
-      version = "1.6.0";
+      version = "1.6.1";
 
       src = fetchHex {
         pkg = "absinthe_plug";
         version = "${version}";
-        sha256 = "818d8dcec84e59b599beb7f806bfca657171e4002a060fbf0f096a4d92013f57";
+        sha256 = "269757fb954b0968360053af59694b22d9fceda3271c4234ed94b9873d639162";
       };
 
       beamDeps = [ absinthe plug ];
@@ -387,12 +387,12 @@ let
 
     ecto_sqlite3 = buildMix rec {
       name = "ecto_sqlite3";
-      version = "0.26.0";
+      version = "0.27.0";
 
       src = fetchHex {
         pkg = "ecto_sqlite3";
         version = "${version}";
-        sha256 = "e04d69e185f27a604dd116144a1bad36595666546d753e9341a3f3736ee64772";
+        sha256 = "621f0885f696d5905668cf9b4955610c572704213eb65626b5e02686005521c2";
       };
 
       beamDeps = [ decimal ecto ecto_sql exqlite ];
@@ -491,12 +491,12 @@ let
 
     exqlite = buildMix rec {
       name = "exqlite";
-      version = "0.43.0";
+      version = "0.44.0";
 
       src = fetchHex {
         pkg = "exqlite";
         version = "${version}";
-        sha256 = "aa9996f5f582b01f641076632a03bfe139655606b2ba2c86bf528656adf22a5a";
+        sha256 = "022abd2dd731eb0f766f3b4bb717dc7d9212a132f8ecee736fb0afa6725b563f";
       };
 
       beamDeps = [ cc_precompiler db_connection elixir_make ];
