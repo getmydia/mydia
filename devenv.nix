@@ -466,8 +466,37 @@ in
       # assets.setup fetches the standalone tailwind/esbuild binaries; the npm
       # packages (daisyui, alpinejs, …) that @plugin/@import resolve against must
       # be installed separately or CSS rebuilds silently fail.
-      exec = "mix assets.setup && cd assets && npm install";
-      execIfModified = [ "assets/package.json" "assets/package-lock.json" ];
+      #
+      # assets.setup runs only when a binary is actually missing.
+      # mydia.tailwind_install is a project task, and Mix compiles the whole
+      # app (wasm plugins included) before it can find one, so calling it
+      # unconditionally cost a fresh worktree ~75-110s of shell entry just to
+      # learn that mydia:seed-build had already copied both binaries in.
+      # Both are checked at the configured version (the tailwind filename
+      # carries it, esbuild's does not, so ask the binary), under the active
+      # build root (MIX_BUILD_ROOT moves it for Postgres). config/config.exs
+      # is an input below, so a version bump re-runs this task.
+      exec = ''
+        build_root=''${MIX_BUILD_ROOT:-_build}
+        configured_version() {
+          sed -n "/^config :$1,/,/version:/s/.*version: \"\(.*\)\".*/\1/p" config/config.exs
+        }
+        tailwind_ok() {
+          compgen -G "$build_root/tailwind-*-$(configured_version tailwind)" > /dev/null
+        }
+        esbuild_ok() {
+          local bin
+          for bin in "$build_root"/esbuild-*; do
+            [ -x "$bin" ] && [ "$("$bin" --version)" = "$(configured_version esbuild)" ] && return 0
+          done
+          return 1
+        }
+        if ! tailwind_ok || ! esbuild_ok; then
+          mix assets.setup
+        fi
+        cd assets && npm install
+      '';
+      execIfModified = [ "assets/package.json" "assets/package-lock.json" "config/config.exs" ];
       before = onEnterShell;
       after = [ "mydia:deps" ];
     };
