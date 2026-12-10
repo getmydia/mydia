@@ -75,9 +75,17 @@ awk '
 
     gsub(/`[^`]*`/, "", text)                                # inline code
     gsub(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^[:space:]]*/, "", text)  # URLs
-    # Attribute values, except the human-readable alt and title.
-    text = gensub(/(^|[[:space:]])([A-Za-z:-]+)="[^"]*"/, "\\1\\2=\"\"", "g",
-                  gensub(/(^|[[:space:]])(alt|title)="([^"]*)"/, "\\1\\2=\x01\\3\x01", "g", text))
+    # Attribute values, except the human-readable alt and title. Plain POSIX
+    # awk, no gensub: CI runs mawk and macOS runs BSD awk.
+    rest = text; text = ""
+    while (match(rest, /[A-Za-z:-]+="[^"]*"/)) {
+      attr = substr(rest, RSTART, RLENGTH)
+      name = substr(attr, 1, index(attr, "=") - 1)
+      kept = (name == "alt" || name == "title") ? substr(attr, length(name) + 2) : ""
+      text = text substr(rest, 1, RSTART - 1) " " kept " "
+      rest = substr(rest, RSTART + RLENGTH)
+    }
+    text = text rest
 
     # A standalone lowercase "mydia": not joined to an identifier neighbour.
     # A trailing "." counts as a joint only when a word character follows it,
