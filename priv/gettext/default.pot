@@ -23778,7 +23778,7 @@ msgstr ""
 msgid "Trending movies and TV shows with trailers"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/hero_components.ex:210
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:213
 #, elixir-autogen, elixir-format
 msgid "Show slide %{number}"
 msgstr ""
@@ -23788,7 +23788,7 @@ msgstr ""
 msgid "Unmute trailer"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/hero_components.ex:198
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:201
 #, elixir-autogen, elixir-format
 msgid "Pause rotation"
 msgstr ""
