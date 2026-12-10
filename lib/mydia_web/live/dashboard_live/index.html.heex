@@ -64,7 +64,16 @@
       >
         <%= case key do %>
           <% :hero -> %>
-            <%!-- Filled in by the hero widget. --%>
+            <HeroComponents.hero_widget
+              movies={@trending_movies}
+              tv={@trending_tv}
+              movies_loading={@trending_movies_loading}
+              tv_loading={@trending_tv_loading}
+              current_user={@current_user}
+              adding_ids={@adding_item_ids}
+              requesting_item_id={@requesting_item_id}
+              genre_names={@hero_genres}
+            />
           <% :library_stats -> %>
             <% admin? = @current_user && @current_user.role == "admin" %>
             <div

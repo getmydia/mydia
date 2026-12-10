@@ -22,6 +22,7 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias MydiaWeb.DashboardLive.{LibraryStats, ShelfFeedback, ShelfRail}
   alias MydiaWeb.DashboardLive.HomeOrder
   alias MydiaWeb.DashboardLive.HealthComponents
+  alias MydiaWeb.DashboardLive.{Hero, HeroComponents}
   alias MydiaWeb.DashboardLive.SystemHealth
   alias MydiaWeb.DashboardLive.EditHomeComponents
   alias MydiaWeb.Live.Authorization, as: LiveAuthorization
@@ -87,6 +88,8 @@ defmodule MydiaWeb.DashboardLive.Index do
     |> assign(:trending_tv, [])
     |> assign(:trending_movies_loading, false)
     |> assign(:trending_tv_loading, false)
+    |> assign(:trending_requested, MapSet.new())
+    |> assign(:hero_genres, %{movie: %{}, tv_show: %{}})
     |> assign(:regional_country, nil)
     |> assign(:regional_sources, [])
     |> assign(:regional_selected, nil)
@@ -178,18 +181,25 @@ defmodule MydiaWeb.DashboardLive.Index do
     assign(socket, :recently_added_tv, recently_added_tv)
   end
 
+  # The hero and the two trending rails share one fetch per list:
+  # Hero.request_trending/2 sends each load message once per mount.
+  defp load_widget(socket, :hero) do
+    socket
+    |> ensure_trending_prerequisites()
+    |> Hero.request_trending(:movie)
+    |> Hero.request_trending(:tv_show)
+  end
+
   defp load_widget(socket, :trending_movies) do
     socket
     |> ensure_trending_prerequisites()
-    |> assign(:trending_movies_loading, true)
-    |> tap(fn _ -> send(self(), :load_trending_movies) end)
+    |> Hero.request_trending(:movie)
   end
 
   defp load_widget(socket, :trending_tv) do
     socket
     |> ensure_trending_prerequisites()
-    |> assign(:trending_tv_loading, true)
-    |> tap(fn _ -> send(self(), :load_trending_tv) end)
+    |> Hero.request_trending(:tv_show)
   end
 
   defp load_widget(socket, :regional) do
@@ -545,7 +555,8 @@ defmodule MydiaWeb.DashboardLive.Index do
         {:noreply,
          socket
          |> assign(:trending_movies, enriched_movies)
-         |> assign(:trending_movies_loading, false)}
+         |> assign(:trending_movies_loading, false)
+         |> put_hero_genres(:movie, enriched_movies)}
 
       {:error, _} ->
         {:noreply,
@@ -568,7 +579,8 @@ defmodule MydiaWeb.DashboardLive.Index do
         {:noreply,
          socket
          |> assign(:trending_tv, enriched_shows)
-         |> assign(:trending_tv_loading, false)}
+         |> assign(:trending_tv_loading, false)
+         |> put_hero_genres(:tv_show, enriched_shows)}
 
       {:error, _} ->
         {:noreply,
@@ -875,6 +887,17 @@ defmodule MydiaWeb.DashboardLive.Index do
       assigns.regional_items,
       ShelfRail.items(assigns.shelves)
     ]
+
+  # Genre names are only needed when the hero shows a slide of this type, so
+  # a Home without the hero, or a list with no backdrops, costs no lookup.
+  defp put_hero_genres(socket, media_type, items) do
+    if :hero in (socket.assigns[:home_widgets] || []) and Hero.slides(items) != [] do
+      genres = socket.assigns[:hero_genres] || %{movie: %{}, tv_show: %{}}
+      assign(socket, :hero_genres, Map.put(genres, media_type, Hero.genre_names(media_type)))
+    else
+      socket
+    end
+  end
 
   defp find_trending_item(socket, id, media_type),
     do: DetailModal.find_selectable_item(rail_lists(socket.assigns), id, media_type)

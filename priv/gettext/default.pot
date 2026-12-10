@@ -344,7 +344,7 @@ msgstr ""
 #: lib/mydia_web/live/activity_live/index.ex:186
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:101
 #: lib/mydia_web/live/admin_settings_live/labels.ex:18
-#: lib/mydia_web/live/dashboard_live/index.html.heex:97
+#: lib/mydia_web/live/dashboard_live/index.html.heex:106
 #: lib/mydia_web/live/downloads_live/index.ex:75
 #: lib/mydia_web/live/downloads_live/paths.ex:56
 #, elixir-autogen, elixir-format
@@ -368,7 +368,7 @@ msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:197
 #: lib/mydia_web/components/layouts.ex:671
-#: lib/mydia_web/live/dashboard_live/index.ex:300
+#: lib/mydia_web/live/dashboard_live/index.ex:310
 #, elixir-autogen, elixir-format
 msgid "Home"
 msgstr ""
@@ -462,7 +462,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:459
 #: lib/mydia_web/live/calendar_live/index.html.heex:28
 #: lib/mydia_web/live/dashboard_live/components.ex:202
-#: lib/mydia_web/live/dashboard_live/index.html.heex:77
+#: lib/mydia_web/live/dashboard_live/index.html.heex:86
 #: lib/mydia_web/live/discover_live/index.html.heex:47
 #: lib/mydia_web/live/media_live/index.ex:135
 #: lib/mydia_web/live/search_live/index.ex:28
@@ -478,7 +478,7 @@ msgid "Mute/Unmute"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:213
-#: lib/mydia_web/live/dashboard_live/index.html.heex:173
+#: lib/mydia_web/live/dashboard_live/index.html.heex:182
 #: lib/mydia_web/live/my_requests_live/index.ex:14
 #: lib/mydia_web/live/my_requests_live/index.html.heex:6
 #, elixir-autogen, elixir-format
@@ -644,7 +644,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_import_lists_live/modal_components.ex:127
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:84
 #: lib/mydia_web/live/calendar_live/index.html.heex:26
-#: lib/mydia_web/live/dashboard_live/index.html.heex:85
+#: lib/mydia_web/live/dashboard_live/index.html.heex:94
 #: lib/mydia_web/live/discover_live/index.html.heex:53
 #: lib/mydia_web/live/media_live/index.ex:143
 #: lib/mydia_web/live/media_live/index.html.heex:301
@@ -2029,7 +2029,7 @@ msgstr[1] ""
 msgid "%{count} removed"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:213
+#: lib/mydia_web/live/dashboard_live/index.html.heex:222
 #, elixir-autogen, elixir-format
 msgid "%{count} request awaiting review"
 msgid_plural "%{count} requests awaiting review"
@@ -2393,7 +2393,7 @@ msgstr ""
 msgid "%{title} has been added to your library"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:750
+#: lib/mydia_web/live/dashboard_live/index.ex:762
 #: lib/mydia_web/live/discover_live/index.ex:784
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:217
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:329
@@ -2421,7 +2421,7 @@ msgstr ""
 msgid "%{title} removed, but %{files} could not be deleted from disk. Check permissions and remove them manually."
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:827
+#: lib/mydia_web/live/dashboard_live/index.ex:839
 #: lib/mydia_web/live/discover_live/index.ex:847
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:312
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:272
@@ -2581,7 +2581,7 @@ msgstr ""
 msgid "Add Items to Collection"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:183
+#: lib/mydia_web/live/dashboard_live/index.html.heex:192
 #: lib/mydia_web/live/media_live/index.html.heex:117
 #, elixir-autogen, elixir-format
 msgid "Add Movie"
@@ -2592,7 +2592,7 @@ msgstr ""
 msgid "Add Series"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:192
+#: lib/mydia_web/live/dashboard_live/index.html.heex:201
 #, elixir-autogen, elixir-format
 msgid "Add TV Show"
 msgstr ""
@@ -2647,8 +2647,8 @@ msgid "Add to Favorites"
 msgstr ""
 
 #: lib/mydia_web/components/add_media_components.ex:249
-#: lib/mydia_web/components/discover_components.ex:430
-#: lib/mydia_web/components/discover_components.ex:431
+#: lib/mydia_web/components/discover_components.ex:439
+#: lib/mydia_web/components/discover_components.ex:440
 #: lib/mydia_web/live/components/trending_detail_modal.ex:230
 #: lib/mydia_web/live/components/trending_detail_modal.ex:235
 #, elixir-autogen, elixir-format
@@ -2713,7 +2713,7 @@ msgstr ""
 msgid "Added to your library in the last 30 days."
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:435
+#: lib/mydia_web/components/discover_components.ex:444
 #: lib/mydia_web/live/components/disambiguation_modal_component.ex:86
 #: lib/mydia_web/live/components/manual_search_modal_component.ex:121
 #: lib/mydia_web/live/downloads_live/components.ex:286
@@ -2845,7 +2845,7 @@ msgstr ""
 msgid "All libraries"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:456
+#: lib/mydia_web/live/dashboard_live/index.html.heex:465
 #, elixir-autogen, elixir-format
 msgid "All sections are currently hidden. Choose which widgets to show to customize your dashboard."
 msgstr ""
@@ -3200,7 +3200,7 @@ msgstr ""
 msgid "Blocked"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:479
+#: lib/mydia_web/live/dashboard_live/index.html.heex:488
 #, elixir-autogen, elixir-format
 msgid "Browse Discover"
 msgstr ""
@@ -3672,7 +3672,7 @@ msgstr ""
 msgid "Comfortable"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:418
+#: lib/mydia_web/live/dashboard_live/index.html.heex:427
 #, elixir-autogen, elixir-format
 msgid "Coming Soon"
 msgstr ""
@@ -3825,7 +3825,7 @@ msgstr ""
 msgid "Copy stream link"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:368
+#: lib/mydia_web/live/dashboard_live/index.ex:378
 #: lib/mydia_web/live/discover_live/index.ex:473
 #, elixir-autogen, elixir-format
 msgid "Could not add that item"
@@ -3896,7 +3896,7 @@ msgstr ""
 msgid "Could not create the show: %{reason}"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:314
+#: lib/mydia_web/live/dashboard_live/index.ex:324
 #, elixir-autogen, elixir-format
 msgid "Could not dismiss that. Please try again."
 msgstr ""
@@ -3958,7 +3958,7 @@ msgstr ""
 msgid "Could not remove the section"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:385
+#: lib/mydia_web/live/dashboard_live/index.ex:395
 #: lib/mydia_web/live/discover_live/index.ex:490
 #, elixir-autogen, elixir-format
 msgid "Could not request that item"
@@ -4011,8 +4011,8 @@ msgid "Could not save the download audio"
 msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/home_order.ex:54
-#: lib/mydia_web/live/dashboard_live/index.ex:442
-#: lib/mydia_web/live/dashboard_live/index.ex:473
+#: lib/mydia_web/live/dashboard_live/index.ex:452
+#: lib/mydia_web/live/dashboard_live/index.ex:483
 #, elixir-autogen, elixir-format
 msgid "Could not save your Home layout."
 msgstr ""
@@ -4105,7 +4105,7 @@ msgstr ""
 msgid "Couldn't find the imported file for this download."
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:509
+#: lib/mydia_web/components/discover_components.ex:525
 #, elixir-autogen, elixir-format
 msgid "Couldn't load more results."
 msgstr ""
@@ -4464,6 +4464,7 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:259
 #: lib/mydia_web/live/admin_requests_live/components.ex:140
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:166
 #: lib/mydia_web/live/downloads_live/issue_components.ex:120
 #: lib/mydia_web/live/downloads_live/issue_components.ex:374
 #: lib/mydia_web/live/downloads_live/list_components.ex:405
@@ -4734,7 +4735,7 @@ msgid "Edit Collection"
 msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/index.html.heex:14
-#: lib/mydia_web/live/dashboard_live/index.html.heex:465
+#: lib/mydia_web/live/dashboard_live/index.html.heex:474
 #, elixir-autogen, elixir-format
 msgid "Edit Home"
 msgstr ""
@@ -4979,7 +4980,7 @@ msgid "Failed to add: %{errors}"
 msgstr ""
 
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:417
-#: lib/mydia_web/live/dashboard_live/index.ex:765
+#: lib/mydia_web/live/dashboard_live/index.ex:777
 #, elixir-autogen, elixir-format
 msgid "Failed to add: %{reason}"
 msgstr ""
@@ -5034,7 +5035,7 @@ msgstr ""
 msgid "Failed to dismiss download"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:776
+#: lib/mydia_web/live/dashboard_live/index.ex:788
 #: lib/mydia_web/live/discover_live/index.ex:810
 #, elixir-autogen, elixir-format
 msgid "Failed to fetch metadata: %{reason}"
@@ -5468,19 +5469,19 @@ msgid "Get the app"
 msgstr ""
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:57
-#: lib/mydia_web/live/dashboard_live/index.html.heex:475
+#: lib/mydia_web/live/dashboard_live/index.html.heex:484
 #, elixir-autogen, elixir-format
 msgid "Getting Started"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:449
+#: lib/mydia_web/components/discover_components.ex:462
 #: lib/mydia_web/live/components/trending_detail_modal.ex:483
 #: lib/mydia_web/live/components/trending_detail_modal.ex:485
 #, elixir-autogen, elixir-format
 msgid "Go to Movie"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:449
+#: lib/mydia_web/components/discover_components.ex:462
 #: lib/mydia_web/live/components/trending_detail_modal.ex:484
 #, elixir-autogen, elixir-format
 msgid "Go to Show"
@@ -5643,7 +5644,7 @@ msgstr ""
 msgid "Import All"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:201
+#: lib/mydia_web/live/dashboard_live/index.html.heex:210
 #, elixir-autogen, elixir-format
 msgid "Import Files"
 msgstr ""
@@ -6866,12 +6867,12 @@ msgstr ""
 msgid "No thanks"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:343
+#: lib/mydia_web/live/dashboard_live/index.html.heex:352
 #, elixir-autogen, elixir-format
 msgid "No trending TV shows available at the moment."
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:286
+#: lib/mydia_web/live/dashboard_live/index.html.heex:295
 #, elixir-autogen, elixir-format
 msgid "No trending movies available at the moment."
 msgstr ""
@@ -7266,7 +7267,7 @@ msgstr ""
 msgid "Pending"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:211
+#: lib/mydia_web/live/dashboard_live/index.html.heex:220
 #, elixir-autogen, elixir-format
 msgid "Pending Requests"
 msgstr ""
@@ -7625,7 +7626,7 @@ msgid_plural "Queued %{count} searches, skipped 1 that does not need one"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:146
+#: lib/mydia_web/live/dashboard_live/index.html.heex:155
 #, elixir-autogen, elixir-format
 msgid "Quick Actions"
 msgstr ""
@@ -7815,22 +7816,22 @@ msgstr ""
 
 #: lib/mydia_web/live/collection_live/preset_components.ex:139
 #: lib/mydia_web/live/dashboard_live/components.ex:34
-#: lib/mydia_web/live/dashboard_live/index.html.heex:230
+#: lib/mydia_web/live/dashboard_live/index.html.heex:239
 #, elixir-autogen, elixir-format
 msgid "Recently Added"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:255
+#: lib/mydia_web/live/dashboard_live/index.html.heex:264
 #, elixir-autogen, elixir-format
 msgid "Recently Added Movies"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:261
+#: lib/mydia_web/live/dashboard_live/index.html.heex:270
 #, elixir-autogen, elixir-format
 msgid "Recently Added TV Shows"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:379
+#: lib/mydia_web/live/dashboard_live/index.html.heex:388
 #, elixir-autogen, elixir-format
 msgid "Recently Aired"
 msgstr ""
@@ -8150,7 +8151,7 @@ msgstr ""
 msgid "Reported path"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:155
+#: lib/mydia_web/live/dashboard_live/index.html.heex:164
 #: lib/mydia_web/live/media_live/index.html.heex:103
 #: lib/mydia_web/live/my_requests_live/index.html.heex:13
 #: lib/mydia_web/live/my_requests_live/index.html.heex:78
@@ -8158,7 +8159,7 @@ msgstr ""
 msgid "Request Movie"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:164
+#: lib/mydia_web/live/dashboard_live/index.html.heex:173
 #: lib/mydia_web/live/media_live/index.html.heex:109
 #: lib/mydia_web/live/my_requests_live/index.html.heex:16
 #: lib/mydia_web/live/my_requests_live/index.html.heex:81
@@ -8172,7 +8173,7 @@ msgstr ""
 msgid "Request it"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:408
+#: lib/mydia_web/components/discover_components.ex:416
 #: lib/mydia_web/live/components/trending_detail_modal.ex:216
 #, elixir-autogen, elixir-format
 msgid "Requested"
@@ -8183,7 +8184,7 @@ msgstr ""
 msgid "Requested on %{date}"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:406
+#: lib/mydia_web/components/discover_components.ex:414
 #, elixir-autogen, elixir-format
 msgid "Requesting..."
 msgstr ""
@@ -8290,7 +8291,7 @@ msgid_plural "Retries %{count} downloads"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/components/discover_components.ex:516
+#: lib/mydia_web/components/discover_components.ex:532
 #: lib/mydia_web/components/indexer_components.ex:160
 #: lib/mydia_web/live/discover_live/regional_components.ex:87
 #: lib/mydia_web/live/discover_live/regional_components.ex:176
@@ -8412,7 +8413,7 @@ msgstr ""
 msgid "Scan a QR code or type a short code"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:202
+#: lib/mydia_web/live/dashboard_live/index.html.heex:211
 #, elixir-autogen, elixir-format
 msgid "Scan and import media"
 msgstr ""
@@ -8524,12 +8525,12 @@ msgstr ""
 msgid "Search Subtitles"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:184
+#: lib/mydia_web/live/dashboard_live/index.html.heex:193
 #, elixir-autogen, elixir-format
 msgid "Search and add movies"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:193
+#: lib/mydia_web/live/dashboard_live/index.html.heex:202
 #, elixir-autogen, elixir-format
 msgid "Search and add series"
 msgstr ""
@@ -9324,7 +9325,7 @@ msgstr ""
 
 #: lib/mydia_web/admin_nav.ex:77
 #: lib/mydia_web/controllers/page_html/home.html.heex:45
-#: lib/mydia_web/live/dashboard_live/index.html.heex:115
+#: lib/mydia_web/live/dashboard_live/index.html.heex:124
 #, elixir-autogen, elixir-format
 msgid "Storage"
 msgstr ""
@@ -9339,12 +9340,12 @@ msgstr ""
 msgid "Streaming services"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:156
+#: lib/mydia_web/live/dashboard_live/index.html.heex:165
 #, elixir-autogen, elixir-format
 msgid "Submit a movie request"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:165
+#: lib/mydia_web/live/dashboard_live/index.html.heex:174
 #, elixir-autogen, elixir-format
 msgid "Submit a series request"
 msgstr ""
@@ -9639,7 +9640,7 @@ msgstr ""
 msgid "That library is already being imported."
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:619
+#: lib/mydia_web/live/dashboard_live/index.ex:631
 #: lib/mydia_web/live/helpers/media_add_helpers.ex:41
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:90
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:125
@@ -9647,7 +9648,7 @@ msgstr ""
 msgid "That library is no longer available. Nothing was added."
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.ex:364
+#: lib/mydia_web/live/dashboard_live/index.ex:374
 #: lib/mydia_web/live/discover_live/index.ex:469
 #, elixir-autogen, elixir-format
 msgid "That media type is not supported."
@@ -10046,13 +10047,13 @@ msgid "Total"
 msgstr ""
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:15
-#: lib/mydia_web/live/dashboard_live/index.html.heex:79
+#: lib/mydia_web/live/dashboard_live/index.html.heex:88
 #, elixir-autogen, elixir-format
 msgid "Total movies"
 msgstr ""
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:26
-#: lib/mydia_web/live/dashboard_live/index.html.heex:88
+#: lib/mydia_web/live/dashboard_live/index.html.heex:97
 #, elixir-autogen, elixir-format
 msgid "Total series"
 msgstr ""
@@ -10087,21 +10088,22 @@ msgstr ""
 msgid "Trending"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:270
-#: lib/mydia_web/live/dashboard_live/index.html.heex:281
-#: lib/mydia_web/live/dashboard_live/index.html.heex:291
+#: lib/mydia_web/live/dashboard_live/index.html.heex:279
+#: lib/mydia_web/live/dashboard_live/index.html.heex:290
+#: lib/mydia_web/live/dashboard_live/index.html.heex:300
 #, elixir-autogen, elixir-format
 msgid "Trending Movies"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:327
-#: lib/mydia_web/live/dashboard_live/index.html.heex:338
-#: lib/mydia_web/live/dashboard_live/index.html.heex:348
+#: lib/mydia_web/live/dashboard_live/index.html.heex:336
+#: lib/mydia_web/live/dashboard_live/index.html.heex:347
+#: lib/mydia_web/live/dashboard_live/index.html.heex:357
 #, elixir-autogen, elixir-format
 msgid "Trending TV Shows"
 msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/edit_home_components.ex:134
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:67
 #, elixir-autogen, elixir-format
 msgid "Trending TV shows"
 msgstr ""
@@ -10112,6 +10114,7 @@ msgid "Trending TV shows rail"
 msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/edit_home_components.ex:133
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:54
 #, elixir-autogen, elixir-format
 msgid "Trending movies"
 msgstr ""
@@ -10202,7 +10205,7 @@ msgid "Unavailable"
 msgstr ""
 
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:389
-#: lib/mydia_web/live/dashboard_live/index.html.heex:242
+#: lib/mydia_web/live/dashboard_live/index.html.heex:251
 #: lib/mydia_web/live/discover_live/index.html.heex:460
 #: lib/mydia_web/live/plugin_page_live/components.ex:93
 #, elixir-autogen, elixir-format
@@ -10353,8 +10356,8 @@ msgstr ""
 msgid "Video Codec"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:302
-#: lib/mydia_web/live/dashboard_live/index.html.heex:359
+#: lib/mydia_web/live/dashboard_live/index.html.heex:311
+#: lib/mydia_web/live/dashboard_live/index.html.heex:368
 #: lib/mydia_web/live/dashboard_live/regional_components.ex:47
 #, elixir-autogen, elixir-format
 msgid "View All"
@@ -10413,7 +10416,7 @@ msgstr ""
 msgid "View this release on %{indexer}"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:174
+#: lib/mydia_web/live/dashboard_live/index.html.heex:183
 #, elixir-autogen, elixir-format
 msgid "View your requests"
 msgstr ""
@@ -10565,12 +10568,12 @@ msgstr ""
 msgid "You haven't submitted any requests yet. Start by searching for media to request!"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:370
+#: lib/mydia_web/live/dashboard_live/index.html.heex:379
 #, elixir-autogen, elixir-format
 msgid "Your Activity"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:454
+#: lib/mydia_web/live/dashboard_live/index.html.heex:463
 #, elixir-autogen, elixir-format
 msgid "Your Home is empty"
 msgstr ""
@@ -10596,7 +10599,7 @@ msgstr ""
 msgid "Your media library is empty. Start by adding movies or TV shows!"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:477
+#: lib/mydia_web/live/dashboard_live/index.html.heex:486
 #, elixir-autogen, elixir-format
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr ""
@@ -11106,7 +11109,7 @@ msgstr ""
 msgid "→ Local show"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:437
+#: lib/mydia_web/components/discover_components.ex:446
 #: lib/mydia_web/live/admin_import_lists_live/items_components.ex:157
 #: lib/mydia_web/live/components/trending_detail_modal.ex:234
 #, elixir-autogen, elixir-format
@@ -11421,7 +11424,7 @@ msgctxt "list column"
 msgid "Status"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:410
+#: lib/mydia_web/components/discover_components.ex:418
 #: lib/mydia_web/live/components/trending_detail_modal.ex:218
 #, elixir-autogen, elixir-format
 msgctxt "media request"
@@ -12135,7 +12138,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/mydia_web/live/admin_dashboard_live/plays_chart_components.ex:99
-#: lib/mydia_web/live/dashboard_live/index.html.heex:90
+#: lib/mydia_web/live/dashboard_live/index.html.heex:99
 #, elixir-autogen, elixir-format
 msgid "%{count} episode"
 msgid_plural "%{count} episodes"
@@ -21716,13 +21719,13 @@ msgstr ""
 msgid "Shows"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:560
+#: lib/mydia_web/components/discover_components.ex:576
 #: lib/mydia_web/components/person_components.ex:166
 #, elixir-autogen, elixir-format
 msgid "Try again"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:571
+#: lib/mydia_web/components/discover_components.ex:587
 #, elixir-autogen, elixir-format
 msgid "No people found"
 msgstr ""
@@ -21732,7 +21735,7 @@ msgstr ""
 msgid "People"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:553
+#: lib/mydia_web/components/discover_components.ex:569
 #, elixir-autogen, elixir-format
 msgid "Could not load people. The metadata service may be unavailable."
 msgstr ""
@@ -23773,4 +23776,9 @@ msgstr ""
 #: lib/mydia_web/live/dashboard_live/edit_home_components.ex:140
 #, elixir-autogen, elixir-format
 msgid "Trending movies and TV shows with trailers"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:180
+#, elixir-autogen, elixir-format
+msgid "Show slide %{number}"
 msgstr ""

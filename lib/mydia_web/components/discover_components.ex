@@ -388,18 +388,26 @@ defmodule MydiaWeb.DiscoverComponents do
   attr :request_event, :string, default: "request_media"
   attr :can_add, :boolean, default: true
 
-  defp trending_card_action(assigns) do
+  attr :id_prefix, :string,
+    default: nil,
+    doc: "when set, the action gets the id `<prefix>-request|add|open-<provider_id>`"
+
+  attr :class, :string, default: "mt-2 w-full", doc: "sizing classes for the action"
+
+  @doc false
+  def trending_card_action(assigns) do
     assigns = assign(assigns, :ref_param, Ref.to_param(Ref.from_search_result(assigns.item)))
 
     ~H"""
     <%= cond do %>
       <% not @item.in_library and guest?(@current_user) -> %>
         <button
+          id={action_id(@id_prefix, "request", @item)}
           phx-click={@request_event}
           phx-value-ref={@ref_param}
           phx-value-media_type={@media_type}
           disabled={requested?(@item) or requesting?(@item, @requesting_item_id)}
-          class="btn btn-primary btn-sm mt-2 w-full"
+          class={["btn btn-primary btn-sm", @class]}
         >
           <%= cond do %>
             <% requesting?(@item, @requesting_item_id) -> %>
@@ -414,7 +422,7 @@ defmodule MydiaWeb.DiscoverComponents do
           <% end %>
         </button>
       <% not @item.in_library and @can_add -> %>
-        <div class="join w-full mt-2">
+        <div class={["join", @class]}>
           <%!-- The visible label is "Add", not "Add to Library". daisyUI's
                 .btn has a fixed height (32px at btn-sm) and flex-wrap: nowrap,
                 which stops the icon and label splitting but not the label's own
@@ -423,6 +431,7 @@ defmodule MydiaWeb.DiscoverComponents do
                 it wrapped to two lines and spilled out of the pill. The full
                 wording stays as the accessible name and the tooltip. --%>
           <button
+            id={action_id(@id_prefix, "add", @item)}
             phx-click={@add_event}
             phx-value-ref={@ref_param}
             phx-value-media_type={@media_type}
@@ -444,7 +453,11 @@ defmodule MydiaWeb.DiscoverComponents do
           />
         </div>
       <% @item.in_library -> %>
-        <.link navigate={library_path(@media_type, @item.id)} class="btn btn-ghost btn-sm mt-2 w-full">
+        <.link
+          id={action_id(@id_prefix, "open", @item)}
+          navigate={library_path(@media_type, @item.id)}
+          class={["btn btn-ghost btn-sm", @class]}
+        >
           <.icon name="hero-arrow-right" class="w-4 h-4" />
           {if(@media_type == :movie, do: gettext("Go to Movie"), else: gettext("Go to Show"))}
         </.link>
@@ -454,6 +467,9 @@ defmodule MydiaWeb.DiscoverComponents do
     <% end %>
     """
   end
+
+  defp action_id(nil, _kind, _item), do: nil
+  defp action_id(prefix, kind, item), do: "#{prefix}-#{kind}-#{item.provider_id}"
 
   # A guest requests rather than adds, so the guest branch is gated on the
   # request permission, not on `can_add`.
