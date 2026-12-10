@@ -107,6 +107,19 @@ defmodule Mydia.Library.StorageSummaryTest do
       assert :unknown == Mydia.Library.StorageSummary.capacity(stat, paths, 50)
     end
 
+    test "waits one timeout in all, however many volumes hang" do
+      count = System.schedulers_online() * 3
+      paths = for n <- 1..count, do: %LibraryPath{path: "/hung/#{n}"}
+
+      {micros, result} =
+        :timer.tc(fn ->
+          Mydia.Library.StorageSummary.capacity(fn _ -> Process.sleep(:infinity) end, paths, 100)
+        end)
+
+      assert result == :unknown
+      assert micros < 250_000
+    end
+
     test "is unknown with no local libraries" do
       assert :unknown ==
                Library.storage_capacity(fn _ -> flunk("no stat") end, [

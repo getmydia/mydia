@@ -90,7 +90,14 @@ defmodule Mydia.Library.StorageSummary do
   defp measure(local, stat_fun, timeout_ms) do
     stats =
       local
-      |> Task.async_stream(stat_fun, timeout: timeout_ms, on_timeout: :kill_task, ordered: false)
+      # Probe every volume at once: the timeout applies per task, so with the
+      # default concurrency a few hung mounts would wait it out in waves.
+      |> Task.async_stream(stat_fun,
+        timeout: timeout_ms,
+        on_timeout: :kill_task,
+        ordered: false,
+        max_concurrency: max(length(local), 1)
+      )
       |> Enum.to_list()
 
     if Enum.all?(stats, &match?({:ok, {:ok, _}}, &1)),
