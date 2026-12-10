@@ -15,10 +15,13 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 
 # Keep in sync with mkdocs.yml exclude_docs.
 pattern='^(docs/(superpowers|plans|brainstorms|solutions|research)/|design/)'
+# The one exception: design/brand/ holds the logo files and the brand
+# guideline, which ship with the code that uses them.
+allowed='^design/brand/'
 
 offending="$(
   git -C "$repo_root" diff --cached --name-only --diff-filter=ACMR \
-    | grep -E "$pattern" || true
+    | grep -E "$pattern" | grep -Ev "$allowed" || true
 )"
 
 if [ -z "$offending" ]; then
