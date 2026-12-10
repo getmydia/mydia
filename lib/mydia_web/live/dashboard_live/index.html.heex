@@ -63,6 +63,8 @@
         class={["min-w-0", span == :full && "xl:col-span-2"]}
       >
         <%= case key do %>
+          <% :hero -> %>
+            <%!-- Filled in by the hero widget. --%>
           <% :library_stats -> %>
             <% admin? = @current_user && @current_user.role == "admin" %>
             <div

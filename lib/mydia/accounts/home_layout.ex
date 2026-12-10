@@ -28,6 +28,13 @@ defmodule Mydia.Accounts.HomeLayout do
 
   @catalog [
     %Widget{
+      key: :hero,
+      label: "Trending hero",
+      description: "Trending movies and TV shows with trailers",
+      roles: :all,
+      default?: true
+    },
+    %Widget{
       key: :library_stats,
       label: "Library stats",
       description: "Movies, TV shows, downloads, and storage counters",
