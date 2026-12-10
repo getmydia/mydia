@@ -286,7 +286,11 @@ defmodule MydiaWeb.PersonComponents do
   end
 
   defp cast_person_class("row"), do: "flex w-full items-center gap-2 text-left"
-  defp cast_person_class(_card), do: "text-center"
+  # `w-full`: a button or link shrink-wraps its content, which left the avatar
+  # flush with its slot's left edge, so the hover pop spent the rail's whole
+  # padding on that side and was clipped. Spanning the slot lets `mx-auto`
+  # centre it, splitting the overhang evenly.
+  defp cast_person_class(_card), do: "w-full text-center"
 
   attr :member, :any, required: true
   attr :profile_path, :string, default: nil

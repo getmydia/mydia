@@ -10,6 +10,7 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
 
   alias Mydia.Indexers.CardigannSummary
   alias MydiaWeb.AdminNav
+  alias MydiaWeb.DashboardLive.Components
   alias MydiaWeb.StatusLabels
 
   @doc """
@@ -154,11 +155,7 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
     assigns = assign(assigns, :page, page)
 
     ~H"""
-    <.link
-      id={@id}
-      navigate={@page.path}
-      class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow border border-base-content/5"
-    >
+    <.health_tile_link id={@id} navigate={@page.path}>
       <div class="card-body p-4 flex flex-col justify-between h-full">
         <div class="flex items-center justify-between gap-2">
           <span class="font-medium text-sm truncate">{AdminNav.page_label(@page)}</span>
@@ -190,7 +187,7 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
           </div>
         </div>
       </div>
-    </.link>
+    </.health_tile_link>
     """
   end
 
@@ -203,11 +200,7 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
     assigns = assign(assigns, :page, page)
 
     ~H"""
-    <.link
-      id={@id}
-      navigate={@page.path}
-      class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow border border-base-content/5"
-    >
+    <.health_tile_link id={@id} navigate={@page.path}>
       <div class="card-body p-4 flex flex-col justify-between h-full">
         <div class="flex items-center justify-between gap-2">
           <span class="font-medium text-sm truncate">{AdminNav.page_label(@page)}</span>
@@ -231,7 +224,7 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
           <% end %>
         </div>
       </div>
-    </.link>
+    </.health_tile_link>
     """
   end
 
@@ -243,11 +236,7 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
     assigns = assign(assigns, :page, page)
 
     ~H"""
-    <.link
-      id={@id}
-      navigate={@page.path}
-      class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow border border-base-content/5"
-    >
+    <.health_tile_link id={@id} navigate={@page.path}>
       <div class="card-body p-4 flex flex-col justify-between h-full">
         <div class="flex items-center justify-between gap-2">
           <span class="font-medium text-sm truncate">{AdminNav.page_label(@page)}</span>
@@ -269,6 +258,23 @@ defmodule MydiaWeb.DashboardLive.HealthComponents do
           </span>
         </div>
       </div>
+    </.health_tile_link>
+    """
+  end
+
+  # The shell every System Health tile shares. The tiles are links, so they
+  # tilt like the Home page's other clickable cards.
+  attr :id, :string, default: nil
+  attr :navigate, :string, required: true
+  slot :inner_block, required: true
+
+  defp health_tile_link(assigns) do
+    ~H"""
+    <.link id={@id} navigate={@navigate} class="hover-3d grid w-full">
+      <div class="card bg-base-100 shadow-sm border border-base-content/5 h-full">
+        {render_slot(@inner_block)}
+      </div>
+      <Components.hover_3d_zones />
     </.link>
     """
   end

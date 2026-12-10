@@ -70,6 +70,25 @@ defmodule MydiaWeb.DashboardLive.ComponentsTest do
              |> LazyHTML.query("#qa-tilt > .card.border-warning")
              |> Enum.count() == 1
     end
+
+    test "every System Health tile tilts like the other Home tiles" do
+      rollup = %Rollup{healthy: 1, unhealthy: 0, unknown: 0, total: 1, state: :ok}
+
+      html =
+        render_component(&HealthComponents.system_health_widget/1,
+          clients_rollup: rollup,
+          indexers_rollup: rollup,
+          media_servers_rollup: rollup,
+          duplicates_state: :none,
+          duplicates_count: 0,
+          trash_summary: %{count: 0, bytes: 0}
+        )
+
+      for id <-
+            ~w(health-tile-clients health-tile-indexers health-tile-media-servers health-tile-duplicates health-tile-trash) do
+        assert {"hover-3d" <> _, 9} = tilt(html, id), "#{id} should tilt"
+      end
+    end
   end
 
   test "quick_action_card renders badge and border class when provided" do

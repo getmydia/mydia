@@ -218,6 +218,25 @@ defmodule MydiaWeb.PersonComponentsTest do
       assert class =~ "group-focus-visible:scale-135"
     end
 
+    # A button shrink-wraps its content, which left the avatar flush with the
+    # left edge of its rail slot instead of centred, so the 1.35x pop spent
+    # the rail's whole padding on one side and was clipped there.
+    test "a card spans its slot, so the avatar centres and pops evenly" do
+      member = %{name: "An Actor", character: nil, profile_path: "/a.jpg", tmdb_person_id: 7}
+      unlinked = %{member | tmdb_person_id: nil}
+
+      for {member, event, selector} <- [
+            {member, "show_person", "#cast-person-7-0"},
+            {unlinked, "show_person", "#cast-person-search-0"},
+            {member, nil, "div.text-center"}
+          ] do
+        [class] =
+          member |> render_cast(event) |> LazyHTML.query(selector) |> LazyHTML.attribute("class")
+
+        assert class =~ "w-full", "#{selector} should span its slot"
+      end
+    end
+
     test "a portrait with no link stays still" do
       doc =
         render_cast(
