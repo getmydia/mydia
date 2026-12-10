@@ -316,7 +316,7 @@ msgstr "Odbaci"
 #: lib/mydia_web/live/activity_live/index.ex:186
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:101
 #: lib/mydia_web/live/admin_settings_live/labels.ex:18
-#: lib/mydia_web/live/dashboard_live/index.html.heex:95
+#: lib/mydia_web/live/dashboard_live/index.html.heex:106
 #: lib/mydia_web/live/downloads_live/index.ex:75
 #: lib/mydia_web/live/downloads_live/paths.ex:56
 msgid "Downloads"
@@ -336,7 +336,7 @@ msgstr "Servis za slanje utisaka je privremeno nedostupan. Pokušajte ponovo kas
 
 #: lib/mydia_web/components/layouts.ex:197
 #: lib/mydia_web/components/layouts.ex:671
-#: lib/mydia_web/live/dashboard_live/index.ex:300
+#: lib/mydia_web/live/dashboard_live/index.ex:312
 msgid "Home"
 msgstr "Početna"
 
@@ -420,7 +420,7 @@ msgstr "Film"
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:459
 #: lib/mydia_web/live/calendar_live/index.html.heex:28
 #: lib/mydia_web/live/dashboard_live/components.ex:202
-#: lib/mydia_web/live/dashboard_live/index.html.heex:75
+#: lib/mydia_web/live/dashboard_live/index.html.heex:86
 #: lib/mydia_web/live/discover_live/index.html.heex:47
 #: lib/mydia_web/live/media_live/index.ex:135
 #: lib/mydia_web/live/search_live/index.ex:28
@@ -434,7 +434,7 @@ msgid "Mute/Unmute"
 msgstr "Priguši/Uključi zvuk"
 
 #: lib/mydia_web/components/layouts.ex:213
-#: lib/mydia_web/live/dashboard_live/index.html.heex:171
+#: lib/mydia_web/live/dashboard_live/index.html.heex:182
 #: lib/mydia_web/live/my_requests_live/index.ex:14
 #: lib/mydia_web/live/my_requests_live/index.html.heex:6
 msgid "My Requests"
@@ -575,7 +575,7 @@ msgstr "TV"
 #: lib/mydia_web/live/admin_import_lists_live/modal_components.ex:127
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:84
 #: lib/mydia_web/live/calendar_live/index.html.heex:26
-#: lib/mydia_web/live/dashboard_live/index.html.heex:83
+#: lib/mydia_web/live/dashboard_live/index.html.heex:94
 #: lib/mydia_web/live/discover_live/index.html.heex:53
 #: lib/mydia_web/live/media_live/index.ex:143
 #: lib/mydia_web/live/media_live/index.html.heex:301
@@ -1775,7 +1775,7 @@ msgstr[2] "%{count} učesnika"
 msgid "%{count} removed"
 msgstr "%{count} uklonjeno"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:211
+#: lib/mydia_web/live/dashboard_live/index.html.heex:222
 msgid "%{count} request awaiting review"
 msgid_plural "%{count} requests awaiting review"
 msgstr[0] "%{count} zahtjev čeka na pregled"
@@ -2089,7 +2089,7 @@ msgstr "%{title} je obrisano sa diska."
 msgid "%{title} has been added to your library"
 msgstr "%{title} je dodato u vašu biblioteku"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:750
+#: lib/mydia_web/live/dashboard_live/index.ex:728
 #: lib/mydia_web/live/discover_live/index.ex:784
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:217
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:329
@@ -2112,7 +2112,7 @@ msgstr "%{title} je uklonjeno iz biblioteke (fajlovi su sačuvani)"
 msgid "%{title} removed, but %{files} could not be deleted from disk. Check permissions and remove them manually."
 msgstr "%{title} je uklonjeno, ali %{files} nije moglo biti obrisano sa diska. Provjerite dozvole i uklonite ih ručno."
 
-#: lib/mydia_web/live/dashboard_live/index.ex:827
+#: lib/mydia_web/live/dashboard_live/index.ex:805
 #: lib/mydia_web/live/discover_live/index.ex:847
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:312
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:272
@@ -2244,7 +2244,7 @@ msgstr "Dodaj stavke"
 msgid "Add Items to Collection"
 msgstr "Dodaj stavke u kolekciju"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:181
+#: lib/mydia_web/live/dashboard_live/index.html.heex:192
 #: lib/mydia_web/live/media_live/index.html.heex:117
 msgid "Add Movie"
 msgstr "Dodaj film"
@@ -2253,7 +2253,7 @@ msgstr "Dodaj film"
 msgid "Add Series"
 msgstr "Dodaj seriju"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:190
+#: lib/mydia_web/live/dashboard_live/index.html.heex:201
 msgid "Add TV Show"
 msgstr "Dodaj seriju"
 
@@ -2298,8 +2298,8 @@ msgid "Add to Favorites"
 msgstr "Dodaj u omiljeno"
 
 #: lib/mydia_web/components/add_media_components.ex:249
-#: lib/mydia_web/components/discover_components.ex:430
-#: lib/mydia_web/components/discover_components.ex:431
+#: lib/mydia_web/components/discover_components.ex:464
+#: lib/mydia_web/components/discover_components.ex:465
 #: lib/mydia_web/live/components/trending_detail_modal.ex:230
 #: lib/mydia_web/live/components/trending_detail_modal.ex:235
 msgid "Add to Library"
@@ -2354,7 +2354,7 @@ msgstr "Dodato u omiljeno"
 msgid "Added to your library in the last 30 days."
 msgstr "Dodato u vašu biblioteku u posljednjih 30 dana."
 
-#: lib/mydia_web/components/discover_components.ex:435
+#: lib/mydia_web/components/discover_components.ex:469
 #: lib/mydia_web/live/components/disambiguation_modal_component.ex:86
 #: lib/mydia_web/live/components/manual_search_modal_component.ex:121
 #: lib/mydia_web/live/downloads_live/components.ex:286
@@ -2464,7 +2464,7 @@ msgstr "Sva preuzimanja su uspješno završena"
 msgid "All libraries"
 msgstr "Sve biblioteke"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:454
+#: lib/mydia_web/live/dashboard_live/index.html.heex:469
 msgid "All sections are currently hidden. Choose which widgets to show to customize your dashboard."
 msgstr "Sve sekcije su trenutno skrivene. Izaberite koje vidžete želite da prikažete kako biste prilagodili kontrolnu tablu."
 
@@ -2755,7 +2755,7 @@ msgstr "Stavite ovo izdanje na crnu listu, uklonite preuzimanje i njegove podatk
 msgid "Blocked"
 msgstr "Blokirano"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:477
+#: lib/mydia_web/live/dashboard_live/index.html.heex:492
 msgid "Browse Discover"
 msgstr "Pregledaj pretragu"
 
@@ -3151,7 +3151,7 @@ msgstr "Komedija"
 msgid "Comfortable"
 msgstr "Udobno"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:416
+#: lib/mydia_web/live/dashboard_live/index.html.heex:431
 msgid "Coming Soon"
 msgstr "Uskoro"
 
@@ -3274,7 +3274,7 @@ msgstr "Kopiraj kod"
 msgid "Copy stream link"
 msgstr "Kopiraj link za strimovanje"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:368
+#: lib/mydia_web/live/dashboard_live/index.ex:380
 #: lib/mydia_web/live/discover_live/index.ex:473
 msgid "Could not add that item"
 msgstr "Nije moguće dodati tu stavku"
@@ -3331,7 +3331,7 @@ msgstr "Nije moguće kreirati Anime sekciju"
 msgid "Could not create the show: %{reason}"
 msgstr "Nije moguće kreirati seriju: %{reason}"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:314
+#: lib/mydia_web/live/dashboard_live/index.ex:326
 msgid "Could not dismiss that. Please try again."
 msgstr "Nije moguće odbaciti to. Pokušajte ponovo."
 
@@ -3381,7 +3381,7 @@ msgstr "Nije moguće ponovo klasifikovati taj fajl"
 msgid "Could not remove the section"
 msgstr "Nije moguće ukloniti sekciju"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:385
+#: lib/mydia_web/live/dashboard_live/index.ex:397
 #: lib/mydia_web/live/discover_live/index.ex:490
 msgid "Could not request that item"
 msgstr "Nije moguće zatražiti tu stavku"
@@ -3424,8 +3424,8 @@ msgid "Could not save the download audio"
 msgstr "Nije moguće sačuvati jezik zvuka za preuzimanje"
 
 #: lib/mydia_web/live/dashboard_live/home_order.ex:54
-#: lib/mydia_web/live/dashboard_live/index.ex:442
-#: lib/mydia_web/live/dashboard_live/index.ex:473
+#: lib/mydia_web/live/dashboard_live/index.ex:457
+#: lib/mydia_web/live/dashboard_live/index.ex:488
 msgid "Could not save your Home layout."
 msgstr "Nije moguće sačuvati raspored početne stranice."
 
@@ -3500,7 +3500,7 @@ msgstr "Nije moguće preuzeti metapodatke za taj naslov."
 msgid "Couldn't find the imported file for this download."
 msgstr "Nije moguće pronaći uvezeni fajl za ovo preuzimanje."
 
-#: lib/mydia_web/components/discover_components.ex:509
+#: lib/mydia_web/components/discover_components.ex:550
 msgid "Couldn't load more results."
 msgstr "Nije moguće učitati više rezultata."
 
@@ -3803,6 +3803,7 @@ msgstr "Poništi izbor svih"
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:259
 #: lib/mydia_web/live/admin_requests_live/components.ex:140
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:183
 #: lib/mydia_web/live/downloads_live/issue_components.ex:120
 #: lib/mydia_web/live/downloads_live/issue_components.ex:374
 #: lib/mydia_web/live/downloads_live/list_components.ex:405
@@ -4028,7 +4029,7 @@ msgid "Edit Collection"
 msgstr "Uredi kolekciju"
 
 #: lib/mydia_web/live/dashboard_live/index.html.heex:14
-#: lib/mydia_web/live/dashboard_live/index.html.heex:463
+#: lib/mydia_web/live/dashboard_live/index.html.heex:478
 msgid "Edit Home"
 msgstr "Uredi početnu"
 
@@ -4227,7 +4228,7 @@ msgid "Failed to add: %{errors}"
 msgstr "Dodavanje nije uspjelo: %{errors}"
 
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:417
-#: lib/mydia_web/live/dashboard_live/index.ex:765
+#: lib/mydia_web/live/dashboard_live/index.ex:743
 msgid "Failed to add: %{reason}"
 msgstr "Dodavanje nije uspjelo: %{reason}"
 
@@ -4271,7 +4272,7 @@ msgstr "Brisanje titla nije uspjelo: %{reason}"
 msgid "Failed to dismiss download"
 msgstr "Odbacivanje preuzimanja nije uspjelo"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:776
+#: lib/mydia_web/live/dashboard_live/index.ex:754
 #: lib/mydia_web/live/discover_live/index.ex:810
 msgid "Failed to fetch metadata: %{reason}"
 msgstr "Preuzimanje metapodataka nije uspjelo: %{reason}"
@@ -4622,17 +4623,17 @@ msgid "Get the app"
 msgstr "Preuzmi aplikaciju"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:57
-#: lib/mydia_web/live/dashboard_live/index.html.heex:473
+#: lib/mydia_web/live/dashboard_live/index.html.heex:488
 msgid "Getting Started"
 msgstr "Početak rada"
 
-#: lib/mydia_web/components/discover_components.ex:449
+#: lib/mydia_web/components/discover_components.ex:487
 #: lib/mydia_web/live/components/trending_detail_modal.ex:483
 #: lib/mydia_web/live/components/trending_detail_modal.ex:485
 msgid "Go to Movie"
 msgstr "Idi na film"
 
-#: lib/mydia_web/components/discover_components.ex:449
+#: lib/mydia_web/components/discover_components.ex:487
 #: lib/mydia_web/live/components/trending_detail_modal.ex:484
 msgid "Go to Show"
 msgstr "Idi na seriju"
@@ -4681,7 +4682,7 @@ msgstr "HDR format"
 msgid "Health"
 msgstr "Stanje sistema"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:142
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:146
 msgid "Health status for clients, indexers, media servers, duplicates, and trash"
 msgstr "Status ispravnosti klijenata, indeksera, medijskih servera, duplikata i korpe za otpatke"
 
@@ -4751,8 +4752,8 @@ msgstr "Identifikacija fajlova"
 msgid "Identity mismatch"
 msgstr "Nepodudaranje identiteta"
 
-#: lib/mydia_web/components/discover_components.ex:117
 #: lib/mydia_web/components/discover_components.ex:118
+#: lib/mydia_web/components/discover_components.ex:119
 #: lib/mydia_web/live/admin_download_clients_live/components.ex:238
 #: lib/mydia_web/live/admin_download_clients_live/download_client_modal_components.ex:37
 #: lib/mydia_web/live/admin_quality_profiles_live/standards_tab.ex:438
@@ -4766,7 +4767,7 @@ msgstr "Ignoriši"
 msgid "Import All"
 msgstr "Uvezi sve"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:199
+#: lib/mydia_web/live/dashboard_live/index.html.heex:210
 msgid "Import Files"
 msgstr "Uvezi fajlove"
 
@@ -4858,7 +4859,7 @@ msgstr "U bioskopima"
 msgid "In progress"
 msgstr "U toku"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:134
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:135
 msgid "In your country"
 msgstr "U vašoj državi"
 
@@ -5042,7 +5043,7 @@ msgstr "Skeniranje biblioteke nije uspjelo: %{error}"
 msgid "Library scan started..."
 msgstr "Skeniranje biblioteke je započeto..."
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:125
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:126
 msgid "Library stats"
 msgstr "Statistika biblioteke"
 
@@ -5071,8 +5072,8 @@ msgstr "Učitaj više"
 msgid "Loading details..."
 msgstr "Učitavanje detalja..."
 
-#: lib/mydia_web/components/poster_card_components.ex:174
-#: lib/mydia_web/components/poster_card_components.ex:210
+#: lib/mydia_web/components/poster_card_components.ex:181
+#: lib/mydia_web/components/poster_card_components.ex:218
 msgid "Loading titles"
 msgstr "Učitavanje naslova"
 
@@ -5343,7 +5344,7 @@ msgstr "Više radnji"
 msgid "More file actions"
 msgstr "Više radnji za fajl"
 
-#: lib/mydia_web/components/discover_components.ex:322
+#: lib/mydia_web/components/discover_components.ex:330
 msgid "More like this"
 msgstr "Slično ovome"
 
@@ -5377,7 +5378,7 @@ msgstr "Pretraga filma"
 msgid "Movie re-scan failed unexpectedly"
 msgstr "Neočekivana greška pri ponovnom skeniranju filma"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:139
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:143
 msgid "Movies, TV shows, downloads, and storage counters"
 msgstr "Brojači filmova, serija, preuzimanja i skladišta"
 
@@ -5763,11 +5764,11 @@ msgstr "Nijesu pronađeni titlovi"
 msgid "No thanks"
 msgstr "Ne, hvala"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:341
+#: lib/mydia_web/live/dashboard_live/index.html.heex:355
 msgid "No trending TV shows available at the moment."
 msgstr "Trenutno nema dostupnih popularnih serija."
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:284
+#: lib/mydia_web/live/dashboard_live/index.html.heex:296
 msgid "No trending movies available at the moment."
 msgstr "Trenutno nema dostupnih popularnih filmova."
 
@@ -6089,7 +6090,7 @@ msgstr "Kazneni poeni"
 msgid "Pending"
 msgstr "Na čekanju"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:209
+#: lib/mydia_web/live/dashboard_live/index.html.heex:220
 msgid "Pending Requests"
 msgstr "Zahtjevi na čekanju"
 
@@ -6140,7 +6141,7 @@ msgstr "Izaberite tačnu seriju. Potvrđivanjem se ponovo uparuju epizode sa %{p
 msgid "Pick your streaming services"
 msgstr "Izaberite svoje striming servise"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:129
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:130
 msgid "Picked for you"
 msgstr "Odabrano za vas"
 
@@ -6391,11 +6392,11 @@ msgstr[0] "Stavljena je %{count} pretraga u red čekanja, preskočena 1 kojoj ni
 msgstr[1] "Stavljene su %{count} pretrage u red čekanja, preskočena 1 kojoj nije potrebna"
 msgstr[2] "Stavljeno je %{count} pretraga u red čekanja, preskočena 1 kojoj nije potrebna"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:144
+#: lib/mydia_web/live/dashboard_live/index.html.heex:155
 msgid "Quick Actions"
 msgstr "Brze radnje"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:127
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:128
 msgid "Quick actions"
 msgstr "Brze radnje"
 
@@ -6547,47 +6548,47 @@ msgstr "Nedavni događaji i sistemske aktivnosti"
 
 #: lib/mydia_web/live/collection_live/preset_components.ex:139
 #: lib/mydia_web/live/dashboard_live/components.ex:34
-#: lib/mydia_web/live/dashboard_live/index.html.heex:228
+#: lib/mydia_web/live/dashboard_live/index.html.heex:239
 msgid "Recently Added"
 msgstr "Nedavno dodato"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:253
+#: lib/mydia_web/live/dashboard_live/index.html.heex:264
 msgid "Recently Added Movies"
 msgstr "Nedavno dodati filmovi"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:259
+#: lib/mydia_web/live/dashboard_live/index.html.heex:270
 msgid "Recently Added TV Shows"
 msgstr "Nedavno dodate serije"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:377
+#: lib/mydia_web/live/dashboard_live/index.html.heex:392
 msgid "Recently Aired"
 msgstr "Nedavno emitovano"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:128
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:129
 msgid "Recently added"
 msgstr "Nedavno dodato"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:131
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:132
 msgid "Recently added TV shows"
 msgstr "Nedavno dodate serije"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:157
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:161
 msgid "Recently added TV shows only"
 msgstr "Samo nedavno dodate serije"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:130
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:131
 msgid "Recently added movies"
 msgstr "Nedavno dodati filmovi"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:148
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:152
 msgid "Recently added movies and TV shows"
 msgstr "Nedavno dodati filmovi i serije"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:154
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:158
 msgid "Recently added movies only"
 msgstr "Samo nedavno dodati filmovi"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:166
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:170
 msgid "Recently aired and coming soon episodes"
 msgstr "Nedavno emitovane i predstojeće epizode"
 
@@ -6826,14 +6827,14 @@ msgstr "Promijeni redosljed za %{widget}. Koristite tastere sa strelicama za pom
 msgid "Reported path"
 msgstr "Prijavljena putanja"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:153
+#: lib/mydia_web/live/dashboard_live/index.html.heex:164
 #: lib/mydia_web/live/media_live/index.html.heex:103
 #: lib/mydia_web/live/my_requests_live/index.html.heex:13
 #: lib/mydia_web/live/my_requests_live/index.html.heex:78
 msgid "Request Movie"
 msgstr "Zatraži film"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:162
+#: lib/mydia_web/live/dashboard_live/index.html.heex:173
 #: lib/mydia_web/live/media_live/index.html.heex:109
 #: lib/mydia_web/live/my_requests_live/index.html.heex:16
 #: lib/mydia_web/live/my_requests_live/index.html.heex:81
@@ -6845,7 +6846,7 @@ msgstr "Zatraži seriju"
 msgid "Request it"
 msgstr "Zatraži"
 
-#: lib/mydia_web/components/discover_components.ex:408
+#: lib/mydia_web/components/discover_components.ex:441
 #: lib/mydia_web/live/components/trending_detail_modal.ex:216
 msgid "Requested"
 msgstr "Zatraženo"
@@ -6854,7 +6855,7 @@ msgstr "Zatraženo"
 msgid "Requested on %{date}"
 msgstr "Zatraženo %{date}"
 
-#: lib/mydia_web/components/discover_components.ex:406
+#: lib/mydia_web/components/discover_components.ex:439
 msgid "Requesting..."
 msgstr "Slanje zahtjeva..."
 
@@ -6945,7 +6946,7 @@ msgstr[0] "Ponovo pokušava %{count} preuzimanje"
 msgstr[1] "Ponovo pokušava %{count} preuzimanja"
 msgstr[2] "Ponovo pokušava %{count} preuzimanja"
 
-#: lib/mydia_web/components/discover_components.ex:516
+#: lib/mydia_web/components/discover_components.ex:557
 #: lib/mydia_web/components/indexer_components.ex:160
 #: lib/mydia_web/live/discover_live/regional_components.ex:87
 #: lib/mydia_web/live/discover_live/regional_components.ex:176
@@ -7047,7 +7048,7 @@ msgstr "Putanja za čuvanje"
 msgid "Scan a QR code or type a short code"
 msgstr "Skenirajte QR kod ili unesite kratki kod"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:200
+#: lib/mydia_web/live/dashboard_live/index.html.heex:211
 msgid "Scan and import media"
 msgstr "Skeniraj i uvezi medije"
 
@@ -7137,11 +7138,11 @@ msgstr "Pretraži medije"
 msgid "Search Subtitles"
 msgstr "Pretraži titlove"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:182
+#: lib/mydia_web/live/dashboard_live/index.html.heex:193
 msgid "Search and add movies"
 msgstr "Pretraži i dodaj filmove"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:191
+#: lib/mydia_web/live/dashboard_live/index.html.heex:202
 msgid "Search and add series"
 msgstr "Pretraži i dodaj serije"
 
@@ -7546,7 +7547,7 @@ msgstr "Odnos dijeljenja"
 msgid "Shared"
 msgstr "Dijeljeno"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:145
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:149
 msgid "Shortcuts to add, import, or request media"
 msgstr "Prečice za dodavanje, uvoz ili slanje zahtjeva za medije"
 
@@ -7796,7 +7797,7 @@ msgstr "Zaustavljanje"
 
 #: lib/mydia_web/admin_nav.ex:77
 #: lib/mydia_web/controllers/page_html/home.html.heex:45
-#: lib/mydia_web/live/dashboard_live/index.html.heex:113
+#: lib/mydia_web/live/dashboard_live/index.html.heex:124
 msgid "Storage"
 msgstr "Skladište"
 
@@ -7808,11 +7809,11 @@ msgstr "Link za strimovanje"
 msgid "Streaming services"
 msgstr "Striming servisi"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:154
+#: lib/mydia_web/live/dashboard_live/index.html.heex:165
 msgid "Submit a movie request"
 msgstr "Pošalji zahtjev za film"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:163
+#: lib/mydia_web/live/dashboard_live/index.html.heex:174
 msgid "Submit a series request"
 msgstr "Pošalji zahtjev za seriju"
 
@@ -7873,7 +7874,7 @@ msgstr[0] "Uspješno je preimenovan %{count} fajl"
 msgstr[1] "Uspješno su preimenovana %{count} fajla"
 msgstr[2] "Uspješno je preimenovano %{count} fajlova"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:151
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:155
 msgid "Suggestions from your plugins, such as the Assistant"
 msgstr "Prijedlozi vaših dodataka, kao što je Asistent"
 
@@ -7929,7 +7930,7 @@ msgstr "Sistemske kolekcije se ne mogu uređivati"
 msgid "System collections cannot be pinned to the sidebar"
 msgstr "Sistemske kolekcije se ne mogu zakačiti za bočnu traku"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:126
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:127
 msgid "System health"
 msgstr "Stanje sistema"
 
@@ -8058,14 +8059,14 @@ msgstr "Ta grupa više nije ignorisana."
 msgid "That library is already being imported."
 msgstr "Ta biblioteka se već uvozi."
 
-#: lib/mydia_web/live/dashboard_live/index.ex:619
+#: lib/mydia_web/live/dashboard_live/index.ex:597
 #: lib/mydia_web/live/helpers/media_add_helpers.ex:41
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:90
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:125
 msgid "That library is no longer available. Nothing was added."
 msgstr "Ta biblioteka više nije dostupna. Ništa nije dodato."
 
-#: lib/mydia_web/live/dashboard_live/index.ex:364
+#: lib/mydia_web/live/dashboard_live/index.ex:376
 #: lib/mydia_web/live/discover_live/index.ex:469
 msgid "That media type is not supported."
 msgstr "Taj tip medija nije podržan."
@@ -8394,12 +8395,12 @@ msgid "Total"
 msgstr "Ukupno"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:15
-#: lib/mydia_web/live/dashboard_live/index.html.heex:77
+#: lib/mydia_web/live/dashboard_live/index.html.heex:88
 msgid "Total movies"
 msgstr "Ukupno filmova"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:26
-#: lib/mydia_web/live/dashboard_live/index.html.heex:86
+#: lib/mydia_web/live/dashboard_live/index.html.heex:97
 msgid "Total series"
 msgstr "Ukupno serija"
 
@@ -8428,31 +8429,33 @@ msgstr "Transkodovanje je otkazano"
 msgid "Trending"
 msgstr "U trendu"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:268
 #: lib/mydia_web/live/dashboard_live/index.html.heex:279
-#: lib/mydia_web/live/dashboard_live/index.html.heex:289
+#: lib/mydia_web/live/dashboard_live/index.html.heex:291
+#: lib/mydia_web/live/dashboard_live/index.html.heex:301
 msgid "Trending Movies"
 msgstr "Filmovi u trendu"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:325
-#: lib/mydia_web/live/dashboard_live/index.html.heex:336
-#: lib/mydia_web/live/dashboard_live/index.html.heex:346
+#: lib/mydia_web/live/dashboard_live/index.html.heex:338
+#: lib/mydia_web/live/dashboard_live/index.html.heex:350
+#: lib/mydia_web/live/dashboard_live/index.html.heex:360
 msgid "Trending TV Shows"
 msgstr "Serije u trendu"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:133
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:134
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:68
 msgid "Trending TV shows"
 msgstr "Serije u trendu"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:160
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:164
 msgid "Trending TV shows rail"
 msgstr "Traka serija u trendu"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:132
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:133
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:55
 msgid "Trending movies"
 msgstr "Filmovi u trendu"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:159
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:163
 msgid "Trending movies rail"
 msgstr "Traka filmova u trendu"
 
@@ -8521,7 +8524,7 @@ msgid "Unavailable"
 msgstr "Nedostupno"
 
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:389
-#: lib/mydia_web/live/dashboard_live/index.html.heex:240
+#: lib/mydia_web/live/dashboard_live/index.html.heex:251
 #: lib/mydia_web/live/discover_live/index.html.heex:460
 #: lib/mydia_web/live/plugin_page_live/components.ex:93
 msgid "Undo"
@@ -8645,8 +8648,8 @@ msgstr "Verzija"
 msgid "Video Codec"
 msgstr "Video kodek"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:300
-#: lib/mydia_web/live/dashboard_live/index.html.heex:357
+#: lib/mydia_web/live/dashboard_live/index.html.heex:313
+#: lib/mydia_web/live/dashboard_live/index.html.heex:372
 #: lib/mydia_web/live/dashboard_live/regional_components.ex:47
 msgid "View All"
 msgstr "Prikaži sve"
@@ -8695,7 +8698,7 @@ msgstr "Pogledajte status vaših zahtjeva za medije"
 msgid "View this release on %{indexer}"
 msgstr "Prikaži ovo izdanje na %{indexer}"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:172
+#: lib/mydia_web/live/dashboard_live/index.html.heex:183
 msgid "View your requests"
 msgstr "Prikaži vaše zahtjeve"
 
@@ -8737,7 +8740,7 @@ msgstr "Šta se dogodilo"
 msgid "What happened, what did you expect, or what would make Mydia better?"
 msgstr "Šta se dogodilo, šta ste očekivali ili šta bi učinilo Mydia aplikaciju boljom?"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:163
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:167
 msgid "What's in cinemas and on your streaming services"
 msgstr "Šta je u bioskopima i na vašim striming servisima"
 
@@ -8819,15 +8822,15 @@ msgstr "Imate prilično anime naslova pomiješanih ovdje. Želite li da ih izdvo
 msgid "You haven't submitted any requests yet. Start by searching for media to request!"
 msgstr "Još uvijek nijeste poslali nijedan zahtjev. Započnite pretragom medija koje želite da zatražite!"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:368
+#: lib/mydia_web/live/dashboard_live/index.html.heex:383
 msgid "Your Activity"
 msgstr "Vaša aktivnost"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:452
+#: lib/mydia_web/live/dashboard_live/index.html.heex:467
 msgid "Your Home is empty"
 msgstr "Vaša početna stranica je prazna"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:135
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:136
 msgid "Your activity"
 msgstr "Vaša aktivnost"
 
@@ -8844,7 +8847,7 @@ msgstr "Vaši uređaji"
 msgid "Your media library is empty. Start by adding movies or TV shows!"
 msgstr "Vaša biblioteka medija je prazna. Započnite dodavanjem filmova ili serija!"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:475
+#: lib/mydia_web/live/dashboard_live/index.html.heex:490
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr "Vaša biblioteka medija je prazna. Započnite dodavanjem filmova ili serija."
 
@@ -9261,7 +9264,7 @@ msgstr "→ %{provider} %{id}"
 msgid "→ Local show"
 msgstr "→ Lokalna serija"
 
-#: lib/mydia_web/components/discover_components.ex:437
+#: lib/mydia_web/components/discover_components.ex:471
 #: lib/mydia_web/live/admin_import_lists_live/items_components.ex:157
 #: lib/mydia_web/live/components/trending_detail_modal.ex:234
 msgctxt "add to library"
@@ -9528,7 +9531,7 @@ msgctxt "list column"
 msgid "Status"
 msgstr "Status"
 
-#: lib/mydia_web/components/discover_components.ex:410
+#: lib/mydia_web/components/discover_components.ex:443
 #: lib/mydia_web/live/components/trending_detail_modal.ex:218
 msgctxt "media request"
 msgid "Request"
@@ -10141,7 +10144,7 @@ msgstr[1] "%{count} preuzimanja još uvijek čekaju na ovom klijentu. Brisanjem 
 msgstr[2] "%{count} preuzimanja još uvijek čeka na ovom klijentu. Brisanjem klijenta ona se neće zaustaviti u samom klijentu, a ona koja su još u toku premještaju se na karticu Problemi gdje ih možete očistiti. Ako ponovo dodate klijent koji sadrži ove iste torente, Mydia će ih automatski ponovo preuzeti."
 
 #: lib/mydia_web/live/admin_dashboard_live/plays_chart_components.ex:99
-#: lib/mydia_web/live/dashboard_live/index.html.heex:88
+#: lib/mydia_web/live/dashboard_live/index.html.heex:99
 msgid "%{count} episode"
 msgid_plural "%{count} episodes"
 msgstr[0] "%{count} epizoda"
@@ -17997,12 +18000,12 @@ msgstr "Prikaži sve (%{count})"
 msgid "Shows"
 msgstr "Serije"
 
-#: lib/mydia_web/components/discover_components.ex:560
+#: lib/mydia_web/components/discover_components.ex:601
 #: lib/mydia_web/components/person_components.ex:166
 msgid "Try again"
 msgstr "Pokušaj ponovo"
 
-#: lib/mydia_web/components/discover_components.ex:571
+#: lib/mydia_web/components/discover_components.ex:612
 msgid "No people found"
 msgstr "Nisu pronađene osobe"
 
@@ -18010,7 +18013,7 @@ msgstr "Nisu pronađene osobe"
 msgid "People"
 msgstr "Osobe"
 
-#: lib/mydia_web/components/discover_components.ex:553
+#: lib/mydia_web/components/discover_components.ex:594
 msgid "Could not load people. The metadata service may be unavailable."
 msgstr "Učitavanje osoba nije uspjelo. Servis metapodataka je možda nedostupan."
 
@@ -18054,12 +18057,12 @@ msgstr "Prikaži ignorisane (%{count})"
 msgid "Title ignored"
 msgstr "Naslov je ignorisan"
 
-#: lib/mydia_web/components/discover_components.ex:202
+#: lib/mydia_web/components/discover_components.ex:203
 #: lib/mydia_web/live/components/trending_detail_modal.ex:254
 msgid "Unignore"
 msgstr "Poništi ignorisanje"
 
-#: lib/mydia_web/components/discover_components.ex:106
+#: lib/mydia_web/components/discover_components.ex:107
 msgctxt "discover title state"
 msgid "Ignored"
 msgstr "Ignorisano"
@@ -19667,4 +19670,24 @@ msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/components.ex:176
 msgid "of %{size} (%{percent}%)"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:125
+msgid "Trending hero"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:140
+msgid "Trending movies and TV shows with trailers"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:213
+msgid "Show slide %{number}"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:108
+msgid "Unmute trailer"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:201
+msgid "Pause rotation"
 msgstr ""
