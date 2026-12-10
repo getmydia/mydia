@@ -49,6 +49,19 @@ export function shouldAdvance({ paused, hovered, focused, hidden }) {
   return !(paused || hovered || focused || hidden);
 }
 
+// A finger resting on a touchscreen also fires pointerenter; only a mouse
+// or pen hover should start a trailer.
+export function armsTrailer(pointerType) {
+  return pointerType !== "touch";
+}
+
+// A trailer reply is played only if it answers the request this hover sent:
+// after leaving and coming back, an answer to the earlier hover arrives before
+// the new hover has asked, and must not start playing early.
+export function acceptTrailer({ hovered, requested }, slide, key) {
+  return Boolean(key) && hovered && slide === requested;
+}
+
 // Arrow keys move between slides only while a slide dot has focus, so the
 // action buttons and the page keep their own arrow-key behaviour.
 export function arrowStep(key, onDot) {
@@ -76,20 +89,21 @@ const HeroCarousel = {
     this.hovered = false;
     this.focused = false;
     this.paused = false;
-    this.hoverSlideId = null;
+    this.requestedSlideId = null;
+    this.trailerPointer = false;
     this.trailerTimer = null;
     this.advanceTimer = null;
     this.listeners = [];
     this.index = 0;
 
-    this.listen(this.el, "pointerenter", () => {
+    this.listen(this.el, "pointerenter", (event) => {
       this.hovered = true;
+      this.trailerPointer = armsTrailer(event.pointerType);
       this.armTrailer();
       this.applyLive();
     });
     this.listen(this.el, "pointerleave", () => {
       this.hovered = false;
-      this.hoverSlideId = null;
       this.clearTrailer();
       this.applyLive();
     });
@@ -120,7 +134,8 @@ const HeroCarousel = {
     });
 
     this.handleEvent("hero_trailer", ({ slide, key }) => {
-      if (!key || !this.hovered || slide !== this.hoverSlideId) return;
+      const state = { hovered: this.hovered, requested: this.requestedSlideId };
+      if (!acceptTrailer(state, slide, key)) return;
       this.showTrailer(slide, key);
     });
 
@@ -210,11 +225,12 @@ const HeroCarousel = {
 
   armTrailer() {
     window.clearTimeout(this.trailerTimer);
-    if (!this.trailersAllowed) return;
+    this.requestedSlideId = null;
+    if (!this.trailersAllowed || !this.trailerPointer) return;
     const slide = this.slides()[this.active()];
     if (!slide) return;
-    this.hoverSlideId = slide.id;
     this.trailerTimer = window.setTimeout(() => {
+      this.requestedSlideId = slide.id;
       this.pushEvent("hero_trailer", {
         id: slide.dataset.id,
         type: slide.dataset.type,
@@ -248,6 +264,10 @@ const HeroCarousel = {
         NOCOOKIE_ORIGIN,
       );
       unmute.remove();
+      // Firefox sends no focusout when the focused element is removed, so
+      // re-read focus or rotation would stay stopped after the pointer leaves.
+      this.focused = this.el.contains(document.activeElement);
+      this.applyLive();
     });
 
     // The button appears only once the player has loaded, so a click cannot
@@ -263,6 +283,7 @@ const HeroCarousel = {
   clearTrailer() {
     window.clearTimeout(this.trailerTimer);
     this.trailerTimer = null;
+    this.requestedSlideId = null;
     this.el.querySelectorAll("[data-hero-trailer]").forEach((holder) => {
       holder.replaceChildren();
     });

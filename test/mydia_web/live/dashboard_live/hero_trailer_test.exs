@@ -102,6 +102,25 @@ defmodule MydiaWeb.DashboardLive.HeroTrailerTest do
       assert_push_event(view, "hero_trailer", %{key: "k1"})
     end
 
+    test "a hover while the lookup is pending starts no second lookup", ctx do
+      # expect_once: a second relay request would fail the test. The delay
+      # keeps the first lookup in flight while the second hover arrives.
+      stub_detail_videos(
+        ctx.id,
+        :movie,
+        [%{"key" => "k1", "site" => "YouTube", "type" => "Trailer", "official" => true}],
+        delay: 300
+      )
+
+      {:ok, view, _html} = live(ctx.conn, ~p"/")
+      hover(view, ctx.id, ctx.slide)
+      hover(view, ctx.id, ctx.slide)
+      render_async(view, 5_000)
+
+      assert_push_event(view, "hero_trailer", %{key: "k1"})
+      refute_push_event(view, "hero_trailer", %{key: "k1"}, 200)
+    end
+
     test "ignores an id that is not trending and a malformed payload", ctx do
       {:ok, view, _html} = live(ctx.conn, ~p"/")
 

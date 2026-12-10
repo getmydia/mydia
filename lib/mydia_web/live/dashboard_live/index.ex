@@ -514,8 +514,8 @@ defmodule MydiaWeb.DashboardLive.Index do
     end
   end
 
-  def handle_async({:hero_trailer, media_type, id}, result, socket),
-    do: {:noreply, Hero.put_trailer(socket, {media_type, id}, result)}
+  def handle_async(name, result, socket) when elem(name, 0) in [:hero_trailer, :hero_genres],
+    do: {:noreply, Hero.handle_async(name, result, socket)}
 
   def handle_async(:storage_capacity, result, socket),
     do: {:noreply, LibraryStats.put_capacity(socket, result)}

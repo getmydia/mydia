@@ -99,18 +99,34 @@ defmodule MydiaWeb.DashboardLive.Hero do
   end
 
   @doc """
-  Stores the genre names for `media_type` in `:hero_genres`. They are only
-  needed when the hero shows a slide of that type, so a Home without the hero,
-  or a list with no backdrops, costs no lookup.
+  Starts loading the genre names for `media_type`; `store_genres/3` puts them
+  in `:hero_genres`. They are only needed when the hero shows a slide of that
+  type, so a Home without the hero, or a list with no backdrops, costs no
+  lookup. The lookup runs outside the LiveView because a cold cache means a
+  relay call, and the slides render fine without genres meanwhile.
   """
   def put_genres(socket, media_type, items) do
     if :hero in (socket.assigns[:home_widgets] || []) and slides(items) != [] do
-      genres = socket.assigns[:hero_genres] || %{movie: %{}, tv_show: %{}}
-      assign(socket, :hero_genres, Map.put(genres, media_type, genre_names(media_type)))
+      start_async(socket, {:hero_genres, media_type}, fn -> genre_names(media_type) end)
     else
       socket
     end
   end
+
+  @doc "Routes the hero's `start_async` results from the LiveView."
+  def handle_async({:hero_trailer, media_type, id}, result, socket),
+    do: put_trailer(socket, {media_type, id}, result)
+
+  def handle_async({:hero_genres, media_type}, result, socket),
+    do: store_genres(socket, media_type, result)
+
+  @doc "Stores a finished genre lookup. A crashed one leaves the slides without genres."
+  def store_genres(socket, media_type, {:ok, names}) do
+    genres = socket.assigns[:hero_genres] || %{movie: %{}, tv_show: %{}}
+    assign(socket, :hero_genres, Map.put(genres, media_type, names))
+  end
+
+  def store_genres(socket, _media_type, _result), do: socket
 
   @doc """
   Up to #{@genres_per_slide} genre names for `item`, skipping ids the map does
@@ -161,13 +177,22 @@ defmodule MydiaWeb.DashboardLive.Hero do
 
   def request_trailer(socket, _params), do: socket
 
+  # A lookup in flight is marked :pending, so hovering the slide again
+  # before it answers waits for that answer instead of starting another.
   defp send_trailer(socket, item, media_type, id, slide) do
-    case Map.fetch(socket.assigns[:trailer_keys] || %{}, {media_type, id}) do
+    keys = socket.assigns[:trailer_keys] || %{}
+
+    case Map.fetch(keys, {media_type, id}) do
+      {:ok, :pending} ->
+        socket
+
       {:ok, key} ->
         push_event(socket, "hero_trailer", %{slide: slide, key: key})
 
       :error ->
-        start_async(socket, {:hero_trailer, media_type, id}, fn ->
+        socket
+        |> assign(:trailer_keys, Map.put(keys, {media_type, id}, :pending))
+        |> start_async({:hero_trailer, media_type, id}, fn ->
           {slide, lookup_trailer(item, media_type)}
         end)
     end

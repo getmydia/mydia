@@ -185,9 +185,12 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
           </div>
         </div>
       </article>
+      <%!-- On a phone the actions fill the bottom row, so the controls sit
+            top-left there and move beside the actions from sm up. --%>
       <div
         :if={length(@slides) > 1}
-        class="absolute bottom-4 right-4 md:bottom-6 md:right-6 flex items-center gap-1.5"
+        data-hero-controls
+        class="absolute top-3 left-3 sm:top-auto sm:left-auto sm:bottom-4 sm:right-4 md:bottom-6 md:right-6 flex items-center gap-1.5"
       >
         <%!-- A toggle: the label stays, the hook flips aria-pressed and the
               icon. --%>

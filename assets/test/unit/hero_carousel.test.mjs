@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  acceptTrailer,
   arrowStep,
+  armsTrailer,
   liveMode,
   shouldAdvance,
   trailerEmbedUrl,
@@ -62,4 +64,19 @@ test("the embed names the page origin, so the player accepts the unmute command"
   const url = new URL(trailerEmbedUrl("abc", "https://mydia.example:8443"));
   assert.equal(url.searchParams.get("origin"), "https://mydia.example:8443");
   assert.equal(new URL(trailerEmbedUrl("abc")).searchParams.get("origin"), null);
+});
+
+test("only a mouse or pen hover arms a trailer, not a resting finger", () => {
+  assert.equal(armsTrailer("mouse"), true);
+  assert.equal(armsTrailer("pen"), true);
+  assert.equal(armsTrailer("touch"), false);
+});
+
+test("a trailer reply counts only for the request this hover sent", () => {
+  assert.equal(acceptTrailer({ hovered: true, requested: "s1" }, "s1", "k"), true);
+  // Left and came back: the new hover has not sent its request yet.
+  assert.equal(acceptTrailer({ hovered: true, requested: null }, "s1", "k"), false);
+  assert.equal(acceptTrailer({ hovered: false, requested: "s1" }, "s1", "k"), false);
+  assert.equal(acceptTrailer({ hovered: true, requested: "s1" }, "s2", "k"), false);
+  assert.equal(acceptTrailer({ hovered: true, requested: "s1" }, "s1", null), false);
 });

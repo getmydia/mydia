@@ -315,9 +315,10 @@ defmodule Mydia.MetadataCacheHelpers do
 
   Unlike the warm helpers this leaves `metadata_relay_url` pointing at the
   Bypass server until the test exits, because the lookup it serves happens
-  later, inside the LiveView. Returns the Bypass handle.
+  later, inside the LiveView. `delay: ms` holds the answer back, for a test
+  that needs the lookup still in flight. Returns the Bypass handle.
   """
-  def stub_detail_videos(tmdb_id, media_type, videos) do
+  def stub_detail_videos(tmdb_id, media_type, videos, opts \\ []) do
     bypass = Bypass.open()
     previous_metadata_relay_url = Application.get_env(:mydia, :metadata_relay_url)
     Application.put_env(:mydia, :metadata_relay_url, "http://localhost:#{bypass.port}")
@@ -335,6 +336,8 @@ defmodule Mydia.MetadataCacheHelpers do
         else: {"/tmdb/movies/#{tmdb_id}", "title"}
 
     Bypass.expect_once(bypass, "GET", path, fn conn ->
+      if delay = opts[:delay], do: Process.sleep(delay)
+
       body = %{
         "id" => tmdb_id,
         title_key => "Source",

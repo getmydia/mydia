@@ -107,6 +107,7 @@ defmodule MydiaWeb.DashboardLive.HeroTest do
 
     test "shows the genre names, year and rating", ctx do
       {:ok, view, _html} = live(ctx.conn, ~p"/")
+      render_async(view)
 
       [first | _] = ctx.movies
       slide = "#hero-movie-slide-#{first["id"]}"
@@ -233,9 +234,47 @@ defmodule MydiaWeb.DashboardLive.HeroTest do
     {:ok, view, _html} = live(log_in_user(conn, user), ~p"/")
 
     render_hook(view, "toggle_home_widget", %{"key" => "hero"})
+    render_async(view)
 
     slide = "#hero-movie-slide-#{item["id"]}"
     assert has_element?(view, "#{slide} [data-role=hero-meta]", "Action")
+  end
+
+  test "a slow genre lookup does not hold back the trending lists", %{conn: conn} do
+    item = movie(%{})
+    warm_trending_cache(:movie, [item])
+    warm_trending_cache(:tv_show, [])
+
+    # Cold genre cache, answered by a relay that takes a second.
+    Mydia.Metadata.Cache.delete("genres:movie")
+    bypass = Bypass.open()
+    previous = Application.get_env(:mydia, :metadata_relay_url)
+    Application.put_env(:mydia, :metadata_relay_url, "http://localhost:#{bypass.port}")
+
+    on_exit(fn ->
+      Mydia.Metadata.Cache.delete("genres:movie")
+
+      if previous,
+        do: Application.put_env(:mydia, :metadata_relay_url, previous),
+        else: Application.delete_env(:mydia, :metadata_relay_url)
+    end)
+
+    Bypass.stub(bypass, "GET", "/tmdb/genre/movie", fn conn ->
+      Process.sleep(1_000)
+
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.resp(200, Jason.encode!(%{"genres" => [%{"id" => 28, "name" => "Action"}]}))
+    end)
+
+    {:ok, view, _html} = live(log_in_user(conn, user_fixture()), ~p"/")
+    {micros, _} = :timer.tc(fn -> render(view) end)
+
+    assert micros < 500_000
+    assert has_element?(view, "#hero-movie-slide-#{item["id"]}")
+
+    render_async(view, 3_000)
+    assert has_element?(view, "#hero-movie-slide-#{item["id"]} [data-role=hero-meta]", "Action")
   end
 
   test "a layout without the hero renders no hero", %{conn: conn} do
