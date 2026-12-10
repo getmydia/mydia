@@ -267,7 +267,9 @@ defmodule MydiaWeb.DashboardLive.Components do
             />
           </div>
           <div class="flex-1 min-w-0">
-            <h3 class="font-semibold truncate">{@title}</h3>
+            <h3 class={["font-semibold", if(@compact, do: "leading-tight", else: "truncate")]}>
+              {@title}
+            </h3>
             <p :if={not @compact} class="text-sm text-base-content/60 truncate">{@description}</p>
           </div>
           <div :if={@badge} class="badge badge-warning shrink-0">{@badge}</div>

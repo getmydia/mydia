@@ -93,7 +93,7 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
     ~H"""
     <div
       id={"hero-#{@side}-skeleton"}
-      class={["skeleton rounded-box aspect-video lg:aspect-[21/9]", @full && "lg:col-span-2"]}
+      class={["skeleton rounded-box", aspect_class(@full), @full && "lg:col-span-2"]}
     >
     </div>
     """
@@ -109,7 +109,8 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
       aria-roledescription="carousel"
       aria-label={@label}
       class={[
-        "relative overflow-hidden rounded-box bg-base-300 aspect-video lg:aspect-[21/9]",
+        "relative overflow-hidden rounded-box bg-base-300",
+        aspect_class(@full),
         @full && "lg:col-span-2"
       ]}
     >
@@ -139,7 +140,7 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
           class="absolute inset-0 overflow-hidden"
         >
         </div>
-        <div class="absolute inset-0 bg-gradient-to-t from-base-300/95 via-base-300/50 to-transparent">
+        <div class="absolute inset-0 bg-gradient-to-t from-base-300 via-base-300/60 to-transparent">
         </div>
         <span
           :if={rating(item)}
@@ -149,7 +150,7 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
           <.icon name="hero-star-solid" class="w-3 h-3" />{rating(item)}
         </span>
         <div class="absolute inset-x-0 bottom-0 p-4 md:p-6 flex flex-col gap-1.5">
-          <span class="text-xs font-semibold uppercase tracking-wider text-primary">
+          <span class="badge badge-primary badge-sm font-semibold uppercase tracking-wider">
             {@label}
           </span>
           <h3 class="text-2xl xl:text-3xl font-bold leading-tight line-clamp-2">{item.title}</h3>
@@ -203,6 +204,12 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
     </section>
     """
   end
+
+  # 21:9 suits a carousel that spans the page, or half of a very wide one.
+  # Half of a laptop-width page at 21:9 is too short for the title and
+  # actions, so it stays 16:9 there.
+  defp aspect_class(true), do: "aspect-video lg:aspect-[21/9]"
+  defp aspect_class(false), do: "aspect-video min-[1920px]:aspect-[21/9]"
 
   defp rating(%{vote_average: value}) when is_number(value) and value > 0,
     do: :erlang.float_to_binary(value * 1.0, decimals: 1)
