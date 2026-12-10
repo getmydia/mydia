@@ -54,6 +54,57 @@ defmodule Mydia.Media.Stats do
   end
 
   @doc """
+  Counts items of `type` added to the library at or after `since`.
+
+  Takes the same `:exclude_*` options as `count_movies/2`.
+  """
+  @spec count_added_since(Scope.t(), String.t(), DateTime.t(), keyword()) :: non_neg_integer()
+  def count_added_since(%Scope{} = scope, type, %DateTime{} = since, opts \\ [])
+      when type in ["movie", "tv_show"] do
+    since = DateTime.truncate(since, :second)
+
+    count_media_items(
+      scope,
+      opts
+      |> Keyword.take([:exclude_categories, :exclude_queries])
+      |> Keyword.merge(
+        type: type,
+        base_query: from(m in MediaItem, where: m.inserted_at >= ^since)
+      )
+    )
+  end
+
+  @doc """
+  Counts episodes of the shows `scope` can see that have a file.
+
+  Linked through `media_file_episodes` and `MediaFile.versions/0`, the same
+  rule `episode_state_counts/0` uses, so every episode of a multi-episode file
+  counts once and trashed files and extras do not count.
+  """
+  @spec count_downloaded_episodes(Scope.t(), keyword()) :: non_neg_integer()
+  def count_downloaded_episodes(%Scope{} = scope, opts \\ []) do
+    shows =
+      MediaItem
+      |> Restrictions.apply(scope)
+      |> Queries.apply_media_item_filters(
+        opts
+        |> Keyword.take([:exclude_categories, :exclude_queries])
+        |> Keyword.put(:type, "tv_show")
+      )
+      |> select([m], m.id)
+
+    from(mf in MediaFile.versions(),
+      join: mfe in MediaFileEpisode,
+      on: mfe.media_file_id == mf.id,
+      join: e in Episode,
+      on: e.id == mfe.episode_id,
+      where: e.media_item_id in subquery(shows),
+      select: count(mfe.episode_id, :distinct)
+    )
+    |> Repo.one()
+  end
+
+  @doc """
   Counts library items with no derived content rating.
 
   An active age limit hides every one of these, so the admin UI states the

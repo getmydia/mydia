@@ -93,6 +93,7 @@ defmodule MydiaWeb.DashboardLive.Components do
   attr :value, :any, required: true
   attr :caption, :string, required: true
   attr :navigate, :string, default: nil
+  slot :detail, doc: "extra content under the caption, such as a progress bar"
 
   def stat_tile(assigns) do
     ~H"""
@@ -103,14 +104,96 @@ defmodule MydiaWeb.DashboardLive.Components do
       class="hover-3d grid w-full"
     >
       <div class="card bg-base-100 shadow-sm h-full">
-        <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
+        <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption}>
+          {render_slot(@detail)}
+        </.stat_tile_body>
       </div>
       <.hover_3d_zones />
     </.link>
     <div :if={is_nil(@navigate)} id={@id} class="card bg-base-100 shadow-sm">
-      <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption} />
+      <.stat_tile_body icon={@icon} label={@label} value={@value} caption={@caption}>
+        {render_slot(@detail)}
+      </.stat_tile_body>
     </div>
     """
+  end
+
+  @doc """
+  The Storage tile's stacked bar and legend.
+
+  With capacity known, segments are shares of the whole volume set, and space
+  used by files outside the library shows as "Other files" so the bar adds up
+  on a shared disk. Without it, segments are shares of what the library uses.
+  """
+  attr :breakdown, :map, required: true
+  attr :capacity, :any, required: true, doc: "nil while measuring, then {:ok, map} or :unknown"
+
+  def storage_bar(assigns) do
+    assigns = assign(assigns, :segments, storage_segments(assigns.breakdown, assigns.capacity))
+
+    ~H"""
+    <div :if={@segments != []} id="storage-bar" class="mt-3">
+      <div class="flex h-2 w-full rounded-full overflow-hidden bg-base-200">
+        <div
+          :for={seg <- @segments}
+          id={"storage-bar-#{seg.key}"}
+          class={["h-full", seg.class]}
+          style={"width: #{seg.percent}%"}
+          title={seg.label}
+        >
+        </div>
+      </div>
+      <ul class="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs text-base-content/60">
+        <li :for={seg <- @segments} class="flex items-center gap-1">
+          <span class={["inline-block w-2 h-2 rounded-full", seg.class]}></span>{seg.label}
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  @doc "A Movies/TV tile caption: this week's additions, or `fallback` with none."
+  def added_caption(count, _fallback) when is_integer(count) and count > 0,
+    do: ngettext("%{count} added this week", "%{count} added this week", count)
+
+  def added_caption(_count, fallback), do: fallback
+
+  @doc "The Storage tile caption: capacity and percentage when known."
+  def storage_caption({:ok, %{total: total, free: free}}) when total > 0 do
+    gettext("of %{size} (%{percent}%)",
+      size: MydiaWeb.DashboardLive.Text.format_bytes(total),
+      percent: round((total - free) / total * 100)
+    )
+  end
+
+  def storage_caption(_capacity), do: gettext("Total storage used")
+
+  defp storage_segments(breakdown, {:ok, %{total: total, free: free}}) when total > 0 do
+    outside = max(total - free - breakdown.total, 0)
+
+    (library_segments(breakdown, total) ++
+       [
+         segment(:outside, gettext("Other files"), "bg-base-content/30", outside, total),
+         segment(:free, gettext("Free"), "bg-base-300", free, total)
+       ])
+    |> Enum.reject(&(&1.percent == 0))
+  end
+
+  defp storage_segments(%{total: 0}, _capacity), do: []
+
+  defp storage_segments(breakdown, _capacity),
+    do: breakdown |> library_segments(breakdown.total) |> Enum.reject(&(&1.percent == 0))
+
+  defp library_segments(breakdown, whole) do
+    [
+      segment(:movies, gettext("Movies"), "bg-primary", breakdown.movies, whole),
+      segment(:tv, gettext("TV"), "bg-secondary", breakdown.tv, whole),
+      segment(:other, gettext("Other"), "bg-accent", breakdown.other, whole)
+    ]
+  end
+
+  defp segment(key, label, class, bytes, whole) do
+    %{key: key, label: label, class: class, percent: Float.round(bytes / whole * 100, 2)}
   end
 
   # The body is repeated across both branches of stat_tile/1 by way of this
@@ -120,6 +203,7 @@ defmodule MydiaWeb.DashboardLive.Components do
   attr :label, :string, required: true
   attr :value, :any, required: true
   attr :caption, :string, required: true
+  slot :inner_block
 
   defp stat_tile_body(assigns) do
     ~H"""
@@ -129,6 +213,7 @@ defmodule MydiaWeb.DashboardLive.Components do
       </h2>
       <p class="text-3xl font-bold">{@value}</p>
       <p class="text-sm text-base-content/60">{@caption}</p>
+      {render_slot(@inner_block)}
     </div>
     """
   end

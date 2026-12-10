@@ -74,7 +74,7 @@
                 icon="hero-film"
                 label={gettext("Movies")}
                 value={@movie_count}
-                caption={gettext("Total movies")}
+                caption={Components.added_caption(@movies_added_week, gettext("Total movies"))}
                 navigate={~p"/movies"}
               />
               <Components.stat_tile
@@ -82,7 +82,11 @@
                 icon="hero-tv"
                 label={gettext("TV Shows")}
                 value={@tv_show_count}
-                caption={gettext("Total series")}
+                caption={
+                  Components.added_caption(@tv_added_week, gettext("Total series")) <>
+                    " · " <>
+                    ngettext("%{count} episode", "%{count} episodes", @episode_count)
+                }
                 navigate={~p"/tv"}
               />
               <Components.stat_tile
@@ -97,10 +101,17 @@
                 id="stat-tile-storage"
                 icon="hero-circle-stack"
                 label={gettext("Storage")}
-                value={@total_storage}
-                caption={gettext("Total storage used")}
+                value={MydiaWeb.DashboardLive.Text.format_bytes(@storage_breakdown.total)}
+                caption={Components.storage_caption(@storage_capacity)}
                 navigate={if(admin?, do: ~p"/admin/library-paths", else: nil)}
-              />
+              >
+                <:detail>
+                  <Components.storage_bar
+                    breakdown={@storage_breakdown}
+                    capacity={@storage_capacity}
+                  />
+                </:detail>
+              </Components.stat_tile>
             </div>
           <% :system_health -> %>
             <%= if @current_user && @current_user.role == "admin" do %>

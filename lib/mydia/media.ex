@@ -115,6 +115,8 @@ defmodule Mydia.Media do
   defdelegate count_media_items(scope, opts \\ []), to: Mydia.Media.Stats
   defdelegate count_movies(scope, opts \\ []), to: Mydia.Media.Stats
   defdelegate count_tv_shows(scope, opts \\ []), to: Mydia.Media.Stats
+  defdelegate count_added_since(scope, type, since, opts \\ []), to: Mydia.Media.Stats
+  defdelegate count_downloaded_episodes(scope, opts \\ []), to: Mydia.Media.Stats
   defdelegate count_unrated_items(scope), to: Mydia.Media.Stats
   defdelegate episode_state_counts(), to: Mydia.Media.Stats
   defdelegate get_library_status_map(scope), to: Mydia.Media.Stats

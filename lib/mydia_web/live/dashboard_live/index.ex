@@ -13,7 +13,6 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias Mydia.Health.Rollup
   alias Mydia.Media
   alias Mydia.Media.{RecentlyAdded, RemoteFilter}
-  alias Mydia.Library
   alias Mydia.Downloads
   alias Mydia.Metadata
   alias Mydia.Metadata.Ref
@@ -21,7 +20,7 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias Mydia.Accounts.Authorization
   alias MydiaWeb.DashboardLive.Components
   alias MydiaWeb.DashboardLive.ShelfComponents
-  alias MydiaWeb.DashboardLive.{ShelfFeedback, ShelfRail}
+  alias MydiaWeb.DashboardLive.{LibraryStats, ShelfFeedback, ShelfRail}
   alias MydiaWeb.DashboardLive.HomeOrder
   alias MydiaWeb.DashboardLive.HealthComponents
   alias MydiaWeb.DashboardLive.SystemHealth
@@ -33,7 +32,7 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias MydiaWeb.Live.Helpers.PersonModal
 
   import MydiaWeb.DashboardLive.Text,
-    only: [format_bytes: 1, episode_line: 1, request_error_message: 1]
+    only: [episode_line: 1, request_error_message: 1]
 
   # How many trending items each rail keeps after a successful fetch (see the
   # Enum.take/2 calls below). The skeleton grid's `count` must match this or
@@ -79,10 +78,8 @@ defmodule MydiaWeb.DashboardLive.Index do
 
   defp assign_initial_widget_values(socket) do
     socket
-    |> assign(:movie_count, 0)
-    |> assign(:tv_show_count, 0)
+    |> LibraryStats.init()
     |> assign(:active_downloads_count, 0)
-    |> assign(:total_storage, "0 GB")
     |> assign(:recent_episodes, [])
     |> assign(:upcoming_episodes, [])
     |> assign(:recently_added, [])
@@ -129,18 +126,9 @@ defmodule MydiaWeb.DashboardLive.Index do
   end
 
   defp load_widget(socket, :library_stats) do
-    scope = socket.assigns.current_scope
-    opts = MydiaWeb.Live.UserAuth.exclude_opts(socket)
-    movie_count = Media.count_movies(scope, opts)
-    tv_show_count = Media.count_tv_shows(scope, opts)
-    active_downloads_count = Downloads.count_active_downloads()
-    total_storage = Library.total_storage_bytes() |> format_bytes()
-
     socket
-    |> assign(:movie_count, movie_count)
-    |> assign(:tv_show_count, tv_show_count)
-    |> assign(:active_downloads_count, active_downloads_count)
-    |> assign(:total_storage, total_storage)
+    |> LibraryStats.load()
+    |> assign(:active_downloads_count, Downloads.count_active_downloads())
   end
 
   defp load_widget(socket, :system_health) do
@@ -513,6 +501,9 @@ defmodule MydiaWeb.DashboardLive.Index do
       {:noreply, socket}
     end
   end
+
+  def handle_async(:storage_capacity, result, socket),
+    do: {:noreply, LibraryStats.put_capacity(socket, result)}
 
   def handle_async(:duplicate_count, {:ok, count}, socket) when is_integer(count) do
     {:noreply,
