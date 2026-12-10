@@ -62,7 +62,7 @@ do
   fi
 done
 
-# Specs and plans live in Linear: design/ is rejected too, and the error says where they go.
+# Specs and plans live on Board: design/ is rejected too, and the error says where they go.
 design_stderr="$(run_in_repo bash -c '
   mkdir -p design/specs
   echo spec > design/specs/2026-01-01-example-design.md
@@ -70,8 +70,8 @@ design_stderr="$(run_in_repo bash -c '
   ./check-no-scratch-docs.sh
 ' 2>&1)" && note_failure "staged design/ file should fail"
 case "$design_stderr" in
-  *Linear*) ;;
-  *) note_failure "design/ rejection should point at Linear, got: $design_stderr" ;;
+  *Board*) ;;
+  *) note_failure "design/ rejection should point at Board, got: $design_stderr" ;;
 esac
 
 # design/brand/ holds the logo files and the brand guideline, not plans.
