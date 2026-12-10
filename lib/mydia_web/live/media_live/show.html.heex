@@ -106,10 +106,13 @@
               container clips every side anyway, and without it a hidden
               tooltip at the right edge drew a permanent horizontal scrollbar.
               Menus that can reach the column's edge use a top-layer popover
-              (see file_actions/1). --%>
+              (see file_actions/1). px-3, not px-2: rails pull themselves out
+              by 12px (-mx-3) to make room for hover pops, and the narrower
+              padding clipped 4px of that room, cutting off the first cast
+              portrait's ring. --%>
         <div
           id="main-column"
-          class="min-w-0 @7xl:overflow-y-auto @7xl:overflow-x-hidden @7xl:overscroll-contain @7xl:px-2 @7xl:pb-8 @7xl:[scrollbar-gutter:stable]"
+          class="min-w-0 @7xl:overflow-y-auto @7xl:overflow-x-hidden @7xl:overscroll-contain @7xl:px-3 @7xl:pb-8 @7xl:[scrollbar-gutter:stable]"
         >
           <%!-- Title and Basic Info --%>
           <div class="mb-4 md:mb-6">
