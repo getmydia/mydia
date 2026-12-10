@@ -44,9 +44,7 @@ permissions:
 jobs:
   publish:
     name: Publish Flatpak
-    # Pinned: ubuntu-latest moved to 26.04, whose archive has no flatpak
-    # package, so apt-get install fails before anything is published.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     concurrency:
       # Syncing down, committing and syncing back up is a read-modify-write
       # against one shared repo, so two publishes into the same channel must
@@ -61,9 +59,9 @@ jobs:
           ref: ${{ inputs.ref }}
 
       - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak ostree rclone
+        uses: ./.github/actions/flatpak-tools
+        with:
+          packages: flatpak ostree rclone gnupg
 
       - name: Download staged repo
         uses: actions/download-artifact@v8

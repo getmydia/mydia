@@ -1,0 +1,54 @@
+name: Flatpak tools
+description: >-
+  Put flatpak, flatpak-builder and their companions on PATH from the
+  repository's pinned nixpkgs, and let bubblewrap create user namespaces.
+  Needs the repository checked out first.
+
+# Why Nix and not apt: the jobs used to `apt-get install flatpak
+# flatpak-builder`, which tied them to whatever Ubuntu release ubuntu-latest
+# pointed at. When it moved to 26.04, whose archive carries neither package,
+# every Flatpak job failed before building anything. nixpkgs at the flake.lock
+# pin gives the same versions on any runner image, they substitute from
+# cache.nixos.org in seconds, and it is how `./dev player flatpak` resolves
+# flatpak-builder, appstreamcli and xvfb-run on a developer's machine.
+
+inputs:
+  packages:
+    description: >-
+      Space-separated nixpkgs attributes to add to PATH. appstream supplies
+      appstreamcli, which flatpak-builder shells out to during export; without
+      it a build fails at the very last step, after everything has compiled.
+    default: flatpak flatpak-builder appstream xvfb-run
+
+runs:
+  using: composite
+  steps:
+    - name: Install Nix
+      uses: ./.github/actions/nix-ci
+      with:
+        push: 'false'
+        free-disk: 'false'
+
+    - name: Add the tools to PATH
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -euo pipefail
+        attrs=()
+        for p in $PACKAGES; do attrs+=("nixpkgs#$p"); done
+        # --inputs-from . resolves nixpkgs to the flake.lock pin rather than
+        # the registry's moving nixos-unstable. --print-out-paths also lists
+        # the man outputs; a PATH entry without a bin/ is harmless.
+        nix build --no-link --print-out-paths --inputs-from . "${attrs[@]}" \
+          | sed 's|$|/bin|' >> "$GITHUB_PATH"
+
+    - name: Allow unprivileged user namespaces
+      # Ubuntu restricts these through AppArmor from 24.04 on, which breaks
+      # the bubblewrap sandbox flatpak and flatpak-builder run everything in.
+      # nixpkgs' bwrap is not setuid, so it depends on this too.
+      shell: bash
+      run: |
+        if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi

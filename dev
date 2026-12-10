@@ -938,8 +938,8 @@ case "$COMMAND" in
                         exec flatpak run --branch="$flatpak_branch" "$FLATPAK_APP_ID" "${flatpak_passthru[@]}"
                         ;;
                     smoke)
-                        # smoke-test.sh is written for CI, where xvfb-run comes
-                        # from apt. Resolve it the same way as flatpak-builder
+                        # smoke-test.sh is written for CI, where xvfb-run is already
+                        # on PATH (from nixpkgs). Resolve it the same way as flatpak-builder
                         # when the host does not carry it.
                         smoke_cmd=("$ROOT_DIR/player/flatpak/smoke-test.sh" "$flatpak_branch")
                         if ! command -v xvfb-run &> /dev/null; then
