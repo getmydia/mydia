@@ -602,7 +602,9 @@ jobs:
 
   flatpak-build:
     name: Flatpak / Build
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, whose archive has no flatpak or
+    # flatpak-builder package, so apt-get install fails before anything builds.
+    runs-on: ubuntu-24.04
     # mpv, libplacebo and libass account for roughly a third of this; the
     # Flutter build and its Rust cdylib account for the rest.
     timeout-minutes: 90
