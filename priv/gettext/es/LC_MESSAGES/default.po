@@ -314,7 +314,7 @@ msgstr "Descartar"
 #: lib/mydia_web/live/activity_live/index.ex:186
 #: lib/mydia_web/live/admin_plugins_live/capability_summary.ex:101
 #: lib/mydia_web/live/admin_settings_live/labels.ex:18
-#: lib/mydia_web/live/dashboard_live/index.html.heex:95
+#: lib/mydia_web/live/dashboard_live/index.html.heex:106
 #: lib/mydia_web/live/downloads_live/index.ex:75
 #: lib/mydia_web/live/downloads_live/paths.ex:56
 msgid "Downloads"
@@ -334,7 +334,7 @@ msgstr "El servicio de comentarios no está disponible por el momento. Inténtal
 
 #: lib/mydia_web/components/layouts.ex:197
 #: lib/mydia_web/components/layouts.ex:671
-#: lib/mydia_web/live/dashboard_live/index.ex:300
+#: lib/mydia_web/live/dashboard_live/index.ex:312
 msgid "Home"
 msgstr "Inicio"
 
@@ -418,7 +418,7 @@ msgstr "Película"
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:459
 #: lib/mydia_web/live/calendar_live/index.html.heex:28
 #: lib/mydia_web/live/dashboard_live/components.ex:202
-#: lib/mydia_web/live/dashboard_live/index.html.heex:75
+#: lib/mydia_web/live/dashboard_live/index.html.heex:86
 #: lib/mydia_web/live/discover_live/index.html.heex:47
 #: lib/mydia_web/live/media_live/index.ex:135
 #: lib/mydia_web/live/search_live/index.ex:28
@@ -432,7 +432,7 @@ msgid "Mute/Unmute"
 msgstr "Silenciar/Activar sonido"
 
 #: lib/mydia_web/components/layouts.ex:213
-#: lib/mydia_web/live/dashboard_live/index.html.heex:171
+#: lib/mydia_web/live/dashboard_live/index.html.heex:182
 #: lib/mydia_web/live/my_requests_live/index.ex:14
 #: lib/mydia_web/live/my_requests_live/index.html.heex:6
 msgid "My Requests"
@@ -573,7 +573,7 @@ msgstr "TV"
 #: lib/mydia_web/live/admin_import_lists_live/modal_components.ex:127
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:84
 #: lib/mydia_web/live/calendar_live/index.html.heex:26
-#: lib/mydia_web/live/dashboard_live/index.html.heex:83
+#: lib/mydia_web/live/dashboard_live/index.html.heex:94
 #: lib/mydia_web/live/discover_live/index.html.heex:53
 #: lib/mydia_web/live/media_live/index.ex:143
 #: lib/mydia_web/live/media_live/index.html.heex:301
@@ -1738,7 +1738,7 @@ msgstr[1] "%{count} pares"
 msgid "%{count} removed"
 msgstr "%{count} eliminados"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:211
+#: lib/mydia_web/live/dashboard_live/index.html.heex:222
 msgid "%{count} request awaiting review"
 msgid_plural "%{count} requests awaiting review"
 msgstr[0] "%{count} solicitud pendiente de revisión"
@@ -2039,7 +2039,7 @@ msgstr "%{title} eliminado del disco."
 msgid "%{title} has been added to your library"
 msgstr "%{title} se añadió a tu biblioteca"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:750
+#: lib/mydia_web/live/dashboard_live/index.ex:728
 #: lib/mydia_web/live/discover_live/index.ex:784
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:217
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:329
@@ -2062,7 +2062,7 @@ msgstr "%{title} eliminado de la biblioteca (archivos conservados)"
 msgid "%{title} removed, but %{files} could not be deleted from disk. Check permissions and remove them manually."
 msgstr "%{title} eliminado, pero no se pudieron borrar %{files} del disco. Revisa los permisos y bórralos manualmente."
 
-#: lib/mydia_web/live/dashboard_live/index.ex:827
+#: lib/mydia_web/live/dashboard_live/index.ex:805
 #: lib/mydia_web/live/discover_live/index.ex:847
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:312
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:272
@@ -2193,7 +2193,7 @@ msgstr "Añadir elementos"
 msgid "Add Items to Collection"
 msgstr "Añadir elementos a la colección"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:181
+#: lib/mydia_web/live/dashboard_live/index.html.heex:192
 #: lib/mydia_web/live/media_live/index.html.heex:117
 msgid "Add Movie"
 msgstr "Añadir película"
@@ -2202,7 +2202,7 @@ msgstr "Añadir película"
 msgid "Add Series"
 msgstr "Añadir serie"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:190
+#: lib/mydia_web/live/dashboard_live/index.html.heex:201
 msgid "Add TV Show"
 msgstr "Añadir serie"
 
@@ -2247,8 +2247,8 @@ msgid "Add to Favorites"
 msgstr "Añadir a favoritos"
 
 #: lib/mydia_web/components/add_media_components.ex:249
-#: lib/mydia_web/components/discover_components.ex:430
-#: lib/mydia_web/components/discover_components.ex:431
+#: lib/mydia_web/components/discover_components.ex:464
+#: lib/mydia_web/components/discover_components.ex:465
 #: lib/mydia_web/live/components/trending_detail_modal.ex:230
 #: lib/mydia_web/live/components/trending_detail_modal.ex:235
 msgid "Add to Library"
@@ -2302,7 +2302,7 @@ msgstr "Añadido a Favoritos"
 msgid "Added to your library in the last 30 days."
 msgstr "Añadido a tu biblioteca en los últimos 30 días."
 
-#: lib/mydia_web/components/discover_components.ex:435
+#: lib/mydia_web/components/discover_components.ex:469
 #: lib/mydia_web/live/components/disambiguation_modal_component.ex:86
 #: lib/mydia_web/live/components/manual_search_modal_component.ex:121
 #: lib/mydia_web/live/downloads_live/components.ex:286
@@ -2412,7 +2412,7 @@ msgstr "Todas las descargas se completaron correctamente"
 msgid "All libraries"
 msgstr "Todas las bibliotecas"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:454
+#: lib/mydia_web/live/dashboard_live/index.html.heex:469
 msgid "All sections are currently hidden. Choose which widgets to show to customize your dashboard."
 msgstr "Todas las secciones están ocultas. Elige qué widgets mostrar para personalizar tu panel."
 
@@ -2701,7 +2701,7 @@ msgstr "Añade este lanzamiento a la lista de bloqueo, elimina la descarga y sus
 msgid "Blocked"
 msgstr "Bloqueado"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:477
+#: lib/mydia_web/live/dashboard_live/index.html.heex:492
 msgid "Browse Discover"
 msgstr "Ir a Descubrir"
 
@@ -3091,7 +3091,7 @@ msgstr "Comedia"
 msgid "Comfortable"
 msgstr "Cómodo"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:416
+#: lib/mydia_web/live/dashboard_live/index.html.heex:431
 msgid "Coming Soon"
 msgstr "Próximamente"
 
@@ -3214,7 +3214,7 @@ msgstr "Copiar código"
 msgid "Copy stream link"
 msgstr "Copiar enlace de reproducción"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:368
+#: lib/mydia_web/live/dashboard_live/index.ex:380
 #: lib/mydia_web/live/discover_live/index.ex:473
 msgid "Could not add that item"
 msgstr "No se pudo añadir ese elemento"
@@ -3271,7 +3271,7 @@ msgstr "No se pudo crear la sección de anime"
 msgid "Could not create the show: %{reason}"
 msgstr "No se pudo crear la serie: %{reason}"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:314
+#: lib/mydia_web/live/dashboard_live/index.ex:326
 msgid "Could not dismiss that. Please try again."
 msgstr "No se pudo descartar. Inténtalo de nuevo."
 
@@ -3321,7 +3321,7 @@ msgstr "No se pudo reclasificar ese archivo"
 msgid "Could not remove the section"
 msgstr "No se pudo quitar la sección"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:385
+#: lib/mydia_web/live/dashboard_live/index.ex:397
 #: lib/mydia_web/live/discover_live/index.ex:490
 msgid "Could not request that item"
 msgstr "No se pudo solicitar ese elemento"
@@ -3364,8 +3364,8 @@ msgid "Could not save the download audio"
 msgstr "No se pudo guardar el audio de descarga"
 
 #: lib/mydia_web/live/dashboard_live/home_order.ex:54
-#: lib/mydia_web/live/dashboard_live/index.ex:442
-#: lib/mydia_web/live/dashboard_live/index.ex:473
+#: lib/mydia_web/live/dashboard_live/index.ex:457
+#: lib/mydia_web/live/dashboard_live/index.ex:488
 msgid "Could not save your Home layout."
 msgstr "No se pudo guardar el diseño de tu inicio."
 
@@ -3440,7 +3440,7 @@ msgstr "No se pudieron obtener los metadatos de ese título."
 msgid "Couldn't find the imported file for this download."
 msgstr "No se encontró el archivo importado de esta descarga."
 
-#: lib/mydia_web/components/discover_components.ex:509
+#: lib/mydia_web/components/discover_components.ex:550
 msgid "Couldn't load more results."
 msgstr "No se pudieron cargar más resultados."
 
@@ -3739,6 +3739,7 @@ msgstr "Deseleccionar todo"
 
 #: lib/mydia_web/live/admin_plugins_live/components.ex:259
 #: lib/mydia_web/live/admin_requests_live/components.ex:140
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:183
 #: lib/mydia_web/live/downloads_live/issue_components.ex:120
 #: lib/mydia_web/live/downloads_live/issue_components.ex:374
 #: lib/mydia_web/live/downloads_live/list_components.ex:405
@@ -3963,7 +3964,7 @@ msgid "Edit Collection"
 msgstr "Editar colección"
 
 #: lib/mydia_web/live/dashboard_live/index.html.heex:14
-#: lib/mydia_web/live/dashboard_live/index.html.heex:463
+#: lib/mydia_web/live/dashboard_live/index.html.heex:478
 msgid "Edit Home"
 msgstr "Editar inicio"
 
@@ -4161,7 +4162,7 @@ msgid "Failed to add: %{errors}"
 msgstr "No se pudo añadir: %{errors}"
 
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:417
-#: lib/mydia_web/live/dashboard_live/index.ex:765
+#: lib/mydia_web/live/dashboard_live/index.ex:743
 msgid "Failed to add: %{reason}"
 msgstr "No se pudo añadir: %{reason}"
 
@@ -4205,7 +4206,7 @@ msgstr "No se pudo eliminar el subtítulo: %{reason}"
 msgid "Failed to dismiss download"
 msgstr "No se pudo descartar la descarga"
 
-#: lib/mydia_web/live/dashboard_live/index.ex:776
+#: lib/mydia_web/live/dashboard_live/index.ex:754
 #: lib/mydia_web/live/discover_live/index.ex:810
 msgid "Failed to fetch metadata: %{reason}"
 msgstr "No se pudieron obtener los metadatos: %{reason}"
@@ -4555,17 +4556,17 @@ msgid "Get the app"
 msgstr "Obtener la app"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:57
-#: lib/mydia_web/live/dashboard_live/index.html.heex:473
+#: lib/mydia_web/live/dashboard_live/index.html.heex:488
 msgid "Getting Started"
 msgstr "Primeros pasos"
 
-#: lib/mydia_web/components/discover_components.ex:449
+#: lib/mydia_web/components/discover_components.ex:487
 #: lib/mydia_web/live/components/trending_detail_modal.ex:483
 #: lib/mydia_web/live/components/trending_detail_modal.ex:485
 msgid "Go to Movie"
 msgstr "Ir a la película"
 
-#: lib/mydia_web/components/discover_components.ex:449
+#: lib/mydia_web/components/discover_components.ex:487
 #: lib/mydia_web/live/components/trending_detail_modal.ex:484
 msgid "Go to Show"
 msgstr "Ir a la serie"
@@ -4614,7 +4615,7 @@ msgstr "Formato HDR"
 msgid "Health"
 msgstr "Estado"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:142
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:146
 msgid "Health status for clients, indexers, media servers, duplicates, and trash"
 msgstr "Estado de los clientes, indexadores, servidores multimedia, duplicados y papelera"
 
@@ -4684,8 +4685,8 @@ msgstr "Identificando archivos"
 msgid "Identity mismatch"
 msgstr "Identidad no coincide"
 
-#: lib/mydia_web/components/discover_components.ex:117
 #: lib/mydia_web/components/discover_components.ex:118
+#: lib/mydia_web/components/discover_components.ex:119
 #: lib/mydia_web/live/admin_download_clients_live/components.ex:238
 #: lib/mydia_web/live/admin_download_clients_live/download_client_modal_components.ex:37
 #: lib/mydia_web/live/admin_quality_profiles_live/standards_tab.ex:438
@@ -4699,7 +4700,7 @@ msgstr "Ignorar"
 msgid "Import All"
 msgstr "Importar todo"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:199
+#: lib/mydia_web/live/dashboard_live/index.html.heex:210
 msgid "Import Files"
 msgstr "Importar archivos"
 
@@ -4790,7 +4791,7 @@ msgstr "En cines"
 msgid "In progress"
 msgstr "En curso"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:134
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:135
 msgid "In your country"
 msgstr "En tu país"
 
@@ -4974,7 +4975,7 @@ msgstr "Falló el escaneo de la biblioteca: %{error}"
 msgid "Library scan started..."
 msgstr "Escaneo de la biblioteca iniciado..."
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:125
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:126
 msgid "Library stats"
 msgstr "Estadísticas de la biblioteca"
 
@@ -5003,8 +5004,8 @@ msgstr "Cargar más"
 msgid "Loading details..."
 msgstr "Cargando detalles..."
 
-#: lib/mydia_web/components/poster_card_components.ex:174
-#: lib/mydia_web/components/poster_card_components.ex:210
+#: lib/mydia_web/components/poster_card_components.ex:181
+#: lib/mydia_web/components/poster_card_components.ex:218
 msgid "Loading titles"
 msgstr "Cargando títulos"
 
@@ -5272,7 +5273,7 @@ msgstr "Más acciones"
 msgid "More file actions"
 msgstr "Más acciones de archivo"
 
-#: lib/mydia_web/components/discover_components.ex:322
+#: lib/mydia_web/components/discover_components.ex:330
 msgid "More like this"
 msgstr "Más como esto"
 
@@ -5306,7 +5307,7 @@ msgstr "Búsqueda de películas"
 msgid "Movie re-scan failed unexpectedly"
 msgstr "El reescaneo de la película falló inesperadamente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:139
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:143
 msgid "Movies, TV shows, downloads, and storage counters"
 msgstr "Contadores de películas, series, descargas y almacenamiento"
 
@@ -5691,11 +5692,11 @@ msgstr "No se encontraron subtítulos"
 msgid "No thanks"
 msgstr "No, gracias"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:341
+#: lib/mydia_web/live/dashboard_live/index.html.heex:355
 msgid "No trending TV shows available at the moment."
 msgstr "No hay series en tendencia disponibles por el momento."
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:284
+#: lib/mydia_web/live/dashboard_live/index.html.heex:296
 msgid "No trending movies available at the moment."
 msgstr "No hay películas en tendencia disponibles por el momento."
 
@@ -6015,7 +6016,7 @@ msgstr "Penalizaciones"
 msgid "Pending"
 msgstr "Pendiente"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:209
+#: lib/mydia_web/live/dashboard_live/index.html.heex:220
 msgid "Pending Requests"
 msgstr "Solicitudes pendientes"
 
@@ -6064,7 +6065,7 @@ msgstr "Elige la serie correcta. Al confirmar, se vuelven a emparejar los episod
 msgid "Pick your streaming services"
 msgstr "Elige tus servicios de streaming"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:129
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:130
 msgid "Picked for you"
 msgstr "Elegido para ti"
 
@@ -6309,11 +6310,11 @@ msgid_plural "Queued %{count} searches, skipped 1 that does not need one"
 msgstr[0] "Se puso en cola %{count} búsqueda, se omitió 1 que no la necesita"
 msgstr[1] "Se pusieron en cola %{count} búsquedas, se omitió 1 que no la necesita"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:144
+#: lib/mydia_web/live/dashboard_live/index.html.heex:155
 msgid "Quick Actions"
 msgstr "Acciones rápidas"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:127
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:128
 msgid "Quick actions"
 msgstr "Acciones rápidas"
 
@@ -6464,47 +6465,47 @@ msgstr "Eventos recientes y actividad del sistema"
 
 #: lib/mydia_web/live/collection_live/preset_components.ex:139
 #: lib/mydia_web/live/dashboard_live/components.ex:34
-#: lib/mydia_web/live/dashboard_live/index.html.heex:228
+#: lib/mydia_web/live/dashboard_live/index.html.heex:239
 msgid "Recently Added"
 msgstr "Añadido recientemente"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:253
+#: lib/mydia_web/live/dashboard_live/index.html.heex:264
 msgid "Recently Added Movies"
 msgstr "Películas añadidas recientemente"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:259
+#: lib/mydia_web/live/dashboard_live/index.html.heex:270
 msgid "Recently Added TV Shows"
 msgstr "Series añadidas recientemente"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:377
+#: lib/mydia_web/live/dashboard_live/index.html.heex:392
 msgid "Recently Aired"
 msgstr "Emitido recientemente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:128
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:129
 msgid "Recently added"
 msgstr "Añadido recientemente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:131
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:132
 msgid "Recently added TV shows"
 msgstr "Series añadidas recientemente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:157
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:161
 msgid "Recently added TV shows only"
 msgstr "Solo series añadidas recientemente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:130
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:131
 msgid "Recently added movies"
 msgstr "Películas añadidas recientemente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:148
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:152
 msgid "Recently added movies and TV shows"
 msgstr "Películas y series añadidas recientemente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:154
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:158
 msgid "Recently added movies only"
 msgstr "Solo películas añadidas recientemente"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:166
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:170
 msgid "Recently aired and coming soon episodes"
 msgstr "Episodios emitidos recientemente y próximos a emitirse"
 
@@ -6737,14 +6738,14 @@ msgstr "Reordenar %{widget}. Usa las teclas de flecha para mover."
 msgid "Reported path"
 msgstr "Ruta informada"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:153
+#: lib/mydia_web/live/dashboard_live/index.html.heex:164
 #: lib/mydia_web/live/media_live/index.html.heex:103
 #: lib/mydia_web/live/my_requests_live/index.html.heex:13
 #: lib/mydia_web/live/my_requests_live/index.html.heex:78
 msgid "Request Movie"
 msgstr "Solicitar película"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:162
+#: lib/mydia_web/live/dashboard_live/index.html.heex:173
 #: lib/mydia_web/live/media_live/index.html.heex:109
 #: lib/mydia_web/live/my_requests_live/index.html.heex:16
 #: lib/mydia_web/live/my_requests_live/index.html.heex:81
@@ -6756,7 +6757,7 @@ msgstr "Solicitar serie"
 msgid "Request it"
 msgstr "Solicitarla"
 
-#: lib/mydia_web/components/discover_components.ex:408
+#: lib/mydia_web/components/discover_components.ex:441
 #: lib/mydia_web/live/components/trending_detail_modal.ex:216
 msgid "Requested"
 msgstr "Solicitada"
@@ -6765,7 +6766,7 @@ msgstr "Solicitada"
 msgid "Requested on %{date}"
 msgstr "Solicitada el %{date}"
 
-#: lib/mydia_web/components/discover_components.ex:406
+#: lib/mydia_web/components/discover_components.ex:439
 msgid "Requesting..."
 msgstr "Solicitando..."
 
@@ -6853,7 +6854,7 @@ msgid_plural "Retries %{count} downloads"
 msgstr[0] "Reintenta %{count} descarga"
 msgstr[1] "Reintenta %{count} descargas"
 
-#: lib/mydia_web/components/discover_components.ex:516
+#: lib/mydia_web/components/discover_components.ex:557
 #: lib/mydia_web/components/indexer_components.ex:160
 #: lib/mydia_web/live/discover_live/regional_components.ex:87
 #: lib/mydia_web/live/discover_live/regional_components.ex:176
@@ -6954,7 +6955,7 @@ msgstr "Ruta de guardado"
 msgid "Scan a QR code or type a short code"
 msgstr "Escanea un código QR o escribe un código corto"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:200
+#: lib/mydia_web/live/dashboard_live/index.html.heex:211
 msgid "Scan and import media"
 msgstr "Escanear e importar contenido"
 
@@ -7044,11 +7045,11 @@ msgstr "Buscar contenido"
 msgid "Search Subtitles"
 msgstr "Buscar subtítulos"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:182
+#: lib/mydia_web/live/dashboard_live/index.html.heex:193
 msgid "Search and add movies"
 msgstr "Buscar y añadir películas"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:191
+#: lib/mydia_web/live/dashboard_live/index.html.heex:202
 msgid "Search and add series"
 msgstr "Buscar y añadir series"
 
@@ -7451,7 +7452,7 @@ msgstr "Ratio de compartición"
 msgid "Shared"
 msgstr "Compartida"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:145
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:149
 msgid "Shortcuts to add, import, or request media"
 msgstr "Atajos para añadir, importar o solicitar contenido"
 
@@ -7700,7 +7701,7 @@ msgstr "Deteniendo"
 
 #: lib/mydia_web/admin_nav.ex:77
 #: lib/mydia_web/controllers/page_html/home.html.heex:45
-#: lib/mydia_web/live/dashboard_live/index.html.heex:113
+#: lib/mydia_web/live/dashboard_live/index.html.heex:124
 msgid "Storage"
 msgstr "Almacenamiento"
 
@@ -7712,11 +7713,11 @@ msgstr "Enlace de transmisión"
 msgid "Streaming services"
 msgstr "Servicios de streaming"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:154
+#: lib/mydia_web/live/dashboard_live/index.html.heex:165
 msgid "Submit a movie request"
 msgstr "Enviar una solicitud de película"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:163
+#: lib/mydia_web/live/dashboard_live/index.html.heex:174
 msgid "Submit a series request"
 msgstr "Enviar una solicitud de serie"
 
@@ -7774,7 +7775,7 @@ msgid_plural "Successfully renamed %{count} files"
 msgstr[0] "Se renombró correctamente %{count} archivo"
 msgstr[1] "Se renombraron correctamente %{count} archivos"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:151
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:155
 msgid "Suggestions from your plugins, such as the Assistant"
 msgstr "Sugerencias de tus complementos, como el Asistente"
 
@@ -7829,7 +7830,7 @@ msgstr "Las colecciones del sistema no se pueden editar"
 msgid "System collections cannot be pinned to the sidebar"
 msgstr "Las colecciones del sistema no se pueden fijar en la barra lateral"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:126
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:127
 msgid "System health"
 msgstr "Estado del sistema"
 
@@ -7958,14 +7959,14 @@ msgstr "Ese grupo ya no se ignora."
 msgid "That library is already being imported."
 msgstr "Esa biblioteca ya se está importando."
 
-#: lib/mydia_web/live/dashboard_live/index.ex:619
+#: lib/mydia_web/live/dashboard_live/index.ex:597
 #: lib/mydia_web/live/helpers/media_add_helpers.ex:41
 #: lib/mydia_web/live/media_live/show/franchise_events.ex:90
 #: lib/mydia_web/live/media_live/show/recommendation_events.ex:125
 msgid "That library is no longer available. Nothing was added."
 msgstr "Esa biblioteca ya no está disponible. No se añadió nada."
 
-#: lib/mydia_web/live/dashboard_live/index.ex:364
+#: lib/mydia_web/live/dashboard_live/index.ex:376
 #: lib/mydia_web/live/discover_live/index.ex:469
 msgid "That media type is not supported."
 msgstr "Ese tipo de medio no es compatible."
@@ -8290,12 +8291,12 @@ msgid "Total"
 msgstr "Total"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:15
-#: lib/mydia_web/live/dashboard_live/index.html.heex:77
+#: lib/mydia_web/live/dashboard_live/index.html.heex:88
 msgid "Total movies"
 msgstr "Películas en total"
 
 #: lib/mydia_web/controllers/page_html/home.html.heex:26
-#: lib/mydia_web/live/dashboard_live/index.html.heex:86
+#: lib/mydia_web/live/dashboard_live/index.html.heex:97
 msgid "Total series"
 msgstr "Series en total"
 
@@ -8324,31 +8325,33 @@ msgstr "Transcodificación cancelada"
 msgid "Trending"
 msgstr "Tendencias"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:268
 #: lib/mydia_web/live/dashboard_live/index.html.heex:279
-#: lib/mydia_web/live/dashboard_live/index.html.heex:289
+#: lib/mydia_web/live/dashboard_live/index.html.heex:291
+#: lib/mydia_web/live/dashboard_live/index.html.heex:301
 msgid "Trending Movies"
 msgstr "Películas en tendencia"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:325
-#: lib/mydia_web/live/dashboard_live/index.html.heex:336
-#: lib/mydia_web/live/dashboard_live/index.html.heex:346
+#: lib/mydia_web/live/dashboard_live/index.html.heex:338
+#: lib/mydia_web/live/dashboard_live/index.html.heex:350
+#: lib/mydia_web/live/dashboard_live/index.html.heex:360
 msgid "Trending TV Shows"
 msgstr "Series en tendencia"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:133
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:134
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:68
 msgid "Trending TV shows"
 msgstr "Series en tendencia"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:160
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:164
 msgid "Trending TV shows rail"
 msgstr "Carrusel de series en tendencia"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:132
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:133
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:55
 msgid "Trending movies"
 msgstr "Películas en tendencia"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:159
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:163
 msgid "Trending movies rail"
 msgstr "Carrusel de películas en tendencia"
 
@@ -8417,7 +8420,7 @@ msgid "Unavailable"
 msgstr "No disponible"
 
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:389
-#: lib/mydia_web/live/dashboard_live/index.html.heex:240
+#: lib/mydia_web/live/dashboard_live/index.html.heex:251
 #: lib/mydia_web/live/discover_live/index.html.heex:460
 #: lib/mydia_web/live/plugin_page_live/components.ex:93
 msgid "Undo"
@@ -8541,8 +8544,8 @@ msgstr "Versión"
 msgid "Video Codec"
 msgstr "Códec de video"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:300
-#: lib/mydia_web/live/dashboard_live/index.html.heex:357
+#: lib/mydia_web/live/dashboard_live/index.html.heex:313
+#: lib/mydia_web/live/dashboard_live/index.html.heex:372
 #: lib/mydia_web/live/dashboard_live/regional_components.ex:47
 msgid "View All"
 msgstr "Ver todo"
@@ -8591,7 +8594,7 @@ msgstr "Consulta el estado de tus solicitudes de contenido"
 msgid "View this release on %{indexer}"
 msgstr "Ver este lanzamiento en %{indexer}"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:172
+#: lib/mydia_web/live/dashboard_live/index.html.heex:183
 msgid "View your requests"
 msgstr "Ver tus solicitudes"
 
@@ -8633,7 +8636,7 @@ msgstr "Qué ocurrió"
 msgid "What happened, what did you expect, or what would make Mydia better?"
 msgstr "¿Qué ocurrió, qué esperabas o qué mejoraría Mydia?"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:163
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:167
 msgid "What's in cinemas and on your streaming services"
 msgstr "Lo que está en cines y en tus servicios de streaming"
 
@@ -8715,15 +8718,15 @@ msgstr "Tienes bastante anime mezclado aquí. ¿Quieres tenerlo en su propia sec
 msgid "You haven't submitted any requests yet. Start by searching for media to request!"
 msgstr "Aún no has enviado ninguna solicitud. ¡Empieza buscando contenido para solicitar!"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:368
+#: lib/mydia_web/live/dashboard_live/index.html.heex:383
 msgid "Your Activity"
 msgstr "Tu actividad"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:452
+#: lib/mydia_web/live/dashboard_live/index.html.heex:467
 msgid "Your Home is empty"
 msgstr "Tu Inicio está vacío"
 
-#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:135
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:136
 msgid "Your activity"
 msgstr "Tu actividad"
 
@@ -8740,7 +8743,7 @@ msgstr "Tus dispositivos"
 msgid "Your media library is empty. Start by adding movies or TV shows!"
 msgstr "Tu biblioteca de contenido está vacía. ¡Empieza añadiendo películas o series!"
 
-#: lib/mydia_web/live/dashboard_live/index.html.heex:475
+#: lib/mydia_web/live/dashboard_live/index.html.heex:490
 msgid "Your media library is empty. Start by adding movies or TV shows."
 msgstr "Tu biblioteca de contenido está vacía. Empieza añadiendo películas o series."
 
@@ -9154,7 +9157,7 @@ msgstr "→ %{provider} %{id}"
 msgid "→ Local show"
 msgstr "→ Serie local"
 
-#: lib/mydia_web/components/discover_components.ex:437
+#: lib/mydia_web/components/discover_components.ex:471
 #: lib/mydia_web/live/admin_import_lists_live/items_components.ex:157
 #: lib/mydia_web/live/components/trending_detail_modal.ex:234
 msgctxt "add to library"
@@ -9421,7 +9424,7 @@ msgctxt "list column"
 msgid "Status"
 msgstr "Estado"
 
-#: lib/mydia_web/components/discover_components.ex:410
+#: lib/mydia_web/components/discover_components.ex:443
 #: lib/mydia_web/live/components/trending_detail_modal.ex:218
 msgctxt "media request"
 msgid "Request"
@@ -10025,7 +10028,7 @@ msgstr[0] "%{count} descarga sigue esperando a este cliente. Eliminarlo no la de
 msgstr[1] "%{count} descargas siguen esperando a este cliente. Eliminarlo no las detendrá en el propio cliente, y las que aún estén en curso pasan a la pestaña Problemas, donde puedes borrarlas. Si vuelves a añadir un cliente que tenga estos mismos torrents, Mydia los recupera automáticamente."
 
 #: lib/mydia_web/live/admin_dashboard_live/plays_chart_components.ex:99
-#: lib/mydia_web/live/dashboard_live/index.html.heex:88
+#: lib/mydia_web/live/dashboard_live/index.html.heex:99
 msgid "%{count} episode"
 msgid_plural "%{count} episodes"
 msgstr[0] "%{count} episodio"
@@ -17792,12 +17795,12 @@ msgstr ""
 msgid "Shows"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:560
+#: lib/mydia_web/components/discover_components.ex:601
 #: lib/mydia_web/components/person_components.ex:166
 msgid "Try again"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:571
+#: lib/mydia_web/components/discover_components.ex:612
 msgid "No people found"
 msgstr ""
 
@@ -17805,7 +17808,7 @@ msgstr ""
 msgid "People"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:553
+#: lib/mydia_web/components/discover_components.ex:594
 msgid "Could not load people. The metadata service may be unavailable."
 msgstr ""
 
@@ -17849,12 +17852,12 @@ msgstr ""
 msgid "Title ignored"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:202
+#: lib/mydia_web/components/discover_components.ex:203
 #: lib/mydia_web/live/components/trending_detail_modal.ex:254
 msgid "Unignore"
 msgstr ""
 
-#: lib/mydia_web/components/discover_components.ex:106
+#: lib/mydia_web/components/discover_components.ex:107
 msgctxt "discover title state"
 msgid "Ignored"
 msgstr ""
@@ -19445,4 +19448,24 @@ msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/components.ex:176
 msgid "of %{size} (%{percent}%)"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:125
+msgid "Trending hero"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/edit_home_components.ex:140
+msgid "Trending movies and TV shows with trailers"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:213
+msgid "Show slide %{number}"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:108
+msgid "Unmute trailer"
+msgstr ""
+
+#: lib/mydia_web/live/dashboard_live/hero_components.ex:201
+msgid "Pause rotation"
 msgstr ""
