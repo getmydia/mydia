@@ -31,6 +31,10 @@ defmodule Mydia.Library.StorageSummary do
   @doc """
   Bytes used by non-trashed media files, by library type: `:movies` paths,
   `:series` paths (as `tv`), and `:mixed` paths (as `other`).
+
+  Disabled paths are left out, as they are in `capacity/3`: a removed library
+  keeps its file rows, and counting them against volumes that no longer
+  include theirs could push usage past the measured capacity.
   """
   @spec breakdown() :: breakdown()
   def breakdown do
@@ -39,6 +43,7 @@ defmodule Mydia.Library.StorageSummary do
         join: p in LibraryPath,
         on: p.id == f.library_path_id,
         where: is_nil(f.trashed_at),
+        where: p.disabled == false or is_nil(p.disabled),
         group_by: p.type,
         select: {p.type, sum(f.size)}
       )

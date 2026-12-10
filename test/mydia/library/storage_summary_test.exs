@@ -28,6 +28,17 @@ defmodule Mydia.Library.StorageSummaryTest do
       assert Library.storage_breakdown() == %{movies: 100, tv: 50, other: 30, total: 180}
     end
 
+    test "skips disabled library paths, which capacity does not measure either" do
+      enabled = library_path_fixture(%{type: "movies"})
+      disabled = library_path_fixture(%{type: "movies"})
+      media_file_fixture(%{library_path_id: enabled.id, size: 100})
+      media_file_fixture(%{library_path_id: disabled.id, size: 2000})
+
+      disabled |> Ecto.Changeset.change(disabled: true) |> Repo.update!()
+
+      assert Library.storage_breakdown() == %{movies: 100, tv: 0, other: 0, total: 100}
+    end
+
     test "is all zeros with no files" do
       assert Library.storage_breakdown() == %{movies: 0, tv: 0, other: 0, total: 0}
     end
