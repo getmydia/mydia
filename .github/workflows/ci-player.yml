@@ -603,19 +603,29 @@ jobs:
       # which failed this job on every branch at once. Serving them from this
       # repo moves that failure to the change that deletes or renames the file.
       - name: Check the screenshots come from this repo
+        # An XML parser, so an <image> carrying attributes (type="source",
+        # width=...) is checked too rather than skipped by a pattern match.
+        shell: python3 {0}
         run: |
-          prefix=https://raw.githubusercontent.com/getmydia/mydia/master/
-          grep -o '<image>[^<]*</image>' player/flatpak/dev.mydia.player.metainfo.xml \
-            | sed -e 's|<image>||' -e 's|</image>||' \
-            | while read -r url; do
-                case "$url" in
-                  "$prefix"*) ;;
-                  *) echo "::error::$url is not served from this repo; use $prefix<path>"; exit 1 ;;
-                esac
-                path="${url#"$prefix"}"
-                [ -f "$path" ] || { echo "::error::screenshot $path is not in the repo"; exit 1; }
-                echo "ok: $path"
-              done
+          import os, sys
+          import xml.etree.ElementTree as ET
+
+          prefix = "https://raw.githubusercontent.com/getmydia/mydia/master/"
+          root = ET.parse("player/flatpak/dev.mydia.player.metainfo.xml").getroot()
+          images = [(i.text or "").strip() for i in root.iterfind("screenshots/screenshot/image")]
+          if not images:
+              sys.exit("::error::no screenshot images found in the metainfo")
+          failed = False
+          for url in images:
+              if not url.startswith(prefix):
+                  print(f"::error::{url} is not served from this repo; use {prefix}<path>")
+                  failed = True
+              elif not os.path.isfile(url[len(prefix):]):
+                  print(f"::error::screenshot {url[len(prefix):]} is not in the repo")
+                  failed = True
+              else:
+                  print(f"ok: {url[len(prefix):]}")
+          sys.exit(1 if failed else 0)
 
       - name: Validate AppStream metainfo
         run: appstreamcli validate --explain player/flatpak/dev.mydia.player.metainfo.xml
