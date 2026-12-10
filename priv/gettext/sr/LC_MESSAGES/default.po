@@ -306,7 +306,7 @@ msgstr "Претрага"
 #: lib/mydia_web/live/downloads_live/issue_components.ex:322
 #: lib/mydia_web/live/downloads_live/issue_components.ex:400
 #: lib/mydia_web/live/import_media_live/components.ex:307
-#: lib/mydia_web/live/media_live/show.html.heex:333
+#: lib/mydia_web/live/media_live/show.html.heex:336
 msgid "Dismiss"
 msgstr "Одбаци"
 
@@ -398,7 +398,7 @@ msgstr "Одјави се"
 #: lib/mydia_web/live/downloads_live/components.ex:257
 #: lib/mydia_web/live/import_media_live/match_search_modal.ex:143
 #: lib/mydia_web/live/media_live/index.html.heex:409
-#: lib/mydia_web/live/media_live/show.html.heex:274
+#: lib/mydia_web/live/media_live/show.html.heex:277
 #: lib/mydia_web/live/media_live/show/category_events.ex:171
 #: lib/mydia_web/live/media_live/show/components.ex:269
 #: lib/mydia_web/live/media_live/show/helpers.ex:584
@@ -973,7 +973,7 @@ msgstr "Нови резервни кодови"
 msgid "No"
 msgstr "Не"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:226
+#: lib/mydia_web/live/dashboard_live/health_components.ex:219
 #: lib/mydia_web/live/media_live/show/modals.ex:389
 #: lib/mydia_web/live/profile_live/index.html.heex:381
 #: lib/mydia_web/live/search_live/index.html.heex:83
@@ -1619,7 +1619,7 @@ msgstr[0] "%{count} фајл није могао бити увезен"
 msgstr[1] "%{count} фајла нису могла бити увезена"
 msgstr[2] "%{count} фајлова није могло бити увезено"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:262
+#: lib/mydia_web/live/dashboard_live/health_components.ex:251
 msgid "%{count} file · %{size}"
 msgid_plural "%{count} files · %{size}"
 msgstr[0] "%{count} фајл · %{size}"
@@ -1849,7 +1849,7 @@ msgstr[0] "%{count} у застоју"
 msgstr[1] "%{count} у застоју"
 msgstr[2] "%{count} у застоју"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:229
+#: lib/mydia_web/live/dashboard_live/health_components.ex:222
 msgid "%{count} to review"
 msgid_plural "%{count} to review"
 msgstr[0] "%{count} за преглед"
@@ -2016,7 +2016,7 @@ msgstr "%{owned} од %{total}"
 msgid "%{picked} of %{total} selected"
 msgstr "%{picked} од %{total} изабрано"
 
-#: lib/mydia_web/live/media_live/show.html.heex:132
+#: lib/mydia_web/live/media_live/show.html.heex:135
 msgid "%{provider} (pinned)"
 msgstr "%{provider} (закачено)"
 
@@ -2398,7 +2398,7 @@ msgstr "Редослед емитовања"
 msgid "Airing Today"
 msgstr "Емитује се данас"
 
-#: lib/mydia_web/components/person_components.ex:409
+#: lib/mydia_web/components/person_components.ex:413
 #: lib/mydia_web/live/activity_live/index.ex:184
 #: lib/mydia_web/live/activity_live/index.html.heex:60
 #: lib/mydia_web/live/admin_indexers_live/library_browser_components.ex:106
@@ -2922,7 +2922,7 @@ msgid "Checking that your indexers are enabled"
 msgstr "Провера да ли су ваши индексери омогућени"
 
 #: lib/mydia_web/live/admin_indexers_live/flaresolverr_components.ex:211
-#: lib/mydia_web/live/dashboard_live/health_components.ex:221
+#: lib/mydia_web/live/dashboard_live/health_components.ex:214
 #: lib/mydia_web/status_labels.ex:166
 msgid "Checking…"
 msgstr "Провера…"
@@ -3038,7 +3038,7 @@ msgstr[0] "Чишћење %{count} завршеног преузимања и б
 msgstr[1] "Чишћење %{count} завршена преузимања и брисање њихових фајлова са диска"
 msgstr[2] "Чишћење %{count} завршених преузимања и брисање њихових фајлова са диска"
 
-#: lib/mydia_web/live/media_live/show.html.heex:263
+#: lib/mydia_web/live/media_live/show.html.heex:266
 #: lib/mydia_web/live/media_live/show/components.ex:253
 msgid "Click to change category"
 msgstr "Кликните да промените категорију"
@@ -3662,7 +3662,7 @@ msgstr "Ослабљен рад"
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:102
 #: lib/mydia_web/live/downloads_live/index.html.heex:189
 #: lib/mydia_web/live/media_live/index.html.heex:1018
-#: lib/mydia_web/live/media_live/show.html.heex:211
+#: lib/mydia_web/live/media_live/show.html.heex:214
 msgid "Delete"
 msgstr "Обриши"
 
@@ -3927,7 +3927,7 @@ msgstr "Клијент за преузимање"
 
 #: lib/mydia_web/live/activity_live/event_text.ex:46
 #: lib/mydia_web/live/downloads_live/issue_list.ex:30
-#: lib/mydia_web/live/media_live/show.html.heex:319
+#: lib/mydia_web/live/media_live/show.html.heex:322
 msgid "Download failed"
 msgstr "Преузимање није успело"
 
@@ -4051,7 +4051,7 @@ msgstr[2] "Уређивање %{count} ставки. Биће ажурирана
 msgid "Email, GitHub handle, Discord, or anything you prefer"
 msgstr "Емаил, GitHub корисничко име, Дисцорд или било шта друго што желите"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:260
+#: lib/mydia_web/live/dashboard_live/health_components.ex:249
 msgid "Empty"
 msgstr "Празно"
 
@@ -4518,32 +4518,32 @@ msgstr "Довршите пријаву у прозору који се отво
 msgid "Finished"
 msgstr "Завршено"
 
-#: lib/mydia_web/live/media_live/show.html.heex:152
+#: lib/mydia_web/live/media_live/show.html.heex:155
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:29
 msgid "Fix match"
 msgstr "Исправи поклапање"
 
-#: lib/mydia_web/live/media_live/show.html.heex:158
+#: lib/mydia_web/live/media_live/show.html.heex:161
 msgid "Fix match: this is the wrong title"
 msgstr "Исправи поклапање: ово је погрешан наслов"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:281
+#: lib/mydia_web/live/dashboard_live/health_components.ex:287
 msgid "FlareSolverr: checking…"
 msgstr "FlareSolverr: провера…"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:284
+#: lib/mydia_web/live/dashboard_live/health_components.ex:290
 msgid "FlareSolverr: disabled"
 msgstr "FlareSolverr: онемогућен"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:283
+#: lib/mydia_web/live/dashboard_live/health_components.ex:289
 msgid "FlareSolverr: down"
 msgstr "FlareSolverr: ван мреже"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:282
+#: lib/mydia_web/live/dashboard_live/health_components.ex:288
 msgid "FlareSolverr: ok"
 msgstr "FlareSolverr: у реду"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:285
+#: lib/mydia_web/live/dashboard_live/health_components.ex:291
 msgid "FlareSolverr: unknown"
 msgstr "FlareSolverr: непознато"
 
@@ -5805,7 +5805,7 @@ msgstr "Није медијски садржај (%{detail})"
 msgid "Not set"
 msgstr "Није подешено"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:111
+#: lib/mydia_web/live/dashboard_live/health_components.ex:112
 msgid "Not set up"
 msgstr "Није подешено"
 
@@ -6487,8 +6487,8 @@ msgstr "Поново скенирај"
 msgid "Re-scan complete! %{details}"
 msgstr "Поновно скенирање је завршено! %{details}"
 
-#: lib/mydia_web/live/media_live/show.html.heex:164
-#: lib/mydia_web/live/media_live/show.html.heex:175
+#: lib/mydia_web/live/media_live/show.html.heex:167
+#: lib/mydia_web/live/media_live/show.html.heex:178
 msgid "Re-scan files"
 msgstr "Поново скенирај фајлове"
 
@@ -6621,11 +6621,11 @@ msgstr "Може се вратити из Подешавања > Корпа за
 msgid "Refresh"
 msgstr "Освежи"
 
-#: lib/mydia_web/live/media_live/show.html.heex:127
+#: lib/mydia_web/live/media_live/show.html.heex:130
 msgid "Refresh keeps this show on this provider. Use Fix match to move it."
 msgstr "Освежавање задржава ову серију на овом провајдеру. Користите Исправи поклапање да бисте је преместили."
 
-#: lib/mydia_web/live/media_live/show.html.heex:143
+#: lib/mydia_web/live/media_live/show.html.heex:146
 msgid "Refresh metadata"
 msgstr "Освежи метаподатке"
 
@@ -6796,8 +6796,8 @@ msgstr "Преименуј фајлове"
 
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:286
 #: lib/mydia_web/live/admin_library_paths_live/maintenance_modals.ex:20
-#: lib/mydia_web/live/media_live/show.html.heex:186
-#: lib/mydia_web/live/media_live/show.html.heex:192
+#: lib/mydia_web/live/media_live/show.html.heex:189
+#: lib/mydia_web/live/media_live/show.html.heex:195
 msgid "Rename files"
 msgstr "Преименуј фајлове"
 
@@ -7482,7 +7482,7 @@ msgstr "Изаберите..."
 msgid "Selected Release"
 msgstr "Изабрано издање"
 
-#: lib/mydia_web/live/media_live/show.html.heex:340
+#: lib/mydia_web/live/media_live/show.html.heex:343
 msgid "Sending to download client"
 msgstr "Слање клијенту за преузимање"
 
@@ -7912,7 +7912,7 @@ msgstr "Синхронизовано: преузето %{pulled}, послато
 msgid "Synopsis"
 msgstr "Синопсис"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:93
+#: lib/mydia_web/live/dashboard_live/health_components.ex:94
 msgid "System Health"
 msgstr "Стање система"
 
@@ -7953,7 +7953,7 @@ msgstr "TV серија"
 #: lib/mydia_web/live/collection_live/rule_labels.ex:27
 #: lib/mydia_web/live/components/manual_search_modal_component.ex:117
 #: lib/mydia_web/live/import_media_live/match_search_modal.ex:142
-#: lib/mydia_web/live/media_live/show.html.heex:275
+#: lib/mydia_web/live/media_live/show.html.heex:278
 #: lib/mydia_web/live/media_live/show/category_events.ex:174
 #: lib/mydia_web/live/media_live/show/components.ex:270
 #: lib/mydia_web/live/media_live/show/helpers.ex:592
@@ -8515,7 +8515,7 @@ msgstr "Унос кода захтева новији плејер. На ста�
 msgid "Unable to load results"
 msgstr "Није могуће учитати резултате"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:224
+#: lib/mydia_web/live/dashboard_live/health_components.ex:217
 msgid "Unavailable"
 msgstr "Недоступно"
 
@@ -8896,7 +8896,7 @@ msgstr "било који услов"
 msgid "any condition (OR)"
 msgstr "било који услов (ИЛИ)"
 
-#: lib/mydia_web/components/person_components.ex:326
+#: lib/mydia_web/components/person_components.ex:330
 msgid "as %{character}"
 msgstr "као %{character}"
 
@@ -13006,7 +13006,7 @@ msgstr "За 365 дана"
 msgid "In 90 days"
 msgstr "За 90 дана"
 
-#: lib/mydia_web/components/person_components.ex:417
+#: lib/mydia_web/components/person_components.ex:421
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:640
 #: lib/mydia_web/live/admin_import_lists_live/items_components.ex:49
 msgid "In library"
@@ -17451,8 +17451,8 @@ msgstr "Премести"
 
 #: lib/mydia_web/live/library_move_component.ex:292
 #: lib/mydia_web/live/media_live/index.html.heex:1007
-#: lib/mydia_web/live/media_live/show.html.heex:197
-#: lib/mydia_web/live/media_live/show.html.heex:203
+#: lib/mydia_web/live/media_live/show.html.heex:200
+#: lib/mydia_web/live/media_live/show.html.heex:206
 msgid "Move to library"
 msgstr "Премести у библиотеку"
 
@@ -17944,14 +17944,14 @@ msgstr "Затвори филтере"
 msgid "Show filters"
 msgstr "Прикажи филтере"
 
-#: lib/mydia_web/components/person_components.ex:518
+#: lib/mydia_web/components/person_components.ex:522
 msgid "%{count} credit"
 msgid_plural "%{count} credits"
 msgstr[0] "%{count} заслуга"
 msgstr[1] "%{count} заслуге"
 msgstr[2] "%{count} заслуга"
 
-#: lib/mydia_web/components/person_components.ex:491
+#: lib/mydia_web/components/person_components.ex:495
 msgid "%{count} ep"
 msgid_plural "%{count} eps"
 msgstr[0] "%{count} епизода"
@@ -17965,15 +17965,15 @@ msgstr[0] "%{count} ставка у вашој библиотеци"
 msgstr[1] "%{count} ставке у вашој библиотеци"
 msgstr[2] "%{count} ставки у вашој библиотеци"
 
-#: lib/mydia_web/components/person_components.ex:508
+#: lib/mydia_web/components/person_components.ex:512
 msgid "Born %{year}"
 msgstr "Рођен/а %{year}. године"
 
-#: lib/mydia_web/components/person_components.ex:502
+#: lib/mydia_web/components/person_components.ex:506
 msgid "Born %{year} in %{place}"
 msgstr "Рођен/а %{year}. године у месту %{place}"
 
-#: lib/mydia_web/components/person_components.ex:511
+#: lib/mydia_web/components/person_components.ex:515
 msgid "Born in %{place}"
 msgstr "Рођен/а у месту %{place}"
 
@@ -17985,7 +17985,7 @@ msgstr "Учитавање детаља за %{name} није успело."
 msgid "Read more"
 msgstr "Прочитај више"
 
-#: lib/mydia_web/components/person_components.ex:460
+#: lib/mydia_web/components/person_components.ex:464
 msgid "Show all %{count}"
 msgstr "Прикажи све (%{count})"
 
@@ -19269,14 +19269,14 @@ msgstr "за %{count}х"
 msgid "for %{count}m"
 msgstr "за %{count}м"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:41
+#: lib/mydia_web/live/dashboard_live/health_components.ex:42
 msgid "%{count} problem is stopping Mydia from working"
 msgid_plural "%{count} problems are stopping Mydia from working"
 msgstr[0] "%{count} проблем спречава Mydia да ради"
 msgstr[1] "%{count} проблема спречавају Mydia да ради"
 msgstr[2] "%{count} проблема спречава Mydia да ради"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:68
+#: lib/mydia_web/live/dashboard_live/health_components.ex:69
 msgid "Fix"
 msgstr "Поправи"
 

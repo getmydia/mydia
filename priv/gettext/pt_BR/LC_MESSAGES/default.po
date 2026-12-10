@@ -304,7 +304,7 @@ msgstr "Descobrir"
 #: lib/mydia_web/live/downloads_live/issue_components.ex:322
 #: lib/mydia_web/live/downloads_live/issue_components.ex:400
 #: lib/mydia_web/live/import_media_live/components.ex:307
-#: lib/mydia_web/live/media_live/show.html.heex:333
+#: lib/mydia_web/live/media_live/show.html.heex:336
 msgid "Dismiss"
 msgstr "Dispensar"
 
@@ -396,7 +396,7 @@ msgstr "Sair"
 #: lib/mydia_web/live/downloads_live/components.ex:257
 #: lib/mydia_web/live/import_media_live/match_search_modal.ex:143
 #: lib/mydia_web/live/media_live/index.html.heex:409
-#: lib/mydia_web/live/media_live/show.html.heex:274
+#: lib/mydia_web/live/media_live/show.html.heex:277
 #: lib/mydia_web/live/media_live/show/category_events.ex:171
 #: lib/mydia_web/live/media_live/show/components.ex:269
 #: lib/mydia_web/live/media_live/show/helpers.ex:584
@@ -971,7 +971,7 @@ msgstr "Novos códigos de recuperação"
 msgid "No"
 msgstr "Não"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:226
+#: lib/mydia_web/live/dashboard_live/health_components.ex:219
 #: lib/mydia_web/live/media_live/show/modals.ex:389
 #: lib/mydia_web/live/profile_live/index.html.heex:381
 #: lib/mydia_web/live/search_live/index.html.heex:83
@@ -1600,7 +1600,7 @@ msgid_plural "%{count} files couldn't import"
 msgstr[0] "%{count} arquivo não pôde ser importado"
 msgstr[1] "%{count} arquivos não puderam ser importados"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:262
+#: lib/mydia_web/live/dashboard_live/health_components.ex:251
 msgid "%{count} file · %{size}"
 msgid_plural "%{count} files · %{size}"
 msgstr[0] "%{count} arquivo · %{size}"
@@ -1802,7 +1802,7 @@ msgid_plural "%{count} stalled"
 msgstr[0] "%{count} parado"
 msgstr[1] "%{count} parados"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:229
+#: lib/mydia_web/live/dashboard_live/health_components.ex:222
 msgid "%{count} to review"
 msgid_plural "%{count} to review"
 msgstr[0] "%{count} para analisar"
@@ -1966,7 +1966,7 @@ msgstr "%{owned} de %{total}"
 msgid "%{picked} of %{total} selected"
 msgstr "%{picked} de %{total} selecionados"
 
-#: lib/mydia_web/live/media_live/show.html.heex:132
+#: lib/mydia_web/live/media_live/show.html.heex:135
 msgid "%{provider} (pinned)"
 msgstr "%{provider} (fixado)"
 
@@ -2346,7 +2346,7 @@ msgstr "Ordem de exibição"
 msgid "Airing Today"
 msgstr "No ar hoje"
 
-#: lib/mydia_web/components/person_components.ex:409
+#: lib/mydia_web/components/person_components.ex:413
 #: lib/mydia_web/live/activity_live/index.ex:184
 #: lib/mydia_web/live/activity_live/index.html.heex:60
 #: lib/mydia_web/live/admin_indexers_live/library_browser_components.ex:106
@@ -2867,7 +2867,7 @@ msgid "Checking that your indexers are enabled"
 msgstr "Verificando se seus indexadores estão ativados"
 
 #: lib/mydia_web/live/admin_indexers_live/flaresolverr_components.ex:211
-#: lib/mydia_web/live/dashboard_live/health_components.ex:221
+#: lib/mydia_web/live/dashboard_live/health_components.ex:214
 #: lib/mydia_web/status_labels.ex:166
 msgid "Checking…"
 msgstr "Verificando…"
@@ -2978,7 +2978,7 @@ msgid_plural "Clearing %{count} completed downloads and deleting their files fro
 msgstr[0] "Limpando %{count} download concluído e excluindo seus arquivos do disco"
 msgstr[1] "Limpando %{count} downloads concluídos e excluindo seus arquivos do disco"
 
-#: lib/mydia_web/live/media_live/show.html.heex:263
+#: lib/mydia_web/live/media_live/show.html.heex:266
 #: lib/mydia_web/live/media_live/show/components.ex:253
 msgid "Click to change category"
 msgstr "Clique para alterar a categoria"
@@ -3601,7 +3601,7 @@ msgstr "Degradado"
 #: lib/mydia_web/live/admin_subtitle_providers_live/components.ex:102
 #: lib/mydia_web/live/downloads_live/index.html.heex:189
 #: lib/mydia_web/live/media_live/index.html.heex:1018
-#: lib/mydia_web/live/media_live/show.html.heex:211
+#: lib/mydia_web/live/media_live/show.html.heex:214
 msgid "Delete"
 msgstr "Excluir"
 
@@ -3862,7 +3862,7 @@ msgstr "Cliente de download"
 
 #: lib/mydia_web/live/activity_live/event_text.ex:46
 #: lib/mydia_web/live/downloads_live/issue_list.ex:30
-#: lib/mydia_web/live/media_live/show.html.heex:319
+#: lib/mydia_web/live/media_live/show.html.heex:322
 msgid "Download failed"
 msgstr "Falha no download"
 
@@ -3985,7 +3985,7 @@ msgstr[1] "Editando %{count} itens. Somente os campos que você alterar serão a
 msgid "Email, GitHub handle, Discord, or anything you prefer"
 msgstr "E-mail, usuário do GitHub, Discord ou o que você preferir"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:260
+#: lib/mydia_web/live/dashboard_live/health_components.ex:249
 msgid "Empty"
 msgstr "Vazio"
 
@@ -4452,32 +4452,32 @@ msgstr "Conclua o login na janela que foi aberta."
 msgid "Finished"
 msgstr "Concluído"
 
-#: lib/mydia_web/live/media_live/show.html.heex:152
+#: lib/mydia_web/live/media_live/show.html.heex:155
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:29
 msgid "Fix match"
 msgstr "Corrigir correspondência"
 
-#: lib/mydia_web/live/media_live/show.html.heex:158
+#: lib/mydia_web/live/media_live/show.html.heex:161
 msgid "Fix match: this is the wrong title"
 msgstr "Corrigir correspondência: este é o título errado"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:281
+#: lib/mydia_web/live/dashboard_live/health_components.ex:287
 msgid "FlareSolverr: checking…"
 msgstr "FlareSolverr: verificando…"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:284
+#: lib/mydia_web/live/dashboard_live/health_components.ex:290
 msgid "FlareSolverr: disabled"
 msgstr "FlareSolverr: desativado"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:283
+#: lib/mydia_web/live/dashboard_live/health_components.ex:289
 msgid "FlareSolverr: down"
 msgstr "FlareSolverr: fora do ar"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:282
+#: lib/mydia_web/live/dashboard_live/health_components.ex:288
 msgid "FlareSolverr: ok"
 msgstr "FlareSolverr: ok"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:285
+#: lib/mydia_web/live/dashboard_live/health_components.ex:291
 msgid "FlareSolverr: unknown"
 msgstr "FlareSolverr: desconhecido"
 
@@ -5733,7 +5733,7 @@ msgstr "Não é mídia (%{detail})"
 msgid "Not set"
 msgstr "Não definido"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:111
+#: lib/mydia_web/live/dashboard_live/health_components.ex:112
 msgid "Not set up"
 msgstr "Não configurado"
 
@@ -6405,8 +6405,8 @@ msgstr "Escanear de novo"
 msgid "Re-scan complete! %{details}"
 msgstr "Nova varredura concluída! %{details}"
 
-#: lib/mydia_web/live/media_live/show.html.heex:164
-#: lib/mydia_web/live/media_live/show.html.heex:175
+#: lib/mydia_web/live/media_live/show.html.heex:167
+#: lib/mydia_web/live/media_live/show.html.heex:178
 msgid "Re-scan files"
 msgstr "Escanear arquivos de novo"
 
@@ -6536,11 +6536,11 @@ msgstr "Recuperável em Configuração > Lixeira até ser removido definitivamen
 msgid "Refresh"
 msgstr "Atualizar"
 
-#: lib/mydia_web/live/media_live/show.html.heex:127
+#: lib/mydia_web/live/media_live/show.html.heex:130
 msgid "Refresh keeps this show on this provider. Use Fix match to move it."
 msgstr "Atualizar mantém esta série neste provedor. Use Corrigir correspondência para movê-la."
 
-#: lib/mydia_web/live/media_live/show.html.heex:143
+#: lib/mydia_web/live/media_live/show.html.heex:146
 msgid "Refresh metadata"
 msgstr "Atualizar metadados"
 
@@ -6708,8 +6708,8 @@ msgstr "Renomear arquivos"
 
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:286
 #: lib/mydia_web/live/admin_library_paths_live/maintenance_modals.ex:20
-#: lib/mydia_web/live/media_live/show.html.heex:186
-#: lib/mydia_web/live/media_live/show.html.heex:192
+#: lib/mydia_web/live/media_live/show.html.heex:189
+#: lib/mydia_web/live/media_live/show.html.heex:195
 msgid "Rename files"
 msgstr "Renomear arquivos"
 
@@ -7387,7 +7387,7 @@ msgstr "Selecione..."
 msgid "Selected Release"
 msgstr "Lançamento selecionado"
 
-#: lib/mydia_web/live/media_live/show.html.heex:340
+#: lib/mydia_web/live/media_live/show.html.heex:343
 msgid "Sending to download client"
 msgstr "Enviando ao cliente de download"
 
@@ -7812,7 +7812,7 @@ msgstr "Sincronizado: %{pulled} recebidos, %{pushed} enviados"
 msgid "Synopsis"
 msgstr "Sinopse"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:93
+#: lib/mydia_web/live/dashboard_live/health_components.ex:94
 msgid "System Health"
 msgstr "Saúde do sistema"
 
@@ -7853,7 +7853,7 @@ msgstr "Séries"
 #: lib/mydia_web/live/collection_live/rule_labels.ex:27
 #: lib/mydia_web/live/components/manual_search_modal_component.ex:117
 #: lib/mydia_web/live/import_media_live/match_search_modal.ex:142
-#: lib/mydia_web/live/media_live/show.html.heex:275
+#: lib/mydia_web/live/media_live/show.html.heex:278
 #: lib/mydia_web/live/media_live/show/category_events.ex:174
 #: lib/mydia_web/live/media_live/show/components.ex:270
 #: lib/mydia_web/live/media_live/show/helpers.ex:592
@@ -8411,7 +8411,7 @@ msgstr "Digitar o código exige um player recente. Em um mais antigo, escaneie o
 msgid "Unable to load results"
 msgstr "Não foi possível carregar os resultados"
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:224
+#: lib/mydia_web/live/dashboard_live/health_components.ex:217
 msgid "Unavailable"
 msgstr "Indisponível"
 
@@ -8792,7 +8792,7 @@ msgstr "qualquer condição"
 msgid "any condition (OR)"
 msgstr "qualquer condição (OU)"
 
-#: lib/mydia_web/components/person_components.ex:326
+#: lib/mydia_web/components/person_components.ex:330
 msgid "as %{character}"
 msgstr "como %{character}"
 
@@ -12858,7 +12858,7 @@ msgstr "Em 365 dias"
 msgid "In 90 days"
 msgstr "Em 90 dias"
 
-#: lib/mydia_web/components/person_components.ex:417
+#: lib/mydia_web/components/person_components.ex:421
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:640
 #: lib/mydia_web/live/admin_import_lists_live/items_components.ex:49
 msgid "In library"
@@ -17258,8 +17258,8 @@ msgstr ""
 
 #: lib/mydia_web/live/library_move_component.ex:292
 #: lib/mydia_web/live/media_live/index.html.heex:1007
-#: lib/mydia_web/live/media_live/show.html.heex:197
-#: lib/mydia_web/live/media_live/show.html.heex:203
+#: lib/mydia_web/live/media_live/show.html.heex:200
+#: lib/mydia_web/live/media_live/show.html.heex:206
 msgid "Move to library"
 msgstr ""
 
@@ -17742,13 +17742,13 @@ msgstr ""
 msgid "Show filters"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:518
+#: lib/mydia_web/components/person_components.ex:522
 msgid "%{count} credit"
 msgid_plural "%{count} credits"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/components/person_components.ex:491
+#: lib/mydia_web/components/person_components.ex:495
 msgid "%{count} ep"
 msgid_plural "%{count} eps"
 msgstr[0] ""
@@ -17760,15 +17760,15 @@ msgid_plural "%{count} in your library"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/components/person_components.ex:508
+#: lib/mydia_web/components/person_components.ex:512
 msgid "Born %{year}"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:502
+#: lib/mydia_web/components/person_components.ex:506
 msgid "Born %{year} in %{place}"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:511
+#: lib/mydia_web/components/person_components.ex:515
 msgid "Born in %{place}"
 msgstr ""
 
@@ -17780,7 +17780,7 @@ msgstr ""
 msgid "Read more"
 msgstr ""
 
-#: lib/mydia_web/components/person_components.ex:460
+#: lib/mydia_web/components/person_components.ex:464
 msgid "Show all %{count}"
 msgstr ""
 
@@ -19052,13 +19052,13 @@ msgstr ""
 msgid "for %{count}m"
 msgstr ""
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:41
+#: lib/mydia_web/live/dashboard_live/health_components.ex:42
 msgid "%{count} problem is stopping Mydia from working"
 msgid_plural "%{count} problems are stopping Mydia from working"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/mydia_web/live/dashboard_live/health_components.ex:68
+#: lib/mydia_web/live/dashboard_live/health_components.ex:69
 msgid "Fix"
 msgstr ""
 
