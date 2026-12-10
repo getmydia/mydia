@@ -103,6 +103,28 @@ defmodule Mydia.Downloads.BuiltIn.DiskSpaceTest do
     end
   end
 
+  describe "stat/2" do
+    test "returns the volume's source, mount, total and free bytes" do
+      out = """
+      Filesystem        1024-blocks    Used Available Capacity Mounted on
+      //nas/Media Files    10000000 9900000    100000      99% /data/media files
+      """
+
+      assert {:ok,
+              %{
+                source: "//nas/Media Files",
+                mount: "/data/media files",
+                total: 10_000_000 * 1024,
+                free: 100_000 * 1024
+              }} == DiskSpace.stat("/data/media files/movies", cmd_returning(out))
+    end
+
+    test "reports df failing" do
+      assert {:error, {:df_failed, 1, "nope"}} ==
+               DiskSpace.stat("/missing", cmd_returning("nope", 1))
+    end
+  end
+
   describe "format_gb/1" do
     test "formats decimal GB with one decimal" do
       assert DiskSpace.format_gb(41_200_000_000) == "41.2 GB"
