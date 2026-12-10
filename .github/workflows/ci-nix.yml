@@ -57,6 +57,12 @@ jobs:
       - name: Assert the scratch-docs guard holds its contract
         run: ./scripts/check-no-scratch-docs-test.sh
 
+      - name: Assert the brand-name check holds its contract
+        run: ./scripts/check-brand-name-test.sh
+
+      - name: Check / Brand name casing
+        run: ./scripts/check-brand-name.sh
+
       - name: Assert the E2E test count guard holds its contract
         run: ./scripts/ci/assert-test-count-test.sh
 
