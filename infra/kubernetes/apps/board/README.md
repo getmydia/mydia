@@ -28,14 +28,21 @@ It holds feature specs and implementation plans: an issue per feature, with
 
 MCP is at `https://board.mydia.dev/mcp`. Clients that do OAuth need only the
 URL (`claude mcp add --transport http board https://board.mydia.dev/mcp`),
-and the token they get acts as you. For an agent that should show up under its
-own name in the activity log, mint a key bound to your account and send it as
-`Authorization: Bearer <key>`:
+and the token they get acts as you. So does an API key bound to your account
+(`key create --user <you>`): the activity log shows the account, not the key's
+name. For an agent that should appear under its own name, give it a bot
+account with a project role and bind the key to that:
 
 ```bash
-kubectl --context k3s-can1 -n board exec deploy/board -- \
-  /opt/lific/lific --config /config/lific.toml key create --name <tool> --user <you>
+lific() { kubectl --context k3s-can1 -n board exec deploy/board -c board -- \
+  /opt/lific/lific --config /config/lific.toml "$@"; }
+lific user create --bot --username <tool> --email <tool>@board.invalid \
+  --password "$(head -c 24 /dev/urandom | base64)"
+lific member add --project MYD --user <tool> --role maintainer
+lific key create --name <tool> --user <tool>
 ```
+
+Send the key as `Authorization: Bearer <key>`.
 
 ## Data and backups
 
@@ -55,9 +62,18 @@ dir=$(kubectl --context k3s-can1 get pv \
 scp "root@can-1:$(ssh root@can-1 "ls -t $dir/lific/backups/*.tar.gz | head -1")" .
 ```
 
-`lific restore <archive>` puts one back; stop the pod first
-(`kubectl -n board scale deploy/board --replicas=0`) and run it from a
-debug pod that mounts the volume.
+To restore one, put it on the volume as `lific/restore.tar.gz` and restart.
+The `restore` init container runs `lific restore --force` before the server
+starts, keeps the replaced database beside it as `lific.db.pre-restore-*`, and renames
+the archive to `restored-<ts>.tar.gz` so the next restart does not repeat it.
+A rollout restart works under ArgoCD's self-heal, where scaling to zero would
+be undone, and the Recreate strategy stops the old pod first.
+
+```bash
+scp lific_<ts>.tar.gz "root@can-1:$dir/lific/restore.tar.gz"
+ssh root@can-1 "chown 65532:65532 $dir/lific/restore.tar.gz"
+kubectl --context k3s-can1 -n board rollout restart deploy/board
+```
 
 ## Upgrading
 

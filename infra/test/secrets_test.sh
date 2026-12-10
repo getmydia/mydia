@@ -211,7 +211,7 @@ else
   kept_auth=$(jq -s 'map(.name) | index("auth/oauth2-proxy")' "$work/bw.created")
   notes=$(jq -rs '.[0].notes' "$work/bw.created")
   folder=$(jq -rs '.[0].folderId' "$work/bw.created")
-  if [ "$created" = 10 ] && [ "$kept_auth" = null ] && [ "$notes" = 'K=v=1' ] && [ "$folder" = f1 ] \
+  if [ "$created" = 11 ] && [ "$kept_auth" = null ] && [ "$notes" = 'K=v=1' ] && [ "$folder" = f1 ] \
      && grep -q '^kept auth/oauth2-proxy' "$work/out"; then
     pass seed_keeps_existing_and_creates_missing
   else

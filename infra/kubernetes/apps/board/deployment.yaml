@@ -86,6 +86,45 @@ spec:
             limits:
               memory: "128Mi"
               cpu: "500m"
+        # Restore on boot. `lific restore` needs the server stopped, and
+        # ArgoCD's self-heal would undo a manual scale-down, so a restore is
+        # an archive dropped at /data/lific/restore.tar.gz followed by a
+        # rollout restart (Recreate: the old pod is gone before this runs).
+        # --force moves the current database aside as
+        # lific.db.pre-restore-* instead of deleting it. The debug image
+        # is the runtime image plus busybox, for the conditional.
+        - name: restore
+          image: gcr.io/distroless/cc-debian13:debug-nonroot
+          command:
+            - /busybox/sh
+            - -ec
+            - |
+              if [ -f /data/lific/restore.tar.gz ]; then
+                /opt/lific/lific --config /config/lific.toml restore /data/lific/restore.tar.gz --force
+                mv /data/lific/restore.tar.gz "/data/lific/restored-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
+              fi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: bin
+              mountPath: /opt/lific
+              readOnly: true
+            - name: config
+              mountPath: /config
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "10m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
       containers:
         - name: board
           image: gcr.io/distroless/cc-debian13:nonroot
