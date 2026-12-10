@@ -101,12 +101,12 @@ let
 
     ecto_sqlite3 = buildMix rec {
       name = "ecto_sqlite3";
-      version = "0.26.0";
+      version = "0.27.0";
 
       src = fetchHex {
         pkg = "ecto_sqlite3";
         version = "${version}";
-        sha256 = "e04d69e185f27a604dd116144a1bad36595666546d753e9341a3f3736ee64772";
+        sha256 = "621f0885f696d5905668cf9b4955610c572704213eb65626b5e02686005521c2";
       };
 
       beamDeps = [ decimal ecto ecto_sql exqlite ];
@@ -153,12 +153,12 @@ let
 
     exqlite = buildMix rec {
       name = "exqlite";
-      version = "0.43.0";
+      version = "0.44.0";
 
       src = fetchHex {
         pkg = "exqlite";
         version = "${version}";
-        sha256 = "aa9996f5f582b01f641076632a03bfe139655606b2ba2c86bf528656adf22a5a";
+        sha256 = "022abd2dd731eb0f766f3b4bb717dc7d9212a132f8ecee736fb0afa6725b563f";
       };
 
       beamDeps = [ cc_precompiler db_connection elixir_make ];
