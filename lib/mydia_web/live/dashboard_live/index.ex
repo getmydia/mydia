@@ -19,10 +19,9 @@ defmodule MydiaWeb.DashboardLive.Index do
   alias Mydia.Accounts.Authorization
   alias MydiaWeb.DashboardLive.Components
   alias MydiaWeb.DashboardLive.ShelfComponents
-  alias MydiaWeb.DashboardLive.{LibraryStats, ShelfFeedback, ShelfRail}
+  alias MydiaWeb.DashboardLive.{Hero, HeroComponents, LibraryStats, ShelfFeedback, ShelfRail}
   alias MydiaWeb.DashboardLive.HomeOrder
   alias MydiaWeb.DashboardLive.HealthComponents
-  alias MydiaWeb.DashboardLive.{Hero, HeroComponents}
   alias MydiaWeb.DashboardLive.SystemHealth
   alias MydiaWeb.DashboardLive.EditHomeComponents
   alias MydiaWeb.Live.Authorization, as: LiveAuthorization
@@ -548,53 +547,11 @@ defmodule MydiaWeb.DashboardLive.Index do
   end
 
   @impl true
-  def handle_info(:load_trending_movies, socket) do
-    case Metadata.trending_movies() do
-      {:ok, movies} ->
-        enriched_movies =
-          movies
-          |> RemoteFilter.filter(socket.assigns.current_scope)
-          |> Enum.take(@trending_rail_limit)
-          |> MediaAddHelpers.enrich_with_library_status(socket.assigns.library_status_map)
-          |> MediaRequestHelpers.enrich_with_request_status(socket.assigns.request_status_map)
+  def handle_info(:load_trending_movies, socket),
+    do: {:noreply, put_trending(socket, :trending_movies, Metadata.trending_movies())}
 
-        {:noreply,
-         socket
-         |> assign(:trending_movies, enriched_movies)
-         |> assign(:trending_movies_loading, false)
-         |> put_hero_genres(:movie, enriched_movies)}
-
-      {:error, _} ->
-        {:noreply,
-         socket
-         |> assign(:trending_movies, [])
-         |> assign(:trending_movies_loading, false)}
-    end
-  end
-
-  def handle_info(:load_trending_tv, socket) do
-    case Metadata.trending_tv_shows() do
-      {:ok, shows} ->
-        enriched_shows =
-          shows
-          |> RemoteFilter.filter(socket.assigns.current_scope)
-          |> Enum.take(@trending_rail_limit)
-          |> MediaAddHelpers.enrich_with_library_status(socket.assigns.library_status_map)
-          |> MediaRequestHelpers.enrich_with_request_status(socket.assigns.request_status_map)
-
-        {:noreply,
-         socket
-         |> assign(:trending_tv, enriched_shows)
-         |> assign(:trending_tv_loading, false)
-         |> put_hero_genres(:tv_show, enriched_shows)}
-
-      {:error, _} ->
-        {:noreply,
-         socket
-         |> assign(:trending_tv, [])
-         |> assign(:trending_tv_loading, false)}
-    end
-  end
+  def handle_info(:load_trending_tv, socket),
+    do: {:noreply, put_trending(socket, :trending_tv, Metadata.trending_tv_shows())}
 
   def handle_info({:shelf_updated, _shelf_id}, socket) do
     if :shelves in socket.assigns.home_widgets do
@@ -894,15 +851,26 @@ defmodule MydiaWeb.DashboardLive.Index do
       ShelfRail.items(assigns.shelves)
     ]
 
-  # Genre names are only needed when the hero shows a slide of this type, so
-  # a Home without the hero, or a list with no backdrops, costs no lookup.
-  defp put_hero_genres(socket, media_type, items) do
-    if :hero in (socket.assigns[:home_widgets] || []) and Hero.slides(items) != [] do
-      genres = socket.assigns[:hero_genres] || %{movie: %{}, tv_show: %{}}
-      assign(socket, :hero_genres, Map.put(genres, media_type, Hero.genre_names(media_type)))
-    else
-      socket
-    end
+  # Stores a fetched trending list (or an empty one on failure) under `key`,
+  # then gives the hero the genre names for that list's slides.
+  defp put_trending(socket, key, result) do
+    items =
+      case result do
+        {:ok, items} ->
+          items
+          |> RemoteFilter.filter(socket.assigns.current_scope)
+          |> Enum.take(@trending_rail_limit)
+          |> MediaAddHelpers.enrich_with_library_status(socket.assigns.library_status_map)
+          |> MediaRequestHelpers.enrich_with_request_status(socket.assigns.request_status_map)
+
+        {:error, _} ->
+          []
+      end
+
+    socket
+    |> assign(key, items)
+    |> assign(:"#{key}_loading", false)
+    |> Hero.put_genres(if(key == :trending_movies, do: :movie, else: :tv_show), items)
   end
 
   defp find_trending_item(socket, id, media_type),

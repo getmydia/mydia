@@ -99,6 +99,20 @@ defmodule MydiaWeb.DashboardLive.Hero do
   end
 
   @doc """
+  Stores the genre names for `media_type` in `:hero_genres`. They are only
+  needed when the hero shows a slide of that type, so a Home without the hero,
+  or a list with no backdrops, costs no lookup.
+  """
+  def put_genres(socket, media_type, items) do
+    if :hero in (socket.assigns[:home_widgets] || []) and slides(items) != [] do
+      genres = socket.assigns[:hero_genres] || %{movie: %{}, tv_show: %{}}
+      assign(socket, :hero_genres, Map.put(genres, media_type, genre_names(media_type)))
+    else
+      socket
+    end
+  end
+
+  @doc """
   Up to #{@genres_per_slide} genre names for `item`, skipping ids the map does
   not know.
   """
@@ -139,23 +153,25 @@ defmodule MydiaWeb.DashboardLive.Hero do
       when is_binary(id) and is_binary(slide) do
     with {:ok, media_type} <- media_type(type),
          %{} = item <- trending_item(socket, media_type, id) do
-      keys = socket.assigns[:trailer_keys] || %{}
-
-      case Map.fetch(keys, {media_type, id}) do
-        {:ok, key} ->
-          push_event(socket, "hero_trailer", %{slide: slide, key: key})
-
-        :error ->
-          start_async(socket, {:hero_trailer, media_type, id}, fn ->
-            {slide, lookup_trailer(item, media_type)}
-          end)
-      end
+      send_trailer(socket, item, media_type, id, slide)
     else
       _ -> socket
     end
   end
 
   def request_trailer(socket, _params), do: socket
+
+  defp send_trailer(socket, item, media_type, id, slide) do
+    case Map.fetch(socket.assigns[:trailer_keys] || %{}, {media_type, id}) do
+      {:ok, key} ->
+        push_event(socket, "hero_trailer", %{slide: slide, key: key})
+
+      :error ->
+        start_async(socket, {:hero_trailer, media_type, id}, fn ->
+          {slide, lookup_trailer(item, media_type)}
+        end)
+    end
+  end
 
   @doc """
   Stores a finished lookup and pushes it to the hook. A crashed lookup counts
