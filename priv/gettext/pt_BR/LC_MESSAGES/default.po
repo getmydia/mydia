@@ -8095,7 +8095,7 @@ msgstr "A configuração Torrents externos deste cliente diz ao Mydia para não 
 
 #: lib/mydia_web/live/integrations_live/index.html.heex:54
 msgid "This connection is managed by the third-party plugin %{name}; it will be able to read your watch history and mark items watched in Mydia on your behalf."
-msgstr "Esta conexão é gerenciada pelo plugin de terceiros %{name}; ele poderá ler seu histórico de exibição e marcar itens como assistidos no mydia em seu nome."
+msgstr "Esta conexão é gerenciada pelo plugin de terceiros %{name}; ele poderá ler seu histórico de exibição e marcar itens como assistidos no Mydia em seu nome."
 
 #: lib/mydia_web/live/downloads_live/messages.ex:51
 msgid "This download has multiple files; per-file re-match isn't supported yet."

@@ -110,7 +110,7 @@ defmodule MydiaWeb.IntegrationsLiveTest do
     assert has_element?(view, "#plugin-conn-#{@slug}")
     assert has_element?(view, "#plugin-conn-connect-#{@slug}")
     # The consent copy names the plugin and its reach.
-    assert render(view) =~ "mark items watched in mydia on your behalf"
+    assert render(view) =~ "mark items watched in Mydia on your behalf"
   end
 
   test "shows the connected state and disconnects (F1/AE3: session user only)", %{
