@@ -13,12 +13,13 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   exit 1
 }
 
-# Keep in sync with mkdocs.yml exclude_docs.
+# Keep in sync with mkdocs.yml exclude_docs. design/brand/ is exempt: it holds
+# the logo sources and rendered assets, not planning docs.
 pattern='^(docs/(superpowers|plans|brainstorms|solutions|research)/|design/)'
 
 offending="$(
   git -C "$repo_root" diff --cached --name-only --diff-filter=ACMR \
-    | grep -E "$pattern" || true
+    | grep -E "$pattern" | grep -Ev '^design/brand/' || true
 )"
 
 if [ -z "$offending" ]; then
