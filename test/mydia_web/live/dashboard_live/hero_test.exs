@@ -119,7 +119,9 @@ defmodule MydiaWeb.DashboardLive.HeroTest do
 
     test "Details opens the detail modal", ctx do
       [first | _] = ctx.movies
-      warm_movie_details_cache(first["id"])
+      # The modal fetches full details (credits, videos and more), which is a
+      # different request from the one warm_movie_details_cache/1 answers.
+      stub_detail_videos(first["id"], :movie, [])
       {:ok, view, _html} = live(ctx.conn, ~p"/")
 
       view |> element("#hero-movie-details-#{first["id"]}") |> render_click()
