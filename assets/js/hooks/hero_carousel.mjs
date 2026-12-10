@@ -255,7 +255,9 @@ const HeroCarousel = {
     const unmute = document.createElement("button");
     unmute.type = "button";
     unmute.className =
-      "btn btn-xs btn-circle btn-ghost bg-base-100/40 backdrop-blur absolute top-3 left-3 z-10";
+      // Below sm the carousel controls hold the top-left corner, so the
+      // button sits under them there instead of covering pause.
+      "btn btn-xs btn-circle btn-ghost bg-base-100/40 backdrop-blur absolute top-12 left-3 sm:top-3 z-10";
     unmute.setAttribute("aria-label", this.el.dataset.unmuteLabel || "Unmute");
     unmute.innerHTML = SPEAKER_MUTED_SVG;
     unmute.addEventListener("click", () => {
