@@ -106,20 +106,37 @@ defmodule MydiaWeb.PosterCardComponents do
 
   def poster_rail(assigns) do
     ~H"""
-    <div
-      id={@id}
-      phx-hook="RailWheel"
-      data-scroll-rail
-      class={[
-        "flex gap-3 overflow-x-auto snap-x scroll-smooth scroll-px-3 p-3 -mx-3 -mt-3 -mb-1",
-        @class
-      ]}
-      {@rest}
-    >
-      {render_slot(@inner_block)}
+    <%!-- The @container wrapper is what a fluid card's width queries: the
+          scroller itself sits inside its negative margins, so the wrapper is
+          the one whose width is the content column's. --%>
+    <div class="@container">
+      <div
+        id={@id}
+        phx-hook="RailWheel"
+        data-scroll-rail
+        class={[
+          "flex gap-3 overflow-x-auto snap-x scroll-smooth scroll-px-3 p-3 -mx-3 -mt-3 -mb-1",
+          @class
+        ]}
+        {@rest}
+      >
+        {render_slot(@inner_block)}
+      </div>
     </div>
     """
   end
+
+  @doc """
+  A rail card's width classes.
+
+  `:fixed` is the 144px card every rail used to have. `:fluid` starts there and
+  steps up with the rail's own width (a container query on `poster_rail/1`'s
+  wrapper), reaching 240px when the rail is about a 2K screen wide, so a wide
+  screen shows bigger posters instead of a third of a row of empty space.
+  """
+  @spec rail_card_class(:fixed | :fluid) :: String.t()
+  def rail_card_class(:fixed), do: "w-36"
+  def rail_card_class(:fluid), do: "w-36 @4xl:w-40 @6xl:w-44 @[100rem]:w-52 @[130rem]:w-60"
 
   # A TMDB page. Both Metadata.trending_movies/0 and Metadata.discover/2 return
   # a provider page uncapped, so a skeleton grid of this size is replaced
@@ -186,11 +203,12 @@ defmodule MydiaWeb.PosterCardComponents do
   """
   attr :id, :string, required: true
   attr :count, :integer, default: 10
+  attr :size, :atom, default: :fixed, values: [:fixed, :fluid]
 
   def poster_card_rail_skeleton(assigns) do
     ~H"""
     <.poster_rail id={@id} role="status" aria-label={gettext("Loading titles")}>
-      <div :for={_ <- 1..@count//1} class="flex-shrink-0 w-36">
+      <div :for={_ <- 1..@count//1} class={["flex-shrink-0", rail_card_class(@size)]}>
         <div class="card bg-base-100 shadow-lg h-full">
           <div class="skeleton aspect-[2/3] rounded-t-box rounded-b-none"></div>
           <div class="card-body p-3">

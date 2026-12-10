@@ -3,7 +3,7 @@ defmodule MydiaWeb.DashboardLive.ShelfComponents do
   use MydiaWeb, :html
 
   import MydiaWeb.DiscoverComponents, only: [trending_card: 1]
-  import MydiaWeb.PosterCardComponents, only: [poster_rail: 1]
+  import MydiaWeb.PosterCardComponents, only: [poster_rail: 1, rail_card_class: 1]
 
   alias MydiaWeb.DashboardLive.ShelfRail
 
@@ -26,7 +26,7 @@ defmodule MydiaWeb.DashboardLive.ShelfComponents do
         <div
           :for={item <- @rail.items}
           id={"#{@rail.id}-item-#{item.shelf_item_id}"}
-          class="snap-start flex-shrink-0 w-36"
+          class={["snap-start flex-shrink-0", rail_card_class(:fluid)]}
         >
           <.trending_card
             item={item}

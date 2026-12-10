@@ -14,7 +14,9 @@ defmodule MydiaWeb.DashboardLive.Components do
   use Gettext, backend: MydiaWeb.Gettext
 
   import MydiaWeb.CoreComponents, only: [icon: 1, poster_figure: 1]
-  import MydiaWeb.PosterCardComponents, only: [poster_card_body: 1, poster_rail: 1]
+
+  import MydiaWeb.PosterCardComponents,
+    only: [poster_card_body: 1, poster_rail: 1, rail_card_class: 1]
 
   alias MydiaWeb.Live.Helpers.MediaImages
 
@@ -41,7 +43,7 @@ defmodule MydiaWeb.DashboardLive.Components do
         <div
           :for={{entry, index} <- Enum.with_index(@entries)}
           id={"#{@id}-item-#{entry.media_item.id}"}
-          class="snap-start flex-shrink-0 w-36"
+          class={["snap-start flex-shrink-0", rail_card_class(:fluid)]}
         >
           <div class="card h-full bg-base-100 shadow-lg hover:shadow-xl transition-shadow duration-200 group">
             <.link navigate={~p"/media/#{entry.media_item.id}"}>

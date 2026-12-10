@@ -7,7 +7,9 @@ defmodule MydiaWeb.DiscoverComponents do
   use Gettext, backend: MydiaWeb.Gettext
 
   import MydiaWeb.CoreComponents, only: [icon: 1, poster_figure: 1]
-  import MydiaWeb.PosterCardComponents, only: [poster_card_body: 1, poster_rail: 1]
+
+  import MydiaWeb.PosterCardComponents,
+    only: [poster_card_body: 1, poster_rail: 1, rail_card_class: 1]
 
   alias Mydia.Accounts.DiscoverIgnores
   alias Mydia.Metadata.ImageUrl
@@ -301,6 +303,10 @@ defmodule MydiaWeb.DiscoverComponents do
   attr :unignore_event, :string, default: nil
   attr :ignored_keys, MapSet, default: MapSet.new()
 
+  # :fluid cards grow with the rail on wide screens (Home); :fixed keeps the
+  # 144px card everywhere else. See PosterCardComponents.rail_card_class/1.
+  attr :size, :atom, default: :fixed, values: [:fixed, :fluid]
+
   slot :badge
 
   def media_rail(assigns) do
@@ -347,7 +353,7 @@ defmodule MydiaWeb.DiscoverComponents do
         <div
           :for={item <- @items}
           id={rail_item_id(@id, item, @media_type)}
-          class="snap-start flex-shrink-0 w-36"
+          class={["snap-start flex-shrink-0", rail_card_class(@size)]}
         >
           <.trending_card
             item={item}

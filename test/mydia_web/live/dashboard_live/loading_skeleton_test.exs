@@ -70,6 +70,8 @@ defmodule MydiaWeb.DashboardLive.LoadingSkeletonTest do
     tv_cards = doc |> LazyHTML.query("#trending-tv-skeleton .w-36") |> Enum.count()
 
     limit = MydiaWeb.DashboardLive.Index.trending_rail_limit()
+    # Twenty, so a rail still overflows and scrolls on a 4K screen.
+    assert limit == 20
 
     assert movies_cards == limit
     assert tv_cards == limit

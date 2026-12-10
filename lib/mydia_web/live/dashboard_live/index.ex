@@ -37,7 +37,7 @@ defmodule MydiaWeb.DashboardLive.Index do
   # Enum.take/2 calls below). The skeleton grid's `count` must match this or
   # the placeholder no longer reserves the same height as the settled row,
   # reintroducing the layout shift this feature exists to prevent.
-  @trending_rail_limit 10
+  @trending_rail_limit 20
 
   @impl true
   def mount(_params, _session, socket) do
@@ -150,7 +150,7 @@ defmodule MydiaWeb.DashboardLive.Index do
       RecentlyAdded.list_recent(socket.assigns.current_scope,
         since: DateTime.add(DateTime.utc_now(), -30, :day),
         types: nil,
-        limit: 12
+        limit: 20
       )
 
     assign(socket, :recently_added, recently_added)
@@ -161,7 +161,7 @@ defmodule MydiaWeb.DashboardLive.Index do
       RecentlyAdded.list_recent(socket.assigns.current_scope,
         since: DateTime.add(DateTime.utc_now(), -30, :day),
         types: ["movie"],
-        limit: 12
+        limit: 20
       )
 
     assign(socket, :recently_added_movies, recently_added_movies)
@@ -172,7 +172,7 @@ defmodule MydiaWeb.DashboardLive.Index do
       RecentlyAdded.list_recent(socket.assigns.current_scope,
         since: DateTime.add(DateTime.utc_now(), -30, :day),
         types: ["tv_show"],
-        limit: 12
+        limit: 20
       )
 
     assign(socket, :recently_added_tv, recently_added_tv)

@@ -82,9 +82,14 @@ defmodule MydiaWeb.DashboardLive.RegionalComponents do
               current_user={@current_user}
               adding_ids={@adding_ids}
               requesting_item_id={@requesting_item_id}
+              size={:fluid}
             />
           <% _loading -> %>
-            <.poster_card_rail_skeleton id="regional-skeleton" count={@rail_limit} />
+            <.poster_card_rail_skeleton
+              id="regional-skeleton"
+              count={@rail_limit}
+              size={:fluid}
+            />
         <% end %>
       <% end %>
     </div>

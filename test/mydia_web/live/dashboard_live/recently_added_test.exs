@@ -39,6 +39,18 @@ defmodule MydiaWeb.DashboardLive.RecentlyAddedTest do
     assert has_element?(view, "#recently-added-rail-item-#{movie.id}")
   end
 
+  test "its cards grow with wide screens", %{conn: conn} do
+    movie = media_item_fixture(%{type: "movie", title: "Lantern Harbor"})
+    media_file_fixture(%{media_item_id: movie.id})
+
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert has_element?(
+             view,
+             ~s(#recently-added-rail-item-#{movie.id}[class*="@[130rem]:w-60"])
+           )
+  end
+
   test "shows a TV show whose file hangs off an episode", %{conn: conn} do
     show = media_item_fixture(%{type: "tv_show", title: "Severance"})
     episode = episode_fixture(%{media_item_id: show.id})
