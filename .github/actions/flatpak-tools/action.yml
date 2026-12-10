@@ -2,7 +2,7 @@ name: Flatpak tools
 description: >-
   Put flatpak, flatpak-builder and their companions on PATH from the
   repository's pinned nixpkgs, and let bubblewrap create user namespaces.
-  Needs the repository checked out first.
+  Needs the repository checked out first; its flake.lock picks the versions.
 
 # Why Nix and not apt: the jobs used to `apt-get install flatpak
 # flatpak-builder`, which tied them to whatever Ubuntu release ubuntu-latest
@@ -23,11 +23,16 @@ inputs:
 runs:
   using: composite
   steps:
+    # Not ./.github/actions/nix-ci: a local `uses:` resolves against the
+    # workspace, which in player-flatpak.yml is inputs.sha, an arbitrary
+    # branch that may not have nix-ci and must not supply the actions this
+    # job runs. Everything below substitutes from cache.nixos.org, so the
+    # mydia cache nix-ci adds is not needed.
     - name: Install Nix
-      uses: ./.github/actions/nix-ci
+      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       with:
-        push: 'false'
-        free-disk: 'false'
+        extra_nix_config: |
+          experimental-features = nix-command flakes
 
     - name: Add the tools to PATH
       shell: bash
