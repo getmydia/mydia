@@ -194,7 +194,7 @@ defmodule MydiaWeb.MediaLive.Show.ManualSearchComponents do
       <div
         id={"#{@id}-seeders-circle"}
         class={[
-          "flex items-center justify-center w-12 h-12 rounded-full font-bold text-sm tracking-tight",
+          "flex items-center justify-center w-12 h-12 rounded-full font-bold text-[11px] tracking-tight whitespace-nowrap",
           seeder_tone(@result.seeders) == :high && "bg-success/20 text-success",
           seeder_tone(@result.seeders) == :mid && "bg-warning/20 text-warning",
           seeder_tone(@result.seeders) in [:low, :none] && "bg-base-300 text-base-content/70"
