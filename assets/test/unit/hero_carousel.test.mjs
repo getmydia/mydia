@@ -57,3 +57,9 @@ test("screen readers hear slide changes only when they are not automatic", () =>
   assert.equal(liveMode({ rotating: true }), "off");
   assert.equal(liveMode({ rotating: false }), "polite");
 });
+
+test("the embed names the page origin, so the player accepts the unmute command", () => {
+  const url = new URL(trailerEmbedUrl("abc", "https://mydia.example:8443"));
+  assert.equal(url.searchParams.get("origin"), "https://mydia.example:8443");
+  assert.equal(new URL(trailerEmbedUrl("abc")).searchParams.get("origin"), null);
+});

@@ -223,6 +223,21 @@ defmodule MydiaWeb.DashboardLive.HeroTest do
     refute has_element?(view, "#hero-movie-add-#{item["id"]}")
   end
 
+  test "turning the hero on after the lists loaded still shows genres", %{conn: conn} do
+    item = movie(%{})
+    warm_trending_cache(:movie, [item])
+    warm_trending_cache(:tv_show, [])
+
+    user = user_fixture()
+    {:ok, _} = Accounts.put_home_widgets(user, ["trending_movies"])
+    {:ok, view, _html} = live(log_in_user(conn, user), ~p"/")
+
+    render_hook(view, "toggle_home_widget", %{"key" => "hero"})
+
+    slide = "#hero-movie-slide-#{item["id"]}"
+    assert has_element?(view, "#{slide} [data-role=hero-meta]", "Action")
+  end
+
   test "a layout without the hero renders no hero", %{conn: conn} do
     warm_trending_cache(:movie, [movie(%{})])
     warm_trending_cache(:tv_show, [])

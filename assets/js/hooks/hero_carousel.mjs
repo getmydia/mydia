@@ -25,7 +25,9 @@ export function wrapIndex(index, count) {
   return ((index % count) + count) % count;
 }
 
-export function trailerEmbedUrl(key) {
+// `origin` lets the IFrame API accept postMessage commands (unmute) from
+// this page.
+export function trailerEmbedUrl(key, origin) {
   const k = encodeURIComponent(key);
   const params = [
     "autoplay=1",
@@ -36,6 +38,7 @@ export function trailerEmbedUrl(key) {
     "playsinline=1",
     "rel=0",
     "enablejsapi=1",
+    ...(origin ? [`origin=${encodeURIComponent(origin)}`] : []),
   ].join("&");
   return `${NOCOOKIE_ORIGIN}/embed/${k}?${params}`;
 }
@@ -191,9 +194,8 @@ const HeroCarousel = {
     if (!button) return;
     // With reduced motion nothing rotates, so there is nothing to pause.
     button.classList.toggle("hidden", this.reducedMotion);
+    // A toggle button keeps one label; aria-pressed carries the state.
     button.setAttribute("aria-pressed", this.paused ? "true" : "false");
-    const label = this.paused ? button.dataset.playLabel : button.dataset.pauseLabel;
-    if (label) button.setAttribute("aria-label", label);
     button.querySelector('[data-icon="pause"]')?.classList.toggle("hidden", this.paused);
     button.querySelector('[data-icon="play"]')?.classList.toggle("hidden", !this.paused);
   },
@@ -227,13 +229,12 @@ const HeroCarousel = {
     if (!holder || holder.querySelector("iframe")) return;
 
     const iframe = document.createElement("iframe");
-    iframe.src = trailerEmbedUrl(key);
+    iframe.src = trailerEmbedUrl(key, window.location.origin);
     iframe.title = slide.getAttribute("aria-label") || "";
     iframe.allow = "autoplay; encrypted-media";
     iframe.tabIndex = -1;
     iframe.className =
       "absolute inset-0 h-full w-full scale-[1.35] pointer-events-none opacity-0 transition-opacity duration-700";
-    iframe.addEventListener("load", () => iframe.classList.replace("opacity-0", "opacity-100"));
 
     const unmute = document.createElement("button");
     unmute.type = "button";
@@ -249,7 +250,14 @@ const HeroCarousel = {
       unmute.remove();
     });
 
-    holder.append(iframe, unmute);
+    // The button appears only once the player has loaded, so a click cannot
+    // send the command to a player that is not listening yet.
+    iframe.addEventListener("load", () => {
+      iframe.classList.replace("opacity-0", "opacity-100");
+      if (iframe.isConnected) holder.append(unmute);
+    });
+
+    holder.append(iframe);
   },
 
   clearTrailer() {

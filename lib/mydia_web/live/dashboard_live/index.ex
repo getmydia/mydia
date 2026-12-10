@@ -181,12 +181,15 @@ defmodule MydiaWeb.DashboardLive.Index do
   end
 
   # The hero and the two trending rails share one fetch per list:
-  # Hero.request_trending/2 sends each load message once per mount.
+  # Hero.request_trending/2 sends each load message once per mount. A list
+  # that already arrived (the hero turned on later) only needs its genres.
   defp load_widget(socket, :hero) do
     socket
     |> ensure_trending_prerequisites()
     |> Hero.request_trending(:movie)
     |> Hero.request_trending(:tv_show)
+    |> Hero.put_genres(:movie, socket.assigns[:trending_movies])
+    |> Hero.put_genres(:tv_show, socket.assigns[:trending_tv])
   end
 
   defp load_widget(socket, :trending_movies) do

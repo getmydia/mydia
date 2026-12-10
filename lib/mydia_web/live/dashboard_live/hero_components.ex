@@ -189,14 +189,12 @@ defmodule MydiaWeb.DashboardLive.HeroComponents do
         :if={length(@slides) > 1}
         class="absolute bottom-4 right-4 md:bottom-6 md:right-6 flex items-center gap-1.5"
       >
-        <%!-- The hook flips aria-pressed and the icon; the labels below are
-              what it reads for each state. --%>
+        <%!-- A toggle: the label stays, the hook flips aria-pressed and the
+              icon. --%>
         <button
           id={"hero-#{@side}-pause"}
           type="button"
           data-hero-pause
-          data-pause-label={gettext("Pause rotation")}
-          data-play-label={gettext("Resume rotation")}
           aria-label={gettext("Pause rotation")}
           aria-pressed="false"
           class="btn btn-xs btn-circle btn-ghost bg-base-100/30 backdrop-blur mr-1"
