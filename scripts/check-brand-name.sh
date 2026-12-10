@@ -39,14 +39,32 @@ fi
 
 status=0
 awk '
+  # The run of fence characters a line starts with: sets fence_char and
+  # fence_len, and returns what follows the run.
+  function fence_run(line,    s) {
+    s = line
+    sub(/^[[:space:]]*/, "", s)
+    fence_char = substr(s, 1, 1)
+    fence_len = 0
+    while (substr(s, fence_len + 1, 1) == fence_char) fence_len++
+    return substr(s, fence_len + 1)
+  }
+
   FNR == 1 {
     n = split(FILENAME, parts, ".")
     ext = parts[n]
-    in_fence = 0; in_front = 0; in_block = 0; in_msgid = 0
+    in_fence = 0; in_front = 0; in_block = 0; in_msgid = 0; depth = 0
   }
 
-  # Fenced code blocks in Markdown and Astro.
-  /^[[:space:]]*(```|~~~)/ { in_fence = !in_fence; next }
+  # Fenced code blocks in Markdown and Astro. A fence closes only on a run of
+  # the same character at least as long as the one that opened it, with
+  # nothing after it, so a ``` example inside a ```` block stays inside.
+  /^[[:space:]]*(```|~~~)/ {
+    after = fence_run($0)
+    if (!in_fence) { in_fence = 1; open_char = fence_char; open_len = fence_len; next }
+    if (fence_char == open_char && fence_len >= open_len && after ~ /^[[:space:]]*$/) in_fence = 0
+    next
+  }
   in_fence { next }
 
   # Astro frontmatter, and <script>/<style> blocks.
@@ -60,12 +78,20 @@ awk '
   {
     text = $0
     if (ext == "pot" || ext == "po") {
-      # Only msgids carry the English source text; msgstr is a translation.
-      if (text ~ /^msgid /) { in_msgid = 1 }
+      # Only msgid and msgid_plural carry the English source text; msgstr is
+      # a translation.
+      if (text ~ /^msgid(_plural)? /) { in_msgid = 1 }
       else if (text !~ /^[[:space:]]*"/) { in_msgid = 0 }
       if (!in_msgid) next
     } else if (ext == "arb") {
-      # Only "key": "value" pairs, never "@key" metadata.
+      # Only top-level "key": "value" messages, never "@key" metadata,
+      # whether the metadata object sits on one line or spans several. Track
+      # the brace depth with string contents removed.
+      level = depth
+      bare = text
+      gsub(/"([^"\\]|\\.)*"/, "\"\"", bare)
+      depth += gsub(/\{/, "{", bare) - gsub(/\}/, "}", bare)
+      if (level != 1) next
       if (text !~ /^[[:space:]]*"[^@"][^"]*"[[:space:]]*:[[:space:]]*"/) next
       sub(/^[[:space:]]*"[^"]*"[[:space:]]*:/, "", text)
     }
@@ -78,7 +104,7 @@ awk '
     # Attribute values, except the human-readable alt and title. Plain POSIX
     # awk, no gensub: CI runs mawk and macOS runs BSD awk.
     rest = text; text = ""
-    while (match(rest, /[A-Za-z:-]+="[^"]*"/)) {
+    while (match(rest, /[A-Za-z:-]+=("[^"]*"|\047[^\047]*\047)/)) {
       attr = substr(rest, RSTART, RLENGTH)
       name = substr(attr, 1, index(attr, "=") - 1)
       kept = (name == "alt" || name == "title") ? substr(attr, length(name) + 2) : ""
