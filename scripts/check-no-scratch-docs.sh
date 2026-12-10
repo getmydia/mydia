@@ -2,10 +2,10 @@
 #
 # Reject commits that stage planning docs.
 #
-# Specs, plans, brainstorms and research notes live in Linear (team MYD), not
-# in the repo. design/ held them until they moved there, and anything under
-# docs/ is published to docs.mydia.dev. mkdocs.yml exclude_docs is the
-# matching backstop for local builds.
+# Specs, plans, brainstorms and research notes live on Board (board.mydia.dev,
+# project MYD), not in the repo. design/ held them until they moved out, and
+# anything under docs/ is published to docs.mydia.dev. mkdocs.yml exclude_docs
+# is the matching backstop for local builds.
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
@@ -29,8 +29,8 @@ if [ -z "$offending" ]; then
 fi
 
 echo "error: planning docs must not be committed." >&2
-echo "       Specs and plans live in Linear (team MYD), attached to the feature's" >&2
-echo "       issue. See \"Specs and plans\" in AGENTS.md." >&2
+echo "       Specs and plans live on Board (board.mydia.dev, project MYD), linked" >&2
+echo "       from the feature's issue. See \"Specs and plans\" in AGENTS.md." >&2
 echo >&2
 echo "$offending" | sed 's/^/  /' >&2
 exit 1
