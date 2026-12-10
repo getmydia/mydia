@@ -172,11 +172,15 @@ defmodule MydiaWeb.DashboardLive.Components do
     """
   end
 
-  # Clickable Home cards tilt like the posters do: daisyUI's `hover-3d` needs
-  # the card as its first child followed by eight empty hover zones, the same
-  # structure `MydiaWeb.CoreComponents.poster_figure/1` renders. Tiles with no
-  # destination stay still, so the motion only promises a click that exists.
-  defp hover_3d_zones(assigns) do
+  @doc """
+  The eight empty hover zones daisyUI's `hover-3d` reads the pointer from.
+
+  Clickable Home cards tilt like the posters do: `hover-3d` needs the card as
+  its first child followed by these zones, the same structure
+  `MydiaWeb.CoreComponents.poster_figure/1` renders. Tiles with no destination
+  stay still, so the motion only promises a click that exists.
+  """
+  def hover_3d_zones(assigns) do
     ~H"""
     <div :for={_ <- 1..8}></div>
     """
