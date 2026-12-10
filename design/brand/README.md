@@ -84,8 +84,11 @@ are cut out, so the weave still shows.
   80% of the tile width (scale 4 in a 1024 tile). Masked and channel icons are
   the exceptions: the Android adaptive foreground and themed icon (scale 2.5)
   and the PWA maskable icon (scale 3.3) stop at their safe zones, and the beta
-  and dev tiles (scale 3.2) leave room for the channel band.
-- **Minimum size:** the mark at 24 px; below that use `mydia-mark-small.svg`.
+  and dev tiles leave room for the channel band (scale 3.2 at
+  `translate(102.4 25.4)` on the full 1024 tile; scale 2.575 at
+  `translate(182.4 121)` on the inset macOS tile).
+- **Minimum size:** the mark at 24 px; below that, on dark backgrounds, use
+  `mydia-mark-small.svg`. There is no light-ground small cut yet.
   At 16 px the weave closes up and the mark reads as a single knot: that is
   expected. Horizontal lockup at 96 px wide.
 - **Don't:** rotate or mirror the mark (the play ribbon always points right),

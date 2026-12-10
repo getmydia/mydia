@@ -74,6 +74,37 @@ case "$design_stderr" in
   *) note_failure "design/ rejection should point at Linear, got: $design_stderr" ;;
 esac
 
+# design/brand/ holds the logo sources and rendered assets, not planning docs.
+if ! run_in_repo bash -c '
+  mkdir -p design/brand/png
+  echo svg > design/brand/mydia-mark.svg
+  echo png > design/brand/png/mydia-mark.png
+  git add design/brand
+  ./check-no-scratch-docs.sh
+'; then
+  note_failure "staged design/brand/ files should pass"
+fi
+
+# The exemption is design/brand/ exactly, not every design/brand* path, and a
+# brand file staged next to a spec does not let the spec through.
+if run_in_repo bash -c '
+  mkdir -p design/brand-notes
+  echo notes > design/brand-notes/idea.md
+  git add design/brand-notes/idea.md
+  ./check-no-scratch-docs.sh
+' 2>/dev/null; then
+  note_failure "staged design/brand-notes/ file should fail"
+fi
+if run_in_repo bash -c '
+  mkdir -p design/brand design/specs
+  echo svg > design/brand/mydia-mark.svg
+  echo spec > design/specs/example.md
+  git add design
+  ./check-no-scratch-docs.sh
+' 2>/dev/null; then
+  note_failure "a spec staged alongside design/brand/ should still fail"
+fi
+
 if [ "$fail" -ne 0 ]; then
   exit 1
 fi
