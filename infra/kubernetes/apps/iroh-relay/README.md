@@ -39,7 +39,35 @@ Mydia's own crates are not affected, since all three `Cargo.lock` files already
 resolve `noq-udp 1.4.0`. This is purely a property of the prebuilt relay image,
 so do not change anything in `native/` or `player/rust/` in response to it.
 
-## v1.6.0 is live (2026-12-03)
+## v1.7.0 (2026-12-10)
+
+Both relays move from v1.6.0 to v1.7.0 alongside the iroh 1.7.0 bump in
+`native/mydia_p2p_core`, after `verify-image.sh` passed against the
+multi-platform digest. cae1-2 (basestar) went first, from the nixos repo, and
+both iroh 1.6 and 1.7 clients took it as their home relay afterwards. cae1-1
+rolls when this directory merges.
+
+v1.7.0 prefers the post-quantum hybrid key exchange X25519MLKEM768 on every TLS
+connection, and still offers plain X25519, so pre-1.7 clients connect as
+before. It also carries noq's fix for a rejected two-packet handshake that left
+the client waiting out its idle timeout, which matters now that every hybrid
+ClientHello spans two packets. No config changes.
+
+The two relays get there differently. cae1-1 terminates TLS in the relay
+itself, so it negotiated plain X25519 until this image. On cae1-2 Caddy
+terminates TLS and already negotiated X25519MLKEM768 before the bump. To check
+either one:
+
+```bash
+echo | openssl s_client -connect cae1-1.relay.mydia.dev:443 \
+  -servername cae1-1.relay.mydia.dev -groups X25519MLKEM768:X25519 -brief 2>&1 \
+  | grep -i 'group\|temp key'
+```
+
+OpenSSL 3.5 or newer prints `Negotiated TLS1.3 group: X25519MLKEM768`. An older
+relay answers `Peer Temp Key: X25519`.
+
+## v1.6.0 (2026-12-03)
 
 Both relays moved from v1.5.0 to v1.6.0 on 2026-12-03, alongside the iroh 1.6.0
 bump in `native/mydia_p2p_core`, after `verify-image.sh` passed against the
