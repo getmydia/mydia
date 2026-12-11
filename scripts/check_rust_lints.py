@@ -7,7 +7,9 @@ import pathlib
 import sys
 import tomllib
 
-SKIP_DIRS = {"target", ".git", "node_modules", "build", ".dart_tool", ".claude", "deps", "_build"}
+# .devenv and .direnv hold the dev shell's profile, a symlink into the Nix store
+# whose rust-src vendors third-party crates that carry their own clippy.toml.
+SKIP_DIRS = {"target", ".git", "node_modules", "build", ".dart_tool", ".claude", "deps", "_build", ".devenv", ".direnv"}
 
 # Lint roots: (manifest, table) where table is "lints" or "workspace.lints".
 WORKSPACE = "server/Cargo.toml"
