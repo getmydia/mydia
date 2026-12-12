@@ -1,13 +1,36 @@
 ---
-title: "Year-End Update: HDR in Mydia Player, Third-Party Servers, and More"
+title: "Year-End Update: A New Logo, HDR in Mydia Player, Third-Party Servers, and More"
 date: 2026-12-11
-summary: "A look at what has been happening across Mydia: native HDR playback on all major platforms, Plex, Jellyfin, and Stash support, a more polished Mydia Player, and steady stability improvements in Mydia Server."
+summary: "A look at what has been happening across Mydia: our new Woven Play logo, native HDR playback on all major platforms, Plex, Jellyfin, and Stash support, a more polished Mydia Player, and steady stability improvements in Mydia Server."
 tags: ["update", "player", "server"]
 ---
 
 It has been a busy second half of the year for Mydia. Since our last post in June, most of the headline work has gone into turning **Mydia Player** into a much more capable, polished client across every screen you watch on—while **Mydia Server** has continued receiving steady improvements, fixes, and refinements underneath.
 
 As the year wraps up, here is where things stand.
+
+## A new logo for Mydia
+
+Mydia has a new brand identity built around our **Woven Play** mark—two rounded triangles woven into a play button—paired with a custom drawn wordmark. One mark now ties together Mydia Server, Mydia Player, and the website.
+
+<figure class="my-8">
+  <div class="rounded-2xl border border-base-300 bg-[#0f172a] p-10 sm:p-14 flex items-center justify-center">
+    <img
+      src="/img/lockup-on-dark.svg"
+      alt="The new Mydia Woven Play logo and wordmark"
+      width="781"
+      height="256"
+      class="w-full max-w-lg h-auto !my-0"
+    />
+  </div>
+  <figcaption class="text-center text-sm text-base-content/60 mt-3">
+    Mydia's new Woven Play mark and wordmark.
+  </figcaption>
+</figure>
+
+The new logo is already live here on `mydia.dev` and in beta builds, and it will roll out across Mydia Server and Mydia Player with the next stable release.
+
+Alongside the new identity, the website itself has seen a round of refinements—bringing in our self-hosted brand typography, new glass-wall hero sections, an updated [downloads page](/download) with stable, beta, and dev release tracks, and cleaner server setup instructions.
 
 ## Mydia Player: HDR across all major platforms
 
@@ -56,5 +79,7 @@ While Mydia Player saw the most visible changes, **Mydia Server** has kept movin
 None of this happens in a vacuum. Thank you to everyone who has tested beta builds, opened bug reports, shared logs, translated strings, and sent feedback on GitHub and beyond. A huge share of the HDR fixes, third-party server edge cases, and UI refinements came directly from people trying Mydia on real hardware and real libraries and telling us what broke or felt rough.
 
 We are looking forward to the new year—continuing to polish Mydia Player and Mydia Server, expanding direct file and network-share libraries, growing the plugin ecosystem, and keeping both apps fast, reliable, and enjoyable to use every day.
+
+As much as Mydia keeps growing and changing, one thing will never change: **Mydia is, and will always remain, free and open source.**
 
 If you want to try the latest builds, head to the [downloads page](/download), learn more about [Mydia Player](/player) or [Mydia Server](/server), or join us [on GitHub](https://github.com/getmydia/mydia). If you run into anything or have ideas for what should come next, [open an issue](https://github.com/getmydia/mydia/issues) and let us know.
