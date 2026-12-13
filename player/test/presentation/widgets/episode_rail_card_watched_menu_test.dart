@@ -72,13 +72,15 @@ void main() {
     expect(find.text('Mark this and previous watched'), findsOneWidget);
   });
 
-  testWidgets('the overflow trigger stays at its icon size', (tester) async {
+  testWidgets('the overflow trigger keeps its pre-migration size', (
+    tester,
+  ) async {
     await _pumpCard(tester, _episode(watched: null));
-    // Zero minimum size, shrink-wrapped, compact: the 20px icon and nothing
-    // else, so it fits the corner pill rather than a 32px touch target.
+    // Shrink-wrapped and compact: the pre-migration PopupMenuButton rendered
+    // 32x32 with these parameters, so the AppMenuButton must match.
     expect(
       tester.getSize(find.byType(AppMenuButton<String>)),
-      const Size(20, 20),
+      const Size(32, 32),
     );
   });
 }

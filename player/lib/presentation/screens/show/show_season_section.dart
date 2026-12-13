@@ -372,7 +372,6 @@ class SeasonActionsButton extends ConsumerWidget {
       tooltip: context.l10n.showSeasonActionsTooltip,
       style: const ButtonStyle(
         padding: WidgetStatePropertyAll(EdgeInsets.zero),
-        minimumSize: WidgetStatePropertyAll(Size.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),

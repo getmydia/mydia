@@ -599,7 +599,6 @@ class _CollectionDownloadButtonState
         icon: Icon(Icons.sync_rounded, color: palette.primary, size: 22),
         style: const ButtonStyle(
           padding: WidgetStatePropertyAll(EdgeInsets.zero),
-          minimumSize: WidgetStatePropertyAll(Size.zero),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
