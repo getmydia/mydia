@@ -9,26 +9,22 @@ import 'app_menu.dart';
 /// in a single step. [entries] is called each time the menu opens, so rows
 /// reflect the state at that moment rather than at build time.
 ///
-/// Give [icon] for an icon button (the default is a kebab) or [child] to
-/// make any widget the trigger; [style] and [iconSize] go straight to the
-/// [IconButton], for callers that size their button themselves.
+/// Give [icon] for the button face (the default is a kebab); [style] and
+/// [iconSize] go straight to the [IconButton], for callers that size their
+/// button themselves.
 class AppMenuButton<T> extends StatefulWidget {
   const AppMenuButton({
     super.key,
     required this.entries,
     required this.onSelected,
     this.icon,
-    this.child,
     this.tooltip,
     this.enabled = true,
     this.focusNode,
     this.style,
     this.iconSize,
     this.onCanceled,
-  }) : assert(
-         icon == null || child == null,
-         'Give an icon or a child, not both.',
-       );
+  });
 
   /// Built when the menu opens.
   final List<AppMenuEntry<T>> Function(BuildContext context) entries;
@@ -37,7 +33,6 @@ class AppMenuButton<T> extends StatefulWidget {
   final ValueChanged<T> onSelected;
 
   final Widget? icon;
-  final Widget? child;
   final String? tooltip;
   final bool enabled;
   final FocusNode? focusNode;
@@ -76,17 +71,6 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
     // accessible label when a caller gives none.
     final tooltip =
         widget.tooltip ?? MaterialLocalizations.of(context).showMenuTooltip;
-    final child = widget.child;
-    if (child != null) {
-      final trigger = InkWell(
-        focusNode: widget.focusNode,
-        onTap: onTap,
-        child: child,
-      );
-      return tooltip.isEmpty
-          ? trigger
-          : Tooltip(message: tooltip, child: trigger);
-    }
     return IconButton(
       focusNode: widget.focusNode,
       tooltip: tooltip,

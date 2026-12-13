@@ -32,16 +32,6 @@ void main() {
       tester.widget<IconButton>(find.byType(IconButton)).tooltip,
       'Show menu',
     );
-    await tester.pumpWidget(
-      _app(
-        AppMenuButton<String>(
-          entries: _entries,
-          onSelected: (_) {},
-          child: const Text('Trigger'),
-        ),
-      ),
-    );
-    expect(tester.widget<Tooltip>(find.byType(Tooltip)).message, 'Show menu');
   });
 
   testWidgets('onCanceled fires on Escape and outside tap, not on a pick', (
@@ -143,25 +133,6 @@ void main() {
     expect(find.byKey(AppMenuKeys.panel), findsNothing);
   });
 
-  testWidgets('child mode opens from the child', (tester) async {
-    final picked = <String>[];
-    await tester.pumpWidget(
-      _app(
-        AppMenuButton<String>(
-          entries: _entries,
-          onSelected: picked.add,
-          child: const Text('Sort'),
-        ),
-      ),
-    );
-    expect(find.byType(IconButton), findsNothing);
-    await tester.tap(find.text('Sort'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
-    await tester.pumpAndSettle();
-    expect(picked, ['remove']);
-  });
-
   testWidgets('menu opens below the button', (tester) async {
     await tester.pumpWidget(
       _app(AppMenuButton<String>(entries: _entries, onSelected: (_) {})),
@@ -256,32 +227,5 @@ void main() {
         expect(node.hasPrimaryFocus, isTrue);
       });
     }
-
-    testWidgets('${m.name} child mode opens with Enter', (tester) async {
-      final node = FocusNode();
-      addTearDown(node.dispose);
-      await tester.pumpWidget(
-        _app(
-          material: m,
-          AppMenuButton<String>(
-            entries: _entries,
-            onSelected: (_) {},
-            focusNode: node,
-            child: const Padding(
-              padding: EdgeInsets.all(8),
-              child: Text('Sort'),
-            ),
-          ),
-        ),
-      );
-      node.requestFocus();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(find.byKey(AppMenuKeys.panel), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(node.hasPrimaryFocus, isTrue);
-    });
   }
 }
