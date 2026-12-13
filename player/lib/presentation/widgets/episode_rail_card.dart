@@ -296,6 +296,7 @@ class _EpisodeRailCardState extends State<EpisodeRailCard> {
       tooltip: context.l10n.episodeActionsTooltip,
       style: const ButtonStyle(
         padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        minimumSize: WidgetStatePropertyAll(Size.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),

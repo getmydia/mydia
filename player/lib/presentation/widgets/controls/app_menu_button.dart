@@ -72,16 +72,24 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
   @override
   Widget build(BuildContext context) {
     final onTap = widget.enabled ? _open : null;
+    // Material's own default, as PopupMenuButton had, so the trigger keeps an
+    // accessible label when a caller gives none.
+    final tooltip =
+        widget.tooltip ?? MaterialLocalizations.of(context).showMenuTooltip;
     final child = widget.child;
     if (child != null) {
-      return Tooltip(
-        message: widget.tooltip ?? '',
-        child: InkWell(focusNode: widget.focusNode, onTap: onTap, child: child),
+      final trigger = InkWell(
+        focusNode: widget.focusNode,
+        onTap: onTap,
+        child: child,
       );
+      return tooltip.isEmpty
+          ? trigger
+          : Tooltip(message: tooltip, child: trigger);
     }
     return IconButton(
       focusNode: widget.focusNode,
-      tooltip: widget.tooltip,
+      tooltip: tooltip,
       iconSize: widget.iconSize,
       style: widget.style,
       onPressed: onTap,

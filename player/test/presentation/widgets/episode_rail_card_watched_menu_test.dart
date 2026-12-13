@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/downloads/download_providers.dart';
@@ -69,5 +70,15 @@ void main() {
     expect(find.text('Mark unwatched'), findsOneWidget);
     expect(find.text('Mark watched'), findsNothing);
     expect(find.text('Mark this and previous watched'), findsOneWidget);
+  });
+
+  testWidgets('the overflow trigger stays at its icon size', (tester) async {
+    await _pumpCard(tester, _episode(watched: null));
+    // Zero minimum size, shrink-wrapped, compact: the 20px icon and nothing
+    // else, so it fits the corner pill rather than a 32px touch target.
+    expect(
+      tester.getSize(find.byType(AppMenuButton<String>)),
+      const Size(20, 20),
+    );
   });
 }

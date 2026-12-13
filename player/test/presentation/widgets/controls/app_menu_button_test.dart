@@ -22,6 +22,64 @@ List<AppMenuEntry<String>> _entries(BuildContext _) => const [
 ];
 
 void main() {
+  testWidgets('tooltip defaults to the Material show-menu label', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(AppMenuButton<String>(entries: _entries, onSelected: (_) {})),
+    );
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).tooltip,
+      'Show menu',
+    );
+    await tester.pumpWidget(
+      _app(
+        AppMenuButton<String>(
+          entries: _entries,
+          onSelected: (_) {},
+          child: const Text('Trigger'),
+        ),
+      ),
+    );
+    expect(tester.widget<Tooltip>(find.byType(Tooltip)).message, 'Show menu');
+  });
+
+  testWidgets('onCanceled fires on Escape and outside tap, not on a pick', (
+    tester,
+  ) async {
+    final picked = <String>[];
+    var canceled = 0;
+    await tester.pumpWidget(
+      _app(
+        AppMenuButton<String>(
+          entries: _entries,
+          onSelected: picked.add,
+          onCanceled: () => canceled++,
+        ),
+      ),
+    );
+    await tester.tap(find.byType(IconButton));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(canceled, 1);
+    expect(picked, isEmpty);
+
+    await tester.tap(find.byType(IconButton));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(canceled, 2);
+    expect(picked, isEmpty);
+
+    await tester.tap(find.byType(IconButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(picked, ['edit']);
+    expect(canceled, 2);
+  });
+
   testWidgets('opens and selects', (tester) async {
     final picked = <String>[];
     await tester.pumpWidget(

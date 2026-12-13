@@ -65,6 +65,7 @@ class SourceSeasonDownloadButton extends ConsumerWidget {
       tooltip: context.l10n.showDownloadSeasonTooltip,
       style: const ButtonStyle(
         padding: WidgetStatePropertyAll(EdgeInsets.zero),
+        minimumSize: WidgetStatePropertyAll(Size.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
