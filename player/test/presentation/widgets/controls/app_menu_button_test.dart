@@ -2,14 +2,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:player/core/theme/app_theme.dart';
+import 'package:player/core/theme/glass_material.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/controls/app_menu.dart';
 import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 
-Widget _app(Widget body) => MaterialApp(
-  theme: AppTheme.build(Palettes.projectionBooth, liquid: false),
-  home: Scaffold(body: Center(child: body)),
-);
+Widget _app(Widget body, {GlassMaterial material = GlassMaterial.frosted}) =>
+    MaterialApp(
+      theme: AppTheme.build(
+        Palettes.projectionBooth,
+        liquid: material == GlassMaterial.liquid,
+      ),
+      home: Scaffold(body: Center(child: body)),
+    );
 
 List<AppMenuEntry<String>> _entries(BuildContext _) => const [
   AppMenuItem(value: 'edit', label: 'Edit'),
@@ -160,4 +165,65 @@ void main() {
     await tester.pump();
     expect(b.hasPrimaryFocus, isTrue);
   });
+
+  for (final m in GlassMaterial.values) {
+    for (final key in [
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.select,
+      LogicalKeyboardKey.space,
+    ]) {
+      testWidgets('${m.name} ${key.keyLabel} opens, Escape returns focus', (
+        tester,
+      ) async {
+        final node = FocusNode();
+        addTearDown(node.dispose);
+        await tester.pumpWidget(
+          _app(
+            material: m,
+            AppMenuButton<String>(
+              entries: _entries,
+              onSelected: (_) {},
+              focusNode: node,
+            ),
+          ),
+        );
+        node.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+        expect(find.byKey(AppMenuKeys.panel), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byKey(AppMenuKeys.panel), findsNothing);
+        expect(node.hasPrimaryFocus, isTrue);
+      });
+    }
+
+    testWidgets('${m.name} child mode opens with Enter', (tester) async {
+      final node = FocusNode();
+      addTearDown(node.dispose);
+      await tester.pumpWidget(
+        _app(
+          material: m,
+          AppMenuButton<String>(
+            entries: _entries,
+            onSelected: (_) {},
+            focusNode: node,
+            child: const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text('Sort'),
+            ),
+          ),
+        ),
+      );
+      node.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byKey(AppMenuKeys.panel), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(node.hasPrimaryFocus, isTrue);
+    });
+  }
 }
