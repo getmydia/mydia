@@ -44,9 +44,15 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
     )
   end
 
+  defp missing_entry(%{scope: scope}) do
+    {[entry | _], _total} = Mydia.Media.list_calendar_missing(scope, today())
+    entry
+  end
+
   describe "as an admin" do
     setup %{conn: conn} do
-      %{conn: log_in_user(conn, admin_user_fixture())}
+      admin = admin_user_fixture()
+      %{conn: log_in_user(conn, admin), scope: Mydia.Accounts.Scope.for_user(admin)}
     end
 
     test "lists an aired monitored episode without files", %{conn: conn, episode: episode} do
@@ -108,6 +114,55 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
 
       assert has_element?(view, "#missing-queued-episode-#{ctx.episode.id}")
       assert has_element?(view, "#missing-queued-movie-#{movie.id}")
+      assert render(view) =~ "Searching for 2 missing items"
+    end
+
+    test "Search all counts only newly queued jobs", ctx do
+      {:ok, _job} = Mydia.Media.Calendar.Search.queue(missing_entry(ctx))
+
+      movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday, %{
+        minimum_availability: "in_cinemas"
+      })
+
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+
+      html = view |> element("#missing-search-all") |> render_click()
+
+      assert html =~ "Searching for 1 missing item"
+    end
+
+    test "Search all when every item is already queued says so", ctx do
+      {:ok, _job} = Mydia.Media.Calendar.Search.queue(missing_entry(ctx))
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+
+      html = view |> element("#missing-search-all") |> render_click()
+
+      assert html =~ "Already searching for these items"
+      refute html =~ "Searching for 0"
+      assert has_element?(view, "#missing-queued-episode-#{ctx.episode.id}")
+    end
+
+    test "Search all with nothing left missing queues nothing", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+      {:ok, _} = Mydia.Media.update_episode(ctx.episode, %{monitored: false})
+
+      html = render_click(view, "search_all_missing", %{})
+
+      assert html =~ "Nothing is missing"
+      refute_enqueued(worker: Mydia.Jobs.TVShowSearch)
+    end
+
+    test "a patch recomputes today, so a tab left open past midnight moves on", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+
+      # Simulate a tab mounted the day before yesterday.
+      :sys.replace_state(view.pid, fn state ->
+        update_in(state.socket.assigns, &Map.put(&1, :today, Date.add(today(), -2)))
+      end)
+
+      render_patch(view, ~p"/calendar?view=week")
+
+      assert :sys.get_state(view.pid).socket.assigns.today == today()
     end
 
     test "a forged id that is not in the missing list enqueues nothing", ctx do

@@ -38,12 +38,9 @@ defmodule MydiaWeb.CalendarLive.Index do
       Phoenix.PubSub.subscribe(Mydia.PubSub, "downloads")
     end
 
-    today = socket.assigns.time_display.time_zone |> DateTime.now!() |> DateTime.to_date()
-
     {:ok,
      socket
      |> assign(:page_title, gettext("Calendar"))
-     |> assign(:today, today)
      |> assign(:week_start, week_start(socket))
      |> assign(:can_search?, Authorization.can_update_media?(socket.assigns[:current_user]))
      |> assign(:queued, MapSet.new())
@@ -54,16 +51,23 @@ defmodule MydiaWeb.CalendarLive.Index do
   end
 
   @impl true
-  def handle_params(params, _url, socket) do
-    state = parse_params(params, socket.assigns.today)
-    socket = assign(socket, state)
+  def handle_params(params, url, socket) do
+    # Recomputed on every patch, so a tab left open past midnight moves on.
+    today = socket.assigns.time_display.time_zone |> DateTime.now!() |> DateTime.to_date()
+
+    socket =
+      socket
+      |> assign(:today, today)
+      |> assign(:origin, origin(url))
+      |> assign(parse_params(params, today))
+
     range = visible_range(socket.assigns)
 
     entries =
       Media.list_calendar_entries(socket.assigns.current_scope, range,
-        type: state.type,
-        monitored_only: state.monitored_only,
-        today: socket.assigns.today
+        type: socket.assigns.type,
+        monitored_only: socket.assigns.monitored_only,
+        today: today
       )
 
     {:noreply,
@@ -75,16 +79,18 @@ defmodule MydiaWeb.CalendarLive.Index do
   end
 
   @impl true
-  def handle_event(event, _params, socket) when event in ["feed_generate", "feed_regenerate"] do
-    {:ok, token} = CalendarFeeds.rotate(socket.assigns.current_user)
-
-    # The `.ics` suffix is accepted by the controller; some calendar apps only
-    # subscribe to URLs that end in it.
-    {:noreply,
-     socket
-     |> assign(:feed_enabled?, true)
-     |> assign(:feed_url, url(~p"/calendar/feed/#{token}") <> ".ics")}
+  def handle_event("feed_generate", _params, socket) do
+    # A tab opened before the feed was enabled elsewhere still shows Generate.
+    # Generating again would silently rotate the token and break every
+    # subscribed calendar, so only Regenerate rotates an existing token.
+    if CalendarFeeds.enabled?(socket.assigns.current_user) do
+      {:noreply, assign(socket, :feed_enabled?, true)}
+    else
+      rotate_feed(socket)
+    end
   end
+
+  def handle_event("feed_regenerate", _params, socket), do: rotate_feed(socket)
 
   def handle_event("feed_disable", _params, socket) do
     :ok = CalendarFeeds.revoke(socket.assigns.current_user)
@@ -119,19 +125,7 @@ defmodule MydiaWeb.CalendarLive.Index do
       {missing, _total} =
         Media.list_calendar_missing(socket.assigns.current_scope, socket.assigns.today)
 
-      Search.queue_all(missing)
-
-      {:noreply,
-       socket
-       |> mark_queued(missing)
-       |> put_flash(
-         :info,
-         ngettext(
-           "Searching for 1 missing item",
-           "Searching for %{count} missing items",
-           length(missing)
-         )
-       )}
+      {:noreply, queue_all_missing(socket, missing)}
     else
       {:unauthorized, socket} -> {:noreply, socket}
     end
@@ -157,6 +151,26 @@ defmodule MydiaWeb.CalendarLive.Index do
     {:noreply, socket}
   end
 
+  ## Feed
+
+  defp rotate_feed(socket) do
+    {:ok, token} = CalendarFeeds.rotate(socket.assigns.current_user)
+
+    # The `.ics` suffix is accepted by the controller; some calendar apps only
+    # subscribe to URLs that end in it. The host comes from the browser's own
+    # URL: the endpoint's configured host is often a placeholder on
+    # self-hosted installs, and this URL is only shown to the user who asked.
+    feed_url = unverified_url(socket.assigns.origin, ~p"/calendar/feed/#{token}") <> ".ics"
+
+    {:noreply, socket |> assign(:feed_enabled?, true) |> assign(:feed_url, feed_url)}
+  end
+
+  # Scheme, host and port of the page's URL, without its path or query.
+  defp origin(url) do
+    %URI{scheme: scheme, host: host, port: port} = URI.parse(url)
+    %URI{scheme: scheme, host: host, port: port}
+  end
+
   ## Missing section
 
   # Only the agenda shows it, and only to users who can queue searches.
@@ -168,6 +182,29 @@ defmodule MydiaWeb.CalendarLive.Index do
   end
 
   defp load_missing(socket), do: assign(socket, missing: [], missing_total: 0)
+
+  defp queue_all_missing(socket, []),
+    do: put_flash(socket, :info, gettext("Nothing is missing"))
+
+  defp queue_all_missing(socket, missing) do
+    socket = mark_queued(socket, missing)
+
+    case Search.queue_all(missing) do
+      0 ->
+        put_flash(socket, :info, gettext("Already searching for these items"))
+
+      queued ->
+        put_flash(
+          socket,
+          :info,
+          ngettext(
+            "Searching for 1 missing item",
+            "Searching for %{count} missing items",
+            queued
+          )
+        )
+    end
+  end
 
   defp queue_missing_entry(socket, nil),
     do: put_flash(socket, :info, gettext("That item is no longer missing"))

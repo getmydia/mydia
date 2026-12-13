@@ -166,7 +166,7 @@ msgid "Avatar"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:266
-#: lib/mydia_web/live/calendar_live/index.ex:45
+#: lib/mydia_web/live/calendar_live/index.ex:43
 #, elixir-autogen, elixir-format
 msgid "Calendar"
 msgstr ""
@@ -573,7 +573,7 @@ msgid "Requests"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:284
-#: lib/mydia_web/live/calendar_live/missing_components.ex:83
+#: lib/mydia_web/live/calendar_live/missing_components.ex:87
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:70
 #, elixir-autogen, elixir-format
 msgid "Search"
@@ -11188,7 +11188,7 @@ msgid "Importing"
 msgstr ""
 
 #: lib/mydia_web/calendar_status.ex:19
-#: lib/mydia_web/live/calendar_live/missing_components.ex:28
+#: lib/mydia_web/live/calendar_live/missing_components.ex:32
 #: lib/mydia_web/live/downloads_live/list_view.ex:37
 #: lib/mydia_web/live/media_live/show/formatters.ex:29
 #: lib/mydia_web/status_labels.ex:42
@@ -17457,7 +17457,7 @@ msgid "Quality profile saved, but custom format settings could not be saved: %{r
 msgstr ""
 
 #: lib/mydia_web/live/admin_settings_live/components.ex:189
-#: lib/mydia_web/live/calendar_live/missing_components.ex:71
+#: lib/mydia_web/live/calendar_live/missing_components.ex:75
 #, elixir-autogen, elixir-format
 msgid "Queued"
 msgstr ""
@@ -23795,7 +23795,7 @@ msgstr ""
 msgid "Agenda"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/missing_components.ex:34
+#: lib/mydia_web/live/calendar_live/missing_components.ex:38
 #, elixir-autogen, elixir-format
 msgid "Aired in the last 30 days, monitored, and not downloaded."
 msgstr ""
@@ -23815,7 +23815,7 @@ msgstr ""
 msgid "Calendar view"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:183
+#: lib/mydia_web/live/calendar_live/index.ex:220
 #, elixir-autogen, elixir-format
 msgid "Could not queue the search"
 msgstr ""
@@ -23860,17 +23860,17 @@ msgstr ""
 msgid "Regenerate"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/missing_components.ex:43
+#: lib/mydia_web/live/calendar_live/missing_components.ex:47
 #, elixir-autogen, elixir-format
 msgid "Search all missing"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:180
+#: lib/mydia_web/live/calendar_live/index.ex:217
 #, elixir-autogen, elixir-format
 msgid "Searching for %{title}"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:129
+#: lib/mydia_web/live/calendar_live/index.ex:200
 #, elixir-autogen, elixir-format
 msgid "Searching for 1 missing item"
 msgid_plural "Searching for %{count} missing items"
@@ -23882,7 +23882,7 @@ msgstr[1] ""
 msgid "Show two more weeks"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/missing_components.ex:90
+#: lib/mydia_web/live/calendar_live/missing_components.ex:94
 #, elixir-autogen, elixir-format
 msgid "Showing %{shown} of %{total} missing items."
 msgstr ""
@@ -23897,7 +23897,7 @@ msgstr ""
 msgid "Subscribe to this calendar"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:173
+#: lib/mydia_web/live/calendar_live/index.ex:210
 #, elixir-autogen, elixir-format
 msgid "That item is no longer missing"
 msgstr ""
@@ -23930,4 +23930,14 @@ msgstr ""
 #: lib/mydia_web/live/calendar_live/components.ex:315
 #, elixir-autogen, elixir-format
 msgid "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:194
+#, elixir-autogen, elixir-format
+msgid "Already searching for these items"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:187
+#, elixir-autogen, elixir-format
+msgid "Nothing is missing"
 msgstr ""

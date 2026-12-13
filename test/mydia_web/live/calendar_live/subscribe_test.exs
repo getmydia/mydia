@@ -50,6 +50,30 @@ defmodule MydiaWeb.CalendarLive.SubscribeTest do
     refute has_element?(view, "#feed-generate")
   end
 
+  test "the URL uses the browser's origin, not the endpoint's host", %{conn: conn} do
+    {:ok, view, _} = live(conn, "http://nas.lan:4000/calendar")
+
+    view |> element("#feed-generate") |> render_click()
+
+    {url, _token} = feed_token(view)
+    assert String.starts_with?(url, "http://nas.lan:4000/calendar/feed/")
+  end
+
+  test "Generate from a stale tab never rotates an enabled token", %{conn: conn, user: user} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+    assert has_element?(view, "#feed-generate")
+
+    # Enabled elsewhere (another tab or device) after this page loaded.
+    {:ok, token} = CalendarFeeds.rotate(user)
+
+    view |> element("#feed-generate") |> render_click()
+
+    assert {:ok, _} = CalendarFeeds.verify(token)
+    assert has_element?(view, "#feed-regenerate")
+    assert has_element?(view, "#feed-disable")
+    refute has_element?(view, "#feed-url")
+  end
+
   test "regenerating changes the URL and revokes the old token", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/calendar")
     view |> element("#feed-generate") |> render_click()

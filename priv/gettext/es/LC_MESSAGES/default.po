@@ -19616,3 +19616,13 @@ msgid "Searching for 1 missing item"
 msgid_plural "Searching for %{count} missing items"
 msgstr[0] "Buscando 1 elemento faltante"
 msgstr[1] "Buscando %{count} elementos faltantes"
+
+#: lib/mydia_web/live/calendar_live/index.ex:194
+#, elixir-autogen, elixir-format
+msgid "Already searching for these items"
+msgstr "Ya se están buscando estos elementos"
+
+#: lib/mydia_web/live/calendar_live/index.ex:187
+#, elixir-autogen, elixir-format
+msgid "Nothing is missing"
+msgstr "No falta nada"
