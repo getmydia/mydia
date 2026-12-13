@@ -1,0 +1,207 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:player/core/player/input_capabilities.dart';
+import 'package:player/core/theme/app_theme.dart';
+import 'package:player/core/theme/colors.dart';
+import 'package:player/core/theme/glass_material.dart';
+import 'package:player/core/theme/palette.dart';
+import 'package:player/presentation/widgets/controls/app_menu.dart';
+import 'package:player/presentation/widgets/controls/app_menu_panel.dart';
+
+final _palette = Palettes.projectionBooth;
+
+const _entries = <AppMenuEntry<String>>[
+  AppMenuItem(value: 'play', label: 'Play', icon: Icons.play_arrow_rounded),
+  AppMenuDivider(),
+  AppMenuItem(value: 'off', label: 'Off', enabled: false),
+  AppMenuItem(value: 'remove', label: 'Remove', destructive: true),
+];
+
+/// The outcome of one [showAppMenu] call, filled when its future completes.
+class _Result {
+  bool done = false;
+  String? value;
+}
+
+/// A page with one button that opens the menu under itself.
+Widget _host(
+  GlassMaterial material, {
+  required _Result result,
+  List<AppMenuEntry<String>> entries = _entries,
+  FocusNode? opener,
+}) {
+  return MaterialApp(
+    theme: AppTheme.build(_palette, liquid: material == GlassMaterial.liquid),
+    home: Scaffold(
+      body: Center(
+        child: Builder(
+          builder: (context) => TextButton(
+            key: const Key('opener'),
+            focusNode: opener,
+            onPressed: () {
+              showAppMenu<String>(
+                context,
+                anchor: AppMenuAnchor.below(context),
+                entries: entries,
+              ).then((v) {
+                result
+                  ..done = true
+                  ..value = v;
+              });
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<_Result> _open(
+  WidgetTester tester,
+  GlassMaterial material, {
+  List<AppMenuEntry<String>> entries = _entries,
+  FocusNode? opener,
+}) async {
+  final result = _Result();
+  await tester.pumpWidget(
+    _host(material, result: result, entries: entries, opener: opener),
+  );
+  await tester.tap(find.byKey(const Key('opener')));
+  await tester.pumpAndSettle();
+  return result;
+}
+
+Finder _row(String label) =>
+    find.ancestor(of: find.text(label), matching: find.byType(AppMenuRow));
+
+void main() {
+  for (final m in GlassMaterial.values) {
+    group(m.name, () {
+      tearDown(() => InputCapabilities.debugTouchPrimaryOverride = null);
+
+      testWidgets('pick resolves to value', (tester) async {
+        final result = await _open(tester, m);
+        expect(find.byKey(AppMenuKeys.panel), findsOneWidget);
+
+        await tester.tap(find.text('Play'));
+        // The frame that pops, the 90ms close, then one more frame for the
+        // finished route to leave the overlay. No pumpAndSettle: a close
+        // slower than 90ms would leave the panel up and fail here.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 90));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(result.done, isTrue);
+        expect(result.value, 'play');
+        expect(find.byKey(AppMenuKeys.panel), findsNothing);
+      });
+
+      testWidgets('tap outside resolves null', (tester) async {
+        final result = await _open(tester, m);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+        expect(result.done, isTrue);
+        expect(result.value, isNull);
+        expect(find.byKey(AppMenuKeys.panel), findsNothing);
+      });
+
+      testWidgets('escape resolves null', (tester) async {
+        final result = await _open(tester, m);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(result.done, isTrue);
+        expect(result.value, isNull);
+        expect(find.byKey(AppMenuKeys.panel), findsNothing);
+      });
+
+      testWidgets('system back closes menu only', (tester) async {
+        final result = await _open(tester, m);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(result.done, isTrue);
+        expect(result.value, isNull);
+        expect(find.byKey(AppMenuKeys.panel), findsNothing);
+        expect(find.byKey(const Key('opener')), findsOneWidget);
+      });
+
+      testWidgets('arrow traversal skips divider and disabled', (tester) async {
+        final result = await _open(tester, m);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(result.done, isTrue);
+        expect(result.value, 'remove');
+      });
+
+      testWidgets('focus returns to opener', (tester) async {
+        final opener = FocusNode(debugLabel: 'opener');
+        addTearDown(opener.dispose);
+        final result = _Result();
+        await tester.pumpWidget(_host(m, result: result, opener: opener));
+        opener.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(find.byKey(AppMenuKeys.panel), findsOneWidget);
+        expect(opener.hasFocus, isFalse);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(result.done, isTrue);
+        expect(opener.hasFocus, isTrue);
+      });
+
+      testWidgets('destructive row uses error colour', (tester) async {
+        await _open(tester, m);
+        final text = tester.widget<Text>(find.text('Remove'));
+        expect(text.style?.color, AppColors.error);
+      });
+
+      testWidgets('checked row shows check', (tester) async {
+        await _open(
+          tester,
+          m,
+          entries: const [
+            AppMenuItem(value: 'a', label: 'Alpha'),
+            AppMenuItem(value: 'b', label: 'Bravo', checked: true),
+          ],
+        );
+        expect(find.byKey(AppMenuKeys.check), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _row('Bravo'),
+            matching: find.byKey(AppMenuKeys.check),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('no enabled items returns null without opening', (
+        tester,
+      ) async {
+        final result = await _open(
+          tester,
+          m,
+          entries: const [AppMenuDivider()],
+        );
+        expect(result.done, isTrue);
+        expect(result.value, isNull);
+        expect(find.byKey(AppMenuKeys.panel), findsNothing);
+      });
+
+      testWidgets('row height is 36 with a pointer', (tester) async {
+        InputCapabilities.debugTouchPrimaryOverride = false;
+        await _open(tester, m);
+        expect(tester.getSize(_row('Play')).height, 36);
+      });
+
+      testWidgets('row height is 44 under touch', (tester) async {
+        InputCapabilities.debugTouchPrimaryOverride = true;
+        await _open(tester, m);
+        expect(tester.getSize(_row('Play')).height, 44);
+      });
+    });
+  }
+}
