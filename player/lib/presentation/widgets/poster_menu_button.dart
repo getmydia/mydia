@@ -16,7 +16,7 @@ import '../../l10n/l10n.dart';
 /// the one action on these cards a viewer goes looking for, and an affordance
 /// nobody can see is not one.
 ///
-/// Deliberately not a [PopupMenuButton] of its own, unlike
+/// Deliberately not an `AppMenuButton` of its own, unlike
 /// `EpisodeRailCard._buildWatchedMenu` which it is styled after. It calls the
 /// same `onContextMenu` callback the long-press already routes through, so the
 /// two affordances cannot drift into offering different things.

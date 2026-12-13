@@ -5,6 +5,7 @@ import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../focus_highlight.dart';
 import 'rail_scope.dart';
+import '../controls/app_menu_button.dart';
 
 /// Individual sidebar navigation item
 class SidebarRow extends StatefulWidget {
@@ -285,9 +286,9 @@ class _SidebarRowState extends State<SidebarRow> {
   }
 
   Widget _overflowMenu({required bool showMenu}) {
-    // PopupMenuButton wraps a Material IconButton, whose canRequestFocus is
-    // just onPressed != null: neither Opacity nor IgnorePointer removes a
-    // widget from focus traversal, so a hidden button would still be a live,
+    // AppMenuButton is a Material IconButton, whose canRequestFocus is just
+    // onPressed != null: neither Opacity nor IgnorePointer removes a widget
+    // from focus traversal, so a hidden button would still be a live,
     // invisible tab stop. ExcludeFocus is what actually pulls it out of
     // traversal while hidden; on a TV, showMenu is always false (it is
     // hover- and edit-driven, and a TV has no hover), so the button drops
@@ -298,8 +299,14 @@ class _SidebarRowState extends State<SidebarRow> {
         opacity: showMenu ? 1 : 0,
         child: IgnorePointer(
           ignoring: !showMenu,
-          child: PopupMenuButton<String>(
-            padding: EdgeInsets.zero,
+          child: AppMenuButton<String>(
+            // A fixed 44 square: the row's hit area is its height, and the
+            // default 48 tap target would push the row past it.
+            style: const ButtonStyle(
+              padding: WidgetStatePropertyAll(EdgeInsets.zero),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              fixedSize: WidgetStatePropertyAll(Size(44, 44)),
+            ),
             icon: Icon(
               Icons.more_vert,
               size: 20,
@@ -317,21 +324,16 @@ class _SidebarRowState extends State<SidebarRow> {
               }
             },
             onCanceled: () => setState(() => _isLongPressed = false),
-            itemBuilder: (context) => [
+            entries: (context) => [
               if (widget.onHide != null)
-                PopupMenuItem(
-                  value: 'hide',
-                  child: Text(context.l10n.navRowHide),
-                ),
+                AppMenuItem(value: 'hide', label: context.l10n.navRowHide),
               if (widget.onEdit != null)
-                PopupMenuItem(
-                  value: 'edit',
-                  child: Text(context.l10n.commonEdit),
-                ),
+                AppMenuItem(value: 'edit', label: context.l10n.commonEdit),
               if (widget.onDelete != null)
-                PopupMenuItem(
+                AppMenuItem(
                   value: 'delete',
-                  child: Text(context.l10n.commonDelete),
+                  label: context.l10n.commonDelete,
+                  destructive: true,
                 ),
             ],
           ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/presentation/widgets/nav/sidebar_row.dart';
 
@@ -73,6 +74,6 @@ void main() {
     tester,
   ) async {
     await _pumpRow(tester, canCustomise: true);
-    expect(tester.getSize(find.byType(PopupMenuButton<String>)).height, 44);
+    expect(tester.getSize(find.byType(AppMenuButton<String>)).height, 44);
   });
 }

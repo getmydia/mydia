@@ -13,6 +13,7 @@ import 'focus_emphasis.dart';
 import 'focus_highlight.dart';
 import 'toast/toaster.dart';
 import 'watch_indicator.dart';
+import 'controls/app_menu_button.dart';
 
 /// A self-contained landscape (16:9) episode card for the horizontal episodes
 /// rail: a thumbnail with inline progress/watched overlays, the episode code +
@@ -289,47 +290,29 @@ class _EpisodeRailCardState extends State<EpisodeRailCard> {
   Widget _buildWatchedMenu(BuildContext context) {
     final watched = _episode.progress?.watched ?? false;
 
-    return PopupMenuButton<String>(
+    return AppMenuButton<String>(
       icon: const Icon(Icons.more_vert_rounded, color: Colors.white, size: 20),
       tooltip: context.l10n.episodeActionsTooltip,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(),
       style: const ButtonStyle(
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
-      color: context.palette.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: _handleWatchedAction,
-      itemBuilder: (context) => [
-        PopupMenuItem(
+      entries: (context) => [
+        AppMenuItem(
           value: watched ? 'unwatched' : 'watched',
-          child: Row(
-            children: [
-              Icon(
-                watched
-                    ? Icons.visibility_off_rounded
-                    : Icons.visibility_rounded,
-                size: 18,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                watched
-                    ? context.l10n.commonMarkUnwatched
-                    : context.l10n.commonMarkWatched,
-              ),
-            ],
-          ),
+          label: watched
+              ? context.l10n.commonMarkUnwatched
+              : context.l10n.commonMarkWatched,
+          icon: watched
+              ? Icons.visibility_off_rounded
+              : Icons.visibility_rounded,
         ),
-        PopupMenuItem(
+        AppMenuItem(
           value: 'this_and_previous',
-          child: Row(
-            children: [
-              const Icon(Icons.playlist_add_check_rounded, size: 18),
-              const SizedBox(width: 12),
-              Text(context.l10n.episodeMarkThisAndPreviousWatched),
-            ],
-          ),
+          label: context.l10n.episodeMarkThisAndPreviousWatched,
+          icon: Icons.playlist_add_check_rounded,
         ),
       ],
     );

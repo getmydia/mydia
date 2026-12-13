@@ -12,6 +12,7 @@ import '../../../l10n/l10n.dart';
 import '../../widgets/focus_highlight.dart';
 import 'connections_constellation_card.dart';
 import 'connections_overview.dart';
+import '../../widgets/controls/app_menu_button.dart';
 
 const double _tileSize = 44;
 
@@ -362,24 +363,21 @@ class HubDeviceCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              PopupMenuButton<void>(
+              AppMenuButton<String>(
                 key: Key('connections-device-menu-${device.nodeId}'),
                 icon: Icon(
                   Icons.more_vert,
                   size: 20,
                   color: palette.textDisabled,
                 ),
-                itemBuilder: (_) => [
-                  PopupMenuItem<void>(
+                onSelected: (_) => onRemove(),
+                entries: (_) => [
+                  AppMenuItem(
                     key: Key('remove-peer-${device.nodeId}'),
-                    onTap: onRemove,
-                    child: Row(
-                      children: [
-                        const Icon(Icons.link_off_rounded, size: 18),
-                        const SizedBox(width: 10),
-                        Text(l10n.pairedDevicesRemovePeerButton),
-                      ],
-                    ),
+                    value: 'remove',
+                    label: l10n.pairedDevicesRemovePeerButton,
+                    icon: Icons.link_off_rounded,
+                    destructive: true,
                   ),
                 ],
               ),

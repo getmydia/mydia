@@ -147,4 +147,12 @@ void main() {
     expect(find.text('Play'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
   });
+
+  testWidgets('the menu trigger keeps its pre-migration size', (tester) async {
+    await _pump(tester, media: _media());
+    expect(
+      tester.getSize(find.byKey(const ValueKey('downloaded-episode-menu'))),
+      const Size(32, 32),
+    );
+  });
 }

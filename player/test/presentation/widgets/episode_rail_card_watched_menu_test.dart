@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/core/downloads/download_providers.dart';
@@ -69,5 +70,17 @@ void main() {
     expect(find.text('Mark unwatched'), findsOneWidget);
     expect(find.text('Mark watched'), findsNothing);
     expect(find.text('Mark this and previous watched'), findsOneWidget);
+  });
+
+  testWidgets('the overflow trigger keeps its pre-migration size', (
+    tester,
+  ) async {
+    await _pumpCard(tester, _episode(watched: null));
+    // Shrink-wrapped and compact: the pre-migration PopupMenuButton rendered
+    // 32x32 with these parameters, so the AppMenuButton must match.
+    expect(
+      tester.getSize(find.byType(AppMenuButton<String>)),
+      const Size(32, 32),
+    );
   });
 }

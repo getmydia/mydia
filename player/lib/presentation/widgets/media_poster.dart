@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'controls/app_menu.dart' show CardContextMenuCallback;
 import '../../core/theme/palette.dart';
 import '../../domain/models/watch_status.dart';
 import 'poster_badge_corner.dart';
@@ -35,7 +36,7 @@ class MediaPoster extends StatelessWidget {
 
   /// Called on long press and on secondary tap, with a context inside this
   /// poster so the menu can anchor to it. Null means the poster has no menu.
-  final void Function(BuildContext posterContext)? onContextMenu;
+  final CardContextMenuCallback? onContextMenu;
 
   /// Whether to show a persistent kebab that opens the same menu as
   /// [onContextMenu]. Ignored when there is no menu to open. See
@@ -92,7 +93,9 @@ class MediaPoster extends StatelessWidget {
         // Long press for touch, secondary tap for a desktop right-click, the
         // same pairing `MediaCard` uses on the rails.
         onLongPress: contextMenu == null ? null : () => contextMenu(context),
-        onSecondaryTap: contextMenu == null ? null : () => contextMenu(context),
+        onSecondaryTapUp: contextMenu == null
+            ? null
+            : (details) => contextMenu(context, at: details.globalPosition),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

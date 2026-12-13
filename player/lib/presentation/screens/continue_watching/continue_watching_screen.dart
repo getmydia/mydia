@@ -32,7 +32,7 @@ class _ContinueWatchingScreenState
   /// undone by it.
   final Set<ItemRef> _hidden = {};
 
-  void _openMenu(BuildContext posterContext, ItemSummary item) {
+  void _openMenu(BuildContext posterContext, ItemSummary item, Offset? at) {
     final removable =
         ref
             .read(mediaSourceProvider(widget.sourceId))
@@ -50,6 +50,7 @@ class _ContinueWatchingScreenState
       ),
       onPlay: () => playItem(context, ref, item.ref),
       onRemoveFromContinueWatching: () => _remove(item),
+      at: at,
     );
   }
 
@@ -104,7 +105,8 @@ class _ContinueWatchingScreenState
           item: item,
           subtitle: showEpisodeCaption(item),
           onTap: () => playItem(context, ref, item.ref),
-          onContextMenu: (posterContext) => _openMenu(posterContext, item),
+          onContextMenu: (posterContext, {at}) =>
+              _openMenu(posterContext, item, at),
           showMenuButton: true,
         );
       },
