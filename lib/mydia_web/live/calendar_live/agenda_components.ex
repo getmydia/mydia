@@ -146,8 +146,8 @@ defmodule MydiaWeb.CalendarLive.AgendaComponents do
         class="size-4 text-base-content/50 shrink-0"
       />
       <%!-- The labelled badge would squeeze the title on narrow phones. --%>
-      <.status_dot status={@entry.status} class="sm:hidden" />
-      <span class="max-sm:sr-only"><.status_badge status={@entry.status} /></span>
+      <.status_dot status={@entry.status} class="sm:hidden" labelled />
+      <span class="hidden sm:inline-flex"><.status_badge status={@entry.status} /></span>
     </.link>
     """
   end

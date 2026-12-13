@@ -43,6 +43,7 @@ defmodule MydiaWeb.CalendarLive.Components do
         id={"calendar-view-#{value}"}
         patch={Map.fetch!(@paths, value)}
         aria-current={@view == value && "page"}
+        aria-label={label}
         class={[
           "btn btn-sm join-item gap-1.5",
           @view == value && "btn-primary",
@@ -50,7 +51,7 @@ defmodule MydiaWeb.CalendarLive.Components do
         ]}
       >
         <.icon name={icon} class="size-4" />
-        <span class="max-sm:sr-only">{label}</span>
+        <span class="hidden sm:inline">{label}</span>
       </.link>
     </div>
     """
@@ -188,12 +189,22 @@ defmodule MydiaWeb.CalendarLive.Components do
   attr :status, :atom, required: true
   attr :class, :string, default: nil
 
-  @doc "A daisyUI `status` dot in the status colour."
+  attr :labelled, :boolean,
+    default: false,
+    doc: "true where the dot is the only status indicator, so it names the status itself"
+
+  @doc """
+  A daisyUI `status` dot in the status colour. Decorative by default; with
+  `labelled` it is an image named by `CalendarStatus.label/1`, which needs no
+  `sr-only` text (the mobile layout sweep flags clipped `sr-only` spans).
+  """
   def status_dot(assigns) do
     ~H"""
     <span
       class={["status shrink-0", status_dot_class(@status), @class]}
-      aria-hidden="true"
+      role={@labelled && "img"}
+      aria-label={@labelled && CalendarStatus.label(@status)}
+      aria-hidden={!@labelled && "true"}
     ></span>
     """
   end

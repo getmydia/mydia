@@ -172,6 +172,15 @@ defmodule MydiaWeb.CalendarLiveTest do
         assert has_element?(view, "#month-more-#{ctx.today} ##{id}")
       end
     end
+
+    test "items name their status for screen readers", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar?view=month")
+
+      assert has_element?(
+               view,
+               "#cal-movie-#{ctx.movie.id} .status[role=img][aria-label=Missing]"
+             )
+    end
   end
 
   describe "week view" do
@@ -201,6 +210,15 @@ defmodule MydiaWeb.CalendarLiveTest do
       {:ok, view, _html} = live(ctx.conn, ~p"/calendar?view=week")
 
       assert has_element?(view, "#week-day-#{ctx.today} #cal-episode-#{ctx.episode.id}")
+    end
+
+    test "items name their status for screen readers", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar?view=week")
+
+      assert has_element?(
+               view,
+               "#cal-movie-#{ctx.movie.id} .status[role=img][aria-label=Missing]"
+             )
     end
   end
 end

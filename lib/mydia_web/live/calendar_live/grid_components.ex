@@ -68,6 +68,7 @@ defmodule MydiaWeb.CalendarLive.GridComponents do
         <.status_dot
           status={@entry.status}
           class="absolute top-1.5 right-1.5 ring-2 ring-base-100"
+          labelled
         />
       </div>
       <div class="p-1.5 min-w-0">
@@ -208,7 +209,7 @@ defmodule MydiaWeb.CalendarLive.GridComponents do
         item_class(@entry)
       ]}
     >
-      <.status_dot status={@entry.status} />
+      <.status_dot status={@entry.status} labelled />
       <span class="truncate">
         <span :if={episode_code(@entry)} class="font-semibold">{episode_code(@entry)}</span>
         {@entry.media_item_title}
