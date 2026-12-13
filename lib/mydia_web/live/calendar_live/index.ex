@@ -106,22 +106,7 @@ defmodule MydiaWeb.CalendarLive.Index do
       {missing, _total} =
         Media.list_calendar_missing(socket.assigns.current_scope, socket.assigns.today)
 
-      case Enum.find(missing, &entry_matches?(&1, type, id)) do
-        nil ->
-          {:noreply, put_flash(socket, :info, gettext("That item is no longer missing"))}
-
-        entry ->
-          case Search.queue(entry) do
-            {:ok, _job} ->
-              {:noreply,
-               socket
-               |> mark_queued([entry])
-               |> put_flash(:info, gettext("Searching for %{title}", title: entry_title(entry)))}
-
-            {:error, _reason} ->
-              {:noreply, put_flash(socket, :error, gettext("Could not queue the search"))}
-          end
-      end
+      {:noreply, queue_missing_entry(socket, Enum.find(missing, &entry_matches?(&1, type, id)))}
     else
       {:unauthorized, socket} -> {:noreply, socket}
     end
@@ -183,6 +168,21 @@ defmodule MydiaWeb.CalendarLive.Index do
   end
 
   defp load_missing(socket), do: assign(socket, missing: [], missing_total: 0)
+
+  defp queue_missing_entry(socket, nil),
+    do: put_flash(socket, :info, gettext("That item is no longer missing"))
+
+  defp queue_missing_entry(socket, entry) do
+    case Search.queue(entry) do
+      {:ok, _job} ->
+        socket
+        |> mark_queued([entry])
+        |> put_flash(:info, gettext("Searching for %{title}", title: entry_title(entry)))
+
+      {:error, _reason} ->
+        put_flash(socket, :error, gettext("Could not queue the search"))
+    end
+  end
 
   defp entry_matches?(entry, type, id),
     do: entry.type == type and to_string(entry.id) == to_string(id)
