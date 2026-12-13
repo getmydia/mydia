@@ -24,6 +24,15 @@ inputs:
 runs:
   using: composite
   steps:
+    # windows-latest dropped unzip (December 2026), and flutter-action's
+    # setup.sh unpacks the SDK with it: "unzip: command not found", exit
+    # 127. Upstream: subosito/flutter-action#408. Skipped once the image
+    # ships it again.
+    - name: Install unzip
+      if: runner.os == 'Windows'
+      shell: bash
+      run: command -v unzip || choco install unzip -y --no-progress
+
     # No `cache: true`: an SDK cache entry is about 2 GB, and they crowded
     # ci.yml's caches out of GitHub's 10 GB Actions cache budget
     # (2026-10-15). Downloading the SDK costs about a minute.
