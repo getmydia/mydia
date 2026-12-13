@@ -23,6 +23,12 @@
 
     <%= case @view do %>
       <% :agenda -> %>
+        <.missing_section
+          :if={@can_search? and @missing != []}
+          missing={@missing}
+          total={@missing_total}
+          queued={@queued}
+        />
         <.agenda
           id="calendar-agenda"
           range={@range}

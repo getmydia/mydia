@@ -1,0 +1,160 @@
+defmodule MydiaWeb.CalendarLive.MissingTest do
+  use MydiaWeb.ConnCase, async: false
+  use Oban.Testing, repo: Mydia.Repo
+
+  import Phoenix.LiveViewTest
+  import Mydia.AccountsFixtures
+  import Mydia.MediaFixtures
+
+  # Same zone derivation as the LiveView's `today`.
+  defp today do
+    Mydia.TimeDisplay.for_user(nil, "en").time_zone
+    |> DateTime.now!()
+    |> DateTime.to_date()
+  end
+
+  setup do
+    engine = if Mydia.DB.postgres?(), do: Oban.Engines.Basic, else: Oban.Engines.Lite
+    start_supervised!({Oban, repo: Mydia.Repo, engine: engine, testing: :manual})
+
+    yesterday = Date.add(today(), -1)
+    show = media_item_fixture(%{type: "tv_show", title: "The Copper Orchard"})
+
+    episode =
+      episode_fixture(%{media_item_id: show.id, air_date: yesterday, title: "Seedfall"})
+
+    %{yesterday: yesterday, show: show, episode: episode}
+  end
+
+  defp movie_fixture(title, date, attrs \\ %{}) do
+    media_item_fixture(
+      Map.merge(
+        %{
+          type: "movie",
+          title: title,
+          metadata: %{
+            provider_id: "#{System.unique_integer([:positive])}",
+            provider: :metadata_relay,
+            media_type: :movie,
+            release_date: date
+          }
+        },
+        attrs
+      )
+    )
+  end
+
+  describe "as an admin" do
+    setup %{conn: conn} do
+      %{conn: log_in_user(conn, admin_user_fixture())}
+    end
+
+    test "lists an aired monitored episode without files", %{conn: conn, episode: episode} do
+      {:ok, view, _html} = live(conn, ~p"/calendar")
+
+      assert has_element?(view, "#calendar-missing")
+      assert has_element?(view, "#missing-episode-#{episode.id}")
+      assert has_element?(view, "#missing-search-episode-#{episode.id}")
+    end
+
+    test "does not list an unmonitored aired episode", %{conn: conn, show: show, yesterday: y} do
+      other =
+        episode_fixture(%{media_item_id: show.id, air_date: y, title: "Hush", monitored: false})
+
+      {:ok, view, _html} = live(conn, ~p"/calendar")
+
+      assert has_element?(view, "#calendar-missing")
+      refute has_element?(view, "#missing-episode-#{other.id}")
+    end
+
+    test "Search queues that episode and swaps the button for a Queued badge", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+
+      view |> element("#missing-search-episode-#{ctx.episode.id}") |> render_click()
+
+      assert_enqueued(
+        worker: Mydia.Jobs.TVShowSearch,
+        args: %{"mode" => "specific", "episode_id" => ctx.episode.id, "bypass_delay" => true}
+      )
+
+      assert has_element?(view, "#missing-queued-episode-#{ctx.episode.id}")
+      refute has_element?(view, "#missing-search-episode-#{ctx.episode.id}")
+    end
+
+    test "Search all queues every listed episode and movie", ctx do
+      movie = movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday)
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+
+      view |> element("#missing-search-all") |> render_click()
+
+      assert_enqueued(
+        worker: Mydia.Jobs.TVShowSearch,
+        args: %{"mode" => "specific", "episode_id" => ctx.episode.id, "bypass_delay" => true}
+      )
+
+      assert_enqueued(
+        worker: Mydia.Jobs.MovieSearch,
+        args: %{
+          "mode" => "specific",
+          "media_item_id" => movie.id,
+          "bypass_delay" => true,
+          "ignore_availability" => true
+        }
+      )
+
+      assert has_element?(view, "#missing-queued-episode-#{ctx.episode.id}")
+      assert has_element?(view, "#missing-queued-movie-#{movie.id}")
+    end
+
+    test "a forged id that is not in the missing list enqueues nothing", ctx do
+      upcoming =
+        episode_fixture(%{
+          media_item_id: ctx.show.id,
+          air_date: Date.add(today(), 3),
+          title: "Later"
+        })
+
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+
+      render_click(view, "search_missing", %{"type" => "episode", "id" => upcoming.id})
+      render_click(view, "search_missing", %{"type" => "movie", "id" => 999_999_999})
+      render_click(view, "search_missing", %{"type" => "bogus", "id" => "nope"})
+
+      refute_enqueued(worker: Mydia.Jobs.TVShowSearch)
+      refute_enqueued(worker: Mydia.Jobs.MovieSearch)
+      assert has_element?(view, "#calendar-missing")
+    end
+
+    test "is not shown outside the agenda view", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/calendar?view=month")
+      refute has_element?(view, "#calendar-missing")
+
+      {:ok, view, _html} = live(conn, ~p"/calendar?view=week")
+      refute has_element?(view, "#calendar-missing")
+    end
+
+    test "is absent when nothing is missing", %{conn: conn, episode: episode} do
+      {:ok, _} = Mydia.Media.update_episode(episode, %{monitored: false})
+      {:ok, view, _html} = live(conn, ~p"/calendar")
+      refute has_element?(view, "#calendar-missing")
+    end
+  end
+
+  describe "as a read-only user" do
+    setup %{conn: conn} do
+      %{conn: log_in_user(conn, user_fixture(%{role: "readonly"}))}
+    end
+
+    test "has no Missing section and cannot queue searches", %{conn: conn, episode: episode} do
+      {:ok, view, _html} = live(conn, ~p"/calendar")
+
+      refute has_element?(view, "#calendar-missing")
+
+      render_click(view, "search_all_missing", %{})
+      render_click(view, "search_missing", %{"type" => "episode", "id" => episode.id})
+
+      refute_enqueued(worker: Mydia.Jobs.TVShowSearch)
+      refute_enqueued(worker: Mydia.Jobs.MovieSearch)
+    end
+  end
+end

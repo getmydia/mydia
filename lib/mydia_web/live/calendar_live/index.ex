@@ -13,10 +13,15 @@ defmodule MydiaWeb.CalendarLive.Index do
   import MydiaWeb.CalendarLive.Components
   import MydiaWeb.CalendarLive.AgendaComponents
   import MydiaWeb.CalendarLive.GridComponents
+  import MydiaWeb.CalendarLive.MissingComponents
+
+  alias MydiaWeb.Live.Authorization, as: LiveAuthorization
 
   alias Mydia.Accounts
   alias Mydia.Accounts.UserPreference
+  alias Mydia.Accounts.Authorization
   alias Mydia.Media
+  alias Mydia.Media.Calendar.Search
   alias MydiaWeb.CalendarLive.Range, as: CalRange
 
   require Logger
@@ -38,7 +43,11 @@ defmodule MydiaWeb.CalendarLive.Index do
      socket
      |> assign(:page_title, gettext("Calendar"))
      |> assign(:today, today)
-     |> assign(:week_start, week_start(socket))}
+     |> assign(:week_start, week_start(socket))
+     |> assign(:can_search?, Authorization.can_update_media?(socket.assigns[:current_user]))
+     |> assign(:queued, MapSet.new())
+     |> assign(:missing, [])
+     |> assign(:missing_total, 0)}
   end
 
   @impl true
@@ -58,7 +67,8 @@ defmodule MydiaWeb.CalendarLive.Index do
      socket
      |> assign(:range, range)
      |> assign(:entries, entries)
-     |> assign(:entries_by_date, Enum.group_by(entries, & &1.air_date))}
+     |> assign(:entries_by_date, Enum.group_by(entries, & &1.air_date))
+     |> load_missing()}
   end
 
   @impl true
@@ -70,6 +80,57 @@ defmodule MydiaWeb.CalendarLive.Index do
       )
 
     {:noreply, push_patch(socket, to: path)}
+  end
+
+  def handle_event("search_missing", %{"type" => type, "id" => id}, socket) do
+    with :ok <- LiveAuthorization.authorize_manage_downloads(socket) do
+      {missing, _total} =
+        Media.list_calendar_missing(socket.assigns.current_scope, socket.assigns.today)
+
+      case Enum.find(missing, &entry_matches?(&1, type, id)) do
+        nil ->
+          {:noreply, put_flash(socket, :info, gettext("That item is no longer missing"))}
+
+        entry ->
+          case Search.queue(entry) do
+            {:ok, _job} ->
+              {:noreply,
+               socket
+               |> mark_queued([entry])
+               |> put_flash(:info, gettext("Searching for %{title}", title: entry_title(entry)))}
+
+            {:error, _reason} ->
+              {:noreply, put_flash(socket, :error, gettext("Could not queue the search"))}
+          end
+      end
+    else
+      {:unauthorized, socket} -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("search_missing", _params, socket), do: {:noreply, socket}
+
+  def handle_event("search_all_missing", _params, socket) do
+    with :ok <- LiveAuthorization.authorize_manage_downloads(socket) do
+      {missing, _total} =
+        Media.list_calendar_missing(socket.assigns.current_scope, socket.assigns.today)
+
+      Search.queue_all(missing)
+
+      {:noreply,
+       socket
+       |> mark_queued(missing)
+       |> put_flash(
+         :info,
+         ngettext(
+           "Searching for 1 missing item",
+           "Searching for %{count} missing items",
+           length(missing)
+         )
+       )}
+    else
+      {:unauthorized, socket} -> {:noreply, socket}
+    end
   end
 
   @impl true
@@ -91,6 +152,29 @@ defmodule MydiaWeb.CalendarLive.Index do
     Logger.warning("Unhandled message in CalendarLive.Index: #{inspect(msg)}")
     {:noreply, socket}
   end
+
+  ## Missing section
+
+  # Only the agenda shows it, and only to users who can queue searches.
+  defp load_missing(%{assigns: %{view: :agenda, can_search?: true}} = socket) do
+    {missing, total} =
+      Media.list_calendar_missing(socket.assigns.current_scope, socket.assigns.today)
+
+    assign(socket, missing: missing, missing_total: total)
+  end
+
+  defp load_missing(socket), do: assign(socket, missing: [], missing_total: 0)
+
+  defp entry_matches?(entry, type, id),
+    do: entry.type == type and to_string(entry.id) == to_string(id)
+
+  defp mark_queued(socket, entries) do
+    queued = Enum.reduce(entries, socket.assigns.queued, &MapSet.put(&2, {&1.type, &1.id}))
+    assign(socket, :queued, queued)
+  end
+
+  defp entry_title(%{media_item_title: title}) when is_binary(title) and title != "", do: title
+  defp entry_title(entry), do: entry.title
 
   ## URL state
 
