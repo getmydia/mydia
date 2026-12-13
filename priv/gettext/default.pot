@@ -23815,7 +23815,7 @@ msgstr ""
 msgid "Calendar view"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:122
+#: lib/mydia_web/live/calendar_live/index.ex:183
 #, elixir-autogen, elixir-format
 msgid "Could not queue the search"
 msgstr ""
@@ -23865,12 +23865,12 @@ msgstr ""
 msgid "Search all missing"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:119
+#: lib/mydia_web/live/calendar_live/index.ex:180
 #, elixir-autogen, elixir-format
 msgid "Searching for %{title}"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:144
+#: lib/mydia_web/live/calendar_live/index.ex:129
 #, elixir-autogen, elixir-format
 msgid "Searching for 1 missing item"
 msgid_plural "Searching for %{count} missing items"
@@ -23897,7 +23897,7 @@ msgstr ""
 msgid "Subscribe to this calendar"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.ex:111
+#: lib/mydia_web/live/calendar_live/index.ex:173
 #, elixir-autogen, elixir-format
 msgid "That item is no longer missing"
 msgstr ""
