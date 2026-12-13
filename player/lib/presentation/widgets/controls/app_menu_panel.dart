@@ -121,17 +121,12 @@ class AppMenuPanel<T> extends StatelessWidget {
   Widget _surface(BuildContext context, Widget child) {
     if (GlassStyle.of(context)) {
       const radius = BorderRadius.all(Radius.circular(AppTheme.radiusButton));
-      return DecoratedBox(
-        decoration: const BoxDecoration(
-          borderRadius: radius,
-          boxShadow: DepthTokens.chrome,
-        ),
-        child: MydiaGlassSurface.modal(
-          borderRadius: radius,
-          // Transparent Material: text inside a route has no Material
-          // ancestor, and without one it takes the debug underline.
-          child: Material(type: MaterialType.transparency, child: child),
-        ),
+      return MydiaGlassSurface.modal(
+        borderRadius: radius,
+        shadows: DepthTokens.chrome,
+        // Transparent Material: text inside a route has no Material
+        // ancestor, and without one it takes the debug underline.
+        child: Material(type: MaterialType.transparency, child: child),
       );
     }
     final roles = context.surfaceRoles;

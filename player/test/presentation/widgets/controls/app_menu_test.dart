@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:player/core/player/input_capabilities.dart';
 import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/colors.dart';
+import 'package:player/core/theme/depth_tokens.dart';
 import 'package:player/core/theme/glass_material.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/presentation/widgets/controls/app_menu.dart';
 import 'package:player/presentation/widgets/controls/app_menu_panel.dart';
+import 'package:player/presentation/widgets/glass_surface.dart';
 
 final _palette = Palettes.projectionBooth;
 
@@ -235,6 +237,42 @@ void main() {
         expect(result.done, isTrue);
         expect(result.value, isNull);
         expect(find.byKey(AppMenuKeys.panel), findsNothing);
+      });
+
+      testWidgets('surface: glass only under Liquid, one chrome shadow', (
+        tester,
+      ) async {
+        await _open(tester, m);
+        // The panel key sits inside the surface, so look the glass up
+        // from the route, not from the key.
+        final glass = find.byType(MydiaGlassSurface);
+        if (m == GlassMaterial.liquid) {
+          expect(glass, findsOneWidget);
+          expect(
+            tester.widget<MydiaGlassSurface>(glass).shadows,
+            DepthTokens.chrome,
+          );
+          // No second shadow painted by a wrapper around the glass.
+          final shadowedBox = find.ancestor(
+            of: glass,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is DecoratedBox &&
+                  w.decoration is BoxDecoration &&
+                  ((w.decoration as BoxDecoration).boxShadow?.isNotEmpty ??
+                      false),
+            ),
+          );
+          expect(shadowedBox, findsNothing);
+        } else {
+          expect(glass, findsNothing);
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is Material && w.color == _palette.surfaceHigh,
+            ),
+            findsOneWidget,
+          );
+        }
       });
 
       testWidgets('row height is 36 with a pointer', (tester) async {
