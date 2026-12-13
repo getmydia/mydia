@@ -147,7 +147,7 @@ Widget _rungTile(
         : Key('quality-rung-${rung.label}'),
     leading: Icon(
       isSelected ? Icons.check_circle : Icons.circle_outlined,
-      color: isSelected ? palette.primary : palette.textSecondary,
+      color: isSelected ? palette.primaryOnOsd : palette.textSecondary,
     ),
     title: Text(
       context.l10n.qualityName(rung),

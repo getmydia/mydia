@@ -223,7 +223,7 @@ class _ProgressBarSurfaceState extends State<ProgressBarSurface> {
                   curve: DepthTokens.curveStandard,
                   height: _trackHeight,
                   decoration: BoxDecoration(
-                    color: context.palette.primary,
+                    color: context.palette.primaryOnOsd,
                     borderRadius: _playedRadius,
                   ),
                 ),

@@ -31,6 +31,7 @@ class MydiaPalette extends ThemeExtension<MydiaPalette> {
     required this.shimmerBase,
     required this.shimmerHighlight,
     required this.ambientTint,
+    this._primaryOnOsd,
   });
 
   /// The shell ground; Material `surface` and `surfaceContainerLowest`.
@@ -46,6 +47,13 @@ class MydiaPalette extends ThemeExtension<MydiaPalette> {
   final Color surfaceVariant;
   final Color surfaceBright;
   final Color primary;
+
+  /// [primary] where it is drawn as text or icons over the playback OSD.
+  /// Same as [primary] unless the palette sets it: a system accent tuned
+  /// for the window can be too dark on the OSD fill (see
+  /// [Palettes.legibleAccent]).
+  Color get primaryOnOsd => _primaryOnOsd ?? primary;
+  final Color? _primaryOnOsd;
   final Color primaryFocus;
   final Color onPrimary;
   final Color textPrimary;
@@ -93,6 +101,7 @@ class MydiaPalette extends ThemeExtension<MydiaPalette> {
     Color? shimmerBase,
     Color? shimmerHighlight,
     bool? ambientTint,
+    Color? primaryOnOsd,
   }) => MydiaPalette(
     background: background ?? this.background,
     surfaceDim: surfaceDim ?? this.surfaceDim,
@@ -113,6 +122,7 @@ class MydiaPalette extends ThemeExtension<MydiaPalette> {
     shimmerBase: shimmerBase ?? this.shimmerBase,
     shimmerHighlight: shimmerHighlight ?? this.shimmerHighlight,
     ambientTint: ambientTint ?? this.ambientTint,
+    primaryOnOsd: primaryOnOsd ?? _primaryOnOsd,
   );
 
   @override
@@ -139,6 +149,7 @@ class MydiaPalette extends ThemeExtension<MydiaPalette> {
       shimmerBase: l(shimmerBase, other.shimmerBase),
       shimmerHighlight: l(shimmerHighlight, other.shimmerHighlight),
       ambientTint: t < 0.5 ? ambientTint : other.ambientTint,
+      primaryOnOsd: l(primaryOnOsd, other.primaryOnOsd),
     );
   }
 }
@@ -241,21 +252,30 @@ abstract final class Palettes {
   static const double _accentTarget = 4.55;
 
   /// [accent] with its tone raised, in steps of one, until it clears the text
-  /// floor on both [background] and the OSD fill. Hue and chroma are kept,
-  /// so the colour stays the viewer's accent; only its lightness moves.
-  /// Accents that already clear it come through unchanged.
+  /// floor on [background]. Hue and chroma are kept, so the colour stays the
+  /// viewer's accent; only its lightness moves. Accents that already clear it
+  /// come through unchanged, which every stock macOS accent does on the
+  /// window grey, so the app shows the exact system colour there.
+  @visibleForTesting
+  static Color legibleAccent(Color accent, {required Color background}) =>
+      _lift(accent, [background]);
+
+  /// [accent] lifted the same way until it clears the text floor on the OSD
+  /// fill, for [MydiaPalette.primaryOnOsd].
   ///
   /// The system's own accent is tuned for controls on the window, and a few
   /// (macOS system blue is the common one) measure about 3.7:1 on the
   /// playback controls, which sit on the OSD fill. The player draws the
-  /// accent as text and icon colour there, so it is lifted slightly rather
-  /// than left unreadable.
+  /// accent as text and icon colour there, so it is lifted there rather than
+  /// left unreadable. Lifting it everywhere would turn system blue into a
+  /// pastel that no longer matches the rest of the desktop.
   @visibleForTesting
-  static Color legibleAccent(Color accent, {required Color background}) {
+  static Color osdAccent(Color accent) =>
+      _lift(accent, [_osdWorstCase, _osdDryPanelWorstCase]);
+
+  static Color _lift(Color accent, List<Color> backgrounds) {
     bool clears(Color c) =>
-        contrastRatio(c, background) >= _accentTarget &&
-        contrastRatio(c, _osdWorstCase) >= _accentTarget &&
-        contrastRatio(c, _osdDryPanelWorstCase) >= _accentTarget;
+        backgrounds.every((b) => contrastRatio(c, b) >= _accentTarget);
     if (clears(accent)) return accent;
     final hct = Hct.fromInt(accent.toARGB32());
     for (var tone = hct.tone.ceilToDouble() + 1; tone <= 100; tone++) {
@@ -265,16 +285,15 @@ abstract final class Palettes {
     return accent;
   }
 
-  /// The macOS dark window greys, with the viewer's system accent, lifted
-  /// when needed so it stays legible on the playback controls (see
-  /// [legibleAccent]).
+  /// The macOS dark window greys, with the viewer's system accent: exact on
+  /// the window, lifted for the playback controls (see [osdAccent]).
   static MydiaPalette macos(Color systemAccent) {
     final accent = legibleAccent(systemAccent, background: _macosBackground);
-    return _macos(accent);
+    return _macos(accent).copyWith(primaryOnOsd: osdAccent(accent));
   }
 
   /// The detected Linux desktop's dark greys with the desktop's accent, or
-  /// its stock accent when the desktop reports none, lifted like the macOS
+  /// its stock accent when the desktop reports none, handled like the macOS
   /// one. Ramp anchors come from libadwaita `_colors.scss`, Breeze
   /// `BreezeDark.colors` and granite `_lighting.scss`; the steps between
   /// them are interpolated.
@@ -284,14 +303,16 @@ abstract final class Palettes {
       LinuxDesktop.kde => _breeze,
       LinuxDesktop.elementary => _elementary,
     };
-    final lifted = legibleAccent(
+    final legible = legibleAccent(
       accent ?? desktop.stockAccent,
       background: ramp.background,
     );
     return ramp.copyWith(
-      primary: lifted,
-      primaryFocus: Color.lerp(lifted, const Color(0xFF000000), 0.15) ?? lifted,
-      onPrimary: onColorFor(lifted),
+      primary: legible,
+      primaryFocus:
+          Color.lerp(legible, const Color(0xFF000000), 0.15) ?? legible,
+      onPrimary: onColorFor(legible),
+      primaryOnOsd: osdAccent(legible),
     );
   }
 
