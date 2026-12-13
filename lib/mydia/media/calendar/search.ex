@@ -14,10 +14,17 @@ defmodule Mydia.Media.Calendar.Search do
   @doc "Inserts a search job for one entry."
   @spec queue(CalendarEntry.t()) :: {:ok, Oban.Job.t()} | {:error, term()}
   def queue(%CalendarEntry{} = entry) do
-    entry |> job_changeset() |> Oban.insert()
+    entry |> job_changeset() |> Mydia.Jobs.insert()
   end
 
-  @doc "Inserts search jobs for all entries in one batch and returns how many were inserted."
+  @doc """
+  Inserts search jobs for all entries in one `Oban.insert_all/1` and returns
+  how many were inserted.
+
+  `insert_all/1` does not honour the workers' uniqueness options on this
+  project's engines (see `test/README.md`), so callers must not rely on it to
+  dedupe repeated clicks.
+  """
   @spec queue_all([CalendarEntry.t()]) :: non_neg_integer()
   def queue_all([]), do: 0
 

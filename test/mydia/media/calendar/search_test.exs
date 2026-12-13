@@ -5,6 +5,12 @@ defmodule Mydia.Media.Calendar.SearchTest do
   alias Mydia.Media.Calendar.Search
   alias Mydia.Media.Structs.CalendarEntry
 
+  setup do
+    engine = if Mydia.DB.postgres?(), do: Oban.Engines.Basic, else: Oban.Engines.Lite
+    start_supervised!({Oban, repo: Mydia.Repo, engine: engine, testing: :manual})
+    :ok
+  end
+
   defp episode(id) do
     CalendarEntry.new_episode(
       id: id,
