@@ -8,12 +8,13 @@ import '../../../../core/cache/poster_cache_manager.dart';
 import '../../../../core/layout/breakpoints.dart';
 import '../../../../core/playback/local_playback_progress.dart';
 import '../../../../core/playback/playback_progress_providers.dart';
-import '../../../../core/theme/colors.dart';
 import '../../../../core/theme/palette.dart';
 import '../../../../domain/models/download.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../widgets/quality_badge.dart';
 import 'series_downloads_dialogs.dart';
+import '../../../widgets/controls/app_menu.dart';
+import '../../../widgets/controls/app_menu_button.dart';
 
 /// A landscape (16:9) card for one downloaded episode.
 ///
@@ -161,7 +162,7 @@ class DownloadedEpisodeCard extends ConsumerWidget {
         color: Colors.black.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: PopupMenuButton<String>(
+      child: AppMenuButton<String>(
         key: const ValueKey('downloaded-episode-menu'),
         icon: const Icon(
           Icons.more_vert_rounded,
@@ -169,14 +170,11 @@ class DownloadedEpisodeCard extends ConsumerWidget {
           size: 20,
         ),
         tooltip: context.l10n.episodeActionsTooltip,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(),
         style: const ButtonStyle(
+          padding: WidgetStatePropertyAll(EdgeInsets.zero),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
-        color: context.palette.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         onSelected: (value) {
           switch (value) {
             case 'play':
@@ -187,33 +185,17 @@ class DownloadedEpisodeCard extends ConsumerWidget {
               break;
           }
         },
-        itemBuilder: (context) => [
-          PopupMenuItem(
+        entries: (context) => [
+          AppMenuItem(
             value: 'play',
-            child: Row(
-              children: [
-                const Icon(Icons.play_arrow_rounded, size: 18),
-                const SizedBox(width: 12),
-                Text(context.l10n.commonPlay),
-              ],
-            ),
+            label: context.l10n.commonPlay,
+            icon: Icons.play_arrow_rounded,
           ),
-          PopupMenuItem(
+          AppMenuItem(
             value: 'delete',
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 18,
-                  color: AppColors.error,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  context.l10n.commonDelete,
-                  style: const TextStyle(color: AppColors.error),
-                ),
-              ],
-            ),
+            label: context.l10n.commonDelete,
+            icon: Icons.delete_outline_rounded,
+            destructive: true,
           ),
         ],
       ),

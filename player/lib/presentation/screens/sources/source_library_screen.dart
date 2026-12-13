@@ -38,6 +38,8 @@ import 'scene_sequence_links.dart';
 import 'source_error_view.dart';
 import 'source_listing_screen.dart' show sourceSearchActions;
 import 'source_pages.dart';
+import '../../widgets/controls/app_menu.dart';
+import '../../widgets/controls/app_menu_button.dart';
 
 enum _ViewMode { grid, list }
 
@@ -330,26 +332,20 @@ class _SourceLibraryScreenState extends ConsumerState<SourceLibraryScreen> {
           ),
         ),
         if (canSaveFilter)
-          PopupMenuButton<String>(
+          AppMenuButton<String>(
             key: const Key('source-library-menu'),
             icon: Icon(
               Icons.more_vert_rounded,
               color: palette.textSecondary,
               size: 22,
             ),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-            color: palette.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
             onSelected: (value) {
               if (value == 'save_filter') _saveAsFilter(info, query);
             },
-            itemBuilder: (context) => [
-              PopupMenuItem(
+            entries: (context) => [
+              AppMenuItem(
                 value: 'save_filter',
-                child: Text(context.l10n.sourcesLibrarySaveFilter),
+                label: context.l10n.sourcesLibrarySaveFilter,
               ),
             ],
           ),

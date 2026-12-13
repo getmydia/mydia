@@ -18,6 +18,8 @@ import '../../widgets/watch_indicator.dart';
 import '../detail/detail_providers.dart';
 import 'show_selection_providers.dart';
 import 'source_season_download_button.dart';
+import '../../widgets/controls/app_menu.dart';
+import '../../widgets/controls/app_menu_button.dart';
 
 /// Resolves which episode the hero describes: the one matching
 /// [selectedEpisodeId] if it's in the currently-loaded [episodes] list,
@@ -361,42 +363,29 @@ class SeasonActionsButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
-    return PopupMenuButton<String>(
+    return AppMenuButton<String>(
       icon: Icon(
         Icons.more_vert_rounded,
         color: palette.textSecondary,
         size: 22,
       ),
       tooltip: context.l10n.showSeasonActionsTooltip,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(),
       style: const ButtonStyle(
+        padding: WidgetStatePropertyAll(EdgeInsets.zero),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
-      color: palette.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (value) => _handleSeasonAction(context, ref, value),
-      itemBuilder: (context) => [
-        PopupMenuItem(
+      entries: (context) => [
+        AppMenuItem(
           value: 'season_watched',
-          child: Row(
-            children: [
-              const Icon(Icons.visibility_rounded, size: 18),
-              const SizedBox(width: 12),
-              Text(context.l10n.showSeasonMarkWatched),
-            ],
-          ),
+          label: context.l10n.showSeasonMarkWatched,
+          icon: Icons.visibility_rounded,
         ),
-        PopupMenuItem(
+        AppMenuItem(
           value: 'season_unwatched',
-          child: Row(
-            children: [
-              const Icon(Icons.visibility_off_rounded, size: 18),
-              const SizedBox(width: 12),
-              Text(context.l10n.showSeasonMarkUnwatched),
-            ],
-          ),
+          label: context.l10n.showSeasonMarkUnwatched,
+          icon: Icons.visibility_off_rounded,
         ),
       ],
     );

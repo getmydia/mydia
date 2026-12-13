@@ -10,6 +10,8 @@ import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../filter/filter_editor_sheet.dart';
 import '../sources/source_library_screen.dart';
+import '../../widgets/controls/app_menu.dart';
+import '../../widgets/controls/app_menu_button.dart';
 
 /// A saved filter, run on the source it is opened under. The filter lives on
 /// the device; the source turns it into a library and a query.
@@ -61,17 +63,11 @@ class FilterScreen extends ConsumerWidget {
           icon: Icons.filter_alt_rounded,
           canSaveAsFilter: false,
           actions: [
-            PopupMenuButton<String>(
+            AppMenuButton<String>(
               icon: Icon(
                 Icons.more_vert_rounded,
                 color: palette.textSecondary,
                 size: 22,
-              ),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-              color: palette.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
               ),
               onSelected: (value) {
                 if (value == 'save_filter') {
@@ -82,10 +78,10 @@ class FilterScreen extends ConsumerWidget {
                   );
                 }
               },
-              itemBuilder: (context) => [
-                PopupMenuItem(
+              entries: (context) => [
+                AppMenuItem(
                   value: 'save_filter',
-                  child: Text(context.l10n.sourcesLibrarySaveFilter),
+                  label: context.l10n.sourcesLibrarySaveFilter,
                 ),
               ],
             ),

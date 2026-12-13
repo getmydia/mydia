@@ -34,6 +34,8 @@ import '../../widgets/window_chrome/window_title_row.dart';
 import '../detail/detail_links.dart';
 import '../sources/source_browse_providers.dart';
 import '../sources/source_pages.dart';
+import '../../widgets/controls/app_menu.dart';
+import '../../widgets/controls/app_menu_button.dart';
 
 class CollectionDetailScreen extends ConsumerWidget {
   final SourceId sourceId;
@@ -593,16 +595,13 @@ class _CollectionDownloadButtonState
     );
 
     if (isSynced) {
-      return PopupMenuButton<String>(
+      return AppMenuButton<String>(
         icon: Icon(Icons.sync_rounded, color: palette.primary, size: 22),
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(),
         style: const ButtonStyle(
+          padding: WidgetStatePropertyAll(EdgeInsets.zero),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           visualDensity: VisualDensity.compact,
         ),
-        color: palette.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         onSelected: (value) {
           if (value == 'sync_now') {
             _handleSyncNow();
@@ -610,26 +609,16 @@ class _CollectionDownloadButtonState
             _handleStopSyncing();
           }
         },
-        itemBuilder: (context) => [
-          PopupMenuItem(
+        entries: (context) => [
+          AppMenuItem(
             value: 'sync_now',
-            child: Row(
-              children: [
-                const Icon(Icons.sync_rounded, size: 18),
-                const SizedBox(width: 12),
-                Text(context.l10n.collectionSyncNow),
-              ],
-            ),
+            label: context.l10n.collectionSyncNow,
+            icon: Icons.sync_rounded,
           ),
-          PopupMenuItem(
+          AppMenuItem(
             value: 'stop',
-            child: Row(
-              children: [
-                const Icon(Icons.sync_disabled_rounded, size: 18),
-                const SizedBox(width: 12),
-                Text(context.l10n.collectionStopSyncing),
-              ],
-            ),
+            label: context.l10n.collectionStopSyncing,
+            icon: Icons.sync_disabled_rounded,
           ),
         ],
       );

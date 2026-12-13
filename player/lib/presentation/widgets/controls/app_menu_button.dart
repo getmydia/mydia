@@ -24,6 +24,7 @@ class AppMenuButton<T> extends StatefulWidget {
     this.focusNode,
     this.style,
     this.iconSize,
+    this.onCanceled,
   }) : assert(
          icon == null || child == null,
          'Give an icon or a child, not both.',
@@ -43,6 +44,10 @@ class AppMenuButton<T> extends StatefulWidget {
   final ButtonStyle? style;
   final double? iconSize;
 
+  /// Called when the menu closes without a pick, for callers that revealed
+  /// the button only while the menu was relevant.
+  final VoidCallback? onCanceled;
+
   @override
   State<AppMenuButton<T>> createState() => _AppMenuButtonState<T>();
 }
@@ -56,7 +61,12 @@ class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
       anchor: AppMenuAnchor.below(context),
       entries: widget.entries(context),
     );
-    if (value != null && mounted) widget.onSelected(value);
+    if (!mounted) return;
+    if (value != null) {
+      widget.onSelected(value);
+    } else {
+      widget.onCanceled?.call();
+    }
   }
 
   @override
