@@ -20,6 +20,8 @@ import 'package:player/core/theme/contrast.dart';
 import 'package:player/core/theme/linux_desktop.dart';
 import 'package:player/core/theme/palette.dart';
 import 'package:player/core/theme/theme_preset.dart';
+import 'package:player/presentation/widgets/ambient_backdrop.dart';
+import 'package:player/presentation/widgets/toast/toast_pill.dart';
 
 import '../../test_utils/linux_accents.dart';
 import '../../test_utils/mac_accents.dart';
@@ -76,6 +78,19 @@ void main() {
 
       test('toast action text clears $_textFloor:1 on the pill fill', () {
         _floor(p.primaryOnOsd, p.surfaceHigh, 'primaryOnOsd on surfaceHigh');
+      });
+
+      test('toast action text clears $_textFloor:1 on the Liquid pill', () {
+        // Liquid draws ToastPill.fill (surfaceHigh at the chrome fill
+        // opacity) over the app's scrimmed backdrop; white artwork behind
+        // the scrim is the lightest that backdrop gets.
+        final backdrop = Color.alphaBlend(
+          AmbientBackdropScrim.baseColor(p)
+              .withValues(alpha: AmbientBackdropScrim.baseDim),
+          const Color(0xFFFFFFFF),
+        );
+        final fill = Color.alphaBlend(ToastPill.fill(p), backdrop);
+        _floor(p.primaryOnOsd, fill, 'primaryOnOsd on the Liquid pill');
       });
 
       test('filled primary buttons clear $_textFloor:1 for their label', () {
