@@ -11,7 +11,7 @@ defmodule MydiaWeb.Features.ProfileMobileOverflowTest do
 
   @moduletag :feature
 
-  @controls ~w(#theme-picker #theme-radius-picker #clock-format-picker)
+  @controls ~w(#theme-picker #theme-radius-picker #clock-format-picker #week-start-picker)
 
   defp overflow(session) do
     eval_js(session, """
