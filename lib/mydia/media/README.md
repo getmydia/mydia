@@ -168,8 +168,7 @@ lies), `owned_media_item_ids/1`, `Mydia.Media.LibraryListing`'s file and episode
 `Playback.OnDeck.load_movie_files/1` and `load_episodes_with_files/1`,
 `Upgrades.analyzed_files_query/0` and its `analyzed_movie_ids/0` /
 `analyzed_episode_ids/0`, `TvShowSearch`'s three episode joins,
-`Media.list_episodes_by_air_date/3`'s raw `EXISTS` fragment, `Queue`'s episode
-checks, and `WatchStatus.load_shows/2`.
+`Queue`'s episode checks, and `WatchStatus.load_shows/2`.
 
 Two traps when fixing these. The `count == 0` queries are LEFT joins, so the
 condition belongs in the join's `on:` clause; putting it in a `where:` filters the

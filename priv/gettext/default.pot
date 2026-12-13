@@ -45,7 +45,7 @@ msgstr ""
 msgid "close"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:308
+#: lib/mydia_web/live/profile_live/index.ex:312
 #, elixir-autogen, elixir-format
 msgid "Automatic (browser language)"
 msgstr ""
@@ -55,7 +55,7 @@ msgstr ""
 msgid "Automatic follows your browser. Percentages show how much of Mydia is translated; the rest stays in English."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:293
+#: lib/mydia_web/live/profile_live/index.ex:297
 #, elixir-autogen, elixir-format
 msgid "Could not save your language"
 msgstr ""
@@ -154,6 +154,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_remote_access_live/components.ex:231
 #: lib/mydia_web/live/media_live/show/components.ex:133
 #: lib/mydia_web/live/media_live/show/season_components.ex:650
+#: lib/mydia_web/live/profile_live/index.html.heex:318
 #, elixir-autogen, elixir-format
 msgid "Auto"
 msgstr ""
@@ -165,7 +166,7 @@ msgid "Avatar"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:266
-#: lib/mydia_web/live/calendar_live/index.ex:27
+#: lib/mydia_web/live/calendar_live/index.ex:45
 #, elixir-autogen, elixir-format
 msgid "Calendar"
 msgstr ""
@@ -257,7 +258,7 @@ msgstr ""
 #: lib/mydia_web/live/media_live/show/smart_space_components.ex:84
 #: lib/mydia_web/live/media_live/show/subtitle_modal.ex:516
 #: lib/mydia_web/live/plugin_setup_live/modal.ex:259
-#: lib/mydia_web/live/profile_live/index.html.heex:587
+#: lib/mydia_web/live/profile_live/index.html.heex:602
 #: lib/mydia_web/live/profile_live/passkeys_component.ex:292
 #: lib/mydia_web/live/profile_live/passkeys_component.ex:304
 #: lib/mydia_web/live/profile_live/passkeys_component.ex:318
@@ -313,7 +314,7 @@ msgstr ""
 #: lib/mydia_web/components/sidebar_components.ex:265
 #: lib/mydia_web/live/devices_live/index.ex:34
 #: lib/mydia_web/live/devices_live/index.html.heex:5
-#: lib/mydia_web/live/profile_live/index.html.heex:521
+#: lib/mydia_web/live/profile_live/index.html.heex:536
 #, elixir-autogen, elixir-format
 msgid "Devices"
 msgstr ""
@@ -396,7 +397,7 @@ msgstr ""
 #: lib/mydia_web/live/integrations_live/index.ex:43
 #: lib/mydia_web/live/integrations_live/index.html.heex:6
 #: lib/mydia_web/live/integrations_live/index.html.heex:16
-#: lib/mydia_web/live/profile_live/index.html.heex:503
+#: lib/mydia_web/live/profile_live/index.html.heex:518
 #, elixir-autogen, elixir-format
 msgid "Integrations"
 msgstr ""
@@ -430,7 +431,8 @@ msgstr ""
 #: lib/mydia_web/components/core_components.ex:750
 #: lib/mydia_web/components/media_request_components.ex:137
 #: lib/mydia_web/live/admin_dashboard_live/components.ex:263
-#: lib/mydia_web/live/calendar_live/index.html.heex:197
+#: lib/mydia_web/live/calendar_live/components.ex:235
+#: lib/mydia_web/live/calendar_live/grid_components.ex:78
 #: lib/mydia_web/live/collection_live/components.ex:576
 #: lib/mydia_web/live/collection_live/rule_labels.ex:26
 #: lib/mydia_web/live/components/library_search_form.ex:73
@@ -460,7 +462,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:317
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:83
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:459
-#: lib/mydia_web/live/calendar_live/index.html.heex:28
+#: lib/mydia_web/live/calendar_live/components.ex:120
 #: lib/mydia_web/live/dashboard_live/components.ex:202
 #: lib/mydia_web/live/dashboard_live/index.html.heex:86
 #: lib/mydia_web/live/discover_live/index.html.heex:47
@@ -531,7 +533,7 @@ msgid "Play/Pause"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:183
-#: lib/mydia_web/live/profile_live/index.html.heex:318
+#: lib/mydia_web/live/profile_live/index.html.heex:333
 #, elixir-autogen, elixir-format
 msgid "Player"
 msgstr ""
@@ -571,6 +573,7 @@ msgid "Requests"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:284
+#: lib/mydia_web/live/calendar_live/missing_components.ex:83
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:70
 #, elixir-autogen, elixir-format
 msgid "Search"
@@ -643,7 +646,7 @@ msgstr ""
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:627
 #: lib/mydia_web/live/admin_import_lists_live/modal_components.ex:127
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:84
-#: lib/mydia_web/live/calendar_live/index.html.heex:26
+#: lib/mydia_web/live/calendar_live/components.ex:119
 #: lib/mydia_web/live/dashboard_live/index.html.heex:94
 #: lib/mydia_web/live/discover_live/index.html.heex:53
 #: lib/mydia_web/live/media_live/index.ex:143
@@ -748,13 +751,13 @@ msgstr ""
 msgid "%{size} bytes"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:332
+#: lib/mydia_web/live/profile_live/index.ex:336
 #: lib/mydia_web/live/profile_live/index.html.heex:304
 #, elixir-autogen, elixir-format
 msgid "12-hour"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:333
+#: lib/mydia_web/live/profile_live/index.ex:337
 #: lib/mydia_web/live/profile_live/index.html.heex:305
 #, elixir-autogen, elixir-format
 msgid "24-hour"
@@ -770,7 +773,7 @@ msgstr ""
 msgid "Account Info"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:342
+#: lib/mydia_web/live/profile_live/index.html.heex:357
 #, elixir-autogen, elixir-format
 msgid "Add Defaults"
 msgstr ""
@@ -786,7 +789,7 @@ msgstr ""
 msgid "Adding a passkey needs a browser that supports them and a secure (https) address for Mydia."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:378
+#: lib/mydia_web/live/profile_live/index.html.heex:393
 #, elixir-autogen, elixir-format
 msgid "All seasons"
 msgstr ""
@@ -844,13 +847,13 @@ msgstr ""
 msgid "Cancel upload"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:417
-#: lib/mydia_web/live/profile_live/index.html.heex:550
+#: lib/mydia_web/live/profile_live/index.html.heex:432
+#: lib/mydia_web/live/profile_live/index.html.heex:565
 #, elixir-autogen, elixir-format
 msgid "Change Password"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:409
+#: lib/mydia_web/live/profile_live/index.html.heex:424
 #, elixir-autogen, elixir-format
 msgid "Change your password to keep your account secure."
 msgstr ""
@@ -866,17 +869,17 @@ msgid "Clock"
 msgstr ""
 
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:213
-#: lib/mydia_web/live/profile_live/index.html.heex:581
+#: lib/mydia_web/live/profile_live/index.html.heex:596
 #, elixir-autogen, elixir-format
 msgid "Confirm New Password"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:525
+#: lib/mydia_web/live/profile_live/index.html.heex:540
 #, elixir-autogen, elixir-format
 msgid "Connect a player to your account, or download one for your device."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:507
+#: lib/mydia_web/live/profile_live/index.html.heex:522
 #, elixir-autogen, elixir-format
 msgid "Connect third-party plugins to sync your watch history."
 msgstr ""
@@ -887,12 +890,12 @@ msgstr ""
 msgid "Corners"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:328
+#: lib/mydia_web/live/profile_live/index.ex:332
 #, elixir-autogen, elixir-format
 msgid "Could not save your date and time settings"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:569
+#: lib/mydia_web/live/profile_live/index.html.heex:584
 #, elixir-autogen, elixir-format
 msgid "Current Password"
 msgstr ""
@@ -912,7 +915,7 @@ msgid "Current password is incorrect"
 msgstr ""
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:198
-#: lib/mydia_web/live/profile_live/index.ex:303
+#: lib/mydia_web/live/profile_live/index.ex:307
 #, elixir-autogen, elixir-format
 msgid "Dark"
 msgstr ""
@@ -964,7 +967,7 @@ msgstr ""
 msgid "Failed to update the player setting"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:379
+#: lib/mydia_web/live/profile_live/index.html.heex:394
 #, elixir-autogen, elixir-format
 msgid "First season"
 msgstr ""
@@ -974,7 +977,7 @@ msgstr ""
 msgid "Follow your browser's prompt to create the passkey."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:380
+#: lib/mydia_web/live/profile_live/index.html.heex:395
 #, elixir-autogen, elixir-format
 msgid "Future only"
 msgstr ""
@@ -984,7 +987,7 @@ msgstr ""
 msgid "Generate"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:328
+#: lib/mydia_web/live/profile_live/index.html.heex:343
 #, elixir-autogen, elixir-format
 msgid "Hide the player"
 msgstr ""
@@ -999,7 +1002,7 @@ msgstr ""
 msgid "I saved these"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:406
+#: lib/mydia_web/live/profile_live/index.ex:410
 #, elixir-autogen, elixir-format
 msgid "Image is too large (maximum 5MB)"
 msgstr ""
@@ -1023,23 +1026,23 @@ msgid "Last Login"
 msgstr ""
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:198
-#: lib/mydia_web/live/profile_live/index.ex:302
+#: lib/mydia_web/live/profile_live/index.ex:306
 #, elixir-autogen, elixir-format
 msgid "Light"
 msgstr ""
 
 #: lib/mydia_web/live/admin_users_live/components.ex:236
-#: lib/mydia_web/live/profile_live/index.ex:398
+#: lib/mydia_web/live/profile_live/index.ex:402
 #, elixir-autogen, elixir-format
 msgid "Local"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:528
+#: lib/mydia_web/live/profile_live/index.html.heex:543
 #, elixir-autogen, elixir-format
 msgid "Manage Devices"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:510
+#: lib/mydia_web/live/profile_live/index.html.heex:525
 #, elixir-autogen, elixir-format
 msgid "Manage Integrations"
 msgstr ""
@@ -1049,12 +1052,12 @@ msgstr ""
 msgid "Manage your account and customize your experience"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:386
+#: lib/mydia_web/live/profile_live/index.html.heex:401
 #, elixir-autogen, elixir-format
 msgid "Monitored on add"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:357
+#: lib/mydia_web/live/profile_live/index.html.heex:372
 #, elixir-autogen, elixir-format
 msgid "Movie library"
 msgstr ""
@@ -1093,14 +1096,14 @@ msgstr ""
 #: lib/mydia_web/live/admin_users_live/components.ex:217
 #: lib/mydia_web/live/jobs_live/components.ex:43
 #: lib/mydia_web/live/jobs_live/components.ex:340
-#: lib/mydia_web/live/profile_live/index.ex:400
+#: lib/mydia_web/live/profile_live/index.ex:404
 #, elixir-autogen, elixir-format
 msgid "Never"
 msgstr ""
 
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:182
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:206
-#: lib/mydia_web/live/profile_live/index.html.heex:575
+#: lib/mydia_web/live/profile_live/index.html.heex:590
 #, elixir-autogen, elixir-format
 msgid "New Password"
 msgstr ""
@@ -1113,21 +1116,21 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_indexers_live/tracker_terms_components.ex:180
 #: lib/mydia_web/live/admin_system_live/components.ex:144
-#: lib/mydia_web/live/profile_live/index.html.heex:388
-#: lib/mydia_web/live/profile_live/index.html.heex:394
+#: lib/mydia_web/live/profile_live/index.html.heex:403
+#: lib/mydia_web/live/profile_live/index.html.heex:409
 #, elixir-autogen, elixir-format
 msgid "No"
 msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/health_components.ex:226
 #: lib/mydia_web/live/media_live/show/modals.ex:389
-#: lib/mydia_web/live/profile_live/index.html.heex:381
+#: lib/mydia_web/live/profile_live/index.html.heex:396
 #: lib/mydia_web/live/search_live/index.html.heex:83
 #, elixir-autogen, elixir-format
 msgid "None"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:309
+#: lib/mydia_web/live/profile_live/index.html.heex:324
 #, elixir-autogen, elixir-format
 msgid "Now:"
 msgstr ""
@@ -1144,17 +1147,17 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:409
+#: lib/mydia_web/live/profile_live/index.ex:413
 #, elixir-autogen, elixir-format
 msgid "Only one image can be uploaded at a time"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:397
+#: lib/mydia_web/live/profile_live/index.ex:401
 #, elixir-autogen, elixir-format
 msgid "OpenID Connect (SSO)"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:345
+#: lib/mydia_web/live/profile_live/index.html.heex:360
 #, elixir-autogen, elixir-format
 msgid "Override what happens when you add a movie or TV show. Leave a field on \"Use server default\" to follow the instance-wide setting."
 msgstr ""
@@ -1187,7 +1190,7 @@ msgstr ""
 msgid "Profile updated successfully"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:369
+#: lib/mydia_web/live/profile_live/index.html.heex:384
 #, elixir-autogen, elixir-format
 msgid "Quality profile"
 msgstr ""
@@ -1296,17 +1299,17 @@ msgstr ""
 msgid "Scan with your authenticator"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:392
+#: lib/mydia_web/live/profile_live/index.html.heex:407
 #, elixir-autogen, elixir-format
 msgid "Search for a release on add"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:375
+#: lib/mydia_web/live/profile_live/index.html.heex:390
 #, elixir-autogen, elixir-format
 msgid "Season monitoring"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:404
+#: lib/mydia_web/live/profile_live/index.html.heex:419
 #, elixir-autogen, elixir-format
 msgid "Security"
 msgstr ""
@@ -1351,17 +1354,17 @@ msgstr ""
 #: lib/mydia_web/live/admin_quality_profiles_live/components.ex:58
 #: lib/mydia_web/live/admin_system_live/components.ex:47
 #: lib/mydia_web/live/collection_live/show.ex:148
-#: lib/mydia_web/live/profile_live/index.ex:301
+#: lib/mydia_web/live/profile_live/index.ex:305
 #, elixir-autogen, elixir-format
 msgid "System"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:363
+#: lib/mydia_web/live/profile_live/index.html.heex:378
 #, elixir-autogen, elixir-format
 msgid "TV library"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:320
+#: lib/mydia_web/live/profile_live/index.html.heex:335
 #, elixir-autogen, elixir-format
 msgid "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly."
 msgstr ""
@@ -1400,6 +1403,7 @@ msgstr ""
 msgid "Too many login attempts. Please try again later."
 msgstr ""
 
+#: lib/mydia_web/live/calendar_live/components.ex:362
 #: lib/mydia_web/live/profile_live/two_factor_component.ex:197
 #: lib/mydia_web/live/profile_live/two_factor_component.ex:323
 #, elixir-autogen, elixir-format
@@ -1432,17 +1436,17 @@ msgstr ""
 msgid "Two-factor authentication turned off."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:412
+#: lib/mydia_web/live/profile_live/index.ex:416
 #, elixir-autogen, elixir-format
 msgid "Unacceptable file type. Please upload a JPG, PNG, WebP, or GIF."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:590
+#: lib/mydia_web/live/profile_live/index.html.heex:605
 #, elixir-autogen, elixir-format
 msgid "Update Password"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:414
+#: lib/mydia_web/live/profile_live/index.ex:418
 #, elixir-autogen, elixir-format
 msgid "Upload error: %{error}"
 msgstr ""
@@ -1472,13 +1476,13 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_indexers_live/tracker_terms_components.ex:179
 #: lib/mydia_web/live/admin_system_live/components.ex:144
-#: lib/mydia_web/live/profile_live/index.html.heex:388
-#: lib/mydia_web/live/profile_live/index.html.heex:394
+#: lib/mydia_web/live/profile_live/index.html.heex:403
+#: lib/mydia_web/live/profile_live/index.html.heex:409
 #, elixir-autogen, elixir-format
 msgid "Yes"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:439
+#: lib/mydia_web/live/profile_live/index.html.heex:454
 #, elixir-autogen, elixir-format
 msgid "Your account is managed through your SSO provider. Password changes are not available."
 msgstr ""
@@ -1493,7 +1497,7 @@ msgstr ""
 msgid "Your display name"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:389
+#: lib/mydia_web/live/profile_live/index.ex:393
 #, elixir-autogen, elixir-format
 msgid "does not match new password"
 msgstr ""
@@ -1503,7 +1507,7 @@ msgstr ""
 msgid "https://example.com/avatar.jpg"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.ex:376
+#: lib/mydia_web/live/profile_live/index.ex:380
 #, elixir-autogen, elixir-format
 msgid "must be at least 8 characters"
 msgstr ""
@@ -1917,6 +1921,7 @@ msgstr[1] ""
 #: lib/mydia_web/components/collection_components.ex:170
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:439
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:530
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:110
 #: lib/mydia_web/live/collection_live/preset_components.ex:88
 #: lib/mydia_web/live/collection_live/show.ex:163
 #: lib/mydia_web/live/media_live/disk_removal_flash.ex:101
@@ -2444,7 +2449,7 @@ msgstr ""
 msgid "(Optional)"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:144
+#: lib/mydia_web/live/calendar_live/grid_components.ex:177
 #: lib/mydia_web/live/media_live/show/download_components.ex:91
 #: lib/mydia_web/live/media_live/show/download_components.ex:110
 #: lib/mydia_web/live/media_live/show/modals.ex:768
@@ -2797,7 +2802,7 @@ msgstr ""
 msgid "All Languages"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:24
+#: lib/mydia_web/live/calendar_live/components.ex:118
 #, elixir-autogen, elixir-format
 msgid "All Media"
 msgstr ""
@@ -3795,6 +3800,7 @@ msgstr ""
 msgid "Continue Watching"
 msgstr ""
 
+#: lib/mydia_web/live/calendar_live/components.ex:312
 #: lib/mydia_web/live/media_live/show/components.ex:592
 #, elixir-autogen, elixir-format
 msgid "Copied"
@@ -3805,6 +3811,7 @@ msgstr ""
 msgid "Copied instead of hardlinked"
 msgstr ""
 
+#: lib/mydia_web/live/calendar_live/components.ex:311
 #: lib/mydia_web/live/media_live/show/modals.ex:325
 #, elixir-autogen, elixir-format
 msgid "Copy"
@@ -5302,7 +5309,7 @@ msgstr ""
 msgid "Files:"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:21
+#: lib/mydia_web/live/calendar_live/components.ex:115
 #, elixir-autogen, elixir-format
 msgid "Filter by media type"
 msgstr ""
@@ -6521,7 +6528,8 @@ msgstr ""
 
 #: lib/mydia_web/live/admin_release_blacklist_live/components.ex:151
 #: lib/mydia_web/live/admin_trash_live/components.ex:344
-#: lib/mydia_web/live/calendar_live/index.html.heex:62
+#: lib/mydia_web/live/calendar_live/components.ex:92
+#: lib/mydia_web/live/calendar_live/components.ex:93
 #: lib/mydia_web/live/import_media_live/index.html.heex:142
 #, elixir-autogen, elixir-format
 msgid "Next"
@@ -6745,11 +6753,6 @@ msgstr ""
 msgid "No media found"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:75
-#, elixir-autogen, elixir-format
-msgid "No monitored media has releases scheduled for %{month}"
-msgstr ""
-
 #: lib/mydia_web/live/media_live/show/helpers.ex:200
 #, elixir-autogen, elixir-format
 msgid "No overview available."
@@ -6804,11 +6807,6 @@ msgstr ""
 #: lib/mydia_web/live/search_live/index.html.heex:222
 #, elixir-autogen, elixir-format
 msgid "No releases found for \"%{query}\""
-msgstr ""
-
-#: lib/mydia_web/live/calendar_live/index.html.heex:72
-#, elixir-autogen, elixir-format
-msgid "No releases this month"
 msgstr ""
 
 #: lib/mydia_web/live/my_requests_live/index.html.heex:61
@@ -7473,7 +7471,8 @@ msgid "Preview Results"
 msgstr ""
 
 #: lib/mydia_web/live/admin_release_blacklist_live/components.ex:136
-#: lib/mydia_web/live/calendar_live/index.html.heex:41
+#: lib/mydia_web/live/calendar_live/components.ex:73
+#: lib/mydia_web/live/calendar_live/components.ex:74
 #: lib/mydia_web/live/import_media_live/index.html.heex:134
 #, elixir-autogen, elixir-format
 msgid "Previous"
@@ -9287,11 +9286,6 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:215
-#, elixir-autogen, elixir-format
-msgid "Status Legend"
-msgstr ""
-
 #: lib/mydia_web/live/media_live/show/modals.ex:486
 #, elixir-autogen, elixir-format
 msgid "Status:"
@@ -9488,7 +9482,6 @@ msgstr ""
 msgid "System health"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:190
 #: lib/mydia_web/live/media_live/show/season_components.ex:255
 #, elixir-autogen, elixir-format
 msgid "TBA"
@@ -10015,8 +10008,8 @@ msgid "To: any"
 msgstr ""
 
 #: lib/mydia_web/live/activity_live/index.html.heex:61
-#: lib/mydia_web/live/calendar_live/index.html.heex:53
-#: lib/mydia_web/live/calendar_live/index.html.heex:166
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:108
+#: lib/mydia_web/live/calendar_live/components.ex:86
 #, elixir-autogen, elixir-format
 msgid "Today"
 msgstr ""
@@ -10062,11 +10055,6 @@ msgstr ""
 #: lib/mydia_web/live/dashboard_live/components.ex:182
 #, elixir-autogen, elixir-format
 msgid "Total storage used"
-msgstr ""
-
-#: lib/mydia_web/live/calendar_live/index.html.heex:8
-#, elixir-autogen, elixir-format
-msgid "Track upcoming and past media releases"
 msgstr ""
 
 #: lib/mydia_web/components/trailer_components.ex:41
@@ -10269,7 +10257,7 @@ msgid "Unresolved files"
 msgstr ""
 
 #: lib/mydia_web/live/admin_smart_space_live/index.html.heex:28
-#: lib/mydia_web/live/calendar_live/index.html.heex:219
+#: lib/mydia_web/live/calendar_live/components.ex:242
 #: lib/mydia_web/live/discover_live/messages.ex:22
 #, elixir-autogen, elixir-format
 msgid "Upcoming"
@@ -11152,14 +11140,14 @@ msgctxt "download"
 msgid "Completed"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:227
+#: lib/mydia_web/live/calendar_live/components.ex:244
 #: lib/mydia_web/status_labels.ex:36
 #, elixir-autogen, elixir-format
 msgctxt "download"
 msgid "Downloaded"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:223
+#: lib/mydia_web/live/calendar_live/components.ex:243
 #: lib/mydia_web/live/downloads_live/list_view.ex:27
 #: lib/mydia_web/live/media_live/show/formatters.ex:22
 #: lib/mydia_web/status_labels.ex:39
@@ -11199,7 +11187,8 @@ msgctxt "download"
 msgid "Importing"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:231
+#: lib/mydia_web/live/calendar_live/components.ex:245
+#: lib/mydia_web/live/calendar_live/missing_components.ex:28
 #: lib/mydia_web/live/downloads_live/list_view.ex:37
 #: lib/mydia_web/live/media_live/show/formatters.ex:29
 #: lib/mydia_web/status_labels.ex:42
@@ -11960,6 +11949,7 @@ msgid "Friday"
 msgstr ""
 
 #: lib/mydia_web/date_names.ex:81
+#: lib/mydia_web/live/profile_live/index.html.heex:319
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Monday"
@@ -11972,6 +11962,7 @@ msgid "Saturday"
 msgstr ""
 
 #: lib/mydia_web/date_names.ex:87
+#: lib/mydia_web/live/profile_live/index.html.heex:320
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Sunday"
@@ -17466,6 +17457,7 @@ msgid "Quality profile saved, but custom format settings could not be saved: %{r
 msgstr ""
 
 #: lib/mydia_web/live/admin_settings_live/components.ex:189
+#: lib/mydia_web/live/calendar_live/missing_components.ex:71
 #, elixir-autogen, elixir-format
 msgid "Queued"
 msgstr ""
@@ -20908,23 +20900,23 @@ msgstr ""
 msgid "Your account is already linked to an SSO account."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:492
+#: lib/mydia_web/live/profile_live/index.html.heex:507
 #, elixir-autogen, elixir-format
 msgid "Link SSO account"
 msgstr ""
 
 #: lib/mydia_web/live/admin_users_live/components.ex:234
-#: lib/mydia_web/live/profile_live/index.ex:396
+#: lib/mydia_web/live/profile_live/index.ex:400
 #, elixir-autogen, elixir-format
 msgid "Local + SSO"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:484
+#: lib/mydia_web/live/profile_live/index.html.heex:499
 #, elixir-autogen, elixir-format
 msgid "Sign in with your SSO provider as well as your password."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:451
+#: lib/mydia_web/live/profile_live/index.html.heex:466
 #, elixir-autogen, elixir-format
 msgid "Single sign-on"
 msgstr ""
@@ -20934,17 +20926,17 @@ msgstr ""
 msgid "This user has no local password to reset"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:464
+#: lib/mydia_web/live/profile_live/index.html.heex:479
 #, elixir-autogen, elixir-format
 msgid "Unlink SSO"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:461
+#: lib/mydia_web/live/profile_live/index.html.heex:476
 #, elixir-autogen, elixir-format
 msgid "Unlink SSO from your account?"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:454
+#: lib/mydia_web/live/profile_live/index.html.heex:469
 #, elixir-autogen, elixir-format
 msgid "Your account is linked to your SSO provider."
 msgstr ""
@@ -20955,7 +20947,7 @@ msgid "Authentication failed. Please try again."
 msgstr ""
 
 #: lib/mydia_web/controllers/auth_controller.ex:147
-#: lib/mydia_web/live/profile_live/index.html.heex:473
+#: lib/mydia_web/live/profile_live/index.html.heex:488
 #, elixir-autogen, elixir-format
 msgid "Local sign-in is disabled on this server, so SSO cannot be unlinked."
 msgstr ""
@@ -20966,7 +20958,7 @@ msgid "This account was linked to SSO by another sign-in. Please try again."
 msgstr ""
 
 #: lib/mydia_web/controllers/auth_controller.ex:155
-#: lib/mydia_web/live/profile_live/index.html.heex:477
+#: lib/mydia_web/live/profile_live/index.html.heex:492
 #, elixir-autogen, elixir-format
 msgid "Your sign-in is managed by your SSO provider, so it cannot be unlinked."
 msgstr ""
@@ -23791,4 +23783,151 @@ msgstr ""
 #: lib/mydia_web/live/dashboard_live/hero_components.ex:201
 #, elixir-autogen, elixir-format
 msgid "Pause rotation"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:287
+#, elixir-autogen, elixir-format
+msgid "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:33
+#, elixir-autogen, elixir-format
+msgid "Agenda"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:34
+#, elixir-autogen, elixir-format
+msgid "Aired in the last 30 days, monitored, and not downloaded."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:331
+#, elixir-autogen, elixir-format
+msgid "Anyone with this link can see your calendar. Regenerate it if it leaks."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:300
+#, elixir-autogen, elixir-format
+msgid "Calendar feed URL"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:39
+#, elixir-autogen, elixir-format
+msgid "Calendar view"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:122
+#, elixir-autogen, elixir-format
+msgid "Could not queue the search"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:343
+#, elixir-autogen, elixir-format
+msgid "Generate link"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:129
+#, elixir-autogen, elixir-format
+msgid "Monitored only"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:35
+#, elixir-autogen, elixir-format
+msgid "Month"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:42
+#, elixir-autogen, elixir-format
+msgid "No episodes or movies are dated in this period. Try another range or filter."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:152
+#, elixir-autogen, elixir-format
+msgid "Not monitored (dimmed)"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:63
+#, elixir-autogen, elixir-format
+msgid "Nothing airing today"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:39
+#, elixir-autogen, elixir-format
+msgid "Nothing scheduled"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:353
+#, elixir-autogen, elixir-format
+msgid "Regenerate"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:43
+#, elixir-autogen, elixir-format
+msgid "Search all missing"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:119
+#, elixir-autogen, elixir-format
+msgid "Searching for %{title}"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:144
+#, elixir-autogen, elixir-format
+msgid "Searching for 1 missing item"
+msgid_plural "Searching for %{count} missing items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:76
+#, elixir-autogen, elixir-format
+msgid "Show two more weeks"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:90
+#, elixir-autogen, elixir-format
+msgid "Showing %{shown} of %{total} missing items."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.html.heex:27
+#, elixir-autogen, elixir-format
+msgid "Subscribe"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:284
+#, elixir-autogen, elixir-format
+msgid "Subscribe to this calendar"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:111
+#, elixir-autogen, elixir-format
+msgid "That item is no longer missing"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:351
+#, elixir-autogen, elixir-format
+msgid "The current link will stop working. Continue?"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:325
+#, elixir-autogen, elixir-format
+msgid "The feed is off. Generate a link to turn it on."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:316
+#, elixir-autogen, elixir-format
+msgid "This link is shown only once. Copy it now."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:34
+#, elixir-autogen, elixir-format
+msgid "Week"
+msgstr ""
+
+#: lib/mydia_web/live/profile_live/index.html.heex:315
+#, elixir-autogen, elixir-format
+msgid "Week starts on"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:320
+#, elixir-autogen, elixir-format
+msgid "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
 msgstr ""

@@ -19469,3 +19469,150 @@ msgstr ""
 #: lib/mydia_web/live/dashboard_live/hero_components.ex:201
 msgid "Pause rotation"
 msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:287
+#, elixir-autogen, elixir-format
+msgid "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link."
+msgstr "Adicione seu calendário de lançamentos ao Google Agenda, ao Apple Calendar ou a qualquer app que possa assinar um link iCal."
+
+#: lib/mydia_web/live/calendar_live/components.ex:33
+#, elixir-autogen, elixir-format
+msgid "Agenda"
+msgstr "Agenda"
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:34
+#, elixir-autogen, elixir-format
+msgid "Aired in the last 30 days, monitored, and not downloaded."
+msgstr "Exibidos nos últimos 30 dias, monitorados e não baixados."
+
+#: lib/mydia_web/live/calendar_live/components.ex:331
+#, elixir-autogen, elixir-format
+msgid "Anyone with this link can see your calendar. Regenerate it if it leaks."
+msgstr "Qualquer pessoa com este link pode ver seu calendário. Gere um novo se ele vazar."
+
+#: lib/mydia_web/live/calendar_live/components.ex:300
+#, elixir-autogen, elixir-format
+msgid "Calendar feed URL"
+msgstr "URL do feed do calendário"
+
+#: lib/mydia_web/live/calendar_live/components.ex:39
+#, elixir-autogen, elixir-format
+msgid "Calendar view"
+msgstr "Visualização do calendário"
+
+#: lib/mydia_web/live/calendar_live/index.ex:122
+#, elixir-autogen, elixir-format
+msgid "Could not queue the search"
+msgstr "Não foi possível enfileirar a busca"
+
+#: lib/mydia_web/live/calendar_live/components.ex:343
+#, elixir-autogen, elixir-format
+msgid "Generate link"
+msgstr "Gerar link"
+
+#: lib/mydia_web/live/calendar_live/components.ex:129
+#, elixir-autogen, elixir-format
+msgid "Monitored only"
+msgstr "Somente monitorados"
+
+#: lib/mydia_web/live/calendar_live/components.ex:35
+#, elixir-autogen, elixir-format
+msgid "Month"
+msgstr "Mês"
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:42
+#, elixir-autogen, elixir-format
+msgid "No episodes or movies are dated in this period. Try another range or filter."
+msgstr "Nenhum episódio ou filme tem data neste período. Tente outro intervalo ou filtro."
+
+#: lib/mydia_web/live/calendar_live/components.ex:152
+#, elixir-autogen, elixir-format
+msgid "Not monitored (dimmed)"
+msgstr "Não monitorados (esmaecidos)"
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:63
+#, elixir-autogen, elixir-format
+msgid "Nothing airing today"
+msgstr "Nada sendo exibido hoje"
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:39
+#, elixir-autogen, elixir-format
+msgid "Nothing scheduled"
+msgstr "Nada programado"
+
+#: lib/mydia_web/live/calendar_live/components.ex:353
+#, elixir-autogen, elixir-format
+msgid "Regenerate"
+msgstr "Gerar novo"
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:43
+#, elixir-autogen, elixir-format
+msgid "Search all missing"
+msgstr "Buscar todos os ausentes"
+
+#: lib/mydia_web/live/calendar_live/index.ex:119
+#, elixir-autogen, elixir-format
+msgid "Searching for %{title}"
+msgstr "Buscando %{title}"
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:76
+#, elixir-autogen, elixir-format
+msgid "Show two more weeks"
+msgstr "Mostrar mais duas semanas"
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:90
+#, elixir-autogen, elixir-format
+msgid "Showing %{shown} of %{total} missing items."
+msgstr "Mostrando %{shown} de %{total} itens ausentes."
+
+#: lib/mydia_web/live/calendar_live/index.html.heex:27
+#, elixir-autogen, elixir-format
+msgid "Subscribe"
+msgstr "Assinar"
+
+#: lib/mydia_web/live/calendar_live/components.ex:284
+#, elixir-autogen, elixir-format
+msgid "Subscribe to this calendar"
+msgstr "Assinar este calendário"
+
+#: lib/mydia_web/live/calendar_live/index.ex:111
+#, elixir-autogen, elixir-format
+msgid "That item is no longer missing"
+msgstr "Esse item não está mais ausente"
+
+#: lib/mydia_web/live/calendar_live/components.ex:351
+#, elixir-autogen, elixir-format
+msgid "The current link will stop working. Continue?"
+msgstr "O link atual deixará de funcionar. Continuar?"
+
+#: lib/mydia_web/live/calendar_live/components.ex:325
+#, elixir-autogen, elixir-format
+msgid "The feed is off. Generate a link to turn it on."
+msgstr "O feed está desativado. Gere um link para ativá-lo."
+
+#: lib/mydia_web/live/calendar_live/components.ex:316
+#, elixir-autogen, elixir-format
+msgid "This link is shown only once. Copy it now."
+msgstr "Este link é exibido apenas uma vez. Copie-o agora."
+
+#: lib/mydia_web/live/calendar_live/components.ex:34
+#, elixir-autogen, elixir-format
+msgid "Week"
+msgstr "Semana"
+
+#: lib/mydia_web/live/profile_live/index.html.heex:315
+#, elixir-autogen, elixir-format
+msgid "Week starts on"
+msgstr "A semana começa em"
+
+#: lib/mydia_web/live/calendar_live/components.ex:320
+#, elixir-autogen, elixir-format
+msgid "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
+msgstr "Seu feed está ativado. O link só é exibido quando é criado, então gere um novo para obter outro."
+
+#: lib/mydia_web/live/calendar_live/index.ex:144
+#, elixir-autogen, elixir-format
+msgid "Searching for 1 missing item"
+msgid_plural "Searching for %{count} missing items"
+msgstr[0] "Buscando 1 item ausente"
+msgstr[1] "Buscando %{count} itens ausentes"

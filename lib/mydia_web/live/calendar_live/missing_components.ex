@@ -25,7 +25,7 @@ defmodule MydiaWeb.CalendarLive.MissingComponents do
     >
       <summary class="collapse-title font-semibold flex items-center gap-2">
         <.icon name="hero-exclamation-triangle" class="size-5 text-error" />
-        {gettext("Missing")}
+        {pgettext("download", "Missing")}
         <span class="badge badge-sm badge-error badge-soft">{@total}</span>
       </summary>
       <div class="collapse-content flex flex-col gap-2">
