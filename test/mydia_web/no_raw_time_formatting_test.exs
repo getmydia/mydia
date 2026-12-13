@@ -8,7 +8,9 @@ defmodule MydiaWeb.NoRawTimeFormattingTest do
   """
   use ExUnit.Case, async: true
 
-  @allowed ["lib/mydia_web/date_time_format.ex"]
+  # ics.ex writes DTSTAMP, which RFC 5545 requires in UTC regardless of the
+  # viewer's zone or clock.
+  @allowed ["lib/mydia_web/date_time_format.ex", "lib/mydia_web/calendar/ics.ex"]
   @time_directive ~r/%[-_0^#]?[HIklMSpPrRTXcsU]/
 
   # `Calendar.strftime(` followed by its arguments (one level of nested parens

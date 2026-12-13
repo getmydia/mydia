@@ -282,6 +282,10 @@ defmodule MydiaWeb.ProfileLive.Index do
     save_time_display(socket, %{"clock_format" => clock})
   end
 
+  def handle_event("set_week_start", %{"week_start" => week_start}, socket) do
+    save_time_display(socket, %{"week_start" => week_start})
+  end
+
   # A full reload, not a re-render: the root layout (<html lang>, sidebar) is
   # outside this LiveView and only re-renders on an HTTP request.
   def handle_event("set_interface_language", %{"interface_language" => code}, socket) do

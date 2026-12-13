@@ -27,10 +27,14 @@ defmodule Mydia.Accounts.UserPreference do
     "discover_show_ignored" => false,
     "hide_player" => false,
     "player_banner_dismissed" => false,
-    "clock_format" => "auto"
+    "clock_format" => "auto",
+    "week_start" => "auto"
   }
 
   @clock_formats ~w(auto 12 24)
+  @week_starts ~w(auto monday sunday)
+  # Locales whose "auto" week begins on Sunday; every other locale gets Monday.
+  @sunday_locales ~w(en pt_BR)
 
   # Valid values for each preference
   @valid_languages ~w(en es fr de it pt ja zh ko ru)
@@ -72,6 +76,27 @@ defmodule Mydia.Accounts.UserPreference do
 
   @doc "The valid `clock_format` values."
   def clock_formats, do: @clock_formats
+
+  @doc "The valid `week_start` values."
+  def week_starts, do: @week_starts
+
+  @doc ~S|The user's week start: `"auto"`, `"monday"` or `"sunday"`. Accepts nil.|
+  def week_start(%__MODULE__{preferences: prefs}),
+    do: Map.get(prefs || %{}, "week_start", @defaults["week_start"])
+
+  def week_start(nil), do: @defaults["week_start"]
+
+  @doc """
+  The first day of the week as `:monday` or `:sunday`. An explicit choice wins;
+  `"auto"` follows the interface locale. Accepts a nil preference.
+  """
+  def resolve_week_start(pref, locale) do
+    case week_start(pref) do
+      "monday" -> :monday
+      "sunday" -> :sunday
+      _auto -> if locale in @sunday_locales, do: :sunday, else: :monday
+    end
+  end
 
   @doc """
   The user's display time zone, or nil to use the instance zone (`TZ`).
@@ -303,6 +328,7 @@ defmodule Mydia.Accounts.UserPreference do
     |> validate_preference_value("hide_player", [true, false])
     |> validate_preference_value("player_banner_dismissed", [true, false])
     |> validate_preference_value("clock_format", @clock_formats)
+    |> validate_preference_value("week_start", @week_starts)
     |> validate_time_zone()
     |> validate_home_widgets()
     |> validate_poster_fields()

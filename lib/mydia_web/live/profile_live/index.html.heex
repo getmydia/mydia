@@ -305,6 +305,21 @@
                   <:option value="24" label={gettext("24-hour")} />
                 </.segmented_control>
               </div>
+              <div class="mt-4">
+                <.segmented_control
+                  id="week-start-picker"
+                  class="join-vertical w-full sm:join-horizontal sm:w-auto"
+                  value={UserPreference.week_start(@preference)}
+                  event="set_week_start"
+                  param="week_start"
+                  label={gettext("Week starts on")}
+                  size="md"
+                >
+                  <:option value="auto" label={gettext("Auto")} />
+                  <:option value="monday" label={pgettext("weekday", "Monday")} />
+                  <:option value="sunday" label={pgettext("weekday", "Sunday")} />
+                </.segmented_control>
+              </div>
               <p id="time-display-preview" class="text-sm text-base-content/60 mt-3">
                 {gettext("Now:")}
                 <.local_time at={DateTime.utc_now()} format={:datetime} display={@time_display} />

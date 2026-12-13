@@ -105,6 +105,8 @@ defmodule MydiaWeb.UnrestrictedRouteCrawlTest do
       # only needs it not to raise.
       "/media/:id/poster-candidates/:library_path_id/*path" =>
         "/media/#{s.movie.id}/poster-candidates/#{Ecto.UUID.generate()}/poster.jpg",
+      # No feed token matches, so this is a 404; the crawl only needs it not to raise.
+      "/calendar/feed/:token" => "/calendar/feed/crawl-no-such-token",
       "/api/v1/media/:id" => "/api/v1/media/#{s.movie.id}",
       "/api/v1/playback/movie/:id" => "/api/v1/playback/movie/#{s.movie.id}",
       "/api/v1/playback/episode/:id" => "/api/v1/playback/episode/#{s.episode.id}",

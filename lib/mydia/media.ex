@@ -110,6 +110,12 @@ defmodule Mydia.Media do
   defdelegate list_movies_by_release_date(scope, start_date, end_date, opts \\ []),
     to: Mydia.Media.Calendar
 
+  defdelegate list_calendar_entries(scope, range, opts),
+    to: Mydia.Media.Calendar,
+    as: :list_entries
+
+  defdelegate list_calendar_missing(scope, today), to: Mydia.Media.Calendar, as: :list_missing
+
   ## Stats
 
   defdelegate count_media_items(scope, opts \\ []), to: Mydia.Media.Stats

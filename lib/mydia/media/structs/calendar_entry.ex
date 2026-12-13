@@ -16,7 +16,12 @@ defmodule Mydia.Media.Structs.CalendarEntry do
   - `:media_item_title` - The parent show title or movie title
   - `:media_item_type` - The media item type ("tv_show" or "movie")
   - `:has_files` - Whether files exist for this entry
-  - `:has_downloads` - Whether downloads exist for this entry
+  - `:has_downloads` - Whether an in-flight download exists for this entry
+    (see `Mydia.Downloads.Queries.in_flight/1`)
+  - `:monitored` - For an episode, whether both the episode and its show are
+    monitored; for a movie, whether the movie is
+  - `:status` - `:downloaded`, `:upcoming`, `:downloading` or `:missing`,
+    computed by `Mydia.Media.Calendar` against the caller's `today`
 
   Episode-specific fields:
   - `:season_number` - The season number (nil for movies)
@@ -45,7 +50,9 @@ defmodule Mydia.Media.Structs.CalendarEntry do
     :media_item_title,
     :media_item_type,
     :has_files,
-    :has_downloads
+    :has_downloads,
+    :monitored,
+    :status
   ]
 
   defstruct [
@@ -60,11 +67,15 @@ defmodule Mydia.Media.Structs.CalendarEntry do
     :media_item_type,
     :has_files,
     :has_downloads,
+    :monitored,
+    :status,
     :poster_path,
     :backdrop_path,
     :still_path,
     files: []
   ]
+
+  @type status :: :downloaded | :upcoming | :downloading | :missing
 
   @type t :: %__MODULE__{
           id: integer(),
@@ -78,6 +89,8 @@ defmodule Mydia.Media.Structs.CalendarEntry do
           media_item_type: String.t(),
           has_files: boolean(),
           has_downloads: boolean(),
+          monitored: boolean(),
+          status: status(),
           poster_path: String.t() | nil,
           backdrop_path: String.t() | nil,
           still_path: String.t() | nil,
@@ -99,7 +112,9 @@ defmodule Mydia.Media.Structs.CalendarEntry do
       ...>   media_item_title: "Great Show",
       ...>   media_item_type: "tv_show",
       ...>   has_files: true,
-      ...>   has_downloads: false
+      ...>   has_downloads: false,
+      ...>   monitored: true,
+      ...>   status: :downloaded
       ...> )
       %CalendarEntry{type: "episode", ...}
   """
@@ -122,7 +137,9 @@ defmodule Mydia.Media.Structs.CalendarEntry do
       ...>   media_item_title: "Great Movie",
       ...>   media_item_type: "movie",
       ...>   has_files: false,
-      ...>   has_downloads: true
+      ...>   has_downloads: true,
+      ...>   monitored: true,
+      ...>   status: :downloading
       ...> )
       %CalendarEntry{type: "movie", season_number: nil, episode_number: nil, ...}
   """
