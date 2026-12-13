@@ -25,12 +25,45 @@ defmodule Mydia.Accounts.CalendarFeeds do
   @touch_interval_seconds 3600
 
   @doc """
+  Issues a token for `user` only if they have none, and returns the plaintext.
+
+  Two tabs can both show Generate and submit it at once. The insert is a single
+  create-if-absent statement on the unique `user_id`, so exactly one caller
+  creates the row and gets `{:ok, token}`; every other caller gets
+  `{:error, :exists}` and the first caller's token stays valid. `insert_all`
+  is used because its row count says whether a row was written on both SQLite
+  and PostgreSQL, where `insert/2` with `on_conflict: :nothing` returns a
+  struct either way.
+  """
+  @spec create(User.t()) :: {:ok, String.t()} | {:error, :exists}
+  def create(%User{id: user_id}) do
+    token = new_token()
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    row = %{
+      id: Ecto.UUID.generate(),
+      user_id: user_id,
+      token_hash: digest(token),
+      inserted_at: now,
+      updated_at: now
+    }
+
+    case Repo.insert_all(CalendarFeedToken, [row],
+           on_conflict: :nothing,
+           conflict_target: :user_id
+         ) do
+      {1, _} -> {:ok, token}
+      {0, _} -> {:error, :exists}
+    end
+  end
+
+  @doc """
   Issues a new token for `user`, replacing any existing one, and returns the
   plaintext. This is the only time the plaintext is available.
   """
   @spec rotate(User.t()) :: {:ok, String.t()}
   def rotate(%User{id: user_id}) do
-    token = @token_bytes |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+    token = new_token()
     digest = digest(token)
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
@@ -84,18 +117,25 @@ defmodule Mydia.Accounts.CalendarFeeds do
 
   def verify(_token), do: :error
 
-  defp touch(%CalendarFeedToken{id: id, last_used_at: last_used_at}) do
+  # Matches on the verified digest as well as the id: `rotate/1` keeps the row
+  # and swaps its hash, so a verify that read the old token just before a
+  # rotation must not stamp `last_used_at` on the replacement.
+  defp touch(%CalendarFeedToken{id: id, token_hash: digest, last_used_at: last_used_at}) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
     if is_nil(last_used_at) or
          DateTime.diff(now, last_used_at, :second) > @touch_interval_seconds do
-      Repo.update_all(from(t in CalendarFeedToken, where: t.id == ^id),
+      Repo.update_all(
+        from(t in CalendarFeedToken, where: t.id == ^id and t.token_hash == ^digest),
         set: [last_used_at: now]
       )
     end
 
     :ok
   end
+
+  defp new_token,
+    do: @token_bytes |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
   defp digest(token), do: :crypto.hash(:sha256, token) |> Base.encode16(case: :lower)
 end

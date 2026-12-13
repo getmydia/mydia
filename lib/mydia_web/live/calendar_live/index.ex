@@ -46,6 +46,7 @@ defmodule MydiaWeb.CalendarLive.Index do
      |> assign(:queued, MapSet.new())
      |> assign(:feed_enabled?, CalendarFeeds.enabled?(socket.assigns.current_user))
      |> assign(:feed_url, nil)
+     |> assign(:subscribe_open?, false)
      |> assign(:missing, [])
      |> assign(:missing_total, 0)}
   end
@@ -79,18 +80,27 @@ defmodule MydiaWeb.CalendarLive.Index do
   end
 
   @impl true
+  def handle_event("subscribe_open", _params, socket),
+    do: {:noreply, assign(socket, :subscribe_open?, true)}
+
+  def handle_event("subscribe_close", _params, socket),
+    do: {:noreply, assign(socket, :subscribe_open?, false)}
+
   def handle_event("feed_generate", _params, socket) do
-    # A tab opened before the feed was enabled elsewhere still shows Generate.
-    # Generating again would silently rotate the token and break every
-    # subscribed calendar, so only Regenerate rotates an existing token.
-    if CalendarFeeds.enabled?(socket.assigns.current_user) do
-      {:noreply, assign(socket, :feed_enabled?, true)}
-    else
-      rotate_feed(socket)
+    # A tab opened before the feed was enabled elsewhere still shows Generate,
+    # and two tabs can submit it at once. Rotating there would silently break
+    # every subscribed calendar, so Generate only ever creates: the loser of
+    # the race sees the enabled state without a URL. Only Regenerate rotates.
+    case CalendarFeeds.create(socket.assigns.current_user) do
+      {:ok, token} -> {:noreply, show_feed(socket, token)}
+      {:error, :exists} -> {:noreply, assign(socket, :feed_enabled?, true)}
     end
   end
 
-  def handle_event("feed_regenerate", _params, socket), do: rotate_feed(socket)
+  def handle_event("feed_regenerate", _params, socket) do
+    {:ok, token} = CalendarFeeds.rotate(socket.assigns.current_user)
+    {:noreply, show_feed(socket, token)}
+  end
 
   def handle_event("feed_disable", _params, socket) do
     :ok = CalendarFeeds.revoke(socket.assigns.current_user)
@@ -153,16 +163,14 @@ defmodule MydiaWeb.CalendarLive.Index do
 
   ## Feed
 
-  defp rotate_feed(socket) do
-    {:ok, token} = CalendarFeeds.rotate(socket.assigns.current_user)
-
+  defp show_feed(socket, token) do
     # The `.ics` suffix is accepted by the controller; some calendar apps only
     # subscribe to URLs that end in it. The host comes from the browser's own
     # URL: the endpoint's configured host is often a placeholder on
     # self-hosted installs, and this URL is only shown to the user who asked.
     feed_url = unverified_url(socket.assigns.origin, ~p"/calendar/feed/#{token}") <> ".ics"
 
-    {:noreply, socket |> assign(:feed_enabled?, true) |> assign(:feed_url, feed_url)}
+    socket |> assign(:feed_enabled?, true) |> assign(:feed_url, feed_url)
   end
 
   # Scheme, host and port of the page's URL, without its path or query.

@@ -47,6 +47,41 @@ defmodule Mydia.Accounts.CalendarFeedsTest do
     assert count == 1
   end
 
+  describe "create/1" do
+    test "issues a working token when the user has none", %{user: user} do
+      assert {:ok, token} = CalendarFeeds.create(user)
+      assert {:ok, verified} = CalendarFeeds.verify(token)
+      assert verified.id == user.id
+    end
+
+    test "refuses to replace an existing token", %{user: user} do
+      {:ok, existing} = CalendarFeeds.rotate(user)
+
+      assert CalendarFeeds.create(user) == {:error, :exists}
+      assert {:ok, _} = CalendarFeeds.verify(existing)
+
+      count =
+        Repo.aggregate(from(t in CalendarFeedToken, where: t.user_id == ^user.id), :count)
+
+      assert count == 1
+    end
+
+    test "only the first of two creates gets a token, and it stays valid", %{user: user} do
+      assert {:ok, first} = CalendarFeeds.create(user)
+      assert CalendarFeeds.create(user) == {:error, :exists}
+      assert {:ok, _} = CalendarFeeds.verify(first)
+    end
+
+    test "works again after the feed is revoked", %{user: user} do
+      {:ok, old} = CalendarFeeds.create(user)
+      :ok = CalendarFeeds.revoke(user)
+
+      assert {:ok, new} = CalendarFeeds.create(user)
+      assert CalendarFeeds.verify(old) == :error
+      assert {:ok, _} = CalendarFeeds.verify(new)
+    end
+  end
+
   test "revoke disables the feed", %{user: user} do
     {:ok, token} = CalendarFeeds.rotate(user)
     assert CalendarFeeds.revoke(user) == :ok

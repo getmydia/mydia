@@ -35,6 +35,42 @@ defmodule MydiaWeb.CalendarLive.SubscribeTest do
     refute has_element?(view, "#feed-regenerate")
   end
 
+  test "Subscribe opens the dialog and Escape closes it", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+    refute has_element?(view, "#calendar-subscribe-modal[open]")
+    refute has_element?(view, "#calendar-subscribe-layer[phx-window-keydown]")
+
+    view |> element("#calendar-subscribe") |> render_click()
+    assert has_element?(view, "#calendar-subscribe-modal[open]")
+
+    view |> element("#calendar-subscribe-layer") |> render_keydown(%{"key" => "Escape"})
+    refute has_element?(view, "#calendar-subscribe-modal[open]")
+    refute has_element?(view, "#calendar-subscribe-layer[phx-window-keydown]")
+  end
+
+  test "the close button still closes the dialog", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+    view |> element("#calendar-subscribe") |> render_click()
+
+    view |> element("#calendar-subscribe-modal .modal-box button.btn-circle") |> render_click()
+    refute has_element?(view, "#calendar-subscribe-modal[open]")
+  end
+
+  test "two Generates in a row leave the first link working", %{conn: conn, user: user} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+    {:ok, other, _} = live(conn, ~p"/calendar")
+
+    view |> element("#feed-generate") |> render_click()
+    {_, token} = feed_token(view)
+
+    other |> element("#feed-generate") |> render_click()
+
+    assert {:ok, %{id: id}} = CalendarFeeds.verify(token)
+    assert id == user.id
+    refute has_element?(other, "#feed-url")
+    assert has_element?(other, "#feed-regenerate")
+  end
+
   test "generating shows a copyable URL whose token verifies", %{conn: conn, user: user} do
     {:ok, view, _} = live(conn, ~p"/calendar")
 

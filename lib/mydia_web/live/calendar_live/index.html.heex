@@ -21,7 +21,7 @@
             id="calendar-subscribe"
             type="button"
             class="btn btn-sm btn-ghost"
-            phx-click={JS.set_attribute({"open", ""}, to: "#calendar-subscribe-modal")}
+            phx-click="subscribe_open"
           >
             <.icon name="hero-rss" class="w-4 h-4" />
             {gettext("Subscribe")}
@@ -78,6 +78,10 @@
         />
     <% end %>
 
-    <.subscribe_modal feed_enabled?={@feed_enabled?} feed_url={@feed_url} />
+    <.subscribe_modal
+      open?={@subscribe_open?}
+      feed_enabled?={@feed_enabled?}
+      feed_url={@feed_url}
+    />
   </div>
 </Layouts.app>
