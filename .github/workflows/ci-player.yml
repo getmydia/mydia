@@ -102,6 +102,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # windows-latest dropped unzip (December 2026), and flutter-action's
+      # setup.sh unpacks the SDK with it: "unzip: command not found", exit
+      # 127. Upstream: subosito/flutter-action#408. Skipped once the image
+      # ships it again.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: command -v unzip || choco install unzip -y --no-progress
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -436,6 +444,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # windows-latest dropped unzip (December 2026), and flutter-action's
+      # setup.sh unpacks the SDK with it: "unzip: command not found", exit
+      # 127. Upstream: subosito/flutter-action#408. Skipped once the image
+      # ships it again.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: command -v unzip || choco install unzip -y --no-progress
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
