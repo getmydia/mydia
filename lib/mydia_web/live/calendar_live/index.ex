@@ -1,8 +1,30 @@
 defmodule MydiaWeb.CalendarLive.Index do
+  @moduledoc """
+  The release calendar: an agenda (default), a week and a month view.
+
+  All state lives in the URL (`view`, `date`, `type`, `monitored`, `days`),
+  so navigation is `patch` links and the filter form only patches. Missing or
+  malformed params fall back to defaults and are omitted from generated links.
+  `today` comes from the viewer's time zone, never UTC.
+  """
+
   use MydiaWeb, :live_view
+
+  import MydiaWeb.CalendarLive.Components
+  import MydiaWeb.CalendarLive.AgendaComponents
+  import MydiaWeb.CalendarLive.GridComponents
+
+  alias Mydia.Accounts
+  alias Mydia.Accounts.UserPreference
   alias Mydia.Media
+  alias MydiaWeb.CalendarLive.Range, as: CalRange
 
   require Logger
+
+  @views %{"agenda" => :agenda, "week" => :week, "month" => :month}
+  @types %{"all" => :all, "movie" => :movie, "tv_show" => :tv_show}
+  @days_step 14
+  @days_max 56
 
   @impl true
   def mount(_params, _session, socket) do
@@ -10,84 +32,44 @@ defmodule MydiaWeb.CalendarLive.Index do
       Phoenix.PubSub.subscribe(Mydia.PubSub, "downloads")
     end
 
-    today = Date.utc_today()
+    today = socket.assigns.time_display.time_zone |> DateTime.now!() |> DateTime.to_date()
 
     {:ok,
      socket
-     |> assign(:current_date, today)
-     |> assign(:selected_month, today.month)
-     |> assign(:selected_year, today.year)
-     |> assign(:filter_type, nil)
-     |> assign(:calendar_items, [])
-     |> load_calendar_items()}
+     |> assign(:page_title, gettext("Calendar"))
+     |> assign(:today, today)
+     |> assign(:week_start, week_start(socket))}
   end
 
   @impl true
-  def handle_params(_params, _url, socket) do
-    {:noreply, assign(socket, :page_title, gettext("Calendar"))}
+  def handle_params(params, _url, socket) do
+    state = parse_params(params, socket.assigns.today)
+    socket = assign(socket, state)
+    range = visible_range(socket.assigns)
+
+    entries =
+      Media.list_calendar_entries(socket.assigns.current_scope, range,
+        type: state.type,
+        monitored_only: state.monitored_only,
+        today: socket.assigns.today
+      )
+
+    {:noreply,
+     socket
+     |> assign(:range, range)
+     |> assign(:entries, entries)
+     |> assign(:entries_by_date, Enum.group_by(entries, & &1.air_date))}
   end
 
   @impl true
-  def handle_event("prev_month", _params, socket) do
-    date = Date.new!(socket.assigns.selected_year, socket.assigns.selected_month, 1)
-    prev_month = Date.add(date, -1)
+  def handle_event("filter", params, socket) do
+    path =
+      calendar_path(socket.assigns,
+        type: parse_type(params["type"]),
+        monitored_only: parse_monitored(params["monitored"])
+      )
 
-    {:noreply,
-     socket
-     |> assign(:selected_month, prev_month.month)
-     |> assign(:selected_year, prev_month.year)
-     |> load_calendar_items()}
-  end
-
-  def handle_event("next_month", _params, socket) do
-    date = Date.new!(socket.assigns.selected_year, socket.assigns.selected_month, 1)
-    next_month = Date.add(date, 31)
-
-    {:noreply,
-     socket
-     |> assign(:selected_month, next_month.month)
-     |> assign(:selected_year, next_month.year)
-     |> load_calendar_items()}
-  end
-
-  def handle_event("today", _params, socket) do
-    today = Date.utc_today()
-
-    {:noreply,
-     socket
-     |> assign(:current_date, today)
-     |> assign(:selected_month, today.month)
-     |> assign(:selected_year, today.year)
-     |> load_calendar_items()}
-  end
-
-  def handle_event("filter", %{"type" => type}, socket) do
-    filter_type =
-      case type do
-        "all" -> nil
-        "movie" -> "movie"
-        "tv_show" -> "tv_show"
-        _ -> nil
-      end
-
-    {:noreply,
-     socket
-     |> assign(:filter_type, filter_type)
-     |> load_calendar_items()}
-  end
-
-  def handle_event("view_item", %{"id" => id, "type" => type}, socket) do
-    case type do
-      "episode" ->
-        episode = Media.get_episode!(socket.assigns.current_scope, id, preload: [:media_item])
-        {:noreply, push_navigate(socket, to: ~p"/media/#{episode.media_item_id}")}
-
-      "movie" ->
-        {:noreply, push_navigate(socket, to: ~p"/media/#{id}")}
-
-      _ ->
-        {:noreply, socket}
-    end
+    {:noreply, push_patch(socket, to: path)}
   end
 
   @impl true
@@ -110,116 +92,119 @@ defmodule MydiaWeb.CalendarLive.Index do
     {:noreply, socket}
   end
 
-  defp load_calendar_items(socket) do
-    start_date = Date.new!(socket.assigns.selected_year, socket.assigns.selected_month, 1)
-    end_date = Date.end_of_month(start_date)
+  ## URL state
 
-    scope = socket.assigns.current_scope
-
-    # Load episodes (all, regardless of monitored status)
-    episodes = Media.list_episodes_by_air_date(scope, start_date, end_date, monitored: nil)
-
-    # Load movies (all, regardless of monitored status)
-    movies = Media.list_movies_by_release_date(scope, start_date, end_date, monitored: nil)
-
-    # Combine and filter
-    items =
-      (episodes ++ movies)
-      |> apply_type_filter(socket.assigns.filter_type)
-      |> Enum.sort_by(& &1.air_date, Date)
-
-    # Group by date
-    grouped_items =
-      items
-      |> Enum.group_by(& &1.air_date)
-
-    # Generate calendar days
-    calendar_days = generate_calendar_days(start_date, end_date, grouped_items)
-
-    socket
-    |> assign(:calendar_items, items)
-    |> assign(:grouped_items, grouped_items)
-    |> assign(:calendar_days, calendar_days)
-    |> assign(:calendar_empty?, items == [])
+  defp parse_params(params, today) do
+    %{
+      view: Map.get(@views, params["view"], :agenda),
+      date: parse_date(params["date"], today),
+      type: parse_type(params["type"]),
+      monitored_only: parse_monitored(params["monitored"]),
+      days: parse_days(params["days"])
+    }
   end
 
-  defp apply_type_filter(items, nil), do: items
+  defp parse_date(value, today) when is_binary(value) do
+    case Date.from_iso8601(value) do
+      {:ok, date} -> date
+      {:error, _} -> today
+    end
+  end
 
-  defp apply_type_filter(items, filter_type) do
-    Enum.filter(items, fn item ->
-      case item.type do
-        "episode" -> filter_type == "tv_show"
-        "movie" -> filter_type == "movie"
-        _ -> false
+  defp parse_date(_value, today), do: today
+
+  defp parse_type(value), do: Map.get(@types, value, :all)
+
+  defp parse_monitored(value), do: value in ["1", "true"]
+
+  # A multiple of 14 between 14 and 56; anything else rounds down into range.
+  defp parse_days(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {days, ""} -> days |> div(@days_step) |> Kernel.*(@days_step) |> clamp_days()
+      _ -> @days_step
+    end
+  end
+
+  defp parse_days(_value), do: @days_step
+
+  defp clamp_days(days), do: days |> max(@days_step) |> min(@days_max)
+
+  # The path for the current state with `overrides` applied. Values equal to
+  # their default are left out, so `/calendar` is the agenda for today.
+  defp calendar_path(assigns, overrides) do
+    state =
+      assigns
+      |> Map.take([:view, :date, :type, :monitored_only, :days])
+      |> Map.merge(Map.new(overrides))
+
+    params =
+      Enum.reject(
+        [
+          view: state.view != :agenda && Atom.to_string(state.view),
+          date: state.date != assigns.today && Date.to_iso8601(state.date),
+          type: state.type != :all && Atom.to_string(state.type),
+          monitored: state.monitored_only && "1",
+          days: state.days != @days_step && state.days
+        ],
+        fn {_key, value} -> value == false end
+      )
+
+    case params do
+      [] -> ~p"/calendar"
+      params -> ~p"/calendar?#{params}"
+    end
+  end
+
+  defp visible_range(%{view: :agenda, date: date, days: days}), do: CalRange.agenda(date, days)
+
+  defp visible_range(%{view: :week, date: date, week_start: week_start}),
+    do: CalRange.week(date, week_start)
+
+  defp visible_range(%{view: :month, date: date, week_start: week_start}),
+    do: CalRange.month_grid(date, week_start).range
+
+  defp week_start(socket) do
+    pref =
+      case socket.assigns do
+        %{current_user: %Accounts.User{} = user} -> Accounts.get_user_preference!(user)
+        _ -> nil
       end
-    end)
+
+    UserPreference.resolve_week_start(pref, socket.assigns.locale)
   end
 
-  defp generate_calendar_days(start_date, end_date, grouped_items) do
-    # Get first day of month and calculate padding
-    first_day_of_week = Date.day_of_week(start_date)
-    # Adjust for Monday as first day of week (1 = Monday, 7 = Sunday)
-    padding_days = first_day_of_week - 1
+  ## Template helpers
 
-    # Generate list of days
-    days_in_month = Date.diff(end_date, start_date) + 1
-
-    # Create padding for empty cells before the month starts
-    padding =
-      if padding_days > 0 do
-        Enum.map(1..padding_days, fn _ -> nil end)
-      else
-        []
-      end
-
-    # Create actual month days
-    month_days =
-      Enum.map(1..days_in_month, fn day ->
-        date = Date.add(start_date, day - 1)
-        items = Map.get(grouped_items, date, [])
-
-        %{
-          date: date,
-          day: day,
-          items: items,
-          is_today: date == Date.utc_today()
-        }
-      end)
-
-    padding ++ month_days
+  defp view_paths(assigns) do
+    Map.new([:agenda, :week, :month], &{&1, calendar_path(assigns, view: &1)})
   end
 
-  defp format_month_year(month, year) do
-    date = Date.new!(year, month, 1)
+  defp step_path(assigns, direction) do
+    calendar_path(assigns, date: CalRange.step(assigns.view, assigns.date, direction))
+  end
+
+  defp load_more_path(%{view: :agenda, days: days} = assigns) when days < @days_max do
+    calendar_path(assigns, days: days + @days_step)
+  end
+
+  defp load_more_path(_assigns), do: nil
+
+  defp day_path_fun(assigns), do: &calendar_path(assigns, view: :agenda, date: &1)
+
+  defp period_title(%{view: :month, date: date}) do
     date |> MydiaWeb.DateNames.month_year() |> capitalize_first()
   end
+
+  defp period_title(%{range: range}) do
+    "#{MydiaWeb.DateNames.short_date_unpadded(range.first)} - " <>
+      MydiaWeb.DateNames.short_date_unpadded(range.last)
+  end
+
+  # The month days only: the grid's padding days belong to other months.
+  defp month_days(date), do: Date.range(Date.beginning_of_month(date), Date.end_of_month(date))
 
   # Spanish and Portuguese month names are lowercase inside a date, but this
   # one is a standalone heading.
   defp capitalize_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
   defp capitalize_first(""), do: ""
-
-  defp get_item_status(item) do
-    today = Date.utc_today()
-
-    cond do
-      item.has_files -> :downloaded
-      Date.compare(item.air_date, today) == :gt -> :upcoming
-      item.has_downloads -> :downloading
-      true -> :missing
-    end
-  end
-
-  defp status_color(status) do
-    case status do
-      :upcoming -> "bg-base-300 text-base-content/70"
-      :downloading -> "bg-info text-info-content"
-      :downloaded -> "bg-success text-success-content"
-      :missing -> "bg-error text-error-content"
-    end
-  end
-
-  defp format_episode(item) do
-    "S#{String.pad_leading("#{item.season_number}", 2, "0")}E#{String.pad_leading("#{item.episode_number}", 2, "0")}"
-  end
 end
