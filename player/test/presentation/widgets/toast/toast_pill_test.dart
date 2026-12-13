@@ -164,7 +164,7 @@ void main() {
     final label = find.text('Settings');
     expect(
       DefaultTextStyle.of(tester.element(label)).style.color,
-      Palettes.projectionBooth.primary,
+      Palettes.projectionBooth.primaryOnOsd,
     );
     await tester.tap(find.byKey(const Key('toast-action')));
     expect(pressed, 1);

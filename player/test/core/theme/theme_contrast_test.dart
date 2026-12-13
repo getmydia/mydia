@@ -74,6 +74,10 @@ void main() {
         });
       });
 
+      test('toast action text clears $_textFloor:1 on the pill fill', () {
+        _floor(p.primaryOnOsd, p.surfaceHigh, 'primaryOnOsd on surfaceHigh');
+      });
+
       test('filled primary buttons clear $_textFloor:1 for their label', () {
         _floor(p.onPrimary, p.primary, 'onPrimary on primary');
       });
