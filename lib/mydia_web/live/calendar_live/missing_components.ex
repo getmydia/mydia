@@ -66,27 +66,35 @@ defmodule MydiaWeb.CalendarLive.MissingComponents do
                 {subtitle(entry)} - {MydiaWeb.DateNames.short_date_unpadded(entry.air_date)}
               </p>
             </div>
-            <%= if MapSet.member?(@queued, key(entry)) do %>
-              <span
-                id={"missing-queued-#{entry.type}-#{entry.id}"}
-                class="badge badge-sm badge-soft badge-info shrink-0 gap-1"
-              >
-                <.icon name="hero-check" class="size-3.5" />
-                {gettext("Queued")}
-              </span>
-            <% else %>
-              <button
-                id={"missing-search-#{entry.type}-#{entry.id}"}
-                type="button"
-                class="btn btn-sm shrink-0 gap-1.5 border-base-content/20"
-                phx-click="search_missing"
-                phx-value-type={entry.type}
-                phx-value-id={entry.id}
-              >
+            <%!-- A queued row keeps a working button: the job can still find
+                  nothing, and re-sending is safe because Oban's uniqueness
+                  folds repeats within a minute into the queued job. --%>
+            <button
+              id={"missing-search-#{entry.type}-#{entry.id}"}
+              type="button"
+              class={[
+                "btn btn-sm shrink-0 gap-1.5",
+                if(MapSet.member?(@queued, key(entry)),
+                  do: "btn-soft btn-info",
+                  else: "border-base-content/20"
+                )
+              ]}
+              title={MapSet.member?(@queued, key(entry)) && gettext("Search again")}
+              phx-click="search_missing"
+              phx-value-type={entry.type}
+              phx-value-id={entry.id}
+            >
+              <%= if MapSet.member?(@queued, key(entry)) do %>
+                <span id={"missing-queued-#{entry.type}-#{entry.id}"} class="contents">
+                  <.icon name="hero-check" class="size-4" />
+                  {gettext("Queued")}
+                  <.icon name="hero-arrow-path" class="size-3.5 opacity-70" />
+                </span>
+              <% else %>
                 <.icon name="hero-magnifying-glass" class="size-4" />
                 {gettext("Search")}
-              </button>
-            <% end %>
+              <% end %>
+            </button>
           </li>
         </ul>
 

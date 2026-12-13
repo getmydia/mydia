@@ -71,7 +71,7 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
       refute has_element?(view, "#missing-episode-#{other.id}")
     end
 
-    test "Search queues that episode and swaps the button for a Queued badge", ctx do
+    test "Search queues that episode and marks the button Queued", ctx do
       {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
 
       view |> element("#missing-search-episode-#{ctx.episode.id}") |> render_click()
@@ -81,8 +81,27 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
         args: %{"mode" => "specific", "episode_id" => ctx.episode.id, "bypass_delay" => true}
       )
 
+      assert has_element?(
+               view,
+               "#missing-search-episode-#{ctx.episode.id} #missing-queued-episode-#{ctx.episode.id}"
+             )
+    end
+
+    test "a queued row can still be searched again", ctx do
+      {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
+      button = "#missing-search-episode-#{ctx.episode.id}"
+
+      view |> element(button) |> render_click()
+      html = view |> element(button) |> render_click()
+
+      assert html =~ "Searching for The Copper Orchard"
       assert has_element?(view, "#missing-queued-episode-#{ctx.episode.id}")
-      refute has_element?(view, "#missing-search-episode-#{ctx.episode.id}")
+
+      assert [_one] =
+               all_enqueued(
+                 worker: Mydia.Jobs.TVShowSearch,
+                 args: %{"mode" => "specific", "episode_id" => ctx.episode.id}
+               )
     end
 
     test "Search all queues every listed episode and movie", ctx do
