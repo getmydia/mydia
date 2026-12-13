@@ -535,7 +535,9 @@ class AppTheme {
         textStyle: TextStyle(color: p.textPrimary, fontSize: 12),
       ),
 
-      // Popup Menu
+      // Popup Menu. The player's own menus are drawn by AppMenu
+      // (widgets/controls/app_menu.dart), so this theme only styles popups
+      // that third-party widgets open.
       popupMenuTheme: PopupMenuThemeData(
         color: liquid ? p.surface : p.surfaceHigh,
         surfaceTintColor: Colors.transparent,
