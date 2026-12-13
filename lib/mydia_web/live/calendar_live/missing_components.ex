@@ -4,6 +4,9 @@ defmodule MydiaWeb.CalendarLive.MissingComponents do
   and still have no files, each with a Search button, plus "Search all
   missing". The server decides what is listed and what gets queued; the
   buttons only name a `{type, id}` pair.
+
+  The card starts open; `JS.ignore_attributes/1` keeps a user's collapse from
+  being undone by the static `open` on every patch.
   """
 
   use MydiaWeb, :html
@@ -22,6 +25,7 @@ defmodule MydiaWeb.CalendarLive.MissingComponents do
       id="calendar-missing"
       class="collapse collapse-arrow bg-base-200 border border-base-content/10"
       open
+      phx-mounted={JS.ignore_attributes(["open"])}
     >
       <summary class="collapse-title font-semibold flex items-center gap-2">
         <.icon name="hero-exclamation-triangle" class="size-5 text-error" />
