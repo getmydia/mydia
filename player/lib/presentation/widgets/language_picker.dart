@@ -52,7 +52,9 @@ Future<LanguageChoice?> showLanguagePicker(
             fontWeight: selected ? FontWeight.bold : FontWeight.normal,
           ),
         ),
-        trailing: selected ? Icon(Icons.check, color: palette.primary) : null,
+        trailing: selected
+            ? Icon(Icons.check, color: palette.primaryOnOsd)
+            : null,
         onTap: () => Navigator.of(context).pop(choice),
       );
 

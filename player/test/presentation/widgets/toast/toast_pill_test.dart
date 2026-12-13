@@ -30,13 +30,19 @@ Future<void> _pump(
   ToastEntry entry, {
   VoidCallback? onAction,
   bool liquid = false,
+  MydiaPalette palette = Palettes.projectionBooth,
 }) async {
   tester.view.physicalSize = const Size(800, 600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      theme: ThemeData(extensions: [GlassStyle(liquid: liquid)]),
+      theme: ThemeData(
+        extensions: [
+          GlassStyle(liquid: liquid),
+          palette,
+        ],
+      ),
       home: Scaffold(
         body: Center(
           child: ToastPill(entry: entry, onAction: onAction),
@@ -168,6 +174,28 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('toast-action')));
     expect(pressed, 1);
+  });
+
+  testWidgets('the action uses the OSD-legible accent, not the window one', (
+    tester,
+  ) async {
+    // macOS system blue: exact as primary, lifted as primaryOnOsd, so the
+    // two tokens differ and the assertion tells them apart.
+    final palette = Palettes.macos(Palettes.macosDefaultAccent);
+    expect(palette.primaryOnOsd, isNot(palette.primary));
+    await _pump(
+      tester,
+      _entry(
+        'Denied',
+        action: ToastAction(label: 'Settings', onPressed: () {}),
+      ),
+      onAction: () {},
+      palette: palette,
+    );
+    expect(
+      DefaultTextStyle.of(tester.element(find.text('Settings'))).style.color,
+      palette.primaryOnOsd,
+    );
   });
 
   testWidgets('screen readers hear it as a live region', (tester) async {

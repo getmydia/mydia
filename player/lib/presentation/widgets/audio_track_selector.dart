@@ -108,7 +108,9 @@ class _TrackTile extends StatelessWidget {
               style: TextStyle(color: palette.textSecondary),
             )
           : null,
-      trailing: isSelected ? Icon(Icons.check, color: palette.primary) : null,
+      trailing: isSelected
+          ? Icon(Icons.check, color: palette.primaryOnOsd)
+          : null,
       onTap: onTap,
     );
   }

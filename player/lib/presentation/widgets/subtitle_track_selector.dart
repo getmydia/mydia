@@ -501,7 +501,7 @@ class _SubtitleTrackSelectorSheetState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(color: palette.primary),
+            CircularProgressIndicator(color: palette.primaryOnOsd),
             const SizedBox(height: 16),
             Text(label, style: TextStyle(color: palette.textSecondary)),
           ],
@@ -594,7 +594,7 @@ class _LanguageChip extends StatelessWidget {
     final label = context.l10n.languageName(code) ?? code.toUpperCase();
     return Material(
       color: isSelected
-          ? palette.primary
+          ? palette.primaryOnOsd
           : Colors.white.withValues(alpha: 0.06),
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
@@ -644,7 +644,9 @@ class _TrackTile extends StatelessWidget {
       subtitle: subtitle != null
           ? Text(subtitle!, style: TextStyle(color: palette.textSecondary))
           : null,
-      trailing: isSelected ? Icon(Icons.check, color: palette.primary) : null,
+      trailing: isSelected
+          ? Icon(Icons.check, color: palette.primaryOnOsd)
+          : null,
       onTap: onTap,
     );
   }
