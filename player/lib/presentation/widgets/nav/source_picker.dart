@@ -62,9 +62,14 @@ final class SwitchUser extends PickerChoice {
 /// popover hung under [anchorContext]'s box. Both are routes, so Back on a
 /// phone or TV remote and Escape on a keyboard close them, and focus stays
 /// inside until they do.
+///
+/// [anchorRect], in global coordinates, replaces [anchorContext]'s box as the
+/// popover's anchor, for an opener that is not a Flutter widget (the macOS
+/// sidebar's server row).
 Future<PickerChoice?> showSourcePicker(
   BuildContext anchorContext, {
   required SourceId? currentId,
+  Rect? anchorRect,
 }) {
   final list = SourcePickerList(currentId: currentId);
   // The rail starts at the same width, and its switcher always opens the
@@ -80,7 +85,7 @@ Future<PickerChoice?> showSourcePicker(
     );
   }
   final box = anchorContext.findRenderObject()! as RenderBox;
-  final anchor = box.localToGlobal(Offset.zero) & box.size;
+  final anchor = anchorRect ?? box.localToGlobal(Offset.zero) & box.size;
   // Once, here: the transition runs through the exit animation too, when
   // the anchor may already be inactive.
   final liquid = GlassStyle.of(anchorContext);

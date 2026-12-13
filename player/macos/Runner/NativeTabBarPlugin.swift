@@ -32,7 +32,7 @@ final class NativeTabBarPlugin: NSObject {
       self?.handle(call, result: result)
     }
     sidebar.onSelect = { [weak self] id in
-      self?.channel.invokeMethod("tabSelected", arguments: id)
+      self?.channel.invokeMethod("tabSelected", arguments: self?.selectionArguments(id) ?? id)
     }
     split.onSidebarCollapsedChanged = { [weak self] _ in self?.reportInsets() }
 
@@ -145,6 +145,20 @@ final class NativeTabBarPlugin: NSObject {
 
   @objc private func commandChosen(_ sender: NSMenuItem) {
     if let id = sender.representedObject as? String { sidebar?.perform(command: id) }
+  }
+
+  /// `tabSelected`'s arguments for row `id`: the bare id, except for the
+  /// server switcher row, which also sends its vertical extent in the
+  /// Flutter view's logical pixels (top-left origin). The Flutter view sits
+  /// beside the sidebar and cannot see the row, so without it the picker
+  /// popover has nothing to line up with.
+  private func selectionArguments(_ id: String) -> Any {
+    guard MydiaSidebarViewController.isServerHeader(id), let split, let sidebar,
+      let rect = sidebar.frame(ofRow: id, in: split.flutterView)
+    else { return id }
+    let view = split.flutterView
+    let top = view.isFlipped ? rect.minY : view.bounds.height - rect.maxY
+    return ["id": id, "top": Double(top), "height": Double(rect.height)]
   }
 
   /// The width of the Flutter pane's title band, from its leading edge, that
