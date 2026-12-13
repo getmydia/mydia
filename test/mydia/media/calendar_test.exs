@@ -244,8 +244,10 @@ defmodule Mydia.Media.CalendarTest do
       visible_episode = aired(allowed, 0)
       _hidden_episode = aired(hidden, 0)
 
+      # "in_cinemas" so only the restriction, not Minimum Availability, keeps
+      # it out of the Missing list.
       hidden_movie =
-        movie_fixture("Harbor of Quiet Lanterns", @today)
+        movie_fixture("Harbor of Quiet Lanterns", @today, %{minimum_availability: "in_cinemas"})
         |> then(&Media.update_category(Scope.system(), &1, :movie, override: true))
         |> elem(1)
 
@@ -291,12 +293,41 @@ defmodule Mydia.Media.CalendarTest do
       _unmonitored_movie =
         movie_fixture("Harbor of Quiet Lanterns", Date.add(@today, -5), %{monitored: false})
 
-      missing_movie = movie_fixture("The Salt Cartographer", Date.add(@today, -5))
+      missing_movie =
+        movie_fixture("The Salt Cartographer", Date.add(@today, -5), %{
+          minimum_availability: "in_cinemas"
+        })
 
       assert {[%CalendarEntry{id: id, status: :missing, monitored: true}], 1} =
                Calendar.list_missing(ctx.scope, @today)
 
       assert id == missing_movie.id
+    end
+
+    test "leaves out a movie that has not reached its Minimum Availability", ctx do
+      # Theatrical release 5 days ago, no digital or physical date yet: under
+      # "released" it becomes eligible only at release + 90 days.
+      waiting =
+        movie_fixture("The Salt Cartographer", Date.add(@today, -5), %{
+          minimum_availability: "released"
+        })
+
+      {entries, total} = Calendar.list_missing(ctx.scope, @today)
+
+      refute waiting.id in Enum.map(entries, & &1.id)
+      assert total == 0
+    end
+
+    test "lists the same movie once its Minimum Availability is reached", ctx do
+      eligible =
+        movie_fixture("The Salt Cartographer", Date.add(@today, -5), %{
+          minimum_availability: "in_cinemas"
+        })
+
+      assert {[%CalendarEntry{id: id, type: "movie", status: :missing}], 1} =
+               Calendar.list_missing(ctx.scope, @today)
+
+      assert id == eligible.id
     end
 
     test "caps at 200 entries, oldest first, and reports the full total", ctx do

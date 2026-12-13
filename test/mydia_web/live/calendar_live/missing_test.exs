@@ -82,7 +82,11 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
     end
 
     test "Search all queues every listed episode and movie", ctx do
-      movie = movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday)
+      movie =
+        movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday, %{
+          minimum_availability: "in_cinemas"
+        })
+
       {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
 
       view |> element("#missing-search-all") |> render_click()

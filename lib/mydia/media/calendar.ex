@@ -13,7 +13,7 @@ defmodule Mydia.Media.Calendar do
   alias Mydia.Accounts.Scope
   alias Mydia.Downloads.{Download, Queries}
   alias Mydia.Library.{MediaFile, MediaFileEpisode}
-  alias Mydia.Media.{Episode, MediaItem, Restrictions}
+  alias Mydia.Media.{Episode, MediaItem, MinimumAvailability, Restrictions}
   alias Mydia.Media.Posters
   alias Mydia.Media.Structs.CalendarEntry
   alias Mydia.Metadata.Access, as: MetadataAccess
@@ -44,26 +44,14 @@ defmodule Mydia.Media.Calendar do
     monitored_only = Keyword.get(opts, :monitored_only, false)
 
     episodes =
-      if type in [:all, :tv_show] do
-        scope
-        |> episode_query(range)
-        |> maybe_monitored_episodes(monitored_only)
-        |> Repo.all()
-        |> Enum.map(&episode_entry(&1, today))
-      else
-        []
-      end
+      if type in [:all, :tv_show],
+        do: episode_entries(scope, range, monitored_only, today),
+        else: []
 
     movies =
-      if type in [:all, :movie] do
-        scope
-        |> movie_query(range)
-        |> maybe_monitored_movies(monitored_only)
-        |> Repo.all()
-        |> Enum.map(&movie_entry(&1, today))
-      else
-        []
-      end
+      if type in [:all, :movie],
+        do: scope |> movie_rows(range, monitored_only) |> Enum.map(&movie_entry(&1, today)),
+        else: []
 
     Enum.sort_by(episodes ++ movies, &sort_key/1)
   end
@@ -73,16 +61,27 @@ defmodule Mydia.Media.Calendar do
   (`today - #{@missing_window_days}` through `today - 1`) and are still
   `:missing`, oldest first.
 
+  A movie that has not reached its Minimum Availability on `today` (see
+  `Mydia.Media.MinimumAvailability`) is not missing yet: automatic search is
+  still waiting for it, so it is left out.
+
   Returns at most #{@missing_cap} entries, together with the total number that
   qualified.
   """
   @spec list_missing(Scope.t(), Date.t()) :: {[CalendarEntry.t()], non_neg_integer()}
   def list_missing(%Scope{} = scope, %Date{} = today) do
     range = Date.range(Date.add(today, -@missing_window_days), Date.add(today, -1))
+    global = MinimumAvailability.global_level()
+
+    movies =
+      scope
+      |> movie_rows(range, true)
+      |> Enum.filter(&MinimumAvailability.status(&1.item, global, today).available?)
+      |> Enum.map(&movie_entry(&1, today))
 
     missing =
-      scope
-      |> list_entries(range, today: today, monitored_only: true)
+      (episode_entries(scope, range, true, today) ++ movies)
+      |> Enum.sort_by(&sort_key/1)
       |> Enum.filter(&(&1.monitored and &1.status == :missing))
 
     {Enum.take(missing, @missing_cap), length(missing)}
@@ -129,6 +128,22 @@ defmodule Mydia.Media.Calendar do
   end
 
   ## Queries
+
+  defp episode_entries(scope, range, monitored_only, today) do
+    scope
+    |> episode_query(range)
+    |> maybe_monitored_episodes(monitored_only)
+    |> Repo.all()
+    |> Enum.map(&episode_entry(&1, today))
+  end
+
+  # Raw rows, each carrying the full `MediaItem` under `:item`.
+  defp movie_rows(scope, range, monitored_only) do
+    scope
+    |> movie_query(range)
+    |> maybe_monitored_movies(monitored_only)
+    |> Repo.all()
+  end
 
   # Rooted at Episode as `:episode`, with the show bound as `:item`.
   defp episode_query(scope, %Date.Range{first: first, last: last}) do
