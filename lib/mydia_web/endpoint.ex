@@ -126,7 +126,7 @@ defmodule MydiaWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint], log: {__MODULE__, :log_level, []}
 
   # Plugin page paths skip parsing so the guest gets the raw request body.
   plug MydiaWeb.Plugs.UnlessPluginPage,
@@ -156,4 +156,12 @@ defmodule MydiaWeb.Endpoint do
     ]
 
   plug MydiaWeb.Router
+
+  @doc """
+  Request log level for `Plug.Telemetry`. The iCal feed's path is its bearer
+  credential (see `MydiaWeb.CalendarFeedController`), and Phoenix logs the
+  request path verbatim, so that route is not logged at all.
+  """
+  def log_level(%Plug.Conn{path_info: ["calendar", "feed" | _]}), do: false
+  def log_level(_conn), do: :info
 end

@@ -123,6 +123,16 @@ defmodule MydiaWeb.Router do
     get "/stream/:token/:filename", StreamLinkController, :show
   end
 
+  # Per-user iCal feed (see Mydia.Accounts.CalendarFeeds). No pipeline on
+  # purpose: Google and Apple Calendar poll it with no cookie and no
+  # Authorization header, so the secret token in the path is the credential.
+  # It must stay off :api_auth, whose API keys grant all of /api/v1, and off
+  # :browser, which would hand a calendar app a session cookie. `log: false`
+  # and MydiaWeb.Endpoint.log_level/1 keep the token out of the request log.
+  scope "/", MydiaWeb do
+    get "/calendar/feed/:token", CalendarFeedController, :show, log: false
+  end
+
   # Health check endpoint (no authentication required)
   scope "/", MydiaWeb do
     pipe_through :api
