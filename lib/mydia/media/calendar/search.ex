@@ -18,22 +18,20 @@ defmodule Mydia.Media.Calendar.Search do
   end
 
   @doc """
-  Inserts search jobs for all entries in one `Oban.insert_all/1` and returns
-  how many were inserted.
+  Inserts a search job per entry and returns how many were newly inserted.
 
-  `insert_all/1` does not honour the workers' uniqueness options on this
-  project's engines (see `test/README.md`), so callers must not rely on it to
-  dedupe repeated clicks.
+  Each job goes through `Mydia.Jobs.insert/1`, so the workers' uniqueness is
+  honoured: a job that conflicts with one already queued is not counted.
   """
   @spec queue_all([CalendarEntry.t()]) :: non_neg_integer()
-  def queue_all([]), do: 0
-
   def queue_all(entries) when is_list(entries) do
-    entries |> Enum.map(&job_changeset/1) |> Oban.insert_all() |> length()
+    Enum.count(entries, fn entry ->
+      match?({:ok, %Oban.Job{conflict?: false}}, queue(entry))
+    end)
   end
 
   defp job_changeset(%CalendarEntry{type: "episode", id: id}) do
-    TVShowSearch.new(%{mode: "specific", episode_id: id})
+    TVShowSearch.new(%{mode: "specific", episode_id: id, bypass_delay: true})
   end
 
   defp job_changeset(%CalendarEntry{type: "movie", id: id}) do

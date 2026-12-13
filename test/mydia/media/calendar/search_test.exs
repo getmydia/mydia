@@ -49,7 +49,7 @@ defmodule Mydia.Media.Calendar.SearchTest do
 
       assert_enqueued(
         worker: Mydia.Jobs.TVShowSearch,
-        args: %{"mode" => "specific", "episode_id" => 42}
+        args: %{"mode" => "specific", "episode_id" => 42, "bypass_delay" => true}
       )
     end
 
@@ -73,6 +73,15 @@ defmodule Mydia.Media.Calendar.SearchTest do
       entries = [episode(1), episode(2), movie(3)]
 
       assert Search.queue_all(entries) == 3
+      assert length(all_enqueued(worker: Mydia.Jobs.TVShowSearch)) == 2
+      assert length(all_enqueued(worker: Mydia.Jobs.MovieSearch)) == 1
+    end
+
+    test "calling twice with the same entries leaves one job per entry" do
+      entries = [episode(1), episode(2), movie(3)]
+
+      assert Search.queue_all(entries) == 3
+      assert Search.queue_all(entries) == 0
       assert length(all_enqueued(worker: Mydia.Jobs.TVShowSearch)) == 2
       assert length(all_enqueued(worker: Mydia.Jobs.MovieSearch)) == 1
     end
