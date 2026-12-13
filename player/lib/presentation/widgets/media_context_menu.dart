@@ -128,21 +128,6 @@ String? mediaContextLocation(
   MediaContextAction.removeFromContinueWatching => null,
 };
 
-/// Where a popup menu opens to sit under [context]'s card, or null when
-/// [context] has no laid-out box.
-RelativeRect? popupPositionBelow(BuildContext context) {
-  final anchor = context.findRenderObject();
-  final overlay = Overlay.of(context).context.findRenderObject();
-  if (anchor is! RenderBox || overlay is! RenderBox) return null;
-  final topLeft = anchor.localToGlobal(Offset.zero, ancestor: overlay);
-  return RelativeRect.fromLTRB(
-    topLeft.dx,
-    topLeft.dy + anchor.size.height,
-    overlay.size.width - topLeft.dx - anchor.size.width,
-    0,
-  );
-}
-
 /// Opens a card's menu: [cardContext] is a context inside the card, and [at]
 /// is the pointer position of a right-click, or null to open under the card.
 ///
