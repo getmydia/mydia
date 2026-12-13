@@ -139,10 +139,12 @@ Future<void> openSourcePicker(
   required Source current,
   required ValueChanged<String> onNavigate,
   ValueChanged<String>? onSwitchSource,
+  Rect? anchorRect,
 }) async {
   final choice = await showSourcePicker(
     anchorContext,
     currentId: isAllServersLocation(location) ? null : current.id,
+    anchorRect: anchorRect,
   );
   // The header outlives the picker in practice, but `ref` is dead once it
   // unmounts and the analyzer cannot see that.

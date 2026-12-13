@@ -163,6 +163,32 @@ void main() {
     expect(events[3], isA<NativeAccessoryPlayPause>());
   });
 
+  test(
+    'a tab pick may carry its row\'s extent; a bare id carries none',
+    () async {
+      final events = <NativeTabBarEvent>[];
+      final sub = bar.events.listen(events.add);
+      await fromNative('tabSelected', {
+        'id': 'action:source-header',
+        'top': 52.0,
+        'height': 44.0,
+      });
+      await fromNative('tabSelected', 'movies');
+      await fromNative('tabSelected', {'top': 52.0, 'height': 44.0});
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+
+      expect(events, hasLength(2));
+      final header = events[0] as NativeTabSelected;
+      expect(header.id, 'action:source-header');
+      expect(header.rowTop, 52.0);
+      expect(header.rowHeight, 44.0);
+      final movies = events[1] as NativeTabSelected;
+      expect(movies.rowTop, isNull);
+      expect(movies.rowHeight, isNull);
+    },
+  );
+
   // The glass accessibility flags come from liquid_glass_lens's own plugin
   // now; an older native build that still pushes them here is ignored.
   test(

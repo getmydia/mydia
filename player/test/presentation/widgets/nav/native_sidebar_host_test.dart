@@ -1,3 +1,4 @@
+import 'package:liquid_glass_lens/liquid_glass_lens.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -163,6 +164,22 @@ void main() {
     await h.fromNative(tester, 'tabSelected', kSourceHeaderId);
     await tester.pumpAndSettle();
     expect(find.byType(SourcePickerList), findsOneWidget);
+  });
+
+  // The macOS pane sits beside the Flutter view, which cannot see the row,
+  // so native sends where it is and the popover lines up with it.
+  testWidgets('a header pick with its row extent opens the picker level '
+      'with that row, against the sidebar edge', (tester) async {
+    final h = await _pump(tester);
+    await h.fromNative(tester, 'tabSelected', {
+      'id': kSourceHeaderId,
+      'top': 52.0,
+      'height': 44.0,
+    });
+    await tester.pumpAndSettle();
+    final popover = tester.getRect(find.byType(GlassPopoverSurface));
+    expect(popover.left, 8);
+    expect(popover.top, 52);
   });
 
   testWidgets('an unknown id is ignored', (tester) async {

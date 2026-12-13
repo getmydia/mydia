@@ -148,7 +148,7 @@ Native calls Dart:
 
 | Method | Arguments | Meaning |
 | --- | --- | --- |
-| `tabSelected` | tab id | the user tapped an enabled tab |
+| `tabSelected` | tab id, or `{id, top, height}` (macOS server row) | the user tapped an enabled tab. The macOS sidebar's `action:source-header` row also sends its vertical extent in the Flutter view's logical pixels, so the picker can line up with it (see [macOS sidebar](#macos-sidebar)) |
 | `insetsChanged` | double (iPhone), `{top, leading, bottom}` (iPad) | iPhone: the bar plus the accessory plus the home indicator, in points; 0 while hidden. iPad: see [iPad sidebar](#ipad-sidebar) |
 | `layoutChanged` | `{sidebar: bool}` | iPad: the width class changed |
 | `accessoryTapped` | none | the summary area was tapped |
@@ -472,6 +472,12 @@ starts at 240.
 - The current server's row (`action:source-header`) is drawn as an
   initials avatar with an up-down chevron, since it opens the server picker
   rather than a page.
+- The Flutter view sits beside the pane and cannot see that row, so its
+  `tabSelected` is the map `{id, top, height}`: the row's extent converted
+  into the Flutter view's top-left coordinates. `NativeSidebarHost` anchors
+  the popover to a zero-width rect at x = 0 there, which opens it 8pt past
+  the sidebar, level with the row. The iPad sidebar floats over the Flutter
+  view and keeps the anchor placed from its `leading` inset.
 - `nativeSidebarFor(grouped: true)` (macOS only) puts the middle rows under
   Library (`kLibrarySidebarIds` and `library-*`) and Filters (listings, saved
   filters, New filter), keeping their order within each.
