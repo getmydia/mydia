@@ -45,7 +45,7 @@ msgstr "Não conseguimos encontrar a internet"
 msgid "close"
 msgstr "fechar"
 
-#: lib/mydia_web/live/profile_live/index.ex:308
+#: lib/mydia_web/live/profile_live/index.ex:312
 msgid "Automatic (browser language)"
 msgstr "Automático (idioma do navegador)"
 
@@ -53,7 +53,7 @@ msgstr "Automático (idioma do navegador)"
 msgid "Automatic follows your browser. Percentages show how much of Mydia is translated; the rest stays in English."
 msgstr "Automático segue o idioma do seu navegador. As porcentagens mostram quanto do Mydia está traduzido; o restante fica em inglês."
 
-#: lib/mydia_web/live/profile_live/index.ex:293
+#: lib/mydia_web/live/profile_live/index.ex:297
 msgid "Could not save your language"
 msgstr "Não foi possível salvar seu idioma"
 
@@ -137,6 +137,7 @@ msgstr "Anime"
 #: lib/mydia_web/live/admin_remote_access_live/components.ex:231
 #: lib/mydia_web/live/media_live/show/components.ex:133
 #: lib/mydia_web/live/media_live/show/season_components.ex:650
+#: lib/mydia_web/live/profile_live/index.html.heex:318
 msgid "Auto"
 msgstr "Automático"
 
@@ -146,7 +147,7 @@ msgid "Avatar"
 msgstr "Avatar"
 
 #: lib/mydia_web/components/layouts.ex:266
-#: lib/mydia_web/live/calendar_live/index.ex:27
+#: lib/mydia_web/live/calendar_live/index.ex:43
 msgid "Calendar"
 msgstr "Calendário"
 
@@ -237,7 +238,7 @@ msgstr "Calendário"
 #: lib/mydia_web/live/media_live/show/smart_space_components.ex:84
 #: lib/mydia_web/live/media_live/show/subtitle_modal.ex:516
 #: lib/mydia_web/live/plugin_setup_live/modal.ex:259
-#: lib/mydia_web/live/profile_live/index.html.heex:587
+#: lib/mydia_web/live/profile_live/index.html.heex:602
 #: lib/mydia_web/live/profile_live/passkeys_component.ex:292
 #: lib/mydia_web/live/profile_live/passkeys_component.ex:304
 #: lib/mydia_web/live/profile_live/passkeys_component.ex:318
@@ -286,7 +287,7 @@ msgstr "Tema escuro"
 #: lib/mydia_web/components/sidebar_components.ex:265
 #: lib/mydia_web/live/devices_live/index.ex:34
 #: lib/mydia_web/live/devices_live/index.html.heex:5
-#: lib/mydia_web/live/profile_live/index.html.heex:521
+#: lib/mydia_web/live/profile_live/index.html.heex:536
 msgid "Devices"
 msgstr "Dispositivos"
 
@@ -358,7 +359,7 @@ msgstr "Instalar app"
 #: lib/mydia_web/live/integrations_live/index.ex:43
 #: lib/mydia_web/live/integrations_live/index.html.heex:6
 #: lib/mydia_web/live/integrations_live/index.html.heex:16
-#: lib/mydia_web/live/profile_live/index.html.heex:503
+#: lib/mydia_web/live/profile_live/index.html.heex:518
 msgid "Integrations"
 msgstr "Integrações"
 
@@ -387,7 +388,8 @@ msgstr "Sair"
 #: lib/mydia_web/components/core_components.ex:750
 #: lib/mydia_web/components/media_request_components.ex:137
 #: lib/mydia_web/live/admin_dashboard_live/components.ex:263
-#: lib/mydia_web/live/calendar_live/index.html.heex:197
+#: lib/mydia_web/live/calendar_live/components.ex:247
+#: lib/mydia_web/live/calendar_live/grid_components.ex:79
 #: lib/mydia_web/live/collection_live/components.ex:576
 #: lib/mydia_web/live/collection_live/rule_labels.ex:26
 #: lib/mydia_web/live/components/library_search_form.ex:73
@@ -416,7 +418,7 @@ msgstr "Filme"
 #: lib/mydia_web/live/admin_library_paths_live/components.ex:317
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:83
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:459
-#: lib/mydia_web/live/calendar_live/index.html.heex:28
+#: lib/mydia_web/live/calendar_live/components.ex:122
 #: lib/mydia_web/live/dashboard_live/components.ex:202
 #: lib/mydia_web/live/dashboard_live/index.html.heex:86
 #: lib/mydia_web/live/discover_live/index.html.heex:47
@@ -477,7 +479,7 @@ msgid "Play/Pause"
 msgstr "Reproduzir/pausar"
 
 #: lib/mydia_web/components/layouts.ex:183
-#: lib/mydia_web/live/profile_live/index.html.heex:318
+#: lib/mydia_web/live/profile_live/index.html.heex:333
 msgid "Player"
 msgstr "Player"
 
@@ -511,6 +513,7 @@ msgid "Requests"
 msgstr "Solicitações"
 
 #: lib/mydia_web/components/layouts.ex:284
+#: lib/mydia_web/live/calendar_live/missing_components.ex:93
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:70
 msgid "Search"
 msgstr "Buscar"
@@ -572,7 +575,7 @@ msgstr "TV"
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:627
 #: lib/mydia_web/live/admin_import_lists_live/modal_components.ex:127
 #: lib/mydia_web/live/admin_library_paths_live/library_path_modal_components.ex:84
-#: lib/mydia_web/live/calendar_live/index.html.heex:26
+#: lib/mydia_web/live/calendar_live/components.ex:121
 #: lib/mydia_web/live/dashboard_live/index.html.heex:94
 #: lib/mydia_web/live/discover_live/index.html.heex:53
 #: lib/mydia_web/live/media_live/index.ex:143
@@ -665,12 +668,12 @@ msgstr "Seu navegador não suporta reprodução de vídeo."
 msgid "%{size} bytes"
 msgstr "%{size} bytes"
 
-#: lib/mydia_web/live/profile_live/index.ex:332
+#: lib/mydia_web/live/profile_live/index.ex:336
 #: lib/mydia_web/live/profile_live/index.html.heex:304
 msgid "12-hour"
 msgstr "12 horas"
 
-#: lib/mydia_web/live/profile_live/index.ex:333
+#: lib/mydia_web/live/profile_live/index.ex:337
 #: lib/mydia_web/live/profile_live/index.html.heex:305
 msgid "24-hour"
 msgstr "24 horas"
@@ -683,7 +686,7 @@ msgstr "Código de 6 dígitos"
 msgid "Account Info"
 msgstr "Informações da conta"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:342
+#: lib/mydia_web/live/profile_live/index.html.heex:357
 msgid "Add Defaults"
 msgstr "Adicionar padrões"
 
@@ -696,7 +699,7 @@ msgstr "Adicionar uma chave de acesso"
 msgid "Adding a passkey needs a browser that supports them and a secure (https) address for Mydia."
 msgstr "Para adicionar uma chave de acesso, você precisa de um navegador compatível e de um endereço seguro (https) para o Mydia."
 
-#: lib/mydia_web/live/profile_live/index.html.heex:378
+#: lib/mydia_web/live/profile_live/index.html.heex:393
 msgid "All seasons"
 msgstr "Todas as temporadas"
 
@@ -743,12 +746,12 @@ msgstr "Avatar removido"
 msgid "Cancel upload"
 msgstr "Cancelar envio"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:417
-#: lib/mydia_web/live/profile_live/index.html.heex:550
+#: lib/mydia_web/live/profile_live/index.html.heex:432
+#: lib/mydia_web/live/profile_live/index.html.heex:565
 msgid "Change Password"
 msgstr "Alterar senha"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:409
+#: lib/mydia_web/live/profile_live/index.html.heex:424
 msgid "Change your password to keep your account secure."
 msgstr "Altere sua senha para manter sua conta segura."
 
@@ -761,15 +764,15 @@ msgid "Clock"
 msgstr "Relógio"
 
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:213
-#: lib/mydia_web/live/profile_live/index.html.heex:581
+#: lib/mydia_web/live/profile_live/index.html.heex:596
 msgid "Confirm New Password"
 msgstr "Confirmar nova senha"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:525
+#: lib/mydia_web/live/profile_live/index.html.heex:540
 msgid "Connect a player to your account, or download one for your device."
 msgstr "Conecte um player à sua conta ou baixe um para o seu dispositivo."
 
-#: lib/mydia_web/live/profile_live/index.html.heex:507
+#: lib/mydia_web/live/profile_live/index.html.heex:522
 msgid "Connect third-party plugins to sync your watch history."
 msgstr "Conecte plugins de terceiros para sincronizar seu histórico de visualização."
 
@@ -778,11 +781,11 @@ msgstr "Conecte plugins de terceiros para sincronizar seu histórico de visualiz
 msgid "Corners"
 msgstr "Cantos"
 
-#: lib/mydia_web/live/profile_live/index.ex:328
+#: lib/mydia_web/live/profile_live/index.ex:332
 msgid "Could not save your date and time settings"
 msgstr "Não foi possível salvar suas configurações de data e hora"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:569
+#: lib/mydia_web/live/profile_live/index.html.heex:584
 msgid "Current Password"
 msgstr "Senha atual"
 
@@ -799,7 +802,7 @@ msgid "Current password is incorrect"
 msgstr "A senha atual está incorreta"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:198
-#: lib/mydia_web/live/profile_live/index.ex:303
+#: lib/mydia_web/live/profile_live/index.ex:307
 msgid "Dark"
 msgstr "Escuro"
 
@@ -842,7 +845,7 @@ msgstr "Ativada em %{date}"
 msgid "Failed to update the player setting"
 msgstr "Falha ao atualizar a configuração do player"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:379
+#: lib/mydia_web/live/profile_live/index.html.heex:394
 msgid "First season"
 msgstr "Primeira temporada"
 
@@ -850,7 +853,7 @@ msgstr "Primeira temporada"
 msgid "Follow your browser's prompt to create the passkey."
 msgstr "Siga as instruções do navegador para criar a chave de acesso."
 
-#: lib/mydia_web/live/profile_live/index.html.heex:380
+#: lib/mydia_web/live/profile_live/index.html.heex:395
 msgid "Future only"
 msgstr "Somente futuras"
 
@@ -858,7 +861,7 @@ msgstr "Somente futuras"
 msgid "Generate"
 msgstr "Gerar"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:328
+#: lib/mydia_web/live/profile_live/index.html.heex:343
 msgid "Hide the player"
 msgstr "Ocultar o player"
 
@@ -870,7 +873,7 @@ msgstr "O quanto cartões, botões e campos são arredondados. Tema mantém os c
 msgid "I saved these"
 msgstr "Já salvei"
 
-#: lib/mydia_web/live/profile_live/index.ex:406
+#: lib/mydia_web/live/profile_live/index.ex:410
 msgid "Image is too large (maximum 5MB)"
 msgstr "A imagem é grande demais (máximo de 5 MB)"
 
@@ -890,20 +893,20 @@ msgid "Last Login"
 msgstr "Último acesso"
 
 #: lib/mydia_web/live/admin_settings_live/theme_components.ex:198
-#: lib/mydia_web/live/profile_live/index.ex:302
+#: lib/mydia_web/live/profile_live/index.ex:306
 msgid "Light"
 msgstr "Claro"
 
 #: lib/mydia_web/live/admin_users_live/components.ex:236
-#: lib/mydia_web/live/profile_live/index.ex:398
+#: lib/mydia_web/live/profile_live/index.ex:402
 msgid "Local"
 msgstr "Local"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:528
+#: lib/mydia_web/live/profile_live/index.html.heex:543
 msgid "Manage Devices"
 msgstr "Gerenciar dispositivos"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:510
+#: lib/mydia_web/live/profile_live/index.html.heex:525
 msgid "Manage Integrations"
 msgstr "Gerenciar integrações"
 
@@ -911,11 +914,11 @@ msgstr "Gerenciar integrações"
 msgid "Manage your account and customize your experience"
 msgstr "Gerencie sua conta e personalize sua experiência"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:386
+#: lib/mydia_web/live/profile_live/index.html.heex:401
 msgid "Monitored on add"
 msgstr "Monitorar ao adicionar"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:357
+#: lib/mydia_web/live/profile_live/index.html.heex:372
 msgid "Movie library"
 msgstr "Biblioteca de filmes"
 
@@ -951,13 +954,13 @@ msgstr "O nome deve ter de 1 a 100 caracteres"
 #: lib/mydia_web/live/admin_users_live/components.ex:217
 #: lib/mydia_web/live/jobs_live/components.ex:43
 #: lib/mydia_web/live/jobs_live/components.ex:340
-#: lib/mydia_web/live/profile_live/index.ex:400
+#: lib/mydia_web/live/profile_live/index.ex:404
 msgid "Never"
 msgstr "Nunca"
 
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:182
 #: lib/mydia_web/live/admin_users_live/modal_components.ex:206
-#: lib/mydia_web/live/profile_live/index.html.heex:575
+#: lib/mydia_web/live/profile_live/index.html.heex:590
 msgid "New Password"
 msgstr "Nova senha"
 
@@ -968,19 +971,19 @@ msgstr "Novos códigos de recuperação"
 
 #: lib/mydia_web/live/admin_indexers_live/tracker_terms_components.ex:180
 #: lib/mydia_web/live/admin_system_live/components.ex:144
-#: lib/mydia_web/live/profile_live/index.html.heex:388
-#: lib/mydia_web/live/profile_live/index.html.heex:394
+#: lib/mydia_web/live/profile_live/index.html.heex:403
+#: lib/mydia_web/live/profile_live/index.html.heex:409
 msgid "No"
 msgstr "Não"
 
 #: lib/mydia_web/live/dashboard_live/health_components.ex:226
 #: lib/mydia_web/live/media_live/show/modals.ex:389
-#: lib/mydia_web/live/profile_live/index.html.heex:381
+#: lib/mydia_web/live/profile_live/index.html.heex:396
 #: lib/mydia_web/live/search_live/index.html.heex:83
 msgid "None"
 msgstr "Nenhuma"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:309
+#: lib/mydia_web/live/profile_live/index.html.heex:324
 msgid "Now:"
 msgstr "Agora:"
 
@@ -994,15 +997,15 @@ msgstr "OU INFORME A URL DE UMA IMAGEM"
 msgid "On"
 msgstr "Ativada"
 
-#: lib/mydia_web/live/profile_live/index.ex:409
+#: lib/mydia_web/live/profile_live/index.ex:413
 msgid "Only one image can be uploaded at a time"
 msgstr "Só é possível enviar uma imagem por vez"
 
-#: lib/mydia_web/live/profile_live/index.ex:397
+#: lib/mydia_web/live/profile_live/index.ex:401
 msgid "OpenID Connect (SSO)"
 msgstr "OpenID Connect (SSO)"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:345
+#: lib/mydia_web/live/profile_live/index.html.heex:360
 msgid "Override what happens when you add a movie or TV show. Leave a field on \"Use server default\" to follow the instance-wide setting."
 msgstr "Substitua o que acontece quando você adiciona um filme ou uma série. Deixe um campo em \"Usar padrão do servidor\" para seguir a configuração da instância."
 
@@ -1029,7 +1032,7 @@ msgstr "Perfil e preferências"
 msgid "Profile updated successfully"
 msgstr "Perfil atualizado com sucesso"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:369
+#: lib/mydia_web/live/profile_live/index.html.heex:384
 msgid "Quality profile"
 msgstr "Perfil de qualidade"
 
@@ -1124,15 +1127,15 @@ msgstr "Escaneie o código com um app como Aegis, 2FAS ou 1Password, ou digite a
 msgid "Scan with your authenticator"
 msgstr "Escaneie com seu autenticador"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:392
+#: lib/mydia_web/live/profile_live/index.html.heex:407
 msgid "Search for a release on add"
 msgstr "Buscar um lançamento ao adicionar"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:375
+#: lib/mydia_web/live/profile_live/index.html.heex:390
 msgid "Season monitoring"
 msgstr "Monitoramento de temporadas"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:404
+#: lib/mydia_web/live/profile_live/index.html.heex:419
 msgid "Security"
 msgstr "Segurança"
 
@@ -1169,15 +1172,15 @@ msgstr "Suave"
 #: lib/mydia_web/live/admin_quality_profiles_live/components.ex:58
 #: lib/mydia_web/live/admin_system_live/components.ex:47
 #: lib/mydia_web/live/collection_live/show.ex:148
-#: lib/mydia_web/live/profile_live/index.ex:301
+#: lib/mydia_web/live/profile_live/index.ex:305
 msgid "System"
 msgstr "Sistema"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:363
+#: lib/mydia_web/live/profile_live/index.html.heex:378
 msgid "TV library"
 msgstr "Biblioteca de séries"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:320
+#: lib/mydia_web/live/profile_live/index.html.heex:335
 msgid "Takes the player shortcuts out of the sidebar, the mobile dock and the dashboard. Play buttons on movies and episodes keep working, and the player itself stays available if you open it directly."
 msgstr "Remove os atalhos do player da barra lateral, da barra inferior no celular e do painel. Os botões de reprodução de filmes e episódios continuam funcionando, e o próprio player continua disponível se você abri-lo diretamente."
 
@@ -1209,6 +1212,7 @@ msgstr "Os horários no Mydia são exibidos neste fuso. O padrão do servidor ve
 msgid "Too many login attempts. Please try again later."
 msgstr "Muitas tentativas de login. Tente novamente mais tarde."
 
+#: lib/mydia_web/live/calendar_live/components.ex:379
 #: lib/mydia_web/live/profile_live/two_factor_component.ex:197
 #: lib/mydia_web/live/profile_live/two_factor_component.ex:323
 msgid "Turn off"
@@ -1235,15 +1239,15 @@ msgstr "A autenticação em dois fatores já está ativada."
 msgid "Two-factor authentication turned off."
 msgstr "Autenticação em dois fatores desativada."
 
-#: lib/mydia_web/live/profile_live/index.ex:412
+#: lib/mydia_web/live/profile_live/index.ex:416
 msgid "Unacceptable file type. Please upload a JPG, PNG, WebP, or GIF."
 msgstr "Tipo de arquivo não aceito. Envie um JPG, PNG, WebP ou GIF."
 
-#: lib/mydia_web/live/profile_live/index.html.heex:590
+#: lib/mydia_web/live/profile_live/index.html.heex:605
 msgid "Update Password"
 msgstr "Atualizar senha"
 
-#: lib/mydia_web/live/profile_live/index.ex:414
+#: lib/mydia_web/live/profile_live/index.ex:418
 msgid "Upload error: %{error}"
 msgstr "Erro no envio: %{error}"
 
@@ -1269,12 +1273,12 @@ msgstr "Funciona em %{site} · Adicionada em %{added} · Último uso em %{last_u
 
 #: lib/mydia_web/live/admin_indexers_live/tracker_terms_components.ex:179
 #: lib/mydia_web/live/admin_system_live/components.ex:144
-#: lib/mydia_web/live/profile_live/index.html.heex:388
-#: lib/mydia_web/live/profile_live/index.html.heex:394
+#: lib/mydia_web/live/profile_live/index.html.heex:403
+#: lib/mydia_web/live/profile_live/index.html.heex:409
 msgid "Yes"
 msgstr "Sim"
 
-#: lib/mydia_web/live/profile_live/index.html.heex:439
+#: lib/mydia_web/live/profile_live/index.html.heex:454
 msgid "Your account is managed through your SSO provider. Password changes are not available."
 msgstr "Sua conta é gerenciada pelo seu provedor de SSO. Não é possível alterar a senha."
 
@@ -1286,7 +1290,7 @@ msgstr "Seus códigos de recuperação atuais vão parar de funcionar."
 msgid "Your display name"
 msgstr "Seu nome de exibição"
 
-#: lib/mydia_web/live/profile_live/index.ex:389
+#: lib/mydia_web/live/profile_live/index.ex:393
 msgid "does not match new password"
 msgstr "não confere com a nova senha"
 
@@ -1294,7 +1298,7 @@ msgstr "não confere com a nova senha"
 msgid "https://example.com/avatar.jpg"
 msgstr "https://example.com/avatar.jpg"
 
-#: lib/mydia_web/live/profile_live/index.ex:376
+#: lib/mydia_web/live/profile_live/index.ex:380
 msgid "must be at least 8 characters"
 msgstr "deve ter pelo menos 8 caracteres"
 
@@ -1642,6 +1646,7 @@ msgstr[1] "%{count} indexadores pausados pelo Prowlarr"
 #: lib/mydia_web/components/collection_components.ex:170
 #: lib/mydia_web/live/admin_duplicates_live/components.ex:439
 #: lib/mydia_web/live/admin_import_lists_live/index.ex:530
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:110
 #: lib/mydia_web/live/collection_live/preset_components.ex:88
 #: lib/mydia_web/live/collection_live/show.ex:163
 #: lib/mydia_web/live/media_live/disk_removal_flash.ex:101
@@ -2081,7 +2086,7 @@ msgstr "%{title} não será sugerido novamente."
 msgid "(Optional)"
 msgstr "(Opcional)"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:144
+#: lib/mydia_web/live/calendar_live/grid_components.ex:178
 #: lib/mydia_web/live/media_live/show/download_components.ex:91
 #: lib/mydia_web/live/media_live/show/download_components.ex:110
 #: lib/mydia_web/live/media_live/show/modals.ex:768
@@ -2373,7 +2378,7 @@ msgstr "Todos os gêneros"
 msgid "All Languages"
 msgstr "Todos os idiomas"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:24
+#: lib/mydia_web/live/calendar_live/components.ex:120
 msgid "All Media"
 msgstr "Todas as mídias"
 
@@ -3190,6 +3195,7 @@ msgstr "Contato (opcional)"
 msgid "Continue Watching"
 msgstr "Continuar assistindo"
 
+#: lib/mydia_web/live/calendar_live/components.ex:329
 #: lib/mydia_web/live/media_live/show/components.ex:592
 msgid "Copied"
 msgstr "Copiado"
@@ -3198,6 +3204,7 @@ msgstr "Copiado"
 msgid "Copied instead of hardlinked"
 msgstr "Copiado em vez de criar hardlink"
 
+#: lib/mydia_web/live/calendar_live/components.ex:328
 #: lib/mydia_web/live/media_live/show/modals.ex:325
 msgid "Copy"
 msgstr "Copiar"
@@ -4421,7 +4428,7 @@ msgstr "Os arquivos permanecem no disco e podem ser importados novamente depois"
 msgid "Files:"
 msgstr "Arquivos:"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:21
+#: lib/mydia_web/live/calendar_live/components.ex:117
 msgid "Filter by media type"
 msgstr "Filtrar por tipo de mídia"
 
@@ -5413,7 +5420,8 @@ msgstr "Mais recentes primeiro"
 
 #: lib/mydia_web/live/admin_release_blacklist_live/components.ex:151
 #: lib/mydia_web/live/admin_trash_live/components.ex:344
-#: lib/mydia_web/live/calendar_live/index.html.heex:62
+#: lib/mydia_web/live/calendar_live/components.ex:94
+#: lib/mydia_web/live/calendar_live/components.ex:95
 #: lib/mydia_web/live/import_media_live/index.html.heex:142
 msgid "Next"
 msgstr "Próximo"
@@ -5594,10 +5602,6 @@ msgstr "Nenhum arquivo de mídia para atualizar na temporada %{number}"
 msgid "No media found"
 msgstr "Nenhuma mídia encontrada"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:75
-msgid "No monitored media has releases scheduled for %{month}"
-msgstr "Nenhuma mídia monitorada tem lançamentos programados para %{month}"
-
 #: lib/mydia_web/live/media_live/show/helpers.ex:200
 msgid "No overview available."
 msgstr "Nenhuma sinopse disponível."
@@ -5642,10 +5646,6 @@ msgstr "Nenhuma nota de versão está incluída nesta versão do aplicativo."
 #: lib/mydia_web/live/search_live/index.html.heex:222
 msgid "No releases found for \"%{query}\""
 msgstr "Nenhum lançamento encontrado para \"%{query}\""
-
-#: lib/mydia_web/live/calendar_live/index.html.heex:72
-msgid "No releases this month"
-msgstr "Nenhum lançamento este mês"
 
 #: lib/mydia_web/live/my_requests_live/index.html.heex:61
 msgid "No requests found"
@@ -6183,7 +6183,8 @@ msgid "Preview Results"
 msgstr "Visualizar resultados"
 
 #: lib/mydia_web/live/admin_release_blacklist_live/components.ex:136
-#: lib/mydia_web/live/calendar_live/index.html.heex:41
+#: lib/mydia_web/live/calendar_live/components.ex:75
+#: lib/mydia_web/live/calendar_live/components.ex:76
 #: lib/mydia_web/live/import_media_live/index.html.heex:134
 msgid "Previous"
 msgstr "Anterior"
@@ -7670,10 +7671,6 @@ msgstr "Iniciar varredura"
 msgid "Status"
 msgstr "Status"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:215
-msgid "Status Legend"
-msgstr "Legenda de status"
-
 #: lib/mydia_web/live/media_live/show/modals.ex:486
 msgid "Status:"
 msgstr "Status:"
@@ -7834,7 +7831,6 @@ msgstr "Coleções do sistema não podem ser fixadas na barra lateral"
 msgid "System health"
 msgstr "Saúde do sistema"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:190
 #: lib/mydia_web/live/media_live/show/season_components.ex:255
 msgid "TBA"
 msgstr "A definir"
@@ -8265,8 +8261,8 @@ msgid "To: any"
 msgstr "Até: qualquer"
 
 #: lib/mydia_web/live/activity_live/index.html.heex:61
-#: lib/mydia_web/live/calendar_live/index.html.heex:53
-#: lib/mydia_web/live/calendar_live/index.html.heex:166
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:108
+#: lib/mydia_web/live/calendar_live/components.ex:88
 msgid "Today"
 msgstr "Hoje"
 
@@ -8304,10 +8300,6 @@ msgstr "Total de séries"
 #: lib/mydia_web/live/dashboard_live/components.ex:182
 msgid "Total storage used"
 msgstr "Total de armazenamento usado"
-
-#: lib/mydia_web/live/calendar_live/index.html.heex:8
-msgid "Track upcoming and past media releases"
-msgstr "Acompanhe lançamentos de mídia futuros e passados"
 
 #: lib/mydia_web/components/trailer_components.ex:41
 #: lib/mydia_web/live/components/trending_detail_modal.ex:321
@@ -8471,8 +8463,8 @@ msgstr "Inacessível"
 msgid "Unresolved files"
 msgstr "Arquivos não resolvidos"
 
+#: lib/mydia_web/calendar_status.ex:16
 #: lib/mydia_web/live/admin_smart_space_live/index.html.heex:28
-#: lib/mydia_web/live/calendar_live/index.html.heex:219
 #: lib/mydia_web/live/discover_live/messages.ex:22
 msgid "Upcoming"
 msgstr "Em breve"
@@ -9194,13 +9186,12 @@ msgctxt "download"
 msgid "Completed"
 msgstr "Concluído"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:227
-#: lib/mydia_web/status_labels.ex:36
+#: lib/mydia_web/calendar_status.ex:18 lib/mydia_web/status_labels.ex:36
 msgctxt "download"
 msgid "Downloaded"
 msgstr "Baixado"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:223
+#: lib/mydia_web/calendar_status.ex:17
 #: lib/mydia_web/live/downloads_live/list_view.ex:27
 #: lib/mydia_web/live/media_live/show/formatters.ex:22
 #: lib/mydia_web/status_labels.ex:39
@@ -9235,7 +9226,8 @@ msgctxt "download"
 msgid "Importing"
 msgstr "Importando"
 
-#: lib/mydia_web/live/calendar_live/index.html.heex:231
+#: lib/mydia_web/calendar_status.ex:19
+#: lib/mydia_web/live/calendar_live/missing_components.ex:32
 #: lib/mydia_web/live/downloads_live/list_view.ex:37
 #: lib/mydia_web/live/media_live/show/formatters.ex:29
 #: lib/mydia_web/status_labels.ex:42 lib/mydia_web/status_labels.ex:113
@@ -9878,6 +9870,7 @@ msgid "Friday"
 msgstr "sexta-feira"
 
 #: lib/mydia_web/date_names.ex:81
+#: lib/mydia_web/live/profile_live/index.html.heex:319
 msgctxt "weekday"
 msgid "Monday"
 msgstr "segunda-feira"
@@ -9888,6 +9881,7 @@ msgid "Saturday"
 msgstr "sábado"
 
 #: lib/mydia_web/date_names.ex:87
+#: lib/mydia_web/live/profile_live/index.html.heex:320
 msgctxt "weekday"
 msgid "Sunday"
 msgstr "domingo"
@@ -14333,6 +14327,7 @@ msgid "Quality profile saved, but custom format settings could not be saved: %{r
 msgstr "Perfil de qualidade salvo, mas as configurações de formato personalizado não puderam ser salvas: %{reason}"
 
 #: lib/mydia_web/live/admin_settings_live/components.ex:189
+#: lib/mydia_web/live/calendar_live/missing_components.ex:78
 msgid "Queued"
 msgstr "Na fila"
 
@@ -17134,20 +17129,20 @@ msgstr ""
 msgid "Your account is already linked to an SSO account."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:492
+#: lib/mydia_web/live/profile_live/index.html.heex:507
 msgid "Link SSO account"
 msgstr ""
 
 #: lib/mydia_web/live/admin_users_live/components.ex:234
-#: lib/mydia_web/live/profile_live/index.ex:396
+#: lib/mydia_web/live/profile_live/index.ex:400
 msgid "Local + SSO"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:484
+#: lib/mydia_web/live/profile_live/index.html.heex:499
 msgid "Sign in with your SSO provider as well as your password."
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:451
+#: lib/mydia_web/live/profile_live/index.html.heex:466
 msgid "Single sign-on"
 msgstr ""
 
@@ -17155,15 +17150,15 @@ msgstr ""
 msgid "This user has no local password to reset"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:464
+#: lib/mydia_web/live/profile_live/index.html.heex:479
 msgid "Unlink SSO"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:461
+#: lib/mydia_web/live/profile_live/index.html.heex:476
 msgid "Unlink SSO from your account?"
 msgstr ""
 
-#: lib/mydia_web/live/profile_live/index.html.heex:454
+#: lib/mydia_web/live/profile_live/index.html.heex:469
 msgid "Your account is linked to your SSO provider."
 msgstr ""
 
@@ -17172,7 +17167,7 @@ msgid "Authentication failed. Please try again."
 msgstr ""
 
 #: lib/mydia_web/controllers/auth_controller.ex:147
-#: lib/mydia_web/live/profile_live/index.html.heex:473
+#: lib/mydia_web/live/profile_live/index.html.heex:488
 msgid "Local sign-in is disabled on this server, so SSO cannot be unlinked."
 msgstr ""
 
@@ -17181,7 +17176,7 @@ msgid "This account was linked to SSO by another sign-in. Please try again."
 msgstr ""
 
 #: lib/mydia_web/controllers/auth_controller.ex:155
-#: lib/mydia_web/live/profile_live/index.html.heex:477
+#: lib/mydia_web/live/profile_live/index.html.heex:492
 msgid "Your sign-in is managed by your SSO provider, so it cannot be unlinked."
 msgstr ""
 
@@ -19468,4 +19463,134 @@ msgstr ""
 
 #: lib/mydia_web/live/dashboard_live/hero_components.ex:201
 msgid "Pause rotation"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:304
+msgid "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:34
+msgid "Agenda"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:38
+msgid "Aired in the last 30 days, monitored, and not downloaded."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:348
+msgid "Anyone with this link can see your calendar. Regenerate it if it leaks."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:317
+msgid "Calendar feed URL"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:40
+msgid "Calendar view"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:228
+msgid "Could not queue the search"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:360
+msgid "Generate link"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:131
+msgid "Monitored only"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:36
+msgid "Month"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:42
+msgid "No episodes or movies are dated in this period. Try another range or filter."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:154
+msgid "Not monitored (dimmed)"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:63
+msgid "Nothing airing today"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:39
+msgid "Nothing scheduled"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:370
+msgid "Regenerate"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:47
+msgid "Search all missing"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:225
+msgid "Searching for %{title}"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:208
+msgid "Searching for 1 missing item"
+msgid_plural "Searching for %{count} missing items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/mydia_web/live/calendar_live/agenda_components.ex:76
+msgid "Show two more weeks"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:100
+msgid "Showing %{shown} of %{total} missing items."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.html.heex:27
+msgid "Subscribe"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:301
+msgid "Subscribe to this calendar"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:218
+msgid "That item is no longer missing"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:368
+msgid "The current link will stop working. Continue?"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:342
+msgid "The feed is off. Generate a link to turn it on."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:333
+msgid "This link is shown only once. Copy it now."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:35
+msgid "Week"
+msgstr ""
+
+#: lib/mydia_web/live/profile_live/index.html.heex:315
+msgid "Week starts on"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/components.ex:337
+msgid "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:202
+msgid "Already searching for these items"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/index.ex:195
+msgid "Nothing is missing"
+msgstr ""
+
+#: lib/mydia_web/live/calendar_live/missing_components.ex:90
+msgid "Search again"
 msgstr ""
