@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'package:flutter/painting.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:player/presentation/widgets/controls/app_menu.dart';
@@ -58,5 +58,44 @@ void main() {
       overlaySize: overlay,
     );
     expect(rect.top, 8);
+  });
+
+  group('appMenuScaleOrigin', () {
+    Alignment originFor(Rect anchor, {Size size = menu}) => appMenuScaleOrigin(
+      anchorRect: anchor,
+      menuRect: appMenuRect(
+        anchorRect: anchor,
+        menuSize: size,
+        overlaySize: overlay,
+      ),
+    );
+
+    test('below, unshifted: top-left', () {
+      expect(
+        originFor(const Rect.fromLTWH(100, 100, 50, 40)),
+        Alignment.topLeft,
+      );
+    });
+
+    test('flipped above: bottom-left', () {
+      expect(
+        originFor(const Rect.fromLTWH(100, 520, 50, 40)),
+        Alignment.bottomLeft,
+      );
+    });
+
+    test('shifted left by the right margin: top-right', () {
+      expect(
+        originFor(const Rect.fromLTWH(700, 100, 50, 40)),
+        Alignment.topRight,
+      );
+    });
+
+    test('flipped and shifted: bottom-right', () {
+      expect(
+        originFor(const Rect.fromLTWH(790, 590, 0, 0)),
+        Alignment.bottomRight,
+      );
+    });
   });
 }

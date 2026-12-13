@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/depth_tokens.dart';
@@ -32,6 +33,26 @@ Rect appMenuRect({
   }
   left = math.max(left, margin);
   return Offset(left, top) & menuSize;
+}
+
+/// The corner of [menuRect] that its open animation grows from: the one at
+/// its anchor, so the menu appears to come out of what opened it.
+///
+/// Top-left for a menu that opened below its anchor where asked, bottom-left
+/// for one [appMenuRect] flipped above it, and the right-hand corner of
+/// either when the right margin slid it left of the anchor.
+Alignment appMenuScaleOrigin({
+  required Rect anchorRect,
+  required Rect menuRect,
+}) {
+  final below = menuRect.top >= anchorRect.bottom;
+  final shiftedLeft = menuRect.left < anchorRect.left;
+  return switch ((below, shiftedLeft)) {
+    (true, false) => Alignment.topLeft,
+    (false, false) => Alignment.bottomLeft,
+    (true, true) => Alignment.topRight,
+    (false, true) => Alignment.bottomRight,
+  };
 }
 
 /// One line of an [showAppMenu] menu: an [AppMenuItem] or an
@@ -205,6 +226,9 @@ class _AppMenuRoute<T> extends PopupRoute<T> {
   final bool instant;
   final CapturedThemes capturedThemes;
 
+  /// Written by the layout, read by the open animation's paint.
+  final _ScaleOrigin _origin = _ScaleOrigin();
+
   @override
   final String barrierLabel;
 
@@ -235,10 +259,11 @@ class _AppMenuRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     return CustomSingleChildLayout(
-      delegate: _AppMenuLayout(anchorRect),
+      delegate: _AppMenuLayout(anchorRect, _origin),
       child: capturedThemes.wrap(
         _AppMenuTransition(
           animation: animation,
+          origin: _origin,
           child: AppMenuPanel<T>(
             entries: entries,
             minWidth: minWidth,
@@ -252,11 +277,23 @@ class _AppMenuRoute<T> extends PopupRoute<T> {
   }
 }
 
-/// Places the panel with [appMenuRect], inside an 8px margin.
+/// Where the open animation grows from, known only once the panel is laid
+/// out and placed.
+///
+/// A mutable holder rather than state: the layout writes it and the same
+/// frame's paint reads it, so the first frame already scales from the right
+/// corner, with no rebuild in between.
+class _ScaleOrigin {
+  Alignment alignment = Alignment.topLeft;
+}
+
+/// Places the panel with [appMenuRect], inside an 8px margin, and records
+/// in [origin] which corner it grows from.
 class _AppMenuLayout extends SingleChildLayoutDelegate {
-  _AppMenuLayout(this.anchorRect);
+  _AppMenuLayout(this.anchorRect, this.origin);
 
   final Rect anchorRect;
+  final _ScaleOrigin origin;
 
   static const double _margin = 8;
 
@@ -266,24 +303,37 @@ class _AppMenuLayout extends SingleChildLayoutDelegate {
           .deflate(const EdgeInsets.all(_margin));
 
   @override
-  Offset getPositionForChild(Size size, Size childSize) => appMenuRect(
-    anchorRect: anchorRect,
-    menuSize: childSize,
-    overlaySize: size,
-    margin: _margin,
-  ).topLeft;
+  Offset getPositionForChild(Size size, Size childSize) {
+    final rect = appMenuRect(
+      anchorRect: anchorRect,
+      menuSize: childSize,
+      overlaySize: size,
+      margin: _margin,
+    );
+    origin.alignment = appMenuScaleOrigin(
+      anchorRect: anchorRect,
+      menuRect: rect,
+    );
+    return rect.topLeft;
+  }
 
   @override
   bool shouldRelayout(_AppMenuLayout oldDelegate) =>
       anchorRect != oldDelegate.anchorRect;
 }
 
-/// Opening fades in over 120ms and grows from 0.96; closing only fades,
-/// over 90ms. The route's durations are zero when animations are off.
+/// Opening fades in over 120ms and grows from 0.96 out of the anchor's
+/// corner; closing only fades, over 90ms. The route's durations are zero
+/// when animations are off.
 class _AppMenuTransition extends StatefulWidget {
-  const _AppMenuTransition({required this.animation, required this.child});
+  const _AppMenuTransition({
+    required this.animation,
+    required this.origin,
+    required this.child,
+  });
 
   final Animation<double> animation;
+  final _ScaleOrigin origin;
   final Widget child;
 
   @override
@@ -311,13 +361,89 @@ class _AppMenuTransitionState extends State<_AppMenuTransition> {
         animation: _curve,
         builder: (context, child) {
           final closing = widget.animation.status == AnimationStatus.reverse;
-          return Transform.scale(
+          return _OriginScale(
             scale: closing ? 1 : 0.96 + 0.04 * _curve.value,
+            origin: widget.origin,
             child: child,
           );
         },
         child: widget.child,
       ),
     );
+  }
+}
+
+/// Scales its child about [origin]'s corner, read at paint time.
+///
+/// `Transform.scale` fixes its alignment when it builds, which is before the
+/// layout that decides the corner; this reads it after.
+class _OriginScale extends SingleChildRenderObjectWidget {
+  const _OriginScale({required this.scale, required this.origin, super.child});
+
+  final double scale;
+  final _ScaleOrigin origin;
+
+  @override
+  _RenderOriginScale createRenderObject(BuildContext context) =>
+      _RenderOriginScale(scale, origin);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderOriginScale renderObject,
+  ) => renderObject.scale = scale;
+}
+
+class _RenderOriginScale extends RenderProxyBox {
+  _RenderOriginScale(this._scale, this._origin);
+
+  final _ScaleOrigin _origin;
+
+  double _scale;
+  set scale(double value) {
+    if (value == _scale) return;
+    _scale = value;
+    markNeedsPaint();
+  }
+
+  final LayerHandle<TransformLayer> _layer = LayerHandle<TransformLayer>();
+
+  Matrix4 get _transform {
+    final o = _origin.alignment.alongSize(size);
+    return Matrix4.identity()
+      ..translateByDouble(o.dx, o.dy, 0, 1)
+      ..scaleByDouble(_scale, _scale, 1, 1)
+      ..translateByDouble(-o.dx, -o.dy, 0, 1);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    if (_scale == 1) {
+      _layer.layer = null;
+      context.paintChild(child, offset);
+      return;
+    }
+    _layer.layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _transform,
+      (context, offset) => context.paintChild(child, offset),
+      oldLayer: _layer.layer,
+    );
+  }
+
+  // Geometry follows the paint, so a rect measured mid-open is where the
+  // panel is drawn. Hit testing stays unscaled: the scale lasts 120ms.
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (_scale != 1) transform.multiply(_transform);
+  }
+
+  @override
+  void dispose() {
+    _layer.layer = null;
+    super.dispose();
   }
 }

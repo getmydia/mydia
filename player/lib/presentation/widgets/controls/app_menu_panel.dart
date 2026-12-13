@@ -44,6 +44,13 @@ class AppMenuPanel<T> extends StatelessWidget {
   static const double defaultMaxWidth = 300;
   static const double padding = 6;
 
+  /// The panel's inset on the television tier: room for [FocusEmphasis]'s
+  /// grown ring around the widest row the panel can hold, [maxWidth], on
+  /// every side. The pill is off there, so the ring is the only sign of
+  /// focus, and the plain 6px inset would clip both its sides.
+  static double tvPadding(double maxWidth) =>
+      FocusEmphasis.bleed(maxWidth, FocusSize.control).ceilToDouble();
+
   @override
   Widget build(BuildContext context) {
     final minW = (minWidth ?? 0) > defaultMinWidth
@@ -57,7 +64,9 @@ class AppMenuPanel<T> extends StatelessWidget {
       constraints: BoxConstraints(minWidth: minW, maxWidth: maxW),
       child: IntrinsicWidth(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(padding),
+          padding: EdgeInsets.all(
+            InputCapabilities.directionalPrimary ? tvPadding(maxW) : padding,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

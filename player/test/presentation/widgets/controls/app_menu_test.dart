@@ -30,11 +30,13 @@ Widget _host(
   required _Result result,
   List<AppMenuEntry<String>> entries = _entries,
   FocusNode? opener,
+  Alignment alignment = Alignment.center,
 }) {
   return MaterialApp(
     theme: AppTheme.build(_palette, liquid: material == GlassMaterial.liquid),
     home: Scaffold(
-      body: Center(
+      body: Align(
+        alignment: alignment,
         child: Builder(
           builder: (context) => TextButton(
             key: const Key('opener'),
@@ -95,6 +97,50 @@ void main() {
         expect(result.done, isTrue);
         expect(result.value, 'play');
         expect(find.byKey(AppMenuKeys.panel), findsNothing);
+      });
+
+      // The first frame of the open is drawn at scale 0.96; the corner at
+      // the anchor must already sit where the settled panel's does.
+      Future<(Rect, Rect)> openingAndSettled(
+        WidgetTester tester,
+        Alignment alignment,
+      ) async {
+        await tester.pumpWidget(
+          _host(m, result: _Result(), alignment: alignment),
+        );
+        await tester.tap(find.byKey(const Key('opener')));
+        await tester.pump();
+        final opening = tester.getRect(find.byKey(AppMenuKeys.panel));
+        await tester.pumpAndSettle();
+        final settled = tester.getRect(find.byKey(AppMenuKeys.panel));
+        expect(opening.width, lessThan(settled.width));
+        return (opening, settled);
+      }
+
+      testWidgets('opening below grows from the top-left corner', (
+        tester,
+      ) async {
+        final (opening, settled) = await openingAndSettled(
+          tester,
+          Alignment.center,
+        );
+        final opener = tester.getRect(find.byKey(const Key('opener')));
+        expect(settled.topLeft, opener.bottomLeft);
+        expect(opening.topLeft.dx, moreOrLessEquals(settled.topLeft.dx));
+        expect(opening.topLeft.dy, moreOrLessEquals(settled.topLeft.dy));
+      });
+
+      testWidgets('flipped above grows from the bottom-left corner', (
+        tester,
+      ) async {
+        final (opening, settled) = await openingAndSettled(
+          tester,
+          Alignment.bottomCenter,
+        );
+        final opener = tester.getRect(find.byKey(const Key('opener')));
+        expect(settled.bottom, opener.top);
+        expect(opening.bottomLeft.dx, moreOrLessEquals(settled.bottomLeft.dx));
+        expect(opening.bottomLeft.dy, moreOrLessEquals(settled.bottomLeft.dy));
       });
 
       testWidgets('tap outside resolves null', (tester) async {
