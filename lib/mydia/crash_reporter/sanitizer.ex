@@ -166,8 +166,13 @@ defmodule Mydia.CrashReporter.Sanitizer do
     |> String.replace(~r{api_key["\s:=]+[^\s"]+}i, "api_key: [REDACTED]")
   end
 
-  # Check if a key is sensitive
-  defp sensitive_key?(key) when is_binary(key) do
+  @doc """
+  Returns true when a map or header key looks like it holds a secret.
+
+  Matches case-insensitively on substrings such as `token`, `api_key`, `key`
+  and `password`.
+  """
+  def sensitive_key?(key) when is_binary(key) do
     key_lower = String.downcase(key)
 
     Enum.any?(

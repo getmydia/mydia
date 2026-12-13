@@ -30,6 +30,50 @@ defmodule MydiaWeb.ErrorTrackerFilterTest do
              %{"token" => "[REDACTED]", "a" => "b"}
   end
 
+  test "redacts sensitive keys nested in params and keeps other params" do
+    context = %{
+      "request.params" => %{
+        "view" => "week",
+        "user" => %{"name" => "sam", "api_key" => "k-123"},
+        "items" => [%{"token" => "t-1", "id" => "7"}]
+      }
+    }
+
+    assert ErrorTrackerFilter.sanitize(context)["request.params"] == %{
+             "view" => "week",
+             "user" => %{"name" => "sam", "api_key" => "[REDACTED]"},
+             "items" => [%{"token" => "[REDACTED]", "id" => "7"}]
+           }
+  end
+
+  test "redacts sensitive keys in the raw query string" do
+    context = %{"request.query" => "view=week&api_key=k-123&token=t-1"}
+
+    query = ErrorTrackerFilter.sanitize(context)["request.query"]
+
+    assert URI.decode_query(query) ==
+             %{"view" => "week", "api_key" => "[REDACTED]", "token" => "[REDACTED]"}
+
+    refute query =~ "k-123"
+    refute query =~ "t-1"
+  end
+
+  test "a malformed query string does not crash the filter" do
+    context = %{"request.query" => "token=%ZZ&a=%"}
+
+    query = ErrorTrackerFilter.sanitize(context)["request.query"]
+
+    assert is_binary(query)
+    refute query =~ "token=%ZZ"
+  end
+
+  test "redacts the x-api-key header and keeps the others" do
+    context = %{"request.headers" => %{"x-api-key" => "k-123", "accept" => "text/html"}}
+
+    assert ErrorTrackerFilter.sanitize(context)["request.headers"] ==
+             %{"x-api-key" => "[REDACTED]", "accept" => "text/html"}
+  end
+
   test "leaves other paths, unfetched params and non-request contexts alone" do
     other = %{"request.path" => "/calendar", "request.params" => %{"view" => "week"}}
     assert ErrorTrackerFilter.sanitize(other) == other
