@@ -26,22 +26,20 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
     %{yesterday: yesterday, show: show, episode: episode}
   end
 
-  defp movie_fixture(title, date, attrs \\ %{}) do
-    media_item_fixture(
-      Map.merge(
-        %{
-          type: "movie",
-          title: title,
-          metadata: %{
-            provider_id: "#{System.unique_integer([:positive])}",
-            provider: :metadata_relay,
-            media_type: :movie,
-            release_date: date
-          }
-        },
-        attrs
-      )
-    )
+  # "in_cinemas", so a movie released yesterday has reached its Minimum
+  # Availability and counts as missing.
+  defp movie_fixture(title, date) do
+    media_item_fixture(%{
+      type: "movie",
+      title: title,
+      minimum_availability: "in_cinemas",
+      metadata: %{
+        provider_id: "#{System.unique_integer([:positive])}",
+        provider: :metadata_relay,
+        media_type: :movie,
+        release_date: date
+      }
+    })
   end
 
   defp missing_entry(%{scope: scope}) do
@@ -89,9 +87,7 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
 
     test "Search all queues every listed episode and movie", ctx do
       movie =
-        movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday, %{
-          minimum_availability: "in_cinemas"
-        })
+        movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday)
 
       {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
 
@@ -120,9 +116,7 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
     test "Search all counts only newly queued jobs", ctx do
       {:ok, _job} = Mydia.Media.Calendar.Search.queue(missing_entry(ctx))
 
-      movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday, %{
-        minimum_availability: "in_cinemas"
-      })
+      movie_fixture("Harbor of Quiet Lanterns", ctx.yesterday)
 
       {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
 
