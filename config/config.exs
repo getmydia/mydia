@@ -523,6 +523,8 @@ config :error_tracker,
   otp_app: :mydia,
   # Store crashes for 30 days
   prune_after: 30 * 24 * 60 * 60,
+  # Redact the iCal feed token from stored request paths and params
+  filter: MydiaWeb.ErrorTrackerFilter,
   # Enable in production and development, but not test
   enabled: config_env() != :test
 
