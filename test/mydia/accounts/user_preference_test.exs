@@ -389,6 +389,37 @@ defmodule Mydia.Accounts.UserPreferenceTest do
     end
   end
 
+  describe "week start" do
+    test "week_starts lists the options and the getter defaults to auto" do
+      assert UserPreference.week_starts() == ["auto", "monday", "sunday"]
+      assert UserPreference.week_start(nil) == "auto"
+      assert UserPreference.week_start(%UserPreference{preferences: %{}}) == "auto"
+    end
+
+    test "changeset accepts sunday and rejects tuesday" do
+      base = %UserPreference{preferences: %{}}
+
+      assert UserPreference.update_preferences_changeset(base, %{"week_start" => "sunday"}).valid?
+
+      changeset = UserPreference.update_preferences_changeset(base, %{"week_start" => "tuesday"})
+      refute changeset.valid?
+      assert Keyword.has_key?(changeset.errors, :preferences)
+    end
+
+    test "auto resolves by locale; an explicit choice wins" do
+      assert UserPreference.resolve_week_start(nil, "en") == :sunday
+      assert UserPreference.resolve_week_start(nil, "pt_BR") == :sunday
+      assert UserPreference.resolve_week_start(nil, "es") == :monday
+
+      mon = %UserPreference{preferences: %{"week_start" => "monday"}}
+      sun = %UserPreference{preferences: %{"week_start" => "sunday"}}
+      auto = %UserPreference{preferences: %{}}
+      assert UserPreference.resolve_week_start(mon, "en") == :monday
+      assert UserPreference.resolve_week_start(sun, "es") == :sunday
+      assert UserPreference.resolve_week_start(auto, "en") == :sunday
+    end
+  end
+
   describe "interface_language" do
     test "defaults to auto" do
       assert UserPreference.interface_language(%UserPreference{preferences: %{}}) == "auto"

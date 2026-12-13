@@ -55,4 +55,17 @@ defmodule MydiaWeb.ProfileLive.TimeDisplayTest do
 
     assert user |> Accounts.get_user_preference!() |> UserPreference.time_zone() == nil
   end
+
+  test "the week-start picker persists the choice", %{conn: conn, user: user} do
+    {:ok, view, _html} = live(conn, ~p"/profile")
+
+    assert has_element?(view, "#week-start-picker")
+
+    view
+    |> element("#week-start-picker [phx-value-week_start='sunday']")
+    |> render_click()
+
+    pref = Accounts.get_user_preference!(user)
+    assert UserPreference.week_start(pref) == "sunday"
+  end
 end
