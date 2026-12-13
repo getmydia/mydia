@@ -13,6 +13,7 @@ defmodule MydiaWeb.CalendarLive.Components do
 
   alias Mydia.Media.Structs.CalendarEntry
   alias Mydia.Metadata.ImageUrl
+  alias MydiaWeb.CalendarStatus
 
   ## Header
 
@@ -145,7 +146,7 @@ defmodule MydiaWeb.CalendarLive.Components do
     >
       <span :for={status <- @statuses} class="inline-flex items-center gap-1.5">
         <.status_dot status={status} />
-        {status_label(status)}
+        {CalendarStatus.label(status)}
       </span>
       <span class="inline-flex items-center gap-1.5">
         <.icon name="hero-eye-slash" class="size-3.5" />
@@ -204,7 +205,7 @@ defmodule MydiaWeb.CalendarLive.Components do
     ~H"""
     <span class={["badge badge-sm badge-soft shrink-0 gap-1.5", status_badge_class(@status)]}>
       <.status_dot status={@status} class="status-xs" />
-      {status_label(@status)}
+      {CalendarStatus.label(@status)}
     </span>
     """
   end
@@ -237,12 +238,6 @@ defmodule MydiaWeb.CalendarLive.Components do
   @doc "The heroicon for an entry's kind."
   def type_icon(%CalendarEntry{type: "episode"}), do: "hero-tv"
   def type_icon(%CalendarEntry{}), do: "hero-film"
-
-  @doc "Translated status name."
-  def status_label(:upcoming), do: gettext("Upcoming")
-  def status_label(:downloading), do: pgettext("download", "Downloading")
-  def status_label(:downloaded), do: pgettext("download", "Downloaded")
-  def status_label(:missing), do: pgettext("download", "Missing")
 
   @doc "Short weekday name for `date`, localized."
   def short_weekday(date), do: Calendar.strftime(date, "%a", MydiaWeb.DateNames.strftime_opts())

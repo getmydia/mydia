@@ -15,7 +15,7 @@ defmodule MydiaWeb.Calendar.ICS do
   """
 
   alias Mydia.Media.Structs.CalendarEntry
-  alias MydiaWeb.CalendarLive.Components
+  alias MydiaWeb.CalendarStatus
 
   @max_octets 75
 
@@ -60,7 +60,7 @@ defmodule MydiaWeb.Calendar.ICS do
       line("DTSTART;VALUE=DATE:" <> format_date(entry.air_date)),
       line("DTEND;VALUE=DATE:" <> format_date(Date.add(entry.air_date, 1))),
       line("SUMMARY:" <> escape(summary(entry))),
-      line("DESCRIPTION:" <> escape(Components.status_label(entry.status))),
+      line("DESCRIPTION:" <> escape(CalendarStatus.label(entry.status))),
       # URL is a URI value, not TEXT, so it is not backslash-escaped.
       line("URL:" <> url_fun.(entry)),
       # An air date is not a meeting: keep it out of free/busy.
