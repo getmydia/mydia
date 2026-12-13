@@ -10,9 +10,14 @@ import 'app_menu_panel.dart';
 /// the coordinates of an overlay of [overlaySize].
 ///
 /// Opens below the anchor, left edges aligned. A menu that would cross the
-/// bottom [margin] flips above the anchor, and one with no room above
-/// either sits against the top margin. One that would cross the right margin
-/// slides left until it fits, but never past the left margin.
+/// bottom [margin] flips above the anchor. One that would cross the right
+/// margin slides left until it fits, but never past the left margin. Last,
+/// the top is clamped between both margins, so a menu with no room above
+/// sits against the top margin, and one whose anchor fell below a shrunken
+/// window is pulled back on screen.
+///
+/// [safeArea] (the status bar, a display cutout) is kept clear on top of
+/// [margin], the way Material's menu kept it.
 ///
 /// [anchorRect] is the anchor's box for [AppMenuAnchor.below] and a
 /// zero-size rect at the pointer for [AppMenuAnchor.at].
@@ -21,17 +26,23 @@ Rect appMenuRect({
   required Size menuSize,
   required Size overlaySize,
   double margin = 8,
+  EdgeInsets safeArea = EdgeInsets.zero,
 }) {
+  final minTop = margin + safeArea.top;
+  final maxBottom = overlaySize.height - margin - safeArea.bottom;
+  final minLeft = margin + safeArea.left;
+  final maxRight = overlaySize.width - margin - safeArea.right;
+
   var top = anchorRect.bottom;
-  if (top + menuSize.height > overlaySize.height - margin) {
+  if (top + menuSize.height > maxBottom) {
     top = anchorRect.top - menuSize.height;
-    if (top < margin) top = margin;
   }
+  top = top.clamp(minTop, math.max(minTop, maxBottom - menuSize.height));
   var left = anchorRect.left;
-  if (left + menuSize.width > overlaySize.width - margin) {
-    left = overlaySize.width - margin - menuSize.width;
+  if (left + menuSize.width > maxRight) {
+    left = maxRight - menuSize.width;
   }
-  left = math.max(left, margin);
+  left = math.max(left, minLeft);
   return Offset(left, top) & menuSize;
 }
 
@@ -270,7 +281,11 @@ class _AppMenuRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     return CustomSingleChildLayout(
-      delegate: _AppMenuLayout(anchorRect, _origin),
+      delegate: _AppMenuLayout(
+        anchorRect,
+        _origin,
+        MediaQuery.paddingOf(context),
+      ),
       child: capturedThemes.wrap(
         _AppMenuTransition(
           animation: animation,
@@ -298,20 +313,21 @@ class _ScaleOrigin {
   Alignment alignment = Alignment.topLeft;
 }
 
-/// Places the panel with [appMenuRect], inside an 8px margin, and records
-/// in [origin] which corner it grows from.
+/// Places the panel with [appMenuRect], inside an 8px margin plus the
+/// [safeArea], and records in [origin] which corner it grows from.
 class _AppMenuLayout extends SingleChildLayoutDelegate {
-  _AppMenuLayout(this.anchorRect, this.origin);
+  _AppMenuLayout(this.anchorRect, this.origin, this.safeArea);
 
   final Rect anchorRect;
   final _ScaleOrigin origin;
+  final EdgeInsets safeArea;
 
   static const double _margin = 8;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       BoxConstraints.loose(constraints.biggest)
-          .deflate(const EdgeInsets.all(_margin));
+          .deflate(safeArea + const EdgeInsets.all(_margin));
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
@@ -320,6 +336,7 @@ class _AppMenuLayout extends SingleChildLayoutDelegate {
       menuSize: childSize,
       overlaySize: size,
       margin: _margin,
+      safeArea: safeArea,
     );
     origin.alignment = appMenuScaleOrigin(
       anchorRect: anchorRect,
@@ -330,7 +347,7 @@ class _AppMenuLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_AppMenuLayout oldDelegate) =>
-      anchorRect != oldDelegate.anchorRect;
+      anchorRect != oldDelegate.anchorRect || safeArea != oldDelegate.safeArea;
 }
 
 /// Opening fades in over 120ms and grows from 0.96 out of the anchor's

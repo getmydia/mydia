@@ -60,6 +60,53 @@ void main() {
     expect(rect.top, 8);
   });
 
+  test('an anchor below a shrunken window is pulled back on screen', () {
+    // Opened at y=700 in an 800px window, which then shrank to 480px.
+    final rect = appMenuRect(
+      anchorRect: const Rect.fromLTWH(100, 700, 0, 0),
+      menuSize: const Size(220, 100),
+      overlaySize: const Size(800, 480),
+    );
+    expect(rect.top, 372);
+    expect(rect.bottom, 472);
+  });
+
+  test('the safe area is kept clear on every side', () {
+    const safeArea = EdgeInsets.fromLTRB(20, 44, 16, 34);
+    final clampedTop = appMenuRect(
+      anchorRect: const Rect.fromLTWH(100, 30, 50, 40),
+      menuSize: const Size(220, 560),
+      overlaySize: overlay,
+      safeArea: safeArea,
+    );
+    expect(clampedTop.top, 52);
+
+    final flipped = appMenuRect(
+      anchorRect: const Rect.fromLTWH(100, 450, 50, 40),
+      menuSize: menu,
+      overlaySize: overlay,
+      safeArea: safeArea,
+    );
+    // 490 + 150 would cross 600 - 8 - 34 = 558, so it flips above.
+    expect(flipped.top, 300);
+
+    final shifted = appMenuRect(
+      anchorRect: const Rect.fromLTWH(700, 100, 0, 0),
+      menuSize: menu,
+      overlaySize: overlay,
+      safeArea: safeArea,
+    );
+    expect(shifted.right, 800 - 8 - 16);
+
+    final leftEdge = appMenuRect(
+      anchorRect: const Rect.fromLTWH(0, 100, 0, 0),
+      menuSize: menu,
+      overlaySize: overlay,
+      safeArea: safeArea,
+    );
+    expect(leftEdge.left, 28);
+  });
+
   group('appMenuScaleOrigin', () {
     Alignment originFor(Rect anchor, {Size size = menu}) => appMenuScaleOrigin(
       anchorRect: anchor,
