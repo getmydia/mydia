@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'media_context_menu.dart' show CardContextMenuCallback;
+import 'controls/app_menu.dart' show CardContextMenuCallback;
 import '../../core/theme/palette.dart';
 import '../../domain/models/watch_status.dart';
 import 'poster_badge_corner.dart';

@@ -16,7 +16,6 @@ import '../../../l10n/l10n.dart';
 import '../../widgets/quality_download_dialog.dart';
 import '../../widgets/toast/toaster.dart';
 import '../detail/download_metadata.dart';
-import '../../widgets/controls/app_menu.dart';
 import '../../widgets/controls/app_menu_button.dart';
 
 /// Queues every episode of the selected season, or of every season from the

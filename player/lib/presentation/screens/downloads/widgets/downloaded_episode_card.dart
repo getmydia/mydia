@@ -13,7 +13,6 @@ import '../../../../domain/models/download.dart';
 import '../../../../l10n/l10n.dart';
 import '../../../widgets/quality_badge.dart';
 import 'series_downloads_dialogs.dart';
-import '../../../widgets/controls/app_menu.dart';
 import '../../../widgets/controls/app_menu_button.dart';
 
 /// A landscape (16:9) card for one downloaded episode.

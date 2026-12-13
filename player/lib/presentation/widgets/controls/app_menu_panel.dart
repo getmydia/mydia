@@ -184,6 +184,7 @@ class AppMenuRow extends StatefulWidget {
 
 class _AppMenuRowState extends State<AppMenuRow> {
   bool _focusHighlight = false;
+  bool _focused = false;
   bool _hovered = false;
 
   void _activate() {
@@ -256,6 +257,8 @@ class _AppMenuRowState extends State<AppMenuRow> {
       child: Semantics(
         button: true,
         enabled: enabled,
+        focusable: enabled,
+        focused: _focused,
         selected: widget.checked,
         label: widget.label,
         onTap: enabled ? _activate : null,
@@ -266,6 +269,7 @@ class _AppMenuRowState extends State<AppMenuRow> {
             mouseCursor: enabled
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.basic,
+            onFocusChange: (v) => setState(() => _focused = v),
             onShowFocusHighlight: (v) => setState(() => _focusHighlight = v),
             onShowHoverHighlight: (v) => setState(() => _hovered = v),
             shortcuts: const {

@@ -13,7 +13,6 @@ import 'focus_emphasis.dart';
 import 'focus_highlight.dart';
 import 'toast/toaster.dart';
 import 'watch_indicator.dart';
-import 'controls/app_menu.dart';
 import 'controls/app_menu_button.dart';
 
 /// A self-contained landscape (16:9) episode card for the horizontal episodes

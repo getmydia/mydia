@@ -18,7 +18,6 @@ import '../../widgets/watch_indicator.dart';
 import '../detail/detail_providers.dart';
 import 'show_selection_providers.dart';
 import 'source_season_download_button.dart';
-import '../../widgets/controls/app_menu.dart';
 import '../../widgets/controls/app_menu_button.dart';
 
 /// Resolves which episode the hero describes: the one matching

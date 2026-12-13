@@ -10,7 +10,6 @@ import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../filter/filter_editor_sheet.dart';
 import '../sources/source_library_screen.dart';
-import '../../widgets/controls/app_menu.dart';
 import '../../widgets/controls/app_menu_button.dart';
 
 /// A saved filter, run on the source it is opened under. The filter lives on

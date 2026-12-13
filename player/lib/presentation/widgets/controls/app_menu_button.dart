@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_menu.dart';
 
+export 'app_menu.dart';
+
 /// A button that opens an [showAppMenu] menu under itself and reports the
 /// picked value: the declarative stand-in for Material's `PopupMenuButton`.
 ///

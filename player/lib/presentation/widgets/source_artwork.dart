@@ -12,7 +12,7 @@ import '../../core/sources/sources_providers.dart';
 import '../../domain/models/watch_status.dart';
 import '../../domain/sources/item.dart';
 import 'artwork_image.dart';
-import 'media_context_menu.dart' show CardContextMenuCallback;
+import 'controls/app_menu.dart' show CardContextMenuCallback;
 import 'focus_emphasis.dart';
 import 'focus_highlight.dart';
 import 'media_poster.dart';

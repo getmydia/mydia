@@ -128,17 +128,6 @@ String? mediaContextLocation(
   MediaContextAction.removeFromContinueWatching => null,
 };
 
-/// Opens a card's menu: [cardContext] is a context inside the card, and [at]
-/// is the pointer position of a right-click, or null to open under the card.
-///
-/// Long-press and the kebab button pass no [at], so the menu sits below the
-/// card; a secondary tap passes its global position so the menu opens where
-/// the pointer is, as a desktop context menu does.
-typedef CardContextMenuCallback = void Function(
-  BuildContext cardContext, {
-  Offset? at,
-});
-
 /// Opens the card's secondary menu, below the card or at [at].
 ///
 /// Wired to long-press on touch and to secondary tap on desktop, which is how

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'media_context_menu.dart' show CardContextMenuCallback;
+import 'controls/app_menu.dart' show CardContextMenuCallback;
 import '../../core/layout/breakpoints.dart';
 import '../../core/theme/depth_tokens.dart';
 import '../../core/theme/palette.dart';

@@ -101,6 +101,17 @@ class AppMenuDivider<T> extends AppMenuEntry<T> {
   const AppMenuDivider();
 }
 
+/// Opens a card's menu: [cardContext] is a context inside the card, and [at]
+/// is the pointer position of a right-click, or null to open under the card.
+///
+/// Long-press and the kebab button pass no [at], so the menu sits below the
+/// card; a secondary tap passes its global position so the menu opens where
+/// the pointer is, as a desktop context menu does.
+typedef CardContextMenuCallback = void Function(
+  BuildContext cardContext, {
+  Offset? at,
+});
+
 /// Where a menu opens.
 sealed class AppMenuAnchor {
   const AppMenuAnchor._();

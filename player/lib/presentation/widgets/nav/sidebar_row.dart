@@ -5,7 +5,6 @@ import '../../../core/theme/palette.dart';
 import '../../../l10n/l10n.dart';
 import '../focus_highlight.dart';
 import 'rail_scope.dart';
-import '../controls/app_menu.dart';
 import '../controls/app_menu_button.dart';
 
 /// Individual sidebar navigation item

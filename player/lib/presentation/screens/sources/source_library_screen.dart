@@ -38,7 +38,6 @@ import 'scene_sequence_links.dart';
 import 'source_error_view.dart';
 import 'source_listing_screen.dart' show sourceSearchActions;
 import 'source_pages.dart';
-import '../../widgets/controls/app_menu.dart';
 import '../../widgets/controls/app_menu_button.dart';
 
 enum _ViewMode { grid, list }

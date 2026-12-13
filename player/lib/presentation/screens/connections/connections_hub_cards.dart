@@ -12,7 +12,6 @@ import '../../../l10n/l10n.dart';
 import '../../widgets/focus_highlight.dart';
 import 'connections_constellation_card.dart';
 import 'connections_overview.dart';
-import '../../widgets/controls/app_menu.dart';
 import '../../widgets/controls/app_menu_button.dart';
 
 const double _tileSize = 44;

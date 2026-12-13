@@ -1,9 +1,10 @@
-// The long-press menu's visibility rules, asserted as pure logic.
+// The card context menu: its visibility rules and the menu a card opens.
 //
 // mediaContextActionsFor is deliberately a plain function rather than a widget
-// concern: what a card's menu offers depends only on the target, so the rules
-// are tested without pumping a menu, and showMediaContextMenu is left with
-// nothing but presentation and routing.
+// concern: what a card's menu offers depends only on the target, so those
+// rules are asserted as pure logic with no menu pumped. The card-menu tests
+// below pump a real card and check the menu it opens, which is where
+// showMediaContextMenu's presentation and routing are covered.
 
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter_riverpod/flutter_riverpod.dart';

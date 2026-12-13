@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:player/core/theme/app_theme.dart';
 import 'package:player/core/theme/glass_material.dart';
 import 'package:player/core/theme/palette.dart';
-import 'package:player/presentation/widgets/controls/app_menu.dart';
 import 'package:player/presentation/widgets/controls/app_menu_button.dart';
 
 Widget _app(Widget body, {GlassMaterial material = GlassMaterial.frosted}) =>

@@ -275,6 +275,29 @@ void main() {
         }
       });
 
+      testWidgets('focused row exposes focusable and focused semantics', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        await _open(tester, m);
+        // The first enabled row takes focus when the menu opens.
+        expect(
+          tester.getSemantics(_row('Play')),
+          isSemantics(isButton: true, isFocusable: true, isFocused: true),
+        );
+        expect(
+          tester.getSemantics(_row('Remove')),
+          isSemantics(isButton: true, isFocusable: true, isFocused: false),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(
+          tester.getSemantics(_row('Remove')),
+          isSemantics(isButton: true, isFocusable: true, isFocused: true),
+        );
+        handle.dispose();
+      });
+
       testWidgets('row height is 36 with a pointer', (tester) async {
         InputCapabilities.debugTouchPrimaryOverride = false;
         await _open(tester, m);

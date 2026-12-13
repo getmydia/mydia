@@ -34,7 +34,6 @@ import '../../widgets/window_chrome/window_title_row.dart';
 import '../detail/detail_links.dart';
 import '../sources/source_browse_providers.dart';
 import '../sources/source_pages.dart';
-import '../../widgets/controls/app_menu.dart';
 import '../../widgets/controls/app_menu_button.dart';
 
 class CollectionDetailScreen extends ConsumerWidget {

@@ -10,7 +10,7 @@ import 'package:player/presentation/widgets/focus_emphasis.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
 import 'package:player/presentation/widgets/poster_frame.dart';
 import 'package:player/presentation/widgets/source_artwork.dart';
-import 'package:player/presentation/widgets/media_context_menu.dart'
+import 'package:player/presentation/widgets/controls/app_menu.dart'
     show CardContextMenuCallback;
 
 import '../../../test_utils/poster_contract.dart';

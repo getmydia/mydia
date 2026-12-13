@@ -5,7 +5,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../widgets/media_context_menu.dart' show CardContextMenuCallback;
+import '../../widgets/controls/app_menu.dart' show CardContextMenuCallback;
 import '../../../core/theme/depth_tokens.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/sources/item.dart';
