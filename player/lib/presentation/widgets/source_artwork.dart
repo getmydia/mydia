@@ -12,6 +12,7 @@ import '../../core/sources/sources_providers.dart';
 import '../../domain/models/watch_status.dart';
 import '../../domain/sources/item.dart';
 import 'artwork_image.dart';
+import 'media_context_menu.dart' show CardContextMenuCallback;
 import 'focus_emphasis.dart';
 import 'focus_highlight.dart';
 import 'media_poster.dart';
@@ -79,7 +80,7 @@ class SourcePoster extends ConsumerWidget {
   final String? subtitle;
 
   /// Long-press on touch, secondary tap on desktop.
-  final void Function(BuildContext posterContext)? onContextMenu;
+  final CardContextMenuCallback? onContextMenu;
 
   /// A visible kebab that opens the same menu, for a grid whose menu carries
   /// an action people would not find by long-pressing.

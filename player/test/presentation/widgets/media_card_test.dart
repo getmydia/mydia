@@ -165,7 +165,7 @@ void main() {
           MediaCard(
             title: 'Movie',
             action: MediaCardAction.play,
-            onContextMenu: (context) => received = context,
+            onContextMenu: (context, {at}) => received = context,
           ),
           size: _cardHost,
         ),

@@ -5,6 +5,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../widgets/media_context_menu.dart' show CardContextMenuCallback;
 import '../../../core/theme/depth_tokens.dart';
 import '../../../core/theme/palette.dart';
 import '../../../domain/sources/item.dart';
@@ -89,7 +90,7 @@ class ContinueWatchingCard extends ConsumerWidget {
   final VoidCallback onTap;
 
   /// Long-press on touch, secondary tap on desktop.
-  final void Function(BuildContext cardContext)? onContextMenu;
+  final CardContextMenuCallback? onContextMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -155,7 +156,9 @@ class ContinueWatchingCard extends ConsumerWidget {
         child: GestureDetector(
           onTap: onTap,
           onLongPress: menu == null ? null : () => menu(context),
-          onSecondaryTap: menu == null ? null : () => menu(context),
+          onSecondaryTapUp: menu == null
+              ? null
+              : (details) => menu(context, at: details.globalPosition),
           child: SizedBox(
             width: artSize.width,
             child: Column(

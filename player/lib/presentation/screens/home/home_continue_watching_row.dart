@@ -13,6 +13,7 @@ import '../../../domain/sources/item.dart';
 import '../../../domain/sources/playback_sequence.dart';
 import '../../../domain/sources/source_error.dart';
 import '../../../l10n/l10n.dart';
+import '../../widgets/controls/app_menu.dart';
 import '../../widgets/media_context_menu.dart';
 import '../../widgets/toast/toaster.dart';
 import '../all_servers/all_servers_cards.dart' show allServersServerLabel;
@@ -83,8 +84,8 @@ class _HomeContinueWatchingRowState
         trailingLabel: _label(item),
         onTap: () =>
             playItem(context, ref, item.ref, sequence: _sequence(items, item)),
-        onContextMenu: (cardContext) =>
-            _openMenu(cardContext, item, _sequence(items, item)),
+        onContextMenu: (cardContext, {at}) =>
+            _openMenu(cardContext, item, _sequence(items, item), at),
       ),
     );
   }
@@ -108,25 +109,25 @@ class _HomeContinueWatchingRowState
     BuildContext cardContext,
     ItemSummary item,
     PlaybackSequence? sequence,
+    Offset? at,
   ) async {
     final removable =
         _capability(item)?.canRemoveFromContinueWatching(item) ?? false;
-    final position = popupPositionBelow(cardContext);
-    if (position == null) return;
-    final selected = await showMenu<_Action>(
-      context: cardContext,
-      position: position,
-      items: [
-        PopupMenuItem(
+    final selected = await showAppMenu<_Action>(
+      cardContext,
+      anchor: cardMenuAnchor(cardContext, at),
+      entries: [
+        AppMenuItem(
           key: const Key('home-continue-details'),
           value: _Action.details,
-          child: Text(cardContext.l10n.commonDetails),
+          label: cardContext.l10n.commonDetails,
         ),
         if (removable)
-          PopupMenuItem(
+          AppMenuItem(
             key: const Key('home-continue-remove'),
             value: _Action.remove,
-            child: Text(cardContext.l10n.mediaMenuRemoveFromContinueWatching),
+            label: cardContext.l10n.mediaMenuRemoveFromContinueWatching,
+            destructive: true,
           ),
       ],
     );

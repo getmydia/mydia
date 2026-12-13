@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/palette.dart';
 import '../../domain/detail/detail_target.dart';
 import '../../domain/sources/item.dart';
 import '../../l10n/l10n.dart';
 import '../screens/detail/detail_links.dart';
+import 'controls/app_menu.dart';
 
 /// What a card's long-press menu can offer.
 enum MediaContextAction {
@@ -143,54 +143,50 @@ RelativeRect? popupPositionBelow(BuildContext context) {
   );
 }
 
-/// Opens the card's secondary menu, anchored under the card.
+/// Opens a card's menu: [cardContext] is a context inside the card, and [at]
+/// is the pointer position of a right-click, or null to open under the card.
+///
+/// Long-press and the kebab button pass no [at], so the menu sits below the
+/// card; a secondary tap passes its global position so the menu opens where
+/// the pointer is, as a desktop context menu does.
+typedef CardContextMenuCallback = void Function(
+  BuildContext cardContext, {
+  Offset? at,
+});
+
+/// Opens the card's secondary menu, below the card or at [at].
 ///
 /// Wired to long-press on touch and to secondary tap on desktop, which is how
 /// Infuse exposes the same actions on iOS and on the Mac. [context] must be a
-/// context inside the card, since its render object is the anchor.
+/// context inside the card, since its render object is the anchor when [at]
+/// is null.
 ///
-/// A [showMenu] popup rather than a modal bottom sheet: this reads correctly at
-/// 400px and at 1600px, and matches the `PopupMenuButton` already used by
-/// `EpisodeRailCard`, `ShowDetailScreen` and `CollectionDetailScreen`.
+/// One themed `AppMenu` shared with every other surface, so the card menu
+/// takes the active material (glass or frosted) and the television focus ring
+/// instead of a Material popup that matches neither.
 /// [onRemoveFromContinueWatching] is only ever called for a target carrying a
-/// [MediaContextTarget.continueWatchingId], and only the surfaces that can act
+/// [MediaContextTarget.continueWatching], and only the surfaces that can act
 /// on it pass one.
 Future<void> showMediaContextMenu(
   BuildContext context, {
   required MediaContextTarget target,
   required VoidCallback onPlay,
   VoidCallback? onRemoveFromContinueWatching,
+  Offset? at,
 }) async {
   final actions = mediaContextActionsFor(target);
   if (actions.isEmpty) return;
 
-  final position = popupPositionBelow(context);
-  if (position == null) return;
-
-  final palette = context.palette;
-  final selected = await showMenu<MediaContextAction>(
-    context: context,
-    position: position,
-    items: [
+  final selected = await showAppMenu<MediaContextAction>(
+    context,
+    anchor: cardMenuAnchor(context, at),
+    entries: [
       for (final action in actions)
-        PopupMenuItem<MediaContextAction>(
+        AppMenuItem<MediaContextAction>(
           value: action,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                mediaContextIcon(action),
-                size: 18,
-                color: palette.textSecondary,
-              ),
-              const SizedBox(width: 12),
-              // Flexible because the labels are no longer all short. "Remove
-              // from Continue Watching" overflows the menu's own width on a
-              // phone, and a bare Text in a min-size Row paints the overflow
-              // stripes rather than wrapping.
-              Flexible(child: Text(mediaContextLabel(context.l10n, action))),
-            ],
-          ),
+          label: mediaContextLabel(context.l10n, action),
+          icon: mediaContextIcon(action),
+          destructive: action == MediaContextAction.removeFromContinueWatching,
         ),
     ],
   );
@@ -208,3 +204,8 @@ Future<void> showMediaContextMenu(
       if (location != null) await context.push<void>(location);
   }
 }
+
+/// The anchor for a card menu: the pointer when [at] is given, else below the
+/// card behind [context].
+AppMenuAnchor cardMenuAnchor(BuildContext context, Offset? at) =>
+    at == null ? AppMenuAnchor.below(context) : AppMenuAnchor.at(at);

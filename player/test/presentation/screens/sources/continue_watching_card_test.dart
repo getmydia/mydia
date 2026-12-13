@@ -10,6 +10,8 @@ import 'package:player/presentation/widgets/focus_emphasis.dart';
 import 'package:player/presentation/widgets/focus_highlight.dart';
 import 'package:player/presentation/widgets/poster_frame.dart';
 import 'package:player/presentation/widgets/source_artwork.dart';
+import 'package:player/presentation/widgets/media_context_menu.dart'
+    show CardContextMenuCallback;
 
 import '../../../test_utils/poster_contract.dart';
 import 'fake_media_source.dart';
@@ -29,7 +31,7 @@ Future<void> _pump(
   WidgetTester tester,
   ItemSummary item, {
   VoidCallback? onTap,
-  void Function(BuildContext)? onContextMenu,
+  CardContextMenuCallback? onContextMenu,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -296,7 +298,7 @@ void main() {
       tester,
       _item(),
       onTap: () => taps++,
-      onContextMenu: (_) => menus++,
+      onContextMenu: (_, {at}) => menus++,
     );
 
     await tester.tap(find.byType(ContinueWatchingCard));
