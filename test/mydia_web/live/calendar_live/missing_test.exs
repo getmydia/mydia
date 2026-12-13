@@ -71,7 +71,7 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
       refute has_element?(view, "#missing-episode-#{other.id}")
     end
 
-    test "Search queues that episode and marks the button Queued", ctx do
+    test "Search queues that episode, shows Queued and relabels the button", ctx do
       {:ok, view, _html} = live(ctx.conn, ~p"/calendar")
 
       view |> element("#missing-search-episode-#{ctx.episode.id}") |> render_click()
@@ -81,9 +81,12 @@ defmodule MydiaWeb.CalendarLive.MissingTest do
         args: %{"mode" => "specific", "episode_id" => ctx.episode.id, "bypass_delay" => true}
       )
 
+      assert has_element?(view, "#missing-queued-episode-#{ctx.episode.id}")
+
       assert has_element?(
                view,
-               "#missing-search-episode-#{ctx.episode.id} #missing-queued-episode-#{ctx.episode.id}"
+               "#missing-search-episode-#{ctx.episode.id}",
+               "Search again"
              )
     end
 

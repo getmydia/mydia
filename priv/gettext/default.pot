@@ -573,7 +573,7 @@ msgid "Requests"
 msgstr ""
 
 #: lib/mydia_web/components/layouts.ex:284
-#: lib/mydia_web/live/calendar_live/missing_components.ex:95
+#: lib/mydia_web/live/calendar_live/missing_components.ex:93
 #: lib/mydia_web/live/media_live/show/fix_match_modal.ex:70
 #, elixir-autogen, elixir-format
 msgid "Search"
@@ -17457,7 +17457,7 @@ msgid "Quality profile saved, but custom format settings could not be saved: %{r
 msgstr ""
 
 #: lib/mydia_web/live/admin_settings_live/components.ex:189
-#: lib/mydia_web/live/calendar_live/missing_components.ex:90
+#: lib/mydia_web/live/calendar_live/missing_components.ex:78
 #, elixir-autogen, elixir-format
 msgid "Queued"
 msgstr ""
@@ -23882,7 +23882,7 @@ msgstr[1] ""
 msgid "Show two more weeks"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/missing_components.ex:102
+#: lib/mydia_web/live/calendar_live/missing_components.ex:100
 #, elixir-autogen, elixir-format
 msgid "Showing %{shown} of %{total} missing items."
 msgstr ""
@@ -23942,7 +23942,7 @@ msgstr ""
 msgid "Nothing is missing"
 msgstr ""
 
-#: lib/mydia_web/live/calendar_live/missing_components.ex:82
+#: lib/mydia_web/live/calendar_live/missing_components.ex:90
 #, elixir-autogen, elixir-format
 msgid "Search again"
 msgstr ""
