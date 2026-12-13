@@ -105,7 +105,23 @@ defmodule MydiaWeb.CalendarFeedControllerTest do
 
     assert body =~ "UID:mydia-movie-#{movie.id}@"
     assert body =~ "SUMMARY:Harbor of Quiet Lanterns\r\n"
-    assert body =~ "URL:#{MydiaWeb.Endpoint.url()}/media/#{movie.id}\r\n"
+    assert body =~ "URL:http://www.example.com/media/#{movie.id}\r\n"
+  end
+
+  test "links media pages on the origin the request came in on", ctx do
+    show = media_item_fixture(%{type: "tv_show", title: "The Copper Orchard"})
+    _episode = aired(show, Date.add(ctx.today, 2))
+
+    conn = get(fresh_conn(), "http://nas.lan:4000/calendar/feed/#{ctx.token}")
+
+    urls =
+      conn.resp_body
+      |> String.replace("\r\n ", "")
+      |> String.split("\r\n")
+      |> Enum.filter(&String.starts_with?(&1, "URL:"))
+
+    assert urls == ["URL:http://nas.lan:4000/media/#{show.id}"]
+    assert conn.resp_body =~ "@#{MydiaWeb.Endpoint.host()}"
   end
 
   test "a restricted user's feed omits shows outside their categories" do
@@ -152,14 +168,23 @@ defmodule MydiaWeb.CalendarFeedControllerTest do
     assert conn.resp_body == ""
   end
 
-  test "a rate-limited IP gets 429 even with a valid token", ctx do
+  test "a rate-limited IP gets 429 for a bad token", ctx do
     conn = fresh_conn()
     bucket = ip_bucket(conn)
     for _ <- 1..10, do: ApiKeyRateLimiter.record_failed_attempt(bucket)
 
-    conn = feed(conn, ctx.token)
+    assert feed(conn, "not-a-real-token").status == 429
+    assert feed(conn, ctx.token).status == 200
+  end
 
-    assert conn.status == 429
+  test "a stale URL polled past the limit never locks out the rotated one", ctx do
+    conn = fresh_conn()
+    {:ok, new_token} = CalendarFeeds.rotate(ctx.user)
+
+    statuses = for _ <- 1..11, do: feed(conn, ctx.token).status
+
+    assert Enum.uniq(statuses) == [404, 429]
+    assert feed(conn, new_token).status == 200
   end
 
   test "a valid token never counts against its own IP", ctx do
