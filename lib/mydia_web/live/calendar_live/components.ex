@@ -265,4 +265,104 @@ defmodule MydiaWeb.CalendarLive.Components do
 
   defp pad(nil), do: "00"
   defp pad(n), do: n |> Integer.to_string() |> String.pad_leading(2, "0")
+
+  attr :feed_enabled?, :boolean, required: true
+  attr :feed_url, :string, default: nil
+
+  @doc """
+  The iCal subscription modal. The plaintext URL exists only in `feed_url`,
+  right after generating or regenerating: the server keeps a digest, so a
+  fresh mount of an enabled feed can only offer Regenerate or Turn off.
+  The dialog is opened and closed client-side with the `open` attribute.
+  """
+  def subscribe_modal(assigns) do
+    ~H"""
+    <.modal
+      id="calendar-subscribe-modal"
+      on_cancel={JS.remove_attribute("open", to: "#calendar-subscribe-modal")}
+    >
+      <:title>{gettext("Subscribe to this calendar")}</:title>
+      <div class="flex flex-col gap-3">
+        <p class="text-sm text-base-content/70">
+          {gettext(
+            "Add your release calendar to Google Calendar, Apple Calendar or any app that can subscribe to an iCal link."
+          )}
+        </p>
+
+        <%= cond do %>
+          <% @feed_url -> %>
+            <div class="flex items-center gap-2">
+              <input
+                id="feed-url"
+                type="text"
+                readonly
+                value={@feed_url}
+                aria-label={gettext("Calendar feed URL")}
+                class="input input-sm w-full font-mono"
+              />
+              <button
+                id="feed-copy"
+                type="button"
+                class="btn btn-sm btn-primary group"
+                data-href={@feed_url}
+                phx-click={JS.dispatch("mydia:copy-href")}
+              >
+                <.icon name="hero-clipboard-document" class="w-4 h-4" />
+                <span class="group-data-[copied]:hidden">{gettext("Copy")}</span>
+                <span class="hidden group-data-[copied]:inline">{gettext("Copied")}</span>
+              </button>
+            </div>
+            <p class="text-xs text-base-content/60">
+              {gettext("This link is shown only once. Copy it now.")}
+            </p>
+          <% @feed_enabled? -> %>
+            <p class="text-sm">
+              {gettext(
+                "Your feed is on. The link is only shown when it is created, so regenerate it to get a new one."
+              )}
+            </p>
+          <% true -> %>
+            <p class="text-sm">{gettext("The feed is off. Generate a link to turn it on.")}</p>
+        <% end %>
+
+        <div role="alert" class="alert alert-warning alert-soft text-sm">
+          <.icon name="hero-exclamation-triangle" class="w-4 h-4" />
+          <span>
+            {gettext("Anyone with this link can see your calendar. Regenerate it if it leaks.")}
+          </span>
+        </div>
+      </div>
+      <:actions>
+        <button
+          :if={!@feed_enabled?}
+          id="feed-generate"
+          type="button"
+          class="btn btn-primary btn-sm"
+          phx-click="feed_generate"
+        >
+          {gettext("Generate link")}
+        </button>
+        <button
+          :if={@feed_enabled?}
+          id="feed-regenerate"
+          type="button"
+          class="btn btn-sm"
+          phx-click="feed_regenerate"
+          data-confirm={gettext("The current link will stop working. Continue?")}
+        >
+          {gettext("Regenerate")}
+        </button>
+        <button
+          :if={@feed_enabled?}
+          id="feed-disable"
+          type="button"
+          class="btn btn-ghost btn-sm text-error"
+          phx-click="feed_disable"
+        >
+          {gettext("Turn off")}
+        </button>
+      </:actions>
+    </.modal>
+    """
+  end
 end

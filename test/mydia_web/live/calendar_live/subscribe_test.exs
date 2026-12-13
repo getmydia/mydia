@@ -1,0 +1,89 @@
+defmodule MydiaWeb.CalendarLive.SubscribeTest do
+  use MydiaWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import Mydia.AccountsFixtures
+
+  alias Mydia.Accounts.CalendarFeeds
+
+  @url_regex ~r"/calendar/feed/([A-Za-z0-9_-]{43})\.ics$"
+
+  setup %{conn: conn} do
+    user = admin_user_fixture()
+    %{conn: log_in_user(conn, user), user: user}
+  end
+
+  defp feed_token(view) do
+    value =
+      view
+      |> element("#feed-url")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute("value")
+      |> hd()
+
+    [_, token] = Regex.run(@url_regex, value)
+    {value, token}
+  end
+
+  test "the header has a Subscribe button and the modal offers Generate", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+
+    assert has_element?(view, "#calendar-subscribe")
+    assert has_element?(view, "#calendar-subscribe-modal #feed-generate")
+    refute has_element?(view, "#feed-url")
+    refute has_element?(view, "#feed-regenerate")
+  end
+
+  test "generating shows a copyable URL whose token verifies", %{conn: conn, user: user} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+
+    view |> element("#feed-generate") |> render_click()
+
+    {url, token} = feed_token(view)
+    assert String.starts_with?(url, "http")
+    assert {:ok, %{id: id}} = CalendarFeeds.verify(token)
+    assert id == user.id
+    assert has_element?(view, ~s|#feed-copy[data-href="#{url}"]|)
+    assert has_element?(view, "#feed-regenerate")
+    assert has_element?(view, "#feed-disable")
+    refute has_element?(view, "#feed-generate")
+  end
+
+  test "regenerating changes the URL and revokes the old token", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+    view |> element("#feed-generate") |> render_click()
+    {url1, token1} = feed_token(view)
+
+    view |> element("#feed-regenerate") |> render_click()
+    {url2, token2} = feed_token(view)
+
+    refute url1 == url2
+    assert CalendarFeeds.verify(token1) == :error
+    assert {:ok, _} = CalendarFeeds.verify(token2)
+  end
+
+  test "disabling hides the URL and turns the feed off", %{conn: conn, user: user} do
+    {:ok, view, _} = live(conn, ~p"/calendar")
+    view |> element("#feed-generate") |> render_click()
+    {_, token} = feed_token(view)
+
+    view |> element("#feed-disable") |> render_click()
+
+    refute has_element?(view, "#feed-url")
+    assert has_element?(view, "#feed-generate")
+    refute CalendarFeeds.enabled?(user)
+    assert CalendarFeeds.verify(token) == :error
+  end
+
+  test "a fresh mount with an enabled token does not reveal the URL", %{conn: conn, user: user} do
+    {:ok, _token} = CalendarFeeds.rotate(user)
+
+    {:ok, view, _} = live(conn, ~p"/calendar")
+
+    refute has_element?(view, "#feed-url")
+    refute has_element?(view, "#feed-generate")
+    assert has_element?(view, "#feed-regenerate")
+    assert has_element?(view, "#feed-disable")
+  end
+end

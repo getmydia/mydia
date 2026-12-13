@@ -18,6 +18,7 @@ defmodule MydiaWeb.CalendarLive.Index do
   alias MydiaWeb.Live.Authorization, as: LiveAuthorization
 
   alias Mydia.Accounts
+  alias Mydia.Accounts.CalendarFeeds
   alias Mydia.Accounts.UserPreference
   alias Mydia.Accounts.Authorization
   alias Mydia.Media
@@ -46,6 +47,8 @@ defmodule MydiaWeb.CalendarLive.Index do
      |> assign(:week_start, week_start(socket))
      |> assign(:can_search?, Authorization.can_update_media?(socket.assigns[:current_user]))
      |> assign(:queued, MapSet.new())
+     |> assign(:feed_enabled?, CalendarFeeds.enabled?(socket.assigns.current_user))
+     |> assign(:feed_url, nil)
      |> assign(:missing, [])
      |> assign(:missing_total, 0)}
   end
@@ -72,6 +75,22 @@ defmodule MydiaWeb.CalendarLive.Index do
   end
 
   @impl true
+  def handle_event(event, _params, socket) when event in ["feed_generate", "feed_regenerate"] do
+    {:ok, token} = CalendarFeeds.rotate(socket.assigns.current_user)
+
+    # The `.ics` suffix is accepted by the controller; some calendar apps only
+    # subscribe to URLs that end in it.
+    {:noreply,
+     socket
+     |> assign(:feed_enabled?, true)
+     |> assign(:feed_url, url(~p"/calendar/feed/#{token}") <> ".ics")}
+  end
+
+  def handle_event("feed_disable", _params, socket) do
+    :ok = CalendarFeeds.revoke(socket.assigns.current_user)
+    {:noreply, socket |> assign(:feed_enabled?, false) |> assign(:feed_url, nil)}
+  end
+
   def handle_event("filter", params, socket) do
     path =
       calendar_path(socket.assigns,
