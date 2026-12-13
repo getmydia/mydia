@@ -14,7 +14,12 @@ export 'app_menu.dart';
 /// Give [icon] for the button face (the default is a kebab); [style] and
 /// [iconSize] go straight to the [IconButton], for callers that size their
 /// button themselves.
-class AppMenuButton<T> extends StatefulWidget {
+///
+/// [T] is non-nullable because the menu answers null when dismissed, so a row
+/// whose value is null could never be told apart from a cancel. A caller that
+/// needs a "none" choice gives it a real value, the way `AppSelect` maps its
+/// rows to indices.
+class AppMenuButton<T extends Object> extends StatefulWidget {
   const AppMenuButton({
     super.key,
     required this.entries,
@@ -49,7 +54,7 @@ class AppMenuButton<T> extends StatefulWidget {
   State<AppMenuButton<T>> createState() => _AppMenuButtonState<T>();
 }
 
-class _AppMenuButtonState<T> extends State<AppMenuButton<T>> {
+class _AppMenuButtonState<T extends Object> extends State<AppMenuButton<T>> {
   Future<void> _open() async {
     // This State's own context, so the menu hangs off the button and not an
     // ancestor.
