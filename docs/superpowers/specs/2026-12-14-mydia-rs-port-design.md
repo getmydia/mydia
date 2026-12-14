@@ -222,7 +222,7 @@ Every other route in `router.ex` is a ledger entry: the Flutter web build at `/p
 ## 6. Web UI
 
 - A TypeScript single-page app in `web/`. Its source tree mirrors the slices: `web/src/features/<feature>/` holds that feature's pages, components and API hooks.
-- The framework is chosen at the start of Phase 0. The criteria are the size of the contributor pool, a mature data-fetching/cache library, and ease of being driven by generated OpenAPI types.
+- React with TypeScript, Vite, TanStack Router and TanStack Query, and an `openapi-fetch` client generated from the OpenAPI document (chosen for the size of the contributor pool).
 - Styling carries over from the current UI: Tailwind and daisyUI, the existing themes and design tokens, including custom theme export.
 - The production build is embedded in the binary (`rust-embed` or equivalent) and served with hashed filenames and long-lived caching; `index.html` is not cached.
 - The SPA covers every LiveView page in `router.ex` (user pages, the 23 admin pages, plugin pages). Each page is a ledger entry (§7) and is ported in the same phase as its backend slice.
@@ -310,10 +310,11 @@ Each phase ends with a milestone that can be run against a copy of a real instal
 ### Phase 0: Foundation
 
 - Workspace, kernel crates, the `Feature` trait, the server binary.
-- Decide the SPA framework and the jobs implementation (`apalis` or in-house).
+- Decide the jobs implementation (`apalis` or in-house).
 - Baseline schema on both backends; generated entities; adoption of existing databases; the two-backend test harness; dialect helpers.
 - Parity generator, `PARITY.toml` per slice, report, CI enforcement; slice map finalized.
-- SPA skeleton: shell, routing, login flow, theming, generated API client, embedded in the binary.
+- SPA skeleton: shell, routing, theming, generated API client, embedded in the binary. (The login flow arrives with `accounts` in Phase 1.)
+- Kernel crates are built to what Phase 0 needs: `net`, typed IDs and pagination arrive with their first consumer; GraphQL arrives with the first slice that serves the player.
 - Shared crates copied in.
 - **Exit:** the binary starts against an existing Elixir database on SQLite and Postgres; the parity report lists every surface, all `todo`.
 
@@ -358,7 +359,6 @@ Each phase ends with a milestone that can be run against a copy of a real instal
 
 These are deliberately deferred and are not blockers for Phase 0:
 
-- **SPA framework:** decided at the start of Phase 0 against the criteria in §6.
 - **Jobs implementation:** `apalis` or in-house, decided at the start of Phase 0 against Oban's semantics.
 - **Where new player API work lands** while both servers exist: settled when the repositories merge.
 - **Context-to-slice assignment** for small contexts (§3.3): finalized when the inventory generator first runs.
