@@ -47,7 +47,7 @@ dependencies:
   # usesDataProtectionKeychain was ignored and every keychain call failed with
   # -34018 on an app signed without a keychain access group.
   flutter_secure_storage: ^11.2.0
-  cached_network_image: ^4.0.7
+  cached_network_image: ^4.1.1
   # ImageRenderMethodForWeb lives here, not in cached_network_image's exports.
   # core/cache/artwork_decode.dart picks HttpGet so web decodes honour a size.
   cached_network_image_platform_interface: ^5.0.4
@@ -111,10 +111,10 @@ dependencies:
   # build environment, `flutter test` too; Nix shells and checks get them
   # through nativeapi-pkg-config.nix. lib/core/window/ uses the native API,
   # never the deprecated legacy.dart bridge.
-  window_manager: ^0.7.1
+  window_manager: ^0.7.2
   # Direct, not transitive: window geometry restore needs the display work
   # areas to decide whether a saved rect is still reachable.
-  screen_retriever: ^0.4.1
+  screen_retriever: ^0.4.2
   # The folder picker of Add folder (files libraries, desktop).
   file_selector: ^1.1.0
   # Keeps qr on 3.x: qr_flutter 4.1.0, the latest, requires qr ^3.0.1.
