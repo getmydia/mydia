@@ -1,0 +1,750 @@
+// Canonical Mydia plugin contract — the single source of truth both the Elixir
+// host (via Wasmex.Components.ComponentServer) and the Rust guest SDK (via
+// wit-bindgen) generate bindings from. The package version IS the ABI version:
+// wasmtime's component linker type-checks imports at instantiation and refuses a
+// mismatch, so a guest built against a newer contract than the host provides
+// fails to instantiate. Evolve additively (new records / variant cases / option
+// fields / new functions / new exports) for non-breaking changes; bump the major
+// for any removal or signature change.
+//
+// 1.1.0 (additive, U2): KV state, list reads, watched write-back, per-user
+// connections, host-attached auth (`connection-request`), and the `on-schedule`
+// handler export. Every 1.0 type and function is byte-stable, so a 1.0 guest
+// still instantiates and handles `on-event` against a 1.1 host (wasmtime serves
+// the older interface as a semver-compatible subset of the superset the host
+// provides). New 1.1 guests refuse old hosts via the manifest `min_host_version`.
+// 1.2.0 (additive): `position-seconds` / `duration-seconds` on `playback-progress`,
+// and `set-watch-state` (unwatch + optional resume position). `ensure-watched`
+// remains for 1.1 guests.
+//
+// 1.3.0 (additive): library-ownership reads (`library-item`, the `library_item`
+// namespace) and favorite write-back (`ensure-favorite`). Every 1.2 type and
+// function is byte-stable. This is a separate version rather than more of 1.2
+// because 1.2 is already public: a guest declaring `min_host_version` 1.2.0
+// would pass the manifest check and then fail wasmtime's import check on a
+// genuine 1.2 host, which is exactly what the version gate exists to prevent.
+//
+// 1.4.0 (additive): plugin pages. A new `page` export (`on-http`) serves a
+// plugin's own UI for a signed-in user, and page-only host functions act as
+// that user: `search`, `media-add`, the `collection-*` writes,
+// `mark-watched-state` and `add-favorite`. Page writes return `write-outcome`
+// because the user may have to confirm them first. `list-item` gains
+// `media-request`, `download` and `collection` cases. Every 1.3 type, function
+// and export is byte-stable.
+//
+// 1.5.0 (additive over 1.4.0): plugin instances and account links
+// (`links-list`, `link-request`, `propose-accounts`, `set-link-token`,
+// `set-link-status`), an instance store with prefix scans (`kv-list`,
+// `kv-set-many`), sync-run reporting (`report-sync-run`), `origin` on
+// `playback-progress`, and two new handler exports: `setup` (host-rendered
+// declarative setup screens) and `check-health`. Every 1.4 type, function and
+// export, including the separate `page` interface, is byte-stable; 1.0 to 1.4
+// guests are served their own namespaces by the host.
+//
+// 1.6.0 (additive over 1.5.0): shelves. A new optional handler export,
+// `fill-shelf`, returns an ordered list of titles for a shelf the manifest
+// declares; the host verifies, stores and renders them. New records
+// `media-ref`, `shelf-request` and `shelf-item`. No new host functions. Inside
+// `fill-shelf` the read functions (`search`, `data-list`, `data-read`) act as
+// the request's user; every `write-outcome` function is refused. Every 1.5
+// type, function and export is byte-stable.
+//
+// 1.7.0 (additive over 1.6.0): shelf feedback. `shelf-request` gains
+// `feedback`, the user's ratings of titles this shelf suggested, newest first:
+// `up` with `via` `added` (added or requested from the shelf) or `seen` (seen
+// elsewhere and liked), or `down` (not for them). Every rated title is also in
+// `exclude`. New `shelf-rating`, `shelf-via` and `shelf-feedback` types. Every
+// other 1.6 type, function and export is byte-stable; a 1.6 guest is served
+// the 1.6 `shelf-request` without `feedback`.
+//
+// 1.8.0 (additive over 1.7.0): `search-hit` gains `vote-count`, how many
+// ratings the catalog holds for the title, so a guest can tell a well-known
+// title from an obscure one with the same name. Set for TMDB catalog hits;
+// absent for library hits and for TVDB-keyed shows, which carry no count.
+// Every other 1.7 type, function and export is byte-stable; a 1.7 or older
+// guest is served the old `search-hit` without `vote-count`.
+package mydia:plugin@1.8.0;
+
+/// Shared types for the plugin contract.
+interface types {
+  /// A lifecycle event delivered to a plugin. Envelope fields are typed; the
+  /// arbitrary per-event metadata bag varies by event type and is carried as a
+  /// JSON object string (`metadata-json`, "{}" when empty).
+  record event {
+    /// The event type, e.g. "media_item.added", "playback.finished".
+    event: string,
+    category: option<string>,
+    severity: option<string>,
+    actor-type: option<string>,
+    actor-id: option<string>,
+    resource-type: option<string>,
+    resource-id: option<string>,
+    metadata-json: string,
+  }
+
+  /// Curated, read-only projection of a media item (data:read). Never the raw
+  /// row — only these non-sensitive fields are ever exposed.
+  record media-item {
+    id: string,
+    item-type: string,
+    title: string,
+    original-title: option<string>,
+    year: option<u32>,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+    imdb-id: option<string>,
+    overview: option<string>,
+    tagline: option<string>,
+    runtime: option<u32>,
+    genres: list<string>,
+    poster-path: option<string>,
+    backdrop-path: option<string>,
+    rating: option<f64>,
+  }
+
+  /// A data:read result, keyed by resource namespace. New namespaces are added
+  /// as additional variant cases — additive, non-breaking.
+  variant read-result {
+    media-item(media-item),
+  }
+
+  record outbound-request {
+    url: string,
+    /// HTTP method; the host defaults to GET when empty.
+    method: string,
+    headers: list<tuple<string, string>>,
+    body: option<string>,
+  }
+
+  record outbound-response {
+    status: u16,
+    ok: bool,
+    /// Present when the response body is valid UTF-8.
+    body: option<string>,
+    /// "binary" when the body was non-UTF-8 and therefore omitted.
+    body-encoding: option<string>,
+  }
+
+  record data-request {
+    /// Resource namespace, e.g. "media_item".
+    namespace: string,
+    id: string,
+  }
+
+  // ── 1.1.0 additions ──────────────────────────────────────────────────────
+
+  /// A cursor-paginated list request over a cataloged namespace (`data-list`,
+  /// U5). `cursor` is an opaque, request-local token from a previous page;
+  /// `updated-since` (RFC3339) filters to rows changed at or after the bound;
+  /// `limit` is a page-size hint the host clamps to its maximum. The page-only
+  /// `watch_history` namespace is the exception: it returns the acting user's
+  /// `playback-progress` rows newest first by `last-watched-at`, reads
+  /// `updated-since` as a bound on `last-watched-at`, clamps `limit` to 50
+  /// (default 20), never returns a cursor, and sets an episode row's
+  /// `media-item-id` to its show's id.
+  record list-request {
+    namespace: string,
+    cursor: option<string>,
+    updated-since: option<string>,
+    limit: option<u32>,
+  }
+
+  /// A per-user watch-state projection (the `playback_progress` namespace).
+  /// Carries everything a sync plugin needs to push a watch without further
+  /// lookups: external ids, episode coordinates, and timestamps.
+  record playback-progress {
+    user-id: string,
+    /// "movie" | "episode".
+    item-type: string,
+    media-item-id: option<string>,
+    episode-id: option<string>,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+    imdb-id: option<string>,
+    season-number: option<u32>,
+    episode-number: option<u32>,
+    watched: bool,
+    /// Resume position in seconds; absent when never started.
+    position-seconds: option<u32>,
+    /// Runtime in seconds; absent when unknown.
+    duration-seconds: option<u32>,
+    /// RFC3339; absent when never watched.
+    last-watched-at: option<string>,
+    /// RFC3339; the row's update time, used as the keyset cursor anchor.
+    updated-at: string,
+    /// 1.5.0: origin tag of the last write (e.g. "player",
+    /// "plugin:<slug>:<instance-id>"); absent when unknown.
+    origin: option<string>,
+  }
+
+  /// One row of a `list-result`, keyed by the requested namespace.
+  variant list-item {
+    media-item(media-item),
+    playback-progress(playback-progress),
+    library-item(library-item),
+    media-request(media-request-row),
+    download(download-row),
+    collection(collection-row),
+  }
+
+  record list-result {
+    items: list<list-item>,
+    /// Opaque cursor for the next page; absent when the set is exhausted.
+    next-cursor: option<string>,
+  }
+
+  /// Target for `ensure-watched` (U6). External ids are resolved host-side
+  /// through ordered candidates with explicit fallbacks; episode coordinates
+  /// pin an episode within the resolved show. `watched-at` (RFC3339) defaults
+  /// to now when absent.
+  record watch-target {
+    user-id: string,
+    imdb-id: option<string>,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+    season-number: option<u32>,
+    episode-number: option<u32>,
+    watched-at: option<string>,
+  }
+
+  /// Outcome of an `ensure-watched` call. Idempotent by contract: re-applying a
+  /// watch reports `already-watched` and emits no event.
+  enum ensure-watched-status {
+    changed,
+    already-watched,
+    not-found,
+  }
+
+  record ensure-watched-result {
+    status: ensure-watched-status,
+  }
+
+  /// Target for `set-watch-state` (1.2). A superset of `watch-target`: it can
+  /// clear a watch, which `ensure-watched` cannot express.
+  record watch-state-target {
+    user-id: string,
+    imdb-id: option<string>,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+    season-number: option<u32>,
+    episode-number: option<u32>,
+    watched: bool,
+    position-seconds: option<u32>,
+    duration-seconds: option<u32>,
+    watched-at: option<string>,
+  }
+
+  /// Lifecycle status of a per-user connection.
+  enum connection-status {
+    connected,
+    error,
+  }
+
+  /// A per-user connection the host holds on the plugin's behalf. Identity and
+  /// status ONLY — never a bearer token (R22). Authenticated requests reference
+  /// a connection by `id` through `connection-request`; the host attaches the
+  /// token itself.
+  record connection {
+    id: string,
+    user-id: string,
+    external-user-id: option<string>,
+    external-username: option<string>,
+    status: connection-status,
+  }
+
+  /// Delivered to `on-schedule` (U4). `now` is Unix epoch seconds at invocation;
+  /// `config-json` is the operator settings object as a JSON string ("{}" when
+  /// empty), injected on every invocation path.
+  record schedule-tick {
+    slug: string,
+    now: s64,
+    config-json: string,
+  }
+
+  /// Errors a host function may return; each carries a human-readable detail.
+  variant host-error {
+    /// Capability not granted (deny-by-default).
+    denied(string),
+    invalid-request(string),
+    not-found(string),
+    network(string),
+    internal(string),
+  }
+
+  // ── 1.3.0 additions ──────────────────────────────────────────────────────
+
+  /// A library-ownership projection (the `library_item` namespace). Answers
+  /// "does this instance have files for this item", which `media-item`
+  /// deliberately does not carry, so a sync guest can tell a catalogued item
+  /// from an owned one without enumerating files.
+  record library-item {
+    id: string,
+    /// "movie" | "tv_show".
+    item-type: string,
+    title: string,
+    year: option<u32>,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+    imdb-id: option<string>,
+    /// True when at least one untrashed media file exists for the item.
+    /// Episode files count for shows.
+    owned: bool,
+    /// RFC3339; the row's update time, used as the keyset cursor anchor.
+    updated-at: string,
+  }
+
+  /// Target for `ensure-favorite`. External ids are resolved host-side through
+  /// the same ordered candidates `ensure-watched` uses. No episode
+  /// coordinates: favorites are always item-level.
+  record favorite-target {
+    user-id: string,
+    imdb-id: option<string>,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+  }
+
+  /// Outcome of `ensure-favorite`. Idempotent by contract: re-adding an
+  /// existing favorite reports `already-favorited` and writes nothing.
+  enum ensure-favorite-status {
+    changed,
+    already-favorited,
+    not-found,
+  }
+
+  record ensure-favorite-result {
+    status: ensure-favorite-status,
+  }
+
+  // ── 1.4.0 additions ──────────────────────────────────────────────────────
+
+  /// A request the host routes to a plugin page (`page.on-http`). `user-id`,
+  /// `role` and `session-id` are host-verified, never taken from the browser.
+  record page-request {
+    method: string,
+    /// Path below /plugins/<slug>/app, always starting with "/".
+    path: string,
+    /// Query string without the leading "?", frame token removed.
+    query: string,
+    /// Allowlisted request headers: content-type, accept, accept-language.
+    headers: list<tuple<string, string>>,
+    body: option<string>,
+    user-id: string,
+    /// "admin" | "user" | "readonly" | "guest".
+    role: string,
+    session-id: string,
+    config-json: string,
+  }
+
+  record page-response {
+    status: u16,
+    /// The host keeps content-type and drops the rest.
+    headers: list<tuple<string, string>>,
+    body: string,
+  }
+
+  /// Outcome of a page write: `done` carries the host's JSON result;
+  /// `needs-confirmation` carries a pending-write id the page hands to the host
+  /// UI with `parent.postMessage({mydia: "confirm", ids: [id]}, "*")`.
+  variant write-outcome {
+    done(string),
+    needs-confirmation(string),
+  }
+
+  enum search-kind { library, catalog }
+
+  record search-request {
+    kind: search-kind,
+    query: string,
+    /// "movie" | "tv_show"; both when absent.
+    media-type: option<string>,
+    limit: option<u32>,
+  }
+
+  record search-hit {
+    kind: search-kind,
+    /// "movie" | "tv_show" | "episode" | "collection".
+    item-type: string,
+    title: string,
+    year: option<u32>,
+    /// Set for library hits.
+    media-item-id: option<string>,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+    poster-path: option<string>,
+    overview: option<string>,
+    /// 1.8.0: the catalog's rating count. TMDB catalog hits only.
+    vote-count: option<u32>,
+  }
+
+  /// Target for `media-add`. The host routes by role: a request for guests, a
+  /// library add for users and admins.
+  record media-add-target {
+    /// "movie" | "tv_show".
+    media-type: string,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+  }
+
+  record collection-attrs {
+    name: option<string>,
+    description: option<string>,
+    /// "manual" | "smart"; create only, default "manual".
+    kind: option<string>,
+    /// Smart collection rules as a JSON string.
+    smart-rules-json: option<string>,
+  }
+
+  /// The acting user's own media request (`media_request` namespace).
+  record media-request-row {
+    id: string,
+    title: string,
+    media-type: string,
+    /// "pending" | "approved" | "rejected".
+    status: string,
+    year: option<u32>,
+    tmdb-id: option<s64>,
+    updated-at: string,
+  }
+
+  /// An active download (`download` namespace).
+  record download-row {
+    id: string,
+    title: string,
+    status: string,
+    /// 0.0 to 100.0.
+    progress: option<f64>,
+    eta-seconds: option<s64>,
+  }
+
+  /// One of the acting user's own collections (`collection` namespace).
+  record collection-row {
+    id: string,
+    name: string,
+    /// "manual" | "smart".
+    kind: string,
+    item-count: u32,
+    is-system: bool,
+    updated-at: string,
+  }
+
+  // ── 1.5.0 additions ──────────────────────────────────────────────────────
+
+  enum link-role { owner, endpoint, user }
+  enum link-status { active, error, disabled }
+
+  record account-link {
+    id: string,
+    role: link-role,
+    user-id: option<string>,
+    external-user-id: option<string>,
+    external-username: option<string>,
+    status: link-status,
+  }
+
+  record remote-account { id: string, name: string, admin: bool }
+
+  record kv-entry { key: string, value: string }
+  record kv-page { entries: list<kv-entry>, next-cursor: option<string> }
+
+  enum sync-run-status { ok, partial, error }
+  record sync-run-report {
+    started-at: string,          // RFC3339
+    finished-at: string,         // RFC3339
+    status: sync-run-status,
+    pulled: u32,
+    pushed: u32,
+    skipped: u32,
+    errors: u32,
+    message: option<string>,
+  }
+
+  enum health-status { ok, degraded, unauthorized, unreachable }
+  enum health-action { reconnect, confirm-endpoints }
+  record health {
+    status: health-status,
+    message: option<string>,
+    action: option<health-action>,
+  }
+
+  record endpoint { scheme: string, host: string, port: u16 }
+  record credential { role: link-role, token: string }
+
+  record setup-field {
+    key: string,
+    label: string,
+    field-type: string,           // "string" | "url" | "secret" | "enum" | "text"
+    required: bool,
+    options: list<string>,
+    default-value: option<string>,
+  }
+  record form-screen { title: string, fields: list<setup-field> }
+  record choice-option {
+    id: string,
+    label: string,
+    detail: option<string>,
+    badge: option<string>,
+    endpoints: list<endpoint>,
+    credentials: list<credential>,
+  }
+  record choice-screen { title: string, options: list<choice-option> }
+  record external-auth-screen { url: string, poll-after-seconds: u32, message: option<string> }
+  record mapping-suggestion { remote-account-id: string, user-id: string }
+  record mapping-screen {
+    title: string,
+    accounts: list<remote-account>,
+    suggestions: list<mapping-suggestion>,
+  }
+  variant screen-body {
+    form(form-screen),
+    choice(choice-screen),
+    external-auth(external-auth-screen),
+    mapping(mapping-screen),
+    done(string),
+  }
+  record setup-screen {
+    step: string,                 // the step id the host sends back with the operator's answer
+    body: screen-body,
+    next-state-json: string,
+    credentials: list<credential>,
+    error: option<string>,        // shown above the screen; the screen is re-rendered
+  }
+  record setup-request {
+    step: string,                 // "start" first; "poll" while an external-auth screen is open
+    input-json: string,           // operator answers for the previous screen, "{}" for start/poll
+    state-json: string,           // previous screen's next-state-json, "{}" for start
+    config-json: string,          // instance settings, same shape as the injected config
+  }
+
+  // ── 1.6.0 additions ──────────────────────────────────────────────────────
+
+  /// A title named by its provider ids. The host resolves `tmdb-id` first,
+  /// then `tvdb-id` for a TV show. A ref carrying only `imdb-id` cannot be
+  /// resolved yet and is dropped.
+  record media-ref {
+    /// "movie" | "tv_show".
+    media-type: string,
+    tmdb-id: option<s64>,
+    tvdb-id: option<s64>,
+    imdb-id: option<string>,
+  }
+
+  /// Delivered to `fill-shelf`. `shelf` is the key the manifest declared.
+  /// `user-id` is the user the shelf belongs to, absent for a server-wide
+  /// shelf. `subject` is the title the shelf is about, absent on the home
+  /// page. `exclude` lists titles the host will reject (already shown or
+  /// dismissed), so returning them wastes a slot. `limit` is the most items
+  /// worth returning. `now` is Unix epoch seconds.
+  record shelf-request {
+    shelf: string,
+    user-id: option<string>,
+    subject: option<media-ref>,
+    exclude: list<media-ref>,
+    /// 1.7.0: the user's ratings of titles this shelf suggested, newest first.
+    feedback: list<shelf-feedback>,
+    limit: u32,
+    now: s64,
+    config-json: string,
+  }
+
+  /// One title on a shelf. `reason` is a single line of plain text the host
+  /// shows under the card, clipped to 140 characters.
+  record shelf-item {
+    item: media-ref,
+    reason: option<string>,
+  }
+
+  // ── 1.7.0 additions ──────────────────────────────────────────────────────
+
+  enum shelf-rating { up, down }
+  enum shelf-via { added, seen }
+
+  /// One rating the shelf's user gave a title this shelf suggested.
+  record shelf-feedback {
+    item: media-ref,
+    title: string,
+    year: option<u32>,
+    rating: shelf-rating,
+    via: option<shelf-via>,
+  }
+}
+
+/// Host-implemented capabilities the guest may import. Each call is
+/// capability-checked server-side on every invocation; grants are never baked
+/// into the instance.
+interface host {
+  use types.{outbound-request, outbound-response, data-request, read-result,
+             list-request, list-result, watch-target, ensure-watched-result,
+             watch-state-target, connection, host-error,
+             library-item, favorite-target, ensure-favorite-result,
+             write-outcome, search-request, search-hit, media-add-target,
+             collection-attrs,
+             account-link, link-status, remote-account, kv-entry, kv-page,
+             sync-run-report};
+
+  /// Outbound HTTP request, subject to the plugin's net:http grant and the SSRF
+  /// egress gate. Requires net:http.
+  http-request: func(req: outbound-request) -> result<outbound-response, host-error>;
+
+  /// Read a curated projection of a domain resource. Requires data:read scoped
+  /// to the requested namespace.
+  data-read: func(req: data-request) -> result<read-result, host-error>;
+
+  /// Emit a diagnostic line into the plugin's activity log. Ungated — every
+  /// guest may narrate without a capability grant. `level` is one of
+  /// "debug" | "info" | "warn" | "error" (unrecognized values fall back to
+  /// "info"). Fire-and-forget: no return, never traps the guest.
+  log: func(level: string, message: string);
+
+  // ── 1.1.0 additions ──────────────────────────────────────────────────────
+
+  /// Read a per-plugin KV value. Returns `none` for a missing key. Requires
+  /// state:kv. Values are opaque UTF-8 strings to the host.
+  kv-get: func(key: string) -> result<option<string>, host-error>;
+
+  /// Upsert a per-plugin KV value (engine-native, last-write-wins). Requires
+  /// state:kv. Subject to per-plugin key-count and value-size quotas. Returns
+  /// `true` on success (the bool sidesteps unit-ok marshalling at the boundary).
+  kv-set: func(key: string, value: string) -> result<bool, host-error>;
+
+  /// Delete a per-plugin KV key (no-op if absent). Requires state:kv. Returns
+  /// `true` whether or not the key existed.
+  kv-delete: func(key: string) -> result<bool, host-error>;
+
+  /// Enumerate a cataloged namespace with cursor pagination. Requires data:read
+  /// scoped to the namespace. Cross-user namespaces are consent-scoped to users
+  /// with an active connection to the calling plugin (R21).
+  data-list: func(req: list-request) -> result<list-result, host-error>;
+
+  /// Mark an item watched for a user, idempotently, with host-side external-id
+  /// matching. Requires surfaces:write scoped to "playback:watched" and an
+  /// active connection to the target user (R21).
+  ensure-watched: func(target: watch-target) -> result<ensure-watched-result, host-error>;
+
+  /// Set watch state for a user, including clearing it. Requires the same
+  /// surfaces:write "playback:watched" scope as `ensure-watched`, which
+  /// remains for 1.1 guests.
+  set-watch-state: func(target: watch-state-target) -> result<ensure-watched-result, host-error>;
+
+  /// List the plugin's per-user connections (identity + status only, never a
+  /// token — R22). Requires users:connections.
+  connections-list: func() -> result<list<connection>, host-error>;
+
+  /// Outbound HTTP request authenticated by a connection: the host verifies the
+  /// connection belongs to the calling plugin, checks the request host against
+  /// the plugin's net:http grant (or an endpoint approved for the instance),
+  /// strips any guest-supplied Authorization header, and injects the bearer
+  /// token itself (R22). Requires net:http and
+  /// users:connections. The guest never sees the token.
+  connection-request: func(connection-id: string, req: outbound-request)
+      -> result<outbound-response, host-error>;
+
+  // ── 1.3.0 additions ──────────────────────────────────────────────────────
+
+  /// Add an item to a user's Favorites collection, idempotently, with
+  /// host-side external-id matching. Requires surfaces:write scoped to
+  /// "collections:favorite" and an active connection to the target user (R21).
+  /// Additive only: there is deliberately no remove counterpart, so a remote
+  /// service can never delete a user's local curation.
+  ensure-favorite: func(target: favorite-target) -> result<ensure-favorite-result, host-error>;
+
+  // ── 1.4.0 additions ──────────────────────────────────────────────────────
+
+  // Page functions act as the user of the current `on-http` call and return
+  // `denied` from any other handler. Writes need `surfaces:write` for their
+  // surface; the user may have to confirm them (`needs-confirmation`).
+
+  /// Search the user's library or the metadata catalog. Requires data:search.
+  search: func(req: search-request) -> result<list<search-hit>, host-error>;
+
+  /// Surface media:add. Guests get a request; users and admins a library add.
+  media-add: func(target: media-add-target) -> result<write-outcome, host-error>;
+
+  /// Surface collections:write.
+  collection-create: func(attrs: collection-attrs) -> result<write-outcome, host-error>;
+  collection-update: func(id: string, attrs: collection-attrs) -> result<write-outcome, host-error>;
+  collection-add-items: func(id: string, media-item-ids: list<string>) -> result<write-outcome, host-error>;
+  collection-remove-items: func(id: string, media-item-ids: list<string>) -> result<write-outcome, host-error>;
+
+  /// Surface playback:watched, for the acting user (`user-id` is ignored).
+  mark-watched-state: func(target: watch-state-target) -> result<write-outcome, host-error>;
+
+  /// Surface collections:favorite, for the acting user (`user-id` is ignored).
+  add-favorite: func(target: favorite-target) -> result<write-outcome, host-error>;
+
+  // ── 1.5.0 additions ──────────────────────────────────────────────────────
+
+  /// Account links of the calling instance (users:connections). Identity and
+  /// status only, never a token.
+  links-list: func() -> result<list<account-link>, host-error>;
+
+  /// Outbound request with the link's token injected by the host using the
+  /// manifest's connection.auth_header template (users:connections + net:http).
+  link-request: func(link-id: string, req: outbound-request) -> result<outbound-response, host-error>;
+
+  /// Records the remote accounts the plugin discovered, for mapping screens
+  /// and profile pages (users:connections). Does not create links.
+  propose-accounts: func(accounts: list<remote-account>) -> result<_, host-error>;
+
+  /// Stores a token the remote service minted for a link (users:connections).
+  set-link-token: func(link-id: string, token: string) -> result<_, host-error>;
+
+  /// Marks a link active/error/disabled with an optional message (users:connections).
+  set-link-status: func(link-id: string, status: link-status, message: option<string>) -> result<_, host-error>;
+
+  /// Up to 200 entries whose key starts with `prefix`, in key order (state:kv).
+  kv-list: func(prefix: string, cursor: option<string>) -> result<kv-page, host-error>;
+
+  /// Writes several entries in one transaction (state:kv).
+  kv-set-many: func(entries: list<kv-entry>) -> result<_, host-error>;
+
+  /// Records one sync run for the calling instance (ungated).
+  report-sync-run: func(run: sync-run-report) -> result<_, host-error>;
+}
+
+/// The guest's handlers. The SDK's #[mydia_plugin_sdk::plugin] macro implements this from a
+/// plain author-written function (plus an optional schedule handler).
+interface handler {
+  use types.{event, schedule-tick, setup-request, setup-screen, health,
+             shelf-request, shelf-item};
+
+  /// Handle one lifecycle event. Returns a small JSON result string the host
+  /// reads (e.g. {"delivered":true,"status":204}); an Err string is surfaced as
+  /// a plugin error.
+  on-event: func(evt: event) -> result<string, string>;
+
+  /// Handle a scheduled tick (U4). Invoked only for plugins whose manifest
+  /// declares a schedule. Optional at runtime: a 1.0 guest does not export it
+  /// and the host's schedule call fails soft. Returns a small JSON result
+  /// string; an Err string is surfaced as a plugin error.
+  on-schedule: func(tick: schedule-tick) -> result<string, string>;
+
+  /// 1.5.0: one step of a host-rendered setup wizard. The host calls "start"
+  /// first, then the returned screen's `step` with the operator's answers, or
+  /// "poll" while an external-auth screen is open.
+  setup: func(req: setup-request) -> result<setup-screen, string>;
+
+  /// 1.5.0: the instance's current health, for the admin card.
+  check-health: func() -> result<health, string>;
+
+  /// 1.6.0: fill one shelf the manifest declares. Invoked only for plugins
+  /// granted `surfaces:shelf`. Return an ordered list, best first; an empty
+  /// list means "nothing to suggest" and keeps whatever the shelf held. An
+  /// Err string is recorded as the shelf's last error and backs off.
+  fill-shelf: func(req: shelf-request) -> result<list<shelf-item>, string>;
+}
+
+/// A plugin page (`surfaces:page`). The host serves /plugins/<slug>/app/* by
+/// calling `on-http` as the signed-in user.
+interface page {
+  use types.{page-request, page-response};
+
+  on-http: func(req: page-request) -> result<page-response, string>;
+}
+
+/// The Mydia plugin world: a guest imports host capabilities and exports the
+/// event + schedule handlers, and optionally serves a page.
+world plugin {
+  import host;
+  export handler;
+  export page;
+}

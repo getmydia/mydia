@@ -1,7 +1,16 @@
 [workspace]
 resolver = "3"
 # Explicit list: every new crate must be added here.
-members = ["crates/kernel/core"]
+members = [
+    "crates/kernel/core",
+    "crates/shared/mydia_p2p_core",
+    "crates/shared/mydia_media_names",
+    "crates/shared/mydia_subsync",
+    "crates/shared/mydia_plugin_sdk",
+    "crates/shared/mydia_plugin_macros",
+]
+# Builds for wasm32-wasip2 only.
+exclude = ["crates/shared/cardigann_guest"]
 
 [workspace.package]
 edition = "2024"
