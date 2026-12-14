@@ -43,6 +43,9 @@ trap cleanup EXIT
 
 mkdir -p "$out"
 full=$(git -C "$repo" rev-parse "$commit^{commit}")
+# schema_migrations.inserted_at is pinned to the tracked commit's committer
+# date (UTC) so re-running produces identical files.
+pinned_ts=$(TZ=UTC git -C "$repo" log -1 --format=%cd --date=format-local:'%Y-%m-%d %H:%M:%S' "$full")
 git -C "$repo" worktree add --detach "$tmp/src" "$full"
 # mix.lock pins versions; copying deps avoids a network fetch.
 cp -a "$repo/deps" "$tmp/src/deps"
@@ -53,9 +56,11 @@ cp -a "$repo/deps" "$tmp/src/deps"
   MIX_ENV=test MIX_TEST_PARTITION=_baseline MIX_BUILD_PATH="$tmp/_build_sqlite" \
     mix do ecto.create, ecto.migrate
 )
-python3 -I - "$tmp/src/mydia_test_baseline.db" "$out/sqlite.sql" <<'PY'
+python3 -I - "$tmp/src/mydia_test_baseline.db" "$out/sqlite.sql" "$pinned_ts" <<'PY'
 import sqlite3, sys
-db, dest = sys.argv[1], sys.argv[2]
+db, dest, pinned = sys.argv[1], sys.argv[2], sys.argv[3]
+# Elixir stores utc_datetime on SQLite as ISO 8601 without zone, e.g. 2026-12-14T23:34:51
+pinned = pinned.replace(" ", "T")
 con = sqlite3.connect(db)
 lines = []
 for (sql,) in con.execute(
@@ -67,7 +72,7 @@ rows = con.execute(
     "SELECT version, inserted_at FROM schema_migrations ORDER BY version"
 ).fetchall()
 for version, inserted_at in rows:
-    ins = "NULL" if inserted_at is None else "'" + str(inserted_at).replace("'", "''") + "'"
+    ins = "NULL" if inserted_at is None else "'" + pinned + "'"
     lines.append(
         f"INSERT INTO schema_migrations (version, inserted_at) VALUES ({int(version)}, {ins});"
     )
@@ -96,17 +101,43 @@ done
     mix do ecto.create, ecto.migrate
 )
 pg_clean() {
-  # Drop session preamble (SET ..., set_config) and pg_dump 17.x \restrict
-  # guards, whose random token would make output non-reproducible.
-  grep -v -E '^(SET |SELECT pg_catalog\.set_config|\\restrict |\\unrestrict )' \
-    | cat -s
+  # Strip only pg_dump's header preamble: SET / set_config lines and the
+  # "-- Dumped from/by" version comments that precede the first "-- Name:" or
+  # "-- Data for Name:" marker. Body lines (e.g. "SET revision = ..." inside a
+  # function) are never touched. \restrict/\unrestrict guards (pg_dump 17.x,
+  # random token) are dropped wherever they appear.
+  awk '
+    /^\\(un)?restrict / { next }
+    !started && /^-- (Data for )?Name:/ { started = 1 }
+    !started && (/^SET / || /^SELECT pg_catalog\.set_config/ || /^-- Dumped (from|by) /) { next }
+    { print }
+  ' | cat -s
 }
 {
+  # LANGUAGE sql function bodies reference tables created later in the dump;
+  # pg_dump's own preamble disables body validation, so emit it explicitly.
+  echo "SET check_function_bodies = false;"
+  echo
   docker exec "$container" pg_dump -U postgres --schema-only --no-owner \
     --no-privileges --no-comments mydia_baseline | pg_clean
   docker exec "$container" pg_dump -U postgres --data-only --inserts \
     --no-owner --no-privileges --no-comments -t schema_migrations mydia_baseline | pg_clean
-} > "$out/postgres.sql"
+} | sed "s/^\(INSERT INTO public\.schema_migrations VALUES ([0-9]*, \)'[^']*'/\1'$pinned_ts'/" \
+  > "$out/postgres.sql"
+
+# ---- Verify both files load into empty databases ----------------------------
+python3 -I - "$out/sqlite.sql" <<'PY'
+import sqlite3, sys, tempfile, os
+with tempfile.TemporaryDirectory() as d:
+    con = sqlite3.connect(os.path.join(d, "verify.db"))
+    con.executescript(open(sys.argv[1]).read())
+    n = con.execute("SELECT count(*) FROM schema_migrations").fetchone()[0]
+    print(f"verify sqlite: loaded cleanly, {n} migrations")
+PY
+docker exec "$container" psql -U postgres -v ON_ERROR_STOP=1 -qc 'CREATE DATABASE mydia_verify'
+docker exec -i "$container" psql -U postgres -d mydia_verify -v ON_ERROR_STOP=1 -q \
+  < "$out/postgres.sql" >/dev/null
+echo "verify postgres: loaded cleanly, $(docker exec "$container" psql -U postgres -d mydia_verify -tAc 'SELECT count(*) FROM schema_migrations') migrations"
 
 # ---- BASELINE.toml ----------------------------------------------------------
 mig_count=$(grep -c '^INSERT INTO schema_migrations' "$out/sqlite.sql")
