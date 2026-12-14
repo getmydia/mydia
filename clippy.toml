@@ -5,3 +5,5 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-print-in-tests = true
 allow-dbg-in-tests = true
+# Product names used in prose docs; ".." keeps clippy's default list.
+doc-valid-idents = ["SQLite", "SeaORM", "PostgreSQL", ".."]
