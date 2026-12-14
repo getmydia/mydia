@@ -1,0 +1,4 @@
+/target
+junit.xml
+/web/dist
+/web/node_modules
