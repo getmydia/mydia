@@ -195,7 +195,11 @@ impl Library {
             .filter_map(|(owner, slots)| {
                 let newest = slots
                     .iter()
-                    .max_by_key(|(episode, first)| (*first, std::cmp::Reverse(*episode)))?;
+                    // On a tie, a slot matched to an episode wins over an
+                    // unmatched file, then the smaller episode id.
+                    .max_by_key(|(episode, first)| {
+                        (*first, episode.is_some(), std::cmp::Reverse(*episode))
+                    })?;
                 if newest.1 < since {
                     return None;
                 }

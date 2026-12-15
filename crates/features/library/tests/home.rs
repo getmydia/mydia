@@ -298,3 +298,22 @@ async fn restricted_user_home_hides_items() {
         assert_eq!(all.episodes_recent.len(), 2);
     }
 }
+
+#[tokio::test]
+async fn latest_episode_prefers_a_matched_slot_on_a_tie() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let show = fx.insert_show(Item::new("Show")).await;
+        let ep = fx.insert_episode(show, 1, None, true).await;
+        // An unmatched file of the show and an episode file, same second.
+        fx.insert_movie_file(show, file_at("2026-06-10T00:00:00Z"))
+            .await;
+        fx.insert_episode_file(&[ep], file_at("2026-06-10T00:00:00Z"))
+            .await;
+        let home = lib(db).home(&user()).await.unwrap();
+        let latest = home.recently_added_tv[0].latest_episode.as_ref();
+        assert_eq!(latest.map(|e| e.id), Some(ep), "{backend:?}");
+    }
+}

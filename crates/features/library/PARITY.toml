@@ -1210,7 +1210,7 @@ evidence = [
 
 [[entry]]
 id = "route:GET /calendar/feed/:token"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::calendar::ics_matches_golden_file",
     "mydia-library::calendar::calendar_feed_range_is_the_users_today",

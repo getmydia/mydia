@@ -218,6 +218,15 @@ fn days_after(date: NaiveDate, n: u64) -> NaiveDate {
     date.checked_add_days(Days::new(n)).unwrap_or(date)
 }
 
+/// The item's own type.
+fn kind_of(item: &media_items::Model) -> MediaKind {
+    if item.r#type == "movie" {
+        MediaKind::Movie
+    } else {
+        MediaKind::TvShow
+    }
+}
+
 /// Elixir `MediaFile.versions/0`: not trashed, not an extra.
 fn versions() -> Condition {
     Condition::all()
@@ -493,7 +502,7 @@ impl Library {
                     episode_number: Some(e.episode_number),
                     media_item_id: show.id.0,
                     media_item_title: show.title.clone(),
-                    media_item_type: MediaKind::TvShow,
+                    media_item_type: kind_of(show),
                     has_files,
                     has_downloads,
                     monitored: e.monitored == Some(true) && show.monitored == Some(true),
