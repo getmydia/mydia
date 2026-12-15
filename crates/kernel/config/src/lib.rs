@@ -117,17 +117,28 @@ impl Config {
         self.layers.section()
     }
 
-    /// The process environment this config was loaded with, for settings
-    /// that are not a single key, such as Elixir's indexed
+    /// The environment variables whose name starts with `prefix` (a
+    /// non-empty, specific prefix such as `"LIBRARY_PATH_"`), sorted by name,
+    /// for settings that are not a single key, such as Elixir's indexed
     /// `LIBRARY_PATH_<N>_*` variables. Registered keys resolve through
     /// [`resolve_def`](Self::resolve_def) instead.
-    pub fn env_vars(&self) -> &HashMap<String, String> {
-        &self.layers.env
+    pub fn env_with_prefix(&self, prefix: &str) -> BTreeMap<String, String> {
+        if prefix.is_empty() {
+            return BTreeMap::new();
+        }
+        self.layers
+            .env
+            .iter()
+            .filter(|(k, _)| k.starts_with(prefix))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
     }
 
     /// A top-level key of the YAML file as JSON (keys lowercased, as Elixir
     /// reads them), for list-valued settings such as `library_paths` that no
-    /// [`Section`] models. `None` when the file does not set it.
+    /// [`Section`] models. `None` when the file does not set it. Not for
+    /// secrets: the value is returned as written, never masked, so callers
+    /// must not log or serve keys that can hold credentials.
     pub fn yaml_raw(&self, key: &str) -> Option<serde_json::Value> {
         self.layers
             .yaml

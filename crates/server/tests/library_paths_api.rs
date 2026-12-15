@@ -167,8 +167,13 @@ async fn library_paths_api_gates_and_shapes() {
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{backend:?}");
         assert_eq!(body["error"], "Unauthorized");
 
-        // Any user lists, including the environment's path.
+        // Only admins see the full listing (paths, scan state, settings).
         let (status, body, _) = app.call("GET", BASE, None, &user).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        let guest = app.session("guest", Role::Guest).await;
+        let (status, _, _) = app.call("GET", BASE, None, &guest).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, body, _) = app.call("GET", BASE, None, &admin).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let list = body.as_array().unwrap();
         assert_eq!(list.len(), 1);
@@ -194,6 +199,21 @@ async fn library_paths_api_gates_and_shapes() {
         assert_eq!(body["category_paths"], json!({}));
         assert_eq!(body["scan_interval"], Value::Null);
         assert_eq!(body["read_only"], false);
+
+        // Any signed-in user gets the slim options: no path or settings.
+        for cookie in [&user, &guest] {
+            let (status, body, _) = app
+                .call("GET", &format!("{BASE}/options"), None, cookie)
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(
+                body,
+                json!([{"id": id, "label": "Films", "type": "movies"}]),
+                "runtime entries have no id and are left out"
+            );
+        }
+        let (status, _, _) = app.call("GET", &format!("{BASE}/options"), None, "").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
 
         // Validation errors are 422 in the kernel shape.
         let (status, body, _) = app.call("POST", BASE, Some(create), &admin).await;
@@ -300,8 +320,14 @@ async fn library_paths_are_in_the_openapi_document() {
         "/api/v1/settings/library-paths",
         "/api/v1/settings/library-paths/{id}",
         "/api/v1/settings/library-paths/{id}/default",
+        "/api/v1/settings/library-paths/options",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }
     assert!(doc["components"]["schemas"].get("LibraryPath").is_some());
+    assert!(
+        doc["components"]["schemas"]
+            .get("LibraryPathOption")
+            .is_some()
+    );
 }

@@ -499,6 +499,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/library-paths/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stored libraries as a filter offers them: id, label and type only. */
+        get: operations["options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/library-paths/{id}": {
         parameters: {
             query?: never;
@@ -751,6 +768,20 @@ export interface components {
             /** @description `movies`, `series` or `mixed`. */
             type?: string | null;
             write_nfo?: boolean | null;
+        };
+        /**
+         * @description A library as the media listings' filter offers it to any signed-in user:
+         *     no path, scan state or settings (`MediaLive.Index.assign_library_options/2`).
+         */
+        LibraryPathOption: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `LibraryPath.display_names/1`: the display name, with the path
+             *     appended when two options would otherwise share it.
+             */
+            label: string;
+            type: string;
         };
         LoginRequest: {
             password: string;
@@ -2054,6 +2085,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     create: {
@@ -2093,6 +2131,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SettingsErrorBody"];
                 };
+            };
+        };
+    };
+    options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPathOption"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

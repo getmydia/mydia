@@ -13,8 +13,8 @@ mod settings;
 pub use error::SettingsError;
 pub use general::{ConfigReloaded, InvalidRow, Settings, StoredRow};
 pub use library_paths::{
-    DefaultKind, LibraryPathInput, LibraryPathView, LibraryPaths, LibraryPathsChanged,
-    RUNTIME_ID_PREFIX, library_path_exists,
+    DefaultKind, LibraryPathInput, LibraryPathOption, LibraryPathView, LibraryPaths,
+    LibraryPathsChanged, RUNTIME_ID_PREFIX, library_path_exists,
 };
 pub use settings::{DEFAULT_LOCALE, LOCALES};
 

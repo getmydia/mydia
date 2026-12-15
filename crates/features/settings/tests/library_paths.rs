@@ -304,6 +304,15 @@ async fn create_validates_like_elixir() {
             invalid(svc.create(input(&dir("films"), "movies")).await),
             field("path", "has already been taken")
         );
+        // As in Elixir, the directory check comes before the unique check.
+        insert_row(db, "/gone/library", "movies", true, false).await;
+        assert_eq!(
+            invalid(
+                svc.create(input(Path::new("/gone/library"), "movies"))
+                    .await
+            ),
+            field("path", "directory does not exist")
+        );
         // A requested default the type cannot serve is the page's flash.
         let mut i = input(&dir("tv"), "series");
         i.default_for_movies = Some(true);
@@ -601,5 +610,31 @@ async fn library_path_exists_finds_only_stored_ids() {
         let id = insert_row(db, "/media/movies", "movies", true, false).await;
         assert!(library_path_exists(db, id).await.unwrap());
         assert!(!library_path_exists(db, Uuid::new_v4()).await.unwrap());
+    }
+}
+
+#[tokio::test]
+async fn options_are_slim_and_disambiguated() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let a = insert_row(db, "/disk1/Movies", "movies", true, false).await;
+        let b = insert_row(db, "/disk2/Movies", "movies", true, false).await;
+        let tv = insert_row(db, "/disk1/TV", "series", true, false).await;
+        let f = fixture(db, &[("TV_PATH", "/env/tv")], "").await;
+        let options = f.service.options().await.unwrap();
+        let got: Vec<(Uuid, &str, &str)> = options
+            .iter()
+            .map(|o| (o.id, o.label.as_str(), o.r#type.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (a, "Movies (/disk1/Movies)", "movies"),
+                (tv, "TV", "series"),
+                (b, "Movies (/disk2/Movies)", "movies"),
+            ],
+            "{backend:?}"
+        );
     }
 }

@@ -1,5 +1,7 @@
-//! REST under `/api/v1/settings/library-paths`: any signed-in user lists
-//! library paths; admins create, change, delete and pick defaults. Thin:
+//! REST under `/api/v1/settings/library-paths`: admins list, create,
+//! change, delete and pick defaults; any signed-in user gets the slim
+//! `/options` list the media filter needs (no paths or scan state, as
+//! Elixir's non-admin pages only show a label and a type). Thin:
 //! everything goes through [`LibraryPaths`]. Ids are UUIDs or, for paths the
 //! environment declares, `runtime::library_path::<path>` (percent-encode the
 //! slashes in a URL).
@@ -14,20 +16,24 @@ use serde::Deserialize;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::api::{ErrorBody, ErrorDetail};
-use crate::library_paths::{DefaultKind, LibraryPathInput, LibraryPathView, LibraryPaths};
+use crate::library_paths::{
+    DefaultKind, LibraryPathInput, LibraryPathOption, LibraryPathView, LibraryPaths,
+};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/library-paths", get(list).post(create))
+        .route("/library-paths/options", get(options))
         .route("/library-paths/{id}", patch(update).delete(delete))
         .route("/library-paths/{id}/default", post(set_default))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(list, create, update, delete, set_default),
+    paths(list, options, create, update, delete, set_default),
     components(schemas(
         LibraryPathView,
+        LibraryPathOption,
         LibraryPathInput,
         DefaultKind,
         SetDefaultRequest,
@@ -52,14 +58,32 @@ pub(crate) struct SetDefaultRequest {
     tag = "settings",
     responses(
         (status = 200, description = "Library paths", body = [LibraryPathView]),
-        (status = 401, description = "Not signed in")
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
     )
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
-    _user: CurrentUser,
+    _admin: AdminUser,
 ) -> Result<Json<Vec<LibraryPathView>>, ApiError> {
     Ok(Json(LibraryPaths::from_state(&state).list().await?))
+}
+
+/// Stored libraries as a filter offers them: id, label and type only.
+#[utoipa::path(
+    get,
+    path = "/library-paths/options",
+    tag = "settings",
+    responses(
+        (status = 200, description = "Library options", body = [LibraryPathOption]),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn options(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+) -> Result<Json<Vec<LibraryPathOption>>, ApiError> {
+    Ok(Json(LibraryPaths::from_state(&state).options().await?))
 }
 
 /// Creates a library path. The directory must exist and be readable (an

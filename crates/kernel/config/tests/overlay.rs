@@ -163,14 +163,15 @@ async fn pg() -> Option<TestDb> {
 async fn raw_env_and_yaml_list_accessors() {
     let t = TestDb::migrated(Backend::Sqlite).await;
     let yaml = "LIBRARY_PATHS:\n  - path: /a\n    type: movies\n";
-    let (o, _d) = opts(yaml, &[("LIBRARY_PATH_1_PATH", "/b")]);
+    let (o, _d) = opts(yaml, &[("LIBRARY_PATH_1_PATH", "/b"), ("PORT", "4000")]);
     let cfg = load(&o, t.db()).await.unwrap();
+    let vars = cfg.env_with_prefix("LIBRARY_PATH_");
+    assert_eq!(vars.len(), 1, "{vars:?}");
     assert_eq!(
-        cfg.env_vars()
-            .get("LIBRARY_PATH_1_PATH")
-            .map(String::as_str),
+        vars.get("LIBRARY_PATH_1_PATH").map(String::as_str),
         Some("/b")
     );
+    assert!(cfg.env_with_prefix("").is_empty());
     assert_eq!(
         cfg.yaml_raw("library_paths"),
         Some(serde_json::json!([{"path": "/a", "type": "movies"}]))

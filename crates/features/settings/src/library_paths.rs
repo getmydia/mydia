@@ -215,6 +215,17 @@ impl From<library_paths::Model> for LibraryPathView {
     }
 }
 
+/// A library as the media listings' filter offers it to any signed-in user:
+/// no path, scan state or settings (`MediaLive.Index.assign_library_options/2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct LibraryPathOption {
+    pub id: Uuid,
+    /// `LibraryPath.display_names/1`: the display name, with the path
+    /// appended when two options would otherwise share it.
+    pub label: String,
+    pub r#type: String,
+}
+
 /// `LibraryPath.display_name/1`: the name, else the folder name, else the path.
 fn display_name(path: &str, name: Option<&str>) -> String {
     if let Some(name) = name.filter(|n| !n.is_empty()) {
@@ -398,7 +409,7 @@ fn yaml_entries(config: &Config) -> Vec<RawEntry> {
 /// schema and `RuntimeConfig.map_to_library_path/1` drop them before the
 /// listing, so they are not read here. Indices are in variable-name order.
 fn env_entries(config: &Config) -> Vec<RawEntry> {
-    let env = config.env_vars();
+    let env = config.env_with_prefix("LIBRARY_PATH_");
     let mut indices: Vec<&str> = env
         .keys()
         .filter_map(|k| k.strip_prefix("LIBRARY_PATH_"))
@@ -662,6 +673,38 @@ impl LibraryPaths {
         Ok(out)
     }
 
+    /// The listing's stored libraries (runtime entries have no id a media
+    /// file can reference, so Elixir leaves them out too), labelled for a
+    /// filter.
+    pub async fn options(&self) -> Result<Vec<LibraryPathOption>, SettingsError> {
+        let stored: Vec<LibraryPathView> = self
+            .list()
+            .await?
+            .into_iter()
+            .filter(|p| !p.id.starts_with(RUNTIME_ID_PREFIX))
+            .collect();
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for p in &stored {
+            *counts.entry(p.display_name.as_str()).or_default() += 1;
+        }
+        Ok(stored
+            .iter()
+            .filter_map(|p| {
+                let id = Uuid::parse_str(&p.id).ok()?;
+                let label = if counts.get(p.display_name.as_str()).copied() > Some(1) {
+                    format!("{} ({})", p.display_name, p.path)
+                } else {
+                    p.display_name.clone()
+                };
+                Some(LibraryPathOption {
+                    id,
+                    label,
+                    r#type: p.r#type.clone(),
+                })
+            })
+            .collect())
+    }
+
     /// Whether a `library_paths` row has this id.
     pub async fn exists(&self, id: Uuid) -> Result<bool, SettingsError> {
         library_path_exists(&self.db, id).await
@@ -671,6 +714,7 @@ impl LibraryPaths {
     /// asks for.
     pub async fn create(&self, input: LibraryPathInput) -> Result<LibraryPathView, SettingsError> {
         let draft = self.validate(None, &input).await?;
+        self.before_save(None, &draft).await?;
         let now = UtcSeconds::new(self.clock.now());
         let id = Uuid::new_v4();
         let model = library_paths::ActiveModel {
@@ -739,6 +783,7 @@ impl LibraryPaths {
                 ));
             }
         }
+        self.before_save(Some(&row), &draft).await?;
         let now = UtcSeconds::new(self.clock.now());
         let model = library_paths::ActiveModel {
             id: sea_orm::ActiveValue::Unchanged(row.id),
@@ -917,7 +962,23 @@ impl LibraryPaths {
                 ));
             }
         }
-        // unique_constraint(:path)
+        // The page's directory check, on the path the save would store.
+        check_directory(&path).await?;
+        Ok(d)
+    }
+
+    /// The checks Elixir reaches only at the save, after the directory check
+    /// and (on update) the file sample: `unique_constraint(:path)` (a
+    /// pre-check here; a racing insert still maps through
+    /// [`unique_violation`]), then a requested default the type cannot
+    /// serve (Elixir saves first and then flashes this; checking before the
+    /// save leaves nothing half-done).
+    async fn before_save(
+        &self,
+        row: Option<&library_paths::Model>,
+        d: &Draft,
+    ) -> Result<(), SettingsError> {
+        let path = d.path.clone().unwrap_or_default();
         let mut taken = library_paths::Entity::find().filter(library_paths::Column::Path.eq(&path));
         if let Some(r) = row {
             taken = taken.filter(library_paths::Column::Id.ne(r.id));
@@ -925,15 +986,11 @@ impl LibraryPaths {
         if taken.count(self.db.conn()).await? > 0 {
             return Err(SettingsError::invalid("path", "has already been taken"));
         }
-
-        // The page's directory check, on the path the save would store.
-        check_directory(&path).await?;
-        // A requested default the type cannot serve. Elixir saves first and
-        // then flashes this; checking first leaves nothing half-done.
+        let kind = d.r#type.clone().unwrap_or_default();
         if d.new_defaults.iter().any(|k| !k.serves(&kind)) {
             return Err(SettingsError::invalid("", INCOMPATIBLE));
         }
-        Ok(d)
+        Ok(())
     }
 
     fn changed(&self) {
