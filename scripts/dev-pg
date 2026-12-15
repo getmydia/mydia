@@ -74,13 +74,15 @@ do_start() {
   chmod 700 "$SOCK"
   if [ ! -f "$DATA/PG_VERSION" ]; then
     rm -rf "$DATA"
-    detached initdb -D "$DATA" --auth=trust -U postgres -E UTF8 --no-instructions >>"$LOG" 2>&1 ||
+    # --no-sync / fsync=off: a dev server's data is disposable, and fsync
+    # makes initdb take ~8 s instead of ~0.3 s on btrfs.
+    detached initdb -D "$DATA" --auth=trust -U postgres -E UTF8 --no-instructions --no-sync >>"$LOG" 2>&1 ||
       die "initdb failed, see $LOG"
   fi
   # pg_ctl hands -o to sh, so the socket dir is single-quoted.
   detached pg_ctl -D "$DATA" -l "$LOG" -w -t 60 \
-    -o "-c listen_addresses=127.0.0.1 -p $MYDIA_PG_PORT -k '$SOCK'" start >/dev/null 2>&1 ||
-    die "postgres failed to start, see $LOG"
+    -o "-c listen_addresses=127.0.0.1 -p $MYDIA_PG_PORT -k '$SOCK' -c fsync=off" start >/dev/null 2>&1 ||
+    die "postgres failed to start ($(grep -E 'FATAL|ERROR' "$LOG" | tail -n1)), see $LOG"
   printf '%s\n' "$WT_ROOT" >"$SOCK/root"
   head -n1 "$DATA/postmaster.pid" >"$SOCK/pid"
 }

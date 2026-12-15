@@ -35,6 +35,10 @@ __mydia_dev_env() {
     echo "mydia: port $PORT is in use; if not by this worktree, set PORT in .dev/env.local" >&2
   fi
 
+  if [ "${MYDIA_DEV_NO_SEED-}" != 1 ] && [ "$WT_IS_MAIN" = 0 ] && [ ! -e "$WT_ROOT/target" ]; then
+    "$MYDIA_SCRIPTS/worktree-seed" || true
+  fi
+
   # dev-pg reports its own failures; the shell stays usable without Postgres.
   if [ "${MYDIA_DEV_NO_PG-}" != 1 ] && command -v pg_ctl >/dev/null; then
     "$MYDIA_SCRIPTS/dev-pg" ensure || true

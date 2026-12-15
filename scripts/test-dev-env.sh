@@ -297,6 +297,94 @@ test_pg_follows_port_change() {
   assert_eq "$(psql "$(url_of "$T/main")" -XAtqc 'select 1')" 1 "select 1 on the new port"
 }
 
+# ── worktree-seed ─────────────────────────────────────────────────────────────
+
+make_main_target() { # repo
+  mkdir -p "$1/target/debug/deps" "$1/target/debug/incremental/x"
+  echo rlib >"$1/target/debug/deps/a.rlib"
+  echo inc >"$1/target/debug/incremental/x/y"
+}
+
+seed_in() { # dir: prints worktree-seed's output (stdout and stderr)
+  (cd "$1" && "$SCRIPTS/worktree-seed" 2>&1)
+}
+
+can_reflink() { # dir
+  echo probe >"$1/.reflink-src"
+  cp --reflink=always "$1/.reflink-src" "$1/.reflink-dst" 2>/dev/null
+  local rc=$?
+  rm -f "$1/.reflink-src" "$1/.reflink-dst"
+  return "$rc"
+}
+
+test_seed_copies_or_explains() {
+  make_repo "$T/main"
+  make_main_target "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  local out
+  out="$(seed_in "$T/wt-a")"
+  assert_eq "$(grep -c . <<<"$out")" 1 "one line of output"
+  if can_reflink "$T"; then
+    assert_contains "$out" "mydia: seeded target/debug from" message
+    assert_eq "$(cat "$T/wt-a/target/debug/deps/a.rlib")" rlib "copied artifact"
+    [ ! -e "$T/wt-a/target/debug/incremental" ] || fail "incremental/ was copied"
+  else
+    assert_contains "$out" "filesystem cannot reflink" message
+    [ ! -e "$T/wt-a/target" ] || fail "target/ created without reflink"
+  fi
+}
+
+test_seed_skips_during_build() {
+  make_repo "$T/main"
+  make_main_target "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  flock "$T/main/target/debug/.cargo-lock" sleep 5 &
+  local holder=$!
+  sleep 0.5
+  local out
+  out="$(seed_in "$T/wt-a")"
+  kill "$holder" 2>/dev/null || true
+  assert_contains "$out" "a build is running in the main checkout" message
+  [ ! -e "$T/wt-a/target" ] || fail "target/ created during a build"
+}
+
+test_seed_never_in_main() {
+  make_repo "$T/main"
+  make_main_target "$T/main"
+  assert_contains "$(seed_in "$T/main")" "this is the main checkout" message
+}
+
+test_seed_without_main_target() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  assert_contains "$(seed_in "$T/wt-a")" "main checkout has no target/debug" message
+}
+
+test_seed_leaves_no_partial() {
+  can_reflink "$T" || return 0
+  [ "$(id -u)" != 0 ] || return 0 # root reads mode-000 files
+  make_repo "$T/main"
+  make_main_target "$T/main"
+  echo b >"$T/main/target/debug/deps/b"
+  chmod 000 "$T/main/target/debug/deps/b"
+  make_worktree "$T/main" "$T/wt-a"
+  local out
+  out="$(seed_in "$T/wt-a")"
+  chmod 644 "$T/main/target/debug/deps/b"
+  assert_contains "$out" "mydia: not seeding target/" message
+  [ ! -e "$T/wt-a/target" ] || fail "partial target/ left behind"
+  [ -z "$(ls -d "$T/wt-a/.dev"/seed-* 2>/dev/null)" ] || fail "seed temp dir left behind"
+}
+
+test_dev_env_seeds_new_worktree() {
+  can_reflink "$T" || return 0
+  make_repo "$T/main"
+  make_main_target "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" WT_ROOT >/dev/null 2>&1
+  [ -f "$T/wt-a/target/debug/deps/a.rlib" ] || fail "dev-env did not seed"
+}
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 cleanup_case() { # stop any postgres a case left behind, then remove its dirs
@@ -335,6 +423,7 @@ main() {
       echo "ok $c"
     else
       echo "FAIL $c: $(tail -n 5 <<<"$err")"
+      find "$T" -path '*/.dev/pg/log' -exec tail -n 3 {} + 2>/dev/null | sed 's/^/  pg log: /'
       failed=1
     fi
     cleanup_case

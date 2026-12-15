@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Seeds a new worktree's target/debug from the main checkout's, by reflink
+# (copy-on-write: seconds, and no extra space until files diverge), so its
+# first build is incremental rather than cold. incremental/ is left out: it is
+# per-checkout and most of the size. Run by scripts/dev-env when target/ is
+# missing; prints exactly one line and always exits 0.
+set -euo pipefail
+
+# shellcheck source=lib/worktree.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/worktree.sh"
+
+skip() {
+  echo "mydia: not seeding target/: $*" >&2
+  exit 0
+}
+
+wt_identity || skip "not a git checkout"
+[ "$WT_IS_MAIN" != 1 ] || skip "this is the main checkout"
+[ ! -e "$WT_ROOT/target" ] || skip "target/ already exists"
+src="$WT_MAIN_ROOT/target/debug"
+[ -d "$src" ] || skip "main checkout has no target/debug"
+# Cargo holds flock(2) on .cargo-lock while it builds.
+if [ -e "$src/.cargo-lock" ] && ! flock -n "$src/.cargo-lock" true; then
+  skip "a build is running in the main checkout"
+fi
+
+tmp="$MYDIA_DEV_STATE/seed-$$"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/debug"
+
+probe="$(find "$src" -path "$src/incremental" -prune -o -type f -print -quit)"
+if [ -n "$probe" ] && ! cp --reflink=always "$probe" "$tmp/.probe" 2>/dev/null; then
+  skip "filesystem cannot reflink"
+fi
+rm -f "$tmp/.probe"
+
+shopt -s dotglob nullglob
+for entry in "$src"/*; do
+  case "${entry##*/}" in
+    incremental | .cargo-lock) continue ;;
+  esac
+  if ! err="$(cp -a --reflink=always "$entry" "$tmp/debug/" 2>&1)"; then
+    skip "copy failed: $(head -n1 <<<"$err")"
+  fi
+done
+
+mkdir -p "$WT_ROOT/target"
+# -T: if another shell seeded first, fail instead of nesting debug/debug.
+mv -T "$tmp/debug" "$WT_ROOT/target/debug" 2>/dev/null || skip "target/ already exists"
+echo "mydia: seeded target/debug from $src" >&2
