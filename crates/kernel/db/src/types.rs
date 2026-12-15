@@ -7,6 +7,8 @@
 //! | [`UtcMicros`]    | `utc_datetime_usec` | `2026-08-18T21:01:36.123456Z` | `timestamp`    |
 //! | [`NaiveSeconds`] | `naive_datetime`    | `2026-08-18T21:01:36`         | `timestamp(0)` |
 //! | [`JsonMap`]      | `map`               | compact JSON text             | `jsonb`        |
+//! | [`DbDate`]       | `date`              | `2026-08-18`                  | `date`         |
+//! | [`TextArray`]    | `{:array, :string}` | JSON array text `["a","b"]`   | `text[]`/`varchar[]` |
 //!
 //! Booleans need no codec: SeaORM's `bool` is INTEGER 0/1 on SQLite already.
 //! Postgres timestamps are `without time zone` and hold UTC.
@@ -51,15 +53,36 @@
 //! Caveat: these values report `Value::Enum` to code that inspects [`Value`]s.
 //! Inside SeaORM only `ActiveEnum` handling looks at that variant, and it
 //! passes such values through unchanged.
+//!
+//! # Arrays: the one backend-dependent encoding
+//!
+//! [`TextArray`] cannot use one text for both backends: Elixir stores a JSON
+//! array on SQLite (`["a","b"]`), and Postgres only parses its own array
+//! literal (`{"a","b"}`); no built-in cast turns JSON into `text[]`. The type
+//! name is the catalog name `_text`, because `SeaQuery` quotes it (`$1::"_text"`)
+//! and `"text[]"` is not a type. So a [`TextArray`] carries the encoding it
+//! binds with:
+//!
+//! - read from a row: the row's backend, so read-modify-write needs nothing;
+//! - built with [`TextArray::new`]: JSON (SQLite). Entities with array columns
+//!   re-encode set values in `ActiveModelBehavior::before_save` with
+//!   [`encode_for_backend`], which covers `insert`, `update` and `save`.
+//!
+//! Writes that bypass `before_save` (`Entity::insert`, `insert_many`,
+//! `update_many`) and filters on an array column bind JSON, which Postgres
+//! rejects ("malformed array literal"): they fail loudly, never store a wrong
+//! encoding. Encoding equality is ignored by `PartialEq`.
 
 use std::borrow::Cow;
 
-use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
 use sea_orm::sea_query::{
     ArrayType, ColumnType, Enum, EnumTypeName, Nullable, OptionEnum, ValueType, ValueTypeErr,
 };
+use sea_orm::sqlx::Row as _;
 use sea_orm::{
-    ColIdx, DbErr, IntoActiveValue, QueryResult, TryFromU64, TryGetError, TryGetable, Value,
+    ActiveValue, ColIdx, DbBackend, DbErr, IntoActiveValue, QueryResult, TryFromU64, TryGetError,
+    TryGetable, Value,
 };
 
 /// A UUID primary or foreign key (Ecto `binary_id`).
@@ -81,6 +104,97 @@ pub struct NaiveSeconds(pub NaiveDateTime);
 /// Ecto `map`: any JSON value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JsonMap(pub serde_json::Value);
+
+/// Ecto `date`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DbDate(pub NaiveDate);
+
+/// Ecto `{:array, :string}`. See the module docs: the encoding it binds with
+/// depends on the backend, so new values must pass through
+/// [`encode_for_backend`] before a Postgres write.
+#[derive(Clone, Debug, Default)]
+pub struct TextArray {
+    items: Vec<String>,
+    postgres: bool,
+}
+
+impl TextArray {
+    /// An array that binds as JSON until [`encode_for_backend`] says otherwise.
+    pub fn new(items: Vec<String>) -> Self {
+        TextArray {
+            items,
+            postgres: false,
+        }
+    }
+
+    /// The elements.
+    pub fn items(&self) -> &[String] {
+        &self.items
+    }
+
+    /// The elements, by value.
+    pub fn into_items(self) -> Vec<String> {
+        self.items
+    }
+
+    /// The same elements, bound in `backend`'s encoding.
+    #[must_use]
+    pub fn for_backend(mut self, backend: DbBackend) -> Self {
+        self.postgres = backend == DbBackend::Postgres;
+        self
+    }
+}
+
+impl From<Vec<String>> for TextArray {
+    fn from(items: Vec<String>) -> Self {
+        TextArray::new(items)
+    }
+}
+
+impl PartialEq for TextArray {
+    fn eq(&self, other: &Self) -> bool {
+        self.items == other.items
+    }
+}
+
+impl Eq for TextArray {}
+
+impl std::hash::Hash for TextArray {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.items.hash(state);
+    }
+}
+
+/// An array column value ([`TextArray`] or `Option<TextArray>`).
+pub trait ArrayColumn {
+    /// Re-encodes the value for `backend`.
+    fn encode_for(&mut self, backend: DbBackend);
+}
+
+impl ArrayColumn for TextArray {
+    fn encode_for(&mut self, backend: DbBackend) {
+        self.postgres = backend == DbBackend::Postgres;
+    }
+}
+
+impl ArrayColumn for Option<TextArray> {
+    fn encode_for(&mut self, backend: DbBackend) {
+        if let Some(v) = self {
+            v.encode_for(backend);
+        }
+    }
+}
+
+/// Re-encodes a set array column for `backend`. Call it for every array
+/// column in the entity's `ActiveModelBehavior::before_save`.
+pub fn encode_for_backend<T: ArrayColumn + Into<Value>>(
+    value: &mut ActiveValue<T>,
+    backend: DbBackend,
+) {
+    if let ActiveValue::Set(v) | ActiveValue::Unchanged(v) = value {
+        v.encode_for(backend);
+    }
+}
 
 /// The per-type parts of a codec; [`impl_codec!`] builds the SeaORM traits.
 trait TextCodec: Sized {
@@ -197,6 +311,111 @@ impl TextCodec for JsonMap {
     }
 }
 
+impl TextCodec for DbDate {
+    const PG_TYPE: &'static str = "date";
+    fn column_type() -> ColumnType {
+        ColumnType::Date
+    }
+    fn encode(&self) -> String {
+        self.0.format("%Y-%m-%d").to_string()
+    }
+    fn decode(text: &str) -> Option<Self> {
+        NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().map(DbDate)
+    }
+    fn get_pg<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
+        <NaiveDate as TryGetable>::try_get_by(res, idx).map(DbDate)
+    }
+}
+
+impl TextCodec for TextArray {
+    // The catalog name of `text[]`; assignable to `varchar[]` columns too.
+    const PG_TYPE: &'static str = "_text";
+    fn column_type() -> ColumnType {
+        ColumnType::Array(std::sync::Arc::new(ColumnType::Text))
+    }
+    fn encode(&self) -> String {
+        if self.postgres {
+            pg_array_literal(&self.items)
+        } else {
+            serde_json::Value::from(self.items.clone()).to_string()
+        }
+    }
+    fn decode(text: &str) -> Option<Self> {
+        if let Ok(items) = serde_json::from_str::<Vec<String>>(text) {
+            return Some(TextArray::new(items));
+        }
+        parse_pg_array_literal(text).map(|items| TextArray {
+            items,
+            postgres: true,
+        })
+    }
+    fn get_pg<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
+        let Some(row) = res.try_as_pg_row() else {
+            return Err(TryGetError::DbErr(DbErr::Type("not a Postgres row".into())));
+        };
+        match row.try_get::<Option<Vec<String>>, _>(idx.as_sqlx_postgres_index()) {
+            Ok(Some(items)) => Ok(TextArray {
+                items,
+                postgres: true,
+            }),
+            Ok(None) => Err(TryGetError::Null(format!("{idx:?}"))),
+            Err(err) => Err(TryGetError::DbErr(DbErr::Type(format!(
+                "column {idx:?}: cannot decode as TextArray: {err}"
+            )))),
+        }
+    }
+}
+
+/// `{"a","b \"c\""}`: every element quoted, `\` and `"` backslash-escaped.
+fn pg_array_literal(items: &[String]) -> String {
+    let quoted: Vec<String> = items
+        .iter()
+        .map(|s| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")))
+        .collect();
+    format!("{{{}}}", quoted.join(","))
+}
+
+/// Parses a one-dimensional Postgres array literal of non-NULL elements.
+fn parse_pg_array_literal(text: &str) -> Option<Vec<String>> {
+    let inner = text.trim().strip_prefix('{')?.strip_suffix('}')?;
+    let mut items = Vec::new();
+    let mut chars = inner.chars().peekable();
+    if chars.peek().is_none() {
+        return Some(items);
+    }
+    loop {
+        while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        let mut item = String::new();
+        if chars.next_if_eq(&'"').is_some() {
+            loop {
+                match chars.next()? {
+                    '"' => break,
+                    '\\' => item.push(chars.next()?),
+                    c => item.push(c),
+                }
+            }
+        } else {
+            while let Some(c) = chars.next_if(|c| *c != ',') {
+                if matches!(c, '{' | '}' | '"') {
+                    return None;
+                }
+                item.push(c);
+            }
+            item.truncate(item.trim_end().len());
+            if item.eq_ignore_ascii_case("NULL") {
+                return None;
+            }
+        }
+        items.push(item);
+        while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        match chars.next() {
+            None => return Some(items),
+            Some(',') => {}
+            Some(_) => return None,
+        }
+    }
+}
+
 fn type_name<T: TextCodec>() -> EnumTypeName {
     EnumTypeName::from(T::PG_TYPE)
 }
@@ -280,7 +499,15 @@ macro_rules! impl_codec {
     )*};
 }
 
-impl_codec!(DbUuid, UtcSeconds, UtcMicros, NaiveSeconds, JsonMap);
+impl_codec!(
+    DbUuid,
+    UtcSeconds,
+    UtcMicros,
+    NaiveSeconds,
+    JsonMap,
+    DbDate,
+    TextArray,
+);
 
 /// UUID keys are never generated from an auto-increment id.
 impl TryFromU64 for DbUuid {
@@ -335,6 +562,71 @@ mod tests {
             Some(UtcMicros(at(123_456)))
         );
         assert_eq!(UtcSeconds::decode("not a date"), None);
+    }
+
+    #[test]
+    fn date_encoding() {
+        let d = DbDate(NaiveDate::from_ymd_opt(2026, 8, 1).unwrap());
+        assert_eq!(d.encode(), "2026-08-01");
+        assert_eq!(DbDate::decode("2026-08-01"), Some(d));
+        assert_eq!(DbDate::decode("2026-08-01T00:00:00Z"), None);
+    }
+
+    #[test]
+    fn array_encodings() {
+        let items = vec!["a".to_owned(), r#"b "q" \ ,{}"#.to_owned(), String::new()];
+        let json = TextArray::new(items.clone());
+        assert_eq!(json.encode(), r#"["a","b \"q\" \\ ,{}",""]"#);
+        let pg = json.clone().for_backend(DbBackend::Postgres);
+        assert_eq!(pg.encode(), r#"{"a","b \"q\" \\ ,{}",""}"#);
+        assert_eq!(json, pg, "equality ignores the encoding");
+        for text in [json.encode(), pg.encode()] {
+            assert_eq!(
+                TextArray::decode(&text).map(TextArray::into_items),
+                Some(items.clone())
+            );
+        }
+        assert_eq!(TextArray::new(vec![]).encode(), "[]");
+        assert_eq!(
+            TextArray::new(vec![])
+                .for_backend(DbBackend::Postgres)
+                .encode(),
+            "{}"
+        );
+        assert_eq!(
+            TextArray::decode("{}").map(TextArray::into_items),
+            Some(vec![])
+        );
+        assert_eq!(
+            TextArray::decode("{a, b}").map(TextArray::into_items),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        assert_eq!(TextArray::decode("{a,NULL}"), None);
+        assert_eq!(TextArray::decode("[1,2]"), None);
+        assert_eq!(TextArray::decode("not an array"), None);
+    }
+
+    #[test]
+    fn encode_for_backend_reencodes_set_values() {
+        let mut v = ActiveValue::Set(TextArray::new(vec!["a".to_owned()]));
+        encode_for_backend(&mut v, DbBackend::Postgres);
+        let Some(Value::Enum(OptionEnum::Some(e))) = v.into_value() else {
+            panic!("not an enum value");
+        };
+        assert_eq!((&*e.type_name, &*e.value), ("_text", r#"{"a"}"#));
+        let mut none: ActiveValue<Option<TextArray>> = ActiveValue::Set(None);
+        encode_for_backend(&mut none, DbBackend::Postgres);
+        assert_eq!(none, ActiveValue::Set(None));
+    }
+
+    #[test]
+    fn utc_micros_reads_sqlite_trigger_format() {
+        // `strftime('%Y-%m-%d %H:%M:%f', 'now')`, written by the
+        // `media_item_revisions` triggers.
+        assert_eq!(
+            UtcMicros::decode("2026-08-18 21:01:36.123"),
+            Some(UtcMicros(at(123_000)))
+        );
     }
 
     #[test]

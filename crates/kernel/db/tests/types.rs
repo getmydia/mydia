@@ -9,7 +9,7 @@
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, backends};
-use mydia_db::types::{DbUuid, JsonMap, NaiveSeconds, UtcMicros, UtcSeconds};
+use mydia_db::types::{DbDate, DbUuid, JsonMap, NaiveSeconds, TextArray, UtcMicros, UtcSeconds};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, Statement,
 };
@@ -288,5 +288,208 @@ async fn utc_seconds_truncates_subseconds() {
             Backend::Postgres => "2026-08-18 21:01:36",
         };
         assert_eq!(at.as_deref(), Some(want), "{backend:?}");
+    }
+}
+
+mod arrays {
+    use mydia_db::types::{DbDate, DbUuid, TextArray, encode_for_backend};
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "codec_scratch_arrays")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: DbUuid,
+        pub day: DbDate,
+        pub opt_day: Option<DbDate>,
+        pub tags: TextArray,
+        pub opt_tags: Option<TextArray>,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    #[async_trait::async_trait]
+    impl ActiveModelBehavior for ActiveModel {
+        async fn before_save<C: ConnectionTrait>(
+            mut self,
+            db: &C,
+            _insert: bool,
+        ) -> Result<Self, DbErr> {
+            encode_for_backend(&mut self.tags, db.get_database_backend());
+            encode_for_backend(&mut self.opt_tags, db.get_database_backend());
+            Ok(self)
+        }
+    }
+}
+
+const DAY: &str = "2026-08-18";
+
+async fn create_arrays_table(db: &TestDb) {
+    let sql = match db.db().backend() {
+        Backend::Sqlite => {
+            "CREATE TABLE codec_scratch_arrays (
+                id TEXT PRIMARY KEY NOT NULL,
+                day DATE NOT NULL,
+                opt_day DATE,
+                tags TEXT DEFAULT ('[]') NOT NULL,
+                opt_tags TEXT
+            )"
+        }
+        Backend::Postgres => {
+            "CREATE TABLE codec_scratch_arrays (
+                id uuid PRIMARY KEY NOT NULL,
+                day date NOT NULL,
+                opt_day date,
+                tags text[] DEFAULT ARRAY[]::text[] NOT NULL,
+                opt_tags character varying(255)[]
+            )"
+        }
+    };
+    db.db()
+        .conn()
+        .execute_unprepared(sql)
+        .await
+        .expect("create arrays scratch table");
+}
+
+async fn raw_arrays_row(db: &TestDb) -> Vec<Option<String>> {
+    let conn = db.db().conn();
+    let sql = match db.db().backend() {
+        Backend::Sqlite => "SELECT day, opt_day, tags, opt_tags FROM codec_scratch_arrays",
+        Backend::Postgres => {
+            "SELECT day::text, opt_day::text, tags::text, opt_tags::text FROM codec_scratch_arrays"
+        }
+    };
+    let row = conn
+        .query_one_raw(Statement::from_string(conn.get_database_backend(), sql))
+        .await
+        .expect("select raw row")
+        .expect("one row");
+    (0..4)
+        .map(|i| row.try_get_by_index::<Option<String>>(i).unwrap())
+        .collect()
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+fn day() -> DbDate {
+    DbDate(NaiveDate::from_ymd_opt(2026, 8, 18).unwrap())
+}
+
+#[tokio::test]
+async fn dates_and_arrays_read_elixir_format() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        create_arrays_table(&db).await;
+        let (tags, opt_tags) = match backend {
+            Backend::Sqlite => (r#"'["a","b c"]'"#, "'[]'"),
+            Backend::Postgres => (r#"'{a,"b c"}'"#, "'{}'"),
+        };
+        db.db()
+            .conn()
+            .execute_unprepared(&format!(
+                "INSERT INTO codec_scratch_arrays (id, day, tags, opt_tags) \
+                 VALUES ('{ID}', '{DAY}', {tags}, {opt_tags})"
+            ))
+            .await
+            .expect("insert raw elixir row");
+
+        let rows = arrays::Entity::find()
+            .all(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: read through entity: {e}"));
+        assert_eq!(
+            rows,
+            vec![arrays::Model {
+                id: id(),
+                day: day(),
+                opt_day: None,
+                tags: TextArray::new(strings(&["a", "b c"])),
+                opt_tags: Some(TextArray::new(vec![])),
+            }],
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn dates_and_arrays_write_elixir_format() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        create_arrays_table(&db).await;
+
+        let model = arrays::Model {
+            id: id(),
+            day: day(),
+            opt_day: Some(day()),
+            tags: TextArray::new(strings(&["a", r#"q"\"#])),
+            opt_tags: Some(TextArray::new(strings(&["x"]))),
+        };
+        let inserted = arrays::ActiveModel::from(model.clone())
+            .reset_all()
+            .insert(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: insert through entity: {e}"));
+        assert_eq!(inserted, model, "{backend:?}: returned model");
+
+        let expected = match backend {
+            Backend::Sqlite => [DAY, DAY, r#"["a","q\"\\"]"#, r#"["x"]"#],
+            Backend::Postgres => [DAY, DAY, r#"{a,"q\"\\"}"#, "{x}"],
+        };
+        let expected: Vec<Option<String>> = expected.map(|s| Some(s.to_owned())).into();
+        assert_eq!(raw_arrays_row(&db).await, expected, "{backend:?}");
+
+        // A model read back updates without re-encoding by hand.
+        let read = arrays::Entity::find_by_id(id())
+            .one(db.db().conn())
+            .await
+            .unwrap()
+            .expect("row");
+        let mut active: arrays::ActiveModel = read.into();
+        active.tags = Set(TextArray::new(vec![]));
+        active.opt_tags = Set(None);
+        active.opt_day = Set(None);
+        active
+            .update(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: update: {e}"));
+        let empty = match backend {
+            Backend::Sqlite => "[]",
+            Backend::Postgres => "{}",
+        };
+        assert_eq!(
+            raw_arrays_row(&db).await,
+            vec![Some(DAY.to_owned()), None, Some(empty.to_owned()), None],
+            "{backend:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn array_write_bypassing_before_save_fails_on_postgres() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        create_arrays_table(&db).await;
+        let active = arrays::ActiveModel::from(arrays::Model {
+            id: id(),
+            day: day(),
+            opt_day: None,
+            tags: TextArray::new(strings(&["a"])),
+            opt_tags: None,
+        })
+        .reset_all();
+        let result = arrays::Entity::insert(active).exec(db.db().conn()).await;
+        match backend {
+            Backend::Sqlite => {
+                result.unwrap_or_else(|e| panic!("sqlite insert: {e}"));
+            }
+            Backend::Postgres => {
+                let err = result.expect_err("JSON bound to text[] must be rejected");
+                assert!(err.to_string().contains("malformed array literal"), "{err}");
+            }
+        }
     }
 }
