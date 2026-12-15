@@ -99,3 +99,11 @@ print_stdout = "warn"
 print_stderr = "warn"
 undocumented_unsafe_blocks = "warn"
 allow_attributes_without_reason = "warn"
+
+# Line tables keep backtraces' file:line while cutting target/ size by 2-3x.
+# Full debug info on demand: CARGO_PROFILE_DEV_DEBUG=true.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

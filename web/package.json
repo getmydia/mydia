@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@catppuccin/palette": "^1.8.0",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
