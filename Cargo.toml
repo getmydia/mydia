@@ -47,11 +47,14 @@ async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query"] }
 base64 = "0.22"
 bcrypt = "0.19"
+chacha20poly1305 = { version = "0.11", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 chrono-tz = "0.10"
 figment = { version = "0.10", default-features = false, features = ["yaml"] }
 futures-core = "0.3"
+hmac = "0.13"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 rand = "0.9"
 regex = "1"
 sea-orm = { version = "2.0.4", default-features = false, features = [
@@ -71,6 +74,9 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha1 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false }
+subtle = { version = "2", default-features = false }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "macros", "sync"] }

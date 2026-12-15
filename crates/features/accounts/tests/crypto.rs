@@ -11,6 +11,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use mydia_accounts::crypto::jwt::{Issuer, JwtError};
 use mydia_accounts::crypto::limiter::RateLimiter;
+use mydia_accounts::crypto::totp::{self, Code};
 use mydia_accounts::crypto::{api_key, password};
 use mydia_core::clock::FixedClock;
 use serde_json::{Map, Value};
@@ -393,4 +394,147 @@ fn limiter_sweep_drops_only_expired_buckets() {
         l.record_failure("long", Duration::from_hours(2));
     }
     assert!(!l.check("long", 10, Duration::from_hours(2)));
+}
+
+// --- TOTP ------------------------------------------------------------------
+
+fn totp_secret(f: &Value) -> Vec<u8> {
+    let hex = s(f, "totp_secret_hex");
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn totp_time(f: &Value) -> i64 {
+    f["totp_time"].as_i64().unwrap()
+}
+
+#[test]
+fn decrypts_elixir_totp_secret() {
+    let f = fixture();
+    let secret = totp::decrypt_secret(s(&f, "totp_secret_encrypted"), s(&f, "secret_key_base"));
+    assert_eq!(secret, Some(totp_secret(&f)));
+}
+
+#[test]
+fn wrong_secret_key_base_does_not_decrypt() {
+    let f = fixture();
+    let token = s(&f, "totp_secret_encrypted");
+    assert_eq!(
+        totp::decrypt_secret(token, "some-other-secret-key-base"),
+        None
+    );
+    // Tampered, truncated or foreign tokens never decrypt either.
+    let base = s(&f, "secret_key_base");
+    let mut tampered = token.to_owned();
+    let last = tampered.pop().unwrap();
+    tampered.push(if last == 'A' { 'B' } else { 'A' });
+    assert_eq!(totp::decrypt_secret(&tampered, base), None);
+    assert_eq!(totp::decrypt_secret(&token[..20], base), None);
+    assert_eq!(totp::decrypt_secret(&token[4..], base), None);
+    assert_eq!(totp::decrypt_secret("XCP.!!!", base), None);
+    assert_eq!(totp::decrypt_secret("", base), None);
+}
+
+#[test]
+fn accepts_current_and_previous_step() {
+    let f = fixture();
+    let secret = totp_secret(&f);
+    let t = totp_time(&f);
+    // Anywhere inside the step, the current and previous codes match.
+    for now in [at(t), at(t + 29)] {
+        assert_eq!(
+            totp::check(&secret, s(&f, "totp_code"), None, now),
+            Some(at(t))
+        );
+        assert_eq!(
+            totp::check(&secret, s(&f, "totp_code_previous"), None, now),
+            Some(at(t - 30))
+        );
+    }
+    // Two steps back is too old; a step ahead is not accepted.
+    assert_eq!(
+        totp::check(&secret, s(&f, "totp_code_previous"), None, at(t + 30)),
+        None
+    );
+    assert_eq!(
+        totp::check(&secret, s(&f, "totp_code"), None, at(t - 1)),
+        None
+    );
+    assert_eq!(totp::check(&secret, "000000", None, at(t)), None);
+    assert_eq!(totp::check(&secret, "", None, at(t)), None);
+}
+
+#[test]
+fn rejects_replayed_step() {
+    let f = fixture();
+    let secret = totp_secret(&f);
+    let t = totp_time(&f);
+    let code = s(&f, "totp_code");
+    let step = totp::check(&secret, code, None, at(t + 5)).unwrap();
+    assert_eq!(totp::check(&secret, code, Some(step), at(t + 5)), None);
+    // A later last_used blocks it too; an earlier one does not.
+    assert_eq!(totp::check(&secret, code, Some(at(t + 1)), at(t + 5)), None);
+    assert_eq!(
+        totp::check(&secret, code, Some(at(t - 1)), at(t + 5)),
+        Some(at(t))
+    );
+    // Last used at the previous step: the current code is still fine, the
+    // previous one is a replay.
+    let prev = s(&f, "totp_code_previous");
+    assert_eq!(totp::check(&secret, prev, Some(at(t - 30)), at(t)), None);
+    assert_eq!(
+        totp::check(&secret, code, Some(at(t - 30)), at(t)),
+        Some(at(t))
+    );
+}
+
+#[test]
+fn matches_rfc_6238_sha1_vectors() {
+    // RFC 6238 appendix B, SHA-1, truncated to the last 6 digits.
+    let secret = b"12345678901234567890";
+    for (time, code) in [
+        (59, "287082"),
+        (1_111_111_109, "081804"),
+        (1_234_567_890, "005924"),
+        (2_000_000_000, "279037"),
+    ] {
+        let step = time / 30 * 30;
+        assert_eq!(
+            totp::check(secret, code, None, at(time)),
+            Some(at(step)),
+            "time {time}"
+        );
+    }
+}
+
+#[test]
+fn normalizes_codes() {
+    assert_eq!(totp::normalize("123 456"), Code::Totp("123456".into()));
+    assert_eq!(totp::normalize(" 123-456\n"), Code::Totp("123456".into()));
+    assert_eq!(
+        totp::normalize("ABCDE-23456"),
+        Code::Recovery("abcde23456".into())
+    );
+    assert_eq!(totp::normalize("12345"), Code::Invalid);
+    assert_eq!(totp::normalize("1234567"), Code::Invalid);
+    // 0, 1, 8 and 9 are not base32 lowercase digits.
+    assert_eq!(totp::normalize("abcde01890"), Code::Invalid);
+    assert_eq!(totp::normalize("１２３４５６"), Code::Invalid);
+    assert_eq!(totp::normalize(""), Code::Invalid);
+}
+
+#[test]
+fn recovery_code_verifies_against_elixir_hash() {
+    let f = fixture();
+    let Code::Recovery(code) = totp::normalize("ABCDE 23456") else {
+        panic!("not a recovery code");
+    };
+    assert_eq!(code, s(&f, "recovery_code"));
+    assert!(password::verify(&code, Some(s(&f, "recovery_code_hash"))));
+    assert!(!password::verify(
+        "abcde23457",
+        Some(s(&f, "recovery_code_hash"))
+    ));
 }

@@ -12,22 +12,28 @@ fast-hash = []
 
 [dependencies]
 argon2.workspace = true
+base64.workspace = true
 bcrypt.workspace = true
+chacha20poly1305.workspace = true
 chrono.workspace = true
+hmac.workspace = true
 jsonwebtoken.workspace = true
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-http = { path = "../../kernel/http" }
+pbkdf2.workspace = true
 rand.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+subtle.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time"] }
 uuid.workspace = true
 
 [dev-dependencies]
-base64.workspace = true
 mydia-accounts = { path = ".", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 regex.workspace = true

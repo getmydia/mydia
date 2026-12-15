@@ -1,0 +1,134 @@
+//! TOTP second factor, as Elixir's `Mydia.Accounts.Totp`.
+//!
+//! Secrets are stored in `users.totp_secret` as Plug.Crypto
+//! `MessageEncryptor` tokens: `"XCP." <> base64url_nopad(iv[24] ‖ tag[16] ‖
+//! ciphertext)`, XChaCha20-Poly1305 with AAD `"A128GCM"`. The key is
+//! `Plug.Crypto.KeyGenerator.generate(secret_key_base, "user totp secret")`:
+//! PBKDF2-HMAC-SHA256, 1000 iterations, 32 bytes.
+//!
+//! Codes are RFC 6238 (HMAC-SHA1, 6 digits, 30 s step), as `NimbleTOTP`. The
+//! current and previous steps are accepted; a step at or before the last
+//! accepted one is a replay.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use chacha20poly1305::aead::array::Array;
+use chacha20poly1305::{AeadInOut, KeyInit, XChaCha20Poly1305};
+use chrono::{DateTime, Utc};
+use hmac::{Hmac, Mac};
+use sha1::Sha1;
+use sha2::Sha256;
+use subtle::ConstantTimeEq;
+
+/// Plug.Crypto's token prefix for XChaCha20-Poly1305 messages.
+const TOKEN_PREFIX: &str = "XCP.";
+/// `MessageEncryptor`'s default additional authenticated data.
+const AAD: &[u8] = b"A128GCM";
+/// `@encryption_salt` in `Mydia.Accounts.Totp`.
+const ENCRYPTION_SALT: &[u8] = b"user totp secret";
+/// `Plug.Crypto.KeyGenerator` defaults.
+const KDF_ITERATIONS: u32 = 1000;
+const IV_LEN: usize = 24;
+const TAG_LEN: usize = 16;
+/// Step length in seconds.
+const PERIOD: i64 = 30;
+const DIGITS: usize = 6;
+
+/// A second-factor code as typed, classified by [`normalize`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Code {
+    /// Six digits.
+    Totp(String),
+    /// Ten lowercase base32 characters (`xxxxx-xxxxx` without the dash),
+    /// checked with bcrypt against the unused `user_recovery_codes.code_hash`.
+    Recovery(String),
+    Invalid,
+}
+
+/// Decrypts a stored TOTP secret. Returns `None` for any token that does not
+/// decrypt under `secret_key_base`: malformed, tampered, or encrypted under
+/// another key (Elixir logs that case as a rotated `SECRET_KEY_BASE`).
+pub fn decrypt_secret(token: &str, secret_key_base: &str) -> Option<Vec<u8>> {
+    let body = URL_SAFE_NO_PAD
+        .decode(token.strip_prefix(TOKEN_PREFIX)?)
+        .ok()?;
+    if body.len() < IV_LEN + TAG_LEN {
+        return None;
+    }
+    let (iv, rest) = body.split_at(IV_LEN);
+    let (tag, ciphertext) = rest.split_at(TAG_LEN);
+
+    let mut key = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(
+        secret_key_base.as_bytes(),
+        ENCRYPTION_SALT,
+        KDF_ITERATIONS,
+        &mut key,
+    );
+    let cipher = XChaCha20Poly1305::new(&key.into());
+    let nonce = Array::try_from(iv).ok()?;
+    let tag = Array::try_from(tag).ok()?;
+    let mut plain = ciphertext.to_vec();
+    cipher
+        .decrypt_inout_detached(&nonce, AAD, plain.as_mut_slice().into(), &tag)
+        .ok()?;
+    Some(plain)
+}
+
+/// Checks `code` against the current step of `now` and the one before it.
+/// Steps at or before `last_used` are skipped. Returns the matched step's
+/// start time, to be stored as the new `totp_last_used_at`.
+pub fn check(
+    secret: &[u8],
+    code: &str,
+    last_used: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    let current = now.timestamp().div_euclid(PERIOD) * PERIOD;
+    [current, current - PERIOD]
+        .into_iter()
+        .filter(|&step| last_used.is_none_or(|used| step > used.timestamp()))
+        .find(|&step| {
+            generate(secret, step)
+                .is_some_and(|expected| bool::from(expected.as_bytes().ct_eq(code.as_bytes())))
+        })
+        .and_then(|step| DateTime::from_timestamp(step, 0))
+}
+
+/// The RFC 6238 code for the step containing unix time `time`, as
+/// `NimbleTOTP.verification_code(secret, time: time)`. `None` before 1970.
+fn generate(secret: &[u8], time: i64) -> Option<String> {
+    let counter = u64::try_from(time.div_euclid(PERIOD)).ok()?;
+    let mut mac = Hmac::<Sha1>::new_from_slice(secret).ok()?;
+    mac.update(&counter.to_be_bytes());
+    let digest = mac.finalize().into_bytes();
+    let offset = usize::from(digest[digest.len() - 1] & 0x0f);
+    let word = u32::from_be_bytes([
+        digest[offset],
+        digest[offset + 1],
+        digest[offset + 2],
+        digest[offset + 3],
+    ]) & 0x7fff_ffff;
+    Some(format!("{:0DIGITS$}", word % 1_000_000))
+}
+
+/// Strips whitespace and `-`, lowercases, and classifies the result, as
+/// Elixir's `normalize_code/1` and `code_kind/1`.
+pub fn normalize(code: &str) -> Code {
+    let normalized: String = code
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect::<String>()
+        .to_lowercase();
+    if normalized.len() == DIGITS && normalized.bytes().all(|b| b.is_ascii_digit()) {
+        Code::Totp(normalized)
+    } else if normalized.len() == 10
+        && normalized
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || (b'2'..=b'7').contains(&b))
+    {
+        Code::Recovery(normalized)
+    } else {
+        Code::Invalid
+    }
+}

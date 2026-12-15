@@ -2781,17 +2781,23 @@ dependencies = [
  "argon2",
  "base64 0.22.1",
  "bcrypt",
+ "chacha20poly1305",
  "chrono",
+ "hmac",
  "jsonwebtoken",
  "mydia-accounts",
  "mydia-core",
  "mydia-db",
  "mydia-http",
+ "pbkdf2",
  "rand 0.9.5",
  "regex",
  "sea-orm",
  "serde",
  "serde_json",
+ "sha1",
+ "sha2",
+ "subtle",
  "thiserror 2.0.21",
  "tokio",
  "uuid",
@@ -3735,6 +3741,16 @@ checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
  "getrandom 0.4.4",
  "phc",
+]
+
+[[package]]
+name = "pbkdf2"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
+dependencies = [
+ "digest",
+ "hmac",
 ]
 
 [[package]]

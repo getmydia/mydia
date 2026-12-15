@@ -19,6 +19,11 @@
 defmodule GenAuthFixtures do
   @user_id "11111111-1111-4111-8111-111111111111"
   @password "correct horse"
+  # RFC 6238 appendix B's SHA-1 seed: 20 bytes.
+  @totp_secret "12345678901234567890"
+  # A step boundary (1_700_000_010 = 56_666_667 * 30).
+  @totp_time 1_700_000_010
+  @recovery_code "abcde23456"
   @fixture_out Path.expand("../crates/features/accounts/tests/fixtures/auth.json", __DIR__)
 
   def user, do: %Mydia.Accounts.User{id: @user_id}
@@ -65,6 +70,7 @@ defmodule GenAuthFixtures do
       Mydia.Auth.Guardian.encode_and_sign(user(), %{}, ttl: {-1, :hour})
 
     api_key = generate_api_key()
+    endpoint = Application.fetch_env!(:mydia, MydiaWeb.Endpoint)
 
     fixture = %{
       "elixir_commit" => "870a9ecb0",
@@ -85,7 +91,19 @@ defmodule GenAuthFixtures do
       # Test config: t_cost 1, m_cost 8.
       "api_key_hash" => Argon2.hash_pwd_salt(api_key),
       # Production defaults: t_cost 3, m_cost 16 (65536 KiB), parallelism 4.
-      "api_key_hash_prod_params" => Argon2.hash_pwd_salt(api_key, t_cost: 3, m_cost: 16)
+      "api_key_hash_prod_params" => Argon2.hash_pwd_salt(api_key, t_cost: 3, m_cost: 16),
+      # TOTP: the test endpoint's secret_key_base, a raw secret (hex), its
+      # encrypted form as stored in users.totp_secret, and the codes for the
+      # step at totp_time and the step before it.
+      "secret_key_base" => endpoint[:secret_key_base],
+      "totp_secret_hex" => Base.encode16(@totp_secret, case: :lower),
+      "totp_secret_encrypted" => Mydia.Accounts.Totp.encrypt(@totp_secret),
+      "totp_time" => @totp_time,
+      "totp_code" => NimbleTOTP.verification_code(@totp_secret, time: @totp_time),
+      "totp_code_previous" => NimbleTOTP.verification_code(@totp_secret, time: @totp_time - 30),
+      # A normalized recovery code and its user_recovery_codes.code_hash.
+      "recovery_code" => @recovery_code,
+      "recovery_code_hash" => Bcrypt.hash_pwd_salt(@recovery_code)
     }
 
     File.mkdir_p!(Path.dirname(@fixture_out))
