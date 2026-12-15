@@ -54,6 +54,13 @@ const LOGIN_USERNAME_MAX: u32 = 10;
 /// `ApiKeyRateLimiter` defaults, used for API keys and calendar feed tokens.
 const KEY_WINDOW: Duration = Duration::from_hours(1);
 const KEY_MAX: u32 = 10;
+/// Argon2 API-key verifications allowed to run at once, process-wide. A
+/// production verification uses 64 MiB (m=65536), so this bounds the memory
+/// a burst of API-key requests can take to about 256 MiB.
+const ARGON2_CONCURRENCY: usize = 4;
+static ARGON2_PERMITS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(ARGON2_CONCURRENCY);
+
 /// Longest username bucket key kept verbatim; longer ones are hashed so an
 /// attacker cannot grow the limiter with huge keys.
 const MAX_KEY_CHARS: usize = 64;
@@ -276,7 +283,11 @@ impl AccountsAuthenticator {
         let user_id = user.id.0;
         if self.accounts.has_second_factor(&user).await? {
             // Nothing is signed in and the limits are not reset until the
-            // second factor is accepted.
+            // second factor is accepted. As in Elixir, a correct password
+            // records nothing either: this request's reservations are
+            // released, so the code step gets the full per-user budget.
+            self.limiter.release(&ip_key, LOGIN_WINDOW);
+            self.limiter.release(&user_key, LOGIN_WINDOW);
             let (pending, _) =
                 self.issuer
                     .issue_typed(PENDING_TOTP, user_id, Map::new(), PENDING_TTL, self.now());
@@ -418,12 +429,15 @@ impl AccountsAuthenticator {
         ip: IpAddr,
     ) -> Result<Option<Principal>, AuthFailure> {
         let bucket = format!("api_key_ip:{ip}");
-        // Counted before any lookup or Argon2 work; a success resets it.
-        if !self.limiter.reserve(&bucket, KEY_MAX, KEY_WINDOW) {
+        // Check, then record only failures (`ApiAuth`): a valid key is never
+        // limited while other requests with it are in flight. Argon2 work is
+        // bounded by `ARGON2_PERMITS` instead.
+        if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
             return Err(AuthFailure::RateLimited);
         }
         // A value that cannot be a key never reaches the database.
         if !api_key::is_well_formed(key) {
+            self.limiter.record_failure(&bucket, KEY_WINDOW);
             return Err(AuthFailure::InvalidApiKey);
         }
         let user_id = match self.accounts.verify_api_key(key).await {
@@ -434,6 +448,7 @@ impl AccountsAuthenticator {
             }
         };
         let Some(user_id) = user_id else {
+            self.limiter.record_failure(&bucket, KEY_WINDOW);
             return Err(AuthFailure::InvalidApiKey);
         };
         self.limiter.reset(&bucket);
@@ -623,6 +638,12 @@ impl Accounts {
             return Ok(None);
         }
         let key = key.to_owned();
+        // Each production verification holds 64 MiB; at most
+        // `ARGON2_CONCURRENCY` run at once, process-wide.
+        let _permit = ARGON2_PERMITS
+            .acquire()
+            .await
+            .map_err(|err| AccountsError::Hash(err.to_string()))?;
         let found = tokio::task::spawn_blocking(move || {
             candidates
                 .into_iter()

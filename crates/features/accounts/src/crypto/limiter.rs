@@ -92,6 +92,19 @@ impl RateLimiter {
         self.bump(bucket, window) <= max
     }
 
+    /// Takes back one attempt counted by [`reserve`](Self::reserve) whose
+    /// outcome turned out not to count (it neither failed nor succeeded).
+    /// Never goes below zero; a missing or expired bucket is left alone.
+    pub fn release(&self, bucket: &str, window: Duration) {
+        let now = self.now();
+        let mut buckets = self.lock();
+        if let Some(b) = buckets.get_mut(bucket)
+            && !b.expired(now, secs(window))
+        {
+            b.attempts = b.attempts.saturating_sub(1);
+        }
+    }
+
     /// Forgets `bucket` (after a successful attempt).
     pub fn reset(&self, bucket: &str) {
         self.lock().remove(bucket);

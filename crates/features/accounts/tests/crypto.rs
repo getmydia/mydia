@@ -538,3 +538,25 @@ fn recovery_code_verifies_against_elixir_hash() {
         Some(s(&f, "recovery_code_hash"))
     ));
 }
+
+#[test]
+fn limiter_release_takes_back_one_reservation() {
+    let clock = Arc::new(FixedClock::new(at(1_700_000_000)));
+    let l = RateLimiter::new(clock.clone());
+    let window = Duration::from_mins(15);
+    for _ in 0..10 {
+        assert!(l.reserve("u", 10, window));
+    }
+    l.release("u", window);
+    assert!(l.reserve("u", 10, window));
+    assert!(!l.reserve("u", 10, window));
+    // Never below zero, and a missing bucket stays missing.
+    l.reset("u");
+    l.release("u", window);
+    assert!(l.is_empty());
+    assert!(l.reserve("v", 1, window));
+    l.release("v", window);
+    l.release("v", window);
+    assert!(l.reserve("v", 1, window));
+    assert!(!l.reserve("v", 1, window));
+}

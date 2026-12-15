@@ -641,14 +641,14 @@ async fn login_with_totp_requires_second_step() {
             "Sign-in expired, please try again",
         );
 
-        // Ten attempts per user in 900 s, each counted before it is checked
-        // (the replay above counted, so start a fresh window). The password
-        // step counts too and is not reset while a second factor is pending,
-        // so it leaves nine code attempts.
+        // Ten code attempts per user in 900 s, each counted before it is
+        // checked (the replay above counted, so start a fresh window). A
+        // correct password with a second factor pending records nothing, as
+        // in Elixir, so all ten remain for the code step.
         app.clock.advance(TimeDelta::seconds(901));
         let res = app.login("alice", "password1").await;
         let pending = res.cookie("mydia_pending_2fa").unwrap();
-        for _ in 0..9 {
+        for _ in 0..10 {
             let res = app
                 .json(
                     "POST",
@@ -865,6 +865,30 @@ async fn api_key_auth_via_header_and_query_updates_last_used() {
                 .unwrap();
             assert_eq!(principal.method, AuthMethod::ApiKey);
             assert_eq!(principal.role, Role::User);
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_requests_with_a_valid_api_key_are_not_limited() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.create_user("alice", Role::User, "password1").await;
+        let (_, key) = insert_api_key(&app, user, true, false, None).await;
+        let mut tasks = tokio::task::JoinSet::new();
+        for _ in 0..20 {
+            let router = app.router.clone();
+            let key = key.clone();
+            tasks.spawn(async move {
+                let req = Request::get("/api/v1/accounts/me")
+                    .header("x-api-key", key)
+                    .body(Body::empty())
+                    .unwrap();
+                router.oneshot(req).await.unwrap().status()
+            });
+        }
+        while let Some(status) = tasks.join_next().await {
+            assert_eq!(status.unwrap(), StatusCode::OK);
         }
     }
 }
