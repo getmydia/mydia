@@ -373,7 +373,7 @@ async fn change_own_password_checks_current() {
             accounts
                 .change_own_password(user.id, "wrong-pass", "newpass12", "newpass12")
                 .await,
-            "current_password",
+            "",
             "Current password is incorrect",
         );
         assert_invalid(

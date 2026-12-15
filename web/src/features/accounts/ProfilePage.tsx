@@ -5,6 +5,13 @@ import { type User, meQuery, useBootstrap, useMe } from "../../app/auth";
 import { resolveLocale, setLocale, useT } from "../../i18n";
 import { errorMessage } from "./messages";
 
+/** A server error body's message; anything else (a network error) is not shown raw. */
+class ApiFailure extends Error {
+  constructor(message: string | undefined, cause: unknown) {
+    super(message ?? "", { cause });
+  }
+}
+
 type Flash = { kind: "info" | "error"; text: string };
 type Prefs = Record<string, unknown>;
 
@@ -172,7 +179,7 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
       const { data, error } = await api.PATCH("/api/v1/accounts/me", {
         body: { display_name: displayName.trim(), avatar_url: avatarUrl.trim() },
       });
-      if (error || !data) throw new Error(errorMessage(error) ?? "failed", { cause: error });
+      if (error || !data) throw new ApiFailure(errorMessage(error), error);
       return data;
     },
     onSuccess: (user) => {
@@ -180,7 +187,7 @@ function ProfileForm({ me, onFlash }: { me: User; onFlash: (f: Flash) => void })
       setError(null);
       onFlash({ kind: "info", text: t("Profile updated successfully") });
     },
-    onError: (e: Error) => setError(e.message),
+    onError: (e: Error) => setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred")),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -231,14 +238,14 @@ function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone: () =>
       const { error, response } = await api.POST("/api/v1/accounts/me/password", {
         body: { current_password: current, password: next, password_confirmation: confirm },
       });
-      if (!response.ok) throw new Error(errorMessage(error) ?? "failed", { cause: error });
+      if (!response.ok) throw new ApiFailure(errorMessage(error), error);
     },
     onSuccess: onDone,
     onError: (e: Error) => {
       // The API prefixes the field name; Elixir's flash does not.
-      if (e.message.includes("Current password is incorrect")) setError(t("Current password is incorrect"));
+      if (e.message === "Current password is incorrect") setError(t("Current password is incorrect"));
       else if (e.message.includes("does not match new password")) setError(t("does not match new password"));
-      else setError(e.message);
+      else setError(e instanceof ApiFailure && e.message ? e.message : t("An error occurred"));
     },
   });
   const submit = (e: FormEvent) => {
@@ -472,11 +479,6 @@ export function ProfilePage() {
 
             <div className="form-control mt-6 w-full">
               <span className="label-text mb-1 font-medium">{t("Language")}</span>
-              <Hint>
-                {t(
-                  "Automatic follows your browser. Percentages show how much of Mydia is translated; the rest stays in English.",
-                )}
-              </Hint>
               <label>
                 <span className="label-text mb-1 block">{t("Interface language")}</span>
                 <select

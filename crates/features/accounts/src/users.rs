@@ -515,10 +515,7 @@ impl Accounts {
             .await?
             .ok_or(AccountsError::NotFound)?;
         if !verify_password(current.to_owned(), user.password_hash).await {
-            return Err(AccountsError::invalid(
-                "current_password",
-                "Current password is incorrect",
-            ));
+            return Err(AccountsError::invalid("", "Current password is incorrect"));
         }
         if new_password.trim().is_empty() {
             return Err(AccountsError::invalid("password", BLANK));

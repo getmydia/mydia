@@ -73,10 +73,7 @@ test("wrong_current_password_shows_error", async () => {
       "POST /api/v1/accounts/me/password": {
         status: 422,
         body: {
-          error: {
-            code: "invalid",
-            message: "current_password Current password is incorrect",
-          },
+          error: { code: "invalid", message: "Current password is incorrect" },
         },
       },
     }),
@@ -154,4 +151,13 @@ test("theme_slot_and_clock_changes_send_preference_deltas", async () => {
   await waitFor(() => expect(document.documentElement.dataset.radius).toBe("sharp"));
   const bodies = calls.filter((c) => c.method === "PATCH").map((c) => c.body);
   expect(bodies).toEqual([{ light_theme: "nord" }, { clock_format: "24" }, { radius: "sharp" }]);
+});
+
+test("network_failure_shows_generic_error", async () => {
+  stubApi(base());
+  renderApp("/profile");
+  await screen.findByRole("heading", { name: "Profile & Preferences" });
+  vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+  fillPasswords("password123", "newpassword1", "newpassword1");
+  expect(await screen.findByRole("alert")).toHaveTextContent("An error occurred");
 });
