@@ -2906,10 +2906,12 @@ dependencies = [
 name = "mydia-downloads"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
  "mydia-config",
  "mydia-db",
  "mydia-http",
+ "mydia-library",
  "sea-orm",
  "serde_json",
  "tokio",
@@ -2980,15 +2982,22 @@ dependencies = [
 name = "mydia-library"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "axum",
  "chrono",
  "mydia-config",
  "mydia-core",
  "mydia-db",
  "mydia-http",
+ "regex",
  "sea-orm",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "unicode-normalization",
+ "utoipa",
  "uuid",
 ]
 

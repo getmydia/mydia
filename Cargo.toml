@@ -84,6 +84,7 @@ time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["rt", "macros", "sync"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tracing = "0.1"
+unicode-normalization = "0.1"
 tower = { version = "0.5", default-features = false, features = ["util"] }
 tower-http = { version = "0.6", default-features = false, features = ["trace"] }
 url = "2"

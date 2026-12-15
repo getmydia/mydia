@@ -399,6 +399,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Movies and TV shows the caller may see (sidebar counts). */
+        get: operations["library_get_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of movies or TV shows the caller may see, with availability,
+         *     resolutions, size and episode counts, plus figures over every match.
+         */
+        get: operations["library_list_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -693,6 +730,36 @@ export interface components {
             description?: string | null;
             value: string;
         };
+        /**
+         * @description A row's availability. `monitored` is whether anything is chasing it,
+         *     which for a show also needs a monitored episode (see [`for_series`]).
+         */
+        LibraryAvailability: {
+            monitored: boolean;
+            state: components["schemas"]["LibraryStatus"];
+        };
+        /** @description Movie and show counts a principal can see. */
+        LibraryCounts: {
+            /** Format: int64 */
+            movies: number;
+            /** Format: int64 */
+            tv_shows: number;
+        };
+        /**
+         * @description A show's x/y episode count: of the expected episodes (aired, or already
+         *     on disk) in the status scope, how many have a file.
+         */
+        LibraryEpisodeCount: {
+            /** Format: int64 */
+            downloaded: number;
+            /** Format: int64 */
+            expected: number;
+        };
+        /**
+         * @description `movie` or `tv_show`.
+         * @enum {string}
+         */
+        LibraryMediaKind: "movie" | "tv_show";
         /** @description A library path as the admin page and library listings show it. */
         LibraryPath: {
             auto_import: boolean;
@@ -782,6 +849,88 @@ export interface components {
              */
             label: string;
             type: string;
+        };
+        /**
+         * @description The quality filter values Elixir's listing offers, matched by height.
+         * @enum {string}
+         */
+        LibraryQuality: "720p" | "1080p" | "2160p";
+        /** @description One listing card. */
+        LibraryRow: {
+            /**
+             * Format: date-time
+             * @description When the newest content arrived, else when the item was added.
+             */
+            added_at: string;
+            category?: string | null;
+            /** @description `metadata.content_rating`. */
+            content_rating?: string | null;
+            episode_count?: null | components["schemas"]["LibraryEpisodeCount"];
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description TV shows: the latest episode air date (future ones included).
+             */
+            last_air_date?: string | null;
+            monitored?: boolean | null;
+            /**
+             * Format: date
+             * @description TV shows: the first episode air date after today.
+             */
+            next_air_date?: string | null;
+            original_title?: string | null;
+            /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
+            poster_path?: string | null;
+            /** @description Distinct resolutions of the item's version files and its episodes'. */
+            resolutions: string[];
+            show_status?: null | components["schemas"]["ShowStatus"];
+            status: components["schemas"]["LibraryAvailability"];
+            title: string;
+            /**
+             * Format: int64
+             * @description Bytes on disk (an episode file counts once per linked episode).
+             */
+            total_size: number;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /**
+         * @description The 16 sort keys Elixir's listing accepts (`LibraryLisitng.sort_keys/0`).
+         *     Anything else sorts by title, A to Z.
+         * @enum {string}
+         */
+        LibrarySortKey: "title_asc" | "title_desc" | "year_asc" | "year_desc" | "added_asc" | "added_desc" | "rating_asc" | "rating_desc" | "size_asc" | "size_desc" | "last_aired_asc" | "last_aired_desc" | "next_aired_asc" | "next_aired_desc" | "episode_count_asc" | "episode_count_desc";
+        /**
+         * @description An availability state.
+         * @enum {string}
+         */
+        LibraryStatus: "missing" | "partial" | "downloaded" | "downloading" | "upcoming" | "tba";
+        /** @description One page of the listing, with figures over every match. */
+        ListingPage: {
+            /**
+             * @description While searching: index of the first row that matched only through
+             *     its overview.
+             */
+            description_match_start?: number | null;
+            /**
+             * @description First index of each initial (`#`, `a`..`z`) in the whole listing;
+             *     only for the title sorts without a search.
+             */
+            letter_offsets: {
+                [key: string]: number;
+            };
+            rows: components["schemas"]["LibraryRow"][];
+            /**
+             * Format: int64
+             * @description Matching items.
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Bytes on disk over every match.
+             */
+            total_size: number;
         };
         LoginRequest: {
             password: string;
@@ -894,6 +1043,11 @@ export interface components {
             generated_password?: string | null;
             user: components["schemas"]["User"];
         };
+        /**
+         * @description A TV show's normalized airing status (Elixir `Mydia.Media.ShowStatus`).
+         * @enum {string}
+         */
+        ShowStatus: "continuing" | "ended" | "canceled" | "upcoming";
         /** @enum {string} */
         StateBody: "active" | "revoked" | "expired";
         UpdateSettingRequest: {
@@ -1930,6 +2084,89 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Health"];
                 };
+            };
+        };
+    };
+    library_get_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCounts"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_items: {
+        parameters: {
+            query: {
+                /** @description `movie` or `tv_show`. */
+                type: components["schemas"]["LibraryMediaKind"];
+                /** @description Search over title, original title and year, then the overview. */
+                q?: string;
+                /**
+                 * @description Library path id: items with files there, plus file-less items
+                 *     targeting it.
+                 */
+                library?: string;
+                /** @description Availability state. */
+                progress?: components["schemas"]["LibraryStatus"];
+                /** @description `true` or `false`. */
+                monitored?: boolean;
+                /** @description Resolution, matched by height. */
+                quality?: components["schemas"]["LibraryQuality"];
+                /** @description Sort key (default `title_asc`). */
+                sort?: components["schemas"]["LibrarySortKey"];
+                /** @description Rows to skip (default 0). */
+                offset?: number;
+                /** @description Rows to return, 1 to 1000 (default 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listing page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingPage"];
+                };
+            };
+            /** @description Missing or invalid `type` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -9,7 +9,9 @@ Feature slice `downloads` (package `mydia-downloads`), mounted at `/api/v1/downl
 
 ## Public API
 
-`DownloadsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`DownloadsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2). Depends on `library` (for its hook traits); `library` must never depend on this slice.
+
+- `DownloadsActivity` (`src/activity.rs`) implements `mydia_library::hooks::DownloadActivity` over `downloads` and is registered by `provide` as `Arc<dyn DownloadActivity>`. Active: `completed_at` and `error_message` NULL. In flight (Elixir `Downloads.Queries.in_flight/1`): `imported_at`, `error_message`, `removal_requested_at`, `client_removed_at` NULL and (`import_failed_at` NULL or `import_next_retry_at` set). Id lists are chunked by 500.
 
 - Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `downloads.monitor_interval_minutes` (default 2) and `downloads.min_seeders` (default 0, placeholder `"0"`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
@@ -20,5 +22,6 @@ Feature slice `downloads` (package `mydia-downloads`), mounted at `/api/v1/downl
 
 ## Tests and ledger
 
+- `tests/activity.rs`: the activity hook on both backends.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-downloads`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

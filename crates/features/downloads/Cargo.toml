@@ -5,17 +5,19 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 mydia-config = { path = "../../kernel/config" }
 mydia-db = { path = "../../kernel/db" }
 mydia-http = { path = "../../kernel/http" }
+mydia-library = { path = "../library" }
 sea-orm.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-uuid.workspace = true
 
 [lints]
 workspace = true

@@ -13,6 +13,7 @@ use sea_orm::{
 use uuid::Uuid;
 
 use crate::entities::{media_files, storage_backends};
+use crate::hooks::DownloadActivity;
 
 /// Errors from the `library` service API.
 #[derive(Debug, thiserror::Error)]
@@ -20,6 +21,9 @@ pub enum LibraryError {
     /// A database statement failed.
     #[error(transparent)]
     Db(#[from] DbError),
+    /// The download activity hook failed.
+    #[error("download activity: {0}")]
+    DownloadActivity(String),
 }
 
 impl From<sea_orm::DbErr> for LibraryError {
@@ -32,6 +36,7 @@ impl Classify for LibraryError {
     fn kind(&self) -> ErrorKind {
         match self {
             LibraryError::Db(err) => err.kind(),
+            LibraryError::DownloadActivity(_) => ErrorKind::Internal,
         }
     }
 }
@@ -39,17 +44,26 @@ impl Classify for LibraryError {
 /// The library service. Cheap to clone; handlers build it per request.
 #[derive(Clone)]
 pub struct Library {
-    db: Db,
-    #[allow(
-        dead_code,
-        reason = "used by the listing and activity APIs later tasks add"
-    )]
-    clock: Arc<dyn Clock>,
+    pub(crate) db: Db,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) activity: Option<Arc<dyn DownloadActivity>>,
 }
 
 impl Library {
     pub fn new(db: Db, clock: Arc<dyn Clock>) -> Self {
-        Self { db, clock }
+        Self {
+            db,
+            clock,
+            activity: None,
+        }
+    }
+
+    /// Uses `activity` for download state (the listing's `downloading`
+    /// status). Without one, nothing is downloading.
+    #[must_use]
+    pub fn with_download_activity(mut self, activity: Arc<dyn DownloadActivity>) -> Self {
+        self.activity = Some(activity);
+        self
     }
 
     /// Samples up to `sample` of the library's `media_files` that have a
