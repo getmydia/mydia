@@ -24,6 +24,7 @@ pub(crate) struct Health {
 #[utoipa::path(
     get,
     path = "/api/v1/health",
+    operation_id = "http_health",
     tag = "kernel",
     responses((status = 200, description = "Server is up", body = Health))
 )]
@@ -38,6 +39,7 @@ pub(crate) async fn health() -> Json<Health> {
 #[utoipa::path(
     get,
     path = "/api/v1/openapi.json",
+    operation_id = "http_openapi_doc",
     tag = "kernel",
     responses((status = 200, description = "OpenAPI document", body = serde_json::Value))
 )]

@@ -331,3 +331,37 @@ async fn library_paths_are_in_the_openapi_document() {
             .is_some()
     );
 }
+
+/// Generated clients name operations by `operationId`, so a duplicate makes
+/// one slice's types shadow another's. Convention: `<slice>_<verb>_<noun>`.
+#[tokio::test]
+async fn every_operation_has_a_unique_operation_id() {
+    let app = App::new(mydia_db::Backend::Sqlite, &[]).await;
+    let (status, doc, _) = app.call("GET", "/api/v1/openapi.json", None, "").await;
+    assert_eq!(status, StatusCode::OK);
+    let mut seen: HashMap<String, String> = HashMap::new();
+    let mut count = 0;
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            if ![
+                "get", "put", "post", "delete", "patch", "options", "head", "trace",
+            ]
+            .contains(&method.as_str())
+            {
+                continue;
+            }
+            count += 1;
+            let here = format!("{} {path}", method.to_uppercase());
+            let id = op["operationId"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{here} has no operationId"));
+            if let Some(other) = seen.insert(id.to_owned(), here.clone()) {
+                panic!("operationId {id} is used by both {other} and {here}");
+            }
+        }
+    }
+    assert!(
+        count > 30,
+        "expected the whole API, found {count} operations"
+    );
+}

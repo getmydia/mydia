@@ -47,6 +47,7 @@ fn default_locale(state: &AppState) -> String {
 #[utoipa::path(
     get,
     path = "/bootstrap",
+    operation_id = "accounts_bootstrap",
     tag = "accounts",
     responses((status = 200, description = "Bootstrap information", body = Bootstrap))
 )]
@@ -106,6 +107,7 @@ fn generate_password() -> String {
 #[utoipa::path(
     post,
     path = "/setup",
+    operation_id = "accounts_setup",
     tag = "accounts",
     request_body = SetupRequest,
     responses(
@@ -178,6 +180,7 @@ pub(crate) struct SessionResponse {
 #[utoipa::path(
     post,
     path = "/session",
+    operation_id = "accounts_create_session",
     tag = "accounts",
     request_body = LoginRequest,
     responses(
@@ -221,6 +224,7 @@ pub(crate) async fn create_session(
 #[utoipa::path(
     delete,
     path = "/session",
+    operation_id = "accounts_delete_session",
     tag = "accounts",
     responses((status = 204, description = "Signed out"))
 )]
@@ -251,6 +255,7 @@ pub(crate) struct SecondFactorResponse {
 #[utoipa::path(
     post,
     path = "/session/totp",
+    operation_id = "accounts_second_factor",
     tag = "accounts",
     request_body = CodeRequest,
     responses(

@@ -75,6 +75,7 @@ fn event_stream(
 #[utoipa::path(
     get,
     path = "/api/v1/events",
+    operation_id = "http_events",
     tag = "kernel",
     params(("topics" = Option<String>, Query, description = "Comma-separated topics; all when absent")),
     responses(

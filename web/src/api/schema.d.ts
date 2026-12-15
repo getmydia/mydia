@@ -12,10 +12,10 @@ export interface paths {
             cookie?: never;
         };
         /** The signed-in user's API keys, newest first. */
-        get: operations["list_api_keys"];
+        get: operations["accounts_list_api_keys"];
         put?: never;
         /** Creates a Library API key for the signed-in admin. */
-        post: operations["create_api_key"];
+        post: operations["accounts_create_api_key"];
         delete?: never;
         options?: never;
         head?: never;
@@ -33,7 +33,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Deletes one of the caller's keys. */
-        delete: operations["delete_api_key"];
+        delete: operations["accounts_delete_api_key"];
         options?: never;
         head?: never;
         patch?: never;
@@ -49,7 +49,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Revokes one of the caller's keys; it stays listed as revoked. */
-        post: operations["revoke"];
+        post: operations["accounts_revoke_api_key"];
         delete?: never;
         options?: never;
         head?: never;
@@ -64,7 +64,7 @@ export interface paths {
             cookie?: never;
         };
         /** Setup state, sign-in methods and locales. Public. */
-        get: operations["bootstrap"];
+        get: operations["accounts_bootstrap"];
         put?: never;
         post?: never;
         delete?: never;
@@ -81,14 +81,14 @@ export interface paths {
             cookie?: never;
         };
         /** The signed-in user. */
-        get: operations["show"];
+        get: operations["accounts_get_me"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         /** Updates the signed-in user's display name and avatar URL. */
-        patch: operations["update"];
+        patch: operations["accounts_update_me"];
         trace?: never;
     };
     "/api/v1/accounts/me/calendar-feed": {
@@ -99,12 +99,12 @@ export interface paths {
             cookie?: never;
         };
         /** Whether the signed-in user has a calendar feed URL. */
-        get: operations["feed_status"];
+        get: operations["accounts_feed_status"];
         put?: never;
         /** Issues a new calendar feed URL, revoking any previous one. */
-        post: operations["feed_rotate"];
+        post: operations["accounts_feed_rotate"];
         /** Revokes the signed-in user's calendar feed URL. */
-        delete: operations["feed_revoke"];
+        delete: operations["accounts_feed_revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -120,7 +120,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Changes the signed-in user's password. */
-        post: operations["change_password"];
+        post: operations["accounts_change_password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -144,7 +144,7 @@ export interface paths {
          * Merges a delta into the signed-in user's preferences; returns the merged
          *     map over the defaults.
          */
-        patch: operations["update_preferences"];
+        patch: operations["accounts_update_preferences"];
         trace?: never;
     };
     "/api/v1/accounts/session": {
@@ -160,9 +160,9 @@ export interface paths {
          * Signs in with a password. Sets `mydia_session`, or, when the account has
          *     a second factor, the short `mydia_pending_2fa` cookie.
          */
-        post: operations["create_session"];
+        post: operations["accounts_create_session"];
         /** Signs out: expires both cookies. */
-        delete: operations["delete_session"];
+        delete: operations["accounts_delete_session"];
         options?: never;
         head?: never;
         patch?: never;
@@ -178,7 +178,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Completes a pending sign-in with a TOTP or recovery code. */
-        post: operations["second_factor"];
+        post: operations["accounts_second_factor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -198,7 +198,7 @@ export interface paths {
          * Creates the first account (always an admin) and signs it in. Refused
          *     once any user exists, or when local sign-in is disabled.
          */
-        post: operations["setup"];
+        post: operations["accounts_setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -213,10 +213,10 @@ export interface paths {
             cookie?: never;
         };
         /** Lists users with their restrictions. */
-        get: operations["list"];
+        get: operations["accounts_list_users"];
         put?: never;
         /** Creates a local account. */
-        post: operations["create"];
+        post: operations["accounts_create_user"];
         delete?: never;
         options?: never;
         head?: never;
@@ -234,7 +234,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Deletes a user. The caller's own account and the last admin are refused. */
-        delete: operations["delete"];
+        delete: operations["accounts_delete_user"];
         options?: never;
         head?: never;
         patch?: never;
@@ -250,7 +250,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Sets a new password on a user who has one. */
-        post: operations["reset_password"];
+        post: operations["accounts_reset_password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -267,7 +267,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Clears a user's TOTP, recovery codes and passkeys. */
-        post: operations["reset_second_factors"];
+        post: operations["accounts_reset_second_factors"];
         delete?: never;
         options?: never;
         head?: never;
@@ -283,10 +283,10 @@ export interface paths {
         };
         get?: never;
         /** Sets a user's content restrictions. Admins cannot be restricted. */
-        put: operations["set_restrictions"];
+        put: operations["accounts_set_restrictions"];
         post?: never;
         /** Removes a user's content restrictions. */
-        delete: operations["clear_restrictions"];
+        delete: operations["accounts_clear_restrictions"];
         options?: never;
         head?: never;
         patch?: never;
@@ -306,7 +306,7 @@ export interface paths {
         options?: never;
         head?: never;
         /** Changes a user's role. Demoting the last admin is refused. */
-        patch: operations["set_role"];
+        patch: operations["accounts_set_role"];
         trace?: never;
     };
     "/api/v1/config": {
@@ -317,7 +317,7 @@ export interface paths {
             cookie?: never;
         };
         /** Every registered setting that has a value, with its source, sorted by key. */
-        get: operations["index"];
+        get: operations["settings_legacy_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -336,7 +336,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Not implemented, as in Elixir. */
-        post: operations["test_connection"];
+        post: operations["settings_legacy_test_connection"];
         delete?: never;
         options?: never;
         head?: never;
@@ -351,15 +351,15 @@ export interface paths {
             cookie?: never;
         };
         /** One setting by dotted key. Always 200; an unknown key has no value. */
-        get: operations["show"];
+        get: operations["settings_legacy_show"];
         /** Creates or updates the stored row of a registered key and reloads. */
-        put: operations["update"];
+        put: operations["settings_legacy_update"];
         post?: never;
         /**
          * Removes the stored row of a registered key; the response carries the
          *     value after the reload (Elixir sent the value from before it).
          */
-        delete: operations["delete"];
+        delete: operations["settings_legacy_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -373,7 +373,7 @@ export interface paths {
             cookie?: never;
         };
         /** Live events from the in-process bus, filtered by topic and audience. */
-        get: operations["events"];
+        get: operations["http_events"];
         put?: never;
         post?: never;
         delete?: never;
@@ -390,7 +390,7 @@ export interface paths {
             cookie?: never;
         };
         /** Liveness probe. */
-        get: operations["health"];
+        get: operations["http_health"];
         put?: never;
         post?: never;
         delete?: never;
@@ -407,7 +407,7 @@ export interface paths {
             cookie?: never;
         };
         /** The merged `OpenAPI` document. */
-        get: operations["openapi_doc"];
+        get: operations["http_openapi_doc"];
         put?: never;
         post?: never;
         delete?: never;
@@ -427,7 +427,7 @@ export interface paths {
          * Registered settings by category (headings sorted, as Elixir's map of
          *     them renders; rows in registration order), and the invalid stored rows.
          */
-        get: operations["get_general_settings"];
+        get: operations["settings_get_general"];
         put?: never;
         post?: never;
         delete?: never;
@@ -449,7 +449,7 @@ export interface paths {
          *     current one changes nothing. Keys set by an environment variable (except
          *     crash reporting, where the stored value wins) and read-only keys are 422.
          */
-        put: operations["update_general_setting"];
+        put: operations["settings_update_general"];
         post?: never;
         delete?: never;
         options?: never;
@@ -468,7 +468,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Deletes a stored row that the invalid list shows. */
-        delete: operations["delete_invalid"];
+        delete: operations["settings_delete_invalid_row"];
         options?: never;
         head?: never;
         patch?: never;
@@ -485,14 +485,14 @@ export interface paths {
          * Enabled stored library paths (monitored first, then by path), then the
          *     ones the environment or YAML declares that no row has (`read_only`).
          */
-        get: operations["list_library_paths"];
+        get: operations["settings_list_library_paths"];
         put?: never;
         /**
          * Creates a library path. The directory must exist and be readable (an
          *     `s3://<backend>/<prefix>` path must name a storage backend). A requested
          *     default moves the flag from the library that has it.
          */
-        post: operations["create_library_path"];
+        post: operations["settings_create_library_path"];
         delete?: never;
         options?: never;
         head?: never;
@@ -507,7 +507,7 @@ export interface paths {
             cookie?: never;
         };
         /** Stored libraries as a filter offers them: id, label and type only. */
-        get: operations["library_path_options"];
+        get: operations["settings_library_path_options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -530,14 +530,14 @@ export interface paths {
          * Deletes a stored library path with its media files; media items keep
          *     their records without a library.
          */
-        delete: operations["delete_library_path"];
+        delete: operations["settings_delete_library_path"];
         options?: never;
         head?: never;
         /**
          * Changes a stored library path; absent fields stay. A new path must
          *     already hold the library's files. Environment-declared paths are 422.
          */
-        patch: operations["update_library_path"];
+        patch: operations["settings_update_library_path"];
         trace?: never;
     };
     "/api/v1/settings/library-paths/{id}/default": {
@@ -553,7 +553,7 @@ export interface paths {
          * Makes the library the default download target for `kind`, clearing the
          *     flag from the library that had it.
          */
-        post: operations["set_default_library_path"];
+        post: operations["settings_set_default_library_path"];
         delete?: never;
         options?: never;
         head?: never;
@@ -931,7 +931,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_api_keys: {
+    accounts_list_api_keys: {
         parameters: {
             query?: never;
             header?: never;
@@ -951,7 +951,7 @@ export interface operations {
             };
         };
     };
-    create_api_key: {
+    accounts_create_api_key: {
         parameters: {
             query?: never;
             header?: never;
@@ -984,7 +984,7 @@ export interface operations {
             };
         };
     };
-    delete_api_key: {
+    accounts_delete_api_key: {
         parameters: {
             query?: never;
             header?: never;
@@ -1014,7 +1014,7 @@ export interface operations {
             };
         };
     };
-    revoke: {
+    accounts_revoke_api_key: {
         parameters: {
             query?: never;
             header?: never;
@@ -1046,7 +1046,7 @@ export interface operations {
             };
         };
     };
-    bootstrap: {
+    accounts_bootstrap: {
         parameters: {
             query?: never;
             header?: never;
@@ -1066,7 +1066,7 @@ export interface operations {
             };
         };
     };
-    show: {
+    accounts_get_me: {
         parameters: {
             query?: never;
             header?: never;
@@ -1093,7 +1093,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    accounts_update_me: {
         parameters: {
             query?: never;
             header?: never;
@@ -1126,7 +1126,7 @@ export interface operations {
             };
         };
     };
-    feed_status: {
+    accounts_feed_status: {
         parameters: {
             query?: never;
             header?: never;
@@ -1146,7 +1146,7 @@ export interface operations {
             };
         };
     };
-    feed_rotate: {
+    accounts_feed_rotate: {
         parameters: {
             query?: never;
             header?: never;
@@ -1166,7 +1166,7 @@ export interface operations {
             };
         };
     };
-    feed_revoke: {
+    accounts_feed_revoke: {
         parameters: {
             query?: never;
             header?: never;
@@ -1184,7 +1184,7 @@ export interface operations {
             };
         };
     };
-    change_password: {
+    accounts_change_password: {
         parameters: {
             query?: never;
             header?: never;
@@ -1215,7 +1215,7 @@ export interface operations {
             };
         };
     };
-    update_preferences: {
+    accounts_update_preferences: {
         parameters: {
             query?: never;
             header?: never;
@@ -1253,7 +1253,7 @@ export interface operations {
             };
         };
     };
-    create_session: {
+    accounts_create_session: {
         parameters: {
             query?: never;
             header?: never;
@@ -1304,7 +1304,7 @@ export interface operations {
             };
         };
     };
-    delete_session: {
+    accounts_delete_session: {
         parameters: {
             query?: never;
             header?: never;
@@ -1322,7 +1322,7 @@ export interface operations {
             };
         };
     };
-    second_factor: {
+    accounts_second_factor: {
         parameters: {
             query?: never;
             header?: never;
@@ -1364,7 +1364,7 @@ export interface operations {
             };
         };
     };
-    setup: {
+    accounts_setup: {
         parameters: {
             query?: never;
             header?: never;
@@ -1415,7 +1415,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    accounts_list_users: {
         parameters: {
             query?: {
                 /** @description Matches username, email or display name, case-insensitively. */
@@ -1446,7 +1446,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    accounts_create_user: {
         parameters: {
             query?: never;
             header?: never;
@@ -1479,7 +1479,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    accounts_delete_user: {
         parameters: {
             query?: never;
             header?: never;
@@ -1527,7 +1527,7 @@ export interface operations {
             };
         };
     };
-    reset_password: {
+    accounts_reset_password: {
         parameters: {
             query?: never;
             header?: never;
@@ -1572,7 +1572,7 @@ export interface operations {
             };
         };
     };
-    reset_second_factors: {
+    accounts_reset_second_factors: {
         parameters: {
             query?: never;
             header?: never;
@@ -1602,7 +1602,7 @@ export interface operations {
             };
         };
     };
-    set_restrictions: {
+    accounts_set_restrictions: {
         parameters: {
             query?: never;
             header?: never;
@@ -1647,7 +1647,7 @@ export interface operations {
             };
         };
     };
-    clear_restrictions: {
+    accounts_clear_restrictions: {
         parameters: {
             query?: never;
             header?: never;
@@ -1668,7 +1668,7 @@ export interface operations {
             };
         };
     };
-    set_role: {
+    accounts_set_role: {
         parameters: {
             query?: never;
             header?: never;
@@ -1713,7 +1713,7 @@ export interface operations {
             };
         };
     };
-    index: {
+    settings_legacy_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -1740,7 +1740,7 @@ export interface operations {
             };
         };
     };
-    test_connection: {
+    settings_legacy_test_connection: {
         parameters: {
             query?: never;
             header?: never;
@@ -1767,7 +1767,7 @@ export interface operations {
             };
         };
     };
-    show: {
+    settings_legacy_show: {
         parameters: {
             query?: never;
             header?: never;
@@ -1797,7 +1797,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    settings_legacy_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -1842,7 +1842,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    settings_legacy_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -1883,7 +1883,7 @@ export interface operations {
             };
         };
     };
-    events: {
+    http_events: {
         parameters: {
             query?: {
                 /** @description Comma-separated topics; all when absent */
@@ -1913,7 +1913,7 @@ export interface operations {
             };
         };
     };
-    health: {
+    http_health: {
         parameters: {
             query?: never;
             header?: never;
@@ -1933,7 +1933,7 @@ export interface operations {
             };
         };
     };
-    openapi_doc: {
+    http_openapi_doc: {
         parameters: {
             query?: never;
             header?: never;
@@ -1953,7 +1953,7 @@ export interface operations {
             };
         };
     };
-    get_general_settings: {
+    settings_get_general: {
         parameters: {
             query?: never;
             header?: never;
@@ -1980,7 +1980,7 @@ export interface operations {
             };
         };
     };
-    update_general_setting: {
+    settings_update_general: {
         parameters: {
             query?: never;
             header?: never;
@@ -2023,7 +2023,7 @@ export interface operations {
             };
         };
     };
-    delete_invalid: {
+    settings_delete_invalid_row: {
         parameters: {
             query?: never;
             header?: never;
@@ -2060,7 +2060,7 @@ export interface operations {
             };
         };
     };
-    list_library_paths: {
+    settings_list_library_paths: {
         parameters: {
             query?: never;
             header?: never;
@@ -2094,7 +2094,7 @@ export interface operations {
             };
         };
     };
-    create_library_path: {
+    settings_create_library_path: {
         parameters: {
             query?: never;
             header?: never;
@@ -2134,7 +2134,7 @@ export interface operations {
             };
         };
     };
-    library_path_options: {
+    settings_library_path_options: {
         parameters: {
             query?: never;
             header?: never;
@@ -2161,7 +2161,7 @@ export interface operations {
             };
         };
     };
-    delete_library_path: {
+    settings_delete_library_path: {
         parameters: {
             query?: never;
             header?: never;
@@ -2207,7 +2207,7 @@ export interface operations {
             };
         };
     };
-    update_library_path: {
+    settings_update_library_path: {
         parameters: {
             query?: never;
             header?: never;
@@ -2259,7 +2259,7 @@ export interface operations {
             };
         };
     };
-    set_default_library_path: {
+    settings_set_default_library_path: {
         parameters: {
             query?: never;
             header?: never;

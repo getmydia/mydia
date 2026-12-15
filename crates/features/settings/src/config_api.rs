@@ -140,6 +140,7 @@ fn validation_failed(field: &str, message: impl Into<String>) -> Response {
 #[utoipa::path(
     get,
     path = "/api/v1/config",
+    operation_id = "settings_legacy_list",
     tag = "config",
     responses(
         (status = 200, description = "`{data: [{key, source, category, description, updated_at, value}]}`", body = Value),
@@ -183,6 +184,7 @@ pub(crate) async fn index(
 #[utoipa::path(
     get,
     path = "/api/v1/config/{key}",
+    operation_id = "settings_legacy_show",
     tag = "config",
     params(("key" = String, Path, description = "Dotted setting key")),
     responses(
@@ -250,6 +252,7 @@ fn param_errors(body: &Value) -> Option<(&'static str, &'static str)> {
 #[utoipa::path(
     put,
     path = "/api/v1/config/{key}",
+    operation_id = "settings_legacy_update",
     tag = "config",
     params(("key" = String, Path, description = "Dotted setting key")),
     request_body = LegacyUpdateRequest,
@@ -318,6 +321,7 @@ pub(crate) async fn update(
 #[utoipa::path(
     delete,
     path = "/api/v1/config/{key}",
+    operation_id = "settings_legacy_delete",
     tag = "config",
     params(("key" = String, Path, description = "Dotted setting key")),
     responses(
@@ -364,6 +368,7 @@ pub(crate) async fn delete(
 #[utoipa::path(
     post,
     path = "/api/v1/config/test-connection",
+    operation_id = "settings_legacy_test_connection",
     tag = "config",
     responses(
         (status = 501, description = "`{error, hint}`", body = Value),

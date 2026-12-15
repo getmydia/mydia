@@ -18,6 +18,7 @@ use crate::ProfileUpdate;
 #[utoipa::path(
     get,
     path = "/me",
+    operation_id = "accounts_get_me",
     tag = "accounts",
     responses(
         (status = 200, description = "The signed-in user", body = UserBody),
@@ -42,6 +43,7 @@ pub(crate) struct ProfileRequest {
 #[utoipa::path(
     patch,
     path = "/me",
+    operation_id = "accounts_update_me",
     tag = "accounts",
     request_body = ProfileRequest,
     responses(
@@ -78,6 +80,7 @@ pub(crate) struct PasswordRequest {
 #[utoipa::path(
     post,
     path = "/me/password",
+    operation_id = "accounts_change_password",
     tag = "accounts",
     request_body = PasswordRequest,
     responses(
@@ -106,6 +109,7 @@ pub(crate) async fn change_password(
 #[utoipa::path(
     patch,
     path = "/me/preferences",
+    operation_id = "accounts_update_preferences",
     tag = "accounts",
     request_body(content = HashMap<String, serde_json::Value>, description = "Keys to change"),
     responses(
@@ -138,6 +142,7 @@ pub(crate) struct FeedUrl {
 #[utoipa::path(
     get,
     path = "/me/calendar-feed",
+    operation_id = "accounts_feed_status",
     tag = "accounts",
     responses((status = 200, description = "Feed status", body = FeedStatus))
 )]
@@ -154,6 +159,7 @@ pub(crate) async fn feed_status(
 #[utoipa::path(
     post,
     path = "/me/calendar-feed",
+    operation_id = "accounts_feed_rotate",
     tag = "accounts",
     responses((status = 200, description = "The new feed URL", body = FeedUrl))
 )]
@@ -177,6 +183,7 @@ pub(crate) async fn feed_rotate(
 #[utoipa::path(
     delete,
     path = "/me/calendar-feed",
+    operation_id = "accounts_feed_revoke",
     tag = "accounts",
     responses((status = 204, description = "Feed disabled"))
 )]

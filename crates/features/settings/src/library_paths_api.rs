@@ -55,7 +55,7 @@ pub(crate) struct SetDefaultRequest {
 #[utoipa::path(
     get,
     path = "/library-paths",
-    operation_id = "list_library_paths",
+    operation_id = "settings_list_library_paths",
     tag = "settings",
     responses(
         (status = 200, description = "Library paths", body = [LibraryPathView]),
@@ -74,7 +74,7 @@ pub(crate) async fn list(
 #[utoipa::path(
     get,
     path = "/library-paths/options",
-    operation_id = "library_path_options",
+    operation_id = "settings_library_path_options",
     tag = "settings",
     responses(
         (status = 200, description = "Library options", body = [LibraryPathOption]),
@@ -94,7 +94,7 @@ pub(crate) async fn options(
 #[utoipa::path(
     post,
     path = "/library-paths",
-    operation_id = "create_library_path",
+    operation_id = "settings_create_library_path",
     tag = "settings",
     request_body = LibraryPathInput,
     responses(
@@ -117,7 +117,7 @@ pub(crate) async fn create(
 #[utoipa::path(
     patch,
     path = "/library-paths/{id}",
-    operation_id = "update_library_path",
+    operation_id = "settings_update_library_path",
     tag = "settings",
     params(("id" = String, Path, description = "Library path id")),
     request_body = LibraryPathInput,
@@ -144,7 +144,7 @@ pub(crate) async fn update(
 #[utoipa::path(
     delete,
     path = "/library-paths/{id}",
-    operation_id = "delete_library_path",
+    operation_id = "settings_delete_library_path",
     tag = "settings",
     params(("id" = String, Path, description = "Library path id")),
     responses(
@@ -168,7 +168,7 @@ pub(crate) async fn delete(
 #[utoipa::path(
     post,
     path = "/library-paths/{id}/default",
-    operation_id = "set_default_library_path",
+    operation_id = "settings_set_default_library_path",
     tag = "settings",
     params(("id" = String, Path, description = "Library path id")),
     request_body = SetDefaultRequest,

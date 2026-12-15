@@ -93,6 +93,7 @@ pub(crate) struct ListQuery {
 #[utoipa::path(
     get,
     path = "/users",
+    operation_id = "accounts_list_users",
     tag = "accounts",
     params(ListQuery),
     responses(
@@ -170,6 +171,7 @@ pub(crate) struct CreateUserResponse {
 #[utoipa::path(
     post,
     path = "/users",
+    operation_id = "accounts_create_user",
     tag = "accounts",
     request_body = CreateUserRequest,
     responses(
@@ -217,6 +219,7 @@ pub(crate) struct RoleRequest {
 #[utoipa::path(
     patch,
     path = "/users/{id}/role",
+    operation_id = "accounts_set_role",
     tag = "accounts",
     params(("id" = Uuid, Path, description = "User id")),
     request_body = RoleRequest,
@@ -256,6 +259,7 @@ pub(crate) struct ResetPasswordResponse {
 #[utoipa::path(
     post,
     path = "/users/{id}/password",
+    operation_id = "accounts_reset_password",
     tag = "accounts",
     params(("id" = Uuid, Path, description = "User id")),
     request_body = ResetPasswordRequest,
@@ -289,6 +293,7 @@ pub(crate) async fn reset_password(
 #[utoipa::path(
     post,
     path = "/users/{id}/reset-2fa",
+    operation_id = "accounts_reset_second_factors",
     tag = "accounts",
     params(("id" = Uuid, Path, description = "User id")),
     responses(
@@ -309,6 +314,7 @@ pub(crate) async fn reset_second_factors(
 #[utoipa::path(
     put,
     path = "/users/{id}/restrictions",
+    operation_id = "accounts_set_restrictions",
     tag = "accounts",
     params(("id" = Uuid, Path, description = "User id")),
     request_body = RestrictionsBody,
@@ -335,6 +341,7 @@ pub(crate) async fn set_restrictions(
 #[utoipa::path(
     delete,
     path = "/users/{id}/restrictions",
+    operation_id = "accounts_clear_restrictions",
     tag = "accounts",
     params(("id" = Uuid, Path, description = "User id")),
     responses((status = 204, description = "Restrictions removed"))
@@ -352,6 +359,7 @@ pub(crate) async fn clear_restrictions(
 #[utoipa::path(
     delete,
     path = "/users/{id}",
+    operation_id = "accounts_delete_user",
     tag = "accounts",
     params(("id" = Uuid, Path, description = "User id")),
     responses(
