@@ -15,9 +15,12 @@ pub use activity::{
 };
 pub use service::{System, SystemError};
 
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
 use axum::Router;
 use mydia_config::SettingDef;
-use mydia_http::{AppState, Feature};
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use utoipa::OpenApi as _;
 
 /// The `system` slice, mounted at `/api/v1/system`: the activity feed and
@@ -48,9 +51,40 @@ impl Feature for SystemFeature {
         settings::defs()
     }
 
+    /// Registers the slot that keeps the running activity recorder.
+    fn provide(&self, _ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        services.insert(Arc::new(RecorderSlot::default()))
+    }
+
     /// Starts the uptime clock and the activity recorder.
     fn start(&self, state: &AppState) {
         status::mark_started();
-        recorder::spawn(state.db.clone(), state.events.clone(), state.clock.clone());
+        let recorder = recorder::spawn(state.db.clone(), state.events.clone(), state.clock.clone());
+        if let Some(slot) = state.services.get::<RecorderSlot>() {
+            *slot.lock() = Some(recorder);
+        }
+    }
+
+    /// Stores the activity records still pending.
+    fn stop(&self, state: &AppState) -> BoxedFuture {
+        let recorder = state
+            .services
+            .get::<RecorderSlot>()
+            .and_then(|slot| slot.lock().take());
+        Box::pin(async move {
+            if let Some(recorder) = recorder {
+                recorder.shutdown().await;
+            }
+        })
+    }
+}
+
+/// The running recorder, between `start` and `stop`.
+#[derive(Debug, Default)]
+struct RecorderSlot(Mutex<Option<recorder::Recorder>>);
+
+impl RecorderSlot {
+    fn lock(&self) -> MutexGuard<'_, Option<recorder::Recorder>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

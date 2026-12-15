@@ -196,6 +196,11 @@ impl Feature for Probe {
             .push(format!("start service={service} setting={setting}"));
     }
 
+    fn stop(&self, _state: &AppState) -> mydia_http::BoxedFuture {
+        let log = Arc::clone(&self.log);
+        Box::pin(async move { log.lock().unwrap().push("stop".to_owned()) })
+    }
+
     fn browser_routes(&self) -> Router<AppState> {
         Router::new().route("/x-test", get(|| async { "browser" }))
     }
@@ -243,6 +248,11 @@ async fn boot_runs_provide_then_start_and_mounts_browser_and_legacy_routes() {
 
         let _ = tx.send(());
         server.handle.await.unwrap().unwrap();
+        assert_eq!(
+            log.lock().unwrap().last().map(String::as_str),
+            Some("stop"),
+            "{backend:?}: stop runs once serving ends"
+        );
     }
 }
 

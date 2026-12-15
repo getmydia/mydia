@@ -26,6 +26,11 @@ use uuid::Uuid;
 pub trait Event: Clone + Serialize + Send + Sync + 'static {
     const TOPIC: &'static str;
 
+    /// The least number of events this type's channel buffers per
+    /// subscriber, for types published in bursts larger than the bus
+    /// capacity (the channel holds the larger of the two).
+    const MIN_CAPACITY: usize = 0;
+
     /// Who may see this event on push channels (SSE, GraphQL subscriptions).
     fn audience(&self) -> Audience {
         Audience::Everyone
@@ -129,7 +134,7 @@ impl EventBus {
     /// Subscribe to one event type. Only events published after this call are seen.
     pub fn subscribe<E: Event>(&self) -> broadcast::Receiver<E> {
         self.typed_sender::<E>(true).map_or_else(
-            || broadcast::channel(self.inner.capacity).1,
+            || broadcast::channel(self.capacity::<E>()).1,
             |s| s.subscribe(),
         )
     }
@@ -137,6 +142,10 @@ impl EventBus {
     /// Subscribe to every event as a JSON [`Envelope`].
     pub fn subscribe_all(&self) -> broadcast::Receiver<Envelope> {
         self.inner.all.subscribe()
+    }
+
+    fn capacity<E: Event>(&self) -> usize {
+        self.inner.capacity.max(E::MIN_CAPACITY)
     }
 
     /// Fetch (optionally creating) the sender for `E`, cloned out so the lock
@@ -169,7 +178,7 @@ impl EventBus {
         if let Some(s) = read(&map) {
             return Some(s);
         }
-        let (sender, _) = broadcast::channel::<E>(self.inner.capacity);
+        let (sender, _) = broadcast::channel::<E>(self.capacity::<E>());
         map.insert(key, Box::new(sender.clone()));
         Some(sender)
     }
@@ -264,6 +273,25 @@ mod tests {
         }
         assert!(matches!(rx.recv().await, Err(RecvError::Lagged(_))));
         assert_eq!(rx.recv().await.unwrap(), A(3));
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize)]
+    struct Bursty(u32);
+    impl Event for Bursty {
+        const TOPIC: &'static str = "test.bursty";
+        const MIN_CAPACITY: usize = 8;
+    }
+
+    #[tokio::test]
+    async fn min_capacity_raises_a_types_channel_above_the_bus_capacity() {
+        let bus = EventBus::new(2);
+        let mut rx = bus.subscribe::<Bursty>();
+        for i in 0..8 {
+            bus.publish(Bursty(i));
+        }
+        for i in 0..8 {
+            assert_eq!(rx.recv().await.unwrap(), Bursty(i));
+        }
     }
 
     #[tokio::test]

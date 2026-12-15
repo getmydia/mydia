@@ -25,8 +25,9 @@ pub struct ProvideCtx {
 /// A vertical slice mounted by the server.
 ///
 /// Boot calls the hooks in this order, each across all features in
-/// registration order: `migrations`, `settings`, `provide`, `start`, then the
-/// router is assembled from `routes`, `legacy_routes` and `browser_routes`.
+/// registration order: `migrations`, `settings`, `provide`, `start`,
+/// `after_start`, then the router is assembled from `routes`, `legacy_routes`
+/// and `browser_routes`. After shutdown, `stop` runs in reverse order.
 pub trait Feature: Send + Sync {
     /// Slice name; routes are nested under `/api/v1/{name}`.
     fn name(&self) -> &'static str;
@@ -79,6 +80,13 @@ pub trait Feature: Send + Sync {
     /// feature, in order, after every `start`. Failures are the feature's to
     /// log; they do not abort boot.
     fn after_start(&self, _state: &AppState) -> BoxedFuture {
+        Box::pin(async {})
+    }
+
+    /// Shutdown work (Elixir's `terminate/2`), such as storing buffered
+    /// rows. The server awaits it for each feature, in reverse registration
+    /// order, once it has stopped serving requests.
+    fn stop(&self, _state: &AppState) -> BoxedFuture {
         Box::pin(async {})
     }
 }

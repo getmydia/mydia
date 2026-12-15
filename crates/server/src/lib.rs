@@ -89,8 +89,9 @@ pub async fn run(
 
 /// Boots the server with `features`: bootstrap config (refusing a missing or
 /// short guardian secret), database and migrations, full config, settings
-/// registry, each feature's `provide`, state, each feature's `start`, router,
-/// bind. Serves until `shutdown` resolves.
+/// registry, each feature's `provide`, state, each feature's `start` and
+/// `after_start`, router, bind. Serves until `shutdown` resolves, then runs
+/// each feature's `stop` (in reverse order) before the handle completes.
 pub async fn run_with(
     opts: LoadOptions,
     features: Vec<Arc<dyn Feature>>,
@@ -138,7 +139,7 @@ pub async fn run_with(
     for feature in &features {
         feature.after_start(&state).await;
     }
-    let router = app(state, &features);
+    let router = app(state.clone(), &features);
 
     let target = format!("{}:{}", bootstrap.server.host, bootstrap.server.port);
     let listener = TcpListener::bind(&target)
@@ -160,12 +161,16 @@ pub async fn run_with(
     );
 
     let handle = tokio::spawn(async move {
-        axum::serve(
+        let served = axum::serve(
             listener,
             router.into_make_service_with_connect_info::<SocketAddr>(),
         )
         .with_graceful_shutdown(shutdown)
-        .await
+        .await;
+        for feature in features.iter().rev() {
+            feature.stop(&state).await;
+        }
+        served
     });
     Ok(BoundServer { addr, handle })
 }

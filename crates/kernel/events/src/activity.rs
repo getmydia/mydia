@@ -47,6 +47,9 @@ pub struct ActivityRecord {
 
 impl Event for ActivityRecord {
     const TOPIC: &'static str = "activity.record";
+    /// Elixir's writer accepts 10 000 queued events (`@max_mailbox`) before
+    /// dropping; one bulk edit publishes a record per item.
+    const MIN_CAPACITY: usize = 10_000;
 
     fn audience(&self) -> Audience {
         Audience::Nobody

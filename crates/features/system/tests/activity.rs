@@ -301,6 +301,140 @@ async fn recorder_flushes_at_100_rows_or_after_200_ms() {
     assert_eq!(count().await, 151);
 }
 
+/// Holds the `events` write lock (SQLite: an immediate transaction; Postgres:
+/// an exclusive table lock) until the returned sender fires or drops.
+async fn hold_events_lock(db: &Db) -> tokio::sync::oneshot::Sender<()> {
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let (locked, is_locked) = tokio::sync::oneshot::channel::<()>();
+    let db = db.clone();
+    tokio::spawn(async move {
+        let backend = db.backend();
+        db.write_txn(move |txn| {
+            Box::pin(async move {
+                if backend == Backend::Postgres {
+                    txn.execute_unprepared("LOCK TABLE events IN EXCLUSIVE MODE")
+                        .await?;
+                }
+                let _ = locked.send(());
+                let _ = released.await;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+    });
+    is_locked.await.unwrap();
+    release
+}
+
+/// A burst far larger than a bus channel, published while inserts are
+/// stalled on a lock, is stored in full once the lock is released: the
+/// recorder keeps draining the bus while a batch waits on the database.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn recorder_keeps_every_record_of_a_burst_while_inserts_are_slow() {
+    const BURST: u64 = 3000;
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db().clone();
+        // The server's bus capacity.
+        let bus = EventBus::new(1024);
+        let _recorder =
+            recorder::spawn(db.clone(), bus.clone(), Arc::new(FixedClock::new(at(8, 0))));
+        let release = hold_events_lock(&db).await;
+        for _ in 0..BURST {
+            bus.publish(record("media_item.monitoring_changed"));
+        }
+        // Let the first batch reach the lock and the rest pile up.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let _ = release.send(());
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            let stored = events::Entity::find().count(db.conn()).await.unwrap();
+            if stored == BURST {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{backend:?}: {stored} of {BURST} stored"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+/// Beyond 5000 waiting records the oldest are dropped (Elixir's
+/// `@max_buffer`): with inserts stalled, the batch already taken (the first
+/// 100) and the newest 5000 are stored; the bus itself never lags.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn recorder_drops_the_oldest_beyond_5000_pending() {
+    const TOTAL: u64 = 20_000;
+    let test_db = TestDb::migrated(Backend::Sqlite).await;
+    let db = test_db.db().clone();
+    let bus = EventBus::new(1024);
+    let _recorder = recorder::spawn(db.clone(), bus.clone(), Arc::new(FixedClock::new(at(8, 0))));
+    let release = hold_events_lock(&db).await;
+    for chunk in 0..TOTAL / 1000 {
+        for n in chunk * 1000..(chunk + 1) * 1000 {
+            let mut r = record("download.completed");
+            r.metadata = json!({"n": n});
+            bus.publish(r);
+        }
+        // Far less than the channel holds; give the reader time to drain.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let _ = release.send(());
+    let expected = 100 + 5000;
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let stored = events::Entity::find().count(db.conn()).await.unwrap();
+        if stored == expected {
+            break;
+        }
+        assert!(stored < expected, "{stored} stored");
+        assert!(std::time::Instant::now() < deadline, "{stored} stored");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let mut ns: Vec<u64> = events::Entity::find()
+        .all(db.conn())
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| {
+            let meta: serde_json::Value =
+                serde_json::from_str(row.metadata.as_deref().unwrap()).unwrap();
+            meta["n"].as_u64().unwrap()
+        })
+        .collect();
+    ns.sort_unstable();
+    let want: Vec<u64> = (0..100).chain(TOTAL - 5000..TOTAL).collect();
+    assert_eq!(ns, want);
+}
+
+/// Shutdown stores what is still waiting for the 200 ms timer (Elixir's
+/// `terminate/2` flush), including records still in the channel.
+#[tokio::test]
+async fn recorder_shutdown_stores_pending_records() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db().clone();
+        let bus = EventBus::new(1024);
+        let recorder =
+            recorder::spawn(db.clone(), bus.clone(), Arc::new(FixedClock::new(at(8, 0))));
+        for _ in 0..250 {
+            bus.publish(record("download.completed"));
+        }
+        tokio::time::timeout(Duration::from_secs(5), recorder.shutdown())
+            .await
+            .expect("shutdown within 5 s");
+        assert_eq!(
+            events::Entity::find().count(db.conn()).await.unwrap(),
+            250,
+            "{backend:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn activity_pagination_has_more() {
     for backend in backends() {
