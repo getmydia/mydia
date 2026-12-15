@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup show
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@nextest
       - name: Format
@@ -58,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup show
+        run: rustup toolchain install
         working-directory: .
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
@@ -90,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup show
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: actions/download-artifact@v4
         with:
@@ -106,7 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup show
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: actions/download-artifact@v4
         with:
@@ -130,7 +130,7 @@ jobs:
           git clone --no-checkout https://github.com/getmydia/mydia.git ../mydia
           git -C ../mydia checkout --detach "$commit"
       - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup show
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Regenerate inventory
         run: cargo run -p mydia-parity -- inventory --mydia ../mydia
