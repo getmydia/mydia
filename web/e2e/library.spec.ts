@@ -130,41 +130,53 @@ test("media_detail_renders_show_seasons_and_movie_alias", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
 
+const PILOT = "00000000-0000-4000-8000-00000000e311";
+
+/** Puts Breaking Bad and its pilot back to monitored, as the fixture has them. */
+async function restoreBreakingBad(request: APIRequestContext) {
+  const headers = { "x-mydia-csrf": "1" };
+  const item = await request.patch(`/api/v1/library/items/${BREAKING_BAD}`, { headers, data: { monitored: true } });
+  expect(item.ok()).toBe(true);
+  const episode = await request.patch(`/api/v1/library/episodes/${PILOT}`, { headers, data: { monitored: true } });
+  expect(episode.ok()).toBe(true);
+}
+
 test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
-  await page.goto(`/tv/${BREAKING_BAD}`);
-  const toggle = page.locator("#media-monitor-toggle");
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("button", { name: /^S1/ }).click();
-  const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
-  await pilot.getByRole("button", { name: "Unmonitor" }).click();
-  await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
-  await page.goto("/activity");
-  await expect(page.getByText("Updated: Breaking Bad, monitoring disabled (Monitoring)").first()).toBeVisible();
-  // Leave the shared fixture as found.
-  await page.goto(`/tv/${BREAKING_BAD}`);
-  await page.locator("#media-monitor-toggle").click();
-  await expect(page.locator("#media-monitor-toggle")).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: /^S1/ }).click();
-  await page
-    .getByRole("listitem")
-    .filter({ hasText: "Pilot" })
-    .getByRole("button", { name: "Monitor" })
-    .click();
+  try {
+    await page.goto(`/tv/${BREAKING_BAD}`);
+    const toggle = page.locator("#media-monitor-toggle");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveText("Monitored");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle).toHaveText("Not Monitored");
+    await page.getByRole("button", { name: /^S1/ }).click();
+    const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
+    await pilot.getByRole("button", { name: "Unmonitor" }).click();
+    await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+    await page.goto("/activity");
+    await expect(page.getByText("Updated: Breaking Bad, monitoring disabled (Monitoring)").first()).toBeVisible();
+  } finally {
+    // Leave the shared fixture as found, whatever failed above.
+    await restoreBreakingBad(page.request);
+  }
 });
 
 test("toggle_episode_monitoring_round_trip", async ({ page }) => {
-  await page.goto(`/tv/${BREAKING_BAD}`);
-  await page.getByRole("button", { name: /^S1/ }).click();
-  const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
-  await pilot.getByRole("button", { name: "Unmonitor" }).click();
-  await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
-  await page.reload();
-  await page.getByRole("button", { name: /^S1/ }).click();
-  await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
-  await pilot.getByRole("button", { name: "Monitor" }).click();
-  await expect(pilot.getByRole("button", { name: "Unmonitor" })).toBeVisible();
+  try {
+    await page.goto(`/tv/${BREAKING_BAD}`);
+    await page.getByRole("button", { name: /^S1/ }).click();
+    const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
+    await pilot.getByRole("button", { name: "Unmonitor" }).click();
+    await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: /^S1/ }).click();
+    await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+    await pilot.getByRole("button", { name: "Monitor" }).click();
+    await expect(pilot.getByRole("button", { name: "Unmonitor" })).toBeVisible();
+  } finally {
+    await restoreBreakingBad(page.request);
+  }
 });
 
 const SEVERANCE = "00000000-0000-4000-8000-00000000e202";

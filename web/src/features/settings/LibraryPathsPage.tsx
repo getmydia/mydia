@@ -155,7 +155,7 @@ export function LibraryPathsPage() {
           <li key={lp.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
             <div className="min-w-0">
               <div className="font-semibold">
-                {lp.display_name}{" "}
+                <span id={`library-path-name-${lp.id}`}>{lp.display_name}</span>{" "}
                 {lp.read_only && (
                   <span className="badge badge-primary badge-xs gap-1" title={t("Configured via environment variables (read-only)")}>
                     ENV
@@ -177,7 +177,8 @@ export function LibraryPathsPage() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  aria-label={t("Edit")}
+                  id={`library-path-edit-${lp.id}`}
+                  aria-labelledby={`library-path-edit-${lp.id} library-path-name-${lp.id}`}
                   disabled={lp.read_only}
                   onClick={() => setEditing(lp)}
                 >
@@ -188,7 +189,8 @@ export function LibraryPathsPage() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm text-error"
-                  aria-label={t("Delete")}
+                  id={`library-path-delete-${lp.id}`}
+                  aria-labelledby={`library-path-delete-${lp.id} library-path-name-${lp.id}`}
                   disabled={lp.read_only}
                   onClick={() => setDeleting(lp)}
                 >

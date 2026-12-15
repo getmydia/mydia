@@ -286,7 +286,7 @@ function Detail({ item }: { item: Detail }) {
                   onClick={() => edits.item.mutate({ monitored: !item.monitored })}
                 >
                   <Icon name="bookmark" solid={item.monitored} className="h-4 w-4" />
-                  {item.monitored ? t("Monitored") : t.pt("monitoring", "Monitor")}
+                  {item.monitored ? t.pt("monitoring", "Monitored") : t.pt("monitoring", "Not Monitored")}
                 </button>
               )}
             </div>

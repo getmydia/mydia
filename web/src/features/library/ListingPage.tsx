@@ -49,6 +49,9 @@ type Prefs = Record<string, unknown>;
 /** Every library query; a library change makes all of them stale. */
 export const libraryKey = ["library"] as const;
 registerEventInvalidations("library.item_updated", [[...libraryKey]]);
+// What a restricted user may see changed, and library path labels changed.
+registerEventInvalidations("accounts.restrictions_changed", [[...libraryKey]]);
+registerEventInvalidations("settings.library_paths_changed", [[...libraryKey, "library-options"]]);
 
 /** `LibraryPath.movie_library_types/0` and `series_library_types/0`. */
 const LIBRARY_TYPES: Record<ListingKind, string[]> = { movies: ["movies", "mixed"], tv: ["series", "mixed"] };
@@ -360,15 +363,21 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
       else next.add(id);
       return next;
     });
-  const selectAll = async () => {
-    const ids: string[] = [];
-    for (let offset = 0; offset < total; offset += MAX_SHOWN) {
-      const slice = await fetchSlice(kind, filters, offset, MAX_SHOWN);
-      ids.push(...slice.rows.map((r) => r.id));
-      if (slice.rows.length === 0) break;
-    }
-    setSelected(new Set(ids));
-  };
+  // Every id of the filtered listing, read page by page.
+  const selectAllIds = useMutation({
+    mutationFn: async () => {
+      const ids: string[] = [];
+      for (let offset = 0; offset < total; offset += MAX_SHOWN) {
+        const slice = await fetchSlice(kind, filters, offset, MAX_SHOWN);
+        ids.push(...slice.rows.map((r) => r.id));
+        if (slice.rows.length === 0) break;
+      }
+      return ids;
+    },
+    onSuccess: (ids) => setSelected(new Set(ids)),
+    onError: () => setFlash({ kind: "error", text: t("Something went wrong") }),
+  });
+  const selectAll = () => selectAllIds.mutate();
   const endSelection = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -636,7 +645,7 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
                 type="checkbox"
                 className="checkbox checkbox-primary checkbox-sm"
                 checked={allSelected}
-                onChange={() => (allSelected ? setSelected(new Set()) : void selectAll())}
+                onChange={() => (allSelected ? setSelected(new Set()) : selectAll())}
               />
               {selected.size === 0 ? (
                 <span className="text-sm">{t("Select All")}</span>
@@ -648,7 +657,12 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
               )}
             </label>
             {selected.size > 0 && !allSelected && (
-              <button type="button" className="btn btn-ghost btn-sm whitespace-nowrap" onClick={() => void selectAll()}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm whitespace-nowrap"
+                disabled={selectAllIds.isPending}
+                onClick={selectAll}
+              >
                 {t("Select all %{count}", { count: total })}
               </button>
             )}

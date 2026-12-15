@@ -1201,7 +1201,7 @@ evidence = [
     "mydia-library::listing::filters_by_type_and_monitored",
     "mydia-library::listing::restricted_user_counts_match_listing",
 ]
-notes = "Missing in Phase 1 scope: grid density, poster field customization, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Later phases: the playback progress bar (Phase 2, streaming); exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
+notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Later phases: the playback progress bar (Phase 2, streaming); exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/movies/:id"
@@ -1234,7 +1234,7 @@ evidence = [
     "mydia-library::listing::series_status_counts_monitored_episodes_only_when_any",
     "mydia-library::listing::episode_restriction_follows_the_show",
 ]
-notes = "Missing in Phase 1 scope: grid density, poster field customization, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Later phases: the playback progress bar (Phase 2, streaming); exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
+notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Later phases: the playback progress bar (Phase 2, streaming); exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/tv/:id"

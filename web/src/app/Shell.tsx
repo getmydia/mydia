@@ -1,7 +1,8 @@
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useT } from "../i18n";
 import { useMe } from "./auth";
+import { LoadError } from "./LoadError";
 import { useLiveEvents } from "./events";
 import { Sidebar, useSidebarCounts } from "./Sidebar";
 
@@ -17,13 +18,24 @@ export function Shell() {
   const href = useRouterState({ select: (s) => s.location.href });
   useLiveEvents();
 
-  // The session ended mid-use (a 401 invalidated `me`): back to sign-in.
+  // The session ended mid-use (a 401 invalidated `me`): back to sign-in,
+  // once, with the page the user was on (the location changes while the
+  // navigation is pending).
   const signedOut = me.isSuccess && me.data === null;
+  const redirected = useRef(false);
   useEffect(() => {
-    if (signedOut) void navigate({ to: "/auth/login", search: { next: href } });
+    if (!signedOut) {
+      redirected.current = false;
+      return;
+    }
+    if (redirected.current) return;
+    redirected.current = true;
+    void navigate({ to: "/auth/login", search: { next: href } });
   }, [signedOut, navigate, href]);
 
-  if (!me.data) return null;
+  if (!me.data) {
+    return me.isError ? <LoadError retry={() => void me.refetch()} busy={me.isFetching} /> : null;
+  }
   return (
     <div className="drawer lg:drawer-open min-h-screen bg-base-200 text-base-content">
       <input id="main-drawer" type="checkbox" className="drawer-toggle" />

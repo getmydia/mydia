@@ -72,8 +72,8 @@ exit criterion is not fully met, and the Done call is left to the user.
 
 Open (in Phase 1 scope; these pages stay `ported`):
 
-- `/movies`, `/tv`: grid density, poster field customization, the category
-  override marker on rows, and the reclassify and edit batch actions.
+- `/movies`, `/tv`: grid density, the category override marker on rows, and
+  the reclassify and edit batch actions.
 - `/media/:id` (and `/movies/:id`, `/tv/:id`): success flashes after edits; the
   Lock category checkbox starts checked instead of from the current override;
   the timeline (Elixir reads it from the `events` table, which `system` now

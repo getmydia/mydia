@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type Role, useMe } from "../../app/auth";
+import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
 import { type Flash, FlashBanner, Modal, check, failureText, formatDate } from "./adminUi";
 
@@ -17,6 +18,8 @@ const AGES = [0, 7, 12, 14, 16, 18] as const;
 
 const label = (u: { display_name?: string | null; username?: string | null; email?: string | null }) =>
   u.display_name || u.username || u.email || "";
+
+registerEventInvalidations("accounts.restrictions_changed", [["admin", "users"]]);
 
 type Search = { q?: string; role?: Role };
 

@@ -130,3 +130,23 @@ test("subscribe_shows_the_feed_url_once_in_component_state", async () => {
   expect(screen.queryByLabelText("Calendar feed URL")).toBeNull();
   expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Generate link" })).toBeInTheDocument();
 });
+
+test("feed_failures_are_shown_in_the_panel", async () => {
+  stubApi(
+    base("admin", {
+      "GET /api/v1/accounts/me/calendar-feed": { body: { enabled: true } },
+      "POST /api/v1/accounts/me/calendar-feed": { status: 500, body: { error: { code: "internal", message: "internal error" } } },
+      "DELETE /api/v1/accounts/me/calendar-feed": { status: 500, body: { error: { code: "internal", message: "internal error" } } },
+    }),
+  );
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  renderApp("/calendar");
+  fireEvent.click(await screen.findByRole("button", { name: "Subscribe" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Turn off" }));
+  expect(await within(dialog).findByText("Something went wrong")).toBeInTheDocument();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+  await waitFor(() => expect(within(dialog).getByText("Something went wrong")).toBeInTheDocument());
+  expect(within(dialog).queryByText("Could not create the key")).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Turn off" })).toBeInTheDocument();
+});

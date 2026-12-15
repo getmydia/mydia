@@ -204,3 +204,18 @@ test("letter_jump_starts_at_letter_offset", async () => {
   await waitFor(() => expect(router.state.location.search).toMatchObject({ letter: "m" }));
   await waitFor(() => expect(itemCalls(calls).some((c) => c.path.includes("offset=1"))).toBe(true));
 });
+
+test("select_all_failure_is_flashed", async () => {
+  const ok = base()["GET /api/v1/library/items"];
+  stubApi(
+    base({}, "admin", {
+      "GET /api/v1/library/items": [ok, { status: 500, body: { error: { code: "internal", message: "internal error" } } }],
+    }),
+  );
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select All" }));
+  expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
+  expect(screen.getByText("Select All")).toBeInTheDocument();
+});

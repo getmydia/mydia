@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query"
 import { redirect } from "@tanstack/react-router";
 import { api } from "../api/client";
 import type { components } from "../api/schema";
+import { registerEventInvalidations } from "./events";
 
 export type User = components["schemas"]["User"];
 export type Role = components["schemas"]["Role"];
@@ -39,6 +40,11 @@ export const bootstrapQuery = queryOptions({
   staleTime: 60_000,
 });
 
+// The signed-in user's restrictions, and instance settings the bootstrap
+// carries (the default locale), change server-side.
+registerEventInvalidations("accounts.restrictions_changed", [meQuery.queryKey]);
+registerEventInvalidations("settings.config_reloaded", [bootstrapQuery.queryKey]);
+
 /** The signed-in user, or `null` when signed out (a 401). */
 export function useMe() {
   return useQuery(meQuery);
@@ -48,8 +54,14 @@ export function useBootstrap() {
   return useQuery(bootstrapQuery);
 }
 
-/** Stores the user a sign-in or setup returned, so guards see it at once. */
+/**
+ * Stores the user a sign-in or setup returned, so guards see it at once.
+ * Everything cached for the previous session (another user's rows, say) is
+ * dropped first; only the instance-wide bootstrap is kept.
+ */
 export function signedIn(queryClient: QueryClient, user: User) {
+  void queryClient.cancelQueries({ predicate: (q) => q.queryKey[0] !== bootstrapQuery.queryKey[0] });
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== bootstrapQuery.queryKey[0] });
   queryClient.setQueryData(meQuery.queryKey, user);
   queryClient.setQueryData<Bootstrap | undefined>(bootstrapQuery.queryKey, (b) =>
     b ? { ...b, needs_setup: false } : b,

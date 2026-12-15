@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { BOOTSTRAP, renderApp, stubApi, user } from "../test/app";
 import { registerEventInvalidations, startLiveEvents } from "./events";
@@ -134,4 +134,37 @@ test("live_events_invalidate_registered_topics", () => {
 
   stop();
   expect(es.closed).toBe(true);
+});
+
+test("session_check_failure_shows_an_error_with_retry", async () => {
+  let fail = true;
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": () => (fail ? { status: 500, body: {} } : { body: user("user") }),
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("navigation", { name: "Sidebar" })).toBeInTheDocument();
+});
+
+test("restriction_and_settings_events_refresh_what_they_change", () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const queryClient = new QueryClient();
+  const spy = vi.spyOn(queryClient, "invalidateQueries");
+  const stop = startLiveEvents(queryClient);
+  const es = FakeEventSource.last!;
+  const keys = () => spy.mock.calls.map(([filters]) => (filters as { queryKey: unknown }).queryKey);
+
+  es.emit("accounts.restrictions_changed");
+  expect(keys()).toEqual(expect.arrayContaining([["library"], ["me"], ["admin", "users"]]));
+  spy.mockClear();
+  es.emit("settings.config_reloaded");
+  expect(keys()).toEqual(expect.arrayContaining([["bootstrap"]]));
+  spy.mockClear();
+  es.emit("settings.library_paths_changed");
+  expect(keys()).toEqual(expect.arrayContaining([["library", "library-options"]]));
+  stop();
 });

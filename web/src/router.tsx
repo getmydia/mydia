@@ -5,6 +5,7 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
+import { RouteLoadError } from "./app/LoadError";
 import { NotFound } from "./app/NotFound";
 import { Root } from "./app/Root";
 import { Shell } from "./app/Shell";
@@ -33,6 +34,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     id: "authed",
     beforeLoad: requireAuth(),
     component: Shell,
+    errorComponent: RouteLoadError,
   });
   const routeTree = rootRoute.addChildren([
     ...accountsRoutes(rootRoute),

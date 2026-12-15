@@ -442,7 +442,8 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
       setEnabled(true);
     },
     gcTime: 0,
-    onError: () => setError(t("Could not create the key")),
+    onMutate: () => setError(null),
+    onError: () => setError(t("Something went wrong")),
   });
   const disable = useMutation({
     mutationFn: async () => {
@@ -452,6 +453,8 @@ function SubscribeModal({ onClose }: { onClose: () => void }) {
       setEnabled(false);
     },
     gcTime: 0,
+    onMutate: () => setError(null),
+    onError: () => setError(t("Something went wrong")),
   });
 
   return (

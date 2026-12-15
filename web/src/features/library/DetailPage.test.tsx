@@ -110,8 +110,10 @@ test("monitor_toggle_calls_api_and_updates", async () => {
   await screen.findByRole("heading", { level: 1, name: "Long Show" });
   const toggle = document.querySelector<HTMLElement>("#media-monitor-toggle")!;
   expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(toggle).toHaveTextContent("Monitored");
   fireEvent.click(toggle);
   await waitFor(() => expect(document.querySelector("#media-monitor-toggle")).toHaveAttribute("aria-pressed", "false"));
+  expect(document.querySelector("#media-monitor-toggle")).toHaveTextContent("Not Monitored");
   const patch = calls.find((c) => c.method === "PATCH")!;
   expect(patch.path).toBe(`/api/v1/library/items/${SHOW}`);
   expect(patch.body).toEqual({ monitored: false });

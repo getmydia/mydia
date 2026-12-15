@@ -69,7 +69,7 @@ test("whole_sentence_errors_are_flashed_in_the_dialog", async () => {
     }),
   );
   renderApp("/admin/library-paths");
-  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Films" }));
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save Changes" }));
   expect(await screen.findByText("Library type cannot serve as default for that kind")).toBeInTheDocument();
 });
@@ -81,8 +81,8 @@ test("env_library_path_actions_disabled", async () => {
     ]),
   );
   renderApp("/admin/library-paths");
-  const edit = await screen.findByRole("button", { name: "Edit" });
-  const del = screen.getByRole("button", { name: "Delete" });
+  const edit = await screen.findByRole("button", { name: "Edit env" });
+  const del = screen.getByRole("button", { name: "Delete env" });
   expect(edit).toBeDisabled();
   expect(del).toBeDisabled();
   expect(edit.closest("[title]")).toHaveAttribute("title", "Cannot edit environment-configured libraries");
@@ -105,7 +105,7 @@ test("delete_asks_for_confirmation_then_deletes", async () => {
   expect(await screen.findByText("Films")).toBeInTheDocument();
   expect(screen.getByText("Default")).toBeInTheDocument();
   expect(screen.getByText("Monitored")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete Films" }));
   expect(screen.getByText("Delete library Films?")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
