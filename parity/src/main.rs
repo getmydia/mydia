@@ -121,10 +121,14 @@ fn replay(out: &mut impl Write, args: ReplayArgs) -> Result<()> {
         .with_context(|| format!("reading {}", requests.display()))?;
     let file =
         RequestFile::parse(&text).with_context(|| format!("parsing {}", requests.display()))?;
-    let outcomes = tokio::runtime::Builder::new_current_thread()
+    let report = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(mydia_parity::replay::run(cfg, &file))?;
+    for w in &report.warnings {
+        writeln!(out, "warning: {w}")?;
+    }
+    let outcomes = report.outcomes;
     let mut failed = 0;
     for o in &outcomes {
         let verdict = if o.matched() { "ok" } else { "MISMATCH" };

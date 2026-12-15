@@ -14,7 +14,7 @@
 //! elements whose `field` is the string `text`; as the last step of an
 //! ignore it drops them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use anyhow::{Context, Result, bail};
@@ -105,20 +105,45 @@ impl Outcome {
     }
 }
 
-/// Sends every request to both servers and compares the answers.
-pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Vec<Outcome>> {
+/// Everything a replay found.
+#[derive(Debug)]
+pub struct Report {
+    pub outcomes: Vec<Outcome>,
+    /// Things worth a look that do not fail the run: `--var`s no request
+    /// uses, ignores that removed nothing on either side, and key-filter
+    /// ignores that removed an element on both sides (the key may now be
+    /// ported, and the ignore may be hiding a difference).
+    pub warnings: Vec<String>,
+}
+
+/// Sends every request to both servers and compares the answers. A
+/// placeholder without a value is an error, before anything is sent.
+pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
     install_crypto_provider();
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    let mut outcomes = Vec::with_capacity(file.request.len());
+    let mut used = BTreeSet::new();
+    let mut prepared = Vec::with_capacity(file.request.len());
     for r in &file.request {
-        let path = fill(&r.path, &cfg.vars);
+        let ctx = || format!("request {:?}", r.name);
+        let path = fill(&r.path, &cfg.vars, &mut used).with_context(ctx)?;
         let body = r
             .body
             .as_ref()
-            .map(|b| body_text(b, &cfg.vars))
-            .transpose()?;
+            .map(|b| body_text(b, &cfg.vars, &mut used))
+            .transpose()
+            .with_context(ctx)?;
+        prepared.push((r, path, body));
+    }
+    let mut warnings: Vec<String> = cfg
+        .vars
+        .keys()
+        .filter(|k| !used.contains(*k))
+        .map(|k| format!("--var {k} is not used by any request"))
+        .collect();
+    let mut outcomes = Vec::with_capacity(prepared.len());
+    for (r, path, body) in prepared {
         let key = if r.auth {
             Some(cfg.api_key.as_deref().with_context(|| {
                 format!("request {:?} needs an API key and none was given", r.name)
@@ -136,7 +161,8 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Vec<Outcome>> {
         let right = send(&cfg.right)
             .await
             .with_context(|| format!("request {:?} to the right server", r.name))?;
-        let diff = compare(r, &left, &right)?;
+        let (diff, ignore_warnings) = compare(r, &left, &right)?;
+        warnings.extend(ignore_warnings);
         outcomes.push(Outcome {
             name: r.name.clone(),
             method: r.method.to_uppercase(),
@@ -146,7 +172,7 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Vec<Outcome>> {
             diff,
         });
     }
-    Ok(outcomes)
+    Ok(Report { outcomes, warnings })
 }
 
 /// Replay speaks plain HTTP only, but in a workspace build reqwest has rustls
@@ -160,35 +186,74 @@ fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-/// Replaces each `{name}` with its value; unknown placeholders stay.
-fn fill(text: &str, vars: &BTreeMap<String, String>) -> String {
-    vars.iter().fold(text.to_owned(), |acc, (k, v)| {
-        acc.replace(&format!("{{{k}}}"), v)
+/// Replaces each `{name}` (a name is `[A-Za-z_][A-Za-z0-9_]*`) with its
+/// value, recording the names used. A name with no value is an error.
+fn fill(
+    text: &str,
+    vars: &BTreeMap<String, String>,
+    used: &mut BTreeSet<String>,
+) -> Result<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let name_len = after
+            .char_indices()
+            .find(|&(i, c)| !(c == '_' || c.is_ascii_alphabetic() || (i > 0 && c.is_ascii_digit())))
+            .map_or(after.len(), |(i, _)| i);
+        if name_len > 0 && after[name_len..].starts_with('}') {
+            let name = &after[..name_len];
+            let value = vars
+                .get(name)
+                .with_context(|| format!("no --var for {{{name}}}"))?;
+            used.insert(name.to_owned());
+            out.push_str(value);
+            rest = &after[name_len + 1..];
+        } else {
+            out.push('{');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+fn fill_value(
+    v: &Value,
+    vars: &BTreeMap<String, String>,
+    used: &mut BTreeSet<String>,
+) -> Result<Value> {
+    Ok(match v {
+        Value::String(s) => Value::String(fill(s, vars, used)?),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|i| fill_value(i, vars, used))
+                .collect::<Result<_>>()?,
+        ),
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, v)| Ok((k.clone(), fill_value(v, vars, used)?)))
+                .collect::<Result<_>>()?,
+        ),
+        other => other.clone(),
     })
 }
 
-fn fill_value(v: &Value, vars: &BTreeMap<String, String>) -> Value {
-    match v {
-        Value::String(s) => Value::String(fill(s, vars)),
-        Value::Array(items) => Value::Array(items.iter().map(|i| fill_value(i, vars)).collect()),
-        Value::Object(m) => Value::Object(
-            m.iter()
-                .map(|(k, v)| (k.clone(), fill_value(v, vars)))
-                .collect(),
-        ),
-        other => other.clone(),
-    }
-}
-
 /// The JSON text of a request body. A string body is JSON text already.
-fn body_text(body: &Value, vars: &BTreeMap<String, String>) -> Result<String> {
+fn body_text(
+    body: &Value,
+    vars: &BTreeMap<String, String>,
+    used: &mut BTreeSet<String>,
+) -> Result<String> {
     match body {
         Value::String(text) => {
-            let text = fill(text, vars);
+            let text = fill(text, vars, used)?;
             serde_json::from_str::<Value>(&text).context("body is not JSON")?;
             Ok(text)
         }
-        other => Ok(serde_json::to_string(&fill_value(other, vars))?),
+        other => Ok(serde_json::to_string(&fill_value(other, vars, used)?)?),
     }
 }
 
@@ -220,18 +285,41 @@ async fn send(
     Ok(Exchange { status, body })
 }
 
-/// `None` when both answers match after normalization, else their diff.
-fn compare(r: &Request, left: &Exchange, right: &Exchange) -> Result<Option<String>> {
-    let render = |e: &Exchange| -> Result<String> {
-        let body = normalize(e.body.clone(), &r.ignore, &r.sort_arrays_by)?;
-        Ok(format!(
+/// `None` when both answers match after normalization, else their diff;
+/// plus the warnings about this request's ignores.
+fn compare(
+    r: &Request,
+    left: &Exchange,
+    right: &Exchange,
+) -> Result<(Option<String>, Vec<String>)> {
+    let render = |e: &Exchange| -> Result<(String, Vec<usize>)> {
+        let (body, removed) = normalize_counting(e.body.clone(), &r.ignore, &r.sort_arrays_by)?;
+        let text = format!(
             "status: {}\n{}\n",
             e.status,
             serde_json::to_string_pretty(&body)?
-        ))
+        );
+        Ok((text, removed))
     };
-    let (l, r) = (render(left)?, render(right)?);
-    Ok((l != r).then(|| unified_diff(&l, &r)))
+    let (l, l_removed) = render(left)?;
+    let (rt, r_removed) = render(right)?;
+    let mut warnings = Vec::new();
+    for (i, path) in r.ignore.iter().enumerate() {
+        let (on_left, on_right) = (l_removed[i] > 0, r_removed[i] > 0);
+        if !on_left && !on_right {
+            warnings.push(format!(
+                "request {:?}: ignore {path} matched nothing on either side",
+                r.name
+            ));
+        } else if on_left && on_right && matches!(parse_path(path)?.last(), Some(Step::Where(..))) {
+            warnings.push(format!(
+                "request {:?}: ignore {path} matched on both sides; if the key is ported now, \
+                 drop the ignore so it is compared",
+                r.name
+            ));
+        }
+    }
+    Ok(((l != rt).then(|| unified_diff(&l, &rt)), warnings))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -280,16 +368,27 @@ fn parse_path(path: &str) -> Result<Vec<Step>> {
 /// Drops the ignored paths, sorts the named arrays and puts every object's
 /// keys in order.
 pub fn normalize(
-    mut body: Value,
+    body: Value,
     ignore: &[String],
     sort_arrays_by: &BTreeMap<String, String>,
 ) -> Result<Value> {
+    Ok(normalize_counting(body, ignore, sort_arrays_by)?.0)
+}
+
+/// [`normalize`], also returning how many values each ignore removed.
+fn normalize_counting(
+    mut body: Value,
+    ignore: &[String],
+    sort_arrays_by: &BTreeMap<String, String>,
+) -> Result<(Value, Vec<usize>)> {
+    let mut removed = Vec::with_capacity(ignore.len());
     for p in ignore {
         let steps = parse_path(p)?;
         if steps.is_empty() {
+            removed.push(usize::from(!body.is_null()));
             body = Value::Null;
         } else {
-            remove(&mut body, &steps);
+            removed.push(remove(&mut body, &steps));
         }
     }
     for (p, field) in sort_arrays_by {
@@ -300,7 +399,7 @@ pub fn normalize(
             }
         });
     }
-    Ok(canonical(body))
+    Ok((canonical(body), removed))
 }
 
 fn sort_key(v: &Value, field: &str) -> String {
@@ -314,21 +413,29 @@ fn is_match(item: &Value, field: &str, text: &str) -> bool {
 }
 
 /// Removes what `steps` points at. A trailing `[*]` empties the array; a
-/// trailing filter drops the matching elements.
-fn remove(v: &mut Value, steps: &[Step]) {
+/// trailing filter drops the matching elements. Returns how many values it
+/// removed.
+fn remove(v: &mut Value, steps: &[Step]) -> usize {
     let Some((last, parents)) = steps.split_last() else {
-        return;
+        return 0;
     };
+    let mut removed = 0;
     visit(v, parents, &mut |parent| match (last, parent) {
         (Step::Field(f), Value::Object(m)) => {
-            m.remove(f);
+            removed += usize::from(m.remove(f).is_some());
         }
-        (Step::Each, Value::Array(items)) => items.clear(),
+        (Step::Each, Value::Array(items)) => {
+            removed += items.len();
+            items.clear();
+        }
         (Step::Where(field, text), Value::Array(items)) => {
+            let before = items.len();
             items.retain(|item| !is_match(item, field, text));
+            removed += before - items.len();
         }
         _ => {}
     });
+    removed
 }
 
 /// Calls `f` on every value `steps` reaches; missing parts are skipped.

@@ -16,8 +16,9 @@ ignore = [
   # By construction: each server reports its own port and database file.
   "$.data[?(@.key=='server.port')].value",
   "$.data[?(@.key=='database.path')].value",
-  # Elixir lists its secrets in clear; mydia-rs does not register them, so
-  # never lists them (a deliberate difference; see the task 26 report).
+  # Ruled deviation (security): the legacy /api/v1/config never lists
+  # server.secret_key_base or server.guardian_secret_key; Elixir returns them
+  # in clear.
   "$.data[?(@.key=='server.guardian_secret_key')]",
   "$.data[?(@.key=='server.secret_key_base')]",
   # Only registered keys are listed (crates/features/settings/src/config_api.rs,
@@ -130,10 +131,11 @@ method = "GET"
 path = "/api/v1/config/media.minimum_availability"
 ignore = [
   "$.data.updated_at",
-  # Elixir's legacy PUT never reloads its runtime config, so it still reports
-  # the old value ("released") until a restart; mydia-rs reloads on every
-  # write. The same stale-value fix as the DELETE `new_value` ruling (Task 15,
-  # crates/features/settings/AGENTS.md).
+  # Ruled deviation: GET /api/v1/config/{key} after a legacy PUT returns the
+  # new value. Elixir returns its stale cached value ("released") until a
+  # restart, since its legacy PUT never reloads the runtime config; the same
+  # class as the DELETE `new_value` ruling (Task 15). Pinned by
+  # crates/server/tests/settings_api.rs `legacy_get_after_put_returns_new_value`.
   "$.data.value",
 ]
 

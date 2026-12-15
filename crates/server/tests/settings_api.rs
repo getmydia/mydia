@@ -707,6 +707,29 @@ async fn legacy_config_get_put_delete_shapes() {
     }
 }
 
+/// Ruled deviation: after a legacy PUT, `GET /api/v1/config/{key}` returns
+/// the new value. Elixir's legacy PUT never reloads its cached runtime
+/// config, so it keeps returning the old value until a restart (the same
+/// class as the DELETE `new_value` ruling).
+#[tokio::test]
+async fn legacy_get_after_put_returns_new_value() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        let key = "/api/v1/config/media.minimum_availability";
+        let res = app.call("GET", key, None, &cookie).await;
+        assert_eq!(res.body["data"]["value"], "released", "{}", res.body);
+
+        let res = app
+            .call("PUT", key, Some(json!({"value": "in_cinemas"})), &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let res = app.call("GET", key, None, &cookie).await;
+        assert_eq!(res.body["data"]["source"], "database", "{}", res.body);
+        assert_eq!(res.body["data"]["value"], "in_cinemas", "{}", res.body);
+    }
+}
+
 /// Elixir's `ConfigController.perform_update/4` never passes `updated_by_id`:
 /// a new row has none and an update keeps the stored one. Found by
 /// `parity replay` (`config_put_minimum_availability`).

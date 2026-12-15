@@ -93,9 +93,11 @@ created_pg=()
 copy_db() {
   if is_pg "$1"; then
     pg_parse "$1"
-    local name="${pg_name}_replay_$$_$2"
-    created_pg+=("$name")
+    # Short and unique per run: Postgres truncates names at 63 bytes.
+    local name="replay_$$_$2"
     pg_sql "CREATE DATABASE \"$name\" TEMPLATE \"$pg_name\"" >/dev/null
+    # Only once it exists, so the trap never drops a database it did not make.
+    created_pg+=("$name")
     copied=$(pg_url "$name")
   else
     python3 -I - "$1" "$work/$2.db" <<'PY'
@@ -216,6 +218,14 @@ copy_db "$stage" right
 right_db=$copied
 
 # ---- 3. servers ----------------------------------------------------------------------
+# A port something else already answers on would make wait_up see the wrong
+# server.
+for port in "$left_port" "$right_port"; do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+    echo "port $port is already in use" >&2
+    exit 1
+  fi
+done
 (cd "$root" && cargo build -q -p mydia-server -p mydia-parity)
 mkdir -p "$work/data-left" "$work/data-right"
 # Same variables on both sides (each server reports env-sourced settings).
@@ -230,8 +240,15 @@ pids+=($!)
   >"$work/rust.log" 2>&1 &
 pids+=($!)
 
+# wait_up <port> <log> <pid>: our server, still alive, answers /health.
 wait_up() {
   for _ in $(seq 1 300); do
+    if ! kill -0 "$3" 2>/dev/null; then
+      echo "server for port $1 exited; log: $2" >&2
+      tail -n 40 "$2" >&2
+      MYDIA_REPLAY_KEEP=1
+      return 1
+    fi
     curl -fsS -o /dev/null "http://127.0.0.1:$1/health" 2>/dev/null && return 0
     sleep 1
   done
@@ -240,8 +257,8 @@ wait_up() {
   MYDIA_REPLAY_KEEP=1
   return 1
 }
-wait_up "$left_port" "$work/elixir.log"
-wait_up "$right_port" "$work/rust.log"
+wait_up "$left_port" "$work/elixir.log" "${pids[0]}"
+wait_up "$right_port" "$work/rust.log" "${pids[1]}"
 
 # ---- 4. replay -----------------------------------------------------------------------
 echo "replay: $(backend_of "$src") source $src, movie $movie_id, show $show_id"
