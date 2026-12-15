@@ -116,6 +116,24 @@ impl Config {
     pub fn section<S: Section>(&self) -> Result<S, ConfigError> {
         self.layers.section()
     }
+
+    /// The process environment this config was loaded with, for settings
+    /// that are not a single key, such as Elixir's indexed
+    /// `LIBRARY_PATH_<N>_*` variables. Registered keys resolve through
+    /// [`resolve_def`](Self::resolve_def) instead.
+    pub fn env_vars(&self) -> &HashMap<String, String> {
+        &self.layers.env
+    }
+
+    /// A top-level key of the YAML file as JSON (keys lowercased, as Elixir
+    /// reads them), for list-valued settings such as `library_paths` that no
+    /// [`Section`] models. `None` when the file does not set it.
+    pub fn yaml_raw(&self, key: &str) -> Option<serde_json::Value> {
+        self.layers
+            .yaml
+            .get(key)
+            .and_then(|v| serde_json::to_value(v).ok())
+    }
 }
 
 impl Layers {

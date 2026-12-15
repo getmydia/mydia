@@ -474,6 +474,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/library-paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Enabled stored library paths (monitored first, then by path), then the
+         *     ones the environment or YAML declares that no row has (`read_only`).
+         */
+        get: operations["list"];
+        put?: never;
+        /**
+         * Creates a library path. The directory must exist and be readable (an
+         *     `s3://<backend>/<prefix>` path must name a storage backend). A requested
+         *     default moves the flag from the library that has it.
+         */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/library-paths/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a stored library path with its media files; media items keep
+         *     their records without a library.
+         */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes a stored library path; absent fields stay. A new path must
+         *     already hold the library's files. Environment-declared paths are 422.
+         */
+        patch: operations["update"];
+        trace?: never;
+    };
+    "/api/v1/settings/library-paths/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes the library the default download target for `kind`, clearing the
+         *     flag from the library that had it.
+         */
+        post: operations["set_default"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -560,6 +629,11 @@ export interface components {
             /** @description The secret, shown once. */
             plain_key: string;
         };
+        /**
+         * @description The media kind a library is the default download target for.
+         * @enum {string}
+         */
+        DefaultKind: "movies" | "series";
         /** @description The kernel error shape, `{"error": {"code", "message"}}`. */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -601,6 +675,82 @@ export interface components {
         LegacyUpdateRequest: {
             description?: string | null;
             value: string;
+        };
+        /** @description A library path as the admin page and library listings show it. */
+        LibraryPath: {
+            auto_import: boolean;
+            auto_organize: boolean;
+            auto_rename: boolean;
+            category_paths: {
+                [key: string]: string;
+            };
+            default_for_movies: boolean;
+            default_for_series: boolean;
+            /** @description `name`, else the path's last segment (`LibraryPath.display_name/1`). */
+            display_name: string;
+            /** @description Elixir synced this row from the environment at startup. */
+            from_env: boolean;
+            /**
+             * @description A UUID, or `runtime::library_path::<path>` for one the environment or
+             *     YAML declares.
+             */
+            id: string;
+            /** Format: date-time */
+            inserted_at?: string | null;
+            /** Format: date-time */
+            last_scan_at?: string | null;
+            last_scan_error?: string | null;
+            last_scan_status?: string | null;
+            monitored: boolean;
+            name?: string | null;
+            path: string;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            /**
+             * @description Declared in the environment or YAML (or synced from it): cannot be
+             *     edited or deleted here.
+             */
+            read_only: boolean;
+            /** Format: int32 */
+            scan_interval?: number | null;
+            tv_metadata_source: string;
+            type: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+            write_nfo: boolean;
+        };
+        /**
+         * @description Fields to set on a library path. `None` leaves a field unchanged (on
+         *     create: Elixir's default); for `name` and `scan_interval`, `Some(None)`
+         *     (JSON `null`) clears it. A blank `name` is stored as `NULL`.
+         */
+        LibraryPathInput: {
+            auto_import?: boolean | null;
+            auto_organize?: boolean | null;
+            auto_rename?: boolean | null;
+            /** @description Category (`MediaCategory`) to folder relative to the library path. */
+            category_paths?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * @description `true` makes this the movies default, clearing it from any other
+             *     library; `false` clears it.
+             */
+            default_for_movies?: boolean | null;
+            default_for_series?: boolean | null;
+            monitored?: boolean | null;
+            name?: string | null;
+            path?: string | null;
+            /**
+             * Format: int32
+             * @description Seconds between automatic scans (at least 900), or `null` for none.
+             */
+            scan_interval?: number | null;
+            /** @description `tvdb` or `tmdb`. */
+            tv_metadata_source?: string | null;
+            /** @description `movies`, `series` or `mixed`. */
+            type?: string | null;
+            write_nfo?: boolean | null;
         };
         LoginRequest: {
             password: string;
@@ -657,6 +807,9 @@ export interface components {
             /** @description When true, post a code to `/session/totp` next. */
             totp_required: boolean;
             user?: null | components["schemas"]["User"];
+        };
+        SetDefaultLibraryRequest: {
+            kind: components["schemas"]["DefaultKind"];
         };
         /**
          * @description How a setting is edited.
@@ -1867,6 +2020,223 @@ export interface operations {
             };
             /** @description No such invalid row */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library paths */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPathInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid (`<field> <message>`, or a whole sentence) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library path */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+            /** @description Declared by the environment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPathInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library path */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+            /** @description Invalid, or declared by the environment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    set_default: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDefaultLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description The library, now the default */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library path */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+            /** @description The type cannot serve the kind, or declared by the environment */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

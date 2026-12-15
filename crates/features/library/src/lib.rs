@@ -1,7 +1,10 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
 pub mod entities;
+mod service;
 pub mod settings;
+
+pub use service::{Library, LibraryError};
 
 use mydia_config::SettingDef;
 use mydia_http::Feature;

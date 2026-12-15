@@ -158,3 +158,22 @@ async fn pg() -> Option<TestDb> {
         .then_some(())?;
     Some(TestDb::migrated(Backend::Postgres).await)
 }
+
+#[tokio::test]
+async fn raw_env_and_yaml_list_accessors() {
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    let yaml = "LIBRARY_PATHS:\n  - path: /a\n    type: movies\n";
+    let (o, _d) = opts(yaml, &[("LIBRARY_PATH_1_PATH", "/b")]);
+    let cfg = load(&o, t.db()).await.unwrap();
+    assert_eq!(
+        cfg.env_vars()
+            .get("LIBRARY_PATH_1_PATH")
+            .map(String::as_str),
+        Some("/b")
+    );
+    assert_eq!(
+        cfg.yaml_raw("library_paths"),
+        Some(serde_json::json!([{"path": "/a", "type": "movies"}]))
+    );
+    assert_eq!(cfg.yaml_raw("nothing"), None);
+}

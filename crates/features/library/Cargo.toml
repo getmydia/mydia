@@ -6,15 +6,19 @@ license.workspace = true
 
 [dependencies]
 mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-http = { path = "../../kernel/http" }
 sea-orm.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs"] }
+uuid.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-uuid.workspace = true
 
 [lints]
 workspace = true

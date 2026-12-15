@@ -7,11 +7,15 @@ pub mod entities;
 mod error;
 mod general;
 mod library_paths;
+mod library_paths_api;
 mod settings;
 
 pub use error::SettingsError;
 pub use general::{ConfigReloaded, InvalidRow, Settings, StoredRow};
-pub use library_paths::library_path_exists;
+pub use library_paths::{
+    DefaultKind, LibraryPathInput, LibraryPathView, LibraryPaths, LibraryPathsChanged,
+    RUNTIME_ID_PREFIX, library_path_exists,
+};
 pub use settings::{DEFAULT_LOCALE, LOCALES};
 
 use axum::Router;
@@ -29,11 +33,13 @@ impl Feature for SettingsFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        api::routes()
+        api::routes().merge(library_paths_api::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi()
+        let mut doc = api::Doc::openapi();
+        doc.merge(library_paths_api::Doc::openapi());
+        doc
     }
 
     fn legacy_routes(&self) -> Router<AppState> {

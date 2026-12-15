@@ -11,6 +11,9 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`.
 
 `LibraryFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
+- `Library` (`src/service.rs`; `Library::new(db, clock)`, cheap to clone, built per request) and `LibraryError` (thiserror, `Classify`; `Db`):
+  - `files_reachable_under(library_path_id, new_root, sample) -> (checked, found)`: up to `sample` `media_files` of the library with a `relative_path`, each checked with `tokio::fs::metadata(new_root/relative_path)` (a leading `/` is ignored, like Elixir's `Path.join/2`). Used by `settings` when a library path changes.
+  - `storage_backend_exists(name)`: whether a `storage_backends` row has this name.
 - Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `media.movies_path`, `media.tv_path`, `media.minimum_availability` (`announced in_cinemas released`, default `released`), `library.auto_repair_enabled` (true) and `library.auto_repair_threshold` (10); the `library.*` rows are stored with category `general`, since Elixir's `ConfigSetting` category enum has no `library`. Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
 ## Entities
@@ -20,5 +23,6 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`.
 
 ## Tests and ledger
 
+- `tests/library.rs`: the `Library` service on both backends.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-library`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

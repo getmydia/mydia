@@ -25,12 +25,32 @@ pub enum SettingsError {
     /// No such invalid row.
     #[error("no such invalid setting")]
     InvalidRowNotFound,
+    /// A library path failed validation. `message` is the Elixir changeset
+    /// message for `field`; an empty `field` means `message` is a whole
+    /// sentence (an Elixir flash text) shown without a field name.
+    #[error("{}{message}", if field.is_empty() { String::new() } else { format!("{field} ") })]
+    Invalid { field: String, message: String },
+    /// No library path has this id.
+    #[error("library path not found")]
+    LibraryPathNotFound,
     /// The row was written but the configuration did not reload.
     #[error("configuration reload failed: {0}")]
     Reload(#[from] ConfigError),
     /// A database statement failed.
     #[error(transparent)]
     Db(#[from] DbError),
+    /// A lookup in the `library` slice failed.
+    #[error(transparent)]
+    Library(#[from] mydia_library::LibraryError),
+}
+
+impl SettingsError {
+    pub(crate) fn invalid(field: &str, message: impl Into<String>) -> Self {
+        SettingsError::Invalid {
+            field: field.to_owned(),
+            message: message.into(),
+        }
+    }
 }
 
 impl From<sea_orm::DbErr> for SettingsError {
@@ -45,10 +65,14 @@ impl Classify for SettingsError {
             SettingsError::UnknownKey { .. }
             | SettingsError::ReadOnly { .. }
             | SettingsError::EnvControlled { .. }
-            | SettingsError::InvalidValue { .. } => ErrorKind::Invalid,
-            SettingsError::NoOverride | SettingsError::InvalidRowNotFound => ErrorKind::NotFound,
+            | SettingsError::InvalidValue { .. }
+            | SettingsError::Invalid { .. } => ErrorKind::Invalid,
+            SettingsError::NoOverride
+            | SettingsError::InvalidRowNotFound
+            | SettingsError::LibraryPathNotFound => ErrorKind::NotFound,
             SettingsError::Reload(_) => ErrorKind::Internal,
             SettingsError::Db(err) => err.kind(),
+            SettingsError::Library(err) => err.kind(),
         }
     }
 }
