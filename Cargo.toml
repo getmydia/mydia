@@ -6,6 +6,7 @@ members = [
     "crates/kernel/core",
     "crates/kernel/db",
     "crates/kernel/events",
+    "crates/kernel/http",
     "crates/shared/mydia_p2p_core",
     "crates/shared/mydia_media_names",
     "crates/shared/mydia_subsync",
@@ -20,6 +21,7 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 figment = { version = "0.10", default-features = false, features = ["yaml"] }
 futures-core = "0.3"
@@ -44,7 +46,10 @@ tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "macros", "sync"] }
 tracing = "0.1"
+tower = { version = "0.5", default-features = false, features = ["util"] }
+tower-http = { version = "0.6", default-features = false, features = ["trace"] }
 url = "2"
+utoipa = { version = "5", default-features = false, features = ["macros"] }
 uuid = { version = "1", features = ["v4"] }
 
 [profile.release]

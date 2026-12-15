@@ -1,0 +1,25 @@
+[package]
+name = "mydia-http"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+mydia-config = { path = "../config" }
+mydia-core = { path = "../core" }
+mydia-db = { path = "../db" }
+mydia-events = { path = "../events" }
+serde_json.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+mydia-db = { path = "../db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tower.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
