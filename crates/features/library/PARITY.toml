@@ -1210,7 +1210,14 @@ evidence = [
 
 [[entry]]
 id = "route:GET /calendar/feed/:token"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::calendar::ics_matches_golden_file",
+    "mydia-library::calendar::calendar_feed_range_is_the_users_today",
+    "mydia-server::calendar_api::restricted_user_calendar_and_feed_hide_items",
+    "mydia-server::calendar_api::feed_bad_token_404_then_429",
+]
+notes = "DESCRIPTION labels are English (Elixir translates them to the user's interface language); event URLs use the configured public origin rather than the request's."
 
 [[entry]]
 id = "route:GET /media/:id/poster-candidates/:library_path_id/*path"

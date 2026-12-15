@@ -26,6 +26,10 @@ use crate::scope;
 /// was added.
 type SlotRow = (Option<DbUuid>, Option<DbUuid>, Option<DbUuid>, UtcSeconds);
 
+/// An item's slots: the episode (`None` for a movie or an unmatched file)
+/// and when its earliest file arrived.
+pub(crate) type Slots = Vec<(Option<Uuid>, DateTime<Utc>)>;
+
 /// Bounded `IN` lists, under both backends' bind-parameter ceilings
 /// (Elixir `RecentlyAdded`'s `@id_chunk_size`).
 const ID_CHUNK: usize = 500;
@@ -271,13 +275,11 @@ pub(super) async fn series_facts(
     Ok(out)
 }
 
-/// Elixir `RecentlyAdded.added_at_map/1`: per item, the newest of its slots'
-/// first file (a slot is one episode of a show, or the movie itself; trashed
-/// files count). Items with no files are absent.
-pub(super) async fn added_at(
-    db: &Db,
-    ids: &[Uuid],
-) -> Result<HashMap<Uuid, DateTime<Utc>>, LibraryError> {
+/// Elixir `RecentlyAdded.slots_query/1`: per owning item (an episode's
+/// show, else the file's own item), its slots, one per episode (`None` for
+/// a movie or an unmatched file), each with its earliest file. Trashed
+/// files count, so a quality upgrade never moves a slot.
+pub(crate) async fn slots(db: &Db, ids: &[Uuid]) -> Result<HashMap<Uuid, Slots>, LibraryError> {
     let file_episode: RelationDef = media_files::Entity::belongs_to(episodes::Entity)
         .from(media_files::Column::EpisodeId)
         .to(episodes::Column::Id)
@@ -313,11 +315,22 @@ pub(super) async fn added_at(
                 .or_insert(at);
         }
     }
-    let mut out: HashMap<Uuid, DateTime<Utc>> = HashMap::new();
-    for ((owner, _), first) in slots {
-        out.entry(owner)
-            .and_modify(|newest| *newest = (*newest).max(first))
-            .or_insert(first);
+    let mut out: HashMap<Uuid, Slots> = HashMap::new();
+    for ((owner, episode), first) in slots {
+        out.entry(owner).or_default().push((episode, first));
     }
     Ok(out)
+}
+
+/// Elixir `RecentlyAdded.added_at_map/1`: per item, the newest of its
+/// [`slots`]. Items with no files are absent.
+pub(super) async fn added_at(
+    db: &Db,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, DateTime<Utc>>, LibraryError> {
+    Ok(slots(db, ids)
+        .await?
+        .into_iter()
+        .filter_map(|(owner, slots)| Some((owner, slots.iter().map(|s| s.1).max()?)))
+        .collect())
 }

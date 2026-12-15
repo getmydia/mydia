@@ -8,12 +8,11 @@ mod keys;
 mod me;
 mod session;
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Json;
 use axum::Router;
-use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::extract::FromRequestParts;
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
@@ -166,21 +165,7 @@ impl FromRequestParts<AppState> for Auth {
     }
 }
 
-/// The client's socket address (Elixir does not trust `X-Forwarded-For`).
-pub(crate) struct ClientIp(pub(crate) IpAddr);
-
-impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
-    type Rejection = std::convert::Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(ClientIp(
-            parts
-                .extensions
-                .get::<ConnectInfo<SocketAddr>>()
-                .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| c.0.ip()),
-        ))
-    }
-}
+pub(crate) use mydia_http::ClientIp;
 
 /// The kernel error shape, `{"error": {"code", "message"}}`.
 #[derive(Serialize, ToSchema)]
@@ -332,16 +317,4 @@ pub(crate) fn expired_cookie(name: &'static str, secure: bool) -> Cookie<'static
     cookie
 }
 
-/// `{url_scheme}://{url_host}[:port]`: the port is left out for `https`
-/// (Elixir's production endpoint URL is port 443) and for `http` on 80.
-pub(crate) fn public_origin(server: &ServerConfig) -> String {
-    let default_port = server.url_scheme == "https" || server.port == 80;
-    if default_port {
-        format!("{}://{}", server.url_scheme, server.url_host)
-    } else {
-        format!(
-            "{}://{}:{}",
-            server.url_scheme, server.url_host, server.port
-        )
-    }
-}
+pub(crate) use mydia_http::public_origin;

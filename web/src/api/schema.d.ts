@@ -399,6 +399,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Episodes and movies dated from `from` through `to` that the caller may
+         *     see, by date, title, season and episode.
+         */
+        get: operations["library_list_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/calendar/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monitored entries that aired in the last 30 days and are still missing,
+         *     oldest first (at most 200). Empty for callers who may not edit media.
+         */
+        get: operations["library_list_calendar_missing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/counts": {
         parameters: {
             query?: never;
@@ -431,6 +471,26 @@ export interface paths {
         head?: never;
         /** Monitors or unmonitors one episode. */
         patch: operations["library_update_episode"];
+        trace?: never;
+    };
+    "/api/v1/library/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The home page's library widgets: recently added rails, stats and the
+         *     episode lists.
+         */
+        get: operations["library_get_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/library/items": {
@@ -868,6 +928,76 @@ export interface components {
             ids: string[];
             monitored: boolean;
         };
+        /**
+         * @description One calendar entry (Elixir `Media.Structs.CalendarEntry`, without the
+         *     player's `files`). Image fields are paths, not URLs.
+         */
+        LibraryCalendarEntry: {
+            /** Format: date */
+            air_date: string;
+            backdrop_path?: string | null;
+            /**
+             * Format: int32
+             * @description `null` for movies.
+             */
+            episode_number?: number | null;
+            /** @description A download is in flight. */
+            has_downloads: boolean;
+            /** @description A version file exists. */
+            has_files: boolean;
+            /**
+             * Format: uuid
+             * @description The episode's id, or the movie's.
+             */
+            id: string;
+            /** Format: uuid */
+            media_item_id: string;
+            /** @description The show's or movie's title. */
+            media_item_title: string;
+            media_item_type: components["schemas"]["LibraryMediaKind"];
+            /**
+             * @description For an episode, both the episode and its show are monitored; for a
+             *     movie, the movie is.
+             */
+            monitored: boolean;
+            /** @description The show's or movie's effective poster. */
+            poster_path?: string | null;
+            /**
+             * Format: int32
+             * @description `null` for movies.
+             */
+            season_number?: number | null;
+            status: components["schemas"]["LibraryCalendarStatus"];
+            /** @description The episode's still; `null` for movies. */
+            still_path?: string | null;
+            /** @description The episode's title, or the movie's. */
+            title?: string | null;
+            type: components["schemas"]["LibraryCalendarEntryType"];
+        };
+        /**
+         * @description An entry's `type`: an episode or a movie.
+         * @enum {string}
+         */
+        LibraryCalendarEntryType: "episode" | "movie";
+        /**
+         * @description Which kind of entry to list (`:type` option).
+         * @enum {string}
+         */
+        LibraryCalendarKind: "all" | "movie" | "tv_show";
+        /**
+         * @description `Calendar.list_missing/2`: at most 200 entries and how many
+         *     qualified.
+         */
+        LibraryCalendarMissing: {
+            entries: components["schemas"]["LibraryCalendarEntry"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /**
+         * @description An entry's status, against the viewer's today.
+         * @enum {string}
+         */
+        LibraryCalendarStatus: "downloaded" | "upcoming" | "downloading" | "missing";
         LibraryCastMember: {
             character?: string | null;
             name: string;
@@ -913,6 +1043,48 @@ export interface components {
             /** Format: int64 */
             expected: number;
         };
+        /** @description The home page's library widgets. */
+        LibraryHome: {
+            /**
+             * @description Episodes of monitored shows that aired from 7 days ago through
+             *     today, earliest first, at most 10.
+             */
+            episodes_recent: components["schemas"]["LibraryCalendarEntry"][];
+            /**
+             * @description Episodes of monitored shows airing from today through 7 days ahead,
+             *     earliest first, at most 10.
+             */
+            episodes_upcoming: components["schemas"]["LibraryCalendarEntry"][];
+            /**
+             * @description Movies and shows whose content arrived in the last 30 days, newest
+             *     first, at most 20.
+             */
+            recently_added: components["schemas"]["LibraryRecentlyAdded"][];
+            /** @description The same, movies only. */
+            recently_added_movies: components["schemas"]["LibraryRecentlyAdded"][];
+            /** @description The same, TV shows only. */
+            recently_added_tv: components["schemas"]["LibraryRecentlyAdded"][];
+            stats: components["schemas"]["LibraryHomeStats"];
+        };
+        /** @description The stats tiles' counts (`Media.Stats`). */
+        LibraryHomeStats: {
+            /**
+             * Format: int64
+             * @description Episodes with a version file linked through `media_file_episodes`.
+             */
+            downloaded_episodes: number;
+            /** Format: int64 */
+            movies: number;
+            /**
+             * Format: int64
+             * @description Movies whose record was created in the last 7 days.
+             */
+            movies_added_7d: number;
+            /** Format: int64 */
+            tv_shows: number;
+            /** Format: int64 */
+            tv_shows_added_7d: number;
+        };
         /** @description Item fields to change; absent ones stay. */
         LibraryItemPatch: {
             /**
@@ -922,6 +1094,15 @@ export interface components {
             category?: string | null;
             monitor_new_seasons?: null | components["schemas"]["LibraryNewSeasons"];
             monitored?: boolean | null;
+        };
+        LibraryLatestEpisode: {
+            /** Format: int32 */
+            episode_number: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            season_number: number;
+            title?: string | null;
         };
         /**
          * @description A media item with what its detail page shows. Image fields are paths
@@ -1127,6 +1308,30 @@ export interface components {
          * @enum {string}
          */
         LibraryQuality: "720p" | "1080p" | "2160p";
+        /** @description One recently added movie or show (`RecentlyAdded.Entry`). */
+        LibraryRecentlyAdded: {
+            backdrop_path?: string | null;
+            /**
+             * Format: date-time
+             * @description When its newest content arrived: the newest slot, each slot (an
+             *     episode, or the movie) dated by its earliest file.
+             */
+            content_added_at: string;
+            /** Format: uuid */
+            id: string;
+            latest_episode?: null | components["schemas"]["LibraryLatestEpisode"];
+            /**
+             * Format: int64
+             * @description Shows: slots that arrived within the window. `null` for movies.
+             */
+            new_episode_count?: number | null;
+            /** @description The effective poster. */
+            poster_path?: string | null;
+            title: string;
+            type: components["schemas"]["LibraryMediaKind"];
+            /** Format: int32 */
+            year?: number | null;
+        };
         /** @description One listing card. */
         LibraryRow: {
             /**
@@ -2390,6 +2595,79 @@ export interface operations {
             };
         };
     };
+    library_list_calendar: {
+        parameters: {
+            query: {
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`, at most 62 days after `from`. */
+                to: string;
+                /** @description `all` (default), `movie` or `tv_show`. */
+                type?: components["schemas"]["LibraryCalendarKind"];
+                /**
+                 * @description `true`: only monitored episodes of monitored shows, and monitored
+                 *     movies.
+                 */
+                monitored?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCalendarEntry"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid dates, or a range over 62 days */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_calendar_missing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Missing entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCalendarMissing"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_get_counts: {
         parameters: {
             query?: never;
@@ -2449,6 +2727,33 @@ export interface operations {
             };
             /** @description No such episode, or its show is hidden from the caller */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Home widgets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryHome"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

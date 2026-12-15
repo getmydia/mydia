@@ -1,10 +1,13 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
 mod api;
+pub mod calendar;
 pub mod detail;
 pub mod edits;
 pub mod entities;
+pub mod home;
 pub mod hooks;
+pub mod ics;
 mod legacy;
 pub mod listing;
 pub mod scope;
@@ -20,8 +23,8 @@ use mydia_http::{AppState, Feature};
 use utoipa::OpenApi as _;
 
 /// The `library` slice, mounted at `/api/v1/library`: the listing, counts,
-/// detail and edit routes, the Elixir `/api/v1/media/{id}`, and its setting
-/// definitions.
+/// detail, edit, calendar and home routes, the Elixir `/api/v1/media/{id}`,
+/// the iCal feed at `/calendar/feed/{token}`, and its setting definitions.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct LibraryFeature;
 
@@ -40,6 +43,11 @@ impl Feature for LibraryFeature {
 
     fn legacy_routes(&self) -> Router<AppState> {
         legacy::routes()
+    }
+
+    /// `GET /calendar/feed/{token}`, the iCal feed.
+    fn browser_routes(&self) -> Router<AppState> {
+        api::browser_routes()
     }
 
     fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {

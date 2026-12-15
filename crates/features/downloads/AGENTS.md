@@ -11,7 +11,7 @@ Feature slice `downloads` (package `mydia-downloads`), mounted at `/api/v1/downl
 
 `DownloadsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2). Depends on `library` (for its hook traits); `library` must never depend on this slice.
 
-- `DownloadsActivity` (`src/activity.rs`) implements `mydia_library::hooks::DownloadActivity` over `downloads` and is registered by `provide` as `Arc<dyn DownloadActivity>`. Active: `completed_at` and `error_message` NULL. In flight (Elixir `Downloads.Queries.in_flight/1`): `imported_at`, `error_message`, `removal_requested_at`, `client_removed_at` NULL and (`import_failed_at` NULL or `import_next_retry_at` set). Id lists are chunked by 500.
+- `DownloadsActivity` (`src/activity.rs`) implements `mydia_library::hooks::DownloadActivity` over `downloads` and is registered by `provide` as `Arc<dyn DownloadActivity>`. Active: `completed_at` and `error_message` NULL. In flight (Elixir `Downloads.Queries.in_flight/1`): `imported_at`, `error_message`, `removal_requested_at`, `client_removed_at` NULL and (`import_failed_at` NULL or `import_next_retry_at` set). `in_flight_episodes` and `in_flight_items` match `episode_id` / `media_item_id`. Id lists are chunked by 500.
 
 - Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `downloads.monitor_interval_minutes` (default 2) and `downloads.min_seeders` (default 0, placeholder `"0"`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 

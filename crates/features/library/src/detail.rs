@@ -202,7 +202,7 @@ impl Meta {
         self.str(key).filter(|s| !s.is_empty())
     }
 
-    fn date(&self, key: &str) -> Option<NaiveDate> {
+    pub(crate) fn date(&self, key: &str) -> Option<NaiveDate> {
         self.0
             .get(key)
             .and_then(Value::as_str)

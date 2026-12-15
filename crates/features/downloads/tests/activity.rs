@@ -144,3 +144,33 @@ async fn in_flight_excludes_imported_removed_and_failed_without_retry() {
         assert!(hook.in_flight_episodes(&[]).await.unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn in_flight_items_matches_media_item_id() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let grabbing = item(db, "movie").await;
+        let imported = item(db, "movie").await;
+        let retrying = item(db, "movie").await;
+        let unasked = item(db, "movie").await;
+        download(db, Some(grabbing), None, &["completed_at"]).await;
+        download(db, Some(imported), None, &["imported_at"]).await;
+        download(
+            db,
+            Some(retrying),
+            None,
+            &["import_failed_at", "import_next_retry_at"],
+        )
+        .await;
+        download(db, Some(unasked), None, &[]).await;
+
+        let hook = DownloadsActivity::new(db.clone());
+        let got = hook
+            .in_flight_items(&[grabbing, imported, retrying])
+            .await
+            .unwrap();
+        assert_eq!(got, HashSet::from([grabbing, retrying]), "{backend:?}");
+        assert!(hook.in_flight_items(&[]).await.unwrap().is_empty());
+    }
+}

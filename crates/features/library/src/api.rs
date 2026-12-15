@@ -5,21 +5,32 @@
 //! Elixir's `ListingParams.parse/2`: anything unrecognised is its default.
 //! A malformed or hidden id is 404, like a missing one. Edit routes take
 //! [`EditorUser`], so guests and readonly users get Elixir's 403 body; the
-//! service checks again.
+//! service checks again. The calendar, its missing list and the home
+//! widgets are here too; the iCal feed is a browser route
+//! ([`browser_routes`]) authenticated by its token alone.
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
 )]
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use mydia_http::auth::{AtLeast, CurrentUser, EditorUser};
-use mydia_http::{ApiError, AppState};
+use chrono::NaiveDate;
+use mydia_config::ServerConfig;
+use mydia_http::auth::{AtLeast, AuthFailure, Authenticator, CurrentUser, EditorUser};
+use mydia_http::{ApiError, AppState, ClientIp, public_origin};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
+
+use crate::calendar::{
+    CalendarEntry, CalendarKind, CalendarMissing, CalendarStatus, EntryType, MAX_RANGE_DAYS,
+};
+use crate::home::{Home, HomeStats, LatestEpisode, RecentlyAdded};
 
 use crate::detail::{
     CastMember, CrewMember, EpisodeDetail, MediaDetail, MediaFileView, Season, Video,
@@ -45,6 +56,14 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/items/{id}/episode-monitoring", post(episode_monitoring))
         .route("/episodes/{id}", patch(update_episode))
+        .route("/calendar", get(calendar))
+        .route("/calendar/missing", get(calendar_missing))
+        .route("/home", get(home))
+}
+
+/// Routes outside `/api`: the iCal feed.
+pub(crate) fn browser_routes() -> Router<AppState> {
+    Router::new().route("/calendar/feed/{token}", get(calendar_feed))
 }
 
 #[derive(OpenApi)]
@@ -58,7 +77,10 @@ pub(crate) fn routes() -> Router<AppState> {
         update_episode,
         season_monitoring,
         episode_monitoring,
-        batch_monitored
+        batch_monitored,
+        calendar,
+        calendar_missing,
+        home
     ),
     components(schemas(
         MediaDetail,
@@ -84,7 +106,16 @@ pub(crate) fn routes() -> Router<AppState> {
         MediaKind,
         Quality,
         SortKey,
-        LibraryCounts
+        LibraryCounts,
+        CalendarEntry,
+        CalendarKind,
+        CalendarStatus,
+        CalendarMissing,
+        EntryType,
+        Home,
+        HomeStats,
+        RecentlyAdded,
+        LatestEpisode
     )),
     tags((name = "library", description = "Library listing"))
 )]
@@ -421,4 +452,159 @@ pub(crate) async fn batch_monitored(
         .set_items_monitored(&p, &body.ids, body.monitored)
         .await?;
     Ok(Json(Updated { updated }))
+}
+
+/// Calendar query parameters.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct CalendarParams {
+    /// First day, `YYYY-MM-DD`.
+    #[param(value_type = String, format = Date)]
+    from: Option<String>,
+    /// Last day, `YYYY-MM-DD`, at most 62 days after `from`.
+    #[param(value_type = String, format = Date)]
+    to: Option<String>,
+    /// `all` (default), `movie` or `tv_show`.
+    #[serde(rename = "type")]
+    #[param(value_type = Option<CalendarKind>)]
+    kind: Option<String>,
+    /// `true`: only monitored episodes of monitored shows, and monitored
+    /// movies.
+    #[param(value_type = Option<bool>)]
+    monitored: Option<String>,
+}
+
+fn parse_date(name: &str, value: Option<&str>) -> Result<NaiveDate, LibraryError> {
+    value
+        .and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
+        .ok_or_else(|| LibraryError::Invalid(format!("`{name}` must be a date (YYYY-MM-DD)")))
+}
+
+/// Episodes and movies dated from `from` through `to` that the caller may
+/// see, by date, title, season and episode.
+#[utoipa::path(
+    get,
+    path = "/calendar",
+    operation_id = "library_list_calendar",
+    tag = "library",
+    params(CalendarParams),
+    responses(
+        (status = 200, description = "Calendar entries", body = Vec<CalendarEntry>),
+        (status = 401, description = "Not signed in"),
+        (status = 422, description = "Missing or invalid dates, or a range over 62 days")
+    )
+)]
+pub(crate) async fn calendar(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Query(params): Query<CalendarParams>,
+) -> Result<Json<Vec<CalendarEntry>>, ApiError> {
+    let from = parse_date("from", params.from.as_deref())?;
+    let to = parse_date("to", params.to.as_deref())?;
+    let days = (to - from).num_days();
+    if !(0..=MAX_RANGE_DAYS).contains(&days) {
+        return Err(LibraryError::Invalid(format!(
+            "`to` must be on or after `from` and at most {MAX_RANGE_DAYS} days later"
+        ))
+        .into());
+    }
+    let kind = params
+        .kind
+        .as_deref()
+        .and_then(CalendarKind::parse)
+        .unwrap_or_default();
+    let monitored = params.monitored.as_deref() == Some("true");
+    Ok(Json(
+        library(&state)
+            .calendar(&p, from, to, kind, monitored)
+            .await?,
+    ))
+}
+
+/// Monitored entries that aired in the last 30 days and are still missing,
+/// oldest first (at most 200). Empty for callers who may not edit media.
+#[utoipa::path(
+    get,
+    path = "/calendar/missing",
+    operation_id = "library_list_calendar_missing",
+    tag = "library",
+    responses(
+        (status = 200, description = "Missing entries", body = CalendarMissing),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn calendar_missing(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+) -> Result<Json<CalendarMissing>, ApiError> {
+    let level = match state
+        .config
+        .current()
+        .typed(&crate::settings::MINIMUM_AVAILABILITY)
+    {
+        Some(Value::String(level)) => level,
+        _ => "released".to_owned(),
+    };
+    Ok(Json(library(&state).calendar_missing(&p, &level).await?))
+}
+
+/// The home page's library widgets: recently added rails, stats and the
+/// episode lists.
+#[utoipa::path(
+    get,
+    path = "/home",
+    operation_id = "library_get_home",
+    tag = "library",
+    responses(
+        (status = 200, description = "Home widgets", body = Home),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn home(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+) -> Result<Json<Home>, ApiError> {
+    Ok(Json(library(&state).home(&p).await?))
+}
+
+/// `GET /calendar/feed/{token}` (`CalendarFeedController.show/2`): the
+/// token is the only credential. An unknown token is an empty 404 and
+/// counts against the client IP; once that IP is over the limit, an empty
+/// 429. Event `URL`s use the configured public origin.
+async fn calendar_feed(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Path(token): Path<String>,
+) -> Response {
+    let Some(auth) = state.services.get::<dyn Authenticator>() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let p = match auth.calendar_feed(&token, ip).await {
+        Ok(Some(p)) => p,
+        Err(AuthFailure::RateLimited) => return StatusCode::TOO_MANY_REQUESTS.into_response(),
+        Ok(None) | Err(_) => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let entries = match library(&state).calendar_feed(&p).await {
+        Ok(entries) => entries,
+        Err(err) => return ApiError::from(err).into_response(),
+    };
+    let server = state
+        .config
+        .current()
+        .section::<ServerConfig>()
+        .unwrap_or_default();
+    let body = crate::ics::encode(
+        &entries,
+        &server.url_host,
+        &public_origin(&server),
+        state.clock.now(),
+    );
+    (
+        [
+            (header::CONTENT_TYPE, "text/calendar; charset=utf-8"),
+            (header::CACHE_CONTROL, "private, max-age=900"),
+        ],
+        body,
+    )
+        .into_response()
 }

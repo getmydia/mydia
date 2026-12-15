@@ -1,7 +1,7 @@
 //! The `/movies` and `/tv` listing: a port of Elixir's
 //! `Mydia.Media.LibraryListing.snapshot/2`.
 
-mod query;
+pub(crate) mod query;
 mod sort;
 pub(crate) mod status;
 

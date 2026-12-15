@@ -98,4 +98,9 @@ impl DownloadActivity for DownloadsActivity {
         self.chunked(downloads::Column::EpisodeId, episode_ids, in_flight)
             .await
     }
+
+    async fn in_flight_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        self.chunked(downloads::Column::MediaItemId, media_item_ids, in_flight)
+            .await
+    }
 }

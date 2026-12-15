@@ -1,6 +1,6 @@
 # library
 
-Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`. Slice rules: root `AGENTS.md` and spec §3.2.
+Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`, plus the browser route `GET /calendar/feed/{token}`. Slice rules: root `AGENTS.md` and spec §3.2.
 
 ## What it owns
 
@@ -9,14 +9,15 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`.
 
 ## Public API
 
-`LibraryFeature` implements `mydia_http::Feature`: routes under `/api/v1/library` (`src/api.rs`), the Elixir `GET /api/v1/media/{id}` (`legacy_routes`, `src/legacy.rs`) and settings. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2). This slice depends on no other slice; `downloads` depends on it.
+`LibraryFeature` implements `mydia_http::Feature`: routes under `/api/v1/library` (`src/api.rs`), the Elixir `GET /api/v1/media/{id}` (`legacy_routes`, `src/legacy.rs`), the iCal feed (`browser_routes`, `src/api.rs`) and settings. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2). This slice depends on no other slice; `downloads` depends on it.
 
 - `Library` (`src/service.rs`; `Library::new(db, clock, events)`, cheap to clone, built per request; `.with_download_activity(Arc<dyn DownloadActivity>)`, the bus is required: `Library::new(db, clock, events)`) and `LibraryError` (thiserror, `Classify`; `Db`, `DownloadActivity` → internal; `NotFound` → 404 "Media item not found"; `Forbidden`; `Invalid(msg)` → 422):
   - `files_reachable_under(library_path_id, new_root, sample) -> (checked, found)`: up to `sample` `media_files` of the library with a `relative_path`, each checked with `tokio::fs::metadata(new_root/relative_path)` (a leading `/` is ignored, like Elixir's `Path.join/2`). Used by `settings` when a library path changes.
   - `storage_backend_exists(name)`: whether a `storage_backends` row has this name.
   - `listing(&Principal, ListingQuery) -> ListingPage` and `counts(&Principal) -> LibraryCounts` (`src/listing/`), below.
   - `detail(&Principal, id) -> MediaDetail` (`src/detail.rs`), the monitoring edits (`src/edits.rs`) and `legacy_media(&Principal, id) -> Value` (`src/legacy.rs`), below.
-- `hooks::DownloadActivity` (`#[async_trait]`): `active(item_ids) -> ActiveDownloads { items, episodes }` (`completed_at` and `error_message` NULL; `episodes` is every active episode, not narrowed to the asked items) and `in_flight_episodes(episode_ids)` (Elixir `Downloads.Queries.in_flight/1`, for the calendar). `downloads` provides it in `Services` as `Arc<dyn DownloadActivity>`; the handlers look it up per request, and without one nothing is downloading.
+  - `calendar`, `calendar_missing`, `calendar_feed` (`src/calendar.rs`), `ics::encode` (`src/ics.rs`) and `home` (`src/home.rs`), below.
+- `hooks::DownloadActivity` (`#[async_trait]`): `active(item_ids) -> ActiveDownloads { items, episodes }` (`completed_at` and `error_message` NULL; `episodes` is every active episode, not narrowed to the asked items) `in_flight_episodes(episode_ids)` and `in_flight_items(media_item_ids)` (Elixir `Downloads.Queries.in_flight/1` on `episode_id` / `media_item_id`, for the calendar). `downloads` provides it in `Services` as `Arc<dyn DownloadActivity>`; the handlers look it up per request, and without one nothing is downloading.
 - `scope` (Elixir `Media.Restrictions`): `condition(p)` / `condition_on(p, &table)` (a `Condition` on `media_items` columns, `None` for admins and unrestricted principals), `restrict(select, p)`, and `restrict_episodes(select, p)` (inner join on the show aliased `restricted_show`). `category IN allowed` (NULL category hidden) AND `content_rating_age IS NOT NULL AND <= max`. Every query that lists or counts media must go through it so counts match listings.
 
 ## Listing (`src/listing/`, port of `library_listing.ex`, `availability_status.ex`, `sort_title.ex`)
@@ -44,6 +45,17 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`.
 - REST (`api.rs`): `GET /items/{id}`, `PATCH /items/{id}` (`{monitored?, monitor_new_seasons?, category?}`, returns the detail), `POST /items/{id}/category/reset` (returns the detail), `PATCH /episodes/{id}` (`{monitored}`, 204), `POST /items/{id}/seasons/{n}/monitoring` (`{monitored}`), `POST /items/{id}/episode-monitoring` (`{preset}`), `POST /items/batch/monitored` (`{ids, monitored}`); the last three return `{updated}`.
 - Legacy (`legacy.rs`): `GET /api/v1/media/{id}` (`CurrentUser`), `{"data": ...}` with exactly `MediaController.serialize_media_item/1`'s keys (`overview`, `genres`, `runtime`, `status` are the raw metadata values; `poster_url` w500, `backdrop_url` w1280, episode `still_url` w300 per `ImageUrl`); episodes ordered by season and number. Missing, hidden or malformed id: 404 `{"error":"Media item not found"}`.
 
+## Calendar, iCal feed and home (`src/calendar.rs`, `src/ics.rs`, `src/home.rs`)
+
+- `calendar(p, from, to, CalendarKind::{All,Movie,TvShow}, monitored_only) -> Vec<CalendarEntry>` (Elixir `Calendar.list_entries/3`): `CalendarEntry` has the Elixir struct's fields (`id`, `type` `episode`/`movie`, `air_date`, `title`, `season_number`, `episode_number`, `media_item_id`, `media_item_title`, `media_item_type`, `has_files`, `has_downloads`, `monitored`, `status`, `poster_path`, `backdrop_path`, `still_path`; no player `files`).
+  - Episodes: `air_date` in range, restricted through `scope::restrict_episodes`; `monitored_only` needs the episode and its show monitored (show through a subquery). `has_files` = a version file (`trashed_at IS NULL AND extra_kind IS NULL`) naming it in `media_files.episode_id` or linked through `media_file_episodes`, both scoped by a subquery of the episode query. `has_downloads` = the hook's `in_flight_episodes`.
+  - Movies: `mydia_db::dialect::json_text(metadata, ["release_date"])` compared as text with `from`/`to` (Elixir `json_date_between/4`), restricted; `has_files` = own version file; `has_downloads` = `in_flight_items`.
+  - Status: file → `downloaded`; date after `p.today` → `upcoming`; in flight → `downloading`; else `missing`. Sorted by `(air_date, media_item_title, season_number, episode_number)`, a missing number after any number (Elixir term order).
+- `calendar_missing(p, global_level) -> CalendarMissing { entries, total }` (`list_missing/2`): `today-30 ..= today-1`, monitored only, status `missing`, at most 200 with the full count. Movies that have not reached their minimum availability (the item's `minimum_availability`, else `global_level` = `media.minimum_availability`; `MinimumAvailability.status/3`) are left out. Callers that cannot edit media get an empty list.
+- `calendar_feed(p)`: `today-30 ..= today+180` in `p`'s zone, all kinds, monitored only. `GET /calendar/feed/{token}` resolves the principal with `Authenticator::calendar_feed(token, ClientIp)`: valid → 200 `text/calendar; charset=utf-8`, `cache-control: private, max-age=900`, body from `ics::encode(entries, server.url_host, public_origin(server), now)`; unknown → empty 404; rate-limited (10 bad tokens per IP per hour, counted by accounts) → empty 429. `ics.rs` ports `MydiaWeb.Calendar.ICS` (escaping, 75-octet folding on codepoint boundaries, CRLF); `DESCRIPTION` labels are English (Elixir translates them).
+- `home(p) -> Home`: `recently_added`, `recently_added_movies`, `recently_added_tv` (`RecentlyAdded.list_recent/2`: items with a slot that arrived since `now - 30 d`, newest first, 20 each; slots from `listing::query::slots`, trashed files counted; shows carry `new_episode_count` and `latest_episode`), `stats` (`movies`, `tv_shows`, `*_added_7d` by `media_items.inserted_at`, `downloaded_episodes` = distinct episodes with a version file through `media_file_episodes`), `episodes_recent` (`today-7 ..= today`) and `episodes_upcoming` (`today ..= today+7`), filtered on the show's monitored flag only, 10 each. All restricted.
+- REST: `GET /calendar?from=&to=&type=&monitored=` (dates `YYYY-MM-DD`, `to - from` 0 to 62 days, else 422; `type` falls back to `all`; `monitored=true`), `GET /calendar/missing`, `GET /home`.
+
 ## Entities
 
 - Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs (UUIDs, timestamps, JSON maps, dates, floats, string arrays) and relations to other slices' tables removed. Keep new columns in the same style.
@@ -53,6 +65,7 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`.
 
 - `tests/library.rs`: the `Library` service on both backends.
 - `tests/listing.rs` (fixtures in `tests/common/mod.rs`, raw SQL in Elixir encodings): listing filters, search, sorts, status, restrictions and counts on both backends.
+- `tests/calendar.rs`, `tests/home.rs`: the calendar, missing list, feed range and iCal golden (`tests/fixtures/feed.ics`, stored with LF and compared after CRLF conversion), and the home widgets, with restrictions. The REST routes and the feed with real tokens and the rate limit are tested in `crates/server/tests/calendar_api.rs`.
 - `tests/detail.rs`: detail grouping and episode status, restrictions on reads and edits, permissions, audit records, the monitoring presets, and the legacy body against a hand-written golden. The REST routes with sign-in and the real `downloads` hook are tested in `crates/server/tests/library_api.rs`.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-library`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

@@ -32,4 +32,9 @@ pub trait DownloadActivity: Send + Sync {
     /// `import_failed_at` NULL or `import_next_retry_at` set. For the
     /// calendar.
     async fn in_flight_episodes(&self, episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
+
+    /// Of `media_item_ids`, those with a download in flight by the same
+    /// rule as [`DownloadActivity::in_flight_episodes`], matched on
+    /// `downloads.media_item_id`. For the calendar's movies.
+    async fn in_flight_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
 }

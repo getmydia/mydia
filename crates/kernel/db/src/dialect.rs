@@ -9,7 +9,11 @@ use crate::Backend;
 /// The text at `path` inside the JSON in `column`, or `NULL` when absent.
 ///
 /// - SQLite: `json_extract(column, '$.a.b')` (JSON TEXT columns).
-/// - Postgres: `(column #>> '{a,b}')` (`json`/`jsonb` columns).
+/// - Postgres: `(column::jsonb #>> '{a,b}')`. The cast accepts `text`,
+///   `json` and `jsonb` columns alike: Elixir stores `map` fields such as
+///   `media_items.metadata` as JSON text in a `text` column (its
+///   `json_date_between/4` casts the same way). Text that is not JSON
+///   makes the statement fail, as it does in Elixir.
 ///
 /// The path is rendered as an escaped SQL literal, not bound, so an
 /// expression index on the same call can be used by the planner. Keys that
@@ -20,7 +24,7 @@ use crate::Backend;
 pub fn json_text(backend: Backend, column: impl Into<SimpleExpr>, path: &[&str]) -> SimpleExpr {
     let (template, path) = match backend {
         Backend::Sqlite => ("json_extract(?, ?)", sqlite_path(path)),
-        Backend::Postgres => ("($1 #>> $2)", postgres_path(path)),
+        Backend::Postgres => ("($1::jsonb #>> $2)", postgres_path(path)),
     };
     Expr::cust_with_exprs(template, [column.into(), Expr::Constant(Value::from(path))])
 }

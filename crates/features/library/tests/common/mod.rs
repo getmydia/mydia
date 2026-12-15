@@ -327,4 +327,10 @@ impl Fixture<'_> {
         }
         id
     }
+
+    /// A file naming `episode` in `media_files.episode_id` only, with no
+    /// `media_file_episodes` link (rows written before the link table).
+    pub async fn insert_primary_episode_file(&self, episode: Uuid, file: File) -> Uuid {
+        self.insert_file_row(None, Some(episode), &file).await
+    }
 }
