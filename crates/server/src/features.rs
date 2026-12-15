@@ -30,6 +30,8 @@ pub fn features() -> Vec<Arc<dyn Feature>> {
 
 #[cfg(test)]
 mod tests {
+    use mydia_config::SettingKind;
+
     use super::features;
 
     #[test]
@@ -39,5 +41,207 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), 18);
+    }
+
+    /// The Phase 1 settings table: key, owning crate's variables, kind,
+    /// Elixir default, stored category.
+    /// Key, variables, kind, default, stored category.
+    type Expected = (
+        &'static str,
+        &'static [&'static str],
+        &'static str,
+        Option<&'static str>,
+        &'static str,
+    );
+
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        clippy::panic,
+        reason = "test: one table of every setting"
+    )]
+    fn registers_every_phase_1_setting() {
+        let registry = crate::settings_registry(&features()).unwrap();
+        let expected: &[Expected] = &[
+            ("server.port", &["PORT"], "int", Some("4000"), "server"),
+            (
+                "server.host",
+                &["HOST"],
+                "string",
+                Some("0.0.0.0"),
+                "server",
+            ),
+            (
+                "server.url_scheme",
+                &["URL_SCHEME"],
+                "string",
+                Some("http"),
+                "server",
+            ),
+            (
+                "server.url_host",
+                &["URL_HOST", "PHX_HOST"],
+                "string",
+                Some("localhost"),
+                "server",
+            ),
+            (
+                "database.path",
+                &["DATABASE_PATH"],
+                "string",
+                Some("mydia_dev.db"),
+                "general",
+            ),
+            (
+                "database.pool_size",
+                &["POOL_SIZE"],
+                "int",
+                Some("5"),
+                "general",
+            ),
+            (
+                "auth.local_enabled",
+                &["LOCAL_AUTH_ENABLED"],
+                "bool",
+                Some("true"),
+                "auth",
+            ),
+            (
+                "auth.oidc_enabled",
+                &["OIDC_ENABLED"],
+                "bool",
+                Some("false"),
+                "auth",
+            ),
+            (
+                "auth.oidc_link_by_email",
+                &["OIDC_LINK_BY_EMAIL"],
+                "bool",
+                Some("false"),
+                "auth",
+            ),
+            (
+                "auth.oidc_default_role",
+                &["OIDC_DEFAULT_ROLE"],
+                "select",
+                Some("guest"),
+                "auth",
+            ),
+            (
+                "media.movies_path",
+                &["MOVIES_PATH"],
+                "string",
+                None,
+                "media",
+            ),
+            ("media.tv_path", &["TV_PATH"], "string", None, "media"),
+            (
+                "media.minimum_availability",
+                &["MINIMUM_AVAILABILITY"],
+                "select",
+                Some("released"),
+                "media",
+            ),
+            (
+                "library.auto_repair_enabled",
+                &["DATABASE_AUTO_REPAIR"],
+                "bool",
+                Some("true"),
+                "general",
+            ),
+            (
+                "library.auto_repair_threshold",
+                &["DATABASE_AUTO_REPAIR_THRESHOLD"],
+                "int",
+                Some("10"),
+                "general",
+            ),
+            (
+                "downloads.monitor_interval_minutes",
+                &["DOWNLOAD_MONITOR_INTERVAL_MINUTES"],
+                "int",
+                Some("2"),
+                "downloads",
+            ),
+            (
+                "downloads.min_seeders",
+                &["AUTO_SEARCH_MIN_SEEDERS"],
+                "int",
+                Some("0"),
+                "downloads",
+            ),
+            (
+                "streaming.max_transcode_height",
+                &["MAX_TRANSCODE_HEIGHT"],
+                "int",
+                None,
+                "streaming",
+            ),
+            (
+                "crash_reporting.enabled",
+                &["CRASH_REPORTING_ENABLED"],
+                "bool",
+                Some("false"),
+                "crash_reporting",
+            ),
+            ("feedback.enabled", &[], "bool", Some("true"), "feedback"),
+            (
+                "update_check.enabled",
+                &["UPDATE_CHECK_ENABLED"],
+                "bool",
+                Some("true"),
+                "general",
+            ),
+            (
+                "ui.default_locale",
+                &["DEFAULT_UI_LANGUAGE"],
+                "select",
+                Some("en"),
+                "ui",
+            ),
+        ];
+        assert_eq!(registry.all().len(), expected.len());
+        for (key, env, kind, default, category) in expected {
+            let def = registry.get(key).unwrap_or_else(|| panic!("{key} missing"));
+            let actual_kind = match def.kind {
+                SettingKind::Bool => "bool",
+                SettingKind::Int => "int",
+                SettingKind::String => "string",
+                SettingKind::List => "list",
+                SettingKind::Select(_) => "select",
+            };
+            assert_eq!(
+                (def.env, actual_kind, def.default, def.category),
+                (*env, *kind, *default, *category),
+                "{key}"
+            );
+            assert_eq!(def.editable, !key.starts_with("database."), "{key}");
+            assert_eq!(def.db_over_env, *key == "crash_reporting.enabled", "{key}");
+            if let Some(raw) = def.default {
+                assert!(def.default_value().is_some(), "{key}: default {raw} parses");
+            }
+        }
+        let options = |key| match registry.get(key).unwrap().kind {
+            SettingKind::Select(o) => o.to_vec(),
+            _ => vec![],
+        };
+        assert_eq!(
+            options("media.minimum_availability"),
+            ["announced", "in_cinemas", "released"]
+        );
+        assert_eq!(
+            options("auth.oidc_default_role"),
+            ["guest", "readonly", "user"]
+        );
+        assert_eq!(
+            options("ui.default_locale"),
+            ["en", "es", "pt_BR", "sr", "cnr"]
+        );
+        let placeholder = |key| registry.get(key).unwrap().placeholder;
+        assert_eq!(placeholder("downloads.min_seeders"), Some("0"));
+        assert_eq!(
+            placeholder("streaming.max_transcode_height"),
+            Some("no limit")
+        );
     }
 }

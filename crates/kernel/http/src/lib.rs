@@ -8,6 +8,7 @@ mod feature;
 mod openapi;
 mod router;
 pub mod services;
+mod settings;
 mod sse;
 mod state;
 
@@ -16,4 +17,5 @@ pub use error::ApiError;
 pub use feature::{BoxedFuture, Feature, ProvideCtx};
 pub use openapi::merged_openapi;
 pub use router::api_router;
+pub use settings::kernel_settings;
 pub use state::AppState;

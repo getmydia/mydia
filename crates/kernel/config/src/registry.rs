@@ -18,18 +18,104 @@ pub enum SettingKind {
     Select(&'static [&'static str]),
 }
 
-/// Describes one setting for the admin UI.
+/// Describes one setting for the admin UI. Build with [`SettingDef::new`]
+/// and the chained setters, usually in a `const`.
 #[derive(Debug, Clone)]
 pub struct SettingDef {
     pub key: &'static str,
     /// The stored `config_settings.category` (`"server"`, `"auth"`, ...).
     pub category: &'static str,
+    /// The English label, an Elixir msgid.
     pub label: &'static str,
     pub kind: SettingKind,
+    /// Environment variables that set the key; the first one set wins.
     pub env: &'static [&'static str],
     pub secret: bool,
     pub editable: bool,
     pub placeholder: Option<&'static str>,
+    /// The Elixir schema default as a raw string, parsed with `kind`. `None`
+    /// means unset. A kernel section's own default takes precedence.
+    pub default: Option<&'static str>,
+    /// A stored row wins over the environment (Elixir's crash reporting
+    /// toggle); such a setting stays editable while its variable is set.
+    pub db_over_env: bool,
+}
+
+impl SettingDef {
+    /// An editable, non-secret setting with no variables and no default.
+    pub const fn new(
+        key: &'static str,
+        category: &'static str,
+        label: &'static str,
+        kind: SettingKind,
+    ) -> Self {
+        Self {
+            key,
+            category,
+            label,
+            kind,
+            env: &[],
+            secret: false,
+            editable: true,
+            placeholder: None,
+            default: None,
+            db_over_env: false,
+        }
+    }
+
+    #[must_use]
+    pub const fn env(mut self, env: &'static [&'static str]) -> Self {
+        self.env = env;
+        self
+    }
+
+    #[must_use]
+    pub const fn default(mut self, raw: &'static str) -> Self {
+        self.default = Some(raw);
+        self
+    }
+
+    #[must_use]
+    pub const fn placeholder(mut self, text: &'static str) -> Self {
+        self.placeholder = Some(text);
+        self
+    }
+
+    #[must_use]
+    pub const fn secret(mut self) -> Self {
+        self.secret = true;
+        self
+    }
+
+    /// Shown but never written from the admin UI or the API.
+    #[must_use]
+    pub const fn read_only(mut self) -> Self {
+        self.editable = false;
+        self
+    }
+
+    #[must_use]
+    pub const fn db_over_env(mut self) -> Self {
+        self.db_over_env = true;
+        self
+    }
+
+    /// [`default`](Self::default) parsed with `kind`.
+    pub fn default_value(&self) -> Option<Json> {
+        self.default
+            .and_then(|raw| parse_value(&self.kind, raw).ok())
+    }
+
+    /// Whether `value` has the shape `kind` parses to.
+    pub fn accepts(&self, value: &Json) -> bool {
+        match self.kind {
+            SettingKind::Bool => value.is_boolean(),
+            SettingKind::Int => value.is_i64(),
+            SettingKind::String => value.is_string(),
+            SettingKind::List => value.is_array(),
+            SettingKind::Select(options) => value.as_str().is_some_and(|v| options.contains(&v)),
+        }
+    }
 }
 
 /// All known settings, unique by key.
@@ -120,6 +206,12 @@ fn raw_json(kind: &SettingKind, raw: &str) -> Json {
     parse_value(kind, raw).unwrap_or_else(|_| Json::String(raw.to_owned()))
 }
 
+/// A stored row as JSON. A blank row of a non-string setting is Elixir's
+/// cleared value (`Schema.Paths.cast_value/2` casts `""` to nil).
+fn overlay_json(kind: &SettingKind, raw: &str) -> Option<Json> {
+    (*kind == SettingKind::String || !raw.trim().is_empty()).then(|| raw_json(kind, raw))
+}
+
 fn json_at(mut cur: &Json, key: &str) -> Option<Json> {
     for part in key.split('.') {
         cur = cur.get(part)?;
@@ -169,7 +261,11 @@ impl Config {
         if key.split('.').next() != Some(DatabaseConfig::KEY)
             && let Some(raw) = layers.overlay.get(key)
         {
-            return found(raw_json(kind, raw), Source::Database, None);
+            return Resolved {
+                value: overlay_json(kind, raw),
+                source: Source::Database,
+                env_var: None,
+            };
         }
         if let Some(value) = yaml_at(&layers.yaml, key) {
             return found(value, Source::Yaml, None);
@@ -179,6 +275,36 @@ impl Config {
             source: Source::Default,
             env_var: None,
         }
+    }
+
+    /// [`resolve`](Self::resolve) for a registered setting: a stored row first
+    /// when the def says the database wins over the environment, and the
+    /// def's default when no layer (nor a kernel section default) has one.
+    pub fn resolve_def(&self, def: &SettingDef) -> Resolved {
+        if def.db_over_env
+            && let Some(raw) = self.layers.overlay.get(def.key)
+        {
+            return Resolved {
+                value: overlay_json(&def.kind, raw),
+                source: Source::Database,
+                env_var: None,
+            };
+        }
+        let mut resolved = self.resolve(def.key, &def.kind, def.env);
+        if resolved.source == Source::Default && resolved.value.is_none() {
+            resolved.value = def.default_value();
+        }
+        resolved
+    }
+
+    /// The effective value of a registered setting with its kind's shape: an
+    /// unparseable layer value (a bad row, say) gives the def's default, as
+    /// Elixir skips unusable rows.
+    pub fn typed(&self, def: &SettingDef) -> Option<Json> {
+        self.resolve_def(def)
+            .value
+            .filter(|v| def.accepts(v))
+            .or_else(|| def.default_value())
     }
 
     /// The raw `config_settings` rows, key to value.

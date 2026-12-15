@@ -1,0 +1,785 @@
+//! General settings, the legacy `/api/v1/config` API and the `/admin/config`
+//! redirects, through the real router on every backend.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chrono::{DateTime, Utc};
+use mydia_accounts::{Accounts, AccountsFeature, NewUser};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::auth::Role;
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::{TestDb, backends};
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, ProvideCtx, api_router};
+use mydia_settings::entities::config_settings;
+use mydia_settings::{ConfigReloaded, SettingsFeature};
+use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+const SECRET: &str = "test-guardian-secret-key-0123456789abcdef";
+
+struct App {
+    router: Router,
+    state: AppState,
+    _db: TestDb,
+}
+
+struct Resp {
+    status: StatusCode,
+    body: Value,
+    location: Option<String>,
+    cookie: Option<String>,
+}
+
+impl App {
+    async fn new(backend: mydia_db::Backend, extra_env: &[(&str, &str)]) -> App {
+        let test_db = TestDb::migrated(backend).await;
+        let mut env = HashMap::from([
+            ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
+            ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
+        ]);
+        for (k, v) in extra_env {
+            env.insert((*k).to_owned(), (*v).to_owned());
+        }
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env,
+        };
+        let config = ConfigHandle::new(load(&opts, test_db.db()).await.unwrap(), opts);
+        let clock = Arc::new(FixedClock::new(
+            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
+        ));
+        let features: Vec<Arc<dyn Feature>> = vec![
+            Arc::new(AccountsFeature),
+            Arc::new(SettingsFeature),
+            Arc::new(mydia_library::LibraryFeature),
+            Arc::new(mydia_system::SystemFeature),
+            Arc::new(mydia_streaming::StreamingFeature),
+            Arc::new(mydia_downloads::DownloadsFeature),
+        ];
+        let ctx = ProvideCtx {
+            db: test_db.db().clone(),
+            events: EventBus::new(16),
+            clock: clock.clone(),
+            config,
+        };
+        let mut services = ServicesBuilder::default();
+        for f in &features {
+            f.provide(&ctx, &mut services).unwrap();
+        }
+        let defs = mydia_http::kernel_settings()
+            .into_iter()
+            .chain(features.iter().flat_map(|f| f.settings()))
+            .collect();
+        let state = AppState {
+            db: ctx.db,
+            events: ctx.events,
+            config: ctx.config,
+            clock: ctx.clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::new(defs).unwrap()),
+        };
+        let browser = features
+            .iter()
+            .fold(Router::new(), |r, f| r.merge(f.browser_routes()))
+            .with_state(state.clone());
+        let router = api_router(state.clone(), &features).merge(browser);
+        App {
+            router,
+            state,
+            _db: test_db,
+        }
+    }
+
+    async fn send(&self, req: Request<Body>) -> Resp {
+        let res = self.router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let location = res
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let cookie = res
+            .headers()
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .find(|c| c.starts_with("mydia_session="))
+            .and_then(|c| c.split(';').next())
+            .map(str::to_owned);
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()));
+        Resp {
+            status,
+            body,
+            location,
+            cookie,
+        }
+    }
+
+    async fn call(&self, method: &str, path: &str, body: Option<Value>, cookie: &str) -> Resp {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("x-mydia-csrf", "1")
+            .header(header::COOKIE, cookie);
+        let body = match body {
+            Some(b) => {
+                req = req.header(header::CONTENT_TYPE, "application/json");
+                Body::from(b.to_string())
+            }
+            None => Body::empty(),
+        };
+        self.send(req.body(body).unwrap()).await
+    }
+
+    async fn session(&self, username: &str, role: Role) -> String {
+        Accounts::new(
+            self.state.db.clone(),
+            self.state.clock.clone(),
+            self.state.events.clone(),
+        )
+        .create_user(NewUser {
+            username: username.to_owned(),
+            email: format!("{username}@example.com"),
+            display_name: None,
+            role,
+            password: Some("password1".to_owned()),
+        })
+        .await
+        .unwrap();
+        let res = self
+            .call(
+                "POST",
+                "/api/v1/accounts/session",
+                Some(json!({"username": username, "password": "password1"})),
+                "",
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        res.cookie.unwrap()
+    }
+
+    async fn admin(&self) -> String {
+        self.session("admin", Role::Admin).await
+    }
+
+    async fn insert_row(&self, key: &str, value: &str, category: &str) -> Uuid {
+        let id = Uuid::new_v4();
+        let now = UtcSeconds::new(self.state.clock.now());
+        config_settings::ActiveModel {
+            id: Set(DbUuid(id)),
+            key: Set(key.to_owned()),
+            value: Set(Some(value.to_owned())),
+            category: Set(category.to_owned()),
+            description: Set(None),
+            updated_by_id: Set(None),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+        }
+        .insert(self.state.db.conn())
+        .await
+        .unwrap();
+        id
+    }
+
+    async fn row_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = config_settings::Entity::find()
+            .all(self.state.db.conn())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.key)
+            .collect();
+        keys.sort();
+        keys
+    }
+}
+
+fn row<'a>(general: &'a Value, key: &str) -> &'a Value {
+    general["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|c| c["rows"].as_array().unwrap())
+        .find(|r| r["key"] == key)
+        .unwrap_or_else(|| panic!("no row {key} in {general}"))
+}
+
+#[tokio::test]
+async fn general_lists_categories_with_sources() {
+    for backend in backends() {
+        let app = App::new(backend, &[("PORT", "4123")]).await;
+        let cookie = app.admin().await;
+        let res = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+
+        let names: Vec<&str> = res.body["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap())
+            .collect();
+        assert!(names.contains(&"Server") && names.contains(&"Authentication"));
+
+        let port = row(&res.body, "server.port");
+        assert_eq!(port["value"], 4123, "{backend:?}");
+        assert_eq!(port["source"], "environment_variable");
+        assert_eq!(port["editable"], false);
+        assert_eq!(port["kind"], "int");
+        assert_eq!(port["secret"], false);
+
+        let host = row(&res.body, "server.host");
+        assert_eq!(host["value"], "0.0.0.0");
+        assert_eq!(host["source"], "default");
+        assert_eq!(host["editable"], true);
+
+        let local = row(&res.body, "auth.local_enabled");
+        assert_eq!(local["value"], true);
+        assert_eq!(local["kind"], "bool");
+
+        let role = row(&res.body, "auth.oidc_default_role");
+        assert_eq!(role["kind"], "select");
+        assert_eq!(role["options"], json!(["guest", "readonly", "user"]));
+        assert_eq!(role["value"], "guest");
+
+        let db_path = row(&res.body, "database.path");
+        assert_eq!(db_path["editable"], false);
+
+        let locale = row(&res.body, "ui.default_locale");
+        assert_eq!(locale["value"], "en");
+        assert_eq!(res.body["invalid"], json!([]));
+    }
+}
+
+#[tokio::test]
+async fn put_rejects_env_controlled_key_with_elixir_message() {
+    for backend in backends() {
+        let app = App::new(backend, &[("PORT", "4123")]).await;
+        let cookie = app.admin().await;
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/server.port",
+                Some(json!({"value": "5000"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(
+            res.body["error"]["message"],
+            "server.port: set via the PORT environment variable, not the database"
+        );
+        assert_eq!(app.row_keys().await, Vec::<String>::new());
+
+        // Read-only keys name their variable even when it is unset.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/database.pool_size",
+                Some(json!({"value": "7"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            res.body["error"]["message"],
+            "database.pool_size: set via the POOL_SIZE environment variable, not the database"
+        );
+
+        // Invalid values and unknown keys.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/server.host",
+                Some(json!({"value": ""})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "a string may be blank");
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/auth.oidc_default_role",
+                Some(json!({"value": "admin"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/vpn.provider",
+                Some(json!({"value": "x"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            res.body["error"]["message"],
+            "vpn.provider: unknown configuration key"
+        );
+    }
+}
+
+#[tokio::test]
+async fn put_reloads_config() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        let mut events = app.state.events.subscribe::<ConfigReloaded>();
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/auth.local_enabled",
+                Some(json!({"value": "false"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["key"], "auth.local_enabled");
+        assert_eq!(res.body["value"], false);
+        assert_eq!(res.body["source"], "database");
+        assert_eq!(events.try_recv().unwrap().key, "auth.local_enabled");
+
+        let res = app
+            .call("GET", "/api/v1/accounts/bootstrap", None, "")
+            .await;
+        assert_eq!(res.body["local_enabled"], false, "{backend:?}");
+
+        // The same value again is a no-op: no write, no event.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/auth.local_enabled",
+                Some(json!({"value": "0"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK);
+        assert!(events.try_recv().is_err());
+
+        // crash_reporting.enabled stays editable with its variable set, and
+        // a stored row wins over it.
+        let app = App::new(backend, &[("CRASH_REPORTING_ENABLED", "true")]).await;
+        let cookie = app.admin().await;
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        let crash = row(&general.body, "crash_reporting.enabled");
+        assert_eq!(
+            (&crash["value"], &crash["source"], &crash["editable"]),
+            (&json!(true), &json!("environment_variable"), &json!(true))
+        );
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/crash_reporting.enabled",
+                Some(json!({"value": "false"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(
+            (&res.body["value"], &res.body["source"]),
+            (&json!(false), &json!("database"))
+        );
+        let stored = config_settings::Entity::find()
+            .all(app.state.db.conn())
+            .await
+            .unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].category, "crash_reporting");
+        assert_eq!(stored[0].value.as_deref(), Some("false"));
+    }
+}
+
+#[tokio::test]
+async fn unknown_elixir_rows_are_left_alone() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        app.insert_row("vpn.provider", "mullvad", "vpn").await;
+        app.insert_row("vpn.something_new", "!!not valid anything!!", "vpn")
+            .await;
+
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        assert_eq!(general.body["invalid"], json!([]), "{backend:?}");
+        let legacy = app.call("GET", "/api/v1/config", None, &cookie).await;
+        assert_eq!(legacy.status, StatusCode::OK);
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/server.host",
+                Some(json!({"value": "127.0.0.1"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let res = app
+            .call("DELETE", "/api/v1/config/server.host", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let res = app
+            .call("DELETE", "/api/v1/config/vpn.provider", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+
+        assert_eq!(
+            app.row_keys().await,
+            vec!["vpn.provider".to_owned(), "vpn.something_new".to_owned()]
+        );
+        let config = app.state.config.current();
+        let rows = config.overlay_rows();
+        assert_eq!(
+            rows.get("vpn.provider").map(String::as_str),
+            Some("mullvad")
+        );
+        assert!(rows.contains_key("vpn.something_new"));
+    }
+}
+
+#[tokio::test]
+async fn invalid_registered_row_is_listed_and_deletable() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        let id = app.insert_row("server.port", "abc", "server").await;
+        app.insert_row("vpn.provider", "abc", "vpn").await;
+
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        let invalid = general.body["invalid"].as_array().unwrap();
+        assert_eq!(invalid.len(), 1, "{backend:?}: {invalid:?}");
+        assert_eq!(invalid[0]["id"], id.to_string());
+        assert_eq!(invalid[0]["key"], "server.port");
+        assert!(
+            invalid[0]["reason"]
+                .as_str()
+                .unwrap()
+                .starts_with("server.port: "),
+            "{}",
+            invalid[0]["reason"]
+        );
+
+        // A valid row is not deletable through this endpoint, nor an unknown one.
+        let other = app.insert_row("server.host", "h.example", "server").await;
+        for missing in [other, Uuid::new_v4()] {
+            let res = app
+                .call(
+                    "DELETE",
+                    &format!("/api/v1/settings/invalid/{missing}"),
+                    None,
+                    &cookie,
+                )
+                .await;
+            assert_eq!(res.status, StatusCode::NOT_FOUND);
+        }
+
+        let res = app
+            .call(
+                "DELETE",
+                &format!("/api/v1/settings/invalid/{id}"),
+                None,
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+        assert_eq!(
+            app.row_keys().await,
+            vec!["server.host".to_owned(), "vpn.provider".to_owned()]
+        );
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        assert_eq!(general.body["invalid"], json!([]));
+        assert_eq!(row(&general.body, "server.host")["value"], "h.example");
+    }
+}
+
+#[tokio::test]
+async fn legacy_config_get_put_delete_shapes() {
+    for backend in backends() {
+        let app = App::new(backend, &[("PORT", "4123")]).await;
+        let cookie = app.admin().await;
+
+        // Index: registered keys with a value, sorted.
+        let res = app.call("GET", "/api/v1/config", None, &cookie).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let data = res.body["data"].as_array().unwrap();
+        let keys: Vec<&str> = data.iter().map(|d| d["key"].as_str().unwrap()).collect();
+        let mut sorted = keys.clone();
+        sorted.sort_unstable();
+        assert_eq!(keys, sorted);
+        assert!(
+            !keys.contains(&"media.movies_path"),
+            "nil values are skipped"
+        );
+        let port = data.iter().find(|d| d["key"] == "server.port").unwrap();
+        assert_eq!(
+            port,
+            &json!({"key": "server.port", "source": "environment_variable", "category": null,
+                    "description": null, "updated_at": null, "value": 4123})
+        );
+
+        // Show, before any row.
+        let res = app
+            .call("GET", "/api/v1/config/auth.local_enabled", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::OK);
+        assert_eq!(
+            res.body,
+            json!({"data": {"key": "auth.local_enabled", "source": "default", "default_value": true,
+                            "category": "auth", "description": null, "updated_at": null,
+                            "updated_by_id": null, "value": true}})
+        );
+        let res = app
+            .call("GET", "/api/v1/config/no.such_key", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "always 200");
+        assert_eq!(res.body["data"]["value"], Value::Null);
+        assert_eq!(res.body["data"]["category"], "general");
+
+        // Put: validation, env, unknown key, create, update.
+        for body in [json!({}), json!({"value": ""})] {
+            let res = app
+                .call("PUT", "/api/v1/config/server.host", Some(body), &cookie)
+                .await;
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(
+                res.body,
+                json!({"error": "Validation failed", "details": {"value": ["can't be blank"]}})
+            );
+        }
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/server.port",
+                Some(json!({"value": "1"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            res.body,
+            json!({"error": "Cannot update setting controlled by environment variable. \
+                             Remove the environment variable to allow UI/API configuration."})
+        );
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/vpn.provider",
+                Some(json!({"value": "x"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            res.body,
+            json!({"error": "Validation failed", "details": {"key": ["is not a known configuration key"]}})
+        );
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/downloads.min_seeders",
+                Some(json!({"value": "lots"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(res.body["error"], "Validation failed");
+        assert!(res.body["details"]["value"][0].is_string());
+
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/server.host",
+                Some(json!({"value": "127.0.0.1", "description": "loopback"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(
+            res.body["message"],
+            "Configuration setting created successfully"
+        );
+        let data = &res.body["data"];
+        assert_eq!(data["key"], "server.host");
+        assert_eq!(data["value"], "127.0.0.1");
+        assert_eq!(data["category"], "server");
+        assert_eq!(data["description"], "loopback");
+        assert_eq!(data["source"], "database");
+        assert_eq!(data["updated_at"], "2027-01-15T08:00:00Z");
+        assert!(data["updated_by_id"].is_string());
+
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/server.host",
+                Some(json!({"value": "0.0.0.0"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(
+            res.body["message"],
+            "Configuration setting updated successfully"
+        );
+        assert_eq!(
+            res.body["data"]["description"], "loopback",
+            "kept when omitted"
+        );
+        let res = app
+            .call("GET", "/api/v1/config/server.host", None, &cookie)
+            .await;
+        assert_eq!(res.body["data"]["source"], "database");
+        assert_eq!(res.body["data"]["value"], "0.0.0.0");
+        assert_eq!(res.body["data"]["default_value"], "0.0.0.0");
+
+        // Delete: the value after the reload.
+        app.call(
+            "PUT",
+            "/api/v1/config/server.host",
+            Some(json!({"value": "10.0.0.1"})),
+            &cookie,
+        )
+        .await;
+        let res = app
+            .call("DELETE", "/api/v1/config/server.host", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::OK);
+        assert_eq!(
+            res.body,
+            json!({"message": "Database override removed, setting will use YAML config or default",
+                   "key": "server.host", "new_value": "0.0.0.0", "new_source": "yaml_or_default"})
+        );
+        let res = app
+            .call("DELETE", "/api/v1/config/server.host", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            res.body,
+            json!({"error": "No database override exists for this setting"})
+        );
+        let res = app
+            .call("DELETE", "/api/v1/config/server.port", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            res.body,
+            json!({"error": "Cannot delete setting controlled by environment variable. \
+                             Remove the environment variable to allow UI/API configuration."})
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_connection_is_501() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        let res = app
+            .call(
+                "POST",
+                "/api/v1/config/test-connection",
+                Some(json!({"type": "indexer", "id": "1"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(
+            res.body,
+            json!({"error": "Connection testing not yet implemented",
+                   "hint": "Use /api/v1/downloads/clients/:id/test or /api/v1/indexers/:id/test instead"})
+        );
+    }
+}
+
+#[tokio::test]
+async fn admin_config_redirects() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        let cases = [
+            ("/admin/config", "/admin/quality"),
+            ("/admin/config?tab=clients", "/admin/clients"),
+            ("/admin/config?tab=indexers", "/admin/indexers"),
+            ("/admin/config?tab=quality", "/admin/quality"),
+            ("/admin/config?tab=library", "/admin/library-paths"),
+            ("/admin/config?tab=media_servers", "/admin/media-servers"),
+            ("/admin/config?tab=remote_access", "/admin/remote-access"),
+            ("/admin/config?tab=general", "/admin/settings"),
+            ("/admin/config?tab=bogus", "/admin/quality"),
+            ("/admin/config/users", "/admin/users"),
+            ("/admin/config/library-paths", "/admin/library-paths"),
+        ];
+        for (from, to) in cases {
+            let res = app.call("GET", from, None, &cookie).await;
+            assert_eq!(res.status, StatusCode::MOVED_PERMANENTLY, "{from}");
+            assert_eq!(res.location.as_deref(), Some(to), "{from}");
+        }
+        for missing in ["/admin/config/nope", "/admin/config/users/extra"] {
+            let res = app.call("GET", missing, None, &cookie).await;
+            assert_eq!(res.status, StatusCode::NOT_FOUND, "{missing}");
+        }
+        let res = app.call("GET", "/admin/config?tab=clients", None, "").await;
+        assert_eq!(res.status, StatusCode::FOUND);
+        assert_eq!(res.location.as_deref(), Some("/auth/login"));
+    }
+}
+
+#[tokio::test]
+async fn non_admin_is_403() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.session("bob", Role::User).await;
+        let id = Uuid::new_v4();
+        let routes: Vec<(&str, String, Option<Value>)> = vec![
+            ("GET", "/api/v1/settings/general".into(), None),
+            (
+                "PUT",
+                "/api/v1/settings/general/server.host".into(),
+                Some(json!({"value": "x"})),
+            ),
+            ("DELETE", format!("/api/v1/settings/invalid/{id}"), None),
+            ("GET", "/api/v1/config".into(), None),
+            ("GET", "/api/v1/config/server.host".into(), None),
+            (
+                "PUT",
+                "/api/v1/config/server.host".into(),
+                Some(json!({"value": "x"})),
+            ),
+            ("DELETE", "/api/v1/config/server.host".into(), None),
+            ("POST", "/api/v1/config/test-connection".into(), None),
+            ("GET", "/admin/config".into(), None),
+            ("GET", "/admin/config/users".into(), None),
+        ];
+        for (method, path, body) in routes {
+            let res = app.call(method, &path, body, &cookie).await;
+            assert_eq!(res.status, StatusCode::FORBIDDEN, "{method} {path}");
+            assert_eq!(res.body["error"], "Forbidden", "{method} {path}");
+        }
+    }
+}

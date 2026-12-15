@@ -14,9 +14,8 @@ use uuid::Uuid;
 use crate::entities::user_preferences;
 use crate::{Accounts, AccountsError};
 
-/// Interface languages Elixir ships: `priv/gettext/<code>/LC_MESSAGES/*.po`
-/// at commit 870a9ecb0 (`Mydia.Locale.available?/1`), `en` first.
-pub const LOCALES: &[&str] = &["en", "es", "pt_BR", "sr", "cnr"];
+/// Interface languages Elixir ships (owned by the `settings` slice).
+pub use mydia_settings::LOCALES;
 
 /// `UserPreference.@defaults`.
 pub fn default_preferences() -> Map<String, Value> {

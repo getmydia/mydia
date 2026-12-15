@@ -9,7 +9,9 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 
 ## Public API
 
-None yet. `SystemFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`SystemFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+
+- Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `crash_reporting.enabled` (default false; `db_over_env`: a stored row wins over `CRASH_REPORTING_ENABLED`), `feedback.enabled` (true, no variable) and `update_check.enabled` (true, `UPDATE_CHECK_ENABLED`, category `general`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
 ## Entities
 

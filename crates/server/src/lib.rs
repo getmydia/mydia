@@ -68,6 +68,17 @@ pub fn app(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
         .fallback(spa::serve)
 }
 
+/// Every setting definition: the kernel's (`mydia_http::kernel_settings`),
+/// then each feature's, in registration order.
+pub fn settings_registry(features: &[Arc<dyn Feature>]) -> Result<SettingsRegistry, ConfigError> {
+    SettingsRegistry::new(
+        mydia_http::kernel_settings()
+            .into_iter()
+            .chain(features.iter().flat_map(|f| f.settings()))
+            .collect(),
+    )
+}
+
 /// Boots the server with every slice. See [`run_with`].
 pub async fn run(
     opts: LoadOptions,
@@ -94,7 +105,7 @@ pub async fn run_with(
     let db_backend = db.backend();
 
     let config = ConfigHandle::new(load(&opts, &db).await?, opts);
-    let settings = SettingsRegistry::new(features.iter().flat_map(|f| f.settings()).collect())?;
+    let settings = settings_registry(&features)?;
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let ctx = ProvideCtx {

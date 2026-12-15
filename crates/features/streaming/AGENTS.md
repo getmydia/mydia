@@ -9,7 +9,9 @@ Feature slice `streaming` (package `mydia-streaming`), mounted at `/api/v1/strea
 
 ## Public API
 
-None yet. `StreamingFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`StreamingFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+
+- Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `streaming.max_transcode_height` (unset by default, placeholder `"no limit"`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
 ## Entities
 

@@ -174,16 +174,12 @@ impl Feature for Probe {
     }
 
     fn settings(&self) -> Vec<SettingDef> {
-        vec![SettingDef {
-            key: "probe.flag",
-            category: "probe",
-            label: "Probe flag",
-            kind: SettingKind::Bool,
-            env: &[],
-            secret: false,
-            editable: true,
-            placeholder: None,
-        }]
+        vec![SettingDef::new(
+            "probe.flag",
+            "probe",
+            "Probe flag",
+            SettingKind::Bool,
+        )]
     }
 
     fn provide(&self, _ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {

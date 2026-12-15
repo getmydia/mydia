@@ -309,6 +309,62 @@ export interface paths {
         patch: operations["set_role"];
         trace?: never;
     };
+    "/api/v1/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every registered setting that has a value, with its source, sorted by key. */
+        get: operations["index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not implemented, as in Elixir. */
+        post: operations["test_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One setting by dotted key. Always 200; an unknown key has no value. */
+        get: operations["show"];
+        /** Creates or updates the stored row of a registered key and reloads. */
+        put: operations["update"];
+        post?: never;
+        /**
+         * Removes the stored row of a registered key; the response carries the
+         *     value after the reload (Elixir sent the value from before it).
+         */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -355,6 +411,64 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Registered settings by category (headings sorted, as Elixir's map of
+         *     them renders; rows in registration order), and the invalid stored rows.
+         */
+        get: operations["general"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/general/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stores a setting and reloads the configuration. A value equal to the
+         *     current one changes nothing. Keys set by an environment variable (except
+         *     crash reporting, where the stored value wins) and read-only keys are 422.
+         */
+        put: operations["update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/invalid/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a stored row that the invalid list shows. */
+        delete: operations["delete_invalid"];
         options?: never;
         head?: never;
         patch?: never;
@@ -461,15 +575,32 @@ export interface components {
             /** @description The feed URL, shown once. */
             url: string;
         };
+        /** @description The general settings page. */
+        GeneralSettings: {
+            categories: components["schemas"]["SettingsCategory"][];
+            /** @description Stored rows of registered settings that cannot be used. */
+            invalid: components["schemas"]["InvalidSetting"][];
+        };
         /** @description Liveness probe response. */
         Health: {
             status: string;
             version: string;
         };
+        InvalidSetting: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            reason: string;
+        };
         KeyList: {
             /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
             env_library_key: boolean;
             keys: components["schemas"]["ApiKey"][];
+        };
+        /** @description `PUT /api/v1/config/{key}` body. */
+        LegacyUpdateRequest: {
+            description?: string | null;
+            value: string;
         };
         LoginRequest: {
             password: string;
@@ -527,6 +658,45 @@ export interface components {
             totp_required: boolean;
             user?: null | components["schemas"]["User"];
         };
+        /**
+         * @description How a setting is edited.
+         * @enum {string}
+         */
+        SettingKind: "bool" | "int" | "string" | "list" | "select";
+        /** @description One setting as the admin page shows it. */
+        SettingRow: {
+            editable: boolean;
+            key: string;
+            kind: components["schemas"]["SettingKind"];
+            /** @description English label (an Elixir msgid). */
+            label: string;
+            /** @description The allowed values of a `select`. */
+            options?: string[] | null;
+            placeholder?: string | null;
+            secret: boolean;
+            source: components["schemas"]["SettingSource"];
+            /** @description The effective value (`null` when unset); a set secret is masked. */
+            value: unknown;
+        };
+        /**
+         * @description Where a value came from (Elixir's names).
+         * @enum {string}
+         */
+        SettingSource: "environment_variable" | "database" | "yaml" | "default";
+        /** @description A heading of the settings page and its rows. */
+        SettingsCategory: {
+            /** @description The English heading (an Elixir msgid). */
+            name: string;
+            rows: components["schemas"]["SettingRow"][];
+        };
+        /** @description The kernel error shape, for the `OpenAPI` document. */
+        SettingsErrorBody: {
+            error: components["schemas"]["SettingsErrorDetail"];
+        };
+        SettingsErrorDetail: {
+            code: string;
+            message: string;
+        };
         SetupRequest: {
             display_name?: string | null;
             email: string;
@@ -542,6 +712,10 @@ export interface components {
         };
         /** @enum {string} */
         StateBody: "active" | "revoked" | "expired";
+        UpdateSettingRequest: {
+            /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
+            value: string;
+        };
         /** @description A user as the SPA sees it: the admin list's summary plus preferences. */
         User: {
             auth_type: components["schemas"]["AuthType"];
@@ -1355,6 +1529,176 @@ export interface operations {
             };
         };
     };
+    index: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{data: [{key, source, category, description, updated_at, value}]}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    test_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{error, hint}` */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{data: {key, source, default_value, category, description, updated_at, updated_by_id, value}}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegacyUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description `{message, data}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Set by an environment variable, or not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description `{error: "Validation failed", details}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{message, key, new_value, new_source}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Set by an environment variable, or not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description No stored row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     events: {
         parameters: {
             query?: {
@@ -1421,6 +1765,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    general: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings by category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralSettings"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSettingRequest"];
+            };
+        };
+        responses: {
+            /** @description The setting after the reload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingRow"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, read-only or env-controlled key, or invalid value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    delete_invalid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Row id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such invalid row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
                 };
             };
         };

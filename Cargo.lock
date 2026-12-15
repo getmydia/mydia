@@ -2906,6 +2906,7 @@ name = "mydia-downloads"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "mydia-config",
  "mydia-db",
  "mydia-http",
  "sea-orm",
@@ -2979,6 +2980,7 @@ name = "mydia-library"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "mydia-config",
  "mydia-db",
  "mydia-http",
  "sea-orm",
@@ -3155,14 +3157,25 @@ dependencies = [
 name = "mydia-settings"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
+ "mydia-accounts",
+ "mydia-config",
  "mydia-core",
  "mydia-db",
+ "mydia-downloads",
+ "mydia-events",
  "mydia-http",
+ "mydia-library",
+ "mydia-streaming",
+ "mydia-system",
  "sea-orm",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tower",
+ "utoipa",
  "uuid",
 ]
 
@@ -3171,6 +3184,7 @@ name = "mydia-streaming"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "mydia-config",
  "mydia-db",
  "mydia-http",
  "sea-orm",
@@ -3195,6 +3209,7 @@ name = "mydia-system"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "mydia-config",
  "mydia-db",
  "mydia-http",
  "sea-orm",

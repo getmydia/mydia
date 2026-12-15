@@ -9,7 +9,9 @@ Feature slice `downloads` (package `mydia-downloads`), mounted at `/api/v1/downl
 
 ## Public API
 
-None yet. `DownloadsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`DownloadsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+
+- Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `downloads.monitor_interval_minutes` (default 2) and `downloads.min_seeders` (default 0, placeholder `"0"`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
 ## Entities
 

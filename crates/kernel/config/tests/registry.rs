@@ -141,15 +141,67 @@ fn parse_value_matches_elixir_casts() {
 }
 
 fn def(key: &'static str) -> SettingDef {
-    SettingDef {
-        key,
-        category: "server",
-        label: "Label",
-        kind: SettingKind::String,
-        env: &[],
-        secret: false,
-        editable: true,
-        placeholder: None,
+    SettingDef::new(key, "server", "Label", SettingKind::String)
+}
+
+#[test]
+fn builder_sets_every_field() {
+    let d = SettingDef::new("a.b", "general", "A", SettingKind::Int)
+        .env(&["A_B"])
+        .default("3")
+        .placeholder("none")
+        .secret()
+        .read_only()
+        .db_over_env();
+    assert_eq!(d.env, &["A_B"]);
+    assert_eq!(d.default, Some("3"));
+    assert_eq!(d.default_value(), Some(json!(3)));
+    assert_eq!(d.placeholder, Some("none"));
+    assert!(d.secret && !d.editable && d.db_over_env);
+    let plain = def("a.c");
+    assert!(plain.editable && !plain.secret && !plain.db_over_env);
+    assert_eq!((plain.default, plain.placeholder), (None, None));
+}
+
+#[tokio::test]
+async fn resolve_def_uses_the_def_default_and_db_over_env() {
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        let flag = SettingDef::new("x.flag", "general", "Flag", SettingKind::Bool)
+            .env(&["X_FLAG"])
+            .default("true");
+        let (o, _d) = opts("", &[]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve_def(&flag);
+        assert_eq!((r.value, r.source), (Some(json!(true)), Source::Default));
+
+        // A kernel default still wins over a def default.
+        let port = SettingDef::new("server.port", "server", "Port", SettingKind::Int).default("1");
+        assert_eq!(cfg.resolve_def(&port).value, Some(json!(4000)));
+
+        insert(t.db(), "x.flag", "false").await;
+        let (o, _d) = opts("", &[("X_FLAG", "true")]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve_def(&flag);
+        assert_eq!(
+            (r.value, r.source),
+            (Some(json!(true)), Source::Env),
+            "{backend:?}"
+        );
+        let r = cfg.resolve_def(&flag.clone().db_over_env());
+        assert_eq!(
+            (r.value, r.source),
+            (Some(json!(false)), Source::Database),
+            "{backend:?}"
+        );
+
+        // `typed` replaces an unparseable stored value with the default.
+        insert(t.db(), "x.count", "abc").await;
+        let count = SettingDef::new("x.count", "general", "Count", SettingKind::Int).default("10");
+        let cfg = load(&o, t.db()).await.unwrap();
+        assert_eq!(cfg.resolve_def(&count).value, Some(json!("abc")));
+        assert_eq!(cfg.typed(&count), Some(json!(10)));
+        assert_eq!(cfg.typed(&flag), Some(json!(true)));
     }
 }
 

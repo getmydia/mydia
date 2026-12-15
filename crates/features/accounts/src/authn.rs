@@ -22,7 +22,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
-use mydia_config::{ConfigHandle, ServerConfig, SettingKind, parse_value};
+use mydia_config::{ConfigHandle, ServerConfig};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::{DbUuid, UtcSeconds};
@@ -211,19 +211,7 @@ impl AccountsAuthenticator {
 
     /// `auth.local_enabled`, read from the current config on every call.
     pub(crate) fn local_enabled(&self) -> bool {
-        let resolved = self.config.current().resolve(
-            settings::LOCAL_ENABLED,
-            &SettingKind::Bool,
-            &["LOCAL_AUTH_ENABLED"],
-        );
-        match resolved.value {
-            Some(Value::Bool(b)) => b,
-            Some(Value::String(raw)) => parse_value(&SettingKind::Bool, &raw)
-                .ok()
-                .and_then(|v| v.as_bool())
-                .unwrap_or(settings::DEFAULT_LOCAL_ENABLED),
-            _ => settings::DEFAULT_LOCAL_ENABLED,
-        }
+        self.config.current().typed(&settings::LOCAL_ENABLED) == Some(Value::Bool(true))
     }
 
     /// A 30-day session (access) token for `user_id`.

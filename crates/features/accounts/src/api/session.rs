@@ -7,7 +7,6 @@ use axum::http::StatusCode;
 use axum_extra::extract::cookie::CookieJar;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE;
-use mydia_config::SettingKind;
 use mydia_core::auth::Role;
 use mydia_http::auth::SESSION_COOKIE;
 use mydia_http::{ApiError, AppState};
@@ -22,12 +21,6 @@ use super::{
 use crate::authn::{LoginError, LoginOutcome};
 use crate::{AccountsError, LOCALES, NewUser};
 
-/// `ui.default_locale`: until its definition is registered (Task 15) it is
-/// resolved as a string from `DEFAULT_UI_LANGUAGE`, defaulting to `"en"`.
-const DEFAULT_LOCALE_KEY: &str = "ui.default_locale";
-const DEFAULT_LOCALE_ENV: &[&str] = &["DEFAULT_UI_LANGUAGE"];
-const FALLBACK_LOCALE: &str = "en";
-
 /// What the SPA needs before anyone signs in.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Bootstrap {
@@ -39,21 +32,15 @@ pub(crate) struct Bootstrap {
     locales: Vec<&'static str>,
 }
 
+/// `ui.default_locale` through its registered definition (`DEFAULT_UI_LANGUAGE`,
+/// then the database, then YAML, then `"en"`).
 fn default_locale(state: &AppState) -> String {
-    let (kind, env) = state
-        .settings
-        .get(DEFAULT_LOCALE_KEY)
-        .map_or((SettingKind::String, DEFAULT_LOCALE_ENV), |d| {
-            (d.kind, d.env)
-        });
     state
         .config
         .current()
-        .resolve(DEFAULT_LOCALE_KEY, &kind, env)
-        .value
+        .typed(&mydia_settings::DEFAULT_LOCALE)
         .and_then(|v| v.as_str().map(str::to_owned))
-        .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| FALLBACK_LOCALE.to_owned())
+        .unwrap_or_else(|| "en".to_owned())
 }
 
 /// Setup state, sign-in methods and locales. Public.

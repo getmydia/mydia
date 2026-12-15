@@ -16,6 +16,8 @@ pub struct ConfigHandle {
 struct Inner {
     config: ArcSwap<Config>,
     opts: LoadOptions,
+    /// Serializes reloads, so a slower, older read never replaces a newer one.
+    reload: tokio::sync::Mutex<()>,
 }
 
 impl ConfigHandle {
@@ -24,6 +26,7 @@ impl ConfigHandle {
             inner: Arc::new(Inner {
                 config: ArcSwap::from_pointee(config),
                 opts,
+                reload: tokio::sync::Mutex::new(()),
             }),
         }
     }
@@ -34,7 +37,9 @@ impl ConfigHandle {
 
     /// Re-reads every layer and swaps the result in. The kernel `server`
     /// section must still resolve; on any error the previous config stays.
+    /// Reloads run one at a time.
     pub async fn reload(&self, db: &Db) -> Result<(), ConfigError> {
+        let _guard = self.inner.reload.lock().await;
         let config = load(&self.inner.opts, db).await?;
         config.section::<ServerConfig>()?;
         self.inner.config.store(Arc::new(config));

@@ -5,19 +5,34 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+axum.workspace = true
+chrono.workspace = true
+mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
-uuid.workspace = true
+utoipa.workspace = true
+uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
+axum.workspace = true
 chrono.workspace = true
+# A dev-dependency cycle (accounts depends on this crate) is fine for
+# integration tests: both link the same `mydia-settings` library.
+mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-serde_json.workspace = true
+# Their setting definitions, for a registry like the server's.
+mydia-downloads = { path = "../downloads" }
+mydia-library = { path = "../library" }
+mydia-streaming = { path = "../streaming" }
+mydia-system = { path = "../system" }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-uuid.workspace = true
+tower.workspace = true
 
 [lints]
 workspace = true

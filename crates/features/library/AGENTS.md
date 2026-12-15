@@ -9,7 +9,9 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`.
 
 ## Public API
 
-None yet. `LibraryFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`LibraryFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+
+- Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `media.movies_path`, `media.tv_path`, `media.minimum_availability` (`announced in_cinemas released`, default `released`), `library.auto_repair_enabled` (true) and `library.auto_repair_threshold` (10); the `library.*` rows are stored with category `general`, since Elixir's `ConfigSetting` category enum has no `library`. Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
 ## Entities
 
