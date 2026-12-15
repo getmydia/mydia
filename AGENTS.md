@@ -49,6 +49,7 @@ React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `p
 - Feature folders mirror slices: `web/src/features/<slice>/` with its pages, tests and a `routes.tsx` registered in `web/src/router.tsx`.
 - Call the API only through the generated `api` client (`web/src/api/client.ts`, openapi-fetch) inside TanStack Query hooks. No hand-written `fetch`, no hand-written response types.
 - After changing a Rust handler or its OpenAPI schema, run `pnpm -C web gen:api` and commit `web/src/api/schema.d.ts` (CI fails if it is stale).
+- Translations: `t()`/`nt()`/`useT()` from `web/src/i18n` take the English Elixir msgid. Regenerate `web/src/i18n/locales/*.json` with `pnpm -C web i18n:import <path-to-mydia> <commit>` (or `node scripts/import-gettext.mjs <repo> <commit>`) and commit the JSON.
 - Checks: `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). On hosts where the downloaded Chromium cannot run (NixOS), set `MYDIA_E2E_CHROMIUM` to a working executable.
 
 ## Parity evidence
