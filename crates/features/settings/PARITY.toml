@@ -141,6 +141,7 @@ evidence = [
     "mydia-server::settings_api::legacy_config_get_put_delete_shapes",
     "mydia-server::settings_api::legacy_config_treats_direct_lookup_keys_like_elixir",
     "mydia-server::settings_api::non_admin_is_403",
+    "mydia-server::settings_api::legacy_config_masks_secret_keys",
 ]
 notes = "Lists only registered keys; Elixir's other runtime keys appear as their slices register them. server.secret_key_base and server.guardian_secret_key are never listed (Elixir returns them in clear to admins): a deliberate security deviation. Differential replay: parity/replay/v1.toml."
 
@@ -151,8 +152,9 @@ evidence = [
     "mydia-server::settings_api::legacy_config_get_put_delete_shapes",
     "mydia-server::settings_api::legacy_get_after_put_returns_new_value",
     "mydia-server::settings_api::legacy_config_treats_direct_lookup_keys_like_elixir",
+    "mydia-server::settings_api::legacy_config_masks_secret_keys",
 ]
-notes = "After a PUT it returns the new value (Elixir returns its stale runtime value until restart). Direct-lookup keys show value null like Elixir only once registered with .direct_lookup(); media.default_quality_profile_id is not registered yet, so Rust shows its stored value where Elixir shows null: register it with .direct_lookup() (quality, Phase 4)."
+notes = "Elixir's @secret_keys (vpn.openvpn_password, vpn.wireguard_private_key) are masked ({value: null, secret: true, set}) even while unregistered; server.secret_key_base and server.guardian_secret_key are masked too (Elixir returns them in clear): a deliberate security deviation. After a PUT it returns the new value (Elixir returns its stale runtime value until restart). Direct-lookup keys show value null like Elixir only once registered with .direct_lookup(); media.default_quality_profile_id is not registered yet, so Rust shows its stored value where Elixir shows null: register it with .direct_lookup() (quality, Phase 4)."
 
 [[entry]]
 id = "route:POST /api/v1/config/test-connection"

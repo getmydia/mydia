@@ -1043,3 +1043,57 @@ async fn db_over_env_value_equal_to_env_is_still_stored() {
         assert_eq!(events.try_recv().unwrap().key, "crash_reporting.enabled");
     }
 }
+
+/// Elixir `ConfigController` never returns the VPN secrets
+/// (`Schema.Vpn.secret_fields`), registered or not; the boot secrets are
+/// masked the same way.
+#[tokio::test]
+async fn legacy_config_masks_secret_keys() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        app.insert_row("vpn.openvpn_password", "hunter2", "vpn")
+            .await;
+        app.insert_row("vpn.wireguard_private_key", "", "vpn").await;
+        app.insert_row("server.secret_key_base", "stored-base", "server")
+            .await;
+
+        let res = app
+            .call("GET", "/api/v1/config/vpn.openvpn_password", None, &cookie)
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{backend:?}");
+        let data = &res.body["data"];
+        assert_eq!(data["value"], Value::Null, "{backend:?} {data}");
+        assert_eq!(data["secret"], json!(true), "{backend:?} {data}");
+        assert_eq!(data["set"], json!(true), "{backend:?} {data}");
+        assert_eq!(data["source"], json!("database"));
+
+        let res = app
+            .call(
+                "GET",
+                "/api/v1/config/vpn.wireguard_private_key",
+                None,
+                &cookie,
+            )
+            .await;
+        let data = &res.body["data"];
+        assert_eq!(data["value"], Value::Null, "{backend:?} {data}");
+        assert_eq!(data["secret"], json!(true));
+        assert_eq!(data["set"], json!(false));
+
+        for key in ["server.secret_key_base", "server.guardian_secret_key"] {
+            let res = app
+                .call("GET", &format!("/api/v1/config/{key}"), None, &cookie)
+                .await;
+            let data = &res.body["data"];
+            assert_eq!(data["value"], Value::Null, "{backend:?} {key} {data}");
+            assert_eq!(data["secret"], json!(true), "{backend:?} {key}");
+        }
+
+        let index = app.call("GET", "/api/v1/config", None, &cookie).await;
+        let text = index.body.to_string();
+        for leaked in ["hunter2", "stored-base", SECRET] {
+            assert!(!text.contains(leaked), "{backend:?}: {leaked} in {text}");
+        }
+    }
+}

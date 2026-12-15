@@ -89,9 +89,25 @@ fn serialize_value(value: Option<Value>) -> Value {
     }
 }
 
+/// Keys never sent back whether or not a def registers them: Elixir's
+/// `@secret_keys` (`Schema.Vpn.secret_fields`, which later phases register),
+/// and the boot secrets, which Elixir returned in clear (masked here on
+/// purpose).
+const SECRET_KEYS: &[&str] = &[
+    "vpn.openvpn_password",
+    "vpn.wireguard_private_key",
+    "server.secret_key_base",
+    "server.guardian_secret_key",
+];
+
+/// Elixir `secret_key?/1`, extended to registered secret defs.
+fn is_secret(key: &str, def: Option<&SettingDef>) -> bool {
+    SECRET_KEYS.contains(&key) || def.is_some_and(|d| d.secret)
+}
+
 /// Elixir `value_fields/2`: a secret is never sent back.
-fn value_fields(out: &mut Map<String, Value>, def: Option<&SettingDef>, value: Option<Value>) {
-    if def.is_some_and(|d| d.secret) {
+fn value_fields(out: &mut Map<String, Value>, secret: bool, value: Option<Value>) {
+    if secret {
         let set = value
             .as_ref()
             .is_some_and(|v| !v.is_null() && v.as_str() != Some(""));
@@ -114,7 +130,7 @@ fn source_name(source: Source) -> &'static str {
 
 /// Elixir `serialize_config_setting/1`.
 fn serialize_row(row: &StoredRow, def: Option<&SettingDef>) -> Value {
-    let secret = def.is_some_and(|d| d.secret);
+    let secret = is_secret(&row.key, def);
     json!({
         "key": row.key,
         "value": if secret { None } else { row.value.clone() },
@@ -175,7 +191,7 @@ pub(crate) async fn index(
             "updated_at".into(),
             json!(row.map(|r| timestamp(r.updated_at))),
         );
-        value_fields(&mut out, Some(def), resolved.value);
+        value_fields(&mut out, is_secret(def.key, Some(def)), resolved.value);
         data.push(Value::Object(out));
     }
     Ok(Json(json!({ "data": data })))
@@ -238,7 +254,7 @@ pub(crate) async fn show(
         "updated_by_id".into(),
         json!(row.as_ref().and_then(|r| r.updated_by_id)),
     );
-    value_fields(&mut out, def, value);
+    value_fields(&mut out, is_secret(&key, def), value);
     Ok(Json(json!({ "data": out })))
 }
 
@@ -345,7 +361,7 @@ pub(crate) async fn delete(
         Ok(resolved) => {
             let def = settings.registry().get(&key);
             // A direct-lookup key has no runtime value in Elixir to fall back to.
-            let new_value = if def.is_some_and(|d| d.secret || d.direct_lookup) {
+            let new_value = if is_secret(&key, def) || def.is_some_and(|d| d.direct_lookup) {
                 Value::Null
             } else {
                 serialize_value(resolved.value)
