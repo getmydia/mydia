@@ -1,0 +1,183 @@
+//! Resolution with provenance, value parsing, the registry and reloading.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, reason = "test code")]
+
+use std::collections::HashMap;
+
+use mydia_config::{
+    ConfigHandle, LoadOptions, ServerConfig, SettingDef, SettingKind, SettingsRegistry, Source,
+    load, parse_value,
+};
+use mydia_db::harness::{TestDb, backends};
+use mydia_db::{Backend, Db};
+use sea_orm::{ConnectionTrait, Statement};
+use serde_json::json;
+
+async fn exec(db: &Db, sql: String) {
+    db.conn()
+        .execute_raw(Statement::from_string(
+            db.conn().get_database_backend(),
+            sql,
+        ))
+        .await
+        .unwrap();
+}
+
+async fn insert(db: &Db, key: &str, value: &str) {
+    let id = format!("{:032x}", key.len() as u128 * 7919 + value.len() as u128);
+    let id = format!(
+        "{}-{}-4{}-8{}-{}",
+        &id[0..8],
+        &id[8..12],
+        &id[13..16],
+        &id[17..20],
+        &id[20..32]
+    );
+    let (cast, ts) = match db.backend() {
+        Backend::Sqlite => ("", "2026-01-01T00:00:00Z"),
+        Backend::Postgres => ("::uuid", "2026-01-01 00:00:00"),
+    };
+    exec(
+        db,
+        format!(
+            "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+             VALUES ('{id}'{cast}, '{key}', '{value}', 'server', '{ts}', '{ts}')"
+        ),
+    )
+    .await;
+}
+
+fn opts(yaml: &str, env: &[(&str, &str)]) -> (LoadOptions, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    std::fs::write(&path, yaml).unwrap();
+    (
+        LoadOptions {
+            config_file: path,
+            env: env
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect::<HashMap<_, _>>(),
+        },
+        dir,
+    )
+}
+
+const YAML: &str = "server:\n  url_host: yaml.example\n";
+
+#[tokio::test]
+async fn resolve_reports_env_over_database_over_yaml_over_default() {
+    let kind = SettingKind::String;
+    let vars = ["URL_HOST", "PHX_HOST"];
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        insert(t.db(), "server.url_host", "db.example").await;
+
+        let (o, _d) = opts(YAML, &[("PHX_HOST", "env.example")]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve("server.url_host", &kind, &vars);
+        assert_eq!(r.value, Some(json!("env.example")), "{backend:?}");
+        assert_eq!(r.source, Source::Env);
+        assert_eq!(r.env_var, Some("PHX_HOST"));
+
+        let (o, _d) = opts(YAML, &[]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve("server.url_host", &kind, &vars);
+        assert_eq!(r.value, Some(json!("db.example")), "{backend:?}");
+        assert_eq!(r.source, Source::Database);
+        assert_eq!(r.env_var, None);
+
+        exec(t.db(), "DELETE FROM config_settings".to_owned()).await;
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve("server.url_host", &kind, &vars);
+        assert_eq!(r.value, Some(json!("yaml.example")), "{backend:?}");
+        assert_eq!(r.source, Source::Yaml);
+
+        let (o, _d) = opts("", &[]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let r = cfg.resolve("server.url_host", &kind, &vars);
+        assert_eq!(r.value, Some(json!("localhost")), "{backend:?}");
+        assert_eq!(r.source, Source::Default);
+
+        let r = cfg.resolve("server.guardian_secret_key", &kind, &[]);
+        assert_eq!((r.value, r.source), (None, Source::Default));
+        let r = cfg.resolve("auth.unknown", &kind, &[]);
+        assert_eq!((r.value, r.source), (None, Source::Default));
+    }
+}
+
+#[test]
+fn source_serializes_like_elixir() {
+    let names: Vec<_> = [Source::Env, Source::Database, Source::Yaml, Source::Default]
+        .iter()
+        .map(|s| serde_json::to_value(s).unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            json!("environment_variable"),
+            json!("database"),
+            json!("yaml"),
+            json!("default")
+        ]
+    );
+}
+
+#[test]
+fn parse_value_matches_elixir_casts() {
+    assert_eq!(parse_value(&SettingKind::Bool, "yes"), Ok(json!(true)));
+    assert_eq!(parse_value(&SettingKind::Bool, "0"), Ok(json!(false)));
+    assert!(parse_value(&SettingKind::Bool, "maybe").is_err());
+    assert_eq!(parse_value(&SettingKind::Int, "12"), Ok(json!(12)));
+    assert!(parse_value(&SettingKind::Int, "12x").is_err());
+    assert_eq!(
+        parse_value(&SettingKind::List, " a, ,b "),
+        Ok(json!(["a", "b"]))
+    );
+    let select = SettingKind::Select(&["x", "y"]);
+    assert_eq!(parse_value(&select, "y"), Ok(json!("y")));
+    assert!(parse_value(&select, "z").is_err());
+    assert_eq!(parse_value(&SettingKind::String, "hi"), Ok(json!("hi")));
+}
+
+fn def(key: &'static str) -> SettingDef {
+    SettingDef {
+        key,
+        category: "server",
+        label: "Label",
+        kind: SettingKind::String,
+        env: &[],
+        secret: false,
+        editable: true,
+        placeholder: None,
+    }
+}
+
+#[test]
+fn registry_rejects_duplicate_keys() {
+    assert!(SettingsRegistry::new(vec![def("a.b"), def("a.b")]).is_err());
+    let reg = SettingsRegistry::new(vec![def("a.b"), def("a.c")]).unwrap();
+    assert_eq!(reg.all().len(), 2);
+    assert!(reg.get("a.c").is_some());
+    assert!(reg.get("a.d").is_none());
+}
+
+#[tokio::test]
+async fn reload_picks_up_new_overlay_rows_and_keeps_old_config_on_error() {
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        let (o, _d) = opts("", &[]);
+        let handle = ConfigHandle::new(load(&o, t.db()).await.unwrap(), o);
+        let host = |h: &ConfigHandle| h.current().section::<ServerConfig>().unwrap().url_host;
+        assert_eq!(host(&handle), "localhost");
+
+        insert(t.db(), "server.url_host", "new.example").await;
+        let clone = handle.clone();
+        handle.reload(t.db()).await.unwrap();
+        assert_eq!(host(&clone), "new.example", "{backend:?}");
+
+        insert(t.db(), "server.port", "notanumber").await;
+        assert!(handle.reload(t.db()).await.is_err());
+        assert_eq!(host(&handle), "new.example", "{backend:?}");
+    }
+}

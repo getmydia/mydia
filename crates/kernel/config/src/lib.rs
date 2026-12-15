@@ -5,7 +5,9 @@
 //! never read from the overlay.
 
 mod database;
+mod handle;
 mod overlay;
+mod registry;
 mod sections;
 
 use std::collections::{BTreeMap, HashMap};
@@ -17,6 +19,8 @@ use figment::{Figment, Metadata, Profile, Provider};
 use mydia_db::{Db, DbConfig};
 
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
+pub use handle::ConfigHandle;
+pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
 pub use sections::{Section, ServerConfig};
 
 /// Errors from loading configuration. Messages name the key and where its

@@ -41,6 +41,7 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+arc-swap = "1"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 figment = { version = "0.10", default-features = false, features = ["yaml"] }
