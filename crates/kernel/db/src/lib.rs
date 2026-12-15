@@ -3,6 +3,7 @@
 
 mod connect;
 pub mod dialect;
+pub mod entities;
 mod error;
 #[cfg(feature = "harness")]
 pub mod harness;

@@ -2588,6 +2588,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-accounts"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-collections"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "mydia-config"
 version = "0.1.0"
 dependencies = [
@@ -2627,6 +2652,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-downloads"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "mydia-events"
 version = "0.1.0"
 dependencies = [
@@ -2657,6 +2695,55 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-import-lists"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-indexers"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-library"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-library-api"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "mydia-media-names"
 version = "0.1.0"
 dependencies = [
@@ -2664,6 +2751,30 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "mydia-media-servers"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-metadata"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -2694,6 +2805,112 @@ version = "0.1.0"
 dependencies = [
  "mydia-plugin-macros",
  "wit-bindgen 0.61.1",
+]
+
+[[package]]
+name = "mydia-plugins"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-quality"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-remote-access"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-requests"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-settings"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-streaming"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-subtitles"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-system"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "mydia-db",
+ "mydia-http",
+ "sea-orm",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "mydia-vpn"
+version = "0.1.0"
+dependencies = [
+ "mydia-http",
 ]
 
 [[package]]
