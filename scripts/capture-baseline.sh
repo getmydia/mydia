@@ -17,6 +17,33 @@
 # Requires Elixir ~> 1.20 / OTP 29 on PATH (see mydia .elixir-version, .otp-version).
 # The mydia checkout is never modified: only a detached temp worktree is added
 # (and removed in the trap), and builds go to MIX_BUILD_PATH under the temp dir.
+#
+# Elixir-migrated Postgres database for checking adoption by hand (the Phase 0
+# exit check). This script always removes its container; to keep a database,
+# run the same steps by hand. <tmp> is any scratch directory, 55439 any free
+# port (not 5432/5433, which the test container and this script use):
+#
+#   docker run -d --rm --name mydia-exitcheck-pg -p 55439:5432 \
+#     -e POSTGRES_PASSWORD=pw postgres:17
+#   git -C ../mydia worktree add --detach <tmp>/mydia "$(sed -n \
+#     's/^mydia_commit = "\(.*\)"$/\1/p' crates/kernel/db/baseline/BASELINE.toml)"
+#   cp -a ../mydia/deps <tmp>/mydia/deps
+#   (cd <tmp>/mydia && DATABASE_TYPE=postgres DATABASE_HOST=localhost \
+#     DATABASE_PORT=55439 DATABASE_USER=postgres DATABASE_PASSWORD=pw \
+#     DATABASE_NAME=mydia_exitcheck MIX_ENV=test MIX_BUILD_PATH=<tmp>/_build_pg \
+#     mix do ecto.create, ecto.migrate)
+#   # Copies to break later (before mydia-rs adopts the original):
+#   docker exec mydia-exitcheck-pg psql -U postgres \
+#     -c 'CREATE DATABASE mydia_exitcheck_old TEMPLATE mydia_exitcheck'
+#   DATABASE_TYPE=postgres DATABASE_HOST=localhost DATABASE_PORT=55439 \
+#     DATABASE_USER=postgres DATABASE_PASSWORD=pw DATABASE_NAME=mydia_exitcheck \
+#     HOST=127.0.0.1 PORT=4471 cargo run -p mydia-server -- serve
+#   # expect "outcome=Adopted { elixir_version: <baseline> }", and
+#   # `curl http://127.0.0.1:4471/api/v1/health` -> 200. Then delete the max
+#   # schema_migrations row in mydia_exitcheck_old and start against it: it
+#   # must refuse, naming the versions. Clean up:
+#   docker rm -f mydia-exitcheck-pg
+#   git -C ../mydia worktree remove --force <tmp>/mydia && git -C ../mydia worktree prune
 set -euo pipefail
 
 if [ $# -ne 2 ]; then

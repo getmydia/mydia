@@ -9,10 +9,11 @@ Each phase ends with a milestone that can be run against a copy of a real instal
 Within a phase, slices are independent. A slice's SPA pages are ported in the same
 phase as its backend.
 
-## Phase 0: Foundation (**Current**)
+## Phase 0: Foundation (**Done**)
 
 - Workspace, kernel crates, the `Feature` trait, the server binary.
-- Jobs implementation decided (`apalis` or in-house).
+- Jobs implementation decided: in-house, reusing Elixir's `oban_jobs` table
+  (see [decision 0001](../decisions/0001-jobs.md)).
 - Baseline schema on both backends, generated entities, adoption of existing
   databases, the two-backend test harness, dialect helpers.
 - Parity generator, a `PARITY.toml` per slice, report, CI enforcement; slice map
@@ -22,9 +23,15 @@ phase as its backend.
 
 **Exit:** the binary starts against an existing Elixir database on SQLite and
 Postgres; the parity report lists every surface, all `todo` (or `dropped` with a
-reason).
+reason). Checked by hand against databases migrated by Elixir mydia on both
+backends (`scripts/capture-baseline.sh` documents producing the Postgres one).
 
-## Phase 1: Web UI on a real library (M1)
+Open:
+
+- CI not yet run on GitHub: the workflow (`.github/workflows/ci.yml`) has only
+  been exercised locally, step by step.
+
+## Phase 1: Web UI on a real library (M1) (**Current**)
 
 | Slice | Scope | Pages |
 |---|---|---|
