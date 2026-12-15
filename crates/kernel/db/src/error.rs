@@ -14,19 +14,28 @@ pub enum DbError {
     /// The URL's scheme names no supported backend (`sqlite:`, `postgres:`, `postgresql:`).
     #[error("unsupported database URL scheme {scheme:?}; expected sqlite, postgres or postgresql")]
     UnsupportedUrl { scheme: String },
-    /// The pool could not be created or the first connection failed.
+    /// The connection URL does not parse. `url` has its credentials redacted.
+    #[error("cannot parse the database URL {url}: {reason}")]
+    InvalidUrl { url: String, reason: String },
+    /// The pool could not be created or the first connection failed. The
+    /// driver's message, with the URL's credentials scrubbed.
     #[error("could not connect to the database: {0}")]
-    Connect(DbErr),
+    Connect(String),
     /// A statement, `BEGIN`, `COMMIT` or `ROLLBACK` failed.
     #[error(transparent)]
     Query(#[from] DbErr),
-    /// The database was last migrated by an Elixir mydia older than the
-    /// baseline this binary was built from.
-    #[error(
-        "This database was last migrated by mydia at version {found}. Upgrade mydia (Elixir) \
-         to the version that includes migration {required}, start it once, then start mydia-rs."
-    )]
-    ElixirSchemaTooOld { found: i64, required: i64 },
+    /// The database lacks Elixir migrations the baseline includes: it was
+    /// last migrated by an Elixir mydia older than the baseline (`found <
+    /// required`), or it skipped some below the baseline's latest. `found` is
+    /// the highest version present; `missing` the baseline versions absent,
+    /// ascending. The message lists `missing` when `found` alone does not
+    /// explain the refusal.
+    #[error("{}", too_old_message(*found, *required, missing))]
+    ElixirSchemaTooOld {
+        found: i64,
+        required: i64,
+        missing: Vec<i64>,
+    },
     /// The database carries Elixir migrations newer than the baseline.
     #[error(
         "This database was migrated by a newer mydia (Elixir) than this mydia-rs supports: \
@@ -53,6 +62,23 @@ pub enum DbError {
     /// A feature migration's name is not `<14-digit UTC timestamp>_<description>`.
     #[error("migration name {name:?} must look like 20270105120000_description")]
     InvalidMigrationName { name: String },
+}
+
+fn too_old_message(found: i64, required: i64, missing: &[i64]) -> String {
+    if found < required || missing.is_empty() {
+        format!(
+            "This database was last migrated by mydia at version {found}. Upgrade mydia (Elixir) \
+             to the version that includes migration {required}, start it once, then start \
+             mydia-rs."
+        )
+    } else {
+        format!(
+            "This database records mydia (Elixir) migrations up to {found} but is missing \
+             migration(s) {} that mydia-rs requires. Start mydia (Elixir) at the version that \
+             includes migration {required} once so it applies them, then start mydia-rs.",
+            join(missing)
+        )
+    }
 }
 
 fn join(versions: &[i64]) -> String {
@@ -83,7 +109,7 @@ fn is_sqlite_locked(err: &DbErr) -> bool {
 impl Classify for DbError {
     fn kind(&self) -> ErrorKind {
         match self {
-            Self::UnsupportedUrl { .. } => ErrorKind::Invalid,
+            Self::UnsupportedUrl { .. } | Self::InvalidUrl { .. } => ErrorKind::Invalid,
             Self::Query(DbErr::RecordNotFound(_)) => ErrorKind::NotFound,
             Self::Connect(_) | Self::Query(DbErr::ConnectionAcquire(_)) => ErrorKind::Unavailable,
             Self::Query(err) if is_sqlite_locked(err) => ErrorKind::Unavailable,
@@ -117,7 +143,7 @@ mod tests {
         };
         assert_eq!(unsupported.kind(), ErrorKind::Invalid);
         assert_eq!(
-            DbError::Connect(DbErr::Custom("down".into())).kind(),
+            DbError::Connect("down".into()).kind(),
             ErrorKind::Unavailable
         );
         assert_eq!(
@@ -138,6 +164,7 @@ mod tests {
         let too_old = DbError::ElixirSchemaTooOld {
             found: 1,
             required: 2,
+            missing: vec![2],
         };
         assert_eq!(too_old.kind(), ErrorKind::Conflict);
         let too_new = DbError::ElixirSchemaTooNew {
@@ -159,12 +186,27 @@ mod tests {
         let too_old = DbError::ElixirSchemaTooOld {
             found: 20_261_210_172_735,
             required: 20_261_213_123_300,
+            missing: vec![20_261_211_000_000, 20_261_213_123_300],
         };
         assert_eq!(
             too_old.to_string(),
             "This database was last migrated by mydia at version 20261210172735. Upgrade mydia \
              (Elixir) to the version that includes migration 20261213123300, start it once, then \
              start mydia-rs."
+        );
+        // Missing versions below the latest: the latest alone would read as
+        // "last migrated at X ... includes migration X".
+        let gaps = DbError::ElixirSchemaTooOld {
+            found: 20_261_213_123_300,
+            required: 20_261_213_123_300,
+            missing: vec![20_261_011_110_156, 20_261_210_172_735],
+        };
+        assert_eq!(
+            gaps.to_string(),
+            "This database records mydia (Elixir) migrations up to 20261213123300 but is \
+             missing migration(s) 20261011110156, 20261210172735 that mydia-rs requires. Start \
+             mydia (Elixir) at the version that includes migration 20261213123300 once so it \
+             applies them, then start mydia-rs."
         );
         let too_new = DbError::ElixirSchemaTooNew {
             unknown: vec![29_991_231_000_000, 29_991_231_000_001],

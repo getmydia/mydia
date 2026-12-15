@@ -43,7 +43,7 @@ async fn entities_load_from_baseline() {
                 media_file_id: id("30d50327-2f09-5263-8970-543457f9e71d"),
                 opensubtitles_hash: "opensubtitles_hash".to_owned(),
                 file_size: 1,
-                calculated_at: UtcSeconds(at(0)),
+                calculated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, media_hashes::Entity).await;
@@ -64,11 +64,11 @@ async fn entities_load_from_baseline() {
                 connection_settings: Some("connection_settings".to_owned()),
                 quota_remaining: Some(1),
                 quota_total: Some(1),
-                quota_reset_at: Some(UtcSeconds(at(0))),
+                quota_reset_at: Some(UtcSeconds::new(at(0))),
                 vip_status: true,
                 updated_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, subtitle_provider_configs::Entity).await;
@@ -81,11 +81,11 @@ async fn entities_load_from_baseline() {
                 media_file_id: id("30d50327-2f09-5263-8970-543457f9e71d"),
                 track_ref: "track_ref".to_owned(),
                 offset_ms: 1,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 resync_state: Some("resync_state".to_owned()),
                 resync_score: Some(DbFloat(1.0)),
-                resync_at: Some(UtcSeconds(at(0))),
+                resync_at: Some(UtcSeconds::new(at(0))),
             }
         );
         assert_unique_keys_are_indexes(db, subtitle_track_settings::Entity).await;
@@ -104,8 +104,8 @@ async fn entities_load_from_baseline() {
                 rating: Some(DbFloat(1.0)),
                 download_count: Some(1),
                 hearing_impaired: true,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 origin: "origin".to_owned(),
                 forced: true,
             }

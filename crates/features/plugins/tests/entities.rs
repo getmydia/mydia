@@ -50,10 +50,10 @@ async fn entities_load_from_baseline() {
                 declared: true,
                 enabled: true,
                 last_error: Some("last_error".to_owned()),
-                last_fetched_at: Some(UtcMicros(at(123_456))),
+                last_fetched_at: Some(UtcMicros::new(at(123_456))),
                 plugin_count: Some(1),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_sources::Entity).await;
@@ -73,11 +73,11 @@ async fn entities_load_from_baseline() {
                 source_url: Some("source_url".to_owned()),
                 integrity_hash: Some("integrity_hash".to_owned()),
                 updated_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 wasm_module: Some(vec![0, 1, 2, 255]),
                 manifest: Some("manifest".to_owned()),
-                last_scheduled_at: Some(UtcMicros(at(123_456))),
+                last_scheduled_at: Some(UtcMicros::new(at(123_456))),
                 consecutive_schedule_failures: 1,
                 role_ceilings: Some("role_ceilings".to_owned()),
                 plugin_source_id: Some(id("f19cbcdf-85d2-5b0e-9844-fdb07a305b19")),
@@ -97,11 +97,11 @@ async fn entities_load_from_baseline() {
                 settings: Some("settings".to_owned()),
                 approved_endpoints: Some("approved_endpoints".to_owned()),
                 remote_accounts: Some("remote_accounts".to_owned()),
-                last_scheduled_at: Some(UtcMicros(at(123_456))),
+                last_scheduled_at: Some(UtcMicros::new(at(123_456))),
                 schedule_failures: 1,
                 runtime_key: Some("runtime_key".to_owned()),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_instances::Entity).await;
@@ -122,8 +122,8 @@ async fn entities_load_from_baseline() {
                 external_username: Some("external_username".to_owned()),
                 last_error: Some("last_error".to_owned()),
                 meta: Some("meta".to_owned()),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_account_links::Entity).await;
@@ -137,8 +137,8 @@ async fn entities_load_from_baseline() {
                 plugin_slug: "plugin_slug".to_owned(),
                 key: "key".to_owned(),
                 value: Some("value".to_owned()),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
                 instance_id: Some(id("e64b243e-81ca-5ea6-8ae3-b33d6817d9fd")),
                 size_bytes: 1,
             }
@@ -158,7 +158,7 @@ async fn entities_load_from_baseline() {
                 message: Some("message".to_owned()),
                 metadata: Some("metadata".to_owned()),
                 test_run: true,
-                inserted_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
                 instance_id: Some(id("e64b243e-81ca-5ea6-8ae3-b33d6817d9fd")),
             }
         );
@@ -176,9 +176,9 @@ async fn entities_load_from_baseline() {
                 surface: "surface".to_owned(),
                 args: "args".to_owned(),
                 description: "description".to_owned(),
-                expires_at: UtcSeconds(at(0)),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                expires_at: UtcSeconds::new(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_pending_writes::Entity).await;
@@ -194,7 +194,7 @@ async fn entities_load_from_baseline() {
                 media_type: "media_type".to_owned(),
                 provider: "provider".to_owned(),
                 provider_id: 1,
-                inserted_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
                 rating: "rating".to_owned(),
                 via: Some("via".to_owned()),
                 title: Some("title".to_owned()),
@@ -212,12 +212,12 @@ async fn entities_load_from_baseline() {
                 shelf_key: "shelf_key".to_owned(),
                 user_id: id("d2432f96-d24d-5cfe-9a65-4aadc6736888"),
                 status: "status".to_owned(),
-                filled_at: Some(UtcMicros(at(123_456))),
-                stale_at: Some(UtcMicros(at(123_456))),
+                filled_at: Some(UtcMicros::new(at(123_456))),
+                stale_at: Some(UtcMicros::new(at(123_456))),
                 failure_count: 1,
                 last_error: Some("last_error".to_owned()),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_shelves::Entity).await;
@@ -236,8 +236,8 @@ async fn entities_load_from_baseline() {
                 title: "title".to_owned(),
                 year: Some(1),
                 poster_path: Some("poster_path".to_owned()),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_shelf_items::Entity).await;
@@ -252,8 +252,8 @@ async fn entities_load_from_baseline() {
                 surface: "surface".to_owned(),
                 scope: "scope".to_owned(),
                 session_id: "session_id".to_owned(),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_write_grants::Entity).await;
@@ -273,8 +273,8 @@ async fn entities_load_from_baseline() {
                 description: "description".to_owned(),
                 batch_id: "batch_id".to_owned(),
                 status: "status".to_owned(),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
             }
         );
         assert_unique_keys_are_indexes(db, plugin_write_journal::Entity).await;
@@ -288,15 +288,15 @@ async fn entities_load_from_baseline() {
                 provider: "provider".to_owned(),
                 access_token: "access_token".to_owned(),
                 refresh_token: Some("refresh_token".to_owned()),
-                token_expires_at: Some(UtcSeconds(at(0))),
+                token_expires_at: Some(UtcSeconds::new(at(0))),
                 external_user_id: Some("external_user_id".to_owned()),
                 external_username: Some("external_username".to_owned()),
                 scopes: Some("scopes".to_owned()),
                 enabled: true,
-                last_synced_at: Some(UtcSeconds(at(0))),
+                last_synced_at: Some(UtcSeconds::new(at(0))),
                 settings: Some(JsonMap(json!({"k": "v", "n": [1, 2.5, true, null]}))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, user_integrations::Entity).await;

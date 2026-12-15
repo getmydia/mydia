@@ -41,12 +41,12 @@ async fn entities_load_from_baseline() {
                 auto_add: true,
                 monitored: true,
                 config: Some(JsonMap(json!({"k": "v", "n": [1, 2.5, true, null]}))),
-                last_synced_at: Some(UtcSeconds(at(0))),
+                last_synced_at: Some(UtcSeconds::new(at(0))),
                 sync_error: Some("sync_error".to_owned()),
                 quality_profile_id: None,
                 library_path_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 target_collection_id: None,
             }
         );
@@ -64,10 +64,10 @@ async fn entities_load_from_baseline() {
                 poster_path: Some("poster_path".to_owned()),
                 status: "status".to_owned(),
                 skip_reason: Some("skip_reason".to_owned()),
-                discovered_at: UtcSeconds(at(0)),
+                discovered_at: UtcSeconds::new(at(0)),
                 media_item_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, import_list_items::Entity).await;

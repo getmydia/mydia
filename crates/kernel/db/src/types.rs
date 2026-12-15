@@ -84,7 +84,7 @@
 
 use std::borrow::Cow;
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, SubsecRound as _, Utc};
 use sea_orm::sea_query::{
     ArrayType, ColumnType, Enum, EnumTypeName, Nullable, OptionEnum, ValueType, ValueTypeErr,
 };
@@ -98,17 +98,50 @@ use sea_orm::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DbUuid(pub uuid::Uuid);
 
-/// Ecto `utc_datetime`: whole seconds; sub-second input is truncated on write.
+/// Ecto `utc_datetime`: whole seconds.
+///
+/// The timestamp codecs ([`UtcSeconds`], [`UtcMicros`], [`NaiveSeconds`])
+/// hold exactly what their column stores: every constructor ([`new`](Self::new),
+/// `From`) and every decode truncates to the column's precision, so a value
+/// equals itself read back on either backend (Postgres would otherwise round
+/// where SQLite truncates). Read the inner value with `get()`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct UtcSeconds(pub DateTime<Utc>);
+pub struct UtcSeconds(DateTime<Utc>);
 
-/// Ecto `utc_datetime_usec`: microsecond precision.
+/// Ecto `utc_datetime_usec`: microseconds. See [`UtcSeconds`] on truncation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct UtcMicros(pub DateTime<Utc>);
+pub struct UtcMicros(DateTime<Utc>);
 
-/// Ecto `naive_datetime`: whole seconds, no zone.
+/// Ecto `naive_datetime`: whole seconds, no zone. See [`UtcSeconds`] on
+/// truncation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct NaiveSeconds(pub NaiveDateTime);
+pub struct NaiveSeconds(NaiveDateTime);
+
+macro_rules! truncating_timestamp {
+    ($ty:ident, $inner:ty, $digits:expr, $what:literal) => {
+        impl $ty {
+            #[doc = concat!("`at` truncated to ", $what, ".")]
+            pub fn new(at: $inner) -> Self {
+                Self(at.trunc_subsecs($digits))
+            }
+
+            /// The stored value.
+            pub fn get(self) -> $inner {
+                self.0
+            }
+        }
+
+        impl From<$inner> for $ty {
+            fn from(at: $inner) -> Self {
+                Self::new(at)
+            }
+        }
+    };
+}
+
+truncating_timestamp!(UtcSeconds, DateTime<Utc>, 0, "whole seconds");
+truncating_timestamp!(UtcMicros, DateTime<Utc>, 6, "microseconds");
+truncating_timestamp!(NaiveSeconds, NaiveDateTime, 0, "whole seconds");
 
 /// Ecto `map`: any JSON value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -260,14 +293,14 @@ impl TextCodec for UtcSeconds {
         ColumnType::DateTime
     }
     fn encode(&self) -> String {
-        // `Secs` drops the fraction: truncation, where `timestamp(0)` would round.
+        // Whole seconds already (see `new`); `Secs` prints no fraction.
         self.0.to_rfc3339_opts(SecondsFormat::Secs, true)
     }
     fn decode(text: &str) -> Option<Self> {
-        parse_utc(text).map(UtcSeconds)
+        parse_utc(text).map(UtcSeconds::new)
     }
     fn get_pg<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
-        pg_timestamp(res, idx).map(|n| UtcSeconds(n.and_utc()))
+        pg_timestamp(res, idx).map(|n| UtcSeconds::new(n.and_utc()))
     }
 }
 
@@ -280,10 +313,10 @@ impl TextCodec for UtcMicros {
         self.0.to_rfc3339_opts(SecondsFormat::Micros, true)
     }
     fn decode(text: &str) -> Option<Self> {
-        parse_utc(text).map(UtcMicros)
+        parse_utc(text).map(UtcMicros::new)
     }
     fn get_pg<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
-        pg_timestamp(res, idx).map(|n| UtcMicros(n.and_utc()))
+        pg_timestamp(res, idx).map(|n| UtcMicros::new(n.and_utc()))
     }
 }
 
@@ -296,10 +329,10 @@ impl TextCodec for NaiveSeconds {
         self.0.format("%Y-%m-%dT%H:%M:%S").to_string()
     }
     fn decode(text: &str) -> Option<Self> {
-        parse_naive(text).map(NaiveSeconds)
+        parse_naive(text).map(NaiveSeconds::new)
     }
     fn get_pg<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
-        pg_timestamp(res, idx).map(NaiveSeconds)
+        pg_timestamp(res, idx).map(NaiveSeconds::new)
     }
 }
 
@@ -597,14 +630,20 @@ mod tests {
     fn encodings_match_elixir() {
         let id = uuid::Uuid::parse_str("B0F2D6E3-12C0-43CF-A867-E0D89DEE7E43").unwrap();
         assert_eq!(DbUuid(id).encode(), "b0f2d6e3-12c0-43cf-a867-e0d89dee7e43");
-        assert_eq!(UtcSeconds(at(999_999)).encode(), "2026-08-18T21:01:36Z");
-        assert_eq!(UtcMicros(at(0)).encode(), "2026-08-18T21:01:36.000000Z");
         assert_eq!(
-            UtcMicros(at(123_456)).encode(),
+            UtcSeconds::new(at(999_999)).encode(),
+            "2026-08-18T21:01:36Z"
+        );
+        assert_eq!(
+            UtcMicros::new(at(0)).encode(),
+            "2026-08-18T21:01:36.000000Z"
+        );
+        assert_eq!(
+            UtcMicros::new(at(123_456)).encode(),
             "2026-08-18T21:01:36.123456Z"
         );
         assert_eq!(
-            NaiveSeconds(at(500_000).naive_utc()).encode(),
+            NaiveSeconds::new(at(500_000).naive_utc()).encode(),
             "2026-08-18T21:01:36"
         );
         assert_eq!(
@@ -621,11 +660,15 @@ mod tests {
             "2026-08-18 21:01:36",
             "2026-08-18T23:01:36+02:00",
         ] {
-            assert_eq!(UtcSeconds::decode(text), Some(UtcSeconds(at(0))), "{text}");
+            assert_eq!(
+                UtcSeconds::decode(text),
+                Some(UtcSeconds::new(at(0))),
+                "{text}"
+            );
         }
         assert_eq!(
             UtcMicros::decode("2026-08-18T21:01:36.123456Z"),
-            Some(UtcMicros(at(123_456)))
+            Some(UtcMicros::new(at(123_456)))
         );
         assert_eq!(UtcSeconds::decode("not a date"), None);
     }
@@ -691,13 +734,39 @@ mod tests {
         // `media_item_revisions` triggers.
         assert_eq!(
             UtcMicros::decode("2026-08-18 21:01:36.123"),
-            Some(UtcMicros(at(123_000)))
+            Some(UtcMicros::new(at(123_000)))
+        );
+    }
+
+    #[test]
+    fn timestamps_truncate_to_column_precision() {
+        let nanos = at(123_456) + chrono::Duration::nanoseconds(789);
+        assert_eq!(UtcSeconds::new(nanos).get(), at(0));
+        assert_eq!(UtcSeconds::from(nanos), UtcSeconds::new(at(0)));
+        assert_eq!(UtcMicros::new(nanos).get(), at(123_456));
+        assert_eq!(UtcMicros::from(nanos), UtcMicros::new(at(123_456)));
+        assert_eq!(
+            NaiveSeconds::new(nanos.naive_utc()).get(),
+            at(0).naive_utc()
+        );
+        // Decoding truncates too: extra digits never survive a read.
+        assert_eq!(
+            UtcSeconds::decode("2026-08-18T21:01:36.9Z"),
+            Some(UtcSeconds::new(at(0)))
+        );
+        assert_eq!(
+            UtcMicros::decode("2026-08-18T21:01:36.123456789Z"),
+            Some(UtcMicros::new(at(123_456)))
+        );
+        assert_eq!(
+            NaiveSeconds::decode("2026-08-18T21:01:36.5"),
+            Some(NaiveSeconds::new(at(0).naive_utc()))
         );
     }
 
     #[test]
     fn value_round_trip() {
-        let v = UtcMicros(at(42));
+        let v = UtcMicros::new(at(42));
         assert_eq!(
             <UtcMicros as ValueType>::try_from(Value::from(v)).ok(),
             Some(v)

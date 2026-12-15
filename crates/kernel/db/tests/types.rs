@@ -70,9 +70,9 @@ fn utc_at(micros: u32) -> DateTime<Utc> {
 fn expected_model() -> scratch::Model {
     scratch::Model {
         id: id(),
-        at: UtcSeconds(utc_at(0)),
-        at_usec: UtcMicros(utc_at(123_456)),
-        naive: NaiveSeconds(naive_at(0)),
+        at: UtcSeconds::new(utc_at(0)),
+        at_usec: UtcMicros::new(utc_at(123_456)),
+        naive: NaiveSeconds::new(naive_at(0)),
         data: JsonMap(serde_json::json!({"a": 1})),
         flag: true,
         opt_id: None,
@@ -173,7 +173,7 @@ async fn writes_values_in_elixir_format() {
 
         let mut model = expected_model();
         model.opt_id = Some(id());
-        model.opt_at = Some(UtcSeconds(utc_at(0)));
+        model.opt_at = Some(UtcSeconds::new(utc_at(0)));
         model.opt_data = Some(JsonMap(serde_json::json!({"a": 1})));
         let inserted = scratch::ActiveModel::from(model.clone())
             .reset_all()
@@ -245,7 +245,7 @@ async fn filters_by_uuid_and_time() {
             .unwrap_or_else(|e| panic!("{backend:?}: filter by other id: {e}"));
         assert!(none.is_empty(), "{backend:?}: other id");
 
-        let earlier = UtcSeconds(utc_at(0) - chrono::Duration::seconds(1));
+        let earlier = UtcSeconds::new(utc_at(0) - chrono::Duration::seconds(1));
         let after = scratch::Entity::find()
             .filter(scratch::Column::At.gt(earlier))
             .all(conn)
@@ -254,7 +254,7 @@ async fn filters_by_uuid_and_time() {
         assert_eq!(after, vec![expected_model()], "{backend:?}: at > earlier");
 
         let later = scratch::Entity::find()
-            .filter(scratch::Column::At.gt(UtcSeconds(utc_at(0))))
+            .filter(scratch::Column::At.gt(UtcSeconds::new(utc_at(0))))
             .all(conn)
             .await
             .unwrap_or_else(|e| panic!("{backend:?}: filter by time: {e}"));
@@ -276,13 +276,17 @@ async fn utc_seconds_truncates_subseconds() {
         create_table(&db).await;
 
         let mut model = expected_model();
-        model.at = UtcSeconds(utc_at(999_000));
+        model.at = UtcSeconds::new(utc_at(999_000));
         let inserted = scratch::ActiveModel::from(model)
             .reset_all()
             .insert(db.db().conn())
             .await
             .unwrap_or_else(|e| panic!("{backend:?}: insert: {e}"));
-        assert_eq!(inserted.at, UtcSeconds(utc_at(0)), "{backend:?}: returned");
+        assert_eq!(
+            inserted.at,
+            UtcSeconds::new(utc_at(0)),
+            "{backend:?}: returned"
+        );
 
         let at = raw_text_row(&db).await[1].clone();
         let want = match backend {
@@ -290,6 +294,41 @@ async fn utc_seconds_truncates_subseconds() {
             Backend::Postgres => "2026-08-18 21:01:36",
         };
         assert_eq!(at.as_deref(), Some(want), "{backend:?}");
+    }
+}
+
+/// Values built from more precise input equal what the database returns:
+/// the constructors truncate, so Postgres's rounding never comes into play.
+#[tokio::test]
+async fn sub_precision_input_equals_the_stored_value() {
+    // 21:01:36.999999999: rounding would move every column to another value.
+    let nanos = utc_at(999_999) + chrono::Duration::nanoseconds(999);
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        create_table(&db).await;
+
+        let model = scratch::Model {
+            at: UtcSeconds::new(nanos),
+            at_usec: UtcMicros::from(nanos),
+            naive: NaiveSeconds::new(nanos.naive_utc()),
+            opt_at: Some(UtcSeconds::from(nanos)),
+            ..expected_model()
+        };
+        assert_eq!(model.at.get(), utc_at(0));
+        assert_eq!(model.at_usec.get(), utc_at(999_999));
+        assert_eq!(model.naive.get(), naive_at(0));
+
+        let inserted = scratch::ActiveModel::from(model.clone())
+            .reset_all()
+            .insert(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: insert: {e}"));
+        assert_eq!(inserted, model, "{backend:?}: returned by insert");
+        let read = scratch::Entity::find_by_id(id())
+            .one(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: read: {e}"));
+        assert_eq!(read, Some(model), "{backend:?}: read back");
     }
 }
 

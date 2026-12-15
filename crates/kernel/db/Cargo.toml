@@ -6,7 +6,7 @@ license.workspace = true
 
 [features]
 # Test harness (`TestDb`, `backends()`), enabled by dev-dependents.
-harness = ["dep:tempfile", "dep:tokio", "dep:url"]
+harness = ["dep:tempfile", "dep:tokio"]
 
 [dependencies]
 chrono.workspace = true
@@ -18,7 +18,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 tempfile = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
-url = { workspace = true, optional = true }
+url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

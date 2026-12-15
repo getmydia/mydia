@@ -58,7 +58,7 @@ async fn trigger_written_changed_at_reads() {
             .unwrap_or_else(|e| panic!("{backend:?}: read revision: {e}"))
             .unwrap_or_else(|| panic!("{backend:?}: trigger wrote no revision"));
         assert!(!rev.deleted, "{backend:?}");
-        let changed = rev.changed_at.0;
+        let changed = rev.changed_at.get();
         assert!(
             changed > before && changed < Utc::now() + chrono::Duration::seconds(5),
             "{backend:?}: changed_at {changed} is not now"

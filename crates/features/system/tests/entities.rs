@@ -45,9 +45,9 @@ async fn entities_load_from_baseline() {
                 source_function: "source_function".to_owned(),
                 status: "status".to_owned(),
                 fingerprint: "fingerprint".to_owned(),
-                last_occurrence_at: UtcMicros(at(123_456)),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                last_occurrence_at: UtcMicros::new(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
                 muted: true,
             }
         );
@@ -72,7 +72,7 @@ async fn entities_load_from_baseline() {
                 reason: "reason".to_owned(),
                 stacktrace: JsonMap(json!({"k": "v", "n": [1, 2.5, true, null]})),
                 error_id: 1,
-                inserted_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
                 breadcrumbs: TextArray::new(strings(&["a", "b c"])),
             }
         );
@@ -91,7 +91,7 @@ async fn entities_load_from_baseline() {
                 resource_id: Some(id("6571184f-ff28-5c2d-9290-2128be6d433f")),
                 severity: "severity".to_owned(),
                 metadata: Some("metadata".to_owned()),
-                inserted_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, events::Entity).await;

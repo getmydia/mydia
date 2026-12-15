@@ -51,8 +51,8 @@ async fn entities_load_from_baseline() {
                 is_system: true,
                 position: 1,
                 user_id: id("d2432f96-d24d-5cfe-9a65-4aadc6736888"),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 pinned_position: Some(1),
                 sidebar_icon: Some("sidebar_icon".to_owned()),
                 exclusive: true,
@@ -68,7 +68,7 @@ async fn entities_load_from_baseline() {
                 collection_id: id("aa17332e-ed6c-5e6e-9a5d-671253be2a76"),
                 media_item_id: id("9277c678-ba97-50ff-99d9-d7c2624217e5"),
                 position: 1,
-                inserted_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, collection_items::Entity).await;
@@ -82,7 +82,7 @@ async fn entities_load_from_baseline() {
                 season_number: Some(1),
                 episode_id: None,
                 created_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, smart_space_keeps::Entity).await;
@@ -96,8 +96,8 @@ async fn entities_load_from_baseline() {
                 mode: "mode".to_owned(),
                 unit: Some("unit".to_owned()),
                 grace_days: Some(1),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, smart_space_overrides::Entity).await;

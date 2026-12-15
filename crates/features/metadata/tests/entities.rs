@@ -42,7 +42,7 @@ async fn entities_load_from_baseline() {
                 media_type: "media_type".to_owned(),
                 provider: "provider".to_owned(),
                 provider_id: 1,
-                inserted_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, discover_ignored_titles::Entity).await;

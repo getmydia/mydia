@@ -46,8 +46,8 @@ async fn entities_load_from_baseline() {
                 user_id: id("d2432f96-d24d-5cfe-9a65-4aadc6736888"),
                 media_item_id: id("9277c678-ba97-50ff-99d9-d7c2624217e5"),
                 language: "language".to_owned(),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, audio_language_preferences::Entity).await;
@@ -59,9 +59,9 @@ async fn entities_load_from_baseline() {
                 id: id("beca8f97-57e5-5d07-b59c-2ce05d5e9ecd"),
                 user_id: id("d2432f96-d24d-5cfe-9a65-4aadc6736888"),
                 media_item_id: id("9277c678-ba97-50ff-99d9-d7c2624217e5"),
-                dismissed_at: UtcSeconds(at(0)),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                dismissed_at: UtcSeconds::new(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, continue_watching_dismissals::Entity).await;
@@ -78,9 +78,9 @@ async fn entities_load_from_baseline() {
                 duration_seconds: 1,
                 completion_percentage: DbFloat(1.0),
                 watched: Some(true),
-                last_watched_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                last_watched_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 last_write_origin: Some("last_write_origin".to_owned()),
             }
         );
@@ -98,8 +98,8 @@ async fn entities_load_from_baseline() {
                 forced: true,
                 hearing_impaired: true,
                 track_title: Some("track_title".to_owned()),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, subtitle_language_preferences::Entity).await;
@@ -116,11 +116,11 @@ async fn entities_load_from_baseline() {
                 output_path: Some("output_path".to_owned()),
                 file_size: Some(1),
                 error: Some("error".to_owned()),
-                started_at: Some(UtcSeconds(at(0))),
-                completed_at: Some(UtcSeconds(at(0))),
-                last_accessed_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                started_at: Some(UtcSeconds::new(at(0))),
+                completed_at: Some(UtcSeconds::new(at(0))),
+                last_accessed_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 r#type: "type".to_owned(),
                 user_id: None,
             }

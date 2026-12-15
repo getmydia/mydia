@@ -211,8 +211,9 @@ async fn refuses_older_elixir_database() {
 
         let err = migrate(db.db(), vec![]).await.unwrap_err();
         assert!(
-            matches!(err, DbError::ElixirSchemaTooOld { found: f, required: r }
-                if f == found && r == BASELINE_ELIXIR_VERSION),
+            matches!(err, DbError::ElixirSchemaTooOld { found: f, required: r, ref missing }
+                if f == found && r == BASELINE_ELIXIR_VERSION
+                    && *missing == [BASELINE_ELIXIR_VERSION]),
             "{backend:?}: {err:?}"
         );
         let message = err.to_string();
@@ -355,10 +356,17 @@ async fn refuses_elixir_database_missing_a_non_max_version() {
 
         let err = migrate(db.db(), vec![]).await.unwrap_err();
         assert!(
-            matches!(err, DbError::ElixirSchemaTooOld { found, required }
-                if found == BASELINE_ELIXIR_VERSION && required == BASELINE_ELIXIR_VERSION),
+            matches!(err, DbError::ElixirSchemaTooOld { found, required, ref missing }
+                if found == BASELINE_ELIXIR_VERSION && required == BASELINE_ELIXIR_VERSION
+                    && *missing == [second]),
             "{backend:?}: {err:?}"
         );
+        let message = err.to_string();
+        assert!(
+            message.contains(&format!("missing migration(s) {second} ")),
+            "{backend:?}: {message}"
+        );
+        assert!(!message.contains("last migrated"), "{backend:?}: {message}");
         assert_untouched(&db, &before).await;
     }
 }

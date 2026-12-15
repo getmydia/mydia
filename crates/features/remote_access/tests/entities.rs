@@ -45,11 +45,11 @@ async fn entities_load_from_baseline() {
                 device_name: "device_name".to_owned(),
                 platform: "platform".to_owned(),
                 token_hash: "token_hash".to_owned(),
-                last_seen_at: Some(UtcSeconds(at(0))),
-                revoked_at: Some(UtcSeconds(at(0))),
+                last_seen_at: Some(UtcSeconds::new(at(0))),
+                revoked_at: Some(UtcSeconds::new(at(0))),
                 user_id: id("d2432f96-d24d-5cfe-9a65-4aadc6736888"),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 node_id: Some("node_id".to_owned()),
                 client_device_id: Some("client_device_id".to_owned()),
             }
@@ -63,11 +63,11 @@ async fn entities_load_from_baseline() {
                 id: id("e7f587b9-836c-54f2-a50f-2bcd64d520e0"),
                 code: "code".to_owned(),
                 user_id: id("d2432f96-d24d-5cfe-9a65-4aadc6736888"),
-                expires_at: UtcSeconds(at(0)),
-                used_at: Some(UtcSeconds(at(0))),
+                expires_at: UtcSeconds::new(at(0)),
+                used_at: Some(UtcSeconds::new(at(0))),
                 device_id: Some(id("7890b32e-f45a-5faf-8ec7-cc0596b6af30")),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 lookup_key: Some("lookup_key".to_owned()),
             }
         );
@@ -79,8 +79,8 @@ async fn entities_load_from_baseline() {
             remote_access_config::Model {
                 id: id("62d1d9d5-7a24-57b3-9153-0131698c5e0f"),
                 instance_id: "instance_id".to_owned(),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 cert_fingerprint: Some("cert_fingerprint".to_owned()),
                 direct_urls: Some(TextArray::new(strings(&["a", "b c"]))),
             }

@@ -48,7 +48,7 @@ async fn entities_load_from_baseline() {
             revision: 1,
             media_item_id: id("3a2aaacd-8b4a-54a9-b4f3-1fd9d462aad5"),
             deleted: true,
-            changed_at: UtcMicros(at(0)),
+            changed_at: UtcMicros::new(at(0)),
         })
         .reset_all();
         active.changed_at = NotSet;

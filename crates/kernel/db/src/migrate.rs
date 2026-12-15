@@ -281,10 +281,12 @@ fn classify_elixir_versions(
     if !unknown.is_empty() {
         return Err(DbError::ElixirSchemaTooNew { unknown });
     }
-    if !baseline.is_subset(present) {
+    let missing: Vec<i64> = baseline.difference(present).copied().collect();
+    if !missing.is_empty() {
         return Err(DbError::ElixirSchemaTooOld {
             found,
             required: BASELINE_ELIXIR_VERSION,
+            missing,
         });
     }
     Ok(found)
@@ -356,7 +358,7 @@ async fn record(txn: &DatabaseTransaction, name: &str) -> Result<(), DbError> {
     let insert = Query::insert()
         .into_table(Alias::new(LEDGER))
         .columns([Alias::new("name"), Alias::new("applied_at")])
-        .values([name.into(), UtcSeconds(Utc::now()).into()])
+        .values([name.into(), UtcSeconds::new(Utc::now()).into()])
         .map_err(|err| DbErr::Custom(err.to_string()))?
         .to_owned();
     txn.execute(&insert).await?;
@@ -479,7 +481,13 @@ mod tests {
         ));
         assert!(matches!(
             check(&[b1, b3]),
-            Err(DbError::ElixirSchemaTooOld { found, .. }) if found == b3
+            Err(DbError::ElixirSchemaTooOld { found, ref missing, .. })
+                if found == b3 && *missing == [b2]
+        ));
+        assert!(matches!(
+            check(&[b1]),
+            Err(DbError::ElixirSchemaTooOld { found, ref missing, .. })
+                if found == b1 && *missing == [b2, b3]
         ));
         // Both: too new wins.
         assert!(matches!(

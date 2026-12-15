@@ -41,8 +41,8 @@ async fn entities_load_from_baseline() {
                 description: Some("description".to_owned()),
                 patterns: TextArray::new(strings(&["a", "b c"])),
                 overrides_builtin: true,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, custom_formats::Entity).await;
@@ -54,13 +54,13 @@ async fn entities_load_from_baseline() {
                 id: id("05d3b4f9-6013-5ab3-bc63-47703e6bd433"),
                 name: "name".to_owned(),
                 upgrades_allowed: Some(true),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 description: Some("description".to_owned()),
                 is_system: Some(true),
                 version: Some(1),
                 source_url: Some("source_url".to_owned()),
-                last_synced_at: Some(UtcSeconds(at(0))),
+                last_synced_at: Some(UtcSeconds::new(at(0))),
                 quality_standards: Some("quality_standards".to_owned()),
                 upgrade_until_score: Some(1),
                 min_upgrade_margin: Some(1),
@@ -78,8 +78,8 @@ async fn entities_load_from_baseline() {
                 format_slug: "format_slug".to_owned(),
                 score: 1,
                 reject: true,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, quality_profile_custom_formats::Entity).await;

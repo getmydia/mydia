@@ -51,12 +51,12 @@ async fn entities_load_from_baseline() {
                 schema_version: "schema_version".to_owned(),
                 enabled: true,
                 config: Some("config".to_owned()),
-                last_synced_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                last_synced_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 health_status: Some("health_status".to_owned()),
-                last_health_check_at: Some(UtcSeconds(at(0))),
-                last_successful_query_at: Some(UtcSeconds(at(0))),
+                last_health_check_at: Some(UtcSeconds::new(at(0))),
+                last_successful_query_at: Some(UtcSeconds::new(at(0))),
                 consecutive_failures: Some(1),
                 flaresolverr_required: Some(true),
                 flaresolverr_enabled: Some(true),
@@ -74,9 +74,9 @@ async fn entities_load_from_baseline() {
                 id: id("9e55117c-689d-5445-8ca0-b261905fab88"),
                 cardigann_definition_id: id("d0fc00e1-a111-5539-afdb-e24b34399c5b"),
                 cookies: "cookies".to_owned(),
-                expires_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                expires_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, cardigann_search_sessions::Entity).await;
@@ -95,8 +95,8 @@ async fn entities_load_from_baseline() {
                 rate_limit: Some(1),
                 connection_settings: Some("connection_settings".to_owned()),
                 updated_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 env_name: Some("env_name".to_owned()),
                 indexer_ids: Some(TextArray::new(strings(&["a", "b c"]))),
                 categories: Some(TextArray::new(strings(&["a", "b c"]))),
@@ -120,7 +120,7 @@ async fn entities_load_from_baseline() {
                 duration_ms: 1,
                 network_ms: Some(1),
                 result_count: 1,
-                inserted_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
                 http_requests: Some(1),
             }
         );
@@ -136,10 +136,10 @@ async fn entities_load_from_baseline() {
                 season_number: Some(1),
                 failure_count: 1,
                 last_failure_reason: Some("last_failure_reason".to_owned()),
-                next_eligible_at: Some(UtcSeconds(at(0))),
-                first_failed_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                next_eligible_at: Some(UtcSeconds::new(at(0))),
+                first_failed_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, search_backoffs::Entity).await;
@@ -155,8 +155,8 @@ async fn entities_load_from_baseline() {
                 seed_time: Some(1),
                 private: Some(true),
                 updated_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 grab_limit: Some(1),
                 query_limit: Some(1),
             }
@@ -173,7 +173,7 @@ async fn entities_load_from_baseline() {
                 private: Some(true),
                 minimum_ratio: Some(DbFloat(1.0)),
                 minimum_seed_time: Some(1),
-                last_seen_at: UtcSeconds(at(0)),
+                last_seen_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, tracker_sightings::Entity).await;

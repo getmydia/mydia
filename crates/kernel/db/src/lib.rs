@@ -11,6 +11,6 @@ pub mod migrate;
 mod txn;
 pub mod types;
 
-pub use connect::{Backend, Db, DbConfig, connect};
+pub use connect::{Backend, Db, DbConfig, connect, location, redact_url};
 pub use error::DbError;
 pub use migrate::{BASELINE_ELIXIR_VERSION, MigrateOutcome, Migration, migrate};

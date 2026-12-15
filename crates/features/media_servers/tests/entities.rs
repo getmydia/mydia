@@ -48,14 +48,14 @@ async fn entities_load_from_baseline() {
                 token: Some("token".to_owned()),
                 connection_settings: Some("connection_settings".to_owned()),
                 updated_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 machine_identifier: Some("machine_identifier".to_owned()),
                 connections: Some("connections".to_owned()),
                 server_access_token: Some("server_access_token".to_owned()),
                 last_auth_error: Some("last_auth_error".to_owned()),
-                last_auth_error_at: Some(UtcSeconds(at(0))),
-                connections_refreshed_at: Some(UtcSeconds(at(0))),
+                last_auth_error_at: Some(UtcSeconds::new(at(0))),
+                connections_refreshed_at: Some(UtcSeconds::new(at(0))),
             }
         );
         assert_unique_keys_are_indexes(db, media_server_configs::Entity).await;
@@ -71,8 +71,8 @@ async fn entities_load_from_baseline() {
                 remote_username: Some("remote_username".to_owned()),
                 access_token: Some("access_token".to_owned()),
                 enabled: true,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, media_server_user_links::Entity).await;
@@ -87,9 +87,9 @@ async fn entities_load_from_baseline() {
                 media_item_id: None,
                 episode_id: None,
                 remote_id: "remote_id".to_owned(),
-                last_seen_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                last_seen_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, remote_item_mappings::Entity).await;
@@ -105,12 +105,12 @@ async fn entities_load_from_baseline() {
                 direction: Some("direction".to_owned()),
                 status: "status".to_owned(),
                 skip_reason: Some("skip_reason".to_owned()),
-                started_at: Some(UtcSeconds(at(0))),
-                finished_at: Some(UtcSeconds(at(0))),
+                started_at: Some(UtcSeconds::new(at(0))),
+                finished_at: Some(UtcSeconds::new(at(0))),
                 counts: Some("counts".to_owned()),
                 error: Some("error".to_owned()),
-                inserted_at: UtcMicros(at(123_456)),
-                updated_at: UtcMicros(at(123_456)),
+                inserted_at: UtcMicros::new(at(123_456)),
+                updated_at: UtcMicros::new(at(123_456)),
             }
         );
         assert_unique_keys_are_indexes(db, sync_runs::Entity).await;
@@ -127,10 +127,10 @@ async fn entities_load_from_baseline() {
                 episode_id: None,
                 synced_watched: true,
                 synced_position_seconds: Some(1),
-                synced_at: Some(UtcSeconds(at(0))),
-                remote_last_watched_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                synced_at: Some(UtcSeconds::new(at(0))),
+                remote_last_watched_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, watch_sync_states::Entity).await;

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use axum::Router;
 use mydia_config::{ConfigError, LoadOptions, load, load_bootstrap};
 use mydia_core::clock::SystemClock;
-use mydia_db::{DbError, MigrateOutcome, Migration, connect, migrate};
+use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect, migrate};
 use mydia_events::EventBus;
 use mydia_http::{AppState, api_router};
 use tokio::net::TcpListener;
@@ -61,6 +61,7 @@ pub async fn run(
     let features = features();
     let migrations: Vec<Migration> = features.iter().flat_map(|f| f.migrations()).collect();
     let (outcome, applied) = migrate(&db, migrations).await?;
+    let db_backend = db.backend();
     let config = load(&opts, &db).await?;
 
     let state = AppState {
@@ -82,7 +83,13 @@ pub async fn run(
         addr: target,
         source,
     })?;
-    log_started(addr, outcome, &applied);
+    log_started(
+        addr,
+        db_backend,
+        &bootstrap.db.location(),
+        outcome,
+        &applied,
+    );
 
     let handle = tokio::spawn(async move {
         axum::serve(listener, router)
@@ -92,6 +99,72 @@ pub async fn run(
     Ok(BoundServer { addr, handle })
 }
 
-fn log_started(addr: SocketAddr, outcome: MigrateOutcome, applied: &[String]) {
-    tracing::info!(%addr, ?outcome, applied = applied.len(), "mydia listening");
+fn log_started(
+    addr: SocketAddr,
+    backend: Backend,
+    location: &str,
+    outcome: MigrateOutcome,
+    applied: &[String],
+) {
+    if let Some(warning) = fresh_database_warning(backend, location, outcome) {
+        tracing::warn!(?backend, %location, "{warning}");
+    }
+    tracing::info!(
+        %addr,
+        ?backend,
+        %location,
+        ?outcome,
+        applied = applied.len(),
+        "mydia listening"
+    );
+}
+
+/// The warning to log when startup created a new, empty database: an
+/// operator who meant to point at an existing one (say, a Postgres user who
+/// forgot `DATABASE_TYPE`) must notice. `location` carries no credentials
+/// (see [`mydia_db::location`]).
+fn fresh_database_warning(
+    backend: Backend,
+    location: &str,
+    outcome: MigrateOutcome,
+) -> Option<String> {
+    let backend = match backend {
+        Backend::Sqlite => "SQLite",
+        Backend::Postgres => "Postgres",
+    };
+    (outcome == MigrateOutcome::Installed).then(|| {
+        format!(
+            "created a new, empty {backend} database at {location}; if you meant to use an \
+             existing mydia database, check DATABASE_TYPE, DATABASE_URL and DATABASE_PATH"
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warns_only_when_a_fresh_database_was_created() {
+        let warning =
+            fresh_database_warning(Backend::Sqlite, "mydia_dev.db", MigrateOutcome::Installed);
+        assert_eq!(
+            warning.as_deref(),
+            Some(
+                "created a new, empty SQLite database at mydia_dev.db; if you meant to use an \
+                 existing mydia database, check DATABASE_TYPE, DATABASE_URL and DATABASE_PATH"
+            )
+        );
+        for outcome in [
+            MigrateOutcome::AlreadyCurrent,
+            MigrateOutcome::Adopted {
+                elixir_version: mydia_db::BASELINE_ELIXIR_VERSION,
+            },
+        ] {
+            assert_eq!(
+                fresh_database_warning(Backend::Postgres, "h:5432/db", outcome),
+                None
+            );
+        }
+    }
 }

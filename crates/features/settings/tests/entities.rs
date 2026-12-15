@@ -38,8 +38,8 @@ async fn entities_load_from_baseline() {
                 category: "category".to_owned(),
                 description: Some("description".to_owned()),
                 updated_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, config_settings::Entity).await;
@@ -53,13 +53,13 @@ async fn entities_load_from_baseline() {
                 r#type: "movies".to_owned(),
                 monitored: Some(true),
                 scan_interval: Some(1),
-                last_scan_at: Some(UtcSeconds(at(0))),
+                last_scan_at: Some(UtcSeconds::new(at(0))),
                 last_scan_status: Some("success".to_owned()),
                 last_scan_error: Some("last_scan_error".to_owned()),
                 quality_profile_id: None,
                 updated_by_id: None,
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 from_env: true,
                 disabled: true,
                 category_paths: Some(JsonMap(json!({"k": "v", "n": [1, 2.5, true, null]}))),

@@ -48,13 +48,13 @@ async fn entities_load_from_baseline() {
                 role: "role".to_owned(),
                 display_name: Some("display_name".to_owned()),
                 avatar_url: Some("avatar_url".to_owned()),
-                last_login_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                last_login_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
                 username_source: Some("username_source".to_owned()),
                 totp_secret_encrypted: Some("totp_secret_encrypted".to_owned()),
-                totp_enabled_at: Some(UtcSeconds(at(0))),
-                totp_last_used_at: Some(UtcSeconds(at(0))),
+                totp_enabled_at: Some(UtcSeconds::new(at(0))),
+                totp_last_used_at: Some(UtcSeconds::new(at(0))),
             }
         );
         assert_unique_keys_are_indexes(db, users::Entity).await;
@@ -67,11 +67,11 @@ async fn entities_load_from_baseline() {
                 user_id: id("1c91a612-fff3-55a0-8fc6-63443be76979"),
                 name: "name".to_owned(),
                 key_hash: "key_hash".to_owned(),
-                last_used_at: Some(UtcSeconds(at(0))),
-                expires_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
+                last_used_at: Some(UtcSeconds::new(at(0))),
+                expires_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
                 key_prefix: Some("key_prefix".to_owned()),
-                revoked_at: Some(UtcSeconds(at(0))),
+                revoked_at: Some(UtcSeconds::new(at(0))),
                 permissions: Some(TextArray::new(strings(&["a", "b c"]))),
             }
         );
@@ -84,9 +84,9 @@ async fn entities_load_from_baseline() {
                 id: id("d5c1cd63-e72f-5953-b8bc-6f1a94fc244c"),
                 user_id: id("1c91a612-fff3-55a0-8fc6-63443be76979"),
                 token_hash: "token_hash".to_owned(),
-                last_used_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                last_used_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, calendar_feed_tokens::Entity).await;
@@ -101,8 +101,8 @@ async fn entities_load_from_baseline() {
                 scheme: "scheme".to_owned(),
                 variables: JsonMap(json!({"k": "v", "n": [1, 2.5, true, null]})),
                 base: "base".to_owned(),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, custom_themes::Entity).await;
@@ -115,8 +115,8 @@ async fn entities_load_from_baseline() {
                 user_id: id("1c91a612-fff3-55a0-8fc6-63443be76979"),
                 allowed_categories: Some(TextArray::new(strings(&["a", "b c"]))),
                 max_content_age: Some(1),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, user_access_restrictions::Entity).await;
@@ -134,9 +134,9 @@ async fn entities_load_from_baseline() {
                 aaguid: Some("aaguid".to_owned()),
                 transports: "transports".to_owned(),
                 name: "name".to_owned(),
-                last_used_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                last_used_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, user_passkeys::Entity).await;
@@ -148,8 +148,8 @@ async fn entities_load_from_baseline() {
                 id: id("a82daf19-6bb2-5f9c-91ba-17774403a9c0"),
                 user_id: id("1c91a612-fff3-55a0-8fc6-63443be76979"),
                 preferences: Some(JsonMap(json!({"k": "v", "n": [1, 2.5, true, null]}))),
-                inserted_at: UtcSeconds(at(0)),
-                updated_at: UtcSeconds(at(0)),
+                inserted_at: UtcSeconds::new(at(0)),
+                updated_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, user_preferences::Entity).await;
@@ -161,8 +161,8 @@ async fn entities_load_from_baseline() {
                 id: id("6e2ad23a-a201-504f-8968-e70e6f872d70"),
                 user_id: id("1c91a612-fff3-55a0-8fc6-63443be76979"),
                 code_hash: "code_hash".to_owned(),
-                used_at: Some(UtcSeconds(at(0))),
-                inserted_at: UtcSeconds(at(0)),
+                used_at: Some(UtcSeconds::new(at(0))),
+                inserted_at: UtcSeconds::new(at(0)),
             }
         );
         assert_unique_keys_are_indexes(db, user_recovery_codes::Entity).await;
