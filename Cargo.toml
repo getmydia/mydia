@@ -42,12 +42,18 @@ license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
 arc-swap = "1"
+argon2 = "0.6"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query"] }
+base64 = "0.22"
+bcrypt = "0.19"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 chrono-tz = "0.10"
 figment = { version = "0.10", default-features = false, features = ["yaml"] }
 futures-core = "0.3"
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
+rand = "0.9"
+regex = "1"
 sea-orm = { version = "2.0.4", default-features = false, features = [
     "macros",
     "with-json",

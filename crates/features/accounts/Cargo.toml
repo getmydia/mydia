@@ -4,17 +4,34 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 
+[features]
+# Cheap password and API-key hashing parameters (bcrypt cost 4, Argon2 m=256
+# t=1), mirroring Elixir's config/test.exs. Enabled only by this crate's own
+# dev-dependency below, so tests get it and normal builds never do.
+fast-hash = []
+
 [dependencies]
+argon2.workspace = true
+bcrypt.workspace = true
+chrono.workspace = true
+jsonwebtoken.workspace = true
+mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-http = { path = "../../kernel/http" }
+rand.workspace = true
 sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+uuid.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
+base64.workspace = true
+mydia-accounts = { path = ".", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-serde_json.workspace = true
+regex.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-uuid.workspace = true
 
 [lints]
 workspace = true

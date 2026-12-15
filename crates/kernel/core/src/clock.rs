@@ -1,6 +1,8 @@
 //! Injectable time source.
 
-use chrono::{DateTime, Utc};
+use std::sync::{Mutex, PoisonError};
+
+use chrono::{DateTime, TimeDelta, Utc};
 
 /// A source of the current time. Inject it so time-dependent logic is testable.
 pub trait Clock: Send + Sync {
@@ -17,19 +19,30 @@ impl Clock for SystemClock {
     }
 }
 
-/// A clock frozen at one instant, for tests.
-#[derive(Debug, Clone, Copy)]
-pub struct FixedClock(DateTime<Utc>);
+/// A clock frozen at one instant, for tests. It moves only when told to.
+#[derive(Debug)]
+pub struct FixedClock(Mutex<DateTime<Utc>>);
 
 impl FixedClock {
     pub fn new(instant: DateTime<Utc>) -> Self {
-        Self(instant)
+        Self(Mutex::new(instant))
+    }
+
+    /// Moves the clock forward (or back, for a negative `by`).
+    pub fn advance(&self, by: TimeDelta) {
+        let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *now += by;
+    }
+
+    /// Sets the clock to `instant`.
+    pub fn set(&self, instant: DateTime<Utc>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = instant;
     }
 }
 
 impl Clock for FixedClock {
     fn now(&self) -> DateTime<Utc> {
-        self.0
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -42,6 +55,16 @@ mod tests {
     fn fixed_clock_returns_its_instant() {
         let t = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         assert_eq!(FixedClock::new(t).now(), t);
+    }
+
+    #[test]
+    fn fixed_clock_advances_and_sets() {
+        let t = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let c = FixedClock::new(t);
+        c.advance(TimeDelta::seconds(90));
+        assert_eq!(c.now(), t + TimeDelta::seconds(90));
+        c.set(t);
+        assert_eq!(c.now(), t);
     }
 
     #[test]

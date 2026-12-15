@@ -1,6 +1,10 @@
 //! The `accounts` feature slice. See `AGENTS.md` for what it owns.
 
+pub mod crypto;
 pub mod entities;
+mod error;
+
+pub use error::AccountsError;
 
 use mydia_http::Feature;
 
