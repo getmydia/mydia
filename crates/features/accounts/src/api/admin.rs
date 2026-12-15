@@ -82,6 +82,7 @@ impl AdminUserBody {
 }
 
 #[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(crate) struct ListQuery {
     /// Matches username, email or display name, case-insensitively.
     q: Option<String>,

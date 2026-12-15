@@ -84,6 +84,7 @@ fn env_key_set(value: Option<&str>) -> bool {
 /// The signed-in user's API keys, newest first.
 #[utoipa::path(
     get,
+    operation_id = "list_api_keys",
     path = "/api-keys",
     tag = "accounts",
     responses((status = 200, description = "Own keys", body = KeyList))
@@ -117,6 +118,7 @@ pub(crate) struct CreatedKey {
 /// Creates a Library API key for the signed-in admin.
 #[utoipa::path(
     post,
+    operation_id = "create_api_key",
     path = "/api-keys",
     tag = "accounts",
     request_body = CreateKeyRequest,
@@ -178,6 +180,7 @@ pub(crate) async fn revoke(
 /// Deletes one of the caller's keys.
 #[utoipa::path(
     delete,
+    operation_id = "delete_api_key",
     path = "/api-keys/{id}",
     tag = "accounts",
     params(("id" = Uuid, Path, description = "Key id")),

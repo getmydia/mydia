@@ -1,6 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
-import { bootstrapQuery, meQuery } from "../../app/auth";
+import { bootstrapQuery, meQuery, requireAuth, type Role } from "../../app/auth";
+import { AdminApiKeysPage } from "./AdminApiKeysPage";
+import { AdminUsersPage } from "./AdminUsersPage";
 import { ProfilePage } from "./ProfilePage";
 import { LoginPage } from "./LoginPage";
 import { SetupPage } from "./SetupPage";
@@ -8,6 +10,7 @@ import { TotpPage } from "./TotpPage";
 
 type Ctx = { context: { queryClient: QueryClient } };
 
+const ROLES: Role[] = ["guest", "readonly", "user", "admin"];
 const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
 /** Sign-in pages, outside the authenticated shell. */
@@ -47,4 +50,20 @@ export const accountsRoutes = (parent: AnyRoute) => [
 /** Pages for any signed-in user; registered under the authenticated shell. */
 export const accountsAuthedRoutes = (parent: AnyRoute) => [
   createRoute({ getParentRoute: () => parent, path: "/profile", component: ProfilePage }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/admin/users",
+    beforeLoad: requireAuth("admin"),
+    validateSearch: (s: Record<string, unknown>): { q?: string; role?: Role } => ({
+      q: str(s.q),
+      role: ROLES.find((r) => r === s.role),
+    }),
+    component: AdminUsersPage,
+  }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/admin/api-keys",
+    beforeLoad: requireAuth("admin"),
+    component: AdminApiKeysPage,
+  }),
 ];

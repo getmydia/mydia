@@ -12,10 +12,10 @@ export interface paths {
             cookie?: never;
         };
         /** The signed-in user's API keys, newest first. */
-        get: operations["list"];
+        get: operations["list_api_keys"];
         put?: never;
         /** Creates a Library API key for the signed-in admin. */
-        post: operations["create"];
+        post: operations["create_api_key"];
         delete?: never;
         options?: never;
         head?: never;
@@ -33,7 +33,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Deletes one of the caller's keys. */
-        delete: operations["delete"];
+        delete: operations["delete_api_key"];
         options?: never;
         head?: never;
         patch?: never;
@@ -573,7 +573,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list: {
+    list_api_keys: {
         parameters: {
             query?: never;
             header?: never;
@@ -593,7 +593,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_api_key: {
         parameters: {
             query?: never;
             header?: never;
@@ -626,7 +626,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_api_key: {
         parameters: {
             query?: never;
             header?: never;
@@ -1059,13 +1059,13 @@ export interface operations {
     };
     list: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Matches username, email or display name, case-insensitively. */
-                q: string | null;
-                role: null | components["schemas"]["Role"];
+                q?: string;
+                role?: components["schemas"]["Role"];
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
