@@ -1,0 +1,143 @@
+//! The `config_settings` overlay: above YAML, below env, never for `database`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, reason = "test code")]
+
+use std::collections::HashMap;
+
+use mydia_config::{DatabaseConfig, LoadOptions, ServerConfig, load, load_bootstrap};
+use mydia_db::harness::{TestDb, backends};
+use mydia_db::{Backend, Db};
+use sea_orm::{ConnectionTrait, Statement};
+
+async fn insert(db: &Db, key: &str, value: &str) {
+    let id = uuid_like(key);
+    let sql = match db.backend() {
+        Backend::Sqlite => format!(
+            "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+             VALUES ('{id}', '{key}', '{value}', 'test', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+        ),
+        Backend::Postgres => format!(
+            "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+             VALUES ('{id}'::uuid, '{key}', '{value}', 'test', '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+        ),
+    };
+    db.conn()
+        .execute_raw(Statement::from_string(
+            db.conn().get_database_backend(),
+            sql,
+        ))
+        .await
+        .unwrap();
+}
+
+fn uuid_like(seed: &str) -> String {
+    let mut h: u128 = 0xcbf2_9ce4_8422_2325;
+    for b in seed.bytes() {
+        h = h.wrapping_mul(0x1000_0000_01b3).wrapping_add(u128::from(b));
+    }
+    let hex = format!("{h:032x}");
+    format!(
+        "{}-{}-4{}-8{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[13..16],
+        &hex[17..20],
+        &hex[20..32]
+    )
+}
+
+fn opts(yaml: &str, env: &[(&str, &str)]) -> (LoadOptions, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    std::fs::write(&path, yaml).unwrap();
+    (
+        LoadOptions {
+            config_file: path,
+            env: env
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect::<HashMap<_, _>>(),
+        },
+        dir,
+    )
+}
+
+#[tokio::test]
+async fn overlay_overrides_yaml_but_not_env() {
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        insert(t.db(), "server.url_host", "overlay.example").await;
+        insert(t.db(), "server.port", "4300").await;
+        let yaml = "server:\n  url_host: yaml.example\n  port: 4100\n  host: 127.0.0.1\n";
+
+        let (o, _d) = opts(yaml, &[]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let s: ServerConfig = cfg.section().unwrap();
+        assert_eq!(s.url_host, "overlay.example", "{backend:?}");
+        assert_eq!(s.port, 4300, "numeric overlay value, {backend:?}");
+        assert_eq!(s.host, "127.0.0.1", "yaml still applies, {backend:?}");
+
+        let (o, _d) = opts(yaml, &[("URL_HOST", "env.example")]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let s: ServerConfig = cfg.section().unwrap();
+        assert_eq!(s.url_host, "env.example", "{backend:?}");
+        assert_eq!(s.port, 4300, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn overlay_never_applies_to_database_section() {
+    for backend in backends() {
+        let t = TestDb::migrated(backend).await;
+        insert(t.db(), "database.pool_size", "99").await;
+        let (o, _d) = opts("", &[]);
+        assert_eq!(load_bootstrap(&o).unwrap().database.pool_size, 5);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let d: DatabaseConfig = cfg.section().unwrap();
+        assert_eq!(d.pool_size, 5, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn invalid_overlay_value_names_key_and_source() {
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    insert(t.db(), "server.port", "not-a-port").await;
+    let (o, _d) = opts("", &[]);
+    let cfg = load(&o, t.db()).await.unwrap();
+    let msg = cfg.section::<ServerConfig>().unwrap_err().to_string();
+    assert!(msg.contains("server.port"), "{msg}");
+    assert!(msg.contains("config_settings"), "{msg}");
+}
+
+#[tokio::test]
+async fn postgres_built_from_elixir_vars_connects() {
+    use mydia_db::{DbConfig, connect};
+    let Some(t) = pg().await else { return };
+    let u = url::Url::parse(t.url()).unwrap();
+    let mut env = HashMap::new();
+    env.insert("DATABASE_TYPE".to_owned(), "postgres".to_owned());
+    env.insert("DATABASE_HOST".to_owned(), u.host_str().unwrap().to_owned());
+    env.insert(
+        "DATABASE_PORT".to_owned(),
+        u.port().unwrap_or(5432).to_string(),
+    );
+    env.insert(
+        "DATABASE_NAME".to_owned(),
+        u.path().trim_start_matches('/').to_owned(),
+    );
+    env.insert("DATABASE_USER".to_owned(), u.username().to_owned());
+    if let Some(p) = u.password() {
+        env.insert("DATABASE_PASSWORD".to_owned(), p.to_owned());
+    }
+    let cfg: DbConfig = DatabaseConfig::default().resolve(&env).unwrap();
+    let db = connect(&cfg).await.expect("connect via Elixir-style vars");
+    assert_eq!(db.backend(), Backend::Postgres);
+}
+
+async fn pg() -> Option<TestDb> {
+    backends()
+        .into_iter()
+        .any(|b| b == Backend::Postgres)
+        .then_some(())?;
+    Some(TestDb::migrated(Backend::Postgres).await)
+}
