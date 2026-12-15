@@ -53,6 +53,7 @@ notes = "Expandable details are ported for media_item.updated only; the search a
 [[entry]]
 id = "page:/admin/dashboard"
 status = "todo"
+notes = "Phase 2 (streaming): Elixir's dashboard shows HLS sessions, plays and transcodes."
 
 [[entry]]
 id = "page:/admin/jobs"
@@ -80,7 +81,6 @@ id = "route:GET /admin"
 status = "verified"
 evidence = [
     "mydia-server::system_api::admin_redirects_by_role",
-    "mydia-system::status::health_shape",
 ]
 
 [[entry]]
@@ -113,4 +113,11 @@ status = "todo"
 
 [[entry]]
 id = "table:events"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::entities::entities_load_from_baseline",
+    "mydia-system::activity::recorder_persists_records_with_elixir_encoding",
+    "mydia-system::activity::activity_pagination_has_more",
+    "mydia-server::system_api::library_edit_is_recorded_in_the_feed",
+]
+notes = "Rows are written from activity.record events in batches (100 rows or 200 ms); a bus lag over 1024 records drops records with a warning, and a pending batch is not flushed at shutdown. The weekly EventCleanup cron comes with the rest of system (Phase 5)."

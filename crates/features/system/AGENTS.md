@@ -28,4 +28,5 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-system`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `tests/activity.rs` (recorder, feed, visibility, date presets) and `tests/status.rs` (status, `/health`). Tests that need sessions or another slice's records are in `crates/server/tests/system_api.rs`.
+- e2e: `web/e2e/system.spec.ts` (`/activity` after a library edit, `/admin/status`, non-admins redirected from admin pages).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
