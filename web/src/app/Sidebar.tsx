@@ -1,5 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
+import { api } from "../api/client";
 import { useT } from "../i18n";
 import { RequireRole } from "./RequireRole";
 import { type User, canEditMedia } from "./auth";
@@ -8,11 +10,20 @@ import { type User, canEditMedia } from "./auth";
 export type SidebarCounts = { movies?: number; tv?: number };
 
 /**
- * The count source the Shell passes to the Sidebar. No library API exists
- * yet; the library task replaces this body with its count query.
+ * The count source the Shell passes to the Sidebar: the movies and shows the
+ * user can see. Under the `library` key, so library events refresh it.
  */
 export function useSidebarCounts(): SidebarCounts {
-  return {};
+  const counts = useQuery({
+    queryKey: ["library", "counts"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/library/counts");
+      if (error || !data) throw new Error("could not load library counts", { cause: error });
+      return data;
+    },
+    staleTime: 30_000,
+  });
+  return counts.data ? { movies: counts.data.movies, tv: counts.data.tv_shows } : {};
 }
 
 /**

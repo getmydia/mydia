@@ -10,6 +10,7 @@ import { Root } from "./app/Root";
 import { Shell } from "./app/Shell";
 import { requireAuth } from "./app/auth";
 import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes";
+import { libraryRoutes } from "./features/library/routes";
 import { systemRoutes } from "./features/system/routes";
 import { settingsRoutes } from "./features/settings/routes";
 
@@ -35,7 +36,12 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   });
   const routeTree = rootRoute.addChildren([
     ...accountsRoutes(rootRoute),
-    authed.addChildren([...accountsAuthedRoutes(authed), ...settingsRoutes(authed), ...systemRoutes(authed)]),
+    authed.addChildren([
+      ...accountsAuthedRoutes(authed),
+      ...libraryRoutes(authed),
+      ...settingsRoutes(authed),
+      ...systemRoutes(authed),
+    ]),
   ]);
   return createRouter({ routeTree, context: { queryClient }, history });
 }

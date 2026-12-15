@@ -24,15 +24,17 @@ const port = process.env.MYDIA_E2E_PORT;
 
 export default defineConfig({
   testDir: "./e2e",
-  // One server and one database: `setup` creates the admin, then `app` runs
-  // signed in as it, one test at a time.
+  // One server and one database: `setup` creates the admin, `seed` loads the
+  // library fixture into MYDIA_E2E_DB, then `app` runs signed in as the
+  // admin, one test at a time.
   workers: 1,
   projects: [
     { name: "setup", testMatch: /setup\.spec\.ts/ },
+    { name: "seed", testMatch: /seed\.ts/, dependencies: ["setup"] },
     {
       name: "app",
       testIgnore: /setup\.spec\.ts/,
-      dependencies: ["setup"],
+      dependencies: ["seed"],
       use: { storageState: "e2e/.auth/admin.json" },
     },
   ],

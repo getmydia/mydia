@@ -1,0 +1,206 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { BOOTSTRAP, type Call, renderApp, stubApi, user } from "../../test/app";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const MATRIX = "00000000-0000-4000-8000-00000000a001";
+const AKIRA = "00000000-0000-4000-8000-00000000a002";
+
+const row = (over: Record<string, unknown>) => ({
+  id: MATRIX,
+  title: "The Matrix",
+  original_title: null,
+  year: 1999,
+  category: "movie",
+  content_rating: "R",
+  monitored: true,
+  poster_path: "/matrix.jpg",
+  resolutions: ["720p", "1080p"],
+  status: { state: "downloaded", monitored: true },
+  total_size: 8 * 1024 ** 3,
+  added_at: "2026-08-18T21:01:36Z",
+  episode_count: null,
+  show_status: null,
+  last_air_date: null,
+  next_air_date: null,
+  ...over,
+});
+
+const page = (rows: unknown[], extra: Record<string, unknown> = {}) => ({
+  rows,
+  total: rows.length,
+  total_size: 8 * 1024 ** 3,
+  letter_offsets: { a: 0, m: 1 },
+  description_match_start: null,
+  ...extra,
+});
+
+function base(prefs: Record<string, unknown> = {}, role: "admin" | "readonly" = "admin", extra = {}) {
+  const me = user(role);
+  return {
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: { ...me, preferences: { ...me.preferences, ...prefs } } },
+    "GET /api/v1/library/counts": { body: { movies: 2, tv_shows: 5 } },
+    "GET /api/v1/settings/library-paths/options": { body: [] },
+    "GET /api/v1/library/items": {
+      body: page([row({ id: AKIRA, title: "Akira", year: 1988, category: "anime_movie" }), row({})]),
+    },
+    ...extra,
+  } as Parameters<typeof stubApi>[0];
+}
+
+/** The grid's cards (the sidebar and menus are lists too). */
+const findCards = async () => within(await screen.findByRole("list", { name: "Media items" })).findAllByRole("listitem");
+
+const itemCalls = (calls: Call[]) => calls.filter((c) => c.path.startsWith("/api/v1/library/items?"));
+
+test("renders_cards_header_and_sidebar_counts", async () => {
+  stubApi(base());
+  renderApp("/movies");
+  expect(await screen.findByRole("heading", { name: "Movies" })).toBeInTheDocument();
+  const cards = await findCards();
+  expect(cards).toHaveLength(2);
+  expect(within(cards[0]!).getByRole("link", { name: "Akira" })).toHaveAttribute("href", `/movies/${AKIRA}`);
+  expect(within(cards[1]!).getByText("1080p")).toBeInTheDocument();
+  expect(within(cards[1]!).getByText("1999")).toBeInTheDocument();
+  expect(within(cards[0]!).getByText("Anime")).toBeInTheDocument();
+  expect(screen.getByText("8.0 GB")).toBeInTheDocument();
+  const sidebar = screen.getByRole("navigation", { name: "Sidebar" });
+  await waitFor(() => expect(within(sidebar).getByRole("link", { name: /Movies/ })).toHaveTextContent("2"));
+  expect(within(sidebar).getByRole("link", { name: /TV Shows/ })).toHaveTextContent("5");
+});
+
+test("restores_saved_filters_when_url_empty", async () => {
+  const calls = stubApi(base({ library_listing: { movies: { sort: "year_desc", quality: "1080p" } } }));
+  const { router } = renderApp("/movies");
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ sort: "year_desc", quality: "1080p" }));
+  await waitFor(() => expect(itemCalls(calls).length).toBeGreaterThan(0));
+  const q = new URL(itemCalls(calls)[0]!.path, "http://x").searchParams;
+  expect(q.get("type")).toBe("movie");
+  expect(q.get("sort")).toBe("year_desc");
+  expect(q.get("quality")).toBe("1080p");
+  expect((screen.getByRole("combobox", { name: "Sort by" }) as HTMLSelectElement).value).toBe("year_desc");
+});
+
+test("changing_sort_saves_listing_preference", async () => {
+  const calls = stubApi(
+    base({ library_listing: { tv_shows: { sort: "next_aired_asc" } } }, "admin", {
+      "PATCH /api/v1/accounts/me/preferences": (call: Call) => ({ body: call.body }),
+    }),
+  );
+  const { router } = renderApp("/movies");
+  const sort = await screen.findByRole("combobox", { name: "Sort by" });
+  fireEvent.change(sort, { target: { value: "size_desc" } });
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ sort: "size_desc" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+  // The other page's entry is kept: the server merges only the top level.
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({
+    library_listing: { tv_shows: { sort: "next_aired_asc" }, movies: { sort: "size_desc" } },
+  });
+});
+
+test("tv_only_sort_keys_hidden_on_movies", async () => {
+  stubApi(base());
+  renderApp("/movies");
+  const sort = await screen.findByRole("combobox", { name: "Sort by" });
+  const values = within(sort).getAllByRole("option").map((o) => (o as HTMLOptionElement).value);
+  expect(values).toContain("year_desc");
+  expect(values).not.toContain("last_aired_desc");
+  expect(values).not.toContain("episode_count_asc");
+});
+
+test("tv_page_offers_tv_sorts_and_episode_counts", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "GET /api/v1/library/items": {
+        body: page([
+          row({
+            title: "Severance",
+            category: "tv_show",
+            episode_count: { downloaded: 2, expected: 3 },
+            status: { state: "partial", monitored: true },
+          }),
+        ]),
+      },
+    }),
+  );
+  renderApp("/tv");
+  expect(await screen.findByRole("heading", { name: "TV Shows" })).toBeInTheDocument();
+  const sort = screen.getByRole("combobox", { name: "Sort by" });
+  expect(within(sort).getByRole("option", { name: "Next Airing (Soon)" })).toBeInTheDocument();
+  expect(await screen.findByText("2/3 episodes")).toBeInTheDocument();
+  expect(new URL(itemCalls(calls)[0]!.path, "http://x").searchParams.get("type")).toBe("tv_show");
+});
+
+test("monitored_toggle_and_batch_monitor_for_editors", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      [`PATCH /api/v1/library/items/${MATRIX}`]: { body: {} },
+      "POST /api/v1/library/items/batch/monitored": { body: { updated: 2 } },
+    }),
+  );
+  renderApp("/movies");
+  const cards = await findCards();
+  fireEvent.click(within(cards[1]!).getByRole("button", { name: "Unmonitor" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ monitored: false }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(within(cards[0]!).getByRole("checkbox"));
+  fireEvent.click(within(cards[1]!).getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Monitor" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ ids: [AKIRA, MATRIX], monitored: true }),
+  );
+  expect(await screen.findByText("2 items set to monitored")).toBeInTheDocument();
+});
+
+test("readonly_users_get_no_edit_controls", async () => {
+  stubApi(base({}, "readonly"));
+  renderApp("/movies");
+  await findCards();
+  expect(screen.queryByRole("button", { name: "Unmonitor" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
+});
+
+test("poster_fields_preference_controls_card_fields", async () => {
+  stubApi(base({ poster_fields: ["quality", "content_rating"] }));
+  renderApp("/movies");
+  const cards = await findCards();
+  expect(within(cards[1]!).getByText("1080p")).toBeInTheDocument();
+  expect(within(cards[1]!).getByText("R")).toBeInTheDocument();
+  expect(within(cards[1]!).queryByText("1999")).toBeNull();
+  expect(within(cards[0]!).queryByText("Anime")).toBeNull();
+});
+
+test("list_view_shows_rows", async () => {
+  stubApi(base());
+  renderApp("/movies");
+  await findCards();
+  fireEvent.click(screen.getByRole("radio", { name: "List" }));
+  expect(await screen.findByRole("columnheader", { name: "Title" })).toBeInTheDocument();
+  expect(screen.getAllByRole("row")).toHaveLength(3);
+});
+
+test("letter_jump_starts_at_letter_offset", async () => {
+  const calls = stubApi(
+    base({}, "admin", {
+      "GET /api/v1/library/items": (call: Call) => {
+        const offset = Number(new URL(call.path, "http://x").searchParams.get("offset") ?? 0);
+        return {
+          body: page(offset === 0 ? [row({ id: AKIRA, title: "Akira" }), row({})] : [row({})], {
+            total: 2,
+            letter_offsets: { a: 0, m: 1 },
+          }),
+        };
+      },
+    }),
+  );
+  const { router } = renderApp("/movies");
+  const bar = await screen.findByRole("navigation", { name: "Jump to letter" });
+  await waitFor(() => expect(within(bar).getByRole("link", { name: "M" })).toBeInTheDocument());
+  expect(within(bar).queryByRole("link", { name: "B" })).toBeNull();
+  fireEvent.click(within(bar).getByRole("link", { name: "M" }));
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ letter: "m" }));
+  await waitFor(() => expect(itemCalls(calls).some((c) => c.path.includes("offset=1"))).toBe(true));
+});
