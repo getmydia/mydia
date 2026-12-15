@@ -5,6 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
+use axum::http::uri::Authority;
 use axum::http::{HeaderMap, Uri, header};
 use mydia_config::ServerConfig;
 
@@ -50,8 +51,9 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
 /// single `X-Forwarded-Port` replaces the port and a single
 /// `X-Forwarded-Proto` of `http`, `https` or `wss` the scheme (an `http` on
 /// 80 switched to `https` moves to 443, and back). The port is left out
-/// when it is the scheme's default. `None` without a host, for the caller
-/// to fall back to [`public_origin`].
+/// when it is the scheme's default. `None` without a host, or when it is not
+/// a plain `host[:port]` authority, for the caller to fall back to
+/// [`public_origin`].
 ///
 /// Elixir uses it for links that must work for whoever asked (calendar feed
 /// event `URL`s), because the configured host is often a placeholder.
@@ -61,8 +63,14 @@ pub fn request_origin(uri: &Uri, headers: &HeaderMap) -> Option<String> {
         Some(value) => value.to_str().ok()?.trim().to_owned(),
         None => uri.authority()?.as_str().to_owned(),
     };
+    // Only a plain `host[:port]` is echoed into links: no path, query,
+    // userinfo or out-of-range port.
+    let parsed = authority.parse::<Authority>().ok()?;
+    if parsed.as_str().contains('@') || authority.ends_with(':') {
+        return None;
+    }
     let (host, port) = split_host_port(&authority);
-    if host.is_empty() {
+    if host.is_empty() || port.is_some_and(|p| p > u32::from(u16::MAX)) {
         return None;
     }
     let mut https = false;
@@ -191,5 +199,30 @@ mod tests {
             request_origin(&Uri::from_static("http://b.lan:8080/x"), &HeaderMap::new()).as_deref(),
             Some("http://b.lan:8080")
         );
+    }
+
+    #[test]
+    fn request_origin_refuses_a_host_that_is_not_an_authority() {
+        for host in [
+            "evil.example/path",
+            "a.lan\"><script>",
+            "user@a.lan",
+            "a.lan?x=1",
+            "a.lan#frag",
+            "a.lan:99999",
+            "a.lan:",
+            "",
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::HOST,
+                host.parse().unwrap_or_else(|_| unreachable!()),
+            );
+            assert_eq!(
+                request_origin(&Uri::from_static("/x"), &headers),
+                None,
+                "{host}"
+            );
+        }
     }
 }

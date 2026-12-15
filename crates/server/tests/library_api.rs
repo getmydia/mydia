@@ -462,5 +462,23 @@ async fn library_detail_and_edit_routes() {
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body, json!({"updated": 1}));
+
+        // Like Elixir, a restricted editor may move a visible item to a
+        // category they cannot see; the item is then hidden, so the change
+        // answers 204 instead of the item.
+        let show_path = format!("/api/v1/library/items/{show}");
+        let (status, body, _) = app
+            .call(
+                "PATCH",
+                &show_path,
+                Some(json!({"category": "anime_series"})),
+                &kid,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let (status, _, _) = app.call("GET", &show_path, None, &kid).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (_, body, _) = app.call("GET", &show_path, None, &editor).await;
+        assert_eq!(body["category"], "anime_series");
     }
 }

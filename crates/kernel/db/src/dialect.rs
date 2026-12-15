@@ -75,10 +75,10 @@ pub async fn database_size(db: &crate::Db) -> Result<u64, DbErr> {
                 Some(row) => row.try_get_by_index(0)?,
                 None => None,
             };
-            Ok(file
-                .filter(|f| !f.is_empty())
-                .and_then(|f| std::fs::metadata(f).ok())
-                .map_or(0, |m| m.len()))
+            let Some(file) = file.filter(|f| !f.is_empty()) else {
+                return Ok(0);
+            };
+            Ok(tokio::fs::metadata(file).await.map_or(0, |m| m.len()))
         }
         Backend::Postgres => {
             let row = conn

@@ -300,6 +300,7 @@ pub(crate) async fn item(
     request_body = ItemPatch,
     responses(
         (status = 200, description = "The item, changed", body = MediaDetail),
+        (status = 204, description = "Changed, and now hidden from the caller (a restricted editor moved it to a category they cannot see, as Elixir allows)"),
         (status = 403, description = "May not edit media"),
         (status = 404, description = "No such item, or hidden from the caller"),
         (status = 422, description = "Not a valid category")
@@ -310,7 +311,7 @@ pub(crate) async fn update_item(
     AtLeast(p): EditorUser,
     Path(id): Path<String>,
     Json(patch): Json<ItemPatch>,
-) -> Result<Json<MediaDetail>, ApiError> {
+) -> Result<Response, ApiError> {
     let id = parse_id(&id)?;
     let lib = library(&state);
     lib.update_item(
@@ -324,7 +325,11 @@ pub(crate) async fn update_item(
         },
     )
     .await?;
-    Ok(Json(lib.detail(&p, id).await?))
+    match lib.detail(&p, id).await {
+        Ok(detail) => Ok(Json(detail).into_response()),
+        Err(LibraryError::NotFound) => Ok(StatusCode::NO_CONTENT.into_response()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Hands the category back to automatic classification; returns the item.

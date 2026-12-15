@@ -3052,6 +3052,13 @@ export interface operations {
                     "application/json": components["schemas"]["LibraryMediaDetail"];
                 };
             };
+            /** @description Changed, and now hidden from the caller (a restricted editor moved it to a category they cannot see, as Elixir allows) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description May not edit media */
             403: {
                 headers: {

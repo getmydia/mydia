@@ -2,7 +2,6 @@
 //! (`get_database_info/0`), the process (`get_system_info/0`) and the
 //! configured download clients and indexers.
 
-use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -129,7 +128,7 @@ impl System {
                 if Backend::from_url(&url).ok() == Some(Backend::Sqlite) =>
             {
                 let path = mydia_db::location(&url);
-                database.exists = Some(Path::new(&path).exists());
+                database.exists = Some(tokio::fs::try_exists(&path).await.unwrap_or(false));
                 database.path = Some(path);
             }
             (Adapter::Postgres, Some(url)) => {
