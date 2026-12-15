@@ -58,8 +58,8 @@ async fn api_not_found() -> ApiError {
 }
 
 /// Builds the `/api` router: `GET /api/v1/health`, `GET /api/v1/openapi.json`,
-/// every feature under `/api/v1/{name}`, and a JSON 404 for any other
-/// `/api/...` path.
+/// every feature under `/api/v1/{name}`, every feature's legacy routes at
+/// their absolute paths, and a JSON 404 for any other `/api/...` path.
 ///
 /// Serving a SPA: the fallback here is attached to the `/api` subtree, not to
 /// the router as a whole. The server should `.merge()` this router into its
@@ -88,7 +88,12 @@ pub fn api_router(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
             .method_not_allowed_fallback(method_not_allowed);
         v1 = v1.nest(&format!("/{}", feature.name()), routes);
     }
-    Router::new()
+    // Legacy routes are merged at the top level: their static paths outrank
+    // the `/api/v1` nest's and `/api/{*rest}`'s wildcards.
+    let legacy = features
+        .iter()
+        .fold(Router::new(), |router, f| router.merge(f.legacy_routes()));
+    legacy
         .nest("/api/v1", v1)
         .method_not_allowed_fallback(method_not_allowed)
         .route("/api/", any(api_not_found))

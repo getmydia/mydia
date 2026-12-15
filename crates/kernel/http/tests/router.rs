@@ -8,12 +8,13 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use axum::routing::get;
-use mydia_config::{LoadOptions, load};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::clock::SystemClock;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::Backend;
 use mydia_db::harness::TestDb;
 use mydia_events::EventBus;
+use mydia_http::services::Services;
 use mydia_http::{ApiError, AppState, Feature, api_router, merged_openapi};
 use serde_json::Value;
 use tower::ServiceExt;
@@ -46,6 +47,16 @@ async fn boom() -> Result<&'static str, ApiError> {
 #[openapi(paths(ping))]
 struct DemoDoc;
 
+/// A legacy Elixir route outside `/api/v1/demo`.
+#[utoipa::path(get, path = "/api/v1/x-legacy", responses((status = 200, description = "legacy")))]
+async fn legacy() -> &'static str {
+    "legacy"
+}
+
+#[derive(OpenApi)]
+#[openapi(paths(legacy))]
+struct LegacyDoc;
+
 struct Demo;
 impl Feature for Demo {
     fn name(&self) -> &'static str {
@@ -58,6 +69,12 @@ impl Feature for Demo {
     }
     fn openapi(&self) -> utoipa::openapi::OpenApi {
         DemoDoc::openapi()
+    }
+    fn legacy_routes(&self) -> Router<AppState> {
+        Router::new().route("/api/v1/x-legacy", get(legacy))
+    }
+    fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
+        LegacyDoc::openapi()
     }
 }
 
@@ -75,8 +92,10 @@ async fn app() -> (Router, TestDb) {
     let state = AppState {
         db: test_db.db().clone(),
         events: EventBus::new(16),
-        config: Arc::new(config),
+        config: ConfigHandle::new(config, opts),
         clock: Arc::new(SystemClock),
+        services: Services::default(),
+        settings: Arc::new(SettingsRegistry::default()),
     };
     (api_router(state, &features()), test_db)
 }
@@ -150,6 +169,7 @@ async fn openapi_merges_feature_paths() {
     assert_eq!(body["info"]["title"], "mydia");
     assert!(body["paths"]["/api/v1/demo/ping"]["get"].is_object());
     assert!(body["paths"]["/ping"].is_null());
+    assert!(body["paths"]["/api/v1/x-legacy"]["get"].is_object());
     assert!(body["paths"]["/api/v1/health"]["get"].is_object());
     assert!(body["paths"]["/api/v1/openapi.json"]["get"].is_object());
     assert!(body["components"]["schemas"]["Health"].is_object());
@@ -206,4 +226,26 @@ async fn wrong_method_is_json_405() {
         assert_eq!(ct.as_deref(), Some("application/json"), "{uri}");
         assert_eq!(body["error"]["code"], "method_not_allowed", "{uri}");
     }
+}
+
+#[tokio::test]
+async fn legacy_routes_use_absolute_paths() {
+    let (router, _db) = app().await;
+    let res = router
+        .oneshot(
+            Request::get("/api/v1/x-legacy")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let (status, _, body) = send_json(
+        Request::post("/api/v1/x-legacy")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(body["error"]["code"], "method_not_allowed");
 }

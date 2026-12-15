@@ -14,13 +14,31 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Utc};
+use mydia_core::auth::Role;
 use mydia_core::clock::{Clock, SystemClock};
 use serde::Serialize;
 use tokio::sync::broadcast;
+use uuid::Uuid;
 
 /// A domain event with a stable topic name.
 pub trait Event: Clone + Serialize + Send + Sync + 'static {
     const TOPIC: &'static str;
+
+    /// Who may see this event on push channels (SSE, GraphQL subscriptions).
+    fn audience(&self) -> Audience {
+        Audience::Everyone
+    }
+}
+
+/// Which signed-in users a published event is delivered to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    Everyone,
+    /// Users with at least this role.
+    MinRole(Role),
+    /// This user, or anyone with at least this role.
+    UserOrMinRole(Uuid, Role),
+    Nobody,
 }
 
 /// Type-erased form of a published event, as delivered to `subscribe_all`.
@@ -29,6 +47,9 @@ pub struct Envelope {
     pub topic: &'static str,
     pub at: DateTime<Utc>,
     pub payload: serde_json::Value,
+    /// Delivery filter; never sent to clients.
+    #[serde(skip)]
+    pub audience: Audience,
 }
 
 struct Inner {
@@ -91,6 +112,7 @@ impl EventBus {
                     topic: E::TOPIC,
                     at: self.inner.clock.now(),
                     payload,
+                    audience: event.audience(),
                 });
             }
             Err(error) => {
@@ -198,6 +220,29 @@ mod tests {
         assert_eq!(e2.topic, "test.b");
         assert_eq!(e2.payload, serde_json::json!({"name": "n"}));
         assert_eq!(serde_json::to_value(&e2).unwrap()["topic"], "test.b");
+    }
+
+    #[derive(Debug, Clone, Serialize)]
+    struct Private(Uuid);
+    impl Event for Private {
+        const TOPIC: &'static str = "test.private";
+        fn audience(&self) -> Audience {
+            Audience::UserOrMinRole(self.0, Role::Admin)
+        }
+    }
+
+    #[tokio::test]
+    async fn envelope_carries_the_audience_but_does_not_serialize_it() {
+        let bus = EventBus::new(8);
+        let mut all = bus.subscribe_all();
+        bus.publish(A(1));
+        let id = Uuid::new_v4();
+        bus.publish(Private(id));
+        assert_eq!(all.recv().await.unwrap().audience, Audience::Everyone);
+        let private = all.recv().await.unwrap();
+        assert_eq!(private.audience, Audience::UserOrMinRole(id, Role::Admin));
+        let json = serde_json::to_value(&private).unwrap();
+        assert!(json.get("audience").is_none(), "{json}");
     }
 
     #[test]

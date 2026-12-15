@@ -8,11 +8,14 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
-use mydia_config::{ConfigError, LoadOptions, load, load_bootstrap};
-use mydia_core::clock::SystemClock;
+use mydia_config::{
+    ConfigError, ConfigHandle, LoadOptions, ServerConfig, SettingsRegistry, load, load_bootstrap,
+};
+use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect, migrate};
 use mydia_events::EventBus;
-use mydia_http::{AppState, api_router};
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
@@ -21,6 +24,9 @@ pub use features::features;
 /// Capacity of each event-bus channel.
 const EVENT_BUS_CAPACITY: usize = 1024;
 
+/// Shortest accepted `server.guardian_secret_key`, after trimming.
+const MIN_GUARDIAN_SECRET_LEN: usize = 32;
+
 /// Why the server could not start.
 #[derive(Debug, thiserror::Error)]
 pub enum BootError {
@@ -28,6 +34,11 @@ pub enum BootError {
     Config(#[from] ConfigError),
     #[error("{0}")]
     Database(#[from] DbError),
+    #[error("feature `{feature}`: {message}")]
+    Feature {
+        feature: &'static str,
+        message: String,
+    },
     #[error("cannot listen on {addr}: {source}")]
     Bind {
         addr: String,
@@ -44,33 +55,76 @@ pub struct BoundServer {
     pub handle: JoinHandle<std::io::Result<()>>,
 }
 
-/// The full application: the API router with the SPA as fallback for every
-/// path outside `/api`.
-pub fn app(state: AppState) -> Router {
-    api_router(state, &features()).fallback(spa::serve)
+/// The full application: the API router (with every feature's legacy
+/// routes), then every feature's browser routes, then the SPA as fallback
+/// for every other path outside `/api`.
+pub fn app(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
+    let browser = features
+        .iter()
+        .fold(Router::new(), |router, f| router.merge(f.browser_routes()))
+        .with_state(state.clone());
+    api_router(state, features)
+        .merge(browser)
+        .fallback(spa::serve)
 }
 
-/// Boots the server: config, database, migrations, full config, router, bind.
-/// Serves until `shutdown` resolves.
+/// Boots the server with every slice. See [`run_with`].
 pub async fn run(
     opts: LoadOptions,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<BoundServer, BootError> {
+    run_with(opts, features(), shutdown).await
+}
+
+/// Boots the server with `features`: bootstrap config (refusing a missing or
+/// short guardian secret), database and migrations, full config, settings
+/// registry, each feature's `provide`, state, each feature's `start`, router,
+/// bind. Serves until `shutdown` resolves.
+pub async fn run_with(
+    opts: LoadOptions,
+    features: Vec<Arc<dyn Feature>>,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> Result<BoundServer, BootError> {
     let bootstrap = load_bootstrap(&opts)?;
+    check_guardian_secret(&bootstrap.server)?;
+
     let db = connect(&bootstrap.db).await?;
-    let features = features();
     let migrations: Vec<Migration> = features.iter().flat_map(|f| f.migrations()).collect();
     let (outcome, applied) = migrate(&db, migrations).await?;
     let db_backend = db.backend();
-    let config = load(&opts, &db).await?;
 
-    let state = AppState {
+    let config = ConfigHandle::new(load(&opts, &db).await?, opts);
+    let settings = SettingsRegistry::new(features.iter().flat_map(|f| f.settings()).collect())?;
+
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let ctx = ProvideCtx {
         db,
         events: EventBus::new(EVENT_BUS_CAPACITY),
-        config: Arc::new(config),
-        clock: Arc::new(SystemClock),
+        clock,
+        config,
     };
-    let router = app(state);
+    let mut services = ServicesBuilder::default();
+    for feature in &features {
+        feature
+            .provide(&ctx, &mut services)
+            .map_err(|message| BootError::Feature {
+                feature: feature.name(),
+                message,
+            })?;
+    }
+
+    let state = AppState {
+        db: ctx.db,
+        events: ctx.events,
+        config: ctx.config,
+        clock: ctx.clock,
+        services: services.build(),
+        settings: Arc::new(settings),
+    };
+    for feature in &features {
+        feature.start(&state);
+    }
+    let router = app(state, &features);
 
     let target = format!("{}:{}", bootstrap.server.host, bootstrap.server.port);
     let listener = TcpListener::bind(&target)
@@ -97,6 +151,25 @@ pub async fn run(
             .await
     });
     Ok(BoundServer { addr, handle })
+}
+
+/// Elixir refuses to start in production without a guardian secret of at
+/// least 32 characters; so do we. The value is never echoed.
+fn check_guardian_secret(server: &ServerConfig) -> Result<(), ConfigError> {
+    let len = server
+        .guardian_secret_key
+        .as_deref()
+        .map_or(0, |s| s.trim().chars().count());
+    if len >= MIN_GUARDIAN_SECRET_LEN {
+        return Ok(());
+    }
+    Err(ConfigError::Section {
+        section: "server".to_owned(),
+        message: format!(
+            "`server.guardian_secret_key` (environment variable GUARDIAN_SECRET_KEY) must be set \
+             to at least {MIN_GUARDIAN_SECRET_LEN} characters"
+        ),
+    })
 }
 
 fn log_started(

@@ -40,6 +40,8 @@ export default defineConfig({
       PORT: port,
       HOST: "127.0.0.1",
       DATABASE_PATH: process.env.MYDIA_E2E_DB ?? "",
+      GUARDIAN_SECRET_KEY: "e2e-secret-key-that-is-at-least-32-chars",
+      SECRET_KEY_BASE: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
     },
   },
 });

@@ -44,6 +44,7 @@ license = "AGPL-3.0-or-later"
 arc-swap = "1"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono-tz = "0.10"
 figment = { version = "0.10", default-features = false, features = ["yaml"] }
 futures-core = "0.3"
 sea-orm = { version = "2.0.4", default-features = false, features = [

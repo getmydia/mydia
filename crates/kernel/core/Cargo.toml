@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 chrono.workspace = true
+chrono-tz.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

@@ -1,4 +1,6 @@
-//! Kernel primitives shared by every crate: time and error classification.
+//! Kernel primitives shared by every crate: the authenticated principal,
+//! time and error classification.
 
+pub mod auth;
 pub mod clock;
 pub mod error;

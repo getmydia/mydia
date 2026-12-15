@@ -12,12 +12,13 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use mydia_config::{LoadOptions, load};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::clock::SystemClock;
 use mydia_db::harness::{TestDb, backends};
 use mydia_events::EventBus;
 use mydia_http::AppState;
-use mydia_server::{app, spa};
+use mydia_http::services::Services;
+use mydia_server::{app, features, spa};
 use tower::ServiceExt as _;
 
 async fn router(db: &TestDb) -> Router {
@@ -26,12 +27,17 @@ async fn router(db: &TestDb) -> Router {
         env: HashMap::new(),
     };
     let config = load(&opts, db.db()).await.unwrap();
-    app(AppState {
-        db: db.db().clone(),
-        events: EventBus::new(16),
-        config: Arc::new(config),
-        clock: Arc::new(SystemClock),
-    })
+    app(
+        AppState {
+            db: db.db().clone(),
+            events: EventBus::new(16),
+            config: ConfigHandle::new(config, opts),
+            clock: Arc::new(SystemClock),
+            services: Services::default(),
+            settings: Arc::new(SettingsRegistry::default()),
+        },
+        &features(),
+    )
 }
 
 async fn get(router: &Router, path: &str, accept: Option<&str>) -> axum::response::Response {
