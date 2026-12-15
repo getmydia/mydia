@@ -50,6 +50,12 @@ export function AdminUsersPage() {
   const [flash, setFlash] = useState<Flash | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [q, setQ] = useState(search.q ?? "");
+  useEffect(() => setQ(search.q ?? ""), [search.q]);
+  useEffect(() => {
+    if (q === (search.q ?? "")) return;
+    const timer = setTimeout(() => void navigate({ to: "/admin/users", search: { ...search, q: q || undefined } as never, replace: true }), 300);
+    return () => clearTimeout(timer);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const users = useQuery({ ...usersQuery(search), placeholderData: (previous) => previous });
 
@@ -107,10 +113,7 @@ export function AdminUsersPage() {
           value={q}
           placeholder={t("Search by username, email, or name...")}
           aria-label={t("Search users")}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setSearch({ ...search, q: e.target.value || undefined });
-          }}
+          onChange={(e) => setQ(e.target.value)}
         />
         <select
           className="select select-bordered"
@@ -353,12 +356,14 @@ function CreateUserModal({
         },
       });
       check(response.ok && !!data, error);
-      return data!;
+      // The secret goes to component state, never into the mutation cache.
+      setGenerated(data!.generated_password ?? null);
+      return !!data!.generated_password;
     },
-    onSuccess: (data) => {
+    gcTime: 0,
+    onSuccess: (hasPassword) => {
       onChanged();
-      if (data.generated_password) {
-        setGenerated(data.generated_password);
+      if (hasPassword) {
         onFlash({ kind: "info", text: t("User created! Save the password shown below.") });
       } else {
         onFlash({ kind: "info", text: t("User created successfully.") });
@@ -529,10 +534,13 @@ function ResetPasswordModal({ user, onClose, onNotify, onFail }: ModalProps) {
         },
       });
       check(response.ok, error);
-      return data?.generated_password ?? null;
-    },
-    onSuccess: (generated) => {
+      // The secret goes to component state, never into the mutation cache.
+      const generated = data?.generated_password ?? null;
       setResult(generated);
+      return generated !== null;
+    },
+    gcTime: 0,
+    onSuccess: (generated) => {
       onNotify(generated ? t("Password reset! Save the password shown below.") : t("Password reset successfully."));
     },
     onError: (e: Error) => {

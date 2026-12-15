@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { getLocale } from "../../i18n";
 import { errorMessage } from "./messages";
 
@@ -51,6 +51,12 @@ export function Modal({
   onClose?: () => void;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    if (!onClose) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}>
       <div className="modal-box">

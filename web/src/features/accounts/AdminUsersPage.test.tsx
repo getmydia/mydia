@@ -49,7 +49,7 @@ test("create_user_shows_generated_password_once", async () => {
       },
     }),
   );
-  renderApp("/admin/users");
+  const { queryClient } = renderApp("/admin/users");
   fireEvent.click(await screen.findByRole("button", { name: "Create Local User" }));
   fireEvent.change(screen.getByLabelText("Username"), { target: { value: "bob" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "bob@example.com" } });
@@ -62,6 +62,7 @@ test("create_user_shows_generated_password_once", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByText("Gen3rated-Pass")).not.toBeInTheDocument());
+  expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state))).not.toContain("Gen3rated-Pass");
   expect(await screen.findByText("bob@example.com")).toBeInTheDocument();
 
   // Opening the modal again shows a fresh form, not the old password.
@@ -184,6 +185,14 @@ test("reset_two_factor_asks_for_confirmation", async () => {
   expect(await screen.findByText("Two-factor authentication turned off.")).toBeInTheDocument();
 });
 
+test("escape_closes_modal", async () => {
+  stubApi(base());
+  renderApp("/admin/users");
+  fireEvent.click(await screen.findByRole("button", { name: "Create Local User" }));
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
 test("reset_password_auto_shows_new_password", async () => {
   stubApi(
     base({
@@ -192,10 +201,12 @@ test("reset_password_auto_shows_new_password", async () => {
       },
     }),
   );
-  renderApp("/admin/users");
+  const { queryClient } = renderApp("/admin/users");
   const row = (await screen.findByText("bob@example.com")).closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Reset password" }));
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reset Password" }));
   expect(await screen.findByText("N3w-Generated")).toBeInTheDocument();
   expect(screen.getByText("Password reset successfully!")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state))).not.toContain("N3w-Generated");
 });

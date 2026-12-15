@@ -187,9 +187,10 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
         body: { name: name.trim(), expires_in_days: expiry === "never" ? null : Number(expiry) },
       });
       check(response.ok && !!data, error);
-      return data!;
+      // The secret goes to component state, never into the mutation cache.
+      onCreated(data!.plain_key);
     },
-    onSuccess: (data) => onCreated(data.plain_key),
+    gcTime: 0,
     onError: () => setError(t("Could not create the key")),
   });
   const submit = (e: FormEvent) => {

@@ -40,7 +40,7 @@ test("api_key_created_is_shown_once_then_masked", async () => {
       },
     }),
   );
-  renderApp("/admin/api-keys");
+  const { queryClient } = renderApp("/admin/api-keys");
   expect(await screen.findByText("No API keys yet. Create one to use the Library API.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "New" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Home automation" } });
@@ -56,6 +56,7 @@ test("api_key_created_is_shown_once_then_masked", async () => {
   // Only the prefix is listed afterwards.
   expect(await screen.findByText("mydia_ak_abcd1234...")).toBeInTheDocument();
   expect(screen.queryByText(PLAIN)).not.toBeInTheDocument();
+  expect(JSON.stringify(queryClient.getMutationCache().getAll().map((m) => m.state))).not.toContain(PLAIN);
   expect(screen.getByText("Library API")).toBeInTheDocument();
   expect(screen.getByText("Active")).toBeInTheDocument();
 });
