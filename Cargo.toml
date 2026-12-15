@@ -4,6 +4,7 @@ resolver = "3"
 members = [
     "crates/kernel/core",
     "crates/kernel/db",
+    "crates/kernel/events",
     "crates/shared/mydia_p2p_core",
     "crates/shared/mydia_media_names",
     "crates/shared/mydia_subsync",
@@ -35,10 +36,12 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = [
     "sqlx-postgres",
     "runtime-tokio-rustls",
 ] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "macros", "sync"] }
+tracing = "0.1"
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 
