@@ -19,14 +19,18 @@ fn main() {
     println!("cargo:rerun-if-changed=../../web/dist");
     println!("cargo:rerun-if-changed=build.rs");
 
-    if dist.join("index.html").is_file() {
+    let profile = std::env::var("PROFILE").unwrap_or_default();
+    let is_placeholder = dist.join("assets/placeholder.js").is_file();
+    let has_index = dist.join("index.html").is_file();
+    // A debug build leaves the placeholder behind; a release build must not
+    // accept it, nor a missing or index-less dist.
+    assert!(
+        profile != "release" || (has_index && !is_placeholder),
+        "web/dist is missing or is the debug placeholder: run `pnpm -C web build` before a release build"
+    );
+    if has_index {
         return;
     }
-    let profile = std::env::var("PROFILE").unwrap_or_default();
-    assert!(
-        profile != "release",
-        "web/dist/index.html is missing: run `pnpm -C web build` before a release build"
-    );
     // Only a missing dist, or one holding nothing but a previous placeholder,
     // gets a placeholder; anything else is a broken real build.
     let is_placeholder_only = match std::fs::read_dir(&dist) {
