@@ -31,7 +31,10 @@ export const accountsRoutes = (parent: AnyRoute) => [
   createRoute({
     getParentRoute: () => parent,
     path: "/auth/login/totp",
-    validateSearch: (s: Record<string, unknown>): { next?: string } => ({ next: str(s.next) }),
+    validateSearch: (s: Record<string, unknown>): { next?: string; error?: string } => ({
+      next: str(s.next),
+      error: str(s.error),
+    }),
     component: TotpPage,
   }),
   createRoute({

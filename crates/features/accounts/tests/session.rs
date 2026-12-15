@@ -1151,6 +1151,99 @@ async fn form_login_redirects_and_sets_cookie() {
     }
 }
 
+/// `SessionController.totp_create/2` for a form post (`totp[code]`): the
+/// pending cookie from `/auth/local/login` plus a code signs in and goes
+/// home; a wrong code goes back to the code page with the error; no
+/// pending sign-in goes to the login page. The login-CSRF guard applies.
+#[tokio::test]
+async fn form_totp_completes_sign_in_with_redirects() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let totp_time = fixture()["totp_time"].as_i64().unwrap();
+        app.clock.set(at(totp_time));
+        let id = app.create_user("bob", Role::User, "password1").await;
+        app.enable_totp(id).await;
+        let res = app
+            .send(form(
+                "/auth/local/login",
+                "user%5Busername%5D=bob&user%5Bpassword%5D=password1",
+            ))
+            .await;
+        let pending = res.cookie("mydia_pending_2fa").unwrap();
+        let own = ("origin", "http://localhost:4000");
+
+        // No pending sign-in.
+        let res = app
+            .send(form("/auth/login/totp", "totp%5Bcode%5D=123456"))
+            .await;
+        assert_eq!(res.status, StatusCode::FOUND, "{backend:?}");
+        assert_eq!(res.location(), "/auth/login");
+        // Cross-site.
+        let res = app
+            .send(form_with(
+                "/auth/login/totp",
+                &format!("totp%5Bcode%5D={}", fx("totp_code")),
+                &[("cookie", &pending), ("origin", "https://evil.example")],
+            ))
+            .await;
+        assert_eq!(res.location(), "/auth/login?error=invalid_request");
+        assert!(res.cookie("mydia_session").is_none());
+        // Wrong code.
+        let res = app
+            .send(form_with(
+                "/auth/login/totp",
+                "totp%5Bcode%5D=000000",
+                &[("cookie", &pending), own],
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::FOUND);
+        assert_eq!(res.location(), "/auth/login/totp?error=invalid_code");
+        assert!(res.cookie("mydia_session").is_none());
+        // The right code.
+        let res = app
+            .send(form_with(
+                "/auth/login/totp",
+                &format!("totp%5Bcode%5D={}", fx("totp_code")),
+                &[("cookie", &pending), own],
+            ))
+            .await;
+        assert_eq!(res.status, StatusCode::FOUND, "{backend:?}");
+        assert_eq!(res.location(), "/");
+        let session = res.cookie("mydia_session").unwrap();
+        assert!(
+            res.set_cookie("mydia_pending_2fa")
+                .is_some_and(|c| c.contains("Max-Age=0"))
+        );
+        assert_eq!(
+            app.get("/api/v1/accounts/me", Some(&session)).await.status,
+            StatusCode::OK
+        );
+        // The pending token expires after 300 s.
+        app.clock.advance(TimeDelta::seconds(303));
+        let res = app
+            .send(form_with(
+                "/auth/login/totp",
+                "totp%5Bcode%5D=123456",
+                &[("cookie", &pending), own],
+            ))
+            .await;
+        assert_eq!(res.location(), "/auth/login?error=sign_in_expired");
+    }
+}
+
+/// Elixir serves the login page at `GET /auth/local/login` too.
+#[tokio::test]
+async fn get_local_login_goes_to_the_login_page() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let res = app.get("/auth/local/login", None).await;
+        assert_eq!(res.status, StatusCode::FOUND, "{backend:?}");
+        assert_eq!(res.location(), "/auth/login");
+        let res = app.get("/auth/local/login?next=%2Fmovies", None).await;
+        assert_eq!(res.location(), "/auth/login?next=%2Fmovies");
+    }
+}
+
 #[tokio::test]
 async fn auto_login_sets_cookie_from_token() {
     for backend in backends() {

@@ -15,12 +15,14 @@ const route = getRouteApi("/auth/login/totp");
  */
 export function TotpPage() {
   const t = useT();
-  const { next } = route.useSearch();
+  // `?error=<code>` comes from the no-JS form post (`POST /auth/login/totp`).
+  const { next, error: errorParam } = route.useSearch();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const shown = error ?? authErrorMessage(t, errorParam);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -48,9 +50,9 @@ export function TotpPage() {
     <AuthCard>
       <h2 className="card-title text-2xl font-bold">{t("Verify it's you")}</h2>
 
-      {error && (
+      {shown && (
         <div role="alert" id="totp-error" className="alert alert-error mb-4">
-          <span>{error}</span>
+          <span>{shown}</span>
         </div>
       )}
 

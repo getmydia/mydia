@@ -72,6 +72,15 @@ test("login_shows_error_query_message", async () => {
   );
 });
 
+test("totp_page_shows_error_from_form_redirect", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": UNAUTHORIZED,
+  });
+  renderApp("/auth/login/totp?error=invalid_code");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Invalid code");
+});
+
 test("login_goes_to_totp_step", async () => {
   const calls = stubApi({
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },

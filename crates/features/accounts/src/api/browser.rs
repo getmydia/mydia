@@ -1,12 +1,13 @@
 //! Browser routes outside `/api` that Elixir served and that bookmarks,
-//! scripts and the no-JS login form still use: `POST /auth/local/login`,
-//! `GET /auth/logout`, `GET /auth/auto-login` and `GET /preferences`.
-//! Responses are `302 Found` redirects.
+//! scripts and the no-JS login form still use: `GET|POST /auth/local/login`,
+//! `POST /auth/login/totp`, `GET /auth/logout`, `GET /auth/auto-login` and
+//! `GET /preferences`. Responses are `302 Found` redirects. `GET
+//! /auth/login` and `GET /auth/login/totp` are SPA pages.
 
 use std::collections::HashMap;
 
 use axum::Router;
-use axum::extract::{Form, Query, State};
+use axum::extract::{Form, Query, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -25,7 +26,8 @@ use crate::authn::LoginOutcome;
 /// Browser routes, merged at `/`.
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/auth/local/login", post(form_login))
+        .route("/auth/local/login", get(local_login_page).post(form_login))
+        .route("/auth/login/totp", post(form_totp))
         .route("/auth/logout", get(logout))
         .route("/auth/auto-login", get(auto_login))
         .route("/preferences", get(preferences))
@@ -124,6 +126,67 @@ async fn form_login(
                 tracing::error!(%error, "form sign-in failed");
             }
             found(&format!("/auth/login?error={}", err.code()))
+        }
+    }
+}
+
+/// `SessionController.new/2` also answers `GET /auth/local/login`: the SPA's
+/// login page, with the query string kept.
+async fn local_login_page(RawQuery(query): RawQuery) -> Response {
+    match query.filter(|q| !q.is_empty()) {
+        Some(q) => found(&format!("/auth/login?{q}")),
+        None => found("/auth/login"),
+    }
+}
+
+/// The Phoenix TOTP form's field. Missing is blank, which is an invalid code.
+#[derive(Deserialize)]
+struct TotpForm {
+    #[serde(rename = "totp[code]", default)]
+    code: String,
+}
+
+/// `SessionController.totp_create/2`: like `POST
+/// /api/v1/accounts/session/totp`, but answers with redirects: `/` when
+/// signed in, `/auth/login` without a pending sign-in,
+/// `/auth/login?error=sign_in_expired` when it expired, and
+/// `/auth/login/totp?error=<code>` for a wrong code or too many attempts.
+/// The login-CSRF guard of [`form_login`] applies.
+async fn form_totp(
+    State(state): State<AppState>,
+    Auth(auth): Auth,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    jar: CookieJar,
+    Form(form): Form<TotpForm>,
+) -> Response {
+    if !same_origin(&headers, &state) {
+        return found("/auth/login?error=invalid_request");
+    }
+    let Some(pending) = jar.get(PENDING_COOKIE).map(|c| c.value().to_owned()) else {
+        return found("/auth/login");
+    };
+    let secure = secure_cookies(&state);
+    match auth
+        .complete_second_factor(ip, Some(&pending), &form.code)
+        .await
+    {
+        Ok((_, token)) => (
+            jar.add(session_cookie(token, secure))
+                .add(expired_cookie(PENDING_COOKIE, secure)),
+            found("/"),
+        )
+            .into_response(),
+        Err(err @ crate::authn::LoginError::SignInExpired) => (
+            jar.add(expired_cookie(PENDING_COOKIE, secure)),
+            found(&format!("/auth/login?error={}", err.code())),
+        )
+            .into_response(),
+        Err(err) => {
+            if let crate::authn::LoginError::Accounts(error) = &err {
+                tracing::error!(%error, "form second factor failed");
+            }
+            found(&format!("/auth/login/totp?error={}", err.code()))
         }
     }
 }
