@@ -24,7 +24,7 @@ export function parsePo(text) {
     cur = null;
     field = null;
   };
-  const fresh = () => ({ msgid: "", plural: null, msgstr: {}, fuzzy: false, flags: "" });
+  const fresh = () => ({ ctxt: null, msgid: "", plural: null, msgstr: {}, fuzzy: false, flags: "" });
   let pendingFlags = "";
   for (const raw of text.split("\n")) {
     const line = raw.trim();
@@ -39,11 +39,20 @@ export function parsePo(text) {
     } else if (line.startsWith("msgid_plural")) {
       cur.plural = unquote(line.slice(12));
       field = "plural";
-    } else if (line.startsWith("msgid ") || line.startsWith('msgid"')) {
+    } else if (line.startsWith("msgctxt")) {
       if (cur && field) flush();
       cur = fresh();
       cur.fuzzy = /\bfuzzy\b/.test(pendingFlags);
       pendingFlags = "";
+      cur.ctxt = unquote(line.slice(7));
+      field = "ctxt";
+    } else if (line.startsWith("msgid ") || line.startsWith('msgid"')) {
+      if (cur && field !== "ctxt") flush();
+      if (!cur) {
+        cur = fresh();
+        cur.fuzzy = /\bfuzzy\b/.test(pendingFlags);
+        pendingFlags = "";
+      }
       cur.msgid = unquote(line.slice(5));
       field = "msgid";
     } else if (line.startsWith("msgstr")) {
@@ -53,7 +62,8 @@ export function parsePo(text) {
       field = idx;
     } else if (line.startsWith('"')) {
       const v = unquote(line);
-      if (field === "msgid") cur.msgid += v;
+      if (field === "ctxt") cur.ctxt += v;
+      else if (field === "msgid") cur.msgid += v;
       else if (field === "plural") cur.plural += v;
       else cur.msgstr[field] += v;
     }
@@ -71,7 +81,8 @@ export function toCatalog(entries) {
       .sort((a, b) => a - b)
       .map((i) => e.msgstr[i]);
     if (forms.length === 0 || forms.some((f) => f === "")) continue; // untranslated
-    out[e.msgid] = e.plural === null ? forms[0] : forms;
+    const key = e.ctxt === null ? e.msgid : `${e.ctxt}\u0004${e.msgid}`;
+    out[key] = e.plural === null ? forms[0] : forms;
   }
   return out;
 }
@@ -92,7 +103,15 @@ function main() {
         ["-C", repo, "show", `${commit}:priv/gettext/${locale}/LC_MESSAGES/${domain}.po`],
         { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
       );
-      Object.assign(catalog, toCatalog(parsePo(po)));
+      for (const [k, v] of Object.entries(toCatalog(parsePo(po)))) {
+        if (k in catalog) {
+          if (JSON.stringify(catalog[k]) !== JSON.stringify(v)) {
+            console.warn(`warning: ${locale}: ${domain}.po conflicts with default.po for ${JSON.stringify(k)}; keeping default.po`);
+          }
+          continue;
+        }
+        catalog[k] = v;
+      }
     }
     const sorted = Object.fromEntries(Object.entries(catalog).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
     writeFileSync(join(outDir, `${locale}.json`), JSON.stringify(sorted, null, 2) + "\n");
