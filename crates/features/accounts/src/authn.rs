@@ -478,18 +478,19 @@ impl Authenticator for AccountsAuthenticator {
         token: &str,
         ip: IpAddr,
     ) -> Result<Option<Principal>, AuthFailure> {
+        // A database error is a 500 (Elixir raises), not a bad token.
         let found = match self.accounts.verify_calendar_feed(token).await {
             Ok(Some(user_id)) => self
                 .principal(user_id, AuthMethod::CalendarFeed)
                 .await
-                .unwrap_or_else(|error| {
+                .map_err(|error| {
                     tracing::error!(%error, "could not load the calendar feed's user");
-                    None
-                }),
+                    AuthFailure::Internal
+                })?,
             Ok(None) => None,
             Err(error) => {
                 tracing::error!(%error, "could not verify a calendar feed token");
-                return Ok(None);
+                return Err(AuthFailure::Internal);
             }
         };
         if found.is_some() {

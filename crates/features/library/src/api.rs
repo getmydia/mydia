@@ -14,14 +14,14 @@
 )]
 
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::NaiveDate;
 use mydia_config::ServerConfig;
 use mydia_http::auth::{AtLeast, AuthFailure, Authenticator, CurrentUser, EditorUser};
-use mydia_http::{ApiError, AppState, ClientIp, public_origin};
+use mydia_http::{ApiError, AppState, ClientIp, public_origin, request_origin};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{IntoParams, OpenApi, ToSchema};
@@ -573,11 +573,16 @@ pub(crate) async fn home(
 /// `GET /calendar/feed/{token}` (`CalendarFeedController.show/2`): the
 /// token is the only credential. An unknown token is an empty 404 and
 /// counts against the client IP; once that IP is over the limit, an empty
-/// 429. Event `URL`s use the configured public origin.
+/// 429. A database error is a 500. Event `URL`s use the origin the request
+/// came in on ([`request_origin`], as Elixir, so LAN subscribers get working
+/// links), or the configured public origin without a `Host`; `UID`s use the
+/// configured host.
 async fn calendar_feed(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     Path(token): Path<String>,
+    uri: Uri,
+    headers: HeaderMap,
 ) -> Response {
     let Some(auth) = state.services.get::<dyn Authenticator>() else {
         return StatusCode::NOT_FOUND.into_response();
@@ -585,6 +590,7 @@ async fn calendar_feed(
     let p = match auth.calendar_feed(&token, ip).await {
         Ok(Some(p)) => p,
         Err(AuthFailure::RateLimited) => return StatusCode::TOO_MANY_REQUESTS.into_response(),
+        Err(failure @ AuthFailure::Internal) => return failure.into_response(),
         Ok(None) | Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
     let entries = match library(&state).calendar_feed(&p).await {
@@ -596,12 +602,8 @@ async fn calendar_feed(
         .current()
         .section::<ServerConfig>()
         .unwrap_or_default();
-    let body = crate::ics::encode(
-        &entries,
-        &server.url_host,
-        &public_origin(&server),
-        state.clock.now(),
-    );
+    let origin = request_origin(&uri, &headers).unwrap_or_else(|| public_origin(&server));
+    let body = crate::ics::encode(&entries, &server.url_host, &origin, state.clock.now());
     (
         [
             (header::CONTENT_TYPE, "text/calendar; charset=utf-8"),

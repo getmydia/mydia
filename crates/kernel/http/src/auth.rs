@@ -135,6 +135,9 @@ pub enum AuthFailure {
     TokenExpired,
     InvalidApiKey,
     RateLimited,
+    /// The credentials could not be checked (a database error): a 500 in
+    /// the kernel `ApiError` shape, never mistaken for a bad credential.
+    Internal,
 }
 
 fn auth_response(status: StatusCode, error: &str, message: &str) -> Response {
@@ -162,6 +165,12 @@ impl IntoResponse for AuthFailure {
                 "Too Many Requests",
                 "Rate limit exceeded",
             ),
+            Self::Internal => crate::ApiError::new(
+                mydia_core::error::ErrorKind::Internal,
+                "internal",
+                "credentials could not be checked",
+            )
+            .into_response(),
         }
     }
 }
@@ -174,7 +183,9 @@ pub trait Authenticator: Send + Sync {
     /// credentials are an `Err`.
     async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure>;
 
-    /// Authenticates a calendar feed token.
+    /// Authenticates a calendar feed token: `Ok(None)` for an unknown token,
+    /// [`AuthFailure::RateLimited`] once the IP is over the limit,
+    /// [`AuthFailure::Internal`] when the token could not be checked.
     async fn calendar_feed(
         &self,
         token: &str,

@@ -98,13 +98,27 @@ impl App {
     }
 
     async fn request(&self, method: &str, path: &str, cookie: &str, ip: [u8; 4]) -> Reply {
-        let mut req = Request::builder()
+        self.request_with(method, path, cookie, ip, &[]).await
+    }
+
+    /// Like [`App::request`], with extra request headers.
+    async fn request_with(
+        &self,
+        method: &str,
+        path: &str,
+        cookie: &str,
+        ip: [u8; 4],
+        headers: &[(&str, &str)],
+    ) -> Reply {
+        let mut builder = Request::builder()
             .method(method)
             .uri(path)
             .header("x-mydia-csrf", "1")
-            .header(header::COOKIE, cookie)
-            .body(Body::empty())
-            .unwrap();
+            .header(header::COOKIE, cookie);
+        for (name, value) in headers {
+            builder = builder.header(*name, *value);
+        }
+        let mut req = builder.body(Body::empty()).unwrap();
         req.extensions_mut()
             .insert(ConnectInfo(SocketAddr::from((ip, 40000))));
         let res = self.router.clone().oneshot(req).await.unwrap();
@@ -364,5 +378,86 @@ async fn feed_bad_token_404_then_429() {
         assert_eq!(reply.status, StatusCode::NO_CONTENT);
         let reply = app.request("GET", &feed, "", [10, 0, 0, 3]).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+}
+
+/// Event `URL`s use the origin the request came in on (Host, then
+/// `X-Forwarded-Port` and `X-Forwarded-Proto`, as Elixir's
+/// `Plug.RewriteOn`), so LAN subscribers get working links; the `UID` keeps
+/// the configured host. Without a `Host` header, the configured origin.
+#[tokio::test]
+async fn feed_urls_use_the_request_origin() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let db = app.state.db.clone();
+        let item = show(&db, "Lan", None).await;
+        let ep = episode(&db, item, 1, "2027-01-10").await;
+        let user = app.session("lan", Role::Admin, None).await;
+        let feed = app.feed_path(&user).await;
+        let cases: [(&[(&str, &str)], &str); 6] = [
+            (&[("host", "192.168.1.5:4000")], "http://192.168.1.5:4000"),
+            (&[("host", "mydia.lan")], "http://mydia.lan"),
+            (
+                &[("host", "mydia.lan"), ("x-forwarded-proto", "https")],
+                "https://mydia.lan",
+            ),
+            (
+                &[
+                    ("host", "mydia.lan:8080"),
+                    ("x-forwarded-proto", "https"),
+                    ("x-forwarded-port", "8443"),
+                ],
+                "https://mydia.lan:8443",
+            ),
+            (
+                &[("host", "[fd00::5]:4000"), ("x-forwarded-proto", "bogus")],
+                "http://[fd00::5]:4000",
+            ),
+            (&[], "https://media.example"),
+        ];
+        for (headers, origin) in cases {
+            let reply = app
+                .request_with("GET", &feed, "", [127, 0, 0, 1], headers)
+                .await;
+            assert_eq!(reply.status, StatusCode::OK, "{backend:?} {headers:?}");
+            assert!(
+                reply
+                    .body
+                    .contains(&format!("UID:mydia-episode-{ep}@media.example\r\n")),
+                "{backend:?} {headers:?}: {}",
+                reply.body
+            );
+            assert!(
+                reply
+                    .body
+                    .contains(&format!("URL:{origin}/media/{item}\r\n")),
+                "{backend:?} {headers:?}: {}",
+                reply.body
+            );
+        }
+    }
+}
+
+/// A database failure while checking the token is a 500, not the empty 404
+/// of an unknown token (Elixir raises), and is not counted as a bad token.
+#[tokio::test]
+async fn feed_database_error_is_500() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.session("broken", Role::Admin, None).await;
+        let feed = app.feed_path(&user).await;
+        execute_all(&app.state.db, &["DROP TABLE calendar_feed_tokens"]).await;
+        let reply = app.get(&feed, "").await;
+        assert_eq!(
+            reply.status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{backend:?} {}",
+            reply.body
+        );
+        assert_eq!(
+            reply.json(),
+            json!({"error": {"code": "internal", "message": "internal error"}}),
+            "{backend:?}"
+        );
     }
 }
