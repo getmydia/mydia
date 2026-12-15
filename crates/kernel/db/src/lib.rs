@@ -12,5 +12,5 @@ mod txn;
 pub mod types;
 
 pub use connect::{Backend, Db, DbConfig, connect, location, redact_url};
-pub use error::DbError;
+pub use error::{DbError, is_foreign_key_violation};
 pub use migrate::{BASELINE_ELIXIR_VERSION, MigrateOutcome, Migration, migrate};

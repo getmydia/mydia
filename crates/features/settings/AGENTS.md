@@ -9,7 +9,10 @@ Feature slice `settings` (package `mydia-settings`), mounted at `/api/v1/setting
 
 ## Public API
 
-None yet. `SettingsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`SettingsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+
+- `library_path_exists(&Db, Uuid) -> Result<bool, SettingsError>`: whether a `library_paths` row has this id (used by `accounts` to check preference references).
+- `SettingsError` (thiserror, implements `Classify`) is the slice error type; later tasks add variants.
 
 ## Entities
 
@@ -18,5 +21,6 @@ None yet. `SettingsFeature` implements `mydia_http::Feature` with no routes. `en
 
 ## Tests and ledger
 
+- `tests/library_paths.rs`: `library_path_exists` on both backends.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-settings`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

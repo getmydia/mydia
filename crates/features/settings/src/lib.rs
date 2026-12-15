@@ -1,6 +1,11 @@
 //! The `settings` feature slice. See `AGENTS.md` for what it owns.
 
 pub mod entities;
+mod error;
+mod library_paths;
+
+pub use error::SettingsError;
+pub use library_paths::library_path_exists;
 
 use mydia_http::Feature;
 

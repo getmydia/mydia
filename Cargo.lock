@@ -2783,12 +2783,17 @@ dependencies = [
  "bcrypt",
  "chacha20poly1305",
  "chrono",
+ "chrono-tz",
+ "futures-core",
  "hmac",
  "jsonwebtoken",
  "mydia-accounts",
+ "mydia-config",
  "mydia-core",
  "mydia-db",
+ "mydia-events",
  "mydia-http",
+ "mydia-settings",
  "pbkdf2",
  "rand 0.9.5",
  "regex",
@@ -2800,6 +2805,7 @@ dependencies = [
  "subtle",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
@@ -3113,10 +3119,12 @@ name = "mydia-settings"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "mydia-core",
  "mydia-db",
  "mydia-http",
  "sea-orm",
  "serde_json",
+ "thiserror 2.0.21",
  "tokio",
  "uuid",
 ]

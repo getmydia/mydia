@@ -16,11 +16,16 @@ base64.workspace = true
 bcrypt.workspace = true
 chacha20poly1305.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
+futures-core.workspace = true
 hmac.workspace = true
 jsonwebtoken.workspace = true
+mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
+mydia-settings = { path = "../settings" }
 pbkdf2.workspace = true
 rand.workspace = true
 sea-orm.workspace = true
@@ -31,12 +36,14 @@ sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time"] }
-uuid.workspace = true
+tracing.workspace = true
+uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
+regex.workspace = true
 mydia-accounts = { path = ".", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-regex.workspace = true
+sea-orm.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]

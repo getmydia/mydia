@@ -9,7 +9,15 @@ Feature slice `accounts` (package `mydia-accounts`), mounted at `/api/v1/account
 
 ## Public API
 
-None yet. `AccountsFeature` implements `mydia_http::Feature` with no routes. `entities` and `crypto` are public for this crate's integration tests; other slices must not use them (spec §3.2 rule 2). `AccountsError` (implements `Classify`) is the slice error type.
+`AccountsFeature` implements `mydia_http::Feature`: no routes yet; `settings()` returns the `auth.*` definitions (`src/settings.rs`); `start` spawns `Accounts::restore_admin`. `entities` and `crypto` are public for this crate's integration tests; other slices must not use them (spec §3.2 rule 2). `AccountsError` (implements `Classify`) is the slice error type: `Invalid { field, message }` (Elixir changeset or flash text), `Conflict`, `NotFound`, `Forbidden`, `Db`, `Settings`, `Hash`.
+
+`Accounts::new(db, clock, events)` is the service (cheap to clone). Handlers call it and hold no logic.
+
+- Users (`src/users.rs`, ports `Accounts`, `User`, `AdminGuard`): `user_count`, `get_user`, `create_user(NewUser)` (Elixir `User.changeset/2` validations and messages; uniqueness is case-sensitive), `create_first_admin` (role forced to admin, non-blank password, `Conflict("setup already completed")` once users exist), `set_role(actor, id, role)` and `delete_user(actor, id)` (admin actor; last-admin guard; self-delete refused; a `RESTRICT` foreign key gives `Conflict("Failed to delete user")`), `set_password`, `change_own_password(id, current, new, confirm)`, `update_profile(id, ProfileUpdate)` (`None` leaves a field, blank clears it), `reset_second_factors`, `list_users(q, role) -> Vec<UserSummary>`, `record_login`, `restore_admin`. `User`/`UserSummary` never carry credentials. bcrypt runs in `spawn_blocking`.
+- Concurrency: the last-admin check reads the admin rows inside `write_txn` with `lock_exclusive()` (`FOR UPDATE` on Postgres, not rendered on SQLite, where `BEGIN IMMEDIATE` serializes writers). `create_first_admin` takes `mydia_db::dialect::lock_table_for_insert(txn, "users")` (Postgres `LOCK TABLE ... IN SHARE ROW EXCLUSIVE MODE`) before counting. `tests/users.rs` races both 12 rounds per backend on a multi-thread runtime; without the locks they fail on Postgres.
+- Preferences (`src/prefs.rs`, ports `UserPreference`): `preferences(user_id)` creates the row (`ON CONFLICT (user_id) DO NOTHING`, then re-read) and returns the stored map over `default_preferences()` (`@defaults`). `update_preferences(user_id, delta)` merges under a row lock and validates per `RULES` (Elixir order and `"invalid value for <key>: <value>"`; enums and booleans over the merged map, `radius`/`interface_language`/`time_zone` only when changed); `add_movie_library_path_id`/`add_series_library_path_id` in the delta must exist (`mydia_settings::library_path_exists`; Elixir's `"unknown <key>: <id>"`). Unknown keys are stored untouched. `LOCALES` is `en es pt_BR sr cnr` (Elixir `priv/gettext`). Not yet validated: theme slots, Discover country/services, home widgets, poster fields, library listing, `add_quality_profile_id`, and the library path's type.
+- Restrictions (`src/restrictions.rs`, ports `AccessRestriction`): `restrictions`, `set_restrictions(user_id, categories, age)` (`CONTENT_AGES`, `CATEGORIES`; admins refused), `clear_restrictions`. Each change publishes `RestrictionsChanged { user_id }` (topic `accounts.restrictions_changed`, audience `UserOrMinRole(user_id, Admin)`). Elixir's token-cache, HLS-session and shelf side effects belong to later phases.
+- Settings (`src/settings.rs`): `auth.local_enabled` (default true), `auth.oidc_enabled` (false), `auth.oidc_link_by_email` (false), `auth.oidc_default_role` (`"guest"`, one of `guest readonly user`). `SettingDef` has no default field, so readers fall back to the `DEFAULT_*` constants. Read them per request (ruling R6).
 
 ## Credential primitives (`src/crypto/`)
 
@@ -44,5 +52,6 @@ To check a Rust-issued token, issue one with `Issuer::new(b"test-secret-key-for-
 ## Tests and ledger
 
 - `tests/crypto.rs`: credential primitives against the Elixir fixtures, plus the rate limiter on a `FixedClock`.
+- `tests/users.rs`: the `Accounts` service on SQLite and Postgres (validation messages, setup and demotion races, preferences, restrictions and events, admin restore).
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-accounts`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

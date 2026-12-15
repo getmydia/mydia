@@ -1,8 +1,8 @@
 //! Backend-specific SQL fragments. Slices never write backend-specific SQL;
 //! they call these helpers with the [`Backend`] of their [`crate::Db`].
 
-use sea_orm::Value;
 use sea_orm::sea_query::{Expr, SimpleExpr};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr, Value};
 
 use crate::Backend;
 
@@ -23,6 +23,30 @@ pub fn json_text(backend: Backend, column: impl Into<SimpleExpr>, path: &[&str])
         Backend::Postgres => ("($1 #>> $2)", postgres_path(path)),
     };
     Expr::cust_with_exprs(template, [column.into(), Expr::Constant(Value::from(path))])
+}
+
+/// Serializes inserts into `table` with other callers of this function for
+/// the rest of the current transaction, so a "count, then insert if none"
+/// check cannot race. Call it first thing inside [`crate::Db::write_txn`].
+///
+/// - SQLite: nothing to do. `write_txn` opens with `BEGIN IMMEDIATE`, which
+///   already holds the database write lock until commit.
+/// - Postgres: `LOCK TABLE "table" IN SHARE ROW EXCLUSIVE MODE`. The mode
+///   conflicts with itself and with every row write (`ROW EXCLUSIVE`), but not
+///   with plain reads, so a second caller waits for the first to commit and
+///   then sees its rows. A count inside the transaction alone would not
+///   serialize two inserters under `READ COMMITTED`.
+pub async fn lock_table_for_insert<C: ConnectionTrait>(conn: &C, table: &str) -> Result<(), DbErr> {
+    match conn.get_database_backend() {
+        DbBackend::Postgres => {
+            let sql = format!(
+                "LOCK TABLE \"{}\" IN SHARE ROW EXCLUSIVE MODE",
+                table.replace('"', "\"\"")
+            );
+            conn.execute_unprepared(&sql).await.map(|_| ())
+        }
+        _ => Ok(()),
+    }
 }
 
 fn is_plain(key: &str) -> bool {

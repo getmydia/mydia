@@ -106,6 +106,31 @@ fn is_sqlite_locked(err: &DbErr) -> bool {
             .is_some_and(|code| matches!(code & 0xff, 5 | 6))
 }
 
+/// True when `err` is a foreign-key violation on either backend.
+///
+/// SeaORM's [`DbErr::sql_err`] recognises SQLite's `SQLITE_CONSTRAINT_FOREIGNKEY`
+/// (787) but not the code SQLite raises when an `ON DELETE RESTRICT` action
+/// fires, `SQLITE_CONSTRAINT_TRIGGER` (1811, message `FOREIGN KEY constraint
+/// failed`); this accepts both.
+pub fn is_foreign_key_violation(err: &DbErr) -> bool {
+    if matches!(
+        err.sql_err(),
+        Some(SqlErr::ForeignKeyConstraintViolation(_))
+    ) {
+        return true;
+    }
+    let (DbErr::Exec(RuntimeErr::SqlxError(err)) | DbErr::Query(RuntimeErr::SqlxError(err))) = err
+    else {
+        return false;
+    };
+    let sea_orm::sqlx::Error::Database(err) = &**err else {
+        return false;
+    };
+    err.try_downcast_ref::<SqliteError>().is_some()
+        && err.code().as_deref() == Some("1811")
+        && err.message().contains("FOREIGN KEY constraint failed")
+}
+
 impl Classify for DbError {
     fn kind(&self) -> ErrorKind {
         match self {
@@ -113,6 +138,7 @@ impl Classify for DbError {
             Self::Query(DbErr::RecordNotFound(_)) => ErrorKind::NotFound,
             Self::Connect(_) | Self::Query(DbErr::ConnectionAcquire(_)) => ErrorKind::Unavailable,
             Self::Query(err) if is_sqlite_locked(err) => ErrorKind::Unavailable,
+            Self::Query(err) if is_foreign_key_violation(err) => ErrorKind::Invalid,
             Self::Query(err) => match err.sql_err() {
                 Some(SqlErr::UniqueConstraintViolation(_)) => ErrorKind::Conflict,
                 Some(SqlErr::ForeignKeyConstraintViolation(_)) => ErrorKind::Invalid,
