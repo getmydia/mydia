@@ -1,3 +1,15 @@
+# Database tests (every crate depending on mydia-db) run at most 8 at a time.
+# With MYDIA_TEST_POSTGRES_URL set each one holds an admin connection plus a
+# small pool (and boot tests a server pool) against one Postgres server, whose
+# max_connections defaults to 100. Overrides in `profile.default` apply to
+# every profile, `ci` included.
+[test-groups]
+database = { max-threads = 8 }
+
+[[profile.default.overrides]]
+filter = 'rdeps(mydia-db)'
+test-group = 'database'
+
 [profile.ci]
 fail-fast = false
 

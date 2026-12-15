@@ -29,8 +29,13 @@ pub const POSTGRES_URL_ENV: &str = "MYDIA_TEST_POSTGRES_URL";
 /// When `1`, [`backends`] panics if [`POSTGRES_URL_ENV`] is unset.
 pub const REQUIRE_POSTGRES_ENV: &str = "MYDIA_REQUIRE_POSTGRES";
 
-/// Pool size for test databases: enough for the concurrency tests.
-const TEST_POOL_SIZE: u32 = 8;
+/// Pool size for SQLite test databases: enough for the concurrency tests.
+const SQLITE_TEST_POOL_SIZE: u32 = 8;
+/// Pool size for Postgres test databases. Kept small: every concurrently
+/// running test holds its own pool against one server, whose
+/// `max_connections` defaults to 100 (see also the `postgres` test group in
+/// `.config/nextest.toml`).
+const POSTGRES_TEST_POOL_SIZE: u32 = 2;
 
 /// The backends a database test must run on.
 pub fn backends() -> Vec<Backend> {
@@ -73,10 +78,10 @@ impl TestDb {
                 let url = format!("sqlite://{}", dir.path().join("test.db").display());
                 let db = connect(&DbConfig {
                     url: url.clone(),
-                    pool_size: TEST_POOL_SIZE,
+                    pool_size: SQLITE_TEST_POOL_SIZE,
                 })
                 .await
-                .expect("connect to sqlite test db");
+                .unwrap_or_else(|err| panic!("connect to sqlite test db: {err:?}"));
                 TestDb {
                     db,
                     url,
@@ -90,11 +95,11 @@ impl TestDb {
                 let name = format!("mydia_test_{}", uuid::Uuid::new_v4().simple());
                 let mut admin = PgConnection::connect(&admin_url)
                     .await
-                    .expect("connect to postgres admin url");
+                    .unwrap_or_else(|err| panic!("connect to postgres admin url: {err:?}"));
                 sea_orm::sqlx::query(AssertSqlSafe(format!("CREATE DATABASE \"{name}\"")))
                     .execute(&mut admin)
                     .await
-                    .expect("create postgres test database");
+                    .unwrap_or_else(|err| panic!("create postgres test database: {err:?}"));
                 let _ = admin.close().await;
 
                 let mut parsed = url::Url::parse(&admin_url).expect("parse postgres admin url");
@@ -104,14 +109,14 @@ impl TestDb {
                 let cleanup = Cleanup::Postgres { admin_url, name };
                 let db = match connect(&DbConfig {
                     url: url.clone(),
-                    pool_size: TEST_POOL_SIZE,
+                    pool_size: POSTGRES_TEST_POOL_SIZE,
                 })
                 .await
                 {
                     Ok(db) => db,
                     Err(err) => {
                         drop_cleanup(&cleanup);
-                        panic!("connect to postgres test db: {err}");
+                        panic!("connect to postgres test db: {err:?}");
                     }
                 };
                 TestDb { db, url, cleanup }
@@ -125,7 +130,7 @@ impl TestDb {
         let db = TestDb::empty(backend).await;
         migrate(db.db(), vec![])
             .await
-            .unwrap_or_else(|err| panic!("install baseline on {backend:?}: {err}"));
+            .unwrap_or_else(|err| panic!("install baseline on {backend:?}: {err:?}"));
         db
     }
 
@@ -166,7 +171,7 @@ pub async fn full_unique_indexes(db: &Db, table: &str) -> BTreeSet<BTreeSet<Stri
         .conn()
         .query_all_raw(Statement::from_sql_and_values(backend, sql, [table.into()]))
         .await
-        .unwrap_or_else(|err| panic!("{:?}: unique indexes of {table}: {err}", db.backend()));
+        .unwrap_or_else(|err| panic!("{:?}: unique indexes of {table}: {err:?}", db.backend()));
     let mut by_index = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
     for row in rows {
         let index: String = row.try_get_by_index(0).expect("index name");
@@ -215,7 +220,7 @@ pub async fn execute_all(db: &Db, statements: &[&str]) {
         db.conn()
             .execute_unprepared(sql)
             .await
-            .unwrap_or_else(|err| panic!("{:?}: {sql}: {err}", db.backend()));
+            .unwrap_or_else(|err| panic!("{:?}: {sql}: {err:?}", db.backend()));
     }
 }
 
