@@ -51,11 +51,18 @@ struct Resp {
 
 impl App {
     async fn new(backend: mydia_db::Backend) -> App {
+        App::with_env(backend, &[]).await
+    }
+
+    async fn with_env(backend: mydia_db::Backend, extra: &[(&str, &str)]) -> App {
         let test_db = TestDb::migrated(backend).await;
-        let env = HashMap::from([
+        let mut env = HashMap::from([
             ("GUARDIAN_SECRET_KEY".to_owned(), fx("jwt_secret")),
             ("SECRET_KEY_BASE".to_owned(), fx("secret_key_base")),
         ]);
+        for (k, v) in extra {
+            env.insert((*k).to_owned(), (*v).to_owned());
+        }
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
             env,
@@ -481,6 +488,22 @@ async fn restrictions_round_trip() {
         );
         let list = app.call("GET", "/users?role=guest", None, &cookie).await;
         assert!(list.body.as_array().unwrap().is_empty());
+    }
+}
+
+/// `env_library_key` reads the configured environment (blank is unset, as
+/// `fetch_optional_secret/2`), not the process environment.
+#[tokio::test]
+async fn api_key_list_reports_the_configured_library_key() {
+    for backend in backends() {
+        for (value, expected) in [("mydia_ak_secret", true), ("   ", false)] {
+            let app = App::with_env(backend, &[("LIBRARY_API_KEY", value)]).await;
+            let (_, cookie) = app.session("admin", Role::Admin).await;
+            let list = app.call("GET", "/api-keys", None, &cookie).await;
+            assert_eq!(list.status, StatusCode::OK, "{}", list.body);
+            assert_eq!(list.body["env_library_key"], expected, "{value:?}");
+            assert!(!list.body.to_string().contains("mydia_ak_secret"));
+        }
     }
 }
 

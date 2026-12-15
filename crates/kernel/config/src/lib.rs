@@ -10,8 +10,9 @@ mod overlay;
 mod registry;
 mod sections;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use figment::providers::{Format, Serialized, Yaml};
 use figment::value::{Dict, Num, Value};
@@ -71,6 +72,9 @@ pub struct Bootstrap {
 #[derive(Debug, Clone)]
 pub struct Config {
     layers: Layers,
+    /// Sections whose skipped overlay rows were already logged: once per
+    /// loaded config, not once per request.
+    warned: Arc<Mutex<BTreeSet<&'static str>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -108,13 +112,27 @@ pub async fn load(opts: &LoadOptions, db: &Db) -> Result<Config, ConfigError> {
             overlay: overlay::read(db).await?,
             env: opts.env.clone(),
         },
+        warned: Arc::default(),
     })
 }
 
 impl Config {
-    /// Resolves one section across all layers.
+    /// Resolves one section across all layers. Unusable overlay rows are
+    /// logged the first time this config resolves the section.
     pub fn section<S: Section>(&self) -> Result<S, ConfigError> {
-        self.layers.section()
+        let (section, skipped) = self.layers.section_and_skipped::<S>();
+        if !skipped.is_empty() && self.first_warning(S::KEY) {
+            log_skipped(&skipped);
+        }
+        section
+    }
+
+    /// Whether skipped rows of section `key` are not logged yet; marks them.
+    fn first_warning(&self, key: &'static str) -> bool {
+        self.warned
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key)
     }
 
     /// The database connection this configuration names, resolved as at
@@ -173,33 +191,54 @@ impl Config {
     }
 }
 
+fn log_skipped(skipped: &[String]) {
+    for message in skipped {
+        tracing::warn!("Ignoring unusable config_settings row: {message}");
+    }
+}
+
 impl Layers {
+    /// Resolves one section, logging any skipped overlay rows.
     fn section<S: Section>(&self) -> Result<S, ConfigError> {
+        let (section, skipped) = self.section_and_skipped::<S>();
+        log_skipped(&skipped);
+        section
+    }
+
+    /// Resolves one section, and the messages of the overlay rows skipped.
+    fn section_and_skipped<S: Section>(&self) -> (Result<S, ConfigError>, Vec<String>) {
         let section = |message: String| ConfigError::Section {
             section: S::KEY.to_owned(),
             message,
         };
-        let template = Value::serialize(S::type_template()).map_err(|e| section(e.to_string()))?;
+        let template = match Value::serialize(S::type_template()) {
+            Ok(template) => template,
+            Err(e) => return (Err(section(e.to_string())), Vec::new()),
+        };
         let base = Figment::new()
             .merge(Serialized::default(S::KEY, S::default()))
             .merge(Fixed::new(
                 format!("YAML file {}", self.file.display()),
                 self.yaml.clone(),
             ));
-        let env = self.env_dict::<S>(&template)?;
+        let env = match self.env_dict::<S>(&template) {
+            Ok(env) => env,
+            Err(e) => return (Err(e), Vec::new()),
+        };
 
         let mut fig = base.clone();
+        let mut skipped = Vec::new();
         if S::KEY != "database" {
-            let (overlay, skipped) = self.overlay_dict::<S>(&template, &base, &env);
-            for message in skipped {
-                tracing::warn!("Ignoring unusable config_settings row: {message}");
-            }
+            let (overlay, rows) = self.overlay_dict::<S>(&template, &base, &env);
+            skipped = rows;
             fig = fig.merge(Fixed::new("config_settings overlay", overlay));
         }
-        fig.merge(Fixed::new("environment", env))
+        let result = fig
+            .merge(Fixed::new("environment", env))
             .focus(S::KEY)
             .extract::<S>()
-            .map_err(|e| section(describe(S::KEY, &e)))
+            .map_err(|e| section(describe(S::KEY, &e)));
+        (result, skipped)
     }
 
     /// The section's environment variables; an invalid value fails.
@@ -492,5 +531,27 @@ mod overlay_tests {
         assert!(messages.is_empty(), "{messages:?}");
         assert!(dict.is_empty());
         assert!(l.section::<ServerConfig>().is_err());
+    }
+
+    #[test]
+    fn skipped_rows_are_logged_once_per_loaded_config() {
+        let config = Config {
+            layers: layers(&[("server.port", "not-a-port")], &[]),
+            warned: Arc::default(),
+        };
+        let (_, messages) = config.layers.section_and_skipped::<ServerConfig>();
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        for _ in 0..3 {
+            assert_eq!(config.section::<ServerConfig>().unwrap().port, 4000);
+        }
+        // The first call logged and marked the section; no later call logs.
+        assert!(!config.first_warning(ServerConfig::KEY));
+        assert!(config.clone().warned.lock().unwrap().contains("server"));
+        // A reload builds a new config, which logs again.
+        let reloaded = Config {
+            layers: config.layers.clone(),
+            warned: Arc::default(),
+        };
+        assert!(reloaded.first_warning(ServerConfig::KEY));
     }
 }

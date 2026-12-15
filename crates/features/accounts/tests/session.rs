@@ -1030,6 +1030,67 @@ async fn elixir_jwt_bearer_authenticates() {
     }
 }
 
+/// A database error while resolving a cookie, bearer or API key is a 500
+/// (Elixir raises), never an anonymous request.
+#[tokio::test]
+async fn database_error_while_resolving_credentials_is_500() {
+    use sea_orm::ConnectionTrait as _;
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let user = app.create_user("alice", Role::User, "password1").await;
+        let cookie = app.session_for("alice", "password1").await;
+        let (_, key) = insert_api_key(&app, user, true, false, None).await;
+        let conn = app.state.db.conn();
+
+        conn.execute_unprepared("ALTER TABLE users RENAME TO users_moved")
+            .await
+            .unwrap();
+        let res = app.get("/api/v1/accounts/me", Some(&cookie)).await;
+        assert_error(
+            &res,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal error",
+        );
+        let token = cookie.split_once('=').unwrap().1;
+        let req = Request::get("/api/v1/accounts/me")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.send(req).await;
+        assert_eq!(
+            res.status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{}",
+            res.body
+        );
+        conn.execute_unprepared("ALTER TABLE users_moved RENAME TO users")
+            .await
+            .unwrap();
+
+        conn.execute_unprepared("ALTER TABLE api_keys RENAME TO api_keys_moved")
+            .await
+            .unwrap();
+        let req = Request::get("/api/v1/accounts/me")
+            .header("x-api-key", &key)
+            .body(Body::empty())
+            .unwrap();
+        let res = app.send(req).await;
+        assert_eq!(
+            res.status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{}",
+            res.body
+        );
+        conn.execute_unprepared("ALTER TABLE api_keys_moved RENAME TO api_keys")
+            .await
+            .unwrap();
+
+        let res = app.get("/api/v1/accounts/me", Some(&cookie)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+    }
+}
+
 // --- browser routes --------------------------------------------------------------
 
 /// A form post from the server's own page (`Origin` is the configured

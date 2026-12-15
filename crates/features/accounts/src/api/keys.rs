@@ -1,11 +1,11 @@
 //! API keys under `/api-keys`: the signed-in user's own keys only.
 
 use axum::Json;
-use axum::extract::Path;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
-use mydia_http::ApiError;
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser};
+use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -76,6 +76,9 @@ pub(crate) struct KeyList {
     env_library_key: bool,
 }
 
+/// Elixir's Library API key variable, read from the configured environment.
+const LIBRARY_API_KEY: &str = "LIBRARY_API_KEY";
+
 /// `fetch_optional_secret/2`: a blank value counts as unset.
 fn env_key_set(value: Option<&str>) -> bool {
     value.is_some_and(|v| !v.trim().is_empty())
@@ -90,13 +93,21 @@ fn env_key_set(value: Option<&str>) -> bool {
     responses((status = 200, description = "Own keys", body = KeyList))
 )]
 pub(crate) async fn list(
+    State(state): State<AppState>,
     CurrentUser(p): CurrentUser,
     Auth(auth): Auth,
 ) -> Result<Json<KeyList>, ApiError> {
     let keys = auth.accounts().list_api_keys(p.user_id).await?;
     Ok(Json(KeyList {
         keys: keys.into_iter().map(ApiKeyBody::from).collect(),
-        env_library_key: env_key_set(std::env::var("LIBRARY_API_KEY").ok().as_deref()),
+        env_library_key: env_key_set(
+            state
+                .config
+                .current()
+                .env_with_prefix(LIBRARY_API_KEY)
+                .get(LIBRARY_API_KEY)
+                .map(String::as_str),
+        ),
     }))
 }
 

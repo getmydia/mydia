@@ -232,7 +232,9 @@ evidence = [
     "mydia-accounts::admin_api::api_key_lifecycle",
     "mydia-accounts::admin_api::expired_key_is_listed_as_expired",
     "mydia-accounts::admin_api::cannot_touch_another_users_key",
+    "mydia-accounts::admin_api::api_key_list_reports_the_configured_library_key",
 ]
+notes = "The page manages keys and shows the LIBRARY_API_KEY card. The Library API these keys are for (/api/library/graphql) and authentication with LIBRARY_API_KEY itself come with the library_api slice in Phase 3."
 
 [[entry]]
 id = "page:/admin/users"

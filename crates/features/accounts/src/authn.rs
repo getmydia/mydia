@@ -407,13 +407,10 @@ impl AccountsAuthenticator {
             JwtError::Invalid => AuthFailure::InvalidToken,
         })?;
         let user_id = Uuid::parse_str(&claims.sub).map_err(|_| AuthFailure::InvalidToken)?;
-        Ok(self
-            .principal(user_id, method)
-            .await
-            .unwrap_or_else(|error| {
-                tracing::error!(%error, "could not load the token's user");
-                None
-            }))
+        self.principal(user_id, method).await.map_err(|error| {
+            tracing::error!(%error, "could not load the token's user");
+            AuthFailure::Internal
+        })
     }
 
     async fn principal_from_api_key(
@@ -437,7 +434,7 @@ impl AccountsAuthenticator {
             Ok(user_id) => user_id,
             Err(error) => {
                 tracing::error!(%error, "could not verify an API key");
-                return Ok(None);
+                return Err(AuthFailure::Internal);
             }
         };
         let Some(user_id) = user_id else {
@@ -445,13 +442,12 @@ impl AccountsAuthenticator {
             return Err(AuthFailure::InvalidApiKey);
         };
         self.limiter.reset(&bucket);
-        Ok(self
-            .principal(user_id, AuthMethod::ApiKey)
+        self.principal(user_id, AuthMethod::ApiKey)
             .await
-            .unwrap_or_else(|error| {
+            .map_err(|error| {
                 tracing::error!(%error, "could not load the API key's user");
-                None
-            }))
+                AuthFailure::Internal
+            })
     }
 }
 
