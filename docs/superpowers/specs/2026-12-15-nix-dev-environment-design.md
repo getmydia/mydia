@@ -150,3 +150,9 @@ Nix packaging of the `mydia` binary, container images, git hooks, automated `fla
 - **Ports and `env.local` live in `scripts/lib/worktree.sh`.** That makes `dev-pg`, which runs as its own process, see the same overrides.
 - **`agent-env` writes only what the shell changed.** It exports only the variables the dev shell adds or changes, and prints one summary line, which Claude Code adds to the session's context.
 - **CI setup is a local composite action** (`.github/actions/nix-shell`). This branch was verified locally only: actionlint, plus every job's commands run in the dev shell. The repository has no remote yet, so the first GitHub Actions run is still pending.
+- **Changes from the final review:**
+  - TCP logins need a password, generated into `.dev/pg/password` (mode 600). Socket logins stay trust.
+  - `MYDIA_TEST_POSTGRES_URL` is exported only when this worktree's own server is up, so a port collision can never point tests at another worktree's server.
+  - A stale `postmaster.pid` is acted on only when its PID is this data directory's postmaster.
+  - The flake declares Linux systems only.
+  - The env file `agent-env` writes re-derives the per-worktree state when a command runs in a different worktree from the one the session started in.
