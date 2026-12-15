@@ -1,6 +1,8 @@
 //! The Elixir `GET /api/v1/media/:id` (`MydiaWeb.Api.MediaController.show/2`)
 //! with its exact body: `{"data": serialize_media_item(item)}`, or 404
 //! `{"error": "Media item not found"}` for a missing, hidden or malformed id.
+//! A malformed id is 404 on both backends, as Elixir answers on SQLite;
+//! Elixir on Postgres fails the uuid cast and answers 400 instead.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;

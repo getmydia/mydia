@@ -15,7 +15,8 @@ pub const CRASH_REPORTING_ENABLED: SettingDef = SettingDef::new(
 )
 .env(&["CRASH_REPORTING_ENABLED"])
 .default("false")
-.db_over_env();
+.db_over_env()
+.direct_lookup();
 
 pub const FEEDBACK_ENABLED: SettingDef = SettingDef::new(
     "feedback.enabled",
@@ -23,7 +24,8 @@ pub const FEEDBACK_ENABLED: SettingDef = SettingDef::new(
     "Show Send feedback button",
     SettingKind::Bool,
 )
-.default("true");
+.default("true")
+.direct_lookup();
 
 /// `Mydia.UpdateCheck.env_var/0` is `UPDATE_CHECK_ENABLED`; Elixir's page
 /// stores "Updates" rows as `general`.
@@ -34,7 +36,8 @@ pub const UPDATE_CHECK_ENABLED: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["UPDATE_CHECK_ENABLED"])
-.default("true");
+.default("true")
+.direct_lookup();
 
 /// The slice's setting definitions, in the Elixir admin page's order.
 pub fn defs() -> Vec<SettingDef> {

@@ -165,14 +165,15 @@ impl Settings {
 
     /// The legacy API's write: like [`upsert`](Self::upsert) but always
     /// writes, keeps `description` when `None`, and returns whether the row
-    /// was created along with the stored row.
+    /// was created along with the stored row. Like Elixir's
+    /// `ConfigController.perform_update/4` it records no actor: a new row has
+    /// no `updated_by_id` and an update keeps the stored one.
     pub async fn put_legacy(
         &self,
         key: &str,
         raw: &str,
         description: Option<String>,
         category_for_new: &str,
-        actor: Option<Uuid>,
     ) -> Result<(bool, StoredRow), SettingsError> {
         let def = self.writable(key)?;
         validate(def, raw).map_err(|reason| SettingsError::InvalidValue {
@@ -180,7 +181,7 @@ impl Settings {
             reason,
         })?;
         let created = self
-            .write_with_category(def, raw, description, actor, category_for_new)
+            .write_with_category(def, raw, description, Actor::Keep, category_for_new)
             .await?;
         self.reloaded(key).await?;
         let row = self.row(key).await?.ok_or(SettingsError::NoOverride)?;
@@ -292,7 +293,7 @@ impl Settings {
         description: Option<String>,
         actor: Option<Uuid>,
     ) -> Result<bool, SettingsError> {
-        self.write_with_category(def, raw, description, actor, def.category)
+        self.write_with_category(def, raw, description, Actor::Set(actor), def.category)
             .await
     }
 
@@ -302,16 +303,22 @@ impl Settings {
         def: &SettingDef,
         raw: &str,
         description: Option<String>,
-        actor: Option<Uuid>,
+        actor: Actor,
         category: &str,
     ) -> Result<bool, SettingsError> {
         let now = UtcSeconds::new(self.clock.now());
         let existed = self.row(def.key).await?.is_some();
         let mut update = vec![
             config_settings::Column::Value,
-            config_settings::Column::UpdatedById,
             config_settings::Column::UpdatedAt,
         ];
+        let actor = match actor {
+            Actor::Set(actor) => {
+                update.push(config_settings::Column::UpdatedById);
+                actor
+            }
+            Actor::Keep => None,
+        };
         if description.is_some() {
             update.push(config_settings::Column::Description);
         }
@@ -343,6 +350,14 @@ impl Settings {
         });
         Ok(())
     }
+}
+
+/// What a write records in `updated_by_id`.
+enum Actor {
+    /// This user (or none), on insert and update.
+    Set(Option<Uuid>),
+    /// None on insert; an update leaves the stored one.
+    Keep,
 }
 
 fn read_only(def: &SettingDef) -> SettingsError {

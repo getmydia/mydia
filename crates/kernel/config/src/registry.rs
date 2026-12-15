@@ -21,6 +21,10 @@ pub enum SettingKind {
 /// Describes one setting for the admin UI. Build with [`SettingDef::new`]
 /// and the chained setters, usually in a `const`.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent per-key properties, each set by its own const builder"
+)]
 pub struct SettingDef {
     pub key: &'static str,
     /// The stored `config_settings.category` (`"server"`, `"auth"`, ...).
@@ -39,6 +43,10 @@ pub struct SettingDef {
     /// A stored row wins over the environment (Elixir's crash reporting
     /// toggle); such a setting stays editable while its variable is set.
     pub db_over_env: bool,
+    /// An Elixir `Schema.Paths` direct-lookup key: read by key from its
+    /// `config_settings` row, never part of Elixir's runtime config, so the
+    /// legacy `/api/v1/config` API reports no value for it.
+    pub direct_lookup: bool,
 }
 
 impl SettingDef {
@@ -60,6 +68,7 @@ impl SettingDef {
             placeholder: None,
             default: None,
             db_over_env: false,
+            direct_lookup: false,
         }
     }
 
@@ -97,6 +106,12 @@ impl SettingDef {
     #[must_use]
     pub const fn db_over_env(mut self) -> Self {
         self.db_over_env = true;
+        self
+    }
+
+    #[must_use]
+    pub const fn direct_lookup(mut self) -> Self {
+        self.direct_lookup = true;
         self
     }
 

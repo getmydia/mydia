@@ -1207,6 +1207,7 @@ evidence = [
     "mydia-library::detail::legacy_media_show_shape_matches_elixir",
     "mydia-server::library_api::legacy_media_show_404_body",
 ]
+notes = "A malformed id is 404 Media item not found on both backends, as Elixir answers on SQLite; Elixir on Postgres answers 400 {\"errors\": {\"detail\": \"Bad Request\"}} (Ecto cast error). Episodes are ordered by season and number (Elixir preloads them in row order)."
 
 [[entry]]
 id = "route:GET /calendar/feed/:token"

@@ -38,7 +38,8 @@ pub const AUTO_REPAIR_ENABLED: SettingDef = SettingDef::new(
     SettingKind::Bool,
 )
 .env(&["DATABASE_AUTO_REPAIR"])
-.default("true");
+.default("true")
+.direct_lookup();
 
 pub const AUTO_REPAIR_THRESHOLD: SettingDef = SettingDef::new(
     "library.auto_repair_threshold",
@@ -47,7 +48,8 @@ pub const AUTO_REPAIR_THRESHOLD: SettingDef = SettingDef::new(
     SettingKind::Int,
 )
 .env(&["DATABASE_AUTO_REPAIR_THRESHOLD"])
-.default("10");
+.default("10")
+.direct_lookup();
 
 /// The slice's setting definitions, in the Elixir admin page's order.
 pub fn defs() -> Vec<SettingDef> {

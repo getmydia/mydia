@@ -641,7 +641,11 @@ async fn legacy_config_get_put_delete_shapes() {
         assert_eq!(data["description"], "loopback");
         assert_eq!(data["source"], "database");
         assert_eq!(data["updated_at"], "2027-01-15T08:00:00Z");
-        assert!(data["updated_by_id"].is_string());
+        assert_eq!(
+            data["updated_by_id"],
+            Value::Null,
+            "Elixir records no actor"
+        );
 
         let res = app
             .call(
@@ -700,6 +704,139 @@ async fn legacy_config_get_put_delete_shapes() {
             json!({"error": "Cannot delete setting controlled by environment variable. \
                              Remove the environment variable to allow UI/API configuration."})
         );
+    }
+}
+
+/// Elixir's `ConfigController.perform_update/4` never passes `updated_by_id`:
+/// a new row has none and an update keeps the stored one. Found by
+/// `parity replay` (`config_put_minimum_availability`).
+#[tokio::test]
+async fn legacy_put_records_no_actor_like_elixir() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+        let put = |value: &str| json!({"value": value});
+
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/server.host",
+                Some(put("10.0.0.1")),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["data"]["updated_by_id"], Value::Null);
+        let res = app
+            .call("GET", "/api/v1/config/server.host", None, &cookie)
+            .await;
+        assert_eq!(res.body["data"]["updated_by_id"], Value::Null);
+
+        // A row saved from the settings page carries its actor; a legacy
+        // update leaves it.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/server.host",
+                Some(put("10.0.0.2")),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let res = app
+            .call("GET", "/api/v1/config/server.host", None, &cookie)
+            .await;
+        let actor = res.body["data"]["updated_by_id"].clone();
+        assert!(actor.is_string(), "{}", res.body);
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/server.host",
+                Some(put("10.0.0.3")),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["data"]["updated_by_id"], actor);
+        assert_eq!(res.body["data"]["value"], "10.0.0.3");
+    }
+}
+
+/// Elixir's `Schema.Paths` direct-lookup keys are read by key, never merged
+/// into the runtime config the controller flattens and reads: the index does
+/// not list them, `show` has no value or default, and `delete` reports no
+/// new value. Found by `parity replay` (`config_index`).
+#[tokio::test]
+async fn legacy_config_treats_direct_lookup_keys_like_elixir() {
+    const DIRECT: [&str; 5] = [
+        "crash_reporting.enabled",
+        "feedback.enabled",
+        "library.auto_repair_enabled",
+        "library.auto_repair_threshold",
+        "update_check.enabled",
+    ];
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let cookie = app.admin().await;
+
+        let res = app.call("GET", "/api/v1/config", None, &cookie).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let keys: Vec<&str> = res.body["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["key"].as_str().unwrap())
+            .collect();
+        for key in DIRECT {
+            assert!(!keys.contains(&key), "{key} listed: {keys:?}");
+        }
+        assert!(keys.contains(&"server.port"), "{keys:?}");
+
+        for key in DIRECT {
+            let res = app
+                .call("GET", &format!("/api/v1/config/{key}"), None, &cookie)
+                .await;
+            assert_eq!(res.status, StatusCode::OK);
+            assert_eq!(
+                res.body,
+                json!({"data": {"key": key, "source": "default", "default_value": null,
+                                "category": "general", "description": null, "updated_at": null,
+                                "updated_by_id": null, "value": null}}),
+                "{key}"
+            );
+        }
+
+        // A stored row is the source, but still no value.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/crash_reporting.enabled",
+                Some(json!({"value": "true"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let res = app
+            .call(
+                "GET",
+                "/api/v1/config/crash_reporting.enabled",
+                None,
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.body["data"]["source"], "database");
+        assert_eq!(res.body["data"]["value"], Value::Null);
+        let res = app
+            .call(
+                "DELETE",
+                "/api/v1/config/crash_reporting.enabled",
+                None,
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["new_value"], Value::Null);
+        assert!(app.row_keys().await.is_empty());
     }
 }
 

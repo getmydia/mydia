@@ -10,7 +10,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, SecondsFormat, Utc};
 use mydia_config::{SettingDef, Source};
-use mydia_http::auth::{AdminUser, AtLeast};
+use mydia_http::auth::AdminUser;
 use mydia_http::{ApiError, AppState};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -156,7 +156,8 @@ pub(crate) async fn index(
     let mut defs: Vec<&SettingDef> = settings.registry().all().iter().collect();
     defs.sort_by_key(|d| d.key);
     let mut data = Vec::new();
-    for def in defs {
+    // Elixir flattens its runtime config, which direct-lookup keys are not in.
+    for def in defs.into_iter().filter(|d| !d.direct_lookup) {
         let resolved = settings.resolve(def);
         if resolved.value.is_none() {
             continue;
@@ -201,6 +202,16 @@ pub(crate) async fn show(
     let row = settings.row(&key).await?;
     let def = settings.registry().get(&key);
     let (source, value, default) = match def {
+        // Elixir reads the value from its runtime config, which has no such
+        // field, finds no schema default, and maps no variable to the key.
+        Some(def) if def.direct_lookup => {
+            let source = if row.is_some() {
+                Source::Database
+            } else {
+                Source::Default
+            };
+            (source, None, None)
+        }
         Some(def) => {
             let resolved = settings.resolve(def);
             (resolved.source, resolved.value, def.default_value())
@@ -264,7 +275,7 @@ fn param_errors(body: &Value) -> Option<(&'static str, &'static str)> {
 )]
 pub(crate) async fn update(
     State(state): State<AppState>,
-    AtLeast(admin): AdminUser,
+    _admin: AdminUser,
     Path(key): Path<String>,
     body: Option<Json<Value>>,
 ) -> Result<Response, ApiError> {
@@ -287,13 +298,7 @@ pub(crate) async fn update(
         .and_then(Value::as_str)
         .map(str::to_owned);
     let result = settings
-        .put_legacy(
-            &key,
-            value,
-            description,
-            determine_category(&key),
-            Some(admin.user_id),
-        )
+        .put_legacy(&key, value, description, determine_category(&key))
         .await;
     match result {
         Ok((created, row)) => {
@@ -339,7 +344,8 @@ pub(crate) async fn delete(
     match settings.delete_override(&key).await {
         Ok(resolved) => {
             let def = settings.registry().get(&key);
-            let new_value = if def.is_some_and(|d| d.secret) {
+            // A direct-lookup key has no runtime value in Elixir to fall back to.
+            let new_value = if def.is_some_and(|d| d.secret || d.direct_lookup) {
                 Value::Null
             } else {
                 serialize_value(resolved.value)
