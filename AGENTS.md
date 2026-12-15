@@ -27,6 +27,8 @@ A slice is one crate under `crates/features/` owning one product area end to end
 4. Slices are coarse, roughly one per Elixir context group. Avoid many thin slices.
 5. API layers are thin: REST handlers and GraphQL resolvers call the service API and hold no business logic.
 
+Activity log entries (Elixir's `events` table) are published as `mydia_events::activity::ActivityRecord` (topic `activity.record`, audience `Nobody`, so SSE never forwards them); the `system` slice stores them.
+
 Every slice error enum implements `mydia_core::error::Classify`. Inject time through `mydia_core::clock::Clock`.
 
 Settings: a slice declares each key it owns as a `const SettingDef` in `src/settings.rs` (`SettingDef::new(key, stored category, Elixir label, kind).env(..).default(..)`, default copied from Elixir) and returns them from `settings()`; the kernel's `server.*`/`database.*` defs are `mydia_http::kernel_settings()`. Read a value per request with `config.current().typed(&DEF)` (env, database, YAML, kernel default, then the def default); write only through `mydia_settings::Settings`, which reloads the config. As in Elixir, a stored `config_settings` row that does not cast for its kernel section field is skipped with a warning (`Ignoring unusable config_settings row`); an invalid environment value still fails.

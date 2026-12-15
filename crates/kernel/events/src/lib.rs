@@ -9,6 +9,8 @@
 //! `tokio::sync::broadcast`, so a slow subscriber sees `RecvError::Lagged`
 //! instead of slowing publishers down.
 
+pub mod activity;
+
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};

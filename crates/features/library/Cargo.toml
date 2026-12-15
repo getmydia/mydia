@@ -11,6 +11,7 @@ chrono = { workspace = true, features = ["serde"] }
 mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 regex.workspace = true
 sea-orm.workspace = true

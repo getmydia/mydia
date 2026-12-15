@@ -1,38 +1,80 @@
-//! REST under `/api/v1/library`: the movies/TV listing and the sidebar
-//! counts for any signed-in user, restricted to what they may see. Thin:
-//! everything goes through [`Library`]. Filter values are parsed like
+//! REST under `/api/v1/library`: the movies/TV listing, the sidebar counts
+//! and the detail page for any signed-in user, restricted to what they may
+//! see, and the monitoring and category edits for users who may edit media.
+//! Thin: everything goes through [`Library`]. Filter values are parsed like
 //! Elixir's `ListingParams.parse/2`: anything unrecognised is its default.
+//! A malformed or hidden id is 404, like a missing one. Edit routes take
+//! [`EditorUser`], so guests and readonly users get Elixir's 403 body; the
+//! service checks again.
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
 )]
 
-use axum::extract::{Query, State};
-use axum::routing::get;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use mydia_http::auth::CurrentUser;
+use mydia_http::auth::{AtLeast, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState};
-use serde::Deserialize;
-use utoipa::{IntoParams, OpenApi};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::Library;
+use crate::detail::{
+    CastMember, CrewMember, EpisodeDetail, MediaDetail, MediaFileView, Season, Video,
+};
+use crate::edits::{ItemChanges, MonitoringPreset, NewSeasons};
 use crate::hooks::DownloadActivity;
 use crate::listing::{
     Availability, EpisodeCount, LibraryCounts, LibraryRow, ListingPage, ListingQuery, MediaKind,
     Quality, ShowStatus, SortKey, Status,
 };
+use crate::{Library, LibraryError};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/items", get(items))
         .route("/counts", get(counts))
+        .route("/items/batch/monitored", post(batch_monitored))
+        .route("/items/{id}", get(item).patch(update_item))
+        .route("/items/{id}/category/reset", post(reset_category))
+        .route(
+            "/items/{id}/seasons/{season}/monitoring",
+            post(season_monitoring),
+        )
+        .route("/items/{id}/episode-monitoring", post(episode_monitoring))
+        .route("/episodes/{id}", patch(update_episode))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(items, counts),
+    paths(
+        items,
+        counts,
+        item,
+        update_item,
+        reset_category,
+        update_episode,
+        season_monitoring,
+        episode_monitoring,
+        batch_monitored
+    ),
     components(schemas(
+        MediaDetail,
+        CastMember,
+        CrewMember,
+        Video,
+        MediaFileView,
+        Season,
+        EpisodeDetail,
+        NewSeasons,
+        MonitoringPreset,
+        ItemPatch,
+        MonitoredBody,
+        PresetBody,
+        BatchMonitoredBody,
+        Updated,
         ListingPage,
         LibraryRow,
         Availability,
@@ -48,10 +90,10 @@ pub(crate) fn routes() -> Router<AppState> {
 )]
 pub(crate) struct Doc;
 
-/// The library service for a request, with the `downloads` hook when one
-/// is registered.
-fn library(state: &AppState) -> Library {
-    let lib = Library::new(state.db.clone(), state.clock.clone());
+/// The library service for a request, publishing on the app's bus, with
+/// the `downloads` hook when one is registered.
+pub(crate) fn library(state: &AppState) -> Library {
+    let lib = Library::new(state.db.clone(), state.clock.clone()).with_events(state.events.clone());
     match state.services.get::<dyn DownloadActivity>() {
         Some(activity) => lib.with_download_activity(activity),
         None => lib,
@@ -150,4 +192,233 @@ pub(crate) async fn counts(
     CurrentUser(p): CurrentUser,
 ) -> Result<Json<LibraryCounts>, ApiError> {
     Ok(Json(library(&state).counts(&p).await?))
+}
+
+/// A path id; a malformed one is not found.
+fn parse_id(id: &str) -> Result<Uuid, LibraryError> {
+    Uuid::parse_str(id).map_err(|_| LibraryError::NotFound)
+}
+
+/// Item fields to change; absent ones stay.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = LibraryItemPatch)]
+pub(crate) struct ItemPatch {
+    monitored: Option<bool>,
+    monitor_new_seasons: Option<NewSeasons>,
+    /// One of `movie`, `anime_movie`, `cartoon_movie`, `tv_show`,
+    /// `anime_series`, `cartoon_series`; marks the category as set by hand.
+    category: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = LibraryMonitoredBody)]
+pub(crate) struct MonitoredBody {
+    monitored: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = LibraryPresetBody)]
+pub(crate) struct PresetBody {
+    preset: MonitoringPreset,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = LibraryBatchMonitoredBody)]
+pub(crate) struct BatchMonitoredBody {
+    ids: Vec<Uuid>,
+    monitored: bool,
+}
+
+/// How many rows an edit wrote.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryUpdated)]
+pub(crate) struct Updated {
+    updated: u64,
+}
+
+/// A movie or show with its metadata, files and (shows) seasons.
+#[utoipa::path(
+    get,
+    path = "/items/{id}",
+    operation_id = "library_get_item",
+    tag = "library",
+    params(("id" = String, Path, description = "Media item id")),
+    responses(
+        (status = 200, description = "The item", body = MediaDetail),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "No such item, or hidden from the caller")
+    )
+)]
+pub(crate) async fn item(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Json<MediaDetail>, ApiError> {
+    Ok(Json(library(&state).detail(&p, parse_id(&id)?).await?))
+}
+
+/// Changes an item's monitoring or category in one write; returns the item.
+#[utoipa::path(
+    patch,
+    path = "/items/{id}",
+    operation_id = "library_update_item",
+    tag = "library",
+    params(("id" = String, Path, description = "Media item id")),
+    request_body = ItemPatch,
+    responses(
+        (status = 200, description = "The item, changed", body = MediaDetail),
+        (status = 403, description = "May not edit media"),
+        (status = 404, description = "No such item, or hidden from the caller"),
+        (status = 422, description = "Not a valid category")
+    )
+)]
+pub(crate) async fn update_item(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+    Json(patch): Json<ItemPatch>,
+) -> Result<Json<MediaDetail>, ApiError> {
+    let id = parse_id(&id)?;
+    let lib = library(&state);
+    lib.update_item(
+        &p,
+        id,
+        ItemChanges {
+            monitored: patch.monitored,
+            monitor_new_seasons: patch.monitor_new_seasons,
+            category: patch.category,
+        },
+    )
+    .await?;
+    Ok(Json(lib.detail(&p, id).await?))
+}
+
+/// Hands the category back to automatic classification; returns the item.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/category/reset",
+    operation_id = "library_reset_item_category",
+    tag = "library",
+    params(("id" = String, Path, description = "Media item id")),
+    responses(
+        (status = 200, description = "The item", body = MediaDetail),
+        (status = 403, description = "May not edit media"),
+        (status = 404, description = "No such item, or hidden from the caller")
+    )
+)]
+pub(crate) async fn reset_category(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+) -> Result<Json<MediaDetail>, ApiError> {
+    let id = parse_id(&id)?;
+    let lib = library(&state);
+    lib.reset_category(&p, id).await?;
+    Ok(Json(lib.detail(&p, id).await?))
+}
+
+/// Monitors or unmonitors one episode.
+#[utoipa::path(
+    patch,
+    path = "/episodes/{id}",
+    operation_id = "library_update_episode",
+    tag = "library",
+    params(("id" = String, Path, description = "Episode id")),
+    request_body = MonitoredBody,
+    responses(
+        (status = 204, description = "Changed"),
+        (status = 403, description = "May not edit media"),
+        (status = 404, description = "No such episode, or its show is hidden from the caller")
+    )
+)]
+pub(crate) async fn update_episode(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+    Json(body): Json<MonitoredBody>,
+) -> Result<StatusCode, ApiError> {
+    library(&state)
+        .set_episode_monitored(&p, parse_id(&id)?, body.monitored)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Monitors or unmonitors every episode of a season.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/seasons/{season}/monitoring",
+    operation_id = "library_set_season_monitoring",
+    tag = "library",
+    params(
+        ("id" = String, Path, description = "Media item id"),
+        ("season" = i32, Path, description = "Season number")
+    ),
+    request_body = MonitoredBody,
+    responses(
+        (status = 200, description = "Episodes written", body = Updated),
+        (status = 403, description = "May not edit media"),
+        (status = 404, description = "No such item, or hidden from the caller")
+    )
+)]
+pub(crate) async fn season_monitoring(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path((id, season)): Path<(String, i32)>,
+    Json(body): Json<MonitoredBody>,
+) -> Result<Json<Updated>, ApiError> {
+    let updated = library(&state)
+        .set_season_monitored(&p, parse_id(&id)?, season, body.monitored)
+        .await?;
+    Ok(Json(Updated { updated }))
+}
+
+/// Rewrites every episode's monitoring from a preset (TV shows).
+#[utoipa::path(
+    post,
+    path = "/items/{id}/episode-monitoring",
+    operation_id = "library_apply_episode_monitoring",
+    tag = "library",
+    params(("id" = String, Path, description = "Media item id")),
+    request_body = PresetBody,
+    responses(
+        (status = 200, description = "Episodes written", body = Updated),
+        (status = 403, description = "May not edit media"),
+        (status = 404, description = "No such item, or hidden from the caller"),
+        (status = 422, description = "Not a TV show")
+    )
+)]
+pub(crate) async fn episode_monitoring(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Path(id): Path<String>,
+    Json(body): Json<PresetBody>,
+) -> Result<Json<Updated>, ApiError> {
+    let updated = library(&state)
+        .apply_episode_monitoring(&p, parse_id(&id)?, body.preset)
+        .await?;
+    Ok(Json(Updated { updated }))
+}
+
+/// Monitors or unmonitors several items; ones the caller may not see are
+/// skipped.
+#[utoipa::path(
+    post,
+    path = "/items/batch/monitored",
+    operation_id = "library_set_items_monitored",
+    tag = "library",
+    request_body = BatchMonitoredBody,
+    responses(
+        (status = 200, description = "Items written", body = Updated),
+        (status = 403, description = "May not edit media")
+    )
+)]
+pub(crate) async fn batch_monitored(
+    State(state): State<AppState>,
+    AtLeast(p): EditorUser,
+    Json(body): Json<BatchMonitoredBody>,
+) -> Result<Json<Updated>, ApiError> {
+    let updated = library(&state)
+        .set_items_monitored(&p, &body.ids, body.monitored)
+        .await?;
+    Ok(Json(Updated { updated }))
 }

@@ -124,20 +124,41 @@ impl App {
     }
 
     async fn session(&self, username: &str, role: Role) -> String {
-        Accounts::new(
+        self.restricted_session(username, role, None).await
+    }
+
+    /// A signed-in user limited to `categories` when given.
+    async fn restricted_session(
+        &self,
+        username: &str,
+        role: Role,
+        categories: Option<&[&str]>,
+    ) -> String {
+        let accounts = Accounts::new(
             self.state.db.clone(),
             self.state.clock.clone(),
             self.state.events.clone(),
-        )
-        .create_user(NewUser {
-            username: username.to_owned(),
-            email: format!("{username}@example.com"),
-            display_name: None,
-            role,
-            password: Some("password1".to_owned()),
-        })
-        .await
-        .unwrap();
+        );
+        let user = accounts
+            .create_user(NewUser {
+                username: username.to_owned(),
+                email: format!("{username}@example.com"),
+                display_name: None,
+                role,
+                password: Some("password1".to_owned()),
+            })
+            .await
+            .unwrap();
+        if let Some(categories) = categories {
+            accounts
+                .set_restrictions(
+                    user.id,
+                    categories.iter().map(|c| (*c).to_owned()).collect(),
+                    None,
+                )
+                .await
+                .unwrap();
+        }
         let (status, body, cookie) = self
             .call(
                 "POST",
@@ -267,5 +288,179 @@ async fn library_api_lists_counts_and_uses_the_download_hook() {
 
         let (status, _, _) = app.call("GET", "/api/v1/library/items", None, &user).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "type is required");
+    }
+}
+
+#[tokio::test]
+async fn legacy_media_show_404_body() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let db = app.state.db.clone();
+        let film = movie(&db, "Film", Some(r#"{"poster_path":"/p.jpg"}"#)).await;
+        let path = format!("/api/v1/media/{film}");
+
+        let (status, body, _) = app.call("GET", &path, None, "").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{backend:?}");
+        assert_eq!(body["error"], "Unauthorized");
+
+        let user = app.session("viewer", Role::Readonly).await;
+        let (status, body, _) = app.call("GET", &path, None, &user).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["id"], film.to_string());
+        assert_eq!(
+            body["data"]["poster_url"],
+            "https://image.tmdb.org/t/p/w500/p.jpg"
+        );
+        assert_eq!(body["data"]["episodes"], json!([]));
+
+        let missing = format!("/api/v1/media/{}", Uuid::new_v4());
+        for path in [missing.as_str(), "/api/v1/media/not-a-uuid"] {
+            let (status, body, _) = app.call("GET", path, None, &user).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(body, json!({"error": "Media item not found"}));
+        }
+
+        let kid = app
+            .restricted_session("kid", Role::User, Some(&["anime_movie"]))
+            .await;
+        let (status, body, _) = app.call("GET", &path, None, &kid).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({"error": "Media item not found"}));
+    }
+}
+
+#[tokio::test]
+async fn library_detail_and_edit_routes() {
+    for backend in backends() {
+        let app = App::new(backend, &[]).await;
+        let db = app.state.db.clone();
+        let film = movie(&db, "Film", Some(r#"{"overview":"O"}"#)).await;
+        let show = Uuid::new_v4();
+        let ep = Uuid::new_v4();
+        execute_all(
+            &db,
+            &[
+                &format!(
+                    "INSERT INTO media_items (id, type, title, category, monitored, inserted_at, updated_at) \
+                     VALUES ('{show}', 'tv_show', 'Show', 'tv_show', TRUE, '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO episodes (id, media_item_id, season_number, episode_number, air_date, monitored, inserted_at, updated_at) \
+                     VALUES ('{ep}', '{show}', 1, 1, '2020-01-01', TRUE, '{TS}', '{TS}')"
+                ),
+            ],
+        )
+        .await;
+        let item = format!("/api/v1/library/items/{film}");
+
+        let (status, _, _) = app.call("GET", &item, None, "").await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let viewer = app.session("viewer", Role::Readonly).await;
+        let (status, body, _) = app.call("GET", &item, None, &viewer).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["title"], "Film");
+        assert_eq!(body["type"], "movie");
+        assert_eq!(body["overview"], "O");
+        assert_eq!(body["seasons"], json!([]));
+        let (status, body, _) = app
+            .call("PATCH", &item, Some(json!({"monitored": false})), &viewer)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(
+            body,
+            json!({"error": "Forbidden", "message": "You do not have permission to access this resource"})
+        );
+        let (status, _, _) = app
+            .call("GET", "/api/v1/library/items/nope", None, &viewer)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let editor = app.session("editor", Role::User).await;
+        let mut events = app.state.events.subscribe::<mydia_library::ItemUpdated>();
+        let (status, body, _) = app
+            .call(
+                "PATCH",
+                &item,
+                Some(json!({"monitored": false, "category": "anime_movie"})),
+                &editor,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["monitored"], false);
+        assert_eq!(body["category"], "anime_movie");
+        assert_eq!(body["category_override"], true);
+        assert_eq!(events.try_recv().unwrap().id, film);
+        let (status, body, _) = app
+            .call("PATCH", &item, Some(json!({"category": "music"})), &editor)
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        let (status, body, _) = app
+            .call("POST", &format!("{item}/category/reset"), None, &editor)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["category_override"], false);
+        assert_eq!(body["category"], "anime_movie");
+
+        let (status, body, _) = app
+            .call(
+                "POST",
+                &format!("/api/v1/library/items/{show}/episode-monitoring"),
+                Some(json!({"preset": "none"})),
+                &editor,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, json!({"updated": 1}));
+        let (status, body, _) = app
+            .call(
+                "POST",
+                &format!("/api/v1/library/items/{show}/seasons/1/monitoring"),
+                Some(json!({"monitored": true})),
+                &editor,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, json!({"updated": 1}));
+        let (status, body, _) = app
+            .call(
+                "PATCH",
+                &format!("/api/v1/library/episodes/{ep}"),
+                Some(json!({"monitored": false})),
+                &editor,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let (_, body, _) = app
+            .call(
+                "GET",
+                &format!("/api/v1/library/items/{show}"),
+                None,
+                &editor,
+            )
+            .await;
+        assert_eq!(body["seasons"][0]["episodes"][0]["monitored"], false);
+        assert_eq!(body["seasons"][0]["episodes"][0]["status"], "missing");
+
+        // A restricted editor: hidden items are not found, the batch skips them.
+        let kid = app
+            .restricted_session("kid", Role::User, Some(&["tv_show"]))
+            .await;
+        let (status, _, _) = app.call("GET", &item, None, &kid).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _, _) = app
+            .call("PATCH", &item, Some(json!({"monitored": true})), &kid)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, body, _) = app
+            .call(
+                "POST",
+                "/api/v1/library/items/batch/monitored",
+                Some(json!({"ids": [film, show], "monitored": false})),
+                &kid,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, json!({"updated": 1}));
     }
 }

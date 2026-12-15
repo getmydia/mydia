@@ -3,7 +3,7 @@
 
 mod query;
 mod sort;
-mod status;
+pub(crate) mod status;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -295,7 +295,10 @@ impl Library {
         })
     }
 
-    async fn active_downloads(&self, item_ids: &[Uuid]) -> Result<ActiveDownloads, LibraryError> {
+    pub(crate) async fn active_downloads(
+        &self,
+        item_ids: &[Uuid],
+    ) -> Result<ActiveDownloads, LibraryError> {
         match &self.activity {
             Some(hook) => hook
                 .active(item_ids)

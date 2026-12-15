@@ -416,6 +416,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/episodes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Monitors or unmonitors one episode. */
+        patch: operations["library_update_episode"];
+        trace?: never;
+    };
     "/api/v1/library/items": {
         parameters: {
             query?: never;
@@ -428,6 +445,115 @@ export interface paths {
          *     resolutions, size and episode counts, plus figures over every match.
          */
         get: operations["library_list_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/batch/monitored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Monitors or unmonitors several items; ones the caller may not see are
+         *     skipped.
+         */
+        post: operations["library_set_items_monitored"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A movie or show with its metadata, files and (shows) seasons. */
+        get: operations["library_get_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes an item's monitoring or category in one write; returns the item. */
+        patch: operations["library_update_item"];
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/category/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hands the category back to automatic classification; returns the item. */
+        post: operations["library_reset_item_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/episode-monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rewrites every episode's monitoring from a preset (TV shows). */
+        post: operations["library_apply_episode_monitoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/seasons/{season}/monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Monitors or unmonitors every episode of a season. */
+        post: operations["library_set_season_monitoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A media item with its episodes, in Elixir's shape. Items the caller may
+         *     not see are not found.
+         */
+        get: operations["library_get_legacy_media"];
         put?: never;
         post?: never;
         delete?: never;
@@ -738,12 +864,44 @@ export interface components {
             monitored: boolean;
             state: components["schemas"]["LibraryStatus"];
         };
+        LibraryBatchMonitoredBody: {
+            ids: string[];
+            monitored: boolean;
+        };
+        LibraryCastMember: {
+            character?: string | null;
+            name: string;
+            profile_path?: string | null;
+            /** Format: int64 */
+            tmdb_person_id?: number | null;
+        };
         /** @description Movie and show counts a principal can see. */
         LibraryCounts: {
             /** Format: int64 */
             movies: number;
             /** Format: int64 */
             tv_shows: number;
+        };
+        LibraryCrewMember: {
+            job: string;
+            name: string;
+        };
+        LibraryEpisode: {
+            /** Format: date */
+            air_date?: string | null;
+            /** Format: int32 */
+            episode_number: number;
+            files: components["schemas"]["LibraryMediaFile"][];
+            /** Format: uuid */
+            id: string;
+            monitored: boolean;
+            overview?: string | null;
+            /** Format: int32 */
+            season_number: number;
+            /** @description `downloaded`, `tba`, `upcoming`, `downloading` or `missing`. */
+            status: components["schemas"]["LibraryStatus"];
+            still_path?: string | null;
+            title?: string | null;
         };
         /**
          * @description A show's x/y episode count: of the expected episodes (aired, or already
@@ -755,11 +913,122 @@ export interface components {
             /** Format: int64 */
             expected: number;
         };
+        /** @description Item fields to change; absent ones stay. */
+        LibraryItemPatch: {
+            /**
+             * @description One of `movie`, `anime_movie`, `cartoon_movie`, `tv_show`,
+             *     `anime_series`, `cartoon_series`; marks the category as set by hand.
+             */
+            category?: string | null;
+            monitor_new_seasons?: null | components["schemas"]["LibraryNewSeasons"];
+            monitored?: boolean | null;
+        };
+        /**
+         * @description A media item with what its detail page shows. Image fields are paths
+         *     (TMDB paths or full URLs); the client builds the URLs.
+         */
+        LibraryMediaDetail: {
+            /** @description The listing's availability rules. */
+            availability: components["schemas"]["LibraryAvailability"];
+            backdrop_path?: string | null;
+            /** @description The first six cast members. */
+            cast: components["schemas"]["LibraryCastMember"][];
+            category?: string | null;
+            /**
+             * @description Whether the category was set by hand (automatic reclassification
+             *     leaves it alone).
+             */
+            category_override: boolean;
+            content_rating?: string | null;
+            /** @description Up to six directors, writers and producers, without duplicates. */
+            crew: components["schemas"]["LibraryCrewMember"][];
+            /** @description The item's own files (not its episodes'), trashed ones left out. */
+            files: components["schemas"]["LibraryMediaFile"][];
+            /** Format: date */
+            first_air_date?: string | null;
+            /** @description Genre names (`metadata.genres` holds strings or `{name}` objects). */
+            genres: string[];
+            /** Format: uuid */
+            id: string;
+            /** @description The item's `imdb_id`, else `metadata.imdb_id`. */
+            imdb_id?: string | null;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /**
+             * @description `all` or `none`: whether seasons that do not exist yet arrive
+             *     monitored (TV shows).
+             */
+            monitor_new_seasons?: string | null;
+            monitored: boolean;
+            original_title?: string | null;
+            overview?: string | null;
+            /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
+            poster_path?: string | null;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            /** Format: date */
+            release_date?: string | null;
+            /**
+             * Format: int64
+             * @description Minutes.
+             */
+            runtime?: number | null;
+            /** @description TV shows: seasons, newest first. Empty for movies. */
+            seasons: components["schemas"]["LibrarySeason"][];
+            /** @description The provider's status string (`Returning Series`, `Released`, ...). */
+            status?: string | null;
+            title: string;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            type: components["schemas"]["LibraryMediaKind"];
+            /** Format: date-time */
+            updated_at: string;
+            /** @description `YouTube` videos with a key. */
+            videos: components["schemas"]["LibraryVideo"][];
+            /** Format: double */
+            vote_average?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description A media file that is not in the trash. */
+        LibraryMediaFile: {
+            audio_codec?: string | null;
+            codec?: string | null;
+            /** @description Set on extras (trailers, featurettes); `null` on versions. */
+            extra_kind?: string | null;
+            hdr_format?: string | null;
+            /** Format: uuid */
+            id: string;
+            path?: string | null;
+            relative_path?: string | null;
+            resolution?: string | null;
+            /** Format: int64 */
+            size?: number | null;
+        };
         /**
          * @description `movie` or `tv_show`.
          * @enum {string}
          */
         LibraryMediaKind: "movie" | "tv_show";
+        LibraryMonitoredBody: {
+            monitored: boolean;
+        };
+        /**
+         * @description Elixir `Monitoring.@monitoring_presets`. Every preset but `none` leaves
+         *     season 0 (specials) unmonitored.
+         * @enum {string}
+         */
+        LibraryMonitoringPreset: "all" | "missing" | "existing" | "future" | "none";
+        /**
+         * @description Whether seasons that do not exist yet arrive monitored
+         *     (`media_items.monitor_new_seasons`).
+         * @enum {string}
+         */
+        LibraryNewSeasons: "all" | "none";
         /** @description A library path as the admin page and library listings show it. */
         LibraryPath: {
             auto_import: boolean;
@@ -850,6 +1119,9 @@ export interface components {
             label: string;
             type: string;
         };
+        LibraryPresetBody: {
+            preset: components["schemas"]["LibraryMonitoringPreset"];
+        };
         /**
          * @description The quality filter values Elixir's listing offers, matched by height.
          * @enum {string}
@@ -895,6 +1167,25 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description One season of a show. */
+        LibrarySeason: {
+            /**
+             * Format: int64
+             * @description Episodes with a file.
+             */
+            available: number;
+            /** @description Newest first. */
+            episodes: components["schemas"]["LibraryEpisode"][];
+            /** Format: int32 */
+            season_number: number;
+            /**
+             * Format: int64
+             * @description Bytes of the season's files, each file counted once.
+             */
+            size: number;
+            /** Format: int64 */
+            total: number;
+        };
         /**
          * @description The 16 sort keys Elixir's listing accepts (`LibraryLisitng.sort_keys/0`).
          *     Anything else sorts by title, A to Z.
@@ -906,6 +1197,18 @@ export interface components {
          * @enum {string}
          */
         LibraryStatus: "missing" | "partial" | "downloaded" | "downloading" | "upcoming" | "tba";
+        /** @description How many rows an edit wrote. */
+        LibraryUpdated: {
+            /** Format: int64 */
+            updated: number;
+        };
+        LibraryVideo: {
+            /** @description The `YouTube` video id. */
+            key: string;
+            name?: string | null;
+            official?: boolean | null;
+            type?: string | null;
+        };
         /** @description One page of the listing, with figures over every match. */
         ListingPage: {
             /**
@@ -2114,6 +2417,45 @@ export interface operations {
             };
         };
     };
+    library_update_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryMonitoredBody"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such episode, or its show is hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_list_items: {
         parameters: {
             query: {
@@ -2163,6 +2505,287 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_set_items_monitored: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBatchMonitoredBody"];
+            };
+        };
+        responses: {
+            /** @description Items written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMediaDetail"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_update_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryItemPatch"];
+            };
+        };
+        responses: {
+            /** @description The item, changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMediaDetail"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid category */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_reset_item_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMediaDetail"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_apply_episode_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPresetBody"];
+            };
+        };
+        responses: {
+            /** @description Episodes written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a TV show */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_set_season_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+                /** @description Season number */
+                season: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryMonitoredBody"];
+            };
+        };
+        responses: {
+            /** @description Episodes written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_legacy_media: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{"data": {...}}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Media item not found"}` */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

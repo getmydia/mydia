@@ -2988,6 +2988,7 @@ dependencies = [
  "mydia-config",
  "mydia-core",
  "mydia-db",
+ "mydia-events",
  "mydia-http",
  "regex",
  "sea-orm",

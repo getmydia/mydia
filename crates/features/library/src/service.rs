@@ -7,6 +7,7 @@ use mydia_core::clock::Clock;
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::DbUuid;
 use mydia_db::{Db, DbError};
+use mydia_events::EventBus;
 use sea_orm::{
     ColumnTrait as _, EntityTrait as _, PaginatorTrait as _, QueryFilter as _, QuerySelect as _,
 };
@@ -24,6 +25,15 @@ pub enum LibraryError {
     /// The download activity hook failed.
     #[error("download activity: {0}")]
     DownloadActivity(String),
+    /// No such item or episode, or the principal may not see it.
+    #[error("Media item not found")]
+    NotFound,
+    /// The principal may not edit media.
+    #[error("You do not have permission to edit media")]
+    Forbidden,
+    /// A value was refused (the message says why).
+    #[error("{0}")]
+    Invalid(String),
 }
 
 impl From<sea_orm::DbErr> for LibraryError {
@@ -37,6 +47,9 @@ impl Classify for LibraryError {
         match self {
             LibraryError::Db(err) => err.kind(),
             LibraryError::DownloadActivity(_) => ErrorKind::Internal,
+            LibraryError::NotFound => ErrorKind::NotFound,
+            LibraryError::Forbidden => ErrorKind::Forbidden,
+            LibraryError::Invalid(_) => ErrorKind::Invalid,
         }
     }
 }
@@ -47,6 +60,7 @@ pub struct Library {
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) activity: Option<Arc<dyn DownloadActivity>>,
+    pub(crate) events: Option<EventBus>,
 }
 
 impl Library {
@@ -55,7 +69,16 @@ impl Library {
             db,
             clock,
             activity: None,
+            events: None,
         }
+    }
+
+    /// Publishes edit events (`ItemUpdated`, audit `ActivityRecord`s) on
+    /// `events`. Without a bus, edits publish nothing.
+    #[must_use]
+    pub fn with_events(mut self, events: EventBus) -> Self {
+        self.events = Some(events);
+        self
     }
 
     /// Uses `activity` for download state (the listing's `downloading`

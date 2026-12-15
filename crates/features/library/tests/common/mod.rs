@@ -131,6 +131,50 @@ impl File {
     }
 }
 
+/// An episode to insert. `monitored` defaults to `TRUE`.
+#[derive(Debug, Clone)]
+pub struct Episode {
+    pub season: i32,
+    pub number: i32,
+    pub title: Option<String>,
+    pub air_date: Option<String>,
+    pub monitored: bool,
+    pub metadata: Option<Value>,
+}
+
+impl Episode {
+    pub fn new(season: i32, number: i32) -> Episode {
+        Episode {
+            season,
+            number,
+            title: None,
+            air_date: None,
+            monitored: true,
+            metadata: None,
+        }
+    }
+
+    pub fn title(mut self, t: &str) -> Episode {
+        self.title = Some(t.to_owned());
+        self
+    }
+
+    pub fn aired(mut self, date: &str) -> Episode {
+        self.air_date = Some(date.to_owned());
+        self
+    }
+
+    pub fn monitored(mut self, m: bool) -> Episode {
+        self.monitored = m;
+        self
+    }
+
+    pub fn metadata(mut self, m: Value) -> Episode {
+        self.metadata = Some(m);
+        self
+    }
+}
+
 fn text(v: Option<&str>) -> String {
     v.map_or_else(
         || "NULL".to_owned(),
@@ -205,7 +249,7 @@ impl Fixture<'_> {
         self.insert_item("tv_show", &item).await
     }
 
-    /// An episode of `show`, numbered in insertion order within season 1.
+    /// Episode `number` of season 1 of `show`.
     pub async fn insert_episode(
         &self,
         show: Uuid,
@@ -213,13 +257,25 @@ impl Fixture<'_> {
         air_date: Option<&str>,
         monitored: bool,
     ) -> Uuid {
+        let mut ep = Episode::new(1, number).monitored(monitored);
+        ep.air_date = air_date.map(str::to_owned);
+        self.insert_episode_with(show, &ep).await
+    }
+
+    /// An episode of `show` with every field from `ep`.
+    pub async fn insert_episode_with(&self, show: Uuid, ep: &Episode) -> Uuid {
         let id = Uuid::new_v4();
+        let metadata = ep.metadata.as_ref().map(Value::to_string);
         self.exec(&format!(
-            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, air_date, \
-             monitored, inserted_at, updated_at) \
-             VALUES ('{id}', '{show}', 1, {number}, {}, {}, '{TS}', '{TS}')",
-            text(air_date),
-            boolean(Some(monitored)),
+            "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, \
+             air_date, metadata, monitored, inserted_at, updated_at) \
+             VALUES ('{id}', '{show}', {}, {}, {}, {}, {}, {}, '{TS}', '{TS}')",
+            ep.season,
+            ep.number,
+            text(ep.title.as_deref()),
+            text(ep.air_date.as_deref()),
+            text(metadata.as_deref()),
+            boolean(Some(ep.monitored)),
         ))
         .await;
         id

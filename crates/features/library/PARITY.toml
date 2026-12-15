@@ -1202,7 +1202,11 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/v1/media/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::detail::legacy_media_show_shape_matches_elixir",
+    "mydia-server::library_api::legacy_media_show_404_body",
+]
 
 [[entry]]
 id = "route:GET /calendar/feed/:token"
