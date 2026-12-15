@@ -9,14 +9,24 @@ async function setMonitored(request: APIRequestContext, monitored: boolean) {
   expect(res.ok()).toBe(true);
 }
 
+const feedResponse = (page: import("@playwright/test").Page, query: RegExp) =>
+  page.waitForResponse((r) => r.url().includes("/api/v1/system/activity") && query.test(r.url()) && r.ok());
+
 test("activity_lists_media_update", async ({ page }) => {
+  const loaded = feedResponse(page, /offset=0/);
   await page.goto("/activity");
+  await loaded;
   await expect(page.getByRole("heading", { name: "Activity Feed" })).toBeVisible();
   const feed = page.getByRole("list", { name: "Activity Feed" });
   const row = feed.getByRole("listitem").filter({ hasText: "Updated: The Matrix, monitoring disabled (Monitoring)" });
   const before = await row.count();
 
-  // Recorded through the API while the page is open: it arrives live, on top.
+  // Recorded through the API while the page is open: it arrives live, on top,
+  // with no reload or refetch of the feed.
+  let refetched = false;
+  page.on("request", (r) => {
+    if (r.url().includes("/api/v1/system/activity")) refetched = true;
+  });
   await setMonitored(page.request, false);
   try {
     await expect(row).toHaveCount(before + 1);
@@ -24,13 +34,17 @@ test("activity_lists_media_update", async ({ page }) => {
     await expect(top).toContainText("Updated: The Matrix, monitoring disabled (Monitoring)");
     await expect(top).toContainText("User");
     await expect(top).toContainText("just now");
+    expect(refetched).toBe(false);
     await top.getByText("View changes").click();
     await expect(top.getByRole("row", { name: "Monitoring monitored not monitored" })).toBeVisible();
 
     // Filters live in the URL and re-query the server.
     const group = page.getByRole("group", { name: "Category" });
+    const errors = feedResponse(page, /category=errors/);
     await group.getByRole("button", { name: "Errors" }).click();
+    await errors;
     await expect(page).toHaveURL(/[?&]category=errors/);
+    await expect(group.getByRole("button", { name: "Errors" })).toHaveAttribute("aria-pressed", "true");
     await expect(row).toHaveCount(0);
     await group.getByRole("button", { name: "Media" }).click();
     await expect(page).toHaveURL(/[?&]category=media/);

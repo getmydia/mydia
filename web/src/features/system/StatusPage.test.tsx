@@ -93,3 +93,35 @@ test("status_refreshes_every_five_seconds", async () => {
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   expect(await screen.findByText("2d 5h")).toBeInTheDocument();
 });
+
+test("status_shows_loading_then_flags_a_failed_path_count", async () => {
+  stubApi({
+    ...base([status()]),
+    "GET /api/v1/settings/library-paths": { status: 500, body: { error: { code: "internal", message: "boom" } } },
+  });
+  // Hold the status reply until the loading state has been seen.
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  const stubbed = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: Request) => {
+    if (new URL(input.url).pathname === "/api/v1/system/status") await gate;
+    return stubbed(input);
+  });
+  renderApp("/admin/status");
+  expect(await screen.findByLabelText("Loading...")).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Database" })).not.toBeInTheDocument();
+  release();
+  const config = await screen.findByRole("region", { name: "Configuration" });
+  const paths = within(config).getByText("Library Paths").closest<HTMLElement>(".stat")!;
+  expect(await within(paths).findByText("An error occurred")).toBeInTheDocument();
+  expect(paths).toHaveTextContent("—");
+  expect(screen.queryByLabelText("Loading...")).not.toBeInTheDocument();
+});
+
+test("status_guards_a_missing_postgres_host", async () => {
+  stubApi(base([status({ database: { adapter: "postgres", path: null, exists: null, hostname: null, port: 5432, database: "mydia" } })]));
+  renderApp("/admin/status");
+  const db = await screen.findByRole("region", { name: "Database" });
+  expect(within(db).queryByText(":5432")).not.toBeInTheDocument();
+  expect(within(db).getByText("—")).toBeInTheDocument();
+});

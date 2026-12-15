@@ -48,7 +48,7 @@ evidence = [
     "system.spec.ts::non_admin_redirected_from_admin_pages",
     "library.spec.ts::toggle_episode_monitoring_and_see_activity",
 ]
-notes = "Expandable details are ported for media_item.updated only; the search and job.failed breakdowns come with the slices that record those events."
+notes = "Expandable details are ported for media_item.updated only; the search and job.failed breakdowns come with the slices that record those events. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
 
 [[entry]]
 id = "page:/admin/dashboard"
@@ -65,7 +65,7 @@ evidence = [
     "system.spec.ts::status_page_shows_database",
     "system.spec.ts::non_admin_redirected_from_admin_pages",
 ]
-notes = "No Elixir version stat. Download client and indexer counts show a dash until their slices exist; the stuck-upgrades alert, the update-available badge and the version link to /changelog arrive with their owners."
+notes = "No Elixir version stat, and no admin hub tab strip (#admin-page-tabs / #admin-page-switcher) across the System hub pages. Download client and indexer counts show a dash until their slices exist; the stuck-upgrades alert, the update-available badge and the version link to /changelog arrive with their owners."
 
 [[entry]]
 id = "page:/changelog"

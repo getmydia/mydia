@@ -90,7 +90,20 @@ const Code = ({ children }: { children: ReactNode }) => (
 );
 
 /** A configuration count; `null` (a slice not ported yet) shows "—" without a description. */
-function CountStat({ icon, title, count, empty }: { icon: IconName; title: string; count: number | null | undefined; empty: string }) {
+function CountStat({
+  icon,
+  title,
+  count,
+  empty,
+  failed = false,
+}: {
+  icon: IconName;
+  title: string;
+  count: number | null | undefined;
+  empty: string;
+  /** The count could not be loaded. */
+  failed?: boolean;
+}) {
   const t = useT();
   const known = typeof count === "number";
   return (
@@ -100,7 +113,11 @@ function CountStat({ icon, title, count, empty }: { icon: IconName; title: strin
       </div>
       <div className="stat-title">{title}</div>
       <div className="stat-value text-xl">{known ? count : "—"}</div>
-      {known && <div className="stat-desc">{count === 0 ? empty : t("Configured")}</div>}
+      {failed ? (
+        <div className="stat-desc text-error">{t("An error occurred")}</div>
+      ) : (
+        known && <div className="stat-desc">{count === 0 ? empty : t("Configured")}</div>
+      )}
     </div>
   );
 }
@@ -132,6 +149,7 @@ export function StatusPage() {
           {t("System")}
         </h1>
       </div>
+      {status.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
       {status.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
@@ -168,9 +186,7 @@ export function StatusPage() {
                       <span className="badge badge-info badge-sm">PostgreSQL</span>
                     </Row>
                     <Row label={t("Host")} stacked>
-                      <Code>
-                        {db.hostname}:{db.port}
-                      </Code>
+                      <Code>{db.hostname ? `${db.hostname}:${db.port ?? ""}` : "—"}</Code>
                     </Row>
                     <Row label={t("Database")} stacked>
                       <Code>{db.database}</Code>
@@ -205,7 +221,13 @@ export function StatusPage() {
 
           <Section id="status-configuration" title={t("Configuration")} icon="adjustments-horizontal">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <CountStat icon="folder" title={t("Library Paths")} count={paths.data?.length} empty={t("No paths configured")} />
+              <CountStat
+                icon="folder"
+                title={t("Library Paths")}
+                count={paths.data?.length}
+                empty={t("No paths configured")}
+                failed={paths.isError}
+              />
               <CountStat
                 icon="arrow-down-tray"
                 title={t("Download Clients")}

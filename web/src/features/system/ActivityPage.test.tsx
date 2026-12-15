@@ -178,18 +178,21 @@ test("live_event_prepended_when_matching_filters", async () => {
   // Another category, and a feed-hidden type: both dropped.
   act(() => live({ id: "00000000-0000-4000-8000-0000000000b1", category: "downloads", type: "download.completed", metadata: { title: "Elsewhere" } }));
   act(() => live({ id: "00000000-0000-4000-8000-0000000000b2", type: "smart_space.run", metadata: { title: "Hidden" } }));
-  // A match goes on top.
+  // A match goes on top. Once it shows, the two before it have been handled too.
   act(() => live({ id: "00000000-0000-4000-8000-0000000000b3", type: "media_item.added", metadata: { title: "Akira", media_type: "movie" } }));
 
-  await waitFor(() => expect(feedRows()).toHaveLength(2));
-  expect(feedRows()[0]).toHaveTextContent("Added to library: Akira (movie)");
+  await waitFor(() => expect(feedRows()[0]).toHaveTextContent("Added to library: Akira (movie)"));
   expect(feedRows()[0]).toHaveTextContent("just now");
+  expect(feedRows()).toHaveLength(2);
   expect(screen.queryByText(/Elsewhere/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Hidden/)).not.toBeInTheDocument();
 
-  // The same event twice is shown once.
+  // The same event twice is shown once: a later match lands on top of a single Akira row.
   act(() => live({ id: "00000000-0000-4000-8000-0000000000b3", type: "media_item.added", metadata: { title: "Akira", media_type: "movie" } }));
-  expect(feedRows()).toHaveLength(2);
+  act(() => live({ id: "00000000-0000-4000-8000-0000000000b4", type: "media_item.removed", metadata: { title: "Dune" } }));
+  await waitFor(() => expect(feedRows()[0]).toHaveTextContent("Removed from library: Dune"));
+  expect(feedRows()).toHaveLength(3);
+  expect(screen.getAllByText("Added to library: Akira (movie)")).toHaveLength(1);
 });
 
 test("live_events_do_not_match_yesterday", async () => {
@@ -197,10 +200,13 @@ test("live_events_do_not_match_yesterday", async () => {
   stubApi(base({ "GET /api/v1/system/activity": page([]) }));
   renderApp("/activity?date=yesterday");
   await screen.findByText("No events found");
-  act(() =>
-    FakeEventSource.last!.emit("activity.created", {
-      payload: { event: activity({ inserted_at: new Date().toISOString() }) },
-    }),
-  );
-  expect(screen.getByText("No events found")).toBeInTheDocument();
+  const emit = (over: Record<string, unknown>) =>
+    act(() => FakeEventSource.last!.emit("activity.created", { payload: { event: activity(over) } }));
+  // Recorded now: not yesterday.
+  emit({ inserted_at: new Date().toISOString(), metadata: { title: "Today" } });
+  // Recorded a day ago: yesterday, so it shows; by then the first one has been handled.
+  emit({ id: "00000000-0000-4000-8000-0000000000b5", inserted_at: new Date(Date.now() - 86_400_000).toISOString(), metadata: { title: "Yesterday's" } });
+  await screen.findByText("Updated: Yesterday's");
+  expect(feedRows()).toHaveLength(1);
+  expect(screen.queryByText("Updated: Today")).not.toBeInTheDocument();
 });

@@ -1,4 +1,4 @@
-import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
 import { api } from "../../api/client";
@@ -341,6 +341,8 @@ export function ActivityPage() {
       return data;
     },
     getNextPageParam: (last, pages) => (last.has_more ? pages.length * PAGE_SIZE : undefined),
+    // Keep the chips and rows on screen while a new filter loads.
+    placeholderData: keepPreviousData,
   });
 
   // A live entry goes on top when it matches the filters (`stream_insert(at: 0)`).
