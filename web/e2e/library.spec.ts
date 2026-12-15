@@ -167,3 +167,49 @@ test("toggle_episode_monitoring_round_trip", async ({ page }) => {
   await pilot.getByRole("button", { name: "Monitor" }).click();
   await expect(pilot.getByRole("button", { name: "Unmonitor" })).toBeVisible();
 });
+
+const SEVERANCE = "00000000-0000-4000-8000-00000000e202";
+
+test("calendar_shows_upcoming_episode", async ({ page }) => {
+  await page.goto("/calendar");
+  await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Agenda" })).toHaveAttribute("aria-current", "page");
+  // The fixture's Severance episode airs in 7 days, inside the 14-day agenda.
+  const item = page.locator("#calendar-agenda").getByRole("link", { name: /Severance/ });
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText("S02E01 - Hello, Ms. Cobel");
+  await expect(item).toHaveAttribute("data-status", "upcoming");
+  await expect(item).toContainText("Upcoming");
+
+  // The week and month views keep the date and filters in the URL.
+  await page.getByRole("link", { name: "Month" }).click();
+  await expect(page).toHaveURL(/[?&]view=month/);
+  await expect(page.locator("#calendar-month")).toBeVisible();
+  await page.getByRole("combobox", { name: "Filter by media type" }).selectOption("movie");
+  await expect(page).toHaveURL(/[?&]type=movie/);
+  await expect(page).toHaveURL(/[?&]view=month/);
+  await page.goto("/calendar?type=movie");
+  await expect(page.getByText("Nothing scheduled")).toBeVisible();
+
+  await page.goto("/calendar");
+  await item.click();
+  await expect(page).toHaveURL(new RegExp(`/tv/${SEVERANCE}$`));
+});
+
+test("home_shows_recently_added", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Welcome to Mydia" })).toBeVisible();
+  // The fixture's files arrived in the last 4 days; Severance's two episodes are the newest.
+  const rail = page.getByRole("region", { name: "Recently Added", exact: true });
+  const cards = rail.getByRole("listitem");
+  await expect(cards).toHaveCount(4);
+  await expect(cards.first()).toContainText("Severance");
+  await expect(cards.first()).toContainText("2 new episodes");
+  await expect(cards.filter({ hasText: "Breaking Bad" })).toContainText("1 new episode");
+  await expect(cards.filter({ hasText: "Akira" })).not.toContainText("new episode");
+  await expect(page.locator("#stat-tile-movies")).toContainText("3");
+  await expect(page.locator("#stat-tile-tv-shows")).toContainText("3 episodes");
+
+  await cards.first().getByRole("link", { name: "Severance" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tv/${SEVERANCE}$`));
+});

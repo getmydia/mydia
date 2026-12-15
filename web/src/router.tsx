@@ -11,7 +11,6 @@ import { Shell } from "./app/Shell";
 import { requireAuth } from "./app/auth";
 import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes";
 import { libraryRoutes } from "./features/library/routes";
-import { systemRoutes } from "./features/system/routes";
 import { settingsRoutes } from "./features/settings/routes";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -40,7 +39,6 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       ...accountsAuthedRoutes(authed),
       ...libraryRoutes(authed),
       ...settingsRoutes(authed),
-      ...systemRoutes(authed),
     ]),
   ]);
   return createRouter({ routeTree, context: { queryClient }, history });

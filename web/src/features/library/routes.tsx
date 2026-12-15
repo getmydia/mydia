@@ -1,7 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
 import { meQuery } from "../../app/auth";
+import { CalendarPage } from "./CalendarPage";
+import { type CalendarSearch, rawCalendarSearch } from "./calendarParams";
 import { DetailPage } from "./DetailPage";
+import { HomePage } from "./HomePage";
 import { ListingPage } from "./ListingPage";
 import { type ListingKind, parseParams, restoreSearch, toSearch } from "./listingParams";
 
@@ -29,6 +32,14 @@ function listingRoute(parent: AnyRoute, kind: ListingKind, path: "/movies" | "/t
 
 /** Library pages; registered under the authenticated shell. */
 export const libraryRoutes = (parent: AnyRoute) => [
+  createRoute({ getParentRoute: () => parent, path: "/", component: HomePage }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/calendar",
+    // Bad values fall back to defaults; the page drops defaults from the links it builds.
+    validateSearch: (s: Record<string, unknown>): CalendarSearch => rawCalendarSearch(s),
+    component: CalendarPage,
+  }),
   listingRoute(parent, "movies", "/movies"),
   listingRoute(parent, "tv", "/tv"),
   ...(["/media/$id", "/movies/$id", "/tv/$id"] as const).map((path) =>

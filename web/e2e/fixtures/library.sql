@@ -46,20 +46,22 @@ VALUES
    NULL, TRUE, '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z');
 
 -- Files: two movies, and episode files linked through media_file_episodes as
--- the importer writes them (`episode_id` is the first episode).
+-- the importer writes them (`episode_id` is the first episode). Their
+-- `inserted_at` is relative to now, so "recently added" (the last 30 days)
+-- is never empty: Severance gets 2 new episodes, Breaking Bad 1.
 INSERT INTO media_files (id, media_item_id, episode_id, library_path_id, relative_path,
   resolution, size, trashed_at, extra_kind, inserted_at, updated_at)
 VALUES
   ('00000000-0000-4000-8000-00000000e401', '00000000-0000-4000-8000-00000000e101', NULL, NULL,
-   'f/00000000-0000-4000-8000-00000000e401.mkv', '1080p', 8589934592, NULL, NULL, '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z'),
+   'f/00000000-0000-4000-8000-00000000e401.mkv', '1080p', 8589934592, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 days')),
   ('00000000-0000-4000-8000-00000000e402', '00000000-0000-4000-8000-00000000e102', NULL, NULL,
-   'f/00000000-0000-4000-8000-00000000e402.mkv', '2160p', 21474836480, NULL, NULL, '2026-08-19T21:01:36Z', '2026-08-19T21:01:36Z'),
+   'f/00000000-0000-4000-8000-00000000e402.mkv', '2160p', 21474836480, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 days')),
   ('00000000-0000-4000-8000-00000000e411', NULL, '00000000-0000-4000-8000-00000000e311', NULL,
-   'f/00000000-0000-4000-8000-00000000e411.mkv', '720p', 1073741824, NULL, NULL, '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z'),
+   'f/00000000-0000-4000-8000-00000000e411.mkv', '720p', 1073741824, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-4 days')),
   ('00000000-0000-4000-8000-00000000e412', NULL, '00000000-0000-4000-8000-00000000e321', NULL,
-   'f/00000000-0000-4000-8000-00000000e412.mkv', '2160p', 4294967296, NULL, NULL, '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z'),
+   'f/00000000-0000-4000-8000-00000000e412.mkv', '2160p', 4294967296, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 days')),
   ('00000000-0000-4000-8000-00000000e413', NULL, '00000000-0000-4000-8000-00000000e322', NULL,
-   'f/00000000-0000-4000-8000-00000000e413.mkv', '2160p', 4294967296, NULL, NULL, '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z');
+   'f/00000000-0000-4000-8000-00000000e413.mkv', '2160p', 4294967296, NULL, NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 days'));
 
 INSERT INTO media_file_episodes (id, media_file_id, episode_id, inserted_at, updated_at)
 VALUES
