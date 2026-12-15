@@ -125,53 +125,31 @@ impl Layers {
             message,
         };
         let template = Value::serialize(S::type_template()).map_err(|e| section(e.to_string()))?;
-        let mut fig = Figment::new()
+        let base = Figment::new()
             .merge(Serialized::default(S::KEY, S::default()))
             .merge(Fixed::new(
                 format!("YAML file {}", self.file.display()),
                 self.yaml.clone(),
             ));
+        let env = self.env_dict::<S>(&template)?;
 
-        let prefix = format!("{}.", S::KEY);
+        let mut fig = base.clone();
         if S::KEY != "database" {
-            // Like Elixir's `RuntimeConfig.build_config_map/1`, a row that
-            // does not cast (or does not fit the field) is skipped with a
-            // warning instead of failing the section: one bad row must not
-            // block boot or every other stored setting.
-            let mut dict = Dict::new();
-            for (key, raw) in &self.overlay {
-                let Some(rest) = key.strip_prefix(&prefix) else {
-                    continue;
-                };
-                let value = match coerce(&template, rest, raw) {
-                    Ok(value) => value,
-                    Err(expected) => {
-                        tracing::warn!(
-                            %key,
-                            "Ignoring unusable config_settings row: expected {expected}"
-                        );
-                        continue;
-                    }
-                };
-                let mut candidate = dict.clone();
-                insert_dotted(&mut candidate, key, value);
-                let fits = fig
-                    .clone()
-                    .merge(Fixed::new("config_settings overlay", candidate.clone()))
-                    .focus(S::KEY)
-                    .extract::<S>();
-                match fits {
-                    Ok(_) => dict = candidate,
-                    Err(e) => tracing::warn!(
-                        %key,
-                        "Ignoring unusable config_settings row: {}",
-                        describe(S::KEY, &e)
-                    ),
-                }
+            let (overlay, skipped) = self.overlay_dict::<S>(&template, &base, &env);
+            for message in skipped {
+                tracing::warn!("Ignoring unusable config_settings row: {message}");
             }
-            fig = fig.merge(Fixed::new("config_settings overlay", dict));
+            fig = fig.merge(Fixed::new("config_settings overlay", overlay));
         }
+        fig.merge(Fixed::new("environment", env))
+            .focus(S::KEY)
+            .extract::<S>()
+            .map_err(|e| section(describe(S::KEY, &e)))
+    }
 
+    /// The section's environment variables; an invalid value fails.
+    fn env_dict<S: Section>(&self, template: &Value) -> Result<Dict, ConfigError> {
+        let prefix = format!("{}.", S::KEY);
         let mut dict = Dict::new();
         let mut seen = Vec::new();
         for (var, key) in S::ENV {
@@ -184,18 +162,87 @@ impl Layers {
             seen.push(key);
             let rest = key.strip_prefix(&prefix).unwrap_or(key);
             let value =
-                coerce(&template, rest, raw).map_err(|expected| ConfigError::InvalidValue {
+                coerce(template, rest, raw).map_err(|expected| ConfigError::InvalidValue {
                     key: (*key).to_owned(),
                     origin: format!("environment variable {var}"),
                     expected,
                 })?;
             insert_dotted(&mut dict, key, value);
         }
-        fig = fig.merge(Fixed::new("environment", dict));
+        Ok(dict)
+    }
 
-        fig.focus(S::KEY)
-            .extract::<S>()
-            .map_err(|e| section(describe(S::KEY, &e)))
+    /// The section's usable `config_settings` rows, and one message per row
+    /// skipped. Like Elixir's `RuntimeConfig.build_config_map/1`, a row that
+    /// does not cast, or does not fit its field, is skipped instead of
+    /// failing the section. Messages name the key and the expected type,
+    /// never the stored value (it may be a secret). When the other layers
+    /// already fail (a bad env value, say), no row is tried or reported: the
+    /// section fails on its own.
+    fn overlay_dict<S: Section>(
+        &self,
+        template: &Value,
+        base: &Figment,
+        env: &Dict,
+    ) -> (Dict, Vec<String>) {
+        let prefix = format!("{}.", S::KEY);
+        let with = |overlay: &Dict| {
+            base.clone()
+                .merge(Fixed::new("config_settings overlay", overlay.clone()))
+                .merge(Fixed::new("environment", env.clone()))
+                .focus(S::KEY)
+                .extract::<S>()
+                .is_ok()
+        };
+        let mut dict = Dict::new();
+        let mut skipped = Vec::new();
+        if !with(&dict) {
+            return (dict, skipped);
+        }
+        for (key, raw) in &self.overlay {
+            let Some(rest) = key.strip_prefix(&prefix) else {
+                continue;
+            };
+            let value = match coerce(template, rest, raw) {
+                Ok(value) => value,
+                Err(expected) => {
+                    skipped.push(format!("`{key}`: expected {expected}"));
+                    continue;
+                }
+            };
+            let mut candidate = dict.clone();
+            insert_dotted(&mut candidate, key, value);
+            if with(&candidate) {
+                dict = candidate;
+            } else {
+                skipped.push(format!(
+                    "`{key}`: expected {}",
+                    expected_kind(template, rest)
+                ));
+            }
+        }
+        (dict, skipped)
+    }
+}
+
+/// The template field's type name at `path`, for messages.
+fn expected_kind(template: &Value, path: &str) -> &'static str {
+    let mut cur = template;
+    for part in path.split('.') {
+        match cur {
+            Value::Dict(_, d) => match d.get(part) {
+                Some(v) => cur = v,
+                None => return "a supported value",
+            },
+            _ => return "a supported value",
+        }
+    }
+    match cur {
+        Value::Num(_, Num::F32(_) | Num::F64(_)) => "a number",
+        Value::Num(..) => "an integer in the field's range",
+        Value::Bool(..) => "a boolean (true/false)",
+        Value::String(..) => "a string",
+        _ => "a supported value",
     }
 }
 
@@ -325,4 +372,70 @@ fn describe(section: &str, err: &figment::Error) -> String {
         out.push_str(&meta.name);
     }
     out
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    #![allow(clippy::unwrap_used, reason = "test code")]
+
+    use super::*;
+
+    fn layers(overlay: &[(&str, &str)], env: &[(&str, &str)]) -> Layers {
+        Layers {
+            file: PathBuf::from("/nonexistent.yml"),
+            yaml: Dict::new(),
+            overlay: overlay
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            env: env
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        }
+    }
+
+    fn skipped(l: &Layers) -> (Dict, Vec<String>) {
+        let template = Value::serialize(ServerConfig::type_template()).unwrap();
+        let base = Figment::new().merge(Serialized::default(
+            ServerConfig::KEY,
+            ServerConfig::default(),
+        ));
+        let env = l.env_dict::<ServerConfig>(&template).unwrap_or_default();
+        l.overlay_dict::<ServerConfig>(&template, &base, &env)
+    }
+
+    #[test]
+    fn unusable_row_messages_never_contain_the_value() {
+        let l = layers(
+            &[
+                ("server.port", "SECRET-not-a-port"),
+                ("server.url_host", "ok.example"),
+            ],
+            &[],
+        );
+        let (dict, messages) = skipped(&l);
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(messages[0].contains("server.port"), "{messages:?}");
+        assert!(!messages[0].contains("SECRET"), "{messages:?}");
+        assert!(dict.contains_key("server"));
+
+        // Casts as an integer but does not fit a u16: the figment error would
+        // quote the value; the message must not.
+        let l = layers(&[("server.port", "987654")], &[]);
+        let (_, messages) = skipped(&l);
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(!messages[0].contains("987654"), "{messages:?}");
+        assert!(messages[0].contains("integer"), "{messages:?}");
+    }
+
+    #[test]
+    fn no_row_warnings_when_the_other_layers_already_fail() {
+        // PORT casts to an integer but is out of range, so the base fails.
+        let l = layers(&[("server.url_host", "ok.example")], &[("PORT", "70000")]);
+        let (dict, messages) = skipped(&l);
+        assert!(messages.is_empty(), "{messages:?}");
+        assert!(dict.is_empty());
+        assert!(l.section::<ServerConfig>().is_err());
+    }
 }
