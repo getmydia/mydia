@@ -19,8 +19,17 @@ async-graphql-parser = "7"
 clap = { version = "4", features = ["derive"] }
 serde.workspace = true
 serde_json.workspace = true
+reqwest = { version = "0.13", default-features = false }
 roxmltree = "0.21"
+# Only to install a crypto provider: other workspace crates turn on reqwest's
+# `rustls-no-provider`, and the client refuses to build without one.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio = { workspace = true, features = ["rt"] }
 toml = "0.8"
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "net"] }
 
 [lints]
 workspace = true

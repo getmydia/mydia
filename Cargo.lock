@@ -3054,10 +3054,14 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-graphql-parser",
+ "axum",
  "clap",
+ "reqwest",
  "roxmltree",
+ "rustls",
  "serde",
  "serde_json",
+ "tokio",
  "toml",
 ]
 

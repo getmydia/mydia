@@ -9,6 +9,7 @@
 
 pub mod check;
 pub mod ledger;
+pub mod replay;
 pub mod report;
 pub mod slices;
 pub mod source;

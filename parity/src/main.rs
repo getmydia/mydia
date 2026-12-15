@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use mydia_parity::check::{Junit, check};
 use mydia_parity::ledger::{self, load_all, sync, write_all};
+use mydia_parity::replay::{Replay, RequestFile};
 use mydia_parity::slices::SliceMap;
 use mydia_parity::{BASELINE_SQL, Source, Surface, build_inventory, report};
 
@@ -33,6 +34,26 @@ struct Paths {
     /// mydia-rs root holding `crates/` and `docs/`.
     #[arg(long, default_value = ROOT)]
     root: PathBuf,
+}
+
+/// `parity replay` arguments.
+#[derive(clap::Args)]
+struct ReplayArgs {
+    /// Reference server base URL (Elixir mydia), e.g. `http://127.0.0.1:4101`.
+    #[arg(long)]
+    left: String,
+    /// Server under test base URL (mydia-rs).
+    #[arg(long)]
+    right: String,
+    /// Request file.
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/replay/v1.toml"))]
+    requests: PathBuf,
+    /// Environment variable holding the API key sent as `x-api-key`.
+    #[arg(long, default_value = "MYDIA_REPLAY_API_KEY")]
+    api_key_env: String,
+    /// `name=value` for `{name}` placeholders; repeatable.
+    #[arg(long = "var", value_parser = parse_var)]
+    vars: Vec<(String, String)>,
 }
 
 #[derive(Subcommand)]
@@ -69,12 +90,59 @@ enum Command {
         #[arg(long)]
         junit: Vec<PathBuf>,
     },
+    /// Send the same requests to two servers and diff status and normalized JSON.
+    /// Exits non-zero on any mismatch.
+    Replay(ReplayArgs),
     /// Write the per-slice and per-kind summary to `docs/plan/parity.md`.
     Report {
         /// mydia-rs root holding `crates/` and `docs/`.
         #[arg(long, default_value = ROOT)]
         root: PathBuf,
     },
+}
+
+fn parse_var(s: &str) -> Result<(String, String), String> {
+    s.split_once('=')
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .ok_or_else(|| format!("expected name=value, got {s:?}"))
+}
+
+fn replay(out: &mut impl Write, args: ReplayArgs) -> Result<()> {
+    let requests = &args.requests;
+    let cfg = &Replay {
+        left: args.left,
+        right: args.right,
+        api_key: std::env::var(&args.api_key_env)
+            .ok()
+            .filter(|k| !k.is_empty()),
+        vars: args.vars.into_iter().collect(),
+    };
+    let text = std::fs::read_to_string(requests)
+        .with_context(|| format!("reading {}", requests.display()))?;
+    let file =
+        RequestFile::parse(&text).with_context(|| format!("parsing {}", requests.display()))?;
+    let outcomes = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(mydia_parity::replay::run(cfg, &file))?;
+    let mut failed = 0;
+    for o in &outcomes {
+        let verdict = if o.matched() { "ok" } else { "MISMATCH" };
+        writeln!(
+            out,
+            "{verdict:>8}  {} {} [{}] (left {}, right {})",
+            o.method, o.path, o.name, o.left.status, o.right.status
+        )?;
+        if let Some(diff) = &o.diff {
+            failed += 1;
+            write!(out, "{diff}")?;
+        }
+    }
+    if failed > 0 {
+        bail!("{failed} of {} requests differ", outcomes.len());
+    }
+    writeln!(out, "replay: {} requests, all match", outcomes.len())?;
+    Ok(())
 }
 
 fn read_inventory(path: &Path) -> Result<Vec<Surface>> {
@@ -169,6 +237,7 @@ fn main() -> Result<()> {
                 }
             )?;
         }
+        Command::Replay(args) => replay(&mut stdout, args)?,
         Command::Report { root } => {
             let ledgers = load_all(&root)?;
             let out = root.join("docs/plan/parity.md");

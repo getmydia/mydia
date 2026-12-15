@@ -69,3 +69,7 @@ A ledger entry marked `verified` lists evidence tests, and `parity check --junit
 - Playwright e2e (`web/test-results/junit.xml`): `<spec file>::<test title>`, e.g. `smoke.spec.ts::app_loads_and_reports_health`. Titles are snake_case and unique per spec file. Spec files in subfolders of `web/e2e/` would appear with their relative path as classname. Playwright projects (`setup`, which creates the first admin, then `app`, signed in as it via `e2e/.auth/admin.json`) do not change the format: the project name only appears as the suite's `hostname`, so a spec must run in one project only.
 
 CI runs `check --junit junit.xml --junit e2e/junit.xml`.
+
+## Differential replay
+
+`scripts/replay.sh <elixir-db-copy> <port-left> <port-right>` runs Elixir mydia and `mydia serve` on two copies of one database (a SQLite file or a `postgres://` URL) and replays `parity/replay/v1.toml` against both with `parity replay`; `scripts/replay.sh --init <dest>` builds a seeded install to replay against. The script header lists its environment (`MYDIA_ELIXIR`, `MYDIA_ELIXIR_PATH`, ...). Every `ignore` or `sort_arrays_by` in a request file names the deviation it covers.
