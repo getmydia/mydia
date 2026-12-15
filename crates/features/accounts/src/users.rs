@@ -88,6 +88,7 @@ pub struct UserSummary {
     pub username: Option<String>,
     pub email: Option<String>,
     pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
     #[serde(serialize_with = "serialize_role")]
     pub role: Role,
     pub auth_type: AuthType,
@@ -257,6 +258,7 @@ fn to_summary(model: users::Model, passkey_count: u64) -> UserSummary {
         username: model.username,
         email: model.email,
         display_name: model.display_name,
+        avatar_url: model.avatar_url,
     }
 }
 

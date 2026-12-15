@@ -1237,6 +1237,17 @@ async fn me_updates_profile_password_and_preferences() {
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         assert_eq!(res.body["display_name"], "Alice A.");
+        assert!(res.body["avatar_url"].is_null());
+        let res = app
+            .json(
+                "PATCH",
+                "/api/v1/accounts/me",
+                json!({"avatar_url": "https://example.com/a.png"}),
+                Some(&session),
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["avatar_url"], "https://example.com/a.png");
 
         let res = app
             .json(

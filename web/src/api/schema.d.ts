@@ -545,6 +545,7 @@ export interface components {
         /** @description A user as the SPA sees it: the admin list's summary plus preferences. */
         User: {
             auth_type: components["schemas"]["AuthType"];
+            avatar_url?: string | null;
             display_name?: string | null;
             email?: string | null;
             has_totp: boolean;
