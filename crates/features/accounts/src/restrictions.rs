@@ -49,6 +49,30 @@ fn to_restrictions(row: user_access_restrictions::Model) -> Restrictions {
     )
 }
 
+/// `AccessRestriction.changeset/2` validations, in Elixir's order.
+fn validate(categories: &[String], max_content_age: Option<i32>) -> Result<(), AccountsError> {
+    let unknown: Vec<&str> = categories
+        .iter()
+        .map(String::as_str)
+        .filter(|c| !CATEGORIES.contains(c))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(AccountsError::invalid(
+            "allowed_categories",
+            format!("contains unknown categories: {}", unknown.join(", ")),
+        ));
+    }
+    if let Some(age) = max_content_age
+        && !CONTENT_AGES.contains(&age)
+    {
+        return Err(AccountsError::invalid(
+            "max_content_age",
+            "must be one of the offered age limits",
+        ));
+    }
+    Ok(())
+}
+
 impl Accounts {
     /// The user's stored restrictions; none stored means unrestricted. The
     /// row is returned as stored, whatever the user's role (admins are
@@ -63,7 +87,7 @@ impl Accounts {
     }
 
     /// Creates or replaces the user's restrictions. Admins are refused (they
-    /// always have full access). An empty category list means no category
+    /// always have full access) before any validation, as in Elixir. An empty category list means no category
     /// limit; `None` age means no age limit. Publishes
     /// [`RestrictionsChanged`].
     pub async fn set_restrictions(
@@ -72,25 +96,6 @@ impl Accounts {
         allowed_categories: Vec<String>,
         max_content_age: Option<i32>,
     ) -> Result<Restrictions, AccountsError> {
-        if let Some(age) = max_content_age
-            && !CONTENT_AGES.contains(&age)
-        {
-            return Err(AccountsError::invalid(
-                "max_content_age",
-                "Choose an age rating from the list",
-            ));
-        }
-        let unknown: Vec<&str> = allowed_categories
-            .iter()
-            .map(String::as_str)
-            .filter(|c| !CATEGORIES.contains(c))
-            .collect();
-        if !unknown.is_empty() {
-            return Err(AccountsError::invalid(
-                "allowed_categories",
-                format!("contains unknown categories: {}", unknown.join(", ")),
-            ));
-        }
         let now = self.now();
         let restrictions = self
             .txn(move |txn| {
@@ -104,6 +109,9 @@ impl Accounts {
                             "role",
                             "Admins always have full access",
                         )));
+                    }
+                    if let Err(err) = validate(&allowed_categories, max_content_age) {
+                        return Ok(Err(err));
                     }
                     let existing = user_access_restrictions::Entity::find()
                         .filter(user_access_restrictions::Column::UserId.eq(DbUuid(user_id)))

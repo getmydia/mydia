@@ -540,7 +540,15 @@ async fn restrictions_rejected_for_admin_and_bad_age() {
         assert_invalid(
             accounts.set_restrictions(user.id, vec![], Some(13)).await,
             "max_content_age",
-            "Choose an age rating from the list",
+            "must be one of the offered age limits",
+        );
+        // Admins are refused before validation (Elixir order).
+        assert_invalid(
+            accounts
+                .set_restrictions(admin.id, vec!["porn".to_owned()], Some(13))
+                .await,
+            "role",
+            "Admins always have full access",
         );
         assert_invalid(
             accounts
