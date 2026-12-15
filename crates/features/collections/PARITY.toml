@@ -1,0 +1,117 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:smart_space.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:smart_space.grace_days"
+status = "todo"
+
+[[entry]]
+id = "config:smart_space.selected_users"
+status = "todo"
+
+[[entry]]
+id = "config:smart_space.unit"
+status = "todo"
+
+[[entry]]
+id = "config:smart_space.watched_by"
+status = "todo"
+
+[[entry]]
+id = "cron:30 5 * * * Mydia.Jobs.SmartSpaceCleanup"
+status = "todo"
+
+[[entry]]
+id = "gql:Collection.description"
+status = "todo"
+
+[[entry]]
+id = "gql:Collection.id"
+status = "todo"
+
+[[entry]]
+id = "gql:Collection.itemCount"
+status = "todo"
+
+[[entry]]
+id = "gql:Collection.name"
+status = "todo"
+
+[[entry]]
+id = "gql:Collection.posterPaths"
+status = "todo"
+
+[[entry]]
+id = "gql:Collection.type"
+status = "todo"
+
+[[entry]]
+id = "gql:Collection.visibility"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.toggleFavorite"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.collection"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.collectionItems"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.collections"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.favorites"
+status = "todo"
+
+[[entry]]
+id = "gql:ToggleFavoriteResult.isFavorite"
+status = "todo"
+
+[[entry]]
+id = "gql:ToggleFavoriteResult.mediaItemId"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.SmartSpaceCleanup"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/smart-space"
+status = "todo"
+
+[[entry]]
+id = "page:/collections"
+status = "todo"
+
+[[entry]]
+id = "page:/collections/:id"
+status = "todo"
+
+[[entry]]
+id = "table:collection_items"
+status = "todo"
+
+[[entry]]
+id = "table:collections"
+status = "todo"
+
+[[entry]]
+id = "table:smart_space_keeps"
+status = "todo"
+
+[[entry]]
+id = "table:smart_space_overrides"
+status = "todo"

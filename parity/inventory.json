@@ -3990,6 +3990,30 @@
     "owner_hint": "Mydia.Downloads.Client.Debrid"
   },
   {
+    "id": "integration:download_client:debrid.all_debrid",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/debrid/providers/all_debrid.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Debrid.Providers.AllDebrid"
+  },
+  {
+    "id": "integration:download_client:debrid.premiumize",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/debrid/providers/premiumize.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Debrid.Providers.Premiumize"
+  },
+  {
+    "id": "integration:download_client:debrid.real_debrid",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/debrid/providers/real_debrid.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Debrid.Providers.RealDebrid"
+  },
+  {
+    "id": "integration:download_client:debrid.tor_box",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/debrid/providers/tor_box.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Debrid.Providers.TorBox"
+  },
+  {
     "id": "integration:download_client:nzbget",
     "kind": "integration",
     "source": "lib/mydia/downloads/client/nzbget.ex:1",

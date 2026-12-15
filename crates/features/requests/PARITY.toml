@@ -1,0 +1,17 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "page:/admin/requests"
+status = "todo"
+
+[[entry]]
+id = "page:/requests"
+status = "todo"
+
+[[entry]]
+id = "table:media_requests"
+status = "todo"

@@ -1,0 +1,533 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "cron:5 0 * * * Mydia.Jobs.LibraryRevisionClock"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.LibraryRevisionClock"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddMediaPayload.mediaItem"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddMediaPayload.userErrors"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddMovieInput.libraryPathId"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddMovieInput.monitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddMovieInput.qualityProfileId"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddMovieInput.searchNow"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddMovieInput.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddTvShowInput.libraryPathId"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddTvShowInput.monitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddTvShowInput.qualityProfileId"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddTvShowInput.searchNow"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddTvShowInput.seasonMonitoring"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddTvShowInput.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "libgql:AddTvShowInput.tvdbId"
+status = "todo"
+
+[[entry]]
+id = "libgql:AvailabilityStatus.downloaded"
+status = "todo"
+
+[[entry]]
+id = "libgql:AvailabilityStatus.fileCount"
+status = "todo"
+
+[[entry]]
+id = "libgql:AvailabilityStatus.monitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:AvailabilityStatus.state"
+status = "todo"
+
+[[entry]]
+id = "libgql:AvailabilityStatus.total"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.addedAt"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.downloadClient"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.downloadedBytes"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.episode"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.errorMessage"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.etaSeconds"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.id"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.importFailedAt"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.importFailureReason"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.indexer"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.mediaItem"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.progress"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.sizeBytes"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.status"
+status = "todo"
+
+[[entry]]
+id = "libgql:Download.title"
+status = "todo"
+
+[[entry]]
+id = "libgql:DownloadClient.name"
+status = "todo"
+
+[[entry]]
+id = "libgql:DownloadClient.state"
+status = "todo"
+
+[[entry]]
+id = "libgql:Episode.airDate"
+status = "todo"
+
+[[entry]]
+id = "libgql:Episode.episodeNumber"
+status = "todo"
+
+[[entry]]
+id = "libgql:Episode.hasFile"
+status = "todo"
+
+[[entry]]
+id = "libgql:Episode.id"
+status = "todo"
+
+[[entry]]
+id = "libgql:Episode.monitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:Episode.seasonNumber"
+status = "todo"
+
+[[entry]]
+id = "libgql:Episode.title"
+status = "todo"
+
+[[entry]]
+id = "libgql:EpisodePayload.episode"
+status = "todo"
+
+[[entry]]
+id = "libgql:EpisodePayload.userErrors"
+status = "todo"
+
+[[entry]]
+id = "libgql:Event.data"
+status = "todo"
+
+[[entry]]
+id = "libgql:Event.id"
+status = "todo"
+
+[[entry]]
+id = "libgql:Event.occurredAt"
+status = "todo"
+
+[[entry]]
+id = "libgql:Event.resourceId"
+status = "todo"
+
+[[entry]]
+id = "libgql:Event.resourceType"
+status = "todo"
+
+[[entry]]
+id = "libgql:Event.severity"
+status = "todo"
+
+[[entry]]
+id = "libgql:Event.type"
+status = "todo"
+
+[[entry]]
+id = "libgql:EventConnection.edges"
+status = "todo"
+
+[[entry]]
+id = "libgql:EventConnection.pageInfo"
+status = "todo"
+
+[[entry]]
+id = "libgql:EventEdge.cursor"
+status = "todo"
+
+[[entry]]
+id = "libgql:EventEdge.node"
+status = "todo"
+
+[[entry]]
+id = "libgql:Indexer.name"
+status = "todo"
+
+[[entry]]
+id = "libgql:LibraryPath.id"
+status = "todo"
+
+[[entry]]
+id = "libgql:LibraryPath.path"
+status = "todo"
+
+[[entry]]
+id = "libgql:LibraryPath.type"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.imdbId"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.inLibrary"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.overview"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.posterUrl"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.provider"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.providerId"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.title"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.type"
+status = "todo"
+
+[[entry]]
+id = "libgql:LookupResult.year"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.addedAt"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.episodes"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.id"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.imdbId"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.monitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.qualityProfile"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.status"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.title"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.tvdbId"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.type"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.updatedAt"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItem.year"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChange.changedAt"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChange.deleted"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChange.mediaItem"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChange.mediaItemId"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChangeConnection.edges"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChangeConnection.pageInfo"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChangeEdge.cursor"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemChangeEdge.node"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemPayload.mediaItem"
+status = "todo"
+
+[[entry]]
+id = "libgql:MediaItemPayload.userErrors"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.addMovie"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.addTvShow"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.applyEpisodeMonitoring"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.cancelDownload"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.rejectRelease"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.removeMediaItem"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.searchEpisode"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.searchMediaItem"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.searchSeason"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.setEpisodeMonitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.setMediaItemMonitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:Mutation.setSeasonMonitored"
+status = "todo"
+
+[[entry]]
+id = "libgql:PageInfo.endCursor"
+status = "todo"
+
+[[entry]]
+id = "libgql:PageInfo.hasNextPage"
+status = "todo"
+
+[[entry]]
+id = "libgql:QualityProfile.id"
+status = "todo"
+
+[[entry]]
+id = "libgql:QualityProfile.name"
+status = "todo"
+
+[[entry]]
+id = "libgql:Query.downloads"
+status = "todo"
+
+[[entry]]
+id = "libgql:Query.events"
+status = "todo"
+
+[[entry]]
+id = "libgql:Query.libraryPaths"
+status = "todo"
+
+[[entry]]
+id = "libgql:Query.lookup"
+status = "todo"
+
+[[entry]]
+id = "libgql:Query.mediaItem"
+status = "todo"
+
+[[entry]]
+id = "libgql:Query.mediaItemChanges"
+status = "todo"
+
+[[entry]]
+id = "libgql:Query.qualityProfiles"
+status = "todo"
+
+[[entry]]
+id = "libgql:RemoveDownloadPayload.removedId"
+status = "todo"
+
+[[entry]]
+id = "libgql:RemoveDownloadPayload.userErrors"
+status = "todo"
+
+[[entry]]
+id = "libgql:RemoveMediaItemInput.deleteFiles"
+status = "todo"
+
+[[entry]]
+id = "libgql:RemoveMediaItemInput.id"
+status = "todo"
+
+[[entry]]
+id = "libgql:RemoveMediaItemPayload.filesNotDeleted"
+status = "todo"
+
+[[entry]]
+id = "libgql:RemoveMediaItemPayload.removedId"
+status = "todo"
+
+[[entry]]
+id = "libgql:RemoveMediaItemPayload.userErrors"
+status = "todo"
+
+[[entry]]
+id = "libgql:SearchPayload.queued"
+status = "todo"
+
+[[entry]]
+id = "libgql:SearchPayload.userErrors"
+status = "todo"
+
+[[entry]]
+id = "libgql:UserError.code"
+status = "todo"
+
+[[entry]]
+id = "libgql:UserError.field"
+status = "todo"
+
+[[entry]]
+id = "libgql:UserError.message"
+status = "todo"
+
+[[entry]]
+id = "route:FORWARD /api/library/graphql"
+status = "todo"
+
+[[entry]]
+id = "table:library_revision_clock"
+status = "todo"
+
+[[entry]]
+id = "table:media_item_revisions"
+status = "todo"

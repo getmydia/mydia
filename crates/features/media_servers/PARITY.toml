@@ -1,0 +1,69 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:media_servers.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:media_servers.name"
+status = "todo"
+
+[[entry]]
+id = "config:media_servers.token"
+status = "todo"
+
+[[entry]]
+id = "config:media_servers.type"
+status = "todo"
+
+[[entry]]
+id = "config:media_servers.url"
+status = "todo"
+
+[[entry]]
+id = 'cron:*/30 * * * * Mydia.Jobs.MediaServerWatchedSync {"mode":"all_enabled"}'
+status = "todo"
+
+[[entry]]
+id = "cron:0 4 * * * Mydia.Jobs.SyncRunCleanup"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MediaServerLinkSeed"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MediaServerWatchedSync"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.SyncRunCleanup"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/media-servers"
+status = "todo"
+
+[[entry]]
+id = "table:media_server_configs"
+status = "todo"
+
+[[entry]]
+id = "table:media_server_user_links"
+status = "todo"
+
+[[entry]]
+id = "table:remote_item_mappings"
+status = "todo"
+
+[[entry]]
+id = "table:sync_runs"
+status = "todo"
+
+[[entry]]
+id = "table:watch_sync_states"
+status = "todo"

@@ -170,7 +170,7 @@ fn table_owner_hint_comes_from_schema_context() {
 }
 
 #[test]
-fn integrations_skip_subdirectories_and_denylist() {
+fn integrations_denylist_and_nested_helpers() {
     let dir = "lib/mydia/indexers/adapter/";
     let adapter = "defmodule Mydia.Indexers.Adapter.Jackett do\nend\n";
     let files = [
@@ -184,9 +184,66 @@ fn integrations_skip_subdirectories_and_denylist() {
             "defmodule P do\nend\n",
         ),
     ];
-    let out = integrations::extract("indexer", dir, &files, &["registry".to_owned()]);
+    let deny = ["registry".to_owned(), "prowlarr.parser".to_owned()];
+    let out = integrations::extract("indexer", dir, &files, &deny);
     assert_eq!(ids(&out), ["integration:indexer:jackett"]);
     assert_eq!(out[0].owner_hint, "Mydia.Indexers.Adapter.Jackett");
+}
+
+#[test]
+fn integrations_keep_nested_providers() {
+    let dir = "lib/mydia/downloads/client/";
+    let files = [
+        file(
+            "lib/mydia/downloads/client/debrid.ex",
+            "defmodule Mydia.Downloads.Client.Debrid do\nend\n",
+        ),
+        file(
+            "lib/mydia/downloads/client/debrid/providers/real_debrid.ex",
+            "defmodule Mydia.Downloads.Client.Debrid.Providers.RealDebrid do\nend\n",
+        ),
+        file(
+            "lib/mydia/downloads/client/debrid/fetcher.ex",
+            "defmodule F do\nend\n",
+        ),
+    ];
+    // A nested helper nobody denied is listed rather than silently dropped.
+    let out = integrations::extract("download_client", dir, &files, &[]);
+    assert_eq!(
+        ids(&out),
+        [
+            "integration:download_client:debrid",
+            "integration:download_client:debrid.real_debrid",
+            "integration:download_client:debrid.fetcher",
+        ]
+    );
+    assert_eq!(
+        out[1].owner_hint,
+        "Mydia.Downloads.Client.Debrid.Providers.RealDebrid"
+    );
+}
+
+#[test]
+fn integrations_stale_deny_entry_is_an_error() {
+    let dir = "lib/mydia/indexers/adapter/";
+    let files = vec![
+        file(
+            "lib/mydia/indexers/adapter/jackett.ex",
+            "defmodule J do\nend\n",
+        ),
+        file(
+            "lib/mydia/indexers/adapter/registry.ex",
+            "defmodule R do\nend\n",
+        ),
+    ];
+    let areas = [("indexer", dir, files)];
+    let ok = integrations::extract_all(&areas, &["registry".to_owned()]).unwrap();
+    assert_eq!(ids(&ok), ["integration:indexer:jackett"]);
+    let err = integrations::extract_all(&areas, &["registry".to_owned(), "gone".to_owned()])
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("gone"), "{err}");
+    assert!(!err.contains("registry"), "{err}");
 }
 
 #[test]

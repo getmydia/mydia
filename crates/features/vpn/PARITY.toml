@@ -1,0 +1,61 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:vpn.control_port"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.openvpn_password"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.openvpn_user"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.port_forwarding"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.provider"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.proxy_port"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.server_cities"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.server_countries"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.server_hostnames"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.server_regions"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.type"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.wireguard_addresses"
+status = "todo"
+
+[[entry]]
+id = "config:vpn.wireguard_private_key"
+status = "todo"

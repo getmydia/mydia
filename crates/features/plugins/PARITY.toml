@@ -1,0 +1,221 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:plugin_instances.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_instances.legacy_source"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_instances.name"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_instances.plugin"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_instances.settings"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_settings.settings"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_settings.slug"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_sources.public_key"
+status = "todo"
+
+[[entry]]
+id = "config:plugin_sources.url"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.fuel_enabled"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.fuel_limit"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.index_public_key"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.index_url"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.invocation_timeout_ms"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.memory_limit_bytes"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.override_dir"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.page_http_timeout_ms"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.page_timeout_ms"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.pool_size"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.schedule_timeout_ms"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.setup_timeout_ms"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.store_max_bytes"
+status = "todo"
+
+[[entry]]
+id = "config:plugins.store_max_keys"
+status = "todo"
+
+[[entry]]
+id = "cron:* * * * * Mydia.Jobs.PluginScheduler"
+status = "todo"
+
+[[entry]]
+id = "cron:0 7 * * * Mydia.Jobs.PluginUpdateCheck"
+status = "todo"
+
+[[entry]]
+id = "cron:30 4 * * * Mydia.Jobs.PluginLogCleanup"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.PluginLogCleanup"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.PluginScheduler"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.PluginUpdateCheck"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ShelfFill"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Plugins.Notifier.Delivery"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/plugins"
+status = "todo"
+
+[[entry]]
+id = "page:/integrations"
+status = "todo"
+
+[[entry]]
+id = "page:/plugins/:slug"
+status = "todo"
+
+[[entry]]
+id = "page:/plugins/:slug/activity"
+status = "todo"
+
+[[entry]]
+id = "route:GET /plugins/:slug/app"
+status = "todo"
+
+[[entry]]
+id = "route:GET /plugins/:slug/app/*path"
+status = "todo"
+
+[[entry]]
+id = "route:OPTIONS /plugins/:slug/app"
+status = "todo"
+
+[[entry]]
+id = "route:OPTIONS /plugins/:slug/app/*path"
+status = "todo"
+
+[[entry]]
+id = "route:POST /plugins/:slug/app"
+status = "todo"
+
+[[entry]]
+id = "route:POST /plugins/:slug/app/*path"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_account_links"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_configs"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_instances"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_kv"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_logs"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_pending_writes"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_shelf_dismissals"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_shelf_items"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_shelves"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_sources"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_write_grants"
+status = "todo"
+
+[[entry]]
+id = "table:plugin_write_journal"
+status = "todo"
+
+[[entry]]
+id = "table:user_integrations"
+status = "todo"

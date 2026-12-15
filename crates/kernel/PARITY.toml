@@ -1,0 +1,104 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:database.path"
+status = "todo"
+
+[[entry]]
+id = "config:database.pool_size"
+status = "todo"
+
+[[entry]]
+id = "config:logging.format"
+status = "todo"
+
+[[entry]]
+id = "config:logging.level"
+status = "todo"
+
+[[entry]]
+id = "config:oban.max_age_days"
+status = "todo"
+
+[[entry]]
+id = "config:oban.poll_interval"
+status = "todo"
+
+[[entry]]
+id = "config:proxy.bypass"
+status = "todo"
+
+[[entry]]
+id = "config:proxy.indexers"
+status = "todo"
+
+[[entry]]
+id = "config:proxy.metadata"
+status = "todo"
+
+[[entry]]
+id = "config:proxy.other"
+status = "todo"
+
+[[entry]]
+id = "config:proxy.target"
+status = "todo"
+
+[[entry]]
+id = "config:proxy.url"
+status = "todo"
+
+[[entry]]
+id = "config:server.guardian_secret_key"
+status = "todo"
+
+[[entry]]
+id = "config:server.host"
+status = "todo"
+
+[[entry]]
+id = "config:server.port"
+status = "todo"
+
+[[entry]]
+id = "config:server.secret_key_base"
+status = "todo"
+
+[[entry]]
+id = "config:server.url_host"
+status = "todo"
+
+[[entry]]
+id = "config:server.url_scheme"
+status = "todo"
+
+[[entry]]
+id = "route:FORWARD /api/graphiql"
+status = "todo"
+
+[[entry]]
+id = "route:FORWARD /api/graphql"
+status = "todo"
+
+[[entry]]
+id = "table:oban_jobs"
+status = "dropped"
+notes = "Oban's queue table is not reused: the kernel jobs crate has its own table, and pending Oban jobs are not migrated (spec §3.4). The table stays in the baseline schema so Elixir can still run on an adopted database."
+
+[[entry]]
+id = "table:perf_rollups"
+status = "dropped"
+notes = "Developer diagnostics: hourly metric rollups read only through `bin/mydia rpc 'Mydia.Perf.print_report(...)'`, with no UI or API. mydia-rs uses tracing and the system slice's /metrics. The table stays in the baseline schema so adopted databases keep it; nothing writes it."
+
+[[entry]]
+id = "table:schema_migrations"
+status = "todo"
+
+[[entry]]
+id = "table:user_favorites"
+status = "dropped"
+notes = "Deprecated since migration 20251228233656, which moved favorites into collections; Elixir keeps it only for rollback and never reads or writes it. Stays in the baseline schema."

@@ -1,0 +1,121 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:remote_access.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:remote_access.relay_urls"
+status = "todo"
+
+[[entry]]
+id = "gql:ClaimCode.code"
+status = "todo"
+
+[[entry]]
+id = "gql:ClaimCode.expiresAt"
+status = "todo"
+
+[[entry]]
+id = "gql:ClaimCode.relayRegistered"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.generateClaimCode"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.registerDeviceNode"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.revokeDevice"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.devices"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.remoteAccessStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteAccessStatus.connectedPeers"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteAccessStatus.enabled"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteAccessStatus.endpointAddr"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.createdAt"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.deviceName"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.id"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.isRevoked"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.lastSeenAt"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.nodeId"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.online"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoteDevice.platform"
+status = "todo"
+
+[[entry]]
+id = "gql:RevokeDeviceResult.device"
+status = "todo"
+
+[[entry]]
+id = "gql:RevokeDeviceResult.success"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/remote-access"
+status = "todo"
+
+[[entry]]
+id = "page:/devices"
+status = "todo"
+
+[[entry]]
+id = "route:GET /admin/devices"
+status = "todo"
+
+[[entry]]
+id = "table:pairing_claims"
+status = "todo"
+
+[[entry]]
+id = "table:remote_access_config"
+status = "todo"
+
+[[entry]]
+id = "table:remote_devices"
+status = "todo"

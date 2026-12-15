@@ -2,16 +2,21 @@
 //!
 //! `parity inventory` reads a pinned mydia commit through git and writes
 //! `parity/inventory.json`: one [`Surface`] per GraphQL field, route, page,
-//! table, job, cron entry, config key and integration adapter.
+//! table, job, cron entry, config key and integration adapter. `parity sync`
+//! assigns each surface to a slice ([`slices`]) and writes the `PARITY.toml`
+//! ledgers ([`ledger`]); `parity check` ([`check`]) is the CI gate over them and
+//! `parity report` ([`report`]) summarizes them.
 
+pub mod check;
+pub mod ledger;
+pub mod report;
+pub mod slices;
 pub mod source;
 pub mod surfaces;
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
-use anyhow::{Context, Result, bail};
-use serde::Deserialize;
+use anyhow::{Result, bail};
 
 pub use source::Source;
 pub use surfaces::{SourceFile, Surface, SurfaceKind};
@@ -20,31 +25,6 @@ use surfaces::{config, graphql, integrations, jobs, router, tables};
 
 /// Where the baseline SQLite schema lives, relative to the mydia-rs root.
 pub const BASELINE_SQL: &str = "crates/kernel/db/baseline/sqlite.sql";
-
-/// The part of `parity/slices.toml` this crate reads. Unknown keys are ignored so
-/// the slice mapping can live in the same file.
-#[derive(Debug, Default, Deserialize)]
-pub struct Slices {
-    #[serde(default)]
-    pub integrations: IntegrationConfig,
-}
-
-/// `[integrations]` table.
-#[derive(Debug, Default, Deserialize)]
-pub struct IntegrationConfig {
-    /// File stems in the adapter directories that are not adapters.
-    #[serde(default)]
-    pub deny: Vec<String>,
-}
-
-impl Slices {
-    /// Load and parse a `slices.toml`.
-    pub fn load(path: &Path) -> Result<Self> {
-        let text =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))
-    }
-}
 
 /// Build the full inventory, sorted by ID. `baseline_sql` is the text of
 /// [`BASELINE_SQL`].
@@ -87,10 +67,11 @@ pub fn build_inventory(
     let modules = source.read_all("lib/mydia/config/schema", false)?;
     all.extend(config::extract(&schema_ex, &modules));
 
-    for (area, dir) in integrations::AREAS {
-        let files = source.read_all(dir, false)?;
-        all.extend(integrations::extract(area, dir, &files, deny));
-    }
+    let areas = integrations::AREAS
+        .iter()
+        .map(|(area, dir)| Ok((*area, *dir, source.read_all(dir, true)?)))
+        .collect::<Result<Vec<_>>>()?;
+    all.extend(integrations::extract_all(&areas, deny)?);
 
     finish(all)
 }

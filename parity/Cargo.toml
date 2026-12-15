@@ -19,6 +19,7 @@ async-graphql-parser = "7"
 clap = { version = "4", features = ["derive"] }
 serde.workspace = true
 serde_json.workspace = true
+roxmltree = "0.21"
 toml = "0.8"
 
 [lints]

@@ -1,0 +1,33 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "cron:*/15 * * * * Mydia.Jobs.ImportListScheduler"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ImportListAutoAdd"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ImportListScheduler"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ImportListSync"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/import-lists"
+status = "todo"
+
+[[entry]]
+id = "table:import_list_items"
+status = "todo"
+
+[[entry]]
+id = "table:import_lists"
+status = "todo"

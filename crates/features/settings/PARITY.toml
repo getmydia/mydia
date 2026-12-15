@@ -1,0 +1,81 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:library_paths.default_for_movies"
+status = "todo"
+
+[[entry]]
+id = "config:library_paths.default_for_series"
+status = "todo"
+
+[[entry]]
+id = "config:library_paths.monitored"
+status = "todo"
+
+[[entry]]
+id = "config:library_paths.name"
+status = "todo"
+
+[[entry]]
+id = "config:library_paths.path"
+status = "todo"
+
+[[entry]]
+id = "config:library_paths.scan_interval"
+status = "todo"
+
+[[entry]]
+id = "config:library_paths.type"
+status = "todo"
+
+[[entry]]
+id = "config:ui.default_locale"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/library-paths"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/settings"
+status = "todo"
+
+[[entry]]
+id = "route:DELETE /api/v1/config/:key"
+status = "todo"
+
+[[entry]]
+id = "route:GET /admin/config"
+status = "todo"
+
+[[entry]]
+id = "route:GET /admin/config/*slug"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/config"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/config/:key"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/config/test-connection"
+status = "todo"
+
+[[entry]]
+id = "route:PUT /api/v1/config/:key"
+status = "todo"
+
+[[entry]]
+id = "table:config_settings"
+status = "todo"
+
+[[entry]]
+id = "table:library_paths"
+status = "todo"

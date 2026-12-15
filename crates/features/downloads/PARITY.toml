@@ -1,0 +1,277 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:built_in_torrent.api_port"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.download_limit_kib"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.download_path"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.listen_port"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.min_free_space_gb"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.priority"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.seed_goal_action"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.seed_ratio"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.seed_time"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.state_path"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.through_vpn"
+status = "todo"
+
+[[entry]]
+id = "config:built_in_torrent.upload_limit_kib"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.api_key"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.category"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.connection_settings"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.download_directory"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.external_torrents"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.host"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.name"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.password"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.port"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.priority"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.type"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.url_base"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.use_ssl"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.username"
+status = "todo"
+
+[[entry]]
+id = "config:download_clients.web_ui_url"
+status = "todo"
+
+[[entry]]
+id = "config:downloads.audio_language"
+status = "todo"
+
+[[entry]]
+id = "config:downloads.auto_reject_limit"
+status = "todo"
+
+[[entry]]
+id = "config:downloads.min_seeders"
+status = "todo"
+
+[[entry]]
+id = "config:downloads.monitor_interval_minutes"
+status = "todo"
+
+[[entry]]
+id = "config:downloads.release_blacklist_default_ttl_days"
+status = "todo"
+
+[[entry]]
+id = "config:downloads.subtitle_language"
+status = "todo"
+
+[[entry]]
+id = "config:path_mappings.local_prefix"
+status = "todo"
+
+[[entry]]
+id = "config:path_mappings.remote_prefix"
+status = "todo"
+
+[[entry]]
+id = "cron:*/2 * * * * Mydia.Jobs.DownloadMonitor"
+status = "todo"
+
+[[entry]]
+id = "cron:30 5 * * * Mydia.Jobs.BlacklistCleanup"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:blackhole"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:debrid"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:debrid.all_debrid"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:debrid.premiumize"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:debrid.real_debrid"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:debrid.tor_box"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:nzbget"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:qbittorrent"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:rqbit"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:rtorrent"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:sabnzbd"
+status = "todo"
+
+[[entry]]
+id = "integration:download_client:transmission"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.BlacklistCleanup"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.DownloadMonitor"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.RemoveClientTorrent"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.RemoveDownload"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/clients"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/path-mappings"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/release-blacklist"
+status = "todo"
+
+[[entry]]
+id = "page:/downloads"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/downloads/clients"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/downloads/clients/:id"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/downloads/clients/:id/test"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/downloads/clients/refresh"
+status = "todo"
+
+[[entry]]
+id = "table:download_client_configs"
+status = "todo"
+
+[[entry]]
+id = "table:downloads"
+status = "todo"
+
+[[entry]]
+id = "table:path_mapping_configs"
+status = "todo"
+
+[[entry]]
+id = "table:release_blacklist"
+status = "todo"

@@ -1,0 +1,61 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:metadata.language"
+status = "todo"
+
+[[entry]]
+id = 'cron:0 5 * * 0 Mydia.Jobs.MetadataRefresh {"refresh_all":true}'
+status = "todo"
+
+[[entry]]
+id = "cron:15 5 * * * Mydia.Jobs.MetadataBackfill"
+status = "todo"
+
+[[entry]]
+id = 'cron:30 0 * * * Mydia.Jobs.AiringEpisodeRefresh {"scope":"all"}'
+status = "todo"
+
+[[entry]]
+id = 'cron:30 6,12,18 * * * Mydia.Jobs.AiringEpisodeRefresh {"scope":"hot"}'
+status = "todo"
+
+[[entry]]
+id = "integration:metadata:relay"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.AiringEpisodeRefresh"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ContentRatingAgeBackfill"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ContentRatingFetch"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.EpisodeFetch"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MetadataBackfill"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MetadataRefresh"
+status = "todo"
+
+[[entry]]
+id = "page:/discover"
+status = "todo"
+
+[[entry]]
+id = "table:discover_ignored_titles"
+status = "todo"

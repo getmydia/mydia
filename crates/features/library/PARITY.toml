@@ -1,0 +1,1249 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:media.auto_search_on_add"
+status = "todo"
+
+[[entry]]
+id = "config:media.completed_show_refresh_threshold_hours"
+status = "todo"
+
+[[entry]]
+id = "config:media.default_season_monitoring"
+status = "todo"
+
+[[entry]]
+id = "config:media.minimum_availability"
+status = "todo"
+
+[[entry]]
+id = "config:media.monitor_by_default"
+status = "todo"
+
+[[entry]]
+id = "config:media.movies_auto_organize"
+status = "todo"
+
+[[entry]]
+id = "config:media.movies_path"
+status = "todo"
+
+[[entry]]
+id = "config:media.season_refresh_threshold_hours"
+status = "todo"
+
+[[entry]]
+id = "config:media.trash_retention_days"
+status = "todo"
+
+[[entry]]
+id = "config:media.tv_auto_organize"
+status = "todo"
+
+[[entry]]
+id = "config:media.tv_path"
+status = "todo"
+
+[[entry]]
+id = "config:storage_backends.access_key_id"
+status = "todo"
+
+[[entry]]
+id = "config:storage_backends.bucket"
+status = "todo"
+
+[[entry]]
+id = "config:storage_backends.endpoint"
+status = "todo"
+
+[[entry]]
+id = "config:storage_backends.name"
+status = "todo"
+
+[[entry]]
+id = "config:storage_backends.path_style"
+status = "todo"
+
+[[entry]]
+id = "config:storage_backends.region"
+status = "todo"
+
+[[entry]]
+id = "config:storage_backends.secret_access_key"
+status = "todo"
+
+[[entry]]
+id = "cron:* * * * * Mydia.Jobs.FileAnalysis"
+status = "todo"
+
+[[entry]]
+id = "cron:*/15 * * * * Mydia.Jobs.LibraryScanScheduler"
+status = "todo"
+
+[[entry]]
+id = "cron:*/5 * * * * Mydia.Jobs.ExtraClassification"
+status = "todo"
+
+[[entry]]
+id = "cron:*/5 * * * * Mydia.Jobs.SegmentDetectionScheduler"
+status = "todo"
+
+[[entry]]
+id = "cron:0 5 * * * Mydia.Jobs.TrashCleanup"
+status = "todo"
+
+[[entry]]
+id = "gql:Artwork.backdropUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:Artwork.posterUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:Artwork.thumbnailUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.airDate"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.artwork"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.episodeNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.files"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.id"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.kind"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.mediaItemId"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.mediaItemTitle"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.seasonNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:CalendarEntry.title"
+status = "todo"
+
+[[entry]]
+id = "gql:CastMember.character"
+status = "todo"
+
+[[entry]]
+id = "gql:CastMember.name"
+status = "todo"
+
+[[entry]]
+id = "gql:CastMember.profileUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.airDate"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.ancestors"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.children"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.episodeNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.files"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.hasFile"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.id"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.isPlayable"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.monitored"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.overview"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.parent"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.progress"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.runtime"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.seasonNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.show"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.thumbnailUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.title"
+status = "todo"
+
+[[entry]]
+id = "gql:Episode.watchStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.ancestors"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.autoImport"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.autoOrganize"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.autoRename"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.children"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.id"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.isPlayable"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.lastScanAt"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.monitored"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.parent"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.path"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.scanInterval"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.tvMetadataSource"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.type"
+status = "todo"
+
+[[entry]]
+id = "gql:LibraryPath.writeNfo"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.audioCodec"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.bitrate"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.codec"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.container"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.directPlaySupported"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.directPlayUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.directory"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.dolbyVisionBlCompatId"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.dolbyVisionProfile"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.duration"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.externalSubtitles"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.fileName"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.hdrFormat"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.id"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.preferredSubtitle"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.resolution"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.segments"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.size"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.streamUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.streams"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaFile.subtitles"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaSegment.endMs"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaSegment.startMs"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaSegment.type"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.aspectRatio"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.bitDepth"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.bitrate"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.channelLayout"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.channels"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.codec"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.codecLong"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.colorPrimaries"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.colorSpace"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.colorTransfer"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.dolbyVisionProfile"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.frameRate"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.height"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.index"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.isCommentary"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.isDefault"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.isForced"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.isHearingImpaired"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.language"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.level"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.pixelFormat"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.profile"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.sampleRate"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.title"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.type"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaStream.width"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.addedAt"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.ancestors"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.artwork"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.cast"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.category"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.children"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.contentRating"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.files"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.genres"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.id"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.imdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.isFavorite"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.isPlayable"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.monitored"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.originalTitle"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.overview"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.parent"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.progress"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.rating"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.runtime"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.similar"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.title"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.trailerUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.tvdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.watchStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:Movie.year"
+status = "todo"
+
+[[entry]]
+id = "gql:MovieConnection.edges"
+status = "todo"
+
+[[entry]]
+id = "gql:MovieConnection.pageInfo"
+status = "todo"
+
+[[entry]]
+id = "gql:MovieConnection.totalCount"
+status = "todo"
+
+[[entry]]
+id = "gql:MovieEdge.cursor"
+status = "todo"
+
+[[entry]]
+id = "gql:MovieEdge.node"
+status = "todo"
+
+[[entry]]
+id = "gql:Node.ancestors"
+status = "todo"
+
+[[entry]]
+id = "gql:Node.children"
+status = "todo"
+
+[[entry]]
+id = "gql:Node.id"
+status = "todo"
+
+[[entry]]
+id = "gql:Node.isPlayable"
+status = "todo"
+
+[[entry]]
+id = "gql:Node.parent"
+status = "todo"
+
+[[entry]]
+id = "gql:NodeConnection.edges"
+status = "todo"
+
+[[entry]]
+id = "gql:NodeConnection.pageInfo"
+status = "todo"
+
+[[entry]]
+id = "gql:NodeConnection.totalCount"
+status = "todo"
+
+[[entry]]
+id = "gql:NodeEdge.cursor"
+status = "todo"
+
+[[entry]]
+id = "gql:NodeEdge.node"
+status = "todo"
+
+[[entry]]
+id = "gql:PageInfo.endCursor"
+status = "todo"
+
+[[entry]]
+id = "gql:PageInfo.hasNextPage"
+status = "todo"
+
+[[entry]]
+id = "gql:PageInfo.hasPreviousPage"
+status = "todo"
+
+[[entry]]
+id = "gql:PageInfo.startCursor"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.calendar"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.episode"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.libraries"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.movie"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.movies"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.node"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.recentlyAdded"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.search"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.seasonEpisodes"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.trendingInLibrary"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.tvShow"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.tvShows"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.addedAt"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.artwork"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.id"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.imdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.latestEpisodeNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.latestSeasonNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.newEpisodeCount"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.title"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.trendingRank"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.tvdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.type"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.watchStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:RecentlyAddedItem.year"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.artwork"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.episodeNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.id"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.imdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.parentId"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.score"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.seasonNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.subtitle"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.title"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.tvdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.type"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResult.year"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResults.sections"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchResults.totalCount"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchSection.results"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchSection.totalCount"
+status = "todo"
+
+[[entry]]
+id = "gql:SearchSection.type"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.airedEpisodeCount"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.ancestors"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.children"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.episodeCount"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.episodes"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.hasFiles"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.id"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.isPlayable"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.parent"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.seasonNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:Season.watchStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:SortInput.direction"
+status = "todo"
+
+[[entry]]
+id = "gql:SortInput.field"
+status = "todo"
+
+[[entry]]
+id = "gql:SortInput.seed"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.addedAt"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.ancestors"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.artwork"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.cast"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.category"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.children"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.contentRating"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.episodeCount"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.genres"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.id"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.imdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.isFavorite"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.isPlayable"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.metadataSource"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.monitored"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.nextEpisode"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.nextUp"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.originalTitle"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.overview"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.parent"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.rating"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.seasonCount"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.seasons"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.similar"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.status"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.title"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.trailerUrl"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.tvdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.watchStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShow.year"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShowConnection.edges"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShowConnection.pageInfo"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShowConnection.totalCount"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShowEdge.cursor"
+status = "todo"
+
+[[entry]]
+id = "gql:TvShowEdge.node"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ApplyImportCandidates"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.DeleteImportCandidates"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ExtraClassification"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.FileAnalysis"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.HdrBackfill"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ImportRun"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.LibraryMove"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.LibraryRename"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.LibraryReorganize"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.LibraryScanScheduler"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.LibraryScanner"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MediaImport"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MediaReclassify"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MediaRematch"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MonitoringRepair"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.RematchImportCandidates"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.SegmentDetection"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.SegmentDetectionScheduler"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ShowFileRepair"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.SidecarCleanup"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.TrashAction"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.TrashCleanup"
+status = "todo"
+
+[[entry]]
+id = "page:/"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/duplicates"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/storage-backends"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/trash"
+status = "todo"
+
+[[entry]]
+id = "page:/calendar"
+status = "todo"
+
+[[entry]]
+id = "page:/import"
+status = "todo"
+
+[[entry]]
+id = "page:/media/:id"
+status = "todo"
+
+[[entry]]
+id = "page:/movies"
+status = "todo"
+
+[[entry]]
+id = "page:/movies/:id"
+status = "todo"
+
+[[entry]]
+id = "page:/review"
+status = "todo"
+
+[[entry]]
+id = "page:/sections/:id"
+status = "todo"
+
+[[entry]]
+id = "page:/sections/new"
+status = "todo"
+
+[[entry]]
+id = "page:/tv"
+status = "todo"
+
+[[entry]]
+id = "page:/tv/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/library/export"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/media/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /calendar/feed/:token"
+status = "todo"
+
+[[entry]]
+id = "route:GET /media/:id/poster-candidates/:library_path_id/*path"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/media/:id/match"
+status = "todo"
+
+[[entry]]
+id = "table:episodes"
+status = "todo"
+
+[[entry]]
+id = "table:import_candidates"
+status = "todo"
+
+[[entry]]
+id = "table:import_runs"
+status = "todo"
+
+[[entry]]
+id = "table:media_file_episodes"
+status = "todo"
+
+[[entry]]
+id = "table:media_files"
+status = "todo"
+
+[[entry]]
+id = "table:media_items"
+status = "todo"
+
+[[entry]]
+id = "table:media_segments"
+status = "todo"
+
+[[entry]]
+id = "table:storage_backends"
+status = "todo"

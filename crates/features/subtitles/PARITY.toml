@@ -1,0 +1,217 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:subtitle_providers.api_key"
+status = "todo"
+
+[[entry]]
+id = "config:subtitle_providers.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:subtitle_providers.name"
+status = "todo"
+
+[[entry]]
+id = "config:subtitle_providers.password"
+status = "todo"
+
+[[entry]]
+id = "config:subtitle_providers.priority"
+status = "todo"
+
+[[entry]]
+id = "config:subtitle_providers.type"
+status = "todo"
+
+[[entry]]
+id = "config:subtitle_providers.username"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.downloadSubtitle"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.setSubtitleOffset"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.subtitleContent"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.subtitleSearch"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.subtitleTrackSettings"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.downloadCount"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.format"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.hashMatch"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.hearingImpaired"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.language"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.providerName"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.rating"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.releaseName"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.score"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleCandidate.token"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.error"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.name"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.quotaRemaining"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleProviderStatus.quotaTotal"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleSearchPayload.providers"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleSearchPayload.results"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.content"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.deliverable"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.embedded"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.forced"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.format"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.hearingImpaired"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.language"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.title"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.trackId"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrack.url"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrackSetting.offsetMs"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitleTrackSetting.trackRef"
+status = "todo"
+
+[[entry]]
+id = "integration:subtitle:gestdown"
+status = "todo"
+
+[[entry]]
+id = "integration:subtitle:open_subtitles"
+status = "todo"
+
+[[entry]]
+id = "integration:subtitle:relay"
+status = "todo"
+
+[[entry]]
+id = "integration:subtitle:sub_dl"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.SubtitleResync"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.SubtitleSearch"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/subtitle-providers"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/player/v1/subtitles/:type/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/player/v1/subtitles/:type/:id/:track"
+status = "todo"
+
+[[entry]]
+id = "table:media_hashes"
+status = "todo"
+
+[[entry]]
+id = "table:subtitle_provider_configs"
+status = "todo"
+
+[[entry]]
+id = "table:subtitle_track_settings"
+status = "todo"
+
+[[entry]]
+id = "table:subtitles"
+status = "todo"

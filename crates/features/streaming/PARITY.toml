@@ -1,0 +1,573 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:streaming.audio_language"
+status = "todo"
+
+[[entry]]
+id = "config:streaming.hwaccel"
+status = "todo"
+
+[[entry]]
+id = "config:streaming.hwaccel_device"
+status = "todo"
+
+[[entry]]
+id = "config:streaming.max_transcode_height"
+status = "todo"
+
+[[entry]]
+id = "config:streaming.prefer_default_audio_track"
+status = "todo"
+
+[[entry]]
+id = "config:streaming.subtitle_language"
+status = "todo"
+
+[[entry]]
+id = "gql:AudioLanguagePreferenceResult.language"
+status = "todo"
+
+[[entry]]
+id = "gql:AudioLanguagePreferenceResult.mediaItemId"
+status = "todo"
+
+[[entry]]
+id = "gql:AudioLanguagePreferenceResult.preferredAudioLanguages"
+status = "todo"
+
+[[entry]]
+id = "gql:CancelDownloadResult.success"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.artwork"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.episodeNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.files"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.id"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.imdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.lastActivityAt"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.progress"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.seasonNumber"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.showId"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.showTitle"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.state"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.title"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.tmdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.tvdbId"
+status = "todo"
+
+[[entry]]
+id = "gql:ContinueWatchingItem.type"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadJobStatus.error"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadJobStatus.fileSize"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadJobStatus.jobId"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadJobStatus.progress"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadJobStatus.status"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadOption.actualSize"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadOption.estimatedSize"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadOption.label"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadOption.resolution"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadOption.transcodeProgress"
+status = "todo"
+
+[[entry]]
+id = "gql:DownloadOption.transcodeStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.cancelDownloadJob"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.downloadJobStatus"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.downloadOptions"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.endStreamingSession"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.markEpisodeUnwatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.markEpisodeWatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.markEpisodesUpToWatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.markMovieUnwatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.markMovieWatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.markSeasonUnwatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.markSeasonWatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.prepareDownload"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.removeFromContinueWatching"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.setAudioLanguagePreference"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.setSubtitlePreference"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.startStreamingSession"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.updateEpisodeProgress"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.updateMovieProgress"
+status = "todo"
+
+[[entry]]
+id = "gql:PrepareDownloadResult.fileSize"
+status = "todo"
+
+[[entry]]
+id = "gql:PrepareDownloadResult.jobId"
+status = "todo"
+
+[[entry]]
+id = "gql:PrepareDownloadResult.progress"
+status = "todo"
+
+[[entry]]
+id = "gql:PrepareDownloadResult.status"
+status = "todo"
+
+[[entry]]
+id = "gql:Progress.durationSeconds"
+status = "todo"
+
+[[entry]]
+id = "gql:Progress.lastWatchedAt"
+status = "todo"
+
+[[entry]]
+id = "gql:Progress.percentage"
+status = "todo"
+
+[[entry]]
+id = "gql:Progress.positionSeconds"
+status = "todo"
+
+[[entry]]
+id = "gql:Progress.watched"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.continueWatching"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.streamingCandidates"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.unwatched"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.upNext"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoveFromContinueWatchingResult.mediaItemId"
+status = "todo"
+
+[[entry]]
+id = "gql:RemoveFromContinueWatchingResult.removed"
+status = "todo"
+
+[[entry]]
+id = "gql:ShowNextUp.episode"
+status = "todo"
+
+[[entry]]
+id = "gql:ShowNextUp.progressState"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidate.audioCodec"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidate.container"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidate.mime"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidate.strategy"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidate.videoCodec"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidatesResult.candidates"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidatesResult.fileId"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingCandidatesResult.metadata"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.bitrate"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.container"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.dolbyVisionBlCompatId"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.dolbyVisionProfile"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.duration"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.hdrFormat"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.height"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.originalAudioCodec"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.originalCodec"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.preferredAudioLanguages"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.resolution"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingMetadata.width"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingSessionResult.duration"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingSessionResult.maxBitrate"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingSessionResult.maxHeight"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingSessionResult.playlistMode"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingSessionResult.sessionId"
+status = "todo"
+
+[[entry]]
+id = "gql:StreamingSessionResult.startPosition"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitlePreference.forced"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitlePreference.hearingImpaired"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitlePreference.language"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitlePreference.mode"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitlePreference.trackTitle"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitlePreferenceResult.mediaItemId"
+status = "todo"
+
+[[entry]]
+id = "gql:SubtitlePreferenceResult.preference"
+status = "todo"
+
+[[entry]]
+id = "gql:UpNextItem.episode"
+status = "todo"
+
+[[entry]]
+id = "gql:UpNextItem.progressState"
+status = "todo"
+
+[[entry]]
+id = "gql:UpNextItem.show"
+status = "todo"
+
+[[entry]]
+id = "gql:WatchStatus.percentage"
+status = "todo"
+
+[[entry]]
+id = "gql:WatchStatus.unwatchedEpisodeCount"
+status = "todo"
+
+[[entry]]
+id = "gql:WatchStatus.watched"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.ThumbnailGeneration"
+status = "todo"
+
+[[entry]]
+id = "page:/play/:type/:id"
+status = "todo"
+
+[[entry]]
+id = "route:DELETE /api/v1/download/job/:job_id"
+status = "todo"
+
+[[entry]]
+id = "route:DELETE /api/v1/hls/:session_id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/download/:content_type/:id/options"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/download/job/:job_id/file"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/download/job/:job_id/status"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/hls/:session_id/:segment"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/hls/:session_id/:track_id/:segment"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/hls/:session_id/:track_id/index.m3u8"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/hls/:session_id/index.m3u8"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/media/:id/thumbnails.jpg"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/media/:id/thumbnails.vtt"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/playback/episode/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/playback/movie/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/stream/:content_type/:id/candidates"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/stream/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/stream/episode/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/stream/file/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/stream/movie/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /player"
+status = "todo"
+
+[[entry]]
+id = "route:GET /player/*path"
+status = "todo"
+
+[[entry]]
+id = "route:GET /stream/:token/:filename"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/download/:content_type/:id/prepare"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/hls/start"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/playback/episode/:id"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/playback/movie/:id"
+status = "todo"
+
+[[entry]]
+id = "table:audio_language_preferences"
+status = "todo"
+
+[[entry]]
+id = "table:continue_watching_dismissals"
+status = "todo"
+
+[[entry]]
+id = "table:playback_progress"
+status = "todo"
+
+[[entry]]
+id = "table:subtitle_language_preferences"
+status = "todo"
+
+[[entry]]
+id = "table:transcode_jobs"
+status = "todo"

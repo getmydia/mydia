@@ -1,0 +1,97 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "cron:0 2 * * 0 Mydia.Jobs.EventCleanup"
+status = "todo"
+
+[[entry]]
+id = "cron:0 6 * * 1 Mydia.Jobs.UpdateCheck"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.serverCompatibility"
+status = "todo"
+
+[[entry]]
+id = "gql:ServerCompatibility.instanceId"
+status = "todo"
+
+[[entry]]
+id = "gql:ServerCompatibility.minPlayerVersion"
+status = "todo"
+
+[[entry]]
+id = "gql:ServerCompatibility.recommendedPlayerVersion"
+status = "todo"
+
+[[entry]]
+id = "gql:ServerCompatibility.version"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.EventCleanup"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.UpdateCheck"
+status = "todo"
+
+[[entry]]
+id = "page:/activity"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/dashboard"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/jobs"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/status"
+status = "todo"
+
+[[entry]]
+id = "page:/changelog"
+status = "todo"
+
+[[entry]]
+id = "route:FORWARD /admin/errors"
+status = "todo"
+
+[[entry]]
+id = "route:GET /admin"
+status = "todo"
+
+[[entry]]
+id = "route:GET /admin/transcodes"
+status = "todo"
+
+[[entry]]
+id = "route:GET /health"
+status = "todo"
+
+[[entry]]
+id = "route:GET /metrics"
+status = "todo"
+
+[[entry]]
+id = "table:error_tracker_errors"
+status = "todo"
+
+[[entry]]
+id = "table:error_tracker_meta"
+status = "todo"
+
+[[entry]]
+id = "table:error_tracker_occurrences"
+status = "todo"
+
+[[entry]]
+id = "table:events"
+status = "todo"

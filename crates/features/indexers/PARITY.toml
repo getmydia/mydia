@@ -1,0 +1,209 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:cardigann.engine"
+status = "todo"
+
+[[entry]]
+id = "config:flaresolverr.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:flaresolverr.max_concurrent_requests"
+status = "todo"
+
+[[entry]]
+id = "config:flaresolverr.max_timeout"
+status = "todo"
+
+[[entry]]
+id = "config:flaresolverr.timeout"
+status = "todo"
+
+[[entry]]
+id = "config:flaresolverr.url"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.api_key"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.base_url"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.categories"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.connection_settings"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.enabled"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.indexer_ids"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.name"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.priority"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.rate_limit"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.timeout"
+status = "todo"
+
+[[entry]]
+id = "config:indexers.type"
+status = "todo"
+
+[[entry]]
+id = "config:tracker_rules.grab_limit"
+status = "todo"
+
+[[entry]]
+id = "config:tracker_rules.private"
+status = "todo"
+
+[[entry]]
+id = "config:tracker_rules.query_limit"
+status = "todo"
+
+[[entry]]
+id = "config:tracker_rules.seed_ratio"
+status = "todo"
+
+[[entry]]
+id = "config:tracker_rules.seed_time"
+status = "todo"
+
+[[entry]]
+id = "config:tracker_rules.tracker"
+status = "todo"
+
+[[entry]]
+id = 'cron:*/30 * * * * Mydia.Jobs.TVShowSearch {"mode":"all_monitored"}'
+status = "todo"
+
+[[entry]]
+id = 'cron:0 * * * * Mydia.Jobs.MovieSearch {"mode":"all_monitored"}'
+status = "todo"
+
+[[entry]]
+id = "cron:0 3 * * * Mydia.Jobs.DefinitionSync"
+status = "todo"
+
+[[entry]]
+id = "cron:45 * * * * Mydia.Jobs.CardigannHealthCheck"
+status = "todo"
+
+[[entry]]
+id = "cron:45 4 * * * Mydia.Jobs.IndexerStatsCleanup"
+status = "todo"
+
+[[entry]]
+id = "integration:indexer:cardigann"
+status = "todo"
+
+[[entry]]
+id = "integration:indexer:jackett"
+status = "todo"
+
+[[entry]]
+id = "integration:indexer:newznab"
+status = "todo"
+
+[[entry]]
+id = "integration:indexer:prowlarr"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.CardigannHealthCheck"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.DefinitionSync"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.IndexerStatsCleanup"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.MovieSearch"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.TVShowSearch"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/indexers"
+status = "todo"
+
+[[entry]]
+id = "page:/search"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/indexers"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/indexers/:id"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/indexers/:id/reset-failures"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/indexers/:id/test"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/indexers/refresh"
+status = "todo"
+
+[[entry]]
+id = "table:cardigann_definitions"
+status = "todo"
+
+[[entry]]
+id = "table:cardigann_search_sessions"
+status = "todo"
+
+[[entry]]
+id = "table:indexer_configs"
+status = "todo"
+
+[[entry]]
+id = "table:indexer_search_events"
+status = "todo"
+
+[[entry]]
+id = "table:search_backoffs"
+status = "todo"
+
+[[entry]]
+id = "table:tracker_rule_configs"
+status = "todo"
+
+[[entry]]
+id = "table:tracker_sightings"
+status = "todo"

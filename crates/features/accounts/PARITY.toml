@@ -1,0 +1,329 @@
+# Parity ledger (spec §7.2). `parity sync` adds and removes entries;
+# edit status, evidence and notes by hand.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0"
+
+[[entry]]
+id = "config:auth.jwt_allowed_drift"
+status = "todo"
+
+[[entry]]
+id = "config:auth.jwt_ttl_days"
+status = "todo"
+
+[[entry]]
+id = "config:auth.local_enabled"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_client_id"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_client_secret"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_default_role"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_discovery_document_uri"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_enabled"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_issuer"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_link_by_email"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_redirect_uri"
+status = "todo"
+
+[[entry]]
+id = "config:auth.oidc_scopes"
+status = "todo"
+
+[[entry]]
+id = "gql:AccessToken.expiresAt"
+status = "todo"
+
+[[entry]]
+id = "gql:AccessToken.token"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.expiresAt"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.id"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.insertedAt"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.keyPrefix"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.lastUsedAt"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.name"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.permissions"
+status = "todo"
+
+[[entry]]
+id = "gql:ApiKey.revokedAt"
+status = "todo"
+
+[[entry]]
+id = "gql:CreateApiKeyResult.apiKey"
+status = "todo"
+
+[[entry]]
+id = "gql:CreateApiKeyResult.key"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginInput.deviceId"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginInput.deviceName"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginInput.password"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginInput.platform"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginInput.username"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginResult.challengeToken"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginResult.expiresIn"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginResult.token"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginResult.totpRequired"
+status = "todo"
+
+[[entry]]
+id = "gql:LoginResult.user"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaToken.expiresAt"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaToken.permissions"
+status = "todo"
+
+[[entry]]
+id = "gql:MediaToken.token"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.createApiKey"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.deleteApiKey"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.login"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.refreshAccessToken"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.refreshMediaToken"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.revokeApiKey"
+status = "todo"
+
+[[entry]]
+id = "gql:Mutation.verifyTotp"
+status = "todo"
+
+[[entry]]
+id = "gql:Query.apiKeys"
+status = "todo"
+
+[[entry]]
+id = "gql:User.displayName"
+status = "todo"
+
+[[entry]]
+id = "gql:User.email"
+status = "todo"
+
+[[entry]]
+id = "gql:User.id"
+status = "todo"
+
+[[entry]]
+id = "gql:User.username"
+status = "todo"
+
+[[entry]]
+id = "gql:VerifyTotpInput.challengeToken"
+status = "todo"
+
+[[entry]]
+id = "gql:VerifyTotpInput.code"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/api-keys"
+status = "todo"
+
+[[entry]]
+id = "page:/admin/users"
+status = "todo"
+
+[[entry]]
+id = "page:/profile"
+status = "todo"
+
+[[entry]]
+id = "page:/setup"
+status = "todo"
+
+[[entry]]
+id = "route:DELETE /auth/oidc/link"
+status = "todo"
+
+[[entry]]
+id = "route:GET /admin/themes/:slug/export.css"
+status = "todo"
+
+[[entry]]
+id = "route:GET /auth/:provider"
+status = "todo"
+
+[[entry]]
+id = "route:GET /auth/:provider/callback"
+status = "todo"
+
+[[entry]]
+id = "route:GET /auth/auto-login"
+status = "todo"
+
+[[entry]]
+id = "route:GET /auth/local/login"
+status = "todo"
+
+[[entry]]
+id = "route:GET /auth/login"
+status = "todo"
+
+[[entry]]
+id = "route:GET /auth/login/totp"
+status = "todo"
+
+[[entry]]
+id = "route:GET /auth/logout"
+status = "todo"
+
+[[entry]]
+id = "route:GET /preferences"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/:provider/callback"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/local/login"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/login/totp"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/login/totp/passkey"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/login/totp/passkey-options"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/oidc/link"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/passkey/login"
+status = "todo"
+
+[[entry]]
+id = "route:POST /auth/passkey/options"
+status = "todo"
+
+[[entry]]
+id = "table:api_keys"
+status = "todo"
+
+[[entry]]
+id = "table:calendar_feed_tokens"
+status = "todo"
+
+[[entry]]
+id = "table:custom_themes"
+status = "todo"
+
+[[entry]]
+id = "table:user_access_restrictions"
+status = "todo"
+
+[[entry]]
+id = "table:user_passkeys"
+status = "todo"
+
+[[entry]]
+id = "table:user_preferences"
+status = "todo"
+
+[[entry]]
+id = "table:user_recovery_codes"
+status = "todo"
+
+[[entry]]
+id = "table:users"
+status = "todo"
