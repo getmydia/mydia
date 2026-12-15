@@ -76,30 +76,38 @@ function emptyReason(t: T, p: Preset): string {
   }[p];
 }
 
+/** The viewer's date as `YYYY-MM-DD`, what the server compares air dates with. */
+function today(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** The episodes each preset would monitor (`Monitoring`): season 0 is never included. */
-function wanted(p: Preset, e: Episode): boolean {
+function wanted(p: Preset, e: Episode, now: string): boolean {
   if (e.season_number === 0) return false;
+  const future = !!e.air_date && e.air_date > now;
   switch (p) {
     case "all":
       return true;
     case "missing":
-      return e.files.length === 0 || e.status === "upcoming" || e.status === "tba";
+      return e.files.length === 0 || future;
     case "existing":
       return e.files.length > 0;
     case "future":
-      return e.status === "upcoming";
+      return future;
     case "none":
       return false;
   }
 }
 
-const count = (p: Preset, eps: Episode[]) => eps.filter((e) => wanted(p, e)).length;
+const count = (p: Preset, eps: Episode[], now: string) => eps.filter((e) => wanted(p, e, now)).length;
 
 /** What the episode rows read back as; `custom` once none of the presets match. */
-function derivedPreset(eps: Episode[]): Preset | "custom" {
+function derivedPreset(eps: Episode[], now: string): Preset | "custom" {
   if (eps.every((e) => !e.monitored)) return "none";
   for (const p of ["all", "missing", "existing", "future"] as const) {
-    if (eps.every((e) => e.monitored === wanted(p, e))) return p;
+    if (eps.every((e) => e.monitored === wanted(p, e, now))) return p;
   }
   return "custom";
 }
@@ -114,6 +122,7 @@ export function EpisodeMonitoringMenu({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const now = today();
   return (
     <div className="relative">
       <button
@@ -125,7 +134,7 @@ export function EpisodeMonitoringMenu({
         onClick={() => setOpen(!open)}
       >
         <Icon name="adjustments-horizontal" className="h-4 w-4" />
-        <span>{presetLabel(t, derivedPreset(episodes))}</span>
+        <span>{presetLabel(t, derivedPreset(episodes, now))}</span>
       </button>
       {open && (
         <ul
@@ -134,7 +143,7 @@ export function EpisodeMonitoringMenu({
           className="menu absolute right-0 z-20 mt-1 w-60 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
         >
           {PRESETS.map((p) => {
-            const n = count(p, episodes);
+            const n = count(p, episodes, now);
             const disabled = p !== "none" && n === 0;
             return (
               <li key={p} className={disabled ? "menu-disabled" : undefined}>

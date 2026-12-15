@@ -108,12 +108,14 @@ impl MonitoringPreset {
 }
 
 /// Item fields to set; `None` leaves a field unchanged. Setting `category`
-/// also sets `category_override`.
+/// also sets `category_override` to `category_override` (default `true`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemChanges {
     pub monitored: Option<bool>,
     pub monitor_new_seasons: Option<NewSeasons>,
     pub category: Option<String>,
+    /// With `category`: whether to lock it against reclassification; `None` locks.
+    pub category_override: Option<bool>,
 }
 
 /// The audited fields this module writes, in Elixir's order.
@@ -187,7 +189,7 @@ impl ItemEdit {
                 }
                 if let Some(cat) = &c.category {
                     a.category = Some(cat.clone());
-                    a.category_override = true;
+                    a.category_override = c.category_override.unwrap_or(true);
                 }
             }
             ItemEdit::ResetCategory => a.category_override = false,

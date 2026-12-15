@@ -177,8 +177,18 @@ test("category_editor_sets_and_resets", async () => {
   fireEvent.change(within(dialog).getByRole("combobox", { name: "Select Category" }), { target: { value: "cartoon_series" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save Category" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
-  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ category: "cartoon_series" });
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ category: "cartoon_series", category_override: true });
   fireEvent.click(screen.getByRole("button", { name: "Click to change category" }));
   fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Reset to Auto" }));
   await waitFor(() => expect(calls.some((c) => c.path.endsWith("/category/reset"))).toBe(true));
+});
+
+test("failed_edit_shows_elixir_message_and_can_be_dismissed", async () => {
+  stubApi(routes("admin", detail(), { ["PATCH /api/v1/library/items/" + SHOW]: { status: 500, body: { error: "x" } } }));
+  renderApp(`/tv/${SHOW}`);
+  await screen.findByRole("heading", { level: 1, name: "Long Show" });
+  fireEvent.click(document.querySelector("#media-monitor-toggle")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Failed to update monitoring");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

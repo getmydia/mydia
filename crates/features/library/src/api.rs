@@ -239,6 +239,8 @@ pub(crate) struct ItemPatch {
     /// One of `movie`, `anime_movie`, `cartoon_movie`, `tv_show`,
     /// `anime_series`, `cartoon_series`; marks the category as set by hand.
     category: Option<String>,
+    /// With `category`: lock it against automatic reclassification. Default `true`.
+    category_override: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -318,6 +320,7 @@ pub(crate) async fn update_item(
             monitored: patch.monitored,
             monitor_new_seasons: patch.monitor_new_seasons,
             category: patch.category,
+            category_override: patch.category_override,
         },
     )
     .await?;

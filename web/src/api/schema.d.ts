@@ -1092,6 +1092,8 @@ export interface components {
              *     `anime_series`, `cartoon_series`; marks the category as set by hand.
              */
             category?: string | null;
+            /** @description With `category`: lock it against automatic reclassification. Default `true`. */
+            category_override?: boolean | null;
             monitor_new_seasons?: null | components["schemas"]["LibraryNewSeasons"];
             monitored?: boolean | null;
         };

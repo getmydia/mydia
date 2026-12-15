@@ -1,4 +1,4 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type UseMutationOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { api } from "../../api/client";
@@ -90,7 +90,7 @@ function CategoryModal({
 }: {
   item: Detail;
   busy: boolean;
-  onSave: (category: string) => void;
+  onSave: (category: string, lock: boolean) => void;
   onReset: () => void;
   onClose: () => void;
 }) {
@@ -98,6 +98,8 @@ function CategoryModal({
   const title = useId();
   const select = useId();
   const [value, setValue] = useState("");
+  const [lock, setLock] = useState(true);
+  const lockId = useId();
   const options = item.type === "movie" ? MOVIE_CATEGORIES : SERIES_CATEGORIES;
   return (
     <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={title}>
@@ -119,7 +121,7 @@ function CategoryModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (value) onSave(value);
+            if (value) onSave(value, lock);
           }}
         >
           <label htmlFor={select} className="label font-medium">
@@ -133,6 +135,21 @@ function CategoryModal({
               </option>
             ))}
           </select>
+          <label htmlFor={lockId} className="mb-4 flex cursor-pointer items-start gap-4">
+            <input
+              id={lockId}
+              type="checkbox"
+              className="checkbox checkbox-primary"
+              checked={lock}
+              onChange={(e) => setLock(e.target.checked)}
+            />
+            <div>
+              <span className="label-text font-medium">{t("Lock category")}</span>
+              <p className="label-text-alt mt-1 text-base-content/70">
+                {t("Prevent auto-classification from changing this category")}
+              </p>
+            </div>
+          </label>
           <div className="modal-action">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t("Cancel")}
@@ -160,35 +177,59 @@ function refresh(queryClient: QueryClient) {
 
 function useEdits(id: string) {
   const queryClient = useQueryClient();
-  const [failed, setFailed] = useState(false);
-  const run = <V,>(fn: (v: V) => Promise<{ error?: unknown; response: Response }>) =>
-    useMutation({
-      mutationFn: async (v: V) => {
-        const { error, response } = await fn(v);
-        if (error || !response.ok) throw new Error("edit failed", { cause: error });
-      },
-      onMutate: () => setFailed(false),
-      onError: () => setFailed(true),
-      onSettled: () => refresh(queryClient),
-    });
+  const t = useT();
+  const [failure, setFailure] = useState<string | null>(null);
   const path = { id };
-  const item = run((body: components["schemas"]["LibraryItemPatch"]) =>
-    api.PATCH("/api/v1/library/items/{id}", { params: { path }, body }),
+  // One mutation per action; each failure names itself with Elixir's flash.
+  const options = <V,>(
+    fn: (v: V) => Promise<{ error?: unknown; response: Response }>,
+    message: string,
+  ): UseMutationOptions<void, Error, V> => ({
+    mutationFn: async (v: V) => {
+      const { error, response } = await fn(v);
+      if (error || !response.ok) throw new Error("edit failed", { cause: error });
+    },
+    onMutate: () => setFailure(null),
+    onError: () => setFailure(message),
+    onSettled: () => refresh(queryClient),
+  });
+  const item = useMutation(
+    options(
+      (body: components["schemas"]["LibraryItemPatch"]) =>
+        api.PATCH("/api/v1/library/items/{id}", { params: { path }, body }),
+      t("Failed to update monitoring"),
+    ),
   );
-  const reset = run((_: void) => api.POST("/api/v1/library/items/{id}/category/reset", { params: { path } }));
-  const episode = run((v: { id: string; monitored: boolean }) =>
-    api.PATCH("/api/v1/library/episodes/{id}", { params: { path: { id: v.id } }, body: { monitored: v.monitored } }),
+  const reset = useMutation(
+    options(
+      (_: void) => api.POST("/api/v1/library/items/{id}/category/reset", { params: { path } }),
+      t("Failed to reset category"),
+    ),
   );
-  const season = run((v: { season: number; monitored: boolean }) =>
-    api.POST("/api/v1/library/items/{id}/seasons/{season}/monitoring", {
-      params: { path: { id, season: v.season } },
-      body: { monitored: v.monitored },
-    }),
+  const episode = useMutation(
+    options(
+      (v: { id: string; monitored: boolean }) =>
+        api.PATCH("/api/v1/library/episodes/{id}", { params: { path: { id: v.id } }, body: { monitored: v.monitored } }),
+      t("Failed to update monitoring"),
+    ),
   );
-  const preset = run((p: Preset) =>
-    api.POST("/api/v1/library/items/{id}/episode-monitoring", { params: { path }, body: { preset: p } }),
+  const season = useMutation(
+    options(
+      (v: { season: number; monitored: boolean }) =>
+        api.POST("/api/v1/library/items/{id}/seasons/{season}/monitoring", {
+          params: { path: { id, season: v.season } },
+          body: { monitored: v.monitored },
+        }),
+      t("Failed to update season monitoring"),
+    ),
   );
-  return { item, reset, episode, season, preset, failed };
+  const preset = useMutation(
+    options(
+      (p: Preset) => api.POST("/api/v1/library/items/{id}/episode-monitoring", { params: { path }, body: { preset: p } }),
+      t("Failed to apply episode monitoring"),
+    ),
+  );
+  return { item, reset, episode, season, preset, failure, dismiss: () => setFailure(null) };
 }
 
 function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
@@ -365,9 +406,12 @@ function Detail({ item }: { item: Detail }) {
             </ul>
           )}
 
-          {edits.failed && (
+          {edits.failure && (
             <div role="alert" className="alert alert-error">
-              {t("Could not save the change.")}
+              <span>{edits.failure}</span>
+              <button type="button" className="btn btn-ghost btn-xs" aria-label={t("Dismiss")} onClick={edits.dismiss}>
+                <Icon name="x-mark" className="h-4 w-4" />
+              </button>
             </div>
           )}
 
@@ -437,7 +481,7 @@ function Detail({ item }: { item: Detail }) {
           item={item}
           busy={edits.item.isPending || edits.reset.isPending}
           onClose={() => setCategoryOpen(false)}
-          onSave={(category) => edits.item.mutate({ category }, { onSuccess: () => setCategoryOpen(false) })}
+          onSave={(category, lock) => edits.item.mutate({ category, category_override: lock }, { onSuccess: () => setCategoryOpen(false) })}
           onReset={() => edits.reset.mutate(undefined, { onSuccess: () => setCategoryOpen(false) })}
         />
       )}
@@ -457,9 +501,10 @@ function CategoryBadgeOrFallback({ item }: { item: Detail }) {
 /** `/media/:id`, `/movies/:id` and `/tv/:id`: the same page; the type is not checked, as in Elixir. */
 export function DetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
+  const t = useT();
   const { data, isPending, isError } = useQuery(detailQuery(id));
   if (isPending) return <span className="loading loading-spinner loading-lg" role="status" />;
-  if (isError) return <div role="alert" className="alert alert-error">Could not load the media item.</div>;
+  if (isError) return <div role="alert" className="alert alert-error">{t("An error occurred")}</div>;
   if (!data) return <NotFound />;
   return <Detail item={data} />;
 }

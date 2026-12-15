@@ -602,6 +602,7 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
                 monitored: Some(false),
                 monitor_new_seasons: Some(NewSeasons::All),
                 category: Some("tv_show".into()),
+                ..ItemChanges::default()
             },
         )
         .await
@@ -872,5 +873,42 @@ async fn legacy_media_show_shape_matches_elixir() {
             kind(lib(db).legacy_media(&user(), "nope").await),
             ErrorKind::NotFound
         );
+    }
+}
+
+#[tokio::test]
+async fn category_set_without_lock_leaves_override_false() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let fx = Fixture::new(db);
+        let show = fx.insert_show(Item::new("Show")).await;
+        let p = principal(Role::User, Restrictions::default());
+        let l = lib(db);
+        l.update_item(
+            &p,
+            show,
+            ItemChanges {
+                category: Some("anime_series".into()),
+                category_override: Some(false),
+                ..ItemChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+        let row = item(db, show).await;
+        assert_eq!(row.category.as_deref(), Some("anime_series"));
+        assert!(!row.category_override);
+        l.update_item(
+            &p,
+            show,
+            ItemChanges {
+                category: Some("cartoon_series".into()),
+                ..ItemChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(item(db, show).await.category_override);
     }
 }
