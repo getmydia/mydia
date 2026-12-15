@@ -1,0 +1,137 @@
+import { QueryClient } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { BOOTSTRAP, renderApp, stubApi, user } from "../test/app";
+import { registerEventInvalidations, startLiveEvents } from "./events";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const HEALTH = { body: { status: "ok", version: "0.1.0" } };
+
+test("sidebar_hides_admin_for_user_role", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("user") },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  for (const label of ["Home", "Movies", "TV Shows", "Calendar", "Activity"]) {
+    expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument();
+  }
+  expect(within(nav).queryByText("Admin")).not.toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+});
+
+test("sidebar_shows_admin_group_for_admin", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("admin") },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(nav).getByText("Admin")).toBeInTheDocument();
+  const links = {
+    Users: "/admin/users",
+    "API Keys": "/admin/api-keys",
+    Settings: "/admin/settings",
+    "Library Paths": "/admin/library-paths",
+    Status: "/admin/status",
+  };
+  for (const [label, href] of Object.entries(links)) {
+    expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("href", href);
+  }
+  expect(screen.getByRole("link", { name: "Log out" })).toHaveAttribute("href", "/auth/logout");
+  expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+});
+
+test("readonly_user_has_no_activity_link", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("readonly") },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  const nav = await screen.findByRole("navigation", { name: "Sidebar" });
+  expect(within(nav).getByRole("link", { name: "Movies" })).toBeInTheDocument();
+  expect(within(nav).queryByRole("link", { name: "Activity" })).not.toBeInTheDocument();
+});
+
+test("admin_route_redirects_lower_roles_home", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": { body: user("user") },
+    "GET /api/v1/health": HEALTH,
+  });
+  const { requireAuth } = await import("./auth");
+  const queryClient = new QueryClient();
+  const guard = requireAuth("admin");
+  await expect(
+    guard({ context: { queryClient }, location: { href: "/admin/users", search: {} } }),
+  ).rejects.toMatchObject({ options: { to: "/" } });
+});
+
+test("applies_user_theme_and_locale", async () => {
+  stubApi({
+    "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
+    "GET /api/v1/accounts/me": {
+      body: {
+        ...user(),
+        preferences: { theme: "light", light_theme: "nord", dark_theme: "dracula", radius: "sharp" },
+      },
+    },
+    "GET /api/v1/health": HEALTH,
+  });
+  renderApp("/");
+  await screen.findByRole("navigation", { name: "Sidebar" });
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe("nord"));
+  expect(document.documentElement.dataset.radius).toBe("sharp");
+  expect(document.documentElement.dataset.colorScheme).toBe("light");
+});
+
+class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  url: string;
+  closed = false;
+  listeners = new Map<string, ((e: MessageEvent) => void)[]>();
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.last = this;
+  }
+  addEventListener(type: string, fn: (e: MessageEvent) => void) {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
+  }
+  close() {
+    this.closed = true;
+  }
+  emit(type: string) {
+    for (const fn of this.listeners.get(type) ?? []) fn(new MessageEvent(type, { data: "{}" }));
+  }
+}
+
+test("live_events_invalidate_registered_topics", () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const queryClient = new QueryClient();
+  const spy = vi.spyOn(queryClient, "invalidateQueries");
+  registerEventInvalidations("test_topic_a", [["things"]]);
+  const stop = startLiveEvents(queryClient);
+  const es = FakeEventSource.last!;
+  expect(es.url).toBe("/api/v1/events");
+
+  es.emit("test_topic_a");
+  expect(spy).toHaveBeenCalledWith({ queryKey: ["things"] });
+
+  // A topic registered after the stream opened is still delivered.
+  registerEventInvalidations("test_topic_b", [["others"], ["more"]]);
+  es.emit("test_topic_b");
+  expect(spy).toHaveBeenCalledWith({ queryKey: ["others"] });
+  expect(spy).toHaveBeenCalledWith({ queryKey: ["more"] });
+
+  spy.mockClear();
+  es.emit("resync");
+  expect(spy).toHaveBeenCalledWith();
+
+  stop();
+  expect(es.closed).toBe(true);
+});

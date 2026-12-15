@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("app_loads_and_reports_health", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Server OK")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
 
   // A client-side route that does not exist is rendered by the SPA's own
   // NotFound page, not by a server 404.

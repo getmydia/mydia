@@ -1,0 +1,44 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
+import { bootstrapQuery, meQuery } from "../../app/auth";
+import { LoginPage } from "./LoginPage";
+import { SetupPage } from "./SetupPage";
+import { TotpPage } from "./TotpPage";
+
+type Ctx = { context: { queryClient: QueryClient } };
+
+const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
+
+/** Sign-in pages, outside the authenticated shell. */
+export const accountsRoutes = (parent: AnyRoute) => [
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/auth/login",
+    validateSearch: (s: Record<string, unknown>): { next?: string; error?: string } => ({
+      next: str(s.next),
+      error: str(s.error),
+    }),
+    beforeLoad: async ({ context }: Ctx) => {
+      const bootstrap = await context.queryClient.fetchQuery(bootstrapQuery);
+      if (bootstrap.needs_setup) throw redirect({ to: "/setup" });
+    },
+    component: LoginPage,
+  }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/auth/login/totp",
+    validateSearch: (s: Record<string, unknown>): { next?: string } => ({ next: str(s.next) }),
+    component: TotpPage,
+  }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/setup",
+    beforeLoad: async ({ context }: Ctx) => {
+      const bootstrap = await context.queryClient.fetchQuery(bootstrapQuery);
+      if (bootstrap.needs_setup) return;
+      const me = await context.queryClient.fetchQuery(meQuery);
+      throw redirect(me ? { to: "/" } : { to: "/auth/login" });
+    },
+    component: SetupPage,
+  }),
+];

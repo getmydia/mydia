@@ -51,6 +51,7 @@ React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `p
 - After changing a Rust handler or its OpenAPI schema, run `pnpm -C web gen:api` and commit `web/src/api/schema.d.ts` (CI fails if it is stale).
 - Translations: `t()`/`nt()`/`useT()` from `web/src/i18n` take the English Elixir msgid. Regenerate `web/src/i18n/locales/*.json` with `pnpm -C web i18n:import <path-to-mydia> <commit>` (or `node scripts/import-gettext.mjs <repo> <commit>`) and commit the JSON.
   Entries with an Elixir `msgctxt` are stored under `<msgctxt>\u0004<msgid>`; SPA pages must call `pt(context, msgid)` / `npt(context, singular, plural, n)` with that exact msgctxt for those msgids (plain `t` returns the context-free entry or the msgid). On a default.po/errors.po key conflict the importer keeps default.po and warns. Locale resolution matches a bare language tag (`pt`, `pt-PT`) to the first supported locale of that language (`pt_BR`).
+- Shell and auth (`web/src/app`): pages needing a signed-in user are children of the `authed` layout route in `router.tsx` (guarded by `requireAuth()`); `/admin/*` routes add `beforeLoad: requireAuth("admin")`. Use `useMe()` for the user, `RequireRole` to hide UI by role, `registerEventInvalidations(topic, queryKeys)` to refresh queries on live events, and `posterUrl`/`backdropUrl`/`stillUrl`/`profileUrl` (`app/media.ts`) for images. Component tests render the whole app with `renderApp(path)` and stub the API with `stubApi({...})` from `web/src/test/app.tsx`.
 - Checks: `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). On hosts where the downloaded Chromium cannot run (NixOS), set `MYDIA_E2E_CHROMIUM` to a working executable.
 
 ## Parity evidence
@@ -58,6 +59,6 @@ React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `p
 A ledger entry marked `verified` lists evidence tests, and `parity check --junit <file>` (repeatable; reports are merged, worst outcome wins) requires each to have passed. An evidence string is `<classname>::<name>` exactly as the JUnit reporter writes it:
 
 - Rust (nextest): `mydia-indexers::api::lists_indexers` (binary id, then test path).
-- Playwright e2e (`web/test-results/junit.xml`): `<spec file>::<test title>`, e.g. `smoke.spec.ts::app_loads_and_reports_health`. Titles are snake_case and unique per spec file. Spec files in subfolders of `web/e2e/` would appear with their relative path as classname.
+- Playwright e2e (`web/test-results/junit.xml`): `<spec file>::<test title>`, e.g. `smoke.spec.ts::app_loads_and_reports_health`. Titles are snake_case and unique per spec file. Spec files in subfolders of `web/e2e/` would appear with their relative path as classname. Playwright projects (`setup`, which creates the first admin, then `app`, signed in as it via `e2e/.auth/admin.json`) do not change the format: the project name only appears as the suite's `hostname`, so a spec must run in one project only.
 
 CI runs `check --junit junit.xml --junit e2e/junit.xml`.

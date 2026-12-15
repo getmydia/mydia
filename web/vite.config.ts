@@ -6,7 +6,14 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: { "/api": "http://localhost:4000" },
+    // The API plus the server's browser routes (sign-out, form login,
+    // auto-login); every other path is the SPA.
+    proxy: Object.fromEntries(
+      ["/api", "/auth/logout", "/auth/local", "/auth/auto-login", "/preferences"].map((p) => [
+        p,
+        "http://localhost:4000",
+      ]),
+    ),
   },
   build: { outDir: "dist", emptyOutDir: true },
   test: {

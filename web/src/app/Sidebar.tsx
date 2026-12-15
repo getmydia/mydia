@@ -1,0 +1,146 @@
+import { useRouter, useRouterState } from "@tanstack/react-router";
+import type { MouseEvent, ReactNode } from "react";
+import { useT } from "../i18n";
+import { RequireRole } from "./RequireRole";
+import { type User, canEditMedia } from "./auth";
+
+/** Library counts shown beside Movies and TV Shows; absent means no count. */
+export type SidebarCounts = { movies?: number; tv?: number };
+
+/**
+ * The count source the Shell passes to the Sidebar. No library API exists
+ * yet; the library task replaces this body with its count query.
+ */
+export function useSidebarCounts(): SidebarCounts {
+  return {};
+}
+
+/**
+ * A client-side link to any path, registered as a route or not (admin pages
+ * arrive in later tasks). Modified clicks keep the browser's behaviour.
+ */
+function NavLink({
+  to,
+  exact = false,
+  id,
+  className,
+  children,
+}: {
+  to: string;
+  exact?: boolean;
+  id?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const active = exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    void router.navigate({ href: to });
+  };
+  return (
+    <a
+      id={id}
+      href={to}
+      onClick={onClick}
+      className={[className, active && "menu-active"].filter(Boolean).join(" ") || undefined}
+      aria-current={active ? "page" : undefined}
+    >
+      {children}
+    </a>
+  );
+}
+
+function Item({ to, label, count, exact }: { to: string; label: string; count?: number; exact?: boolean }) {
+  return (
+    <li>
+      <NavLink to={to} exact={exact}>
+        <span>{label}</span>
+        {count !== undefined && (
+          <span className="text-xs tabular-nums text-base-content/50" aria-hidden="true">
+            {count}
+          </span>
+        )}
+      </NavLink>
+    </li>
+  );
+}
+
+function displayName(user: User): string {
+  return user.display_name || user.username || user.email || "";
+}
+
+export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts }) {
+  const t = useT();
+  const name = displayName(me);
+  return (
+    <aside className="flex h-full w-64 flex-col bg-base-300">
+      <div id="sidebar-brand" className="flex items-center gap-2 border-b border-base-300 px-4 pt-4 pb-4">
+        <img src="/images/logo.svg" alt="" className="h-8 w-8" />
+        <span className="font-display text-2xl font-semibold">Mydia</span>
+      </div>
+
+      <nav aria-label="Sidebar" className="min-h-0 flex-1 overflow-y-auto">
+        <ul className="menu w-full space-y-1 px-2 pt-4 pb-6">
+          <Item to="/" label={t("Home")} exact />
+          <li className="menu-title mt-4">
+            <span>{t("Library")}</span>
+          </li>
+          <Item to="/movies" label={t("Movies")} count={counts.movies} />
+          <Item to="/tv" label={t("TV Shows")} count={counts.tv} />
+          <Item to="/calendar" label={t("Calendar")} />
+          {canEditMedia(me.role) && <Item to="/activity" label={t("Activity")} />}
+          <RequireRole min="admin">
+            <li className="menu-title mt-4">
+              <span>{t("Admin")}</span>
+            </li>
+            <Item to="/admin/users" label={t("Users")} />
+            <Item to="/admin/api-keys" label={t("API Keys")} />
+            <Item to="/admin/settings" label={t("Settings")} />
+            <Item to="/admin/library-paths" label={t("Library Paths")} />
+            <Item to="/admin/status" label={t("Status")} />
+          </RequireRole>
+        </ul>
+      </nav>
+
+      <div id="sidebar-account" className="border-t border-base-content/10 px-2 pt-2 pb-2">
+        <div className="dropdown dropdown-top w-full">
+          <div
+            id="sidebar-user-menu"
+            tabIndex={0}
+            role="button"
+            aria-label={t("Account menu")}
+            className="btn btn-ghost h-auto w-full justify-start gap-3 py-2"
+          >
+            <div className="avatar avatar-placeholder">
+              <div className="w-8 rounded-full bg-neutral text-neutral-content">
+                <span className="text-xs">{name.slice(0, 2).toUpperCase()}</span>
+              </div>
+            </div>
+            <div className="min-w-0 flex-1 text-left">
+              <div className="truncate text-sm font-medium">{name}</div>
+              <div className="text-xs capitalize opacity-60">{me.role}</div>
+            </div>
+          </div>
+          <div tabIndex={0} className="dropdown-content z-50 mb-2 w-full rounded-box bg-base-200 p-2 shadow-lg">
+            <ul className="menu w-full p-0">
+              <li>
+                <NavLink id="user-menu-profile" to="/profile">
+                  {t("Profile")}
+                </NavLink>
+              </li>
+              <li>
+                {/* A server route: it clears the session cookie and redirects. */}
+                <a href="/auth/logout" className="text-error">
+                  {t("Log out")}
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
