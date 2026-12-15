@@ -378,3 +378,28 @@ async fn rate_limited_is_429_with_elixir_body() {
         json!({"error":"Too Many Requests","message":"Rate limit exceeded"})
     );
 }
+
+#[test]
+fn credentials_debug_redacts_secrets() {
+    let c = Credentials {
+        session: Some("session-secret".to_owned()),
+        bearer: Some("bearer-secret".to_owned()),
+        api_key: Some("mydia_ak_secretsecret".to_owned()),
+        ip: "10.1.2.3".parse().unwrap(),
+    };
+    let shown = format!("{c:?}");
+    for secret in ["session-secret", "bearer-secret", "mydia_ak_secretsecret"] {
+        assert!(!shown.contains(secret), "{shown}");
+    }
+    assert!(
+        shown.contains("<redacted>") && shown.contains("10.1.2.3"),
+        "{shown}"
+    );
+    let empty = Credentials {
+        session: None,
+        bearer: None,
+        api_key: None,
+        ip: "10.1.2.3".parse().unwrap(),
+    };
+    assert!(!format!("{empty:?}").contains("<redacted>"));
+}

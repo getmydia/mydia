@@ -281,3 +281,17 @@ pub(crate) fn expired_cookie(name: &'static str, secure: bool) -> Cookie<'static
     cookie.set_max_age(time::Duration::ZERO);
     cookie
 }
+
+/// `{url_scheme}://{url_host}[:port]`: the port is left out for `https`
+/// (Elixir's production endpoint URL is port 443) and for `http` on 80.
+pub(crate) fn public_origin(server: &ServerConfig) -> String {
+    let default_port = server.url_scheme == "https" || server.port == 80;
+    if default_port {
+        format!("{}://{}", server.url_scheme, server.url_host)
+    } else {
+        format!(
+            "{}://{}:{}",
+            server.url_scheme, server.url_host, server.port
+        )
+    }
+}

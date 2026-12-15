@@ -24,6 +24,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
 use mydia_config::{ConfigHandle, ServerConfig, SettingKind, parse_value};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
+use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_http::ProvideCtx;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
@@ -108,13 +109,44 @@ impl LoginError {
     }
 }
 
-/// The result of a correct password.
-#[derive(Debug)]
+impl Classify for LoginError {
+    /// `RateLimited` has no 429 kind in `ErrorKind`; it is classed as
+    /// `Unavailable` (retry later), and the HTTP layer answers it with 429.
+    fn kind(&self) -> ErrorKind {
+        match self {
+            Self::LocalDisabled => ErrorKind::Forbidden,
+            Self::RateLimited => ErrorKind::Unavailable,
+            Self::InvalidCredentials
+            | Self::SignInExpired
+            | Self::InvalidCode
+            | Self::PasskeyUnavailable => ErrorKind::Unauthorized,
+            Self::Accounts(err) => err.kind(),
+        }
+    }
+}
+
+/// The result of a correct password. `Debug` hides the tokens.
 pub(crate) enum LoginOutcome {
     /// Signed in: a session token for `user_id`.
     SignedIn { user_id: Uuid, token: String },
     /// A second factor is required: the `pending_totp` token.
     SecondFactor { pending: String },
+}
+
+impl std::fmt::Debug for LoginOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SignedIn { user_id, .. } => f
+                .debug_struct("SignedIn")
+                .field("user_id", user_id)
+                .field("token", &"<redacted>")
+                .finish(),
+            Self::SecondFactor { .. } => f
+                .debug_struct("SecondFactor")
+                .field("pending", &"<redacted>")
+                .finish(),
+        }
+    }
 }
 
 /// The `accounts` authenticator and sign-in service. Registered in
@@ -222,10 +254,12 @@ impl AccountsAuthenticator {
             return Err(LoginError::LocalDisabled);
         }
         let (ip_key, user_key) = (ip_bucket(ip), username_bucket(login));
-        if !self.limiter.check(&ip_key, LOGIN_IP_MAX, LOGIN_WINDOW)
+        // Counted before the password is checked (IP first), so concurrent
+        // guesses cannot all pass a read-only check; a success resets both.
+        if !self.limiter.reserve(&ip_key, LOGIN_IP_MAX, LOGIN_WINDOW)
             || !self
                 .limiter
-                .check(&user_key, LOGIN_USERNAME_MAX, LOGIN_WINDOW)
+                .reserve(&user_key, LOGIN_USERNAME_MAX, LOGIN_WINDOW)
         {
             return Err(LoginError::RateLimited);
         }
@@ -236,11 +270,8 @@ impl AccountsAuthenticator {
         let verified = verify_password(password.to_owned(), hash).await;
         let user = match user {
             Some(user) if verified => user,
-            _ => {
-                self.limiter.record_failure(&ip_key, LOGIN_WINDOW);
-                self.limiter.record_failure(&user_key, LOGIN_WINDOW);
-                return Err(LoginError::InvalidCredentials);
-            }
+            // The attempt was already counted.
+            _ => return Err(LoginError::InvalidCredentials),
         };
         let user_id = user.id.0;
         if self.accounts.has_second_factor(&user).await? {
@@ -387,8 +418,13 @@ impl AccountsAuthenticator {
         ip: IpAddr,
     ) -> Result<Option<Principal>, AuthFailure> {
         let bucket = format!("api_key_ip:{ip}");
-        if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
+        // Counted before any lookup or Argon2 work; a success resets it.
+        if !self.limiter.reserve(&bucket, KEY_MAX, KEY_WINDOW) {
             return Err(AuthFailure::RateLimited);
+        }
+        // A value that cannot be a key never reaches the database.
+        if !api_key::is_well_formed(key) {
+            return Err(AuthFailure::InvalidApiKey);
         }
         let user_id = match self.accounts.verify_api_key(key).await {
             Ok(user_id) => user_id,
@@ -398,7 +434,6 @@ impl AccountsAuthenticator {
             }
         };
         let Some(user_id) = user_id else {
-            self.limiter.record_failure(&bucket, KEY_WINDOW);
             return Err(AuthFailure::InvalidApiKey);
         };
         self.limiter.reset(&bucket);
@@ -553,6 +588,9 @@ impl Accounts {
     /// key's first 17 characters, then those with no prefix (keys stored
     /// before prefixes existed). Argon2 runs off the async runtime.
     pub(crate) async fn verify_api_key(&self, key: &str) -> Result<Option<Uuid>, AccountsError> {
+        if !api_key::is_well_formed(key) {
+            return Ok(None);
+        }
         let now = self.now();
         let usable = Condition::all()
             .add(api_keys::Column::RevokedAt.is_null())
@@ -606,7 +644,30 @@ impl Accounts {
 
 #[cfg(test)]
 mod tests {
-    use super::username_bucket;
+    use uuid::Uuid;
+
+    use super::{LoginOutcome, username_bucket};
+
+    #[test]
+    fn login_outcome_debug_hides_tokens() {
+        let signed_in = LoginOutcome::SignedIn {
+            user_id: Uuid::nil(),
+            token: "secret-session-jwt".to_owned(),
+        };
+        let shown = format!("{signed_in:?}");
+        assert!(
+            !shown.contains("secret-session-jwt") && shown.contains("<redacted>"),
+            "{shown}"
+        );
+        let pending = LoginOutcome::SecondFactor {
+            pending: "secret-pending-jwt".to_owned(),
+        };
+        let shown = format!("{pending:?}");
+        assert!(
+            !shown.contains("secret-pending-jwt") && shown.contains("<redacted>"),
+            "{shown}"
+        );
+    }
 
     #[test]
     fn username_buckets_are_normalized_and_bounded() {

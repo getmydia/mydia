@@ -19,13 +19,26 @@ use crate::AppState;
 pub const SESSION_COOKIE: &str = "mydia_session";
 
 /// Everything a request may authenticate with. Precedence between them is
-/// the [`Authenticator`]'s: session, then bearer, then API key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// the [`Authenticator`]'s: session, then bearer, then API key. `Debug`
+/// shows which credential is present, never its value.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Credentials {
     pub session: Option<String>,
     pub bearer: Option<String>,
     pub api_key: Option<String>,
     pub ip: IpAddr,
+}
+
+impl std::fmt::Debug for Credentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let redact = |v: &Option<String>| v.as_ref().map(|_| "<redacted>");
+        f.debug_struct("Credentials")
+            .field("session", &redact(&self.session))
+            .field("bearer", &redact(&self.bearer))
+            .field("api_key", &redact(&self.api_key))
+            .field("ip", &self.ip)
+            .finish()
+    }
 }
 
 impl Credentials {

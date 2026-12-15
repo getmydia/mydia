@@ -7,16 +7,18 @@ use std::collections::HashMap;
 
 use axum::Router;
 use axum::extract::{Form, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum_extra::extract::cookie::CookieJar;
+use mydia_config::ServerConfig;
 use mydia_http::AppState;
 use mydia_http::auth::{AuthRejection, CurrentUser, SESSION_COOKIE};
 use serde::Deserialize;
 
 use super::{
-    Auth, ClientIp, PENDING_COOKIE, expired_cookie, pending_cookie, secure_cookies, session_cookie,
+    Auth, ClientIp, PENDING_COOKIE, expired_cookie, pending_cookie, public_origin, secure_cookies,
+    session_cookie,
 };
 use crate::authn::LoginOutcome;
 
@@ -43,16 +45,67 @@ struct LoginForm {
     password: String,
 }
 
+/// The origins this server answers on: `http` and `https` over the request's
+/// `Host`, plus the configured public origin.
+fn own_origins(headers: &HeaderMap, state: &AppState) -> Vec<String> {
+    let mut origins = Vec::new();
+    if let Some(host) = headers.get(header::HOST).and_then(|v| v.to_str().ok()) {
+        origins.push(format!("http://{host}"));
+        origins.push(format!("https://{host}"));
+    }
+    let server = state
+        .config
+        .current()
+        .section::<ServerConfig>()
+        .unwrap_or_default();
+    origins.push(public_origin(&server));
+    origins
+}
+
+/// Login CSRF guard, standing in for Phoenix's `protect_from_forgery` on
+/// Elixir's `:browser` pipeline (this route has no form token). Allowed:
+/// `Sec-Fetch-Site: same-origin` or `none` (typed URL, bookmark). Without
+/// that header (older browsers), `Origin`, or failing that `Referer`, must
+/// be one of [`own_origins`]. Anything else, including no header at all, is
+/// refused.
+fn same_origin(headers: &HeaderMap, state: &AppState) -> bool {
+    if let Some(site) = headers.get("sec-fetch-site") {
+        return site.to_str().is_ok_and(|s| {
+            s.eq_ignore_ascii_case("same-origin") || s.eq_ignore_ascii_case("none")
+        });
+    }
+    let origins = own_origins(headers, state);
+    if let Some(origin) = headers.get(header::ORIGIN) {
+        return origin
+            .to_str()
+            .is_ok_and(|o| origins.iter().any(|own| own == o));
+    }
+    if let Some(referer) = headers.get(header::REFERER).and_then(|v| v.to_str().ok()) {
+        return origins.iter().any(|own| {
+            referer
+                .strip_prefix(own.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        });
+    }
+    false
+}
+
 /// `SessionController.create/2`: like `POST /api/v1/accounts/session`, but
 /// answers with redirects: `/` when signed in, `/auth/login/totp` when a
-/// second factor is needed, `/auth/login?error=<code>` otherwise.
+/// second factor is needed, `/auth/login?error=<code>` otherwise. A
+/// cross-site post (see [`same_origin`]) is refused with
+/// `/auth/login?error=invalid_request` before the credentials are looked at.
 async fn form_login(
     State(state): State<AppState>,
     Auth(auth): Auth,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     jar: CookieJar,
     Form(form): Form<LoginForm>,
 ) -> Response {
+    if !same_origin(&headers, &state) {
+        return found("/auth/login?error=invalid_request");
+    }
     let secure = secure_cookies(&state);
     match auth.login(ip, &form.username, &form.password).await {
         Ok(LoginOutcome::SignedIn { token, .. }) => (

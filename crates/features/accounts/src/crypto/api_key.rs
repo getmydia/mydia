@@ -39,6 +39,13 @@ pub fn generate() -> (String, String) {
     (plain, prefix)
 }
 
+/// True for `^mydia_ak_[A-Za-z0-9]{32}$`, the only shape [`generate`] makes.
+pub fn is_well_formed(key: &str) -> bool {
+    key.strip_prefix(KEY_PREFIX).is_some_and(|rest| {
+        rest.len() == RANDOM_LEN && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+    })
+}
+
 fn hasher() -> Argon2<'static> {
     let (m, t, p) = PARAMS;
     #[allow(
@@ -71,7 +78,28 @@ pub fn verify(key: &str, hash: &str) -> bool {
 mod tests {
     use argon2::Params;
 
-    use super::{FAST_PARAMS, OUTPUT_LEN, PROD_PARAMS};
+    use super::{FAST_PARAMS, OUTPUT_LEN, PROD_PARAMS, generate, is_well_formed};
+
+    #[test]
+    fn well_formed_keys() {
+        assert!(is_well_formed(&generate().0));
+        assert!(is_well_formed(&format!(
+            "mydia_ak_{}",
+            "aZ9".repeat(10) + "xy"
+        )));
+        for bad in [
+            "",
+            "mydia_ak_",
+            "mydia_ak_nonsense",
+            &format!("mydia_ak_{}", "a".repeat(31)),
+            &format!("mydia_ak_{}", "a".repeat(33)),
+            &format!("mydia_ak_{}-", "a".repeat(31)),
+            &format!("MYDIA_AK_{}", "a".repeat(32)),
+            &format!("mydia_ak_{}é", "a".repeat(30)),
+        ] {
+            assert!(!is_well_formed(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn prod_argon2_params_are_elixir_defaults() {

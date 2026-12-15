@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
-use super::{Auth, ErrorBody, UserBody};
+use super::{Auth, ErrorBody, UserBody, public_origin};
 use crate::ProfileUpdate;
 
 /// The signed-in user.
@@ -150,20 +150,6 @@ pub(crate) async fn feed_status(
     }))
 }
 
-/// `{url_scheme}://{url_host}[:port]`: the port is left out for `https`
-/// (Elixir's production endpoint URL is port 443) and for `http` on 80.
-fn public_origin(server: &ServerConfig) -> String {
-    let default_port = server.url_scheme == "https" || server.port == 80;
-    if default_port {
-        format!("{}://{}", server.url_scheme, server.url_host)
-    } else {
-        format!(
-            "{}://{}:{}",
-            server.url_scheme, server.url_host, server.port
-        )
-    }
-}
-
 /// Issues a new calendar feed URL, revoking any previous one.
 #[utoipa::path(
     post,
@@ -206,7 +192,7 @@ pub(crate) async fn feed_revoke(
 mod tests {
     use mydia_config::ServerConfig;
 
-    use super::public_origin;
+    use crate::api::public_origin;
 
     #[test]
     fn origin_omits_default_ports() {

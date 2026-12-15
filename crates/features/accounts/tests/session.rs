@@ -470,6 +470,37 @@ async fn login_wrong_password_is_401_and_unknown_user_takes_bcrypt_time() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_failed_logins_never_exceed_the_username_limit() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        app.create_user("alice", Role::User, "password1").await;
+        let mut tasks = tokio::task::JoinSet::new();
+        for i in 0..30 {
+            let router = app.router.clone();
+            tasks.spawn(async move {
+                let req = Request::post("/api/v1/accounts/session")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({"username": "alice", "password": format!("wrong-{i}")}).to_string(),
+                    ))
+                    .unwrap();
+                router.oneshot(req).await.unwrap().status()
+            });
+        }
+        let mut unauthorized = 0;
+        let mut limited = 0;
+        while let Some(status) = tasks.join_next().await {
+            match status.unwrap() {
+                StatusCode::UNAUTHORIZED => unauthorized += 1,
+                StatusCode::TOO_MANY_REQUESTS => limited += 1,
+                other => panic!("unexpected {other}"),
+            }
+        }
+        assert_eq!((unauthorized, limited), (10, 20));
+    }
+}
+
 #[tokio::test]
 async fn eleventh_failed_login_for_username_is_429() {
     for backend in backends() {
@@ -610,12 +641,14 @@ async fn login_with_totp_requires_second_step() {
             "Sign-in expired, please try again",
         );
 
-        // Ten code attempts per user in 900 s, counted before the check (the
-        // replay above counted, so start a fresh window).
+        // Ten attempts per user in 900 s, each counted before it is checked
+        // (the replay above counted, so start a fresh window). The password
+        // step counts too and is not reset while a second factor is pending,
+        // so it leaves nine code attempts.
         app.clock.advance(TimeDelta::seconds(901));
         let res = app.login("alice", "password1").await;
         let pending = res.cookie("mydia_pending_2fa").unwrap();
-        for _ in 0..10 {
+        for _ in 0..9 {
             let res = app
                 .json(
                     "POST",
@@ -968,11 +1001,79 @@ async fn elixir_jwt_bearer_authenticates() {
 
 // --- browser routes --------------------------------------------------------------
 
+/// A form post from the server's own page (`Origin` is the configured
+/// public origin, `http://localhost:4000`).
 fn form(uri: &str, body: &str) -> Request<Body> {
-    Request::post(uri)
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Body::from(body.to_owned()))
-        .unwrap()
+    form_with(uri, body, &[("origin", "http://localhost:4000")])
+}
+
+fn form_with(uri: &str, body: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    let mut req =
+        Request::post(uri).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    for (name, value) in headers {
+        req = req.header(*name, *value);
+    }
+    req.body(Body::from(body.to_owned())).unwrap()
+}
+
+#[tokio::test]
+async fn form_login_refuses_cross_site_posts() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        app.create_user("alice", Role::User, "password1").await;
+        let body = "user%5Busername%5D=alice&user%5Bpassword%5D=password1";
+        let refused: &[&[(&str, &str)]] = &[
+            &[("sec-fetch-site", "cross-site")],
+            &[("sec-fetch-site", "same-site")],
+            // Sec-Fetch-Site wins over a matching Origin.
+            &[
+                ("sec-fetch-site", "cross-site"),
+                ("origin", "http://localhost:4000"),
+            ],
+            &[("origin", "https://evil.example")],
+            &[("origin", "null")],
+            &[("origin", "http://localhost:4000.evil.example")],
+            &[("referer", "https://evil.example/login")],
+            &[("referer", "http://localhost:4000.evil.example/")],
+            &[("host", "mydia.lan"), ("origin", "http://evil.example")],
+            &[],
+        ];
+        for headers in refused {
+            let res = app
+                .send(form_with("/auth/local/login", body, headers))
+                .await;
+            assert_eq!(res.status, StatusCode::FOUND, "{headers:?}");
+            assert_eq!(
+                res.location(),
+                "/auth/login?error=invalid_request",
+                "{headers:?}"
+            );
+            assert!(res.set_cookie("mydia_session").is_none(), "{headers:?}");
+        }
+        let allowed: &[&[(&str, &str)]] = &[
+            &[("sec-fetch-site", "same-origin")],
+            &[("sec-fetch-site", "none")],
+            &[("origin", "http://localhost:4000")],
+            &[
+                ("host", "mydia.lan:8080"),
+                ("origin", "http://mydia.lan:8080"),
+            ],
+            &[("host", "mydia.lan"), ("origin", "https://mydia.lan")],
+            &[("referer", "http://localhost:4000/auth/login")],
+            &[
+                ("host", "mydia.lan"),
+                ("referer", "http://mydia.lan/auth/login?x=1"),
+            ],
+        ];
+        for headers in allowed {
+            let res = app
+                .send(form_with("/auth/local/login", body, headers))
+                .await;
+            assert_eq!(res.status, StatusCode::FOUND, "{headers:?}");
+            assert_eq!(res.location(), "/", "{headers:?}");
+            assert!(res.cookie("mydia_session").is_some(), "{headers:?}");
+        }
+    }
 }
 
 #[tokio::test]
