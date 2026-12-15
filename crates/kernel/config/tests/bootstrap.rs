@@ -39,7 +39,7 @@ fn defaults_match_elixir() {
     assert_eq!(b.server.url_host, "localhost");
     assert_eq!(b.server.secret_key_base, None);
     assert_eq!(b.database.path, PathBuf::from("mydia_dev.db"));
-    assert_eq!(b.database.pool_size, 5);
+    assert_eq!(b.database.pool_size, None);
     assert_eq!(b.db.url, "sqlite://mydia_dev.db");
     assert_eq!(b.db.pool_size, 5);
     assert_eq!(
@@ -216,8 +216,49 @@ fn sqlite_path_from_env() {
 fn pool_size_from_env() {
     let (o, _d) = opts(None, &[("POOL_SIZE", "12")]);
     let b = load_bootstrap(&o).unwrap();
-    assert_eq!(b.database.pool_size, 12);
+    assert_eq!(b.database.pool_size, Some(12));
     assert_eq!(b.db.pool_size, 12);
+    // An explicit size wins on Postgres too.
+    let (o, _d) = opts(None, &[("POOL_SIZE", "3"), ("DATABASE_TYPE", "postgres")]);
+    assert_eq!(load_bootstrap(&o).unwrap().db.pool_size, 3);
+}
+
+#[test]
+fn pool_size_defaults_per_backend() {
+    // Elixir config/runtime.exs: POOL_SIZE defaults to 10 on Postgres.
+    for pg in [
+        vec![("DATABASE_TYPE", "postgres")],
+        vec![("DATABASE_URL", "postgres://u:p@h/db")],
+    ] {
+        let (o, _d) = opts(None, &pg);
+        let b = load_bootstrap(&o).unwrap();
+        assert_eq!(b.database.pool_size, None);
+        assert_eq!(b.db.pool_size, 10, "{pg:?}");
+    }
+    for sqlite in [vec![], vec![("DATABASE_URL", "sqlite:///x.db")]] {
+        let (o, _d) = opts(None, &sqlite);
+        assert_eq!(load_bootstrap(&o).unwrap().db.pool_size, 5, "{sqlite:?}");
+    }
+}
+
+#[test]
+fn pool_size_from_yaml_wins_over_backend_default() {
+    let (o, _d) = opts(
+        Some("database:\n  pool_size: 7\n"),
+        &[("DATABASE_TYPE", "postgres")],
+    );
+    let b = load_bootstrap(&o).unwrap();
+    assert_eq!(b.database.pool_size, Some(7));
+    assert_eq!(b.db.pool_size, 7);
+}
+
+#[test]
+fn invalid_pool_size_names_key_and_source() {
+    let (o, _d) = opts(None, &[("POOL_SIZE", "lots")]);
+    let err = load_bootstrap(&o).unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("POOL_SIZE"), "{msg}");
+    assert!(msg.contains("an integer"), "{msg}");
 }
 
 #[test]

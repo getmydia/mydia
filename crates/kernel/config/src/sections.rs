@@ -9,6 +9,15 @@ pub trait Section: serde::de::DeserializeOwned + Serialize + Default {
     /// `(ENV_VAR, "dotted.key")` pairs. When several variables map to the same
     /// key, the one listed first wins.
     const ENV: &'static [(&'static str, &'static str)];
+
+    /// A value with every field populated, whose field types guide parsing
+    /// raw strings from the environment and the overlay (`"12"` becomes a
+    /// number where the template holds one). Defaults to [`Default`]; a
+    /// section whose default leaves a numeric or boolean `Option` empty
+    /// overrides it.
+    fn type_template() -> Self {
+        Self::default()
+    }
 }
 
 /// HTTP server settings. Defaults and variables match Elixir's `Mydia.Config.Schema.Server`.

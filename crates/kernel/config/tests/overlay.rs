@@ -91,10 +91,10 @@ async fn overlay_never_applies_to_database_section() {
         let t = TestDb::migrated(backend).await;
         insert(t.db(), "database.pool_size", "99").await;
         let (o, _d) = opts("", &[]);
-        assert_eq!(load_bootstrap(&o).unwrap().database.pool_size, 5);
+        assert_eq!(load_bootstrap(&o).unwrap().database.pool_size, None);
         let cfg = load(&o, t.db()).await.unwrap();
         let d: DatabaseConfig = cfg.section().unwrap();
-        assert_eq!(d.pool_size, 5, "{backend:?}");
+        assert_eq!(d.pool_size, None, "{backend:?}");
     }
 }
 

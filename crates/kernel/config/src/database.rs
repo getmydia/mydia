@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use mydia_db::DbConfig;
+use mydia_db::{Backend, DbConfig};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -17,14 +17,22 @@ use crate::sections::Section;
 pub struct DatabaseConfig {
     /// SQLite file path.
     pub path: PathBuf,
-    pub pool_size: u32,
+    /// Pool size; unset means the backend's default
+    /// ([`SQLITE_POOL_SIZE`] or [`POSTGRES_POOL_SIZE`]).
+    pub pool_size: Option<u32>,
 }
+
+/// Pool size on SQLite when `pool_size` is unset.
+pub const SQLITE_POOL_SIZE: u32 = 5;
+/// Pool size on Postgres when `pool_size` is unset (Elixir
+/// `config/runtime.exs`: `POOL_SIZE` default `"10"`).
+pub const POSTGRES_POOL_SIZE: u32 = 10;
 
 impl Default for DatabaseConfig {
     fn default() -> Self {
         Self {
             path: PathBuf::from("mydia_dev.db"),
-            pool_size: 5,
+            pool_size: None,
         }
     }
 }
@@ -35,6 +43,14 @@ impl Section for DatabaseConfig {
         ("DATABASE_PATH", "database.path"),
         ("POOL_SIZE", "database.pool_size"),
     ];
+
+    fn type_template() -> Self {
+        // `pool_size` parses as a number even though it defaults to unset.
+        Self {
+            pool_size: Some(SQLITE_POOL_SIZE),
+            ..Self::default()
+        }
+    }
 }
 
 fn get<'a>(env: &'a HashMap<String, String>, name: &str) -> Option<&'a str> {
@@ -50,8 +66,22 @@ impl DatabaseConfig {
     ///    defaults (`localhost`, `5432`, `mydia`, `postgres`). Credentials are
     ///    percent-encoded.
     /// 3. Otherwise SQLite at `DATABASE_PATH`, falling back to `self.path`.
+    ///
+    /// The pool size is `self.pool_size`, or when unset the chosen backend's
+    /// default: [`POSTGRES_POOL_SIZE`] on Postgres, [`SQLITE_POOL_SIZE`]
+    /// otherwise.
     pub fn resolve(&self, env: &HashMap<String, String>) -> Result<DbConfig, ConfigError> {
-        let pool_size = self.pool_size;
+        let mut db = self.resolve_url(env)?;
+        db.pool_size = self.pool_size.unwrap_or(match Backend::from_url(&db.url) {
+            Ok(Backend::Postgres) => POSTGRES_POOL_SIZE,
+            _ => SQLITE_POOL_SIZE,
+        });
+        Ok(db)
+    }
+
+    /// [`resolve`](Self::resolve) without the pool size (left 0).
+    fn resolve_url(&self, env: &HashMap<String, String>) -> Result<DbConfig, ConfigError> {
+        let pool_size = 0;
         if let Some(url) = get(env, "DATABASE_URL") {
             return Ok(DbConfig {
                 url: url.to_owned(),

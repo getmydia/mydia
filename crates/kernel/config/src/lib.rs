@@ -16,7 +16,7 @@ use figment::value::{Dict, Num, Value};
 use figment::{Figment, Metadata, Profile, Provider};
 use mydia_db::{Db, DbConfig};
 
-pub use database::DatabaseConfig;
+pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
 pub use sections::{Section, ServerConfig};
 
 /// Errors from loading configuration. Messages name the key and where its
@@ -120,7 +120,7 @@ impl Layers {
             section: S::KEY.to_owned(),
             message,
         };
-        let template = Value::serialize(S::default()).map_err(|e| section(e.to_string()))?;
+        let template = Value::serialize(S::type_template()).map_err(|e| section(e.to_string()))?;
         let mut fig = Figment::new()
             .merge(Serialized::default(S::KEY, S::default()))
             .merge(Fixed::new(
