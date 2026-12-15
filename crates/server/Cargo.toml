@@ -1,0 +1,57 @@
+[package]
+name = "mydia-server"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[lib]
+name = "mydia_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mydia"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+clap = { version = "4", features = ["derive"] }
+mydia-accounts = { path = "../features/accounts" }
+mydia-collections = { path = "../features/collections" }
+mydia-config = { path = "../kernel/config" }
+mydia-core = { path = "../kernel/core" }
+mydia-db = { path = "../kernel/db" }
+mydia-downloads = { path = "../features/downloads" }
+mydia-events = { path = "../kernel/events" }
+mydia-http = { path = "../kernel/http" }
+mydia-import-lists = { path = "../features/import_lists" }
+mydia-indexers = { path = "../features/indexers" }
+mydia-library = { path = "../features/library" }
+mydia-library-api = { path = "../features/library_api" }
+mydia-media-servers = { path = "../features/media_servers" }
+mydia-metadata = { path = "../features/metadata" }
+mydia-plugins = { path = "../features/plugins" }
+mydia-quality = { path = "../features/quality" }
+mydia-remote-access = { path = "../features/remote_access" }
+mydia-requests = { path = "../features/requests" }
+mydia-settings = { path = "../features/settings" }
+mydia-streaming = { path = "../features/streaming" }
+mydia-subtitles = { path = "../features/subtitles" }
+mydia-system = { path = "../features/system" }
+mydia-vpn = { path = "../features/vpn" }
+rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal"] }
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+
+[dev-dependencies]
+assert_cmd = "2"
+mydia-db = { path = "../kernel/db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time"] }
+sea-orm.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true

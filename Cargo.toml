@@ -25,6 +25,7 @@ members = [
     "crates/kernel/db",
     "crates/kernel/events",
     "crates/kernel/http",
+    "crates/server",
     "crates/shared/mydia_p2p_core",
     "crates/shared/mydia_media_names",
     "crates/shared/mydia_subsync",
