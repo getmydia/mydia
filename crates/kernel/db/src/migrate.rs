@@ -43,6 +43,32 @@ pub const BASELINE_ELIXIR_VERSION: i64 = 20_261_213_123_300;
 /// How the baseline is recorded in `mydia_migrations`.
 pub const BASELINE_MIGRATION_NAME: &str = "00000000000000_baseline";
 
+/// Elixir migration versions that existed in mydia's history before the
+/// baseline commit but whose files were deleted or renamed to another
+/// version by then. A database migrated by an older mydia may still record
+/// them in `schema_migrations`; they are not "newer" than the baseline.
+///
+/// Produced from the mydia repo (`870a9ecb0` = `BASELINE.toml`'s
+/// `mydia_commit`) as every version ever touched minus the versions present:
+///
+/// ```sh
+/// comm -23 \
+///   <(git log 870a9ecb0 --no-renames --name-only --format= -- priv/repo/migrations \
+///       | grep -oE 'migrations/[0-9]{14}' | cut -d/ -f2 | sort -u) \
+///   <(git ls-tree --name-only 870a9ecb0 priv/repo/migrations/ \
+///       | grep -oE '/[0-9]{14}' | tr -d / | sort -u)
+/// ```
+///
+/// Regenerate whenever the baseline moves.
+pub const RETIRED_ELIXIR_VERSIONS: [i64; 6] = [
+    20_251_104_023_002, // create_quality_profiles (deleted)
+    20_251_104_023_005, // create_users (deleted)
+    20_251_114_212_621, // populate_media_file_relative_paths (renamed to 20251129041018)
+    20_251_115_020_440, // add_relative_path_columns_to_media_files (renamed to 20251114212620)
+    20_260_514_141_000, // backfill_webhook_secret (deleted)
+    20_260_811_000_000, // remove_trakt_oban_jobs (renamed to 20260811130000)
+];
+
 const LEDGER: &str = "mydia_migrations";
 const ELIXIR_LEDGER: &str = "schema_migrations";
 
@@ -217,31 +243,65 @@ async fn prepare(
     Ok(outcome)
 }
 
-/// The Elixir schema version, if it is exactly the baseline's.
+/// Checks `schema_migrations` against the baseline's version set and
+/// returns its highest version.
+///
+/// Versions are compared as sets, not by maximum: mydia has committed
+/// migrations whose timestamp is lower than one already released, so a
+/// newer Elixir can add a version below [`BASELINE_ELIXIR_VERSION`].
+///
+/// - any version outside baseline ∪ [`RETIRED_ELIXIR_VERSIONS`] →
+///   [`DbError::ElixirSchemaTooNew`] (checked first);
+/// - any baseline version missing → [`DbError::ElixirSchemaTooOld`] with the
+///   highest version present;
+/// - an empty table → [`DbError::UnknownState`].
 async fn check_elixir_version(txn: &DatabaseTransaction) -> Result<i64, DbError> {
-    let unknown: Vec<i64> = column(
-        txn,
-        &format!(
-            "SELECT version FROM {ELIXIR_LEDGER} \
-             WHERE version > {BASELINE_ELIXIR_VERSION} ORDER BY version"
-        ),
-    )
-    .await?;
+    let present: BTreeSet<i64> =
+        column::<i64>(txn, &format!("SELECT version FROM {ELIXIR_LEDGER}"))
+            .await?
+            .into_iter()
+            .collect();
+    classify_elixir_versions(&present, &baseline_versions())
+}
+
+fn classify_elixir_versions(
+    present: &BTreeSet<i64>,
+    baseline: &BTreeSet<i64>,
+) -> Result<i64, DbError> {
+    let Some(&found) = present.last() else {
+        return Err(DbError::UnknownState(format!(
+            "{ELIXIR_LEDGER} exists but is empty"
+        )));
+    };
+    let unknown: Vec<i64> = present
+        .iter()
+        .copied()
+        .filter(|v| !baseline.contains(v) && !RETIRED_ELIXIR_VERSIONS.contains(v))
+        .collect();
     if !unknown.is_empty() {
         return Err(DbError::ElixirSchemaTooNew { unknown });
     }
-    let max: Vec<Option<i64>> =
-        column(txn, &format!("SELECT max(version) FROM {ELIXIR_LEDGER}")).await?;
-    match max.into_iter().next().flatten() {
-        None => Err(DbError::UnknownState(format!(
-            "{ELIXIR_LEDGER} exists but is empty"
-        ))),
-        Some(found) if found < BASELINE_ELIXIR_VERSION => Err(DbError::ElixirSchemaTooOld {
+    if !baseline.is_subset(present) {
+        return Err(DbError::ElixirSchemaTooOld {
             found,
             required: BASELINE_ELIXIR_VERSION,
-        }),
-        Some(found) => Ok(found),
+        });
     }
+    Ok(found)
+}
+
+/// The Elixir migration versions the baseline includes, parsed from the
+/// embedded SQLite baseline's `INSERT INTO schema_migrations` rows (a unit
+/// test checks both baseline files carry the same `migration_count` set).
+fn baseline_versions() -> BTreeSet<i64> {
+    SQLITE_BASELINE
+        .lines()
+        .filter(|line| line.starts_with("INSERT INTO schema_migrations"))
+        .filter_map(|line| {
+            let rest = &line[line.find("VALUES (")? + "VALUES (".len()..];
+            rest[..rest.find(',')?].trim().parse().ok()
+        })
+        .collect()
 }
 
 /// Applies `migration` unless the ledger has it. `Ok(true)` if it ran.
@@ -382,6 +442,51 @@ mod tests {
             assert_eq!(versions.len(), count, "{backend:?}");
             assert_eq!(versions.iter().max(), Some(&BASELINE_ELIXIR_VERSION));
         }
+    }
+
+    #[test]
+    fn baseline_version_set_matches_migration_count() {
+        let count: usize = toml_value("migration_count").parse().unwrap();
+        let set = baseline_versions();
+        assert_eq!(set.len(), count);
+        assert_eq!(set.last(), Some(&BASELINE_ELIXIR_VERSION));
+        for backend in [Backend::Sqlite, Backend::Postgres] {
+            let other: BTreeSet<i64> = inserted_versions(baseline_sql(backend))
+                .into_iter()
+                .collect();
+            assert_eq!(other, set, "{backend:?}");
+        }
+        for retired in RETIRED_ELIXIR_VERSIONS {
+            assert!(!set.contains(&retired), "{retired} is in the baseline");
+        }
+    }
+
+    #[test]
+    fn version_sets_are_compared_not_maxima() {
+        // Synthetic baseline above every retired version, like the real one.
+        let (b1, b2, b3) = (30_000_000_000_010, 30_000_000_000_020, 30_000_000_000_030);
+        let gap = 30_000_000_000_015;
+        let baseline: BTreeSet<i64> = [b1, b2, b3].into();
+        let check = |present: &[i64]| {
+            classify_elixir_versions(&present.iter().copied().collect(), &baseline)
+        };
+        assert_eq!(check(&[b1, b2, b3]).unwrap(), b3);
+        let retired = RETIRED_ELIXIR_VERSIONS[0];
+        assert_eq!(check(&[retired, b1, b2, b3]).unwrap(), b3);
+        assert!(matches!(
+            check(&[b1, gap, b2, b3]),
+            Err(DbError::ElixirSchemaTooNew { unknown }) if unknown == [gap]
+        ));
+        assert!(matches!(
+            check(&[b1, b3]),
+            Err(DbError::ElixirSchemaTooOld { found, .. }) if found == b3
+        ));
+        // Both: too new wins.
+        assert!(matches!(
+            check(&[b1, gap]),
+            Err(DbError::ElixirSchemaTooNew { .. })
+        ));
+        assert!(matches!(check(&[]), Err(DbError::UnknownState(_))));
     }
 
     fn named(name: &str) -> Migration {

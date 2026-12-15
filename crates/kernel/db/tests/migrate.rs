@@ -11,8 +11,8 @@
 
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::migrate::{
-    BASELINE_ELIXIR_VERSION, BASELINE_MIGRATION_NAME, MigrateOutcome, Migration, baseline_sql,
-    migrate,
+    BASELINE_ELIXIR_VERSION, BASELINE_MIGRATION_NAME, MigrateOutcome, Migration,
+    RETIRED_ELIXIR_VERSIONS, baseline_sql, migrate,
 };
 use mydia_db::{Backend, DbError};
 use sea_orm::{ConnectionTrait, DbErr, Statement, TryGetable};
@@ -264,6 +264,8 @@ async fn refuses_newer_elixir_database_after_adoption() {
             ),
         )
         .await;
+        let before = schema_dump(&db).await;
+        let ledger_before = ledger(&db).await;
         let err = migrate(db.db(), vec![create_a()]).await.unwrap_err();
         assert!(
             matches!(&err, DbError::ElixirSchemaTooNew { unknown } if unknown == &[NEWER_VERSION]),
@@ -272,6 +274,112 @@ async fn refuses_newer_elixir_database_after_adoption() {
         assert!(
             !has_table(&db, "a").await,
             "{backend:?}: feature migration ran"
+        );
+        assert_eq!(schema_dump(&db).await, before, "{backend:?}");
+        assert_eq!(ledger(&db).await, ledger_before, "{backend:?}");
+    }
+}
+
+/// `name|applied_at` rows of the mydia-rs ledger.
+async fn ledger(db: &TestDb) -> Vec<String> {
+    column(
+        db,
+        "SELECT name || '|' || CAST(applied_at AS TEXT) FROM mydia_migrations ORDER BY name",
+    )
+    .await
+}
+
+/// mydia has committed migrations with a timestamp below an already
+/// released one, so a newer Elixir can add a version below the baseline's.
+#[tokio::test]
+async fn refuses_elixir_database_with_unknown_version_below_baseline() {
+    for backend in backends() {
+        let db = elixir_db(backend).await;
+        let lower = BASELINE_ELIXIR_VERSION - 1;
+        exec(
+            &db,
+            &format!("INSERT INTO schema_migrations VALUES ({lower}, '2026-12-13 15:43:57')"),
+        )
+        .await;
+        let before = schema_dump(&db).await;
+
+        let err = migrate(db.db(), vec![]).await.unwrap_err();
+        assert!(
+            matches!(&err, DbError::ElixirSchemaTooNew { unknown } if unknown == &[lower]),
+            "{backend:?}: {err:?}"
+        );
+        assert!(err.to_string().contains(&lower.to_string()), "{err}");
+        assert_untouched(&db, &before).await;
+    }
+}
+
+#[tokio::test]
+async fn refuses_unknown_version_below_baseline_after_adoption() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let lower = BASELINE_ELIXIR_VERSION - 1;
+        exec(
+            &db,
+            &format!("INSERT INTO schema_migrations VALUES ({lower}, '2026-12-13 15:43:57')"),
+        )
+        .await;
+        let ledger_before = ledger(&db).await;
+        let err = migrate(db.db(), vec![create_a()]).await.unwrap_err();
+        assert!(
+            matches!(&err, DbError::ElixirSchemaTooNew { unknown } if unknown == &[lower]),
+            "{backend:?}: {err:?}"
+        );
+        assert!(!has_table(&db, "a").await, "{backend:?}");
+        assert_eq!(ledger(&db).await, ledger_before, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn refuses_elixir_database_missing_a_non_max_version() {
+    for backend in backends() {
+        let db = elixir_db(backend).await;
+        let second: i64 = scalar(
+            &db,
+            &format!(
+                "SELECT max(version) FROM schema_migrations \
+                 WHERE version < {BASELINE_ELIXIR_VERSION}"
+            ),
+        )
+        .await;
+        exec(
+            &db,
+            &format!("DELETE FROM schema_migrations WHERE version = {second}"),
+        )
+        .await;
+        let before = schema_dump(&db).await;
+
+        let err = migrate(db.db(), vec![]).await.unwrap_err();
+        assert!(
+            matches!(err, DbError::ElixirSchemaTooOld { found, required }
+                if found == BASELINE_ELIXIR_VERSION && required == BASELINE_ELIXIR_VERSION),
+            "{backend:?}: {err:?}"
+        );
+        assert_untouched(&db, &before).await;
+    }
+}
+
+#[tokio::test]
+async fn adopts_elixir_database_recording_a_retired_version() {
+    for backend in backends() {
+        let db = elixir_db(backend).await;
+        let retired = RETIRED_ELIXIR_VERSIONS[0];
+        exec(
+            &db,
+            &format!("INSERT INTO schema_migrations VALUES ({retired}, '2025-11-04 02:30:02')"),
+        )
+        .await;
+        let (outcome, _) = migrate(db.db(), vec![]).await.unwrap();
+        assert_eq!(
+            outcome,
+            MigrateOutcome::Adopted {
+                elixir_version: BASELINE_ELIXIR_VERSION
+            },
+            "{backend:?}"
         );
     }
 }
