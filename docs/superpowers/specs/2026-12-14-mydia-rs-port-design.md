@@ -140,7 +140,7 @@ Kernel, not slices: events, jobs, net, db, repo helpers, query_helpers. Not port
 
 - **core:** typed IDs, the error convention (each slice defines its error enum with `thiserror`; `http` maps them to REST and GraphQL errors), clock abstraction for tests, cursor and page types, roles and permissions.
 - **db:** §4.
-- **jobs:** the Oban replacement. A database-backed queue with named queues, retries with backoff, unique jobs, scheduled jobs and cron. It must match the Oban semantics mydia relies on (uniqueness keys, cron cadence, retry limits), because the parity ledger lists every worker and cron entry. Whether it is built on `apalis` or written in-house is decided at the start of Phase 0 by comparing those semantics. The table it uses is new (Oban's `oban_jobs` is not reused); pending Oban jobs in an adopted database are not migrated, because every worker that matters is either cron-driven or re-enqueued by its slice at startup.
+- **jobs:** the Oban replacement. A database-backed queue with named queues, retries with backoff, unique jobs, scheduled jobs and cron. It must match the Oban semantics mydia relies on (uniqueness keys, cron cadence, retry limits), because the parity ledger lists every worker and cron entry. Decided in `docs/decisions/0001-jobs.md`: written in-house, not on `apalis`, because apalis cannot express Oban's state- and period-scoped uniqueness, the deduplication signal, or enqueueing inside the caller's transaction. It uses Oban's existing `oban_jobs` table (already in the baseline schema), so pending jobs survive adoption, `/admin/jobs` keeps its data model, and Elixir can still run on the same database; Elixir and Rust must never run workers against one database at the same time.
 - **events:** a typed in-process pubsub bus built on `tokio::sync::broadcast`. It feeds the SSE endpoint and GraphQL subscriptions, and carries cross-slice reactions.
 - **http:** axum server setup, auth extractors (session cookie, bearer JWT, API key, media token, the same precedence and scopes as the Elixir pipelines), OpenAPI document assembly with `utoipa`, the SSE endpoint, GraphQL schema assembly, static asset serving.
 - **config:** file + env + database-overlay layering, with the same keys and precedence as Elixir so existing `config.yaml` files and env vars keep working.
@@ -359,6 +359,6 @@ Each phase ends with a milestone that can be run against a copy of a real instal
 
 These are deliberately deferred and are not blockers for Phase 0:
 
-- **Jobs implementation:** `apalis` or in-house, decided at the start of Phase 0 against Oban's semantics.
+- **Jobs implementation:** settled: in-house on `oban_jobs` (`docs/decisions/0001-jobs.md`).
 - **Where new player API work lands** while both servers exist: settled when the repositories merge.
 - **Context-to-slice assignment** for small contexts (§3.3): finalized when the inventory generator first runs.

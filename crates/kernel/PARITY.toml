@@ -86,8 +86,8 @@ status = "todo"
 
 [[entry]]
 id = "table:oban_jobs"
-status = "dropped"
-notes = "Oban's queue table is not reused: the kernel jobs crate has its own table, and pending Oban jobs are not migrated (spec §3.4). The table stays in the baseline schema so Elixir can still run on an adopted database."
+status = "todo"
+notes = "Reused: the kernel jobs crate is in-house and uses Oban's table as it stands in the baseline (decision record docs/decisions/0001-jobs.md; spec §3.4). Pending jobs survive adoption."
 
 [[entry]]
 id = "table:perf_rollups"

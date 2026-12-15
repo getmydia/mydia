@@ -115,4 +115,4 @@ something §3.3 leaves open. Surfaces are mapped by what they do for users.
 - `/api/graphql` and `/api/graphiql` → `kernel` (schema assembly, spec §3.4); `/api/library/graphql` → `library_api`.
 - Config sections map to the slice they configure (`[config]`); `server`, `database`, `logging`, `proxy` and `oban` → `kernel`.
 - `jobs` context has no slice: each Oban worker is mapped by module, so a new worker fails `parity sync` until it is placed.
-- Dropped, with reasons in `[dropped]` (and in the kernel ledger): `ratchet`, `dead_code`, `demo` (development tools, no surfaces), `perf` (`perf_rollups`, developer diagnostics via `bin/mydia rpc` only), `table:oban_jobs` (spec §3.4), `table:user_favorites` (deprecated, never read or written). Dropped tables remain in the baseline schema.
+- Dropped, with reasons in `[dropped]` (and in the kernel ledger): `ratchet`, `dead_code`, `demo` (development tools, no surfaces), `perf` (`perf_rollups`, developer diagnostics via `bin/mydia rpc` only), `table:user_favorites` (deprecated, never read or written). Dropped tables remain in the baseline schema.

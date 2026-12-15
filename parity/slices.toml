@@ -308,6 +308,7 @@ ServerCompatibility = "system"
 [ids]
 # Tables with no Ecto schema, or whose schema's context is not their owner.
 "table:schema_migrations" = "kernel"
+"table:oban_jobs" = "kernel"
 "table:error_tracker_errors" = "system"
 "table:error_tracker_meta" = "system"
 "table:error_tracker_occurrences" = "system"
@@ -404,7 +405,6 @@ ratchet = "Elixir-repo quality gate (complexity/size ratchet run by `mix mydia.r
 dead_code = "Compile-time dead-code tracer for `mix mydia.dead_code`, a development tool; no surfaces."
 demo = "Demo-library seeder for `mix mydia.demo_seed`, a development tool; no surfaces."
 perf = "Developer diagnostics: hourly metric rollups read only through `bin/mydia rpc 'Mydia.Perf.print_report(...)'`, with no UI or API. mydia-rs uses tracing and the system slice's /metrics. The table stays in the baseline schema so adopted databases keep it; nothing writes it."
-"table:oban_jobs" = "Oban's queue table is not reused: the kernel jobs crate has its own table, and pending Oban jobs are not migrated (spec §3.4). The table stays in the baseline schema so Elixir can still run on an adopted database."
 "table:user_favorites" = "Deprecated since migration 20251228233656, which moved favorites into collections; Elixir keeps it only for rollback and never reads or writes it. Stays in the baseline schema."
 
 [integrations]
