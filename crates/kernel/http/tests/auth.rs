@@ -38,18 +38,25 @@ fn principal(role: Role, method: AuthMethod) -> Principal {
 impl Authenticator for Fake {
     async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        if c.session.as_deref() == Some("s-user") {
-            return Ok(Some(principal(Role::User, AuthMethod::Session)));
+        // Deliberately order-agnostic and lowest-precedence first: the kernel
+        // must hand over only the winning credential.
+        if let Some(k) = c.api_key.as_deref() {
+            return match k {
+                "k-user" => Ok(Some(principal(Role::User, AuthMethod::ApiKey))),
+                _ => Err(AuthFailure::InvalidApiKey),
+            };
         }
-        match c.bearer.as_deref() {
-            Some("b-admin") => return Ok(Some(principal(Role::Admin, AuthMethod::Bearer))),
-            Some("bad") => return Err(AuthFailure::InvalidToken),
-            _ => {}
+        if let Some(b) = c.bearer.as_deref() {
+            return match b {
+                "b-admin" => Ok(Some(principal(Role::Admin, AuthMethod::Bearer))),
+                _ => Err(AuthFailure::InvalidToken),
+            };
         }
-        match c.api_key.as_deref() {
-            Some("k-user") => Ok(Some(principal(Role::User, AuthMethod::ApiKey))),
-            Some(_) => Err(AuthFailure::InvalidApiKey),
-            None => Ok(None),
+        match c.session.as_deref() {
+            Some("s-user") => Ok(Some(principal(Role::User, AuthMethod::Session))),
+            Some("s-expired") => Err(AuthFailure::TokenExpired),
+            Some("s-limited") => Err(AuthFailure::RateLimited),
+            _ => Ok(None),
         }
     }
 
@@ -74,8 +81,14 @@ async fn admin(_: AdminUser) -> &'static str {
 async fn both(MaybeUser(_): MaybeUser, CurrentUser(p): CurrentUser) -> String {
     p.role.as_str().to_owned()
 }
-async fn write() -> &'static str {
+async fn write(_: CurrentUser) -> &'static str {
     "written"
+}
+async fn maybe_write(_: MaybeUser) -> &'static str {
+    "maybe"
+}
+async fn public_write() -> &'static str {
+    "public"
 }
 
 struct Demo;
@@ -90,6 +103,8 @@ impl Feature for Demo {
             .route("/admin", get(admin))
             .route("/both", get(both))
             .route("/write", post(write))
+            .route("/maybe-write", post(maybe_write))
+            .route("/public-write", post(public_write))
     }
 }
 
@@ -299,4 +314,67 @@ async fn authenticates_once_per_request() {
         .unwrap();
     let (_, _, calls) = send(req).await;
     assert_eq!(calls, 1);
+}
+
+#[tokio::test]
+async fn maybe_user_cookie_post_without_csrf_is_403() {
+    let req = Request::post("/api/v1/demo/maybe-write")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.contains("Missing CSRF header"));
+}
+
+#[tokio::test]
+async fn expired_cookie_post_to_public_handler_reaches_handler() {
+    let req = Request::post("/api/v1/demo/public-write")
+        .header(header::COOKIE, "mydia_session=s-expired")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, calls) = send(req).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "public"));
+    assert_eq!(calls, 0);
+}
+
+#[tokio::test]
+async fn bearer_beats_api_key() {
+    let req = get_req("/api/v1/demo/me")
+        .header(header::AUTHORIZATION, "Bearer b-admin")
+        .header("x-api-key", "k-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "admin"));
+}
+
+#[tokio::test]
+async fn expired_session_is_401_with_elixir_body() {
+    let req = get_req("/api/v1/demo/who")
+        .header(header::COOKIE, "mydia_session=s-expired")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        v,
+        json!({"error":"Unauthorized","message":"Your session has expired. Please log in again"})
+    );
+}
+
+#[tokio::test]
+async fn rate_limited_is_429_with_elixir_body() {
+    let req = get_req("/api/v1/demo/who")
+        .header(header::COOKIE, "mydia_session=s-limited")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        v,
+        json!({"error":"Too Many Requests","message":"Rate limit exceeded"})
+    );
 }

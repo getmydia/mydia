@@ -10,7 +10,7 @@ mod router;
 pub mod services;
 mod state;
 
-pub use csrf::{CSRF_HEADER, csrf_layer};
+pub use csrf::CSRF_HEADER;
 pub use error::ApiError;
 pub use feature::{Feature, ProvideCtx};
 pub use openapi::merged_openapi;

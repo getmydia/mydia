@@ -15,7 +15,7 @@ use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect, migrate};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
-use mydia_http::{AppState, Feature, ProvideCtx, api_router, csrf_layer};
+use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
@@ -62,8 +62,7 @@ pub fn app(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
     let browser = features
         .iter()
         .fold(Router::new(), |router, f| router.merge(f.browser_routes()))
-        .with_state(state.clone())
-        .layer(csrf_layer(state.clone()));
+        .with_state(state.clone());
     api_router(state, features)
         .merge(browser)
         .fallback(spa::serve)

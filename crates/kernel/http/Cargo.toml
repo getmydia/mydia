@@ -13,7 +13,6 @@ mydia-db = { path = "../db" }
 mydia-events = { path = "../events" }
 serde.workspace = true
 serde_json.workspace = true
-tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
@@ -21,6 +20,7 @@ utoipa.workspace = true
 [dev-dependencies]
 mydia-db = { path = "../db", features = ["harness"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+tower.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 

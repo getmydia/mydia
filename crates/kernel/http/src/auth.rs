@@ -2,6 +2,7 @@
 //! (implemented by the `accounts` slice) and the request extractors.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Once;
 
 use async_trait::async_trait;
 use axum::Json;
@@ -54,11 +55,34 @@ impl Credentials {
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned)
             .filter(|v| !v.is_empty())
+            // API keys are `mydia_ak_` plus alphanumerics, so the query value
+            // needs no percent-decoding.
             .or_else(|| query_param(parts.uri.query(), "api_key"));
         let ip = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
-            .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| c.0.ip());
+            .map_or_else(
+                || {
+                    static WARN: Once = Once::new();
+                    WARN.call_once(|| {
+                        tracing::warn!(
+                            "no ConnectInfo on request: every client shares one rate-limit \
+                             bucket (serve with into_make_service_with_connect_info)"
+                        );
+                    });
+                    IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+                },
+                |c| c.0.ip(),
+            );
+        // Precedence is enforced here: only the winning credential is kept
+        // (session, then bearer, then API key).
+        let (bearer, api_key) = if session.is_some() {
+            (None, None)
+        } else if bearer.is_some() {
+            (bearer, None)
+        } else {
+            (None, api_key)
+        };
         Self {
             session,
             bearer,
@@ -149,12 +173,9 @@ pub trait Authenticator: Send + Sync {
 #[derive(Clone)]
 struct Resolved(Result<Option<Principal>, AuthFailure>);
 
-/// Authenticates once per request: the first caller runs the authenticator,
-/// later callers (extractors, the CSRF layer) reuse the cached outcome.
-pub(crate) async fn resolve(
-    parts: &mut Parts,
-    state: &AppState,
-) -> Result<Option<Principal>, AuthFailure> {
+/// Authenticates once per request: the first extractor runs the authenticator,
+/// later extractors reuse the cached outcome.
+async fn resolve(parts: &mut Parts, state: &AppState) -> Result<Option<Principal>, AuthFailure> {
     if let Some(Resolved(r)) = parts.extensions.get::<Resolved>() {
         return r.clone();
     }
@@ -172,6 +193,7 @@ pub enum AuthRejection {
     Failure(AuthFailure),
     Unauthorized,
     Forbidden,
+    MissingCsrf,
 }
 
 impl IntoResponse for AuthRejection {
@@ -183,6 +205,9 @@ impl IntoResponse for AuthRejection {
                 "Unauthorized",
                 "You must be logged in to access this resource",
             ),
+            Self::MissingCsrf => {
+                auth_response(StatusCode::FORBIDDEN, "Forbidden", "Missing CSRF header")
+            }
             Self::Forbidden => auth_response(
                 StatusCode::FORBIDDEN,
                 "Forbidden",
@@ -205,10 +230,15 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let state = AppState::from_ref(state);
-        resolve(parts, &state)
+        let principal = resolve(parts, &state)
             .await
-            .map(MaybeUser)
-            .map_err(AuthRejection::Failure)
+            .map_err(AuthRejection::Failure)?;
+        if let Some(p) = &principal
+            && !crate::csrf::passes(parts, p)
+        {
+            return Err(AuthRejection::MissingCsrf);
+        }
+        Ok(MaybeUser(principal))
     }
 }
 

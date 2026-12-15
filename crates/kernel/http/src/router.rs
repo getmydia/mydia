@@ -11,7 +11,7 @@ use serde_json::json;
 use tower_http::trace::TraceLayer;
 use utoipa::ToSchema;
 
-use crate::{ApiError, AppState, Feature, csrf_layer, merged_openapi};
+use crate::{ApiError, AppState, Feature, merged_openapi};
 
 /// Liveness probe response.
 #[derive(Serialize, ToSchema)]
@@ -67,7 +67,6 @@ async fn api_not_found() -> ApiError {
 /// fallback only runs for paths outside `/api`, because the `/api/{*rest}`
 /// wildcard route inside this router already claims everything beneath it.
 pub fn api_router(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
-    let csrf = csrf_layer(state.clone());
     let doc = Arc::new(merged_openapi(features));
     let mut v1: Router<AppState> = Router::new()
         .route("/health", get(health))
@@ -89,13 +88,11 @@ pub fn api_router(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
             .method_not_allowed_fallback(method_not_allowed);
         v1 = v1.nest(&format!("/{}", feature.name()), routes);
     }
-    let v1 = v1.layer(csrf.clone());
     // Legacy routes are merged at the top level: their static paths outrank
     // the `/api/v1` nest's and `/api/{*rest}`'s wildcards.
     let legacy = features
         .iter()
-        .fold(Router::new(), |router, f| router.merge(f.legacy_routes()))
-        .layer(csrf);
+        .fold(Router::new(), |router, f| router.merge(f.legacy_routes()));
     legacy
         .nest("/api/v1", v1)
         .method_not_allowed_fallback(method_not_allowed)
