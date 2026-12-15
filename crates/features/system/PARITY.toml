@@ -42,7 +42,13 @@ status = "todo"
 
 [[entry]]
 id = "page:/activity"
-status = "todo"
+status = "verified"
+evidence = [
+    "system.spec.ts::activity_lists_media_update",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+    "library.spec.ts::toggle_episode_monitoring_and_see_activity",
+]
+notes = "Expandable details are ported for media_item.updated only; the search and job.failed breakdowns come with the slices that record those events."
 
 [[entry]]
 id = "page:/admin/dashboard"
@@ -54,7 +60,12 @@ status = "todo"
 
 [[entry]]
 id = "page:/admin/status"
-status = "todo"
+status = "verified"
+evidence = [
+    "system.spec.ts::status_page_shows_database",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+]
+notes = "No Elixir version stat. Download client and indexer counts show a dash until their slices exist; the stuck-upgrades alert, the update-available badge and the version link to /changelog arrive with their owners."
 
 [[entry]]
 id = "page:/changelog"

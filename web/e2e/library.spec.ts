@@ -131,7 +131,6 @@ test("media_detail_renders_show_seasons_and_movie_alias", async ({ page }) => {
 });
 
 test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
-  test.fixme(true, "/activity arrives in Task 25");
   await page.goto(`/tv/${BREAKING_BAD}`);
   const toggle = page.locator("#media-monitor-toggle");
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -142,7 +141,7 @@ test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
   await pilot.getByRole("button", { name: "Unmonitor" }).click();
   await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
   await page.goto("/activity");
-  await expect(page.getByText("media_item.updated").first()).toBeVisible();
+  await expect(page.getByText("Updated: Breaking Bad, monitoring disabled (Monitoring)").first()).toBeVisible();
   // Leave the shared fixture as found.
   await page.goto(`/tv/${BREAKING_BAD}`);
   await page.locator("#media-monitor-toggle").click();

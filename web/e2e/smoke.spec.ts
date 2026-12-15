@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("app_loads_and_reports_health", async ({ page }) => {
-  // `/` is the Home page now; the health read-out moves to /admin/status
-  // (Task 25), so health is asserted through the API the page used.
+  // `/` is the Home page; the server's health is shown on /admin/status
+  // (system.spec.ts), so here it is asserted through the API.
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Welcome to Mydia" })).toBeVisible();

@@ -13,7 +13,7 @@ type Input = components["schemas"]["LibraryPathInput"];
 export const libraryPathsKey = ["admin", "library-paths"] as const;
 registerEventInvalidations("settings.library_paths_changed", [[...libraryPathsKey]]);
 
-const listQuery = {
+export const libraryPathsQuery = {
   queryKey: libraryPathsKey,
   queryFn: async () => {
     const { data, error } = await api.GET("/api/v1/settings/library-paths");
@@ -100,7 +100,7 @@ const idParam = (id: string) => ({ params: { path: { id } } });
 export function LibraryPathsPage() {
   const t = useT();
   const queryClient = useQueryClient();
-  const paths = useQuery(listQuery);
+  const paths = useQuery(libraryPathsQuery);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [editing, setEditing] = useState<LibraryPath | "new" | null>(null);
   const [deleting, setDeleting] = useState<LibraryPath | null>(null);
