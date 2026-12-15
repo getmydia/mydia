@@ -98,6 +98,7 @@ impl App {
         };
         assert!(state.services.get::<dyn Authenticator>().is_some());
         feature.start(&state);
+        feature.after_start(&state).await;
         let features: Vec<Arc<dyn Feature>> = vec![Arc::new(AccountsFeature)];
         let router = api_router(state.clone(), &features)
             .merge(feature.browser_routes().with_state(state.clone()));

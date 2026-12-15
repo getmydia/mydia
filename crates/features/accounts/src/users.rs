@@ -27,7 +27,10 @@ use crate::crypto::password;
 use crate::entities::{user_passkeys, user_recovery_codes, users};
 
 const SETUP_DONE: &str = "setup already completed";
-const LAST_ADMIN: &str = "is the only admin left; promote another user to admin first";
+/// `AdminUsersLive.role_update_error/1`.
+const LAST_ADMIN: &str = "This is the only admin. Promote another user to admin first.";
+/// The flash when a delete fails (`AdminUsersLive` `delete_user`).
+const DELETE_FAILED: &str = "Failed to delete user";
 const TAKEN: &str = "has already been taken";
 pub(crate) const BLANK: &str = "can't be blank";
 const SHORT_PASSWORD: &str = "must be at least 8 characters";
@@ -439,7 +442,7 @@ impl Accounts {
                 // Any non-admin role goes through the guard, whatever the row
                 // read above says: it may predate a concurrent demotion.
                 if role != Role::Admin && is_last_admin(txn, id).await? {
-                    return Ok(Err(AccountsError::invalid("role", LAST_ADMIN)));
+                    return Ok(Err(AccountsError::invalid("", LAST_ADMIN)));
                 }
                 let mut active = user.into_active_model();
                 active.role = Set(role.as_str().to_owned());
@@ -457,7 +460,7 @@ impl Accounts {
     pub async fn delete_user(&self, actor: &Principal, id: Uuid) -> Result<(), AccountsError> {
         if actor.user_id == id {
             return Err(AccountsError::invalid(
-                "id",
+                "",
                 "You cannot delete your own account",
             ));
         }
@@ -471,7 +474,7 @@ impl Accounts {
                         return Ok(Err(AccountsError::NotFound));
                     };
                     if role_of(&user) == Role::Admin && is_last_admin(txn, id).await? {
-                        return Ok(Err(AccountsError::invalid("role", LAST_ADMIN)));
+                        return Ok(Err(AccountsError::invalid("", DELETE_FAILED)));
                     }
                     users::Entity::delete_by_id(DbUuid(id)).exec(txn).await?;
                     Ok(Ok(()))
@@ -480,7 +483,7 @@ impl Accounts {
             .await;
         match result {
             Err(AccountsError::Db(DbError::Query(err))) if is_foreign_key_violation(&err) => {
-                Err(AccountsError::Conflict("Failed to delete user".to_owned()))
+                Err(AccountsError::Conflict(DELETE_FAILED.to_owned()))
             }
             other => other,
         }

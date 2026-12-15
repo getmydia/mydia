@@ -106,7 +106,7 @@ impl Accounts {
                     };
                     if role_of(&user) == Role::Admin {
                         return Ok(Err(AccountsError::invalid(
-                            "role",
+                            "",
                             "Admins always have full access",
                         )));
                     }

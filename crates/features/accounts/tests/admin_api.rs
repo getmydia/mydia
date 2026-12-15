@@ -39,6 +39,7 @@ fn fx(key: &str) -> String {
 struct App {
     router: Router,
     state: AppState,
+    clock: Arc<FixedClock>,
     _db: TestDb,
 }
 
@@ -68,7 +69,7 @@ impl App {
         let ctx = ProvideCtx {
             db: test_db.db().clone(),
             events: EventBus::new(16),
-            clock,
+            clock: clock.clone(),
             config,
         };
         let mut services = ServicesBuilder::default();
@@ -86,6 +87,7 @@ impl App {
         App {
             router,
             state,
+            clock,
             _db: test_db,
         }
     }
@@ -365,13 +367,9 @@ async fn demote_last_admin_is_422_with_elixir_message() {
             )
             .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
-        assert!(
-            res.body["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("is the only admin left; promote another user to admin first"),
-            "{}",
-            res.body
+        assert_eq!(
+            res.body["error"]["message"],
+            "This is the only admin. Promote another user to admin first."
         );
         // With a second admin the demotion goes through.
         let bob = app.user("bob", Role::User).await;
@@ -402,6 +400,10 @@ async fn demote_last_admin_is_422_with_elixir_message() {
             .call("DELETE", &format!("/users/{bob}"), None, &bob_cookie)
             .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(
+            res.body["error"]["message"],
+            "You cannot delete your own account"
+        );
         let res = app
             .call("DELETE", &format!("/users/{admin}"), None, &bob_cookie)
             .await;
@@ -462,6 +464,10 @@ async fn restrictions_round_trip() {
             )
             .await;
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.body);
+        assert_eq!(
+            res.body["error"]["message"],
+            "Admins always have full access"
+        );
 
         let res = app.call("DELETE", &path, None, &cookie).await;
         assert_eq!(res.status, StatusCode::NO_CONTENT);
@@ -600,5 +606,29 @@ async fn cannot_touch_another_users_key() {
         assert!(list.body["keys"].as_array().unwrap().is_empty());
         let list = app.call("GET", "/api-keys", None, &alice).await;
         assert_eq!(list.body["keys"][0]["state"], "active");
+    }
+}
+
+#[tokio::test]
+async fn expired_key_is_listed_as_expired() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let (_, cookie) = app.session("admin", Role::Admin).await;
+        let res = app
+            .call(
+                "POST",
+                "/api-keys",
+                Some(json!({"name": "short", "expires_in_days": 30})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+        let list = app.call("GET", "/api-keys", None, &cookie).await;
+        assert_eq!(list.body["keys"][0]["state"], "active");
+        // Move past expiry (30 days), then a fresh session reads the list.
+        app.clock.advance(chrono::TimeDelta::days(31));
+        let cookie = app.login("admin").await;
+        let list = app.call("GET", "/api-keys", None, &cookie).await;
+        assert_eq!(list.body["keys"][0]["state"], "expired", "{}", list.body);
     }
 }

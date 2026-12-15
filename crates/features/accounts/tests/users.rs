@@ -238,8 +238,8 @@ async fn last_admin_cannot_be_demoted() {
         let actor = principal(&admin);
         assert_invalid(
             accounts.set_role(&actor, admin.id, Role::User).await,
-            "role",
-            "is the only admin left; promote another user to admin first",
+            "",
+            "This is the only admin. Promote another user to admin first.",
         );
         // Promote someone else, then the demotion is allowed.
         let bob = accounts
@@ -267,8 +267,8 @@ async fn last_admin_cannot_be_demoted() {
             .unwrap();
         assert_invalid(
             accounts.delete_user(&principal(&bob), other.id).await,
-            "role",
-            "is the only admin left; promote another user to admin first",
+            "",
+            "Failed to delete user",
         );
     }
 }
@@ -319,7 +319,7 @@ async fn cannot_delete_self() {
             .unwrap();
         assert_invalid(
             accounts.delete_user(&principal(&admin), admin.id).await,
-            "id",
+            "",
             "You cannot delete your own account",
         );
         let bob = accounts
@@ -534,7 +534,7 @@ async fn restrictions_rejected_for_admin_and_bad_age() {
             accounts
                 .set_restrictions(admin.id, vec!["movie".to_owned()], Some(12))
                 .await,
-            "role",
+            "",
             "Admins always have full access",
         );
         assert_invalid(
@@ -547,7 +547,7 @@ async fn restrictions_rejected_for_admin_and_bad_age() {
             accounts
                 .set_restrictions(admin.id, vec!["porn".to_owned()], Some(13))
                 .await,
-            "role",
+            "",
             "Admins always have full access",
         );
         assert_invalid(

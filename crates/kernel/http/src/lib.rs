@@ -13,7 +13,7 @@ mod state;
 
 pub use csrf::CSRF_HEADER;
 pub use error::ApiError;
-pub use feature::{Feature, ProvideCtx};
+pub use feature::{BoxedFuture, Feature, ProvideCtx};
 pub use openapi::merged_openapi;
 pub use router::api_router;
 pub use state::AppState;

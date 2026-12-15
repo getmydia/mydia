@@ -10,6 +10,9 @@ use utoipa::openapi::OpenApi;
 use crate::AppState;
 use crate::services::ServicesBuilder;
 
+/// The future returned by [`Feature::after_start`].
+pub type BoxedFuture = std::pin::Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
+
 /// What a feature may use while providing services, before `AppState` exists.
 #[derive(Clone)]
 pub struct ProvideCtx {
@@ -70,4 +73,12 @@ pub trait Feature: Send + Sync {
 
     /// Spawns background tasks once every service is provided.
     fn start(&self, _state: &AppState) {}
+
+    /// Boot-time work that must finish before the server listens (Elixir
+    /// runs these synchronously in `Application.start`). Awaited for each
+    /// feature, in order, after every `start`. Failures are the feature's to
+    /// log; they do not abort boot.
+    fn after_start(&self, _state: &AppState) -> BoxedFuture {
+        Box::pin(async {})
+    }
 }

@@ -63,17 +63,21 @@ impl Feature for AccountsFeature {
         services.insert::<AccountsAuthenticator>(authenticator)
     }
 
-    /// Starts the rate limiter's sweep, and promotes an admin back when users
-    /// exist but none is an admin (`AdminGuard.restore/0` at Elixir boot).
+    /// Starts the rate limiter's sweep.
     fn start(&self, state: &AppState) {
         if let Some(authenticator) = state.services.get::<AccountsAuthenticator>() {
             authenticator.spawn_sweeper();
         }
+    }
+
+    /// `AdminGuard.restore/0`, finished before the server listens (and before
+    /// any request or test insert can race it).
+    fn after_start(&self, state: &AppState) -> mydia_http::BoxedFuture {
         let accounts = Accounts::new(state.db.clone(), state.clock.clone(), state.events.clone());
-        tokio::spawn(async move {
+        Box::pin(async move {
             if let Err(error) = accounts.restore_admin().await {
                 tracing::error!(%error, "Could not restore an admin account");
             }
-        });
+        })
     }
 }

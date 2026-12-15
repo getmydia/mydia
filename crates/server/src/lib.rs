@@ -124,6 +124,9 @@ pub async fn run_with(
     for feature in &features {
         feature.start(&state);
     }
+    for feature in &features {
+        feature.after_start(&state).await;
+    }
     let router = app(state, &features);
 
     let target = format!("{}:{}", bootstrap.server.host, bootstrap.server.port);
