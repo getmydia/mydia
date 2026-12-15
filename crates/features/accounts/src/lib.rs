@@ -1,8 +1,11 @@
 //! The `accounts` feature slice. See `AGENTS.md` for what it owns.
 
+mod api;
+mod authn;
 pub mod crypto;
 pub mod entities;
 mod error;
+mod feed;
 mod prefs;
 mod restrictions;
 pub mod settings;
@@ -13,10 +16,17 @@ pub use prefs::{LOCALES, default_preferences};
 pub use restrictions::{CATEGORIES, CONTENT_AGES, RestrictionsChanged};
 pub use users::{Accounts, AuthType, NewUser, ProfileUpdate, User, UserSummary};
 
-use mydia_config::SettingDef;
-use mydia_http::{AppState, Feature};
+use std::sync::Arc;
 
-/// The `accounts` slice, mounted at `/api/v1/accounts`. No routes yet.
+use axum::Router;
+use mydia_config::SettingDef;
+use mydia_http::auth::Authenticator;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, ProvideCtx};
+
+use crate::authn::AccountsAuthenticator;
+
+/// The `accounts` slice, mounted at `/api/v1/accounts`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct AccountsFeature;
 
@@ -29,9 +39,32 @@ impl Feature for AccountsFeature {
         settings::defs()
     }
 
-    /// Promotes an admin back when users exist but none is an admin
-    /// (`AdminGuard.restore/0` at Elixir boot).
+    fn routes(&self) -> Router<AppState> {
+        api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        api::openapi()
+    }
+
+    fn browser_routes(&self) -> Router<AppState> {
+        api::browser_routes()
+    }
+
+    /// Registers the authenticator (`Arc<dyn Authenticator>`, and as itself
+    /// for this slice's handlers). Needs `server.guardian_secret_key`.
+    fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        let authenticator = Arc::new(AccountsAuthenticator::new(ctx)?);
+        services.insert::<dyn Authenticator>(authenticator.clone())?;
+        services.insert::<AccountsAuthenticator>(authenticator)
+    }
+
+    /// Starts the rate limiter's sweep, and promotes an admin back when users
+    /// exist but none is an admin (`AdminGuard.restore/0` at Elixir boot).
     fn start(&self, state: &AppState) {
+        if let Some(authenticator) = state.services.get::<AccountsAuthenticator>() {
+            authenticator.spawn_sweeper();
+        }
         let accounts = Accounts::new(state.db.clone(), state.clock.clone(), state.events.clone());
         tokio::spawn(async move {
             if let Err(error) = accounts.restore_admin().await {

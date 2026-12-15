@@ -191,6 +191,24 @@ impl Accounts {
         Ok(with_defaults(stored_map(&row)))
     }
 
+    /// The stored `time_zone` preference, read without creating the row (the
+    /// authentication path must not write).
+    pub(crate) async fn stored_time_zone(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Option<String>, AccountsError> {
+        let row = user_preferences::Entity::find()
+            .filter(user_preferences::Column::UserId.eq(DbUuid(user_id)))
+            .one(self.db.conn())
+            .await?;
+        Ok(row.and_then(|row| {
+            stored_map(&row)
+                .get("time_zone")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        }))
+    }
+
     /// Merges `delta` into the stored preferences and returns the result over
     /// `@defaults`. Validated like Elixir; `add_*_library_path_id` values in
     /// the delta must name an existing library path (`""` means inherit).

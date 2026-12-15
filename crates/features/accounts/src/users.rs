@@ -49,7 +49,7 @@ impl fmt::Debug for Accounts {
 }
 
 /// How an account signs in (Elixir `OidcIdentity.auth_method/1`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum AuthType {
     /// Has a password, or neither a password nor an OIDC identity.
@@ -204,7 +204,9 @@ async fn hash_password(password: String) -> Result<String, AccountsError> {
         .map_err(|err| AccountsError::Hash(err.to_string()))?
 }
 
-async fn verify_password(password: String, hash: Option<String>) -> bool {
+/// Verifies off the async runtime. A missing hash still spends one bcrypt
+/// verification (`password::verify`), so unknown users cost the same.
+pub(crate) async fn verify_password(password: String, hash: Option<String>) -> bool {
     tokio::task::spawn_blocking(move || password::verify(&password, hash.as_deref()))
         .await
         .unwrap_or(false)
@@ -237,6 +239,21 @@ fn to_user(model: users::Model) -> User {
         email: model.email,
         display_name: model.display_name,
         avatar_url: model.avatar_url,
+    }
+}
+
+fn to_summary(model: users::Model, passkey_count: u64) -> UserSummary {
+    UserSummary {
+        id: model.id.0,
+        role: role_of(&model),
+        auth_type: auth_type(&model),
+        last_login_at: model.last_login_at.map(UtcSeconds::get),
+        has_totp: model.totp_enabled_at.is_some(),
+        passkey_count,
+        inserted_at: model.inserted_at.get(),
+        username: model.username,
+        email: model.email,
+        display_name: model.display_name,
     }
 }
 
@@ -649,20 +666,32 @@ impl Accounts {
                     .iter()
                     .find(|(id, _)| *id == model.id)
                     .map_or(0, |(_, n)| u64::try_from(*n).unwrap_or(0));
-                UserSummary {
-                    id: model.id.0,
-                    role: role_of(&model),
-                    auth_type: auth_type(&model),
-                    last_login_at: model.last_login_at.map(UtcSeconds::get),
-                    has_totp: model.totp_enabled_at.is_some(),
-                    passkey_count,
-                    inserted_at: model.inserted_at.get(),
-                    username: model.username,
-                    email: model.email,
-                    display_name: model.display_name,
-                }
+                to_summary(model, passkey_count)
             })
             .collect())
+    }
+
+    /// One user as a [`UserSummary`].
+    pub async fn user_summary(&self, id: Uuid) -> Result<Option<UserSummary>, AccountsError> {
+        let Some(model) = self.user_row(id).await? else {
+            return Ok(None);
+        };
+        let passkeys = self.passkey_count(id).await?;
+        Ok(Some(to_summary(model, passkeys)))
+    }
+
+    /// The stored row, credentials included. Crate-internal.
+    pub(crate) async fn user_row(&self, id: Uuid) -> Result<Option<users::Model>, AccountsError> {
+        Ok(users::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?)
+    }
+
+    pub(crate) async fn passkey_count(&self, id: Uuid) -> Result<u64, AccountsError> {
+        Ok(user_passkeys::Entity::find()
+            .filter(user_passkeys::Column::UserId.eq(DbUuid(id)))
+            .count(self.db.conn())
+            .await?)
     }
 
     /// Sets `last_login_at` to now.
