@@ -68,8 +68,8 @@ player GraphQL and player routes are `verified`.
 
 | Slice | Scope | Pages |
 |---|---|---|
-| `quality` | quality profiles, custom formats, automatic upgrades | `/admin/quality`, `/admin/custom-formats` |
-| `indexers` | indexers (including the Cardigann WASM guest), release search | `/admin/indexers`, `/search` |
+| `quality` | quality profiles, custom formats | `/admin/quality`, `/admin/custom-formats` |
+| `indexers` | indexers (including the Cardigann WASM guest), release search, automatic upgrades | `/admin/indexers`, `/search` |
 | `downloads` | download clients, monitoring, blacklist, path mappings | `/downloads`, `/admin/clients`, `/admin/path-mappings`, `/admin/release-blacklist` |
 | `import_lists` | import lists | `/admin/import-lists` |
 | `requests` | media requests | `/requests`, `/admin/requests` |
@@ -101,7 +101,7 @@ Where the finalized map (`parity/slices.toml`) differs from spec §3.3 or settle
 something §3.3 leaves open. Surfaces are mapped by what they do for users.
 
 - `events` → `system`, not kernel: `Mydia.Events` is the persisted audit trail behind `/activity` (`events` table, `EventCleanup`); the kernel's events crate is only the in-process bus.
-- `upgrades` → `quality`, not `system`: `Mydia.Upgrades` and `UpgradeSweep`/`UpgradeFinalize` are automatic quality and audio-language upgrades of files on disk, not application upgrades (the update check stays in `system`).
+- `upgrades` → `indexers`, not `system`: `Mydia.Upgrades` and `UpgradeSweep`/`UpgradeFinalize` are automatic quality and audio-language upgrades of files on disk, not application upgrades (the update check stays in `system`). Not `quality` either: an upgrade sweep searches indexers and grabs through downloads, so a `quality` slice owning it would create a dependency cycle with `indexers`/`downloads`.
 - `Mydia.Settings` `*_configs` tables go to the slice they configure, not `settings`: `quality_profiles`, `quality_profile_custom_formats`, `custom_formats` → `quality`; `download_client_configs`, `path_mapping_configs` → `downloads`; `indexer_configs`, `tracker_rule_configs` → `indexers`; `media_server_configs`, `media_server_user_links` → `media_servers`; `plugin_configs` → `plugins`; `subtitle_provider_configs` → `subtitles`; `storage_backends` → `library`. `settings` keeps `config_settings` and `library_paths` (Phase 1 scope).
 - `media_requests` table (schema under `Mydia.Media`) → `requests`.
 - `transcode_jobs` table (schema under `Mydia.Downloads`) and `/api/v1/download/*` (`Api.DownloadController`) → `streaming`: they are the player's offline downloads, not download clients.

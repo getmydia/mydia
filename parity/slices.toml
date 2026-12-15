@@ -43,8 +43,10 @@ compatibility = "system"
 # behind the Activity page, not the in-process bus.
 events = "system"
 # §3.3 has `upgrades` in system; Mydia.Upgrades is automatic quality/language
-# upgrade eligibility (UpgradeSweep), not application upgrades.
-upgrades = "quality"
+# upgrade eligibility (UpgradeSweep), not application upgrades. It goes to
+# indexers, not quality: an upgrade sweep searches indexers and grabs through
+# downloads, so a quality slice owning it would create a dependency cycle.
+upgrades = "indexers"
 streaming = "streaming"
 playback = "streaming"
 player = "streaming"
@@ -108,7 +110,7 @@ streaming = "streaming"
 subtitle_providers = "subtitles"
 tracker_rules = "indexers"
 ui = "settings"
-upgrades = "quality"
+upgrades = "indexers"
 vpn = "vpn"
 
 [modules]
@@ -168,8 +170,8 @@ vpn = "vpn"
 "Mydia.Jobs.TrashAction" = "library"
 "Mydia.Jobs.TrashCleanup" = "library"
 "Mydia.Jobs.UpdateCheck" = "system"
-"Mydia.Jobs.UpgradeFinalize" = "quality"
-"Mydia.Jobs.UpgradeSweep" = "quality"
+"Mydia.Jobs.UpgradeFinalize" = "indexers"
+"Mydia.Jobs.UpgradeSweep" = "indexers"
 
 # --- Controllers (routes) ---
 "MydiaWeb.Api.ConfigController" = "settings"

@@ -5,26 +5,6 @@
 tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
-id = "config:upgrades.sweep_batch_size"
-status = "todo"
-
-[[entry]]
-id = "config:upgrades.sweep_enabled"
-status = "todo"
-
-[[entry]]
-id = "cron:0 1 * * * Mydia.Jobs.UpgradeSweep"
-status = "todo"
-
-[[entry]]
-id = "job:Mydia.Jobs.UpgradeFinalize"
-status = "todo"
-
-[[entry]]
-id = "job:Mydia.Jobs.UpgradeSweep"
-status = "todo"
-
-[[entry]]
 id = "page:/admin/custom-formats"
 status = "todo"
 

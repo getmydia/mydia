@@ -97,11 +97,23 @@ id = "config:tracker_rules.tracker"
 status = "todo"
 
 [[entry]]
+id = "config:upgrades.sweep_batch_size"
+status = "todo"
+
+[[entry]]
+id = "config:upgrades.sweep_enabled"
+status = "todo"
+
+[[entry]]
 id = 'cron:*/30 * * * * Mydia.Jobs.TVShowSearch {"mode":"all_monitored"}'
 status = "todo"
 
 [[entry]]
 id = 'cron:0 * * * * Mydia.Jobs.MovieSearch {"mode":"all_monitored"}'
+status = "todo"
+
+[[entry]]
+id = "cron:0 1 * * * Mydia.Jobs.UpgradeSweep"
 status = "todo"
 
 [[entry]]
@@ -150,6 +162,14 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.TVShowSearch"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.UpgradeFinalize"
+status = "todo"
+
+[[entry]]
+id = "job:Mydia.Jobs.UpgradeSweep"
 status = "todo"
 
 [[entry]]
