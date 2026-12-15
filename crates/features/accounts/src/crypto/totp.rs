@@ -20,7 +20,9 @@ use sha1::Sha1;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
-/// Plug.Crypto's token prefix for XChaCha20-Poly1305 messages.
+/// Plug.Crypto's token prefix for XChaCha20-Poly1305 messages. Only this
+/// `plug_crypto` 2.x format is supported: mydia's TOTP was introduced on
+/// `plug_crypto` 2.2.1, so no secret is stored in the 1.x `QTEyOEdDTQ.` format.
 const TOKEN_PREFIX: &str = "XCP.";
 /// `MessageEncryptor`'s default additional authenticated data.
 const AAD: &[u8] = b"A128GCM";
@@ -34,8 +36,9 @@ const TAG_LEN: usize = 16;
 const PERIOD: i64 = 30;
 const DIGITS: usize = 6;
 
-/// A second-factor code as typed, classified by [`normalize`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A second-factor code as typed, classified by [`normalize`]. `Debug` hides
+/// the code, since a recovery code stays a valid credential until used.
+#[derive(Clone, PartialEq, Eq)]
 pub enum Code {
     /// Six digits.
     Totp(String),
@@ -43,6 +46,16 @@ pub enum Code {
     /// checked with bcrypt against the unused `user_recovery_codes.code_hash`.
     Recovery(String),
     Invalid,
+}
+
+impl std::fmt::Debug for Code {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Totp(_) => f.write_str("Totp(<redacted>)"),
+            Self::Recovery(_) => f.write_str("Recovery(<redacted>)"),
+            Self::Invalid => f.write_str("Invalid"),
+        }
+    }
 }
 
 /// Decrypts a stored TOTP secret. Returns `None` for any token that does not
@@ -130,5 +143,20 @@ pub fn normalize(code: &str) -> Code {
         Code::Recovery(normalized)
     } else {
         Code::Invalid
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Code;
+
+    #[test]
+    fn debug_redacts_codes() {
+        let recovery = format!("{:?}", Code::Recovery("abcde23456".into()));
+        assert_eq!(recovery, "Recovery(<redacted>)");
+        assert!(!recovery.contains("abcde23456"));
+        let totp = format!("{:?}", Code::Totp("123456".into()));
+        assert_eq!(totp, "Totp(<redacted>)");
+        assert_eq!(format!("{:?}", Code::Invalid), "Invalid");
     }
 }
