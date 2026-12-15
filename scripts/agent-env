@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Claude Code SessionStart hook (.claude/settings.json): loads the Nix dev
+# shell into the session. The shell's variables are appended to
+# $CLAUDE_ENV_FILE, which Claude Code runs before every Bash command; the
+# shellHook (scripts/dev-env) runs once, here, so Postgres is started and
+# target/ seeded at session start.
+#
+# Only variables the dev shell adds or changes are written, minus the ones
+# that describe this process rather than the session. Stdout goes into
+# Claude's context: one summary line. Never fails the session.
+set -uo pipefail
+
+if [ -z "${CLAUDE_ENV_FILE-}" ]; then
+  echo "mydia: agent-env: CLAUDE_ENV_FILE is not set; nothing to do" >&2
+  exit 0
+fi
+if ! command -v nix >/dev/null; then
+  echo "mydia: agent-env: nix is not installed; the dev shell is not loaded (see AGENTS.md)" >&2
+  exit 0
+fi
+
+root="${CLAUDE_PROJECT_DIR:-$PWD}"
+cd "$root" || exit 0
+
+exports="$(
+  bash -c '
+    declare -A before
+    for n in $(compgen -e); do before[$n]="${!n}"; done
+    eval "$(nix print-dev-env "$1")" >&2 || exit 1
+    skip=" PWD OLDPWD SHLVL _ TMP TMPDIR TEMP TEMPDIR NIX_BUILD_TOP HOME TERM SHELL "
+    for n in $(compgen -e); do
+      case "$skip" in *" $n "*) continue ;; esac
+      if [ -z "${before[$n]+x}" ] || [ "${before[$n]}" != "${!n}" ]; then
+        printf "export %s=%q\n" "$n" "${!n}"
+      fi
+    done
+  ' _ "$root"
+)" || {
+  echo "mydia: agent-env: nix print-dev-env failed; the dev shell is not loaded" >&2
+  exit 0
+}
+
+printf '%s\n' "$exports" >>"$CLAUDE_ENV_FILE"
+# shellcheck disable=SC1090
+eval "$exports"
+echo "Nix dev shell loaded: $(rustc --version 2>/dev/null | cut -d' ' -f1-2), PORT=${PORT-?}, MYDIA_TEST_POSTGRES_URL=${MYDIA_TEST_POSTGRES_URL-unset}"

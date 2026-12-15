@@ -12,6 +12,9 @@ set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPTS="$REPO/scripts"
 MYDIA_TEST_TMP="${MYDIA_TEST_TMP:-$REPO/.dev/test-tmp}"
+# Cases that load the real checkout's shell keep its socket dir, so they reuse
+# (and never restart) its server.
+REAL_XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR-}"
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -383,6 +386,44 @@ test_dev_env_seeds_new_worktree() {
   make_worktree "$T/main" "$T/wt-a"
   MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" WT_ROOT >/dev/null 2>&1
   [ -f "$T/wt-a/target/debug/deps/a.rlib" ] || fail "dev-env did not seed"
+}
+
+# ── agent-env ─────────────────────────────────────────────────────────────────
+
+test_agent_env() {
+  local envf="$T/claude-env" out
+  # A clean environment, as outside the dev shell: system tools only.
+  local sys_path
+  sys_path="$(dirname "$(command -v nix)"):$(dirname "$(command -v git)"):/usr/bin:/bin"
+  out="$(cd "$T" && env -i HOME="$HOME" PATH="$sys_path" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" \
+    CLAUDE_ENV_FILE="$envf" CLAUDE_PROJECT_DIR="$REPO" UNRELATED_VAR=keep \
+    "$(command -v bash)" "$SCRIPTS/agent-env" 2>"$T/agent-env.err")" ||
+    fail "agent-env failed"
+  assert_contains "$out" "MYDIA_TEST_POSTGRES_URL" "summary on stdout"
+  assert_eq "$(grep -c . <<<"$out")" 1 "stdout is one line"
+  grep -q '^export PATH=' "$envf" || fail "no PATH export"
+  grep -q '^export MYDIA_TEST_POSTGRES_URL=' "$envf" || fail "no MYDIA_TEST_POSTGRES_URL export"
+  local v
+  for v in TMPDIR TMP TEMP TEMPDIR NIX_BUILD_TOP PWD OLDPWD SHLVL HOME UNRELATED_VAR CLAUDE_ENV_FILE; do
+    ! grep -q "^export $v=" "$envf" || fail "$v must not be exported"
+  done
+  grep -q "^export PATH=.*$(dirname "$(command -v git)")" "$envf" || fail "PATH lost the system PATH"
+  local got
+  got="$(env -i HOME="$HOME" "$(command -v bash)" -c 'source "$1"; rustc --version; psql "$MYDIA_TEST_POSTGRES_URL" -XAtqc "select 1"' _ "$envf" 2>&1)"
+  assert_contains "$got" "rustc 1.97.0" rustc
+  assert_eq "$(tail -n1 <<<"$got")" 1 "postgres reachable"
+}
+
+test_agent_env_without_nix() {
+  local envf="$T/claude-env"
+  echo "# untouched" >"$envf"
+  local err rc
+  err="$(cd "$T" && PATH="$(dirname "$(command -v bash)")" CLAUDE_ENV_FILE="$envf" CLAUDE_PROJECT_DIR="$REPO" \
+    "$(command -v bash)" "$SCRIPTS/agent-env" 2>&1 >/dev/null)"
+  rc=$?
+  assert_eq "$rc" 0 "exit status"
+  assert_contains "$err" "nix" "message names nix"
+  assert_eq "$(cat "$envf")" "# untouched" "env file untouched"
 }
 
 # ── runner ────────────────────────────────────────────────────────────────────
