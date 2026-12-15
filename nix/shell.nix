@@ -23,7 +23,7 @@ pkgs.mkShell (
       pkgs.iproute2
       pkgs.util-linux
     ]
-    ++ lib.optionals stdenv.isLinux [ pkgs.mold-wrapped ];
+    ++ lib.optionals stdenv.hostPlatform.isLinux [ pkgs.mold ];
 
     # Playwright uses nixpkgs' browsers; @playwright/test in web/package.json
     # is pinned to this exact version (scripts/dev-env checks it).
@@ -39,7 +39,7 @@ pkgs.mkShell (
       unset __mydia_root
     '';
   }
-  // lib.optionalAttrs stdenv.isLinux {
+  // lib.optionalAttrs stdenv.hostPlatform.isLinux {
     "CARGO_TARGET_${targetEnv}_RUSTFLAGS" = "-C link-arg=-fuse-ld=mold";
   }
 )

@@ -1,0 +1,46 @@
+# shellcheck shell=bash
+# Per-worktree dev environment. Sourced by the Nix shellHook (nix/shell.nix),
+# by scripts/agent-env and by scripts/test-dev-env.sh. See AGENTS.md.
+#
+# Sourced into interactive shells: never `exit`, never `set -e`; every problem
+# is one line on stderr and the shell stays usable.
+#
+# Exports PORT, VITE_PORT and MYDIA_TEST_POSTGRES_URL (plus the identity
+# variables from scripts/lib/worktree.sh), then sources .dev/env.local.
+# MYDIA_DEV_NO_PG=1 / MYDIA_DEV_NO_SEED=1 skip starting Postgres / seeding target/.
+
+__mydia_dev_env() {
+  # shellcheck source=lib/worktree.sh
+  source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/worktree.sh"
+  if ! wt_identity; then
+    echo "mydia: not a git checkout; skipping per-worktree setup" >&2
+    return 0
+  fi
+
+  # 400 slots of 10 ports from 20000, chosen by the worktree path.
+  PORT=$((20000 + (0x$WT_ID % 400) * 10))
+  VITE_PORT=$((PORT + 1))
+  MYDIA_TEST_POSTGRES_URL="postgres://postgres@/postgres?host=$MYDIA_PG_SOCKET_DIR"
+  export PORT VITE_PORT MYDIA_TEST_POSTGRES_URL
+
+  if [ -f "$MYDIA_DEV_STATE/env.local" ]; then
+    # shellcheck source=/dev/null
+    source "$MYDIA_DEV_STATE/env.local"
+  fi
+
+  # @playwright/test must match nixpkgs' browsers exactly.
+  local lock="$WT_ROOT/web/pnpm-lock.yaml" locked
+  if [ -n "${MYDIA_NIX_PLAYWRIGHT_VERSION-}" ] && [ -f "$lock" ]; then
+    locked="$(grep -oE "'@playwright/test@[^']+'" "$lock" | head -n1 | sed -E "s/.*@([^']+)'/\1/")"
+    if [ -n "$locked" ] && [ "$locked" != "$MYDIA_NIX_PLAYWRIGHT_VERSION" ]; then
+      echo "mydia: web/pnpm-lock.yaml has @playwright/test $locked but the Nix shell's browsers are for $MYDIA_NIX_PLAYWRIGHT_VERSION; pin @playwright/test to $MYDIA_NIX_PLAYWRIGHT_VERSION" >&2
+    fi
+  fi
+
+  if command -v ss >/dev/null && [ -n "$(ss -Hltn "sport = :$PORT" 2>/dev/null)" ]; then
+    echo "mydia: port $PORT is in use; if not by this worktree, set PORT in .dev/env.local" >&2
+  fi
+}
+
+__mydia_dev_env
+unset -f __mydia_dev_env
