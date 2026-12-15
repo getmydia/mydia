@@ -640,17 +640,20 @@ impl Accounts {
         let key = key.to_owned();
         // Each production verification holds 64 MiB; at most
         // `ARGON2_CONCURRENCY` run at once, process-wide.
-        let _permit = ARGON2_PERMITS
-            .acquire()
+        // The permit covers only the hashing, not the `last_used_at` write.
+        let found = {
+            let _permit = ARGON2_PERMITS
+                .acquire()
+                .await
+                .map_err(|err| AccountsError::Hash(err.to_string()))?;
+            tokio::task::spawn_blocking(move || {
+                candidates
+                    .into_iter()
+                    .find(|row| api_key::verify(&key, &row.key_hash))
+            })
             .await
-            .map_err(|err| AccountsError::Hash(err.to_string()))?;
-        let found = tokio::task::spawn_blocking(move || {
-            candidates
-                .into_iter()
-                .find(|row| api_key::verify(&key, &row.key_hash))
-        })
-        .await
-        .map_err(|err| AccountsError::Hash(err.to_string()))?;
+            .map_err(|err| AccountsError::Hash(err.to_string()))?
+        };
         let Some(row) = found else {
             return Ok(None);
         };

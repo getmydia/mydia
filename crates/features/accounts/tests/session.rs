@@ -657,8 +657,14 @@ async fn login_with_totp_requires_second_step() {
                     Some(&pending),
                 )
                 .await;
-            assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+            assert_error(
+                &res,
+                StatusCode::UNAUTHORIZED,
+                "invalid_code",
+                "Invalid code",
+            );
         }
+        // The 11th code attempt is refused before the code is checked.
         let res = app
             .json(
                 "POST",
