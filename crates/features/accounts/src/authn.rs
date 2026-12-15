@@ -25,6 +25,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use mydia_config::{ConfigHandle, ServerConfig};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::error::{Classify, ErrorKind};
+use mydia_core::time_zone;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_http::ProvideCtx;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
@@ -165,6 +166,8 @@ pub(crate) struct AccountsAuthenticator {
     secret_key_base: Option<String>,
     limiter: Arc<RateLimiter>,
     config: ConfigHandle,
+    /// The instance zone (`TZ`), read once at boot like Elixir.
+    instance_zone: String,
 }
 
 impl std::fmt::Debug for AccountsAuthenticator {
@@ -193,6 +196,7 @@ impl AccountsAuthenticator {
             secret_key_base: server.secret_key_base,
             limiter: Arc::new(RateLimiter::new(ctx.clock.clone())),
             config: ctx.config.clone(),
+            instance_zone: ctx.config.current().instance_time_zone(),
         })
     }
 
@@ -382,12 +386,13 @@ impl AccountsAuthenticator {
         } else {
             self.accounts.restrictions(user_id).await?
         };
-        let time_zone = self.accounts.stored_time_zone(user_id).await?;
+        let preference = self.accounts.stored_time_zone(user_id).await?;
+        let time_zone = time_zone::resolve(preference.as_deref(), &self.instance_zone);
         Ok(Some(Principal::new(
             user_id,
             role,
             restrictions,
-            time_zone,
+            Some(time_zone),
             method,
         )))
     }

@@ -267,20 +267,38 @@ async fn invalid_record_type_is_dropped() {
     }
 }
 
+/// A batch is written at 100 records, or 200 ms after its first record.
 #[tokio::test]
-async fn recorder_batches_up_to_100_rows() {
+async fn recorder_flushes_at_100_rows_or_after_200_ms() {
     let test_db = TestDb::migrated(Backend::Sqlite).await;
     let db = test_db.db().clone();
     let bus = EventBus::new(512);
     let _recorder = recorder::spawn(db.clone(), bus.clone(), Arc::new(FixedClock::new(at(8, 0))));
     let mut created = bus.subscribe::<ActivityCreated>();
-    for _ in 0..250 {
+    let count = || async { events::Entity::find().count(db.conn()).await.unwrap() };
+
+    // A lone record waits for the timer.
+    let started = std::time::Instant::now();
+    bus.publish(record("download.completed"));
+    next_created(&mut created).await;
+    assert!(
+        started.elapsed() >= Duration::from_millis(190),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(count().await, 1);
+
+    // A burst is stored 100 rows per insert: when the first row of the full
+    // batch is announced, all 100 are stored and the other 50 still wait.
+    for _ in 0..150 {
         bus.publish(record("download.completed"));
     }
-    for _ in 0..250 {
+    next_created(&mut created).await;
+    assert_eq!(count().await, 101);
+    for _ in 1..150 {
         next_created(&mut created).await;
     }
-    assert_eq!(events::Entity::find().count(db.conn()).await.unwrap(), 250);
+    assert_eq!(count().await, 151);
 }
 
 #[tokio::test]
@@ -444,7 +462,8 @@ async fn today_filter_uses_principal_time_zone() {
             ids(Some("Asia/Tokyo"), DatePreset::Yesterday).await,
             [tokyo_yesterday]
         );
-        // No zone (or an unknown one) is UTC.
+        // Accounts always resolves a zone (preference, else the instance
+        // `TZ`, else UTC); one that still does not parse counts as UTC.
         assert_eq!(
             ids(Some("Not/AZone"), DatePreset::Today).await,
             [after_la_midnight, before_la_midnight]

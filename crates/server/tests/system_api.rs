@@ -57,12 +57,20 @@ impl Reply {
 impl App {
     /// The app as booted, with every feature's `start` run (the recorder).
     async fn new(backend: mydia_db::Backend) -> App {
+        App::with_env(backend, &[]).await
+    }
+
+    /// [`App::new`] with extra environment variables.
+    async fn with_env(backend: mydia_db::Backend, extra: &[(&str, &str)]) -> App {
         let test_db = TestDb::migrated(backend).await;
-        let env = HashMap::from([
+        let mut env = HashMap::from([
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
             ("DATABASE_URL".to_owned(), test_db.url().to_owned()),
         ]);
+        for (k, v) in extra {
+            env.insert((*k).to_owned(), (*v).to_owned());
+        }
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
             env,
@@ -291,5 +299,36 @@ async fn library_edit_is_recorded_in_the_feed() {
 
         let reply = app.get("/api/v1/system/activity", &guest).await;
         assert_eq!(reply.json()["items"], json!([]));
+    }
+}
+
+/// A user without a `time_zone` preference counts "today" in the instance
+/// zone (`TZ`), as Elixir's `TimeDisplay.for_user/2` does.
+#[tokio::test]
+async fn today_uses_the_instance_zone_without_a_preference() {
+    for backend in backends() {
+        for (tz, expected) in [(Some("America/New_York"), 1), (None, 2)] {
+            let env: Vec<(&str, &str)> = tz.map(|tz| ("TZ", tz)).into_iter().collect();
+            let app = App::with_env(backend, &env).await;
+            // Now is 2027-01-15T08:00Z, 03:00 in New York (UTC-5): its day
+            // began at 05:00Z.
+            for at in ["2027-01-15T04:59:00Z", "2027-01-15T05:00:00Z"] {
+                execute_all(
+                    &app.state.db,
+                    &[&format!(
+                        "INSERT INTO events (id, category, type, severity, metadata, inserted_at) \
+                         VALUES ('{}', 'media', 'media_item.added', 'info', '{{}}', '{at}')",
+                        Uuid::new_v4()
+                    )],
+                )
+                .await;
+            }
+            let user = app.session("user", Role::User).await;
+            let reply = app.get("/api/v1/system/activity?date=today", &user).await;
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+            let items = reply.json()["items"].as_array().unwrap().clone();
+            assert_eq!(items.len(), expected, "{backend:?} {tz:?}");
+            assert_eq!(items[0]["inserted_at"], "2027-01-15T05:00:00Z");
+        }
     }
 }

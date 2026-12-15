@@ -1390,3 +1390,55 @@ async fn calendar_feed_token_resolves_principal_and_regenerate_invalidates_old()
         );
     }
 }
+
+// --- time zone -----------------------------------------------------------------------
+
+/// The principal's zone is `TimeDisplay`'s: the user's preference when it
+/// parses, else the instance zone from `TZ`, else UTC.
+#[tokio::test]
+async fn principal_time_zone_falls_back_to_the_instance_zone() {
+    for backend in backends() {
+        for (tz, instance) in [
+            (Some("America/New_York"), "America/New_York"),
+            (Some("not a zone"), "Etc/UTC"),
+            (None, "Etc/UTC"),
+        ] {
+            let env: Vec<(&str, &str)> = tz.map(|tz| ("TZ", tz)).into_iter().collect();
+            let app = App::with_env(backend, &env).await;
+            let user = app.create_user("alice", Role::User, "password1").await;
+            let session = app.session_for("alice", "password1").await;
+            let zone = || async {
+                app.state
+                    .services
+                    .get::<dyn Authenticator>()
+                    .unwrap()
+                    .authenticate(&mydia_http::auth::Credentials {
+                        session: Some(session.trim_start_matches("mydia_session=").to_owned()),
+                        bearer: None,
+                        api_key: None,
+                        ip: "127.0.0.1".parse().unwrap(),
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .time_zone
+            };
+            assert_eq!(
+                zone().await.as_deref(),
+                Some(instance),
+                "{backend:?} {tz:?}"
+            );
+            app.accounts()
+                .update_preferences(
+                    user,
+                    json!({"time_zone": "Asia/Tokyo"})
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(zone().await.as_deref(), Some("Asia/Tokyo"));
+        }
+    }
+}

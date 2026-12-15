@@ -127,6 +127,22 @@ impl Config {
             .resolve(&self.layers.env)
     }
 
+    /// The instance time zone from the `TZ` variable
+    /// (`TimeDisplay.instance_time_zone/0`), or `Etc/UTC`. A non-blank `TZ`
+    /// that is not a zone name logs a warning. Elixir reads it once; read it
+    /// at boot and keep it.
+    pub fn instance_time_zone(&self) -> String {
+        let tz = self.layers.env.get("TZ").map(String::as_str);
+        let zone = mydia_core::time_zone::instance(tz);
+        if let Some(value) = tz
+            && !value.trim().is_empty()
+            && mydia_core::time_zone::parse(value).is_none()
+        {
+            tracing::warn!("TZ={value:?} is not an IANA time zone name; showing times in UTC");
+        }
+        zone
+    }
+
     /// The environment variables whose name starts with `prefix` (a
     /// non-empty, specific prefix such as `"LIBRARY_PATH_"`), sorted by name,
     /// for settings that are not a single key, such as Elixir's indexed

@@ -2817,7 +2817,6 @@ dependencies = [
  "bcrypt",
  "chacha20poly1305",
  "chrono",
- "chrono-tz",
  "futures-core",
  "hmac",
  "jsonwebtoken",
@@ -2864,6 +2863,7 @@ version = "0.1.0"
 dependencies = [
  "arc-swap",
  "figment",
+ "mydia-core",
  "mydia-db",
  "sea-orm",
  "serde",

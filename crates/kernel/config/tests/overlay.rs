@@ -202,3 +202,21 @@ async fn db_config_resolves_like_bootstrap() {
         assert_eq!(config.db_config().unwrap().url, "sqlite:///yaml.db");
     }
 }
+
+/// `TZ` names the instance zone; unset or not a zone name is UTC.
+#[tokio::test]
+async fn instance_time_zone_comes_from_tz() {
+    let test_db = TestDb::migrated(Backend::Sqlite).await;
+    for (tz, expected) in [
+        (Some("America/New_York"), "America/New_York"),
+        (Some(":Europe/Rome"), "Europe/Rome"),
+        (Some("EST5EDT,M3.2.0,M11.1.0"), "Etc/UTC"),
+        (Some(""), "Etc/UTC"),
+        (None, "Etc/UTC"),
+    ] {
+        let env: Vec<(&str, &str)> = tz.map(|tz| ("TZ", tz)).into_iter().collect();
+        let (o, _d) = opts("", &env);
+        let config = load(&o, test_db.db()).await.unwrap();
+        assert_eq!(config.instance_time_zone(), expected, "{tz:?}");
+    }
+}

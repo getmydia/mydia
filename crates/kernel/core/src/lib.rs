@@ -4,3 +4,4 @@
 pub mod auth;
 pub mod clock;
 pub mod error;
+pub mod time_zone;

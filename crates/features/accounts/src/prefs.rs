@@ -2,7 +2,6 @@
 //! map with defaults, merged on write. Keys this port does not know are
 //! stored untouched, since Elixir may have written them.
 
-use chrono_tz::Tz;
 use mydia_db::types::{DbUuid, JsonMap};
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, ConnectionTrait, DbErr,
@@ -90,13 +89,11 @@ const RULES: &[(&str, Rule)] = &[
 /// Preferences that hold a `library_paths` id; checked against the delta only.
 const LIBRARY_PATH_KEYS: &[&str] = &["add_movie_library_path_id", "add_series_library_path_id"];
 
-/// `TimeDisplay.parse_time_zone/1`: trims, drops a leading `:`, and needs a
-/// zone the tz database knows.
+/// `TimeDisplay.parse_time_zone/1` accepts it.
 fn valid_time_zone(value: &Value) -> bool {
-    value.as_str().is_some_and(|zone| {
-        let zone = zone.trim().trim_start_matches(':');
-        !zone.is_empty() && zone.parse::<Tz>().is_ok()
-    })
+    value
+        .as_str()
+        .is_some_and(|zone| mydia_core::time_zone::parse(zone).is_some())
 }
 
 fn one_of(value: &Value, allowed: &[&str]) -> bool {

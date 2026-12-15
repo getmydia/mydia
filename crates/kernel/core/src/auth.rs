@@ -73,7 +73,9 @@ pub struct Principal {
     pub user_id: Uuid,
     pub role: Role,
     pub restrictions: Restrictions,
-    /// IANA zone name, as stored on the user.
+    /// The IANA zone the user's local days are counted in: their
+    /// preference, else the instance zone (`TZ`), else UTC (see
+    /// [`crate::time_zone::resolve`]). Accounts always sets it.
     pub time_zone: Option<String>,
     pub method: AuthMethod,
 }
