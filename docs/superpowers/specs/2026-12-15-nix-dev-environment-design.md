@@ -1,7 +1,7 @@
 # Nix dev environment, worktree friendly, with Nix-based CI
 
 - **Date:** 2026-12-15
-- **Status:** approved design, awaiting spec review
+- **Status:** implemented; see section 11 for changes made during implementation
 
 ## 1. Goal
 
@@ -140,3 +140,13 @@ Plus, as acceptance: the full existing CI (fmt, clippy, nextest with Postgres, w
 ## 10. Out of scope
 
 Nix packaging of the `mydia` binary, container images, git hooks, automated `flake.lock` updates, a CI check that no other file names a Rust version, sccache.
+
+## 11. Amendments during implementation
+
+- **Postgres also listens on TCP.** It listens on `127.0.0.1:$MYDIA_PG_PORT` (`PORT + 2`), and `MYDIA_TEST_POSTGRES_URL` uses it. sqlx rejects socket URLs that have an empty host. Tests also rebuild Elixir-style `DATABASE_HOST`/`DATABASE_PORT` settings from the URL. The socket remains, for `dev-pg` and psql.
+- **No fsync.** The server starts with `initdb --no-sync` and runs with `fsync=off`. On btrfs, initdb took about 8 s with fsync and about 0.3 s without, and the data is disposable.
+- **Inherited file descriptors are closed.** `dev-pg` closes every fd above 2 before starting Postgres. Determinate Nix passes a lock fd down to the shellHook. When a long-lived server held it, Nix's crash reporter stayed alive, and so did the caller's pipe.
+- **A stale server is restarted.** When the server is up but listening on another port or socket, `dev-pg` restarts it with the current settings.
+- **Ports and `env.local` live in `scripts/lib/worktree.sh`.** That makes `dev-pg`, which runs as its own process, see the same overrides.
+- **`agent-env` writes only what the shell changed.** It exports only the variables the dev shell adds or changes, and prints one summary line, which Claude Code adds to the session's context.
+- **CI setup is a local composite action** (`.github/actions/nix-shell`). This branch was verified locally only: actionlint, plus every job's commands run in the dev shell. The repository has no remote yet, so the first GitHub Actions run is still pending.

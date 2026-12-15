@@ -40,7 +40,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-Database tests run on SQLite always, and on Postgres when `MYDIA_TEST_POSTGRES_URL` is set. CI sets it and sets `MYDIA_REQUIRE_POSTGRES=1`, which makes a missing URL a failure.
+Database tests run on SQLite always, and on Postgres when `MYDIA_TEST_POSTGRES_URL` is set. The dev shell sets it to the worktree's own server (below). CI runs in the same shell and sets `MYDIA_REQUIRE_POSTGRES=1`, which makes a missing URL a failure.
+
+## Dev environment (Nix)
+
+`flake.nix` defines the dev shell. It has the toolchain from `rust-toolchain.toml`, nextest, mold, Node 24, pnpm, Postgres 17 and Playwright's Chromium. Enter it with `direnv allow` (`.envrc`) or `nix develop`. Claude Code sessions load it through the SessionStart hook in `.claude/settings.json` (`scripts/agent-env`). Without the hook, prefix commands with `nix develop -c`. CI runs every job in the same shell.
+
+Entering the shell runs `scripts/dev-env`, which gives each git worktree its own state under `.dev/` (gitignored):
+
+- **Ports.** `PORT` (used by `mydia serve`) is `20000 + (first 8 hex digits of sha256(worktree path) mod 400) * 10`. `VITE_PORT` (used by `pnpm -C web dev`, which proxies `/api` to `PORT`) is `PORT + 1`, and `MYDIA_PG_PORT` is `PORT + 2`.
+- **Postgres.** Each worktree has its own server, started on shell entry. Its data lives in `.dev/pg/data`, and it listens on `127.0.0.1:$MYDIA_PG_PORT` and on a socket under `$XDG_RUNTIME_DIR/mydia-pg/`. `MYDIA_TEST_POSTGRES_URL` points at it. It runs with `fsync=off`, because its data is disposable: delete `.dev/pg` to start over. `scripts/dev-pg` takes `status`, `stop`, `psql`, and `gc`, which stops servers of deleted worktrees and also runs on every shell entry. `eval "$(scripts/dev-pg serve-env)"` points `mydia serve` at a `mydia_dev` database. Otherwise it uses SQLite.
+- **Build reuse.** A new worktree's `target/debug` is reflink-copied from the main checkout's, skipping `incremental/`. The copy only happens on a filesystem that supports reflink (btrfs, xfs) and when no build is running there.
+- **Overrides.** `.dev/env.local` is sourced last. Use it, for example, to set `PORT` or `MYDIA_PG_PORT` when two worktrees land on the same slot; the shell warns when `PORT` is already bound.
+
+Dev builds keep only line tables (`[profile.dev]` in `Cargo.toml`); set `CARGO_PROFILE_DEV_DEBUG=true` for full debug info. The scripts' tests are `nix develop -c scripts/test-dev-env.sh [case...]`.
 
 ## SPA (`web/`)
 
@@ -49,4 +62,4 @@ React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `p
 - Feature folders mirror slices: `web/src/features/<slice>/` with its pages, tests and a `routes.tsx` registered in `web/src/router.tsx`.
 - Call the API only through the generated `api` client (`web/src/api/client.ts`, openapi-fetch) inside TanStack Query hooks. No hand-written `fetch`, no hand-written response types.
 - After changing a Rust handler or its OpenAPI schema, run `pnpm -C web gen:api` and commit `web/src/api/schema.d.ts` (CI fails if it is stale).
-- Checks: `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). On hosts where the downloaded Chromium cannot run (NixOS), set `MYDIA_E2E_CHROMIUM` to a working executable.
+- Checks: `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). The dev shell provides Chromium. `@playwright/test` is pinned to nixpkgs' Playwright, so bump both together: the shell warns when they differ. `MYDIA_E2E_CHROMIUM` still overrides the browser.

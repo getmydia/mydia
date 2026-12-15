@@ -290,7 +290,7 @@ Moving to a newer mydia commit is a deliberate change: update `tracked_mydia_com
 
 ## 8. Testing and verification
 
-- **Both backends, always.** Every slice's tests run against SQLite and Postgres. `kernel/db` provides a harness that gives each test a freshly migrated database on either backend. In CI, Postgres runs as a service; locally, through testcontainers.
+- **Both backends, always.** Every slice's tests run against SQLite and Postgres. `kernel/db` provides a harness that gives each test a freshly migrated database on either backend. In CI, Postgres runs as a service; locally, through the per-worktree Postgres in the Nix dev shell.
 - **Kinds of evidence:**
 
 | Kind | Checks | How |
