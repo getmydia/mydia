@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
 import { bootstrapQuery, meQuery } from "../../app/auth";
+import { ProfilePage } from "./ProfilePage";
 import { LoginPage } from "./LoginPage";
 import { SetupPage } from "./SetupPage";
 import { TotpPage } from "./TotpPage";
@@ -41,4 +42,9 @@ export const accountsRoutes = (parent: AnyRoute) => [
     },
     component: SetupPage,
   }),
+];
+
+/** Pages for any signed-in user; registered under the authenticated shell. */
+export const accountsAuthedRoutes = (parent: AnyRoute) => [
+  createRoute({ getParentRoute: () => parent, path: "/profile", component: ProfilePage }),
 ];
