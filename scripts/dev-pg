@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# This worktree's own Postgres: data in .dev/pg/data, listening on
+# 127.0.0.1:$MYDIA_PG_PORT and on a Unix socket in
+# ${XDG_RUNTIME_DIR:-/tmp}/mydia-pg/<worktree id>. See AGENTS.md.
+#
+#   dev-pg ensure      remove servers of deleted worktrees, then start this one if needed
+#   dev-pg start|stop
+#   dev-pg status      exit 0 when running, 3 when stopped
+#   dev-pg gc          stop and forget servers whose worktree is gone
+#   dev-pg psql [...]  psql against this worktree's server
+#   dev-pg serve-env   print an export pointing `mydia serve` at database mydia_dev
+set -euo pipefail
+
+# shellcheck source=lib/worktree.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/worktree.sh"
+
+die() {
+  echo "mydia: $*" >&2
+  exit 1
+}
+
+identity() {
+  wt_identity || die "dev-pg must run inside a git checkout"
+  PGDIR="$MYDIA_DEV_STATE/pg"
+  DATA="$PGDIR/data"
+  LOG="$PGDIR/log"
+  SOCK="$MYDIA_PG_SOCKET_DIR"
+}
+
+# True when $1 is a live postgres process (guards against PID reuse).
+is_postgres_pid() {
+  [ -n "${1-}" ] || return 1
+  local comm
+  comm="$(ps -p "$1" -o comm= 2>/dev/null)" || return 1
+  case "${comm##*/}" in
+    postgres | postmaster) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+running() {
+  [ -S "$SOCK/.s.PGSQL.$MYDIA_PG_PORT" ] && pg_isready -q -h "$SOCK" -p "$MYDIA_PG_PORT" -U postgres -d postgres
+}
+
+# Runs "$@" with every file descriptor above 2 closed. Long-lived children
+# (postgres) must not inherit our lock fd or a parent's: Determinate Nix, for
+# one, passes down a lock that keeps its crash reporter, and with it the
+# caller's stdout pipe, alive for as long as the holder lives.
+detached() {
+  (
+    local n
+    for n in $(seq 3 255); do eval "exec $n>&-" 2>/dev/null || true; done
+    exec "$@"
+  )
+}
+
+# Runs "$@" holding this worktree's start/stop lock.
+locked() {
+  mkdir -p "$PGDIR"
+  exec 9>"$PGDIR/lock"
+  flock 9
+  "$@"
+  flock -u 9
+}
+
+do_start() {
+  running && return 0
+  # Up, but not where this shell expects it (port or socket dir changed):
+  # restart with the current settings.
+  if [ -f "$DATA/postmaster.pid" ] && pg_ctl -D "$DATA" status >/dev/null 2>&1; then
+    pg_ctl -D "$DATA" -m fast -w stop >/dev/null 2>&1 || die "could not stop the running server, see $LOG"
+  fi
+  mkdir -p "$PGDIR" "$SOCK"
+  chmod 700 "$SOCK"
+  if [ ! -f "$DATA/PG_VERSION" ]; then
+    rm -rf "$DATA"
+    detached initdb -D "$DATA" --auth=trust -U postgres -E UTF8 --no-instructions >>"$LOG" 2>&1 ||
+      die "initdb failed, see $LOG"
+  fi
+  # pg_ctl hands -o to sh, so the socket dir is single-quoted.
+  detached pg_ctl -D "$DATA" -l "$LOG" -w -t 60 \
+    -o "-c listen_addresses=127.0.0.1 -p $MYDIA_PG_PORT -k '$SOCK'" start >/dev/null 2>&1 ||
+    die "postgres failed to start, see $LOG"
+  printf '%s\n' "$WT_ROOT" >"$SOCK/root"
+  head -n1 "$DATA/postmaster.pid" >"$SOCK/pid"
+}
+
+do_stop() {
+  if [ -f "$DATA/postmaster.pid" ]; then
+    pg_ctl -D "$DATA" -m fast -w stop >/dev/null 2>&1 || true
+  fi
+  rm -rf "$SOCK"
+}
+
+cmd_gc() {
+  local base="${XDG_RUNTIME_DIR:-/tmp}/mydia-pg" d root pid i
+  for d in "$base"/*/; do
+    d="${d%/}"
+    [ -f "$d/root" ] || continue # a server still starting
+    root="$(cat "$d/root")"
+    [ -d "$root/.dev/pg/data" ] && continue
+    pid="$(cat "$d/pid" 2>/dev/null || true)"
+    if is_postgres_pid "$pid"; then
+      kill -TERM "$pid" 2>/dev/null || true
+      for i in $(seq 50); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.2
+      done
+    fi
+    rm -rf "$d"
+  done
+}
+
+cmd="${1-}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  ensure)
+    identity
+    cmd_gc
+    locked do_start
+    ;;
+  start)
+    identity
+    locked do_start
+    ;;
+  stop)
+    identity
+    locked do_stop
+    ;;
+  status)
+    identity
+    if running; then
+      echo "running: $SOCK"
+    else
+      echo "stopped"
+      exit 3
+    fi
+    ;;
+  gc) cmd_gc ;;
+  psql)
+    identity
+    exec psql -h "$SOCK" -p "$MYDIA_PG_PORT" -U postgres "$@"
+    ;;
+  serve-env)
+    identity
+    locked do_start
+    if [ "$(psql -h "$SOCK" -p "$MYDIA_PG_PORT" -U postgres -XAtqc "select 1 from pg_database where datname = 'mydia_dev'")" != 1 ]; then
+      createdb -h "$SOCK" -p "$MYDIA_PG_PORT" -U postgres mydia_dev
+    fi
+    echo "export DATABASE_URL='postgres://postgres@127.0.0.1:$MYDIA_PG_PORT/mydia_dev'"
+    ;;
+  *)
+    sed -n '2,10s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2
+    exit 2
+    ;;
+esac

@@ -99,15 +99,28 @@ test_main_vs_worktree() {
   assert_eq "$(var WT_MAIN_ROOT <<<"$w")" "$(cd "$T/main" && pwd)" "worktree WT_MAIN_ROOT"
 }
 
-test_test_url_uses_socket() {
+test_test_url_uses_worktree_pg_port() {
   make_repo "$T/main"
-  local out sock
-  out="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/main" MYDIA_PG_SOCKET_DIR MYDIA_TEST_POSTGRES_URL WT_ID 2>/dev/null)"
+  local out sock port pgport
+  out="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/main" MYDIA_PG_SOCKET_DIR MYDIA_TEST_POSTGRES_URL WT_ID PORT MYDIA_PG_PORT 2>/dev/null)"
   sock="$(var MYDIA_PG_SOCKET_DIR <<<"$out")"
+  port="$(var PORT <<<"$out")"
+  pgport="$(var MYDIA_PG_PORT <<<"$out")"
   assert_eq "$sock" "$XDG_RUNTIME_DIR/mydia-pg/$(var WT_ID <<<"$out")" MYDIA_PG_SOCKET_DIR
-  assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "postgres://postgres@/postgres?host=$sock" MYDIA_TEST_POSTGRES_URL
-  local path="$sock/.s.PGSQL.5432"
+  assert_eq "$pgport" "$((port + 2))" MYDIA_PG_PORT
+  assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "postgres://postgres@127.0.0.1:$pgport/postgres" MYDIA_TEST_POSTGRES_URL
+  local path="$sock/.s.PGSQL.$pgport"
   [ "${#path}" -lt 107 ] || fail "socket path is ${#path} bytes: $path"
+}
+
+test_env_local_overrides_pg_port() {
+  make_repo "$T/main"
+  mkdir -p "$T/main/.dev"
+  echo 'export MYDIA_PG_PORT=31339' > "$T/main/.dev/env.local"
+  local out
+  out="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/main" MYDIA_PG_PORT MYDIA_TEST_POSTGRES_URL 2>/dev/null)"
+  assert_eq "$(var MYDIA_PG_PORT <<<"$out")" 31339 MYDIA_PG_PORT
+  assert_contains "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" ":31339/" URL
 }
 
 test_outside_git() {
@@ -134,33 +147,191 @@ test_playwright_guard() {
   assert_eq "$err" "" "no output when versions match"
 }
 
+# ── dev-pg ────────────────────────────────────────────────────────────────────
+
+pg_in() { # dir dev-pg-args...
+  local dir="$1"
+  shift
+  (cd "$dir" && "$SCRIPTS/dev-pg" "$@")
+}
+
+sock_of() { # dir
+  MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$1" MYDIA_PG_SOCKET_DIR 2>/dev/null | var MYDIA_PG_SOCKET_DIR
+}
+
+sql_in() { # dir sql
+  pg_in "$1" psql -XAtqc "$2"
+}
+
+url_of() { # dir
+  MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$1" MYDIA_TEST_POSTGRES_URL 2>/dev/null | var MYDIA_TEST_POSTGRES_URL
+}
+
+gone() { # pid: waits up to 10 s for the process to exit
+  local i
+  for i in $(seq 50); do
+    kill -0 "$1" 2>/dev/null || return 0
+    sleep 0.2
+  done
+  return 1
+}
+
+test_pg_ensure_and_reach() {
+  make_repo "$T/main"
+  pg_in "$T/main" ensure
+  local sock pid
+  sock="$(sock_of "$T/main")"
+  assert_eq "$(sql_in "$T/main" 'select 1')" 1 "select 1"
+  assert_eq "$(cat "$sock/root")" "$(cd "$T/main" && pwd)" "root file"
+  pid="$(cat "$sock/pid")"
+  kill -0 "$pid" || fail "pid file names a dead process"
+  assert_eq "$(psql "$(url_of "$T/main")" -XAtqc 'select 1')" 1 "select 1 over TCP"
+  local pgport
+  pgport="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/main" MYDIA_PG_PORT 2>/dev/null | var MYDIA_PG_PORT)"
+  assert_eq "$(ss -Hltn "sport = :$pgport" | awk '{print $4}')" "127.0.0.1:$pgport" "TCP listener is loopback only"
+  pg_in "$T/main" status >/dev/null || fail "status says stopped"
+  pg_in "$T/main" stop
+  gone "$pid" || fail "stop left the server running"
+  pg_in "$T/main" status >/dev/null && fail "status says running after stop"
+  return 0
+}
+
+test_pg_two_worktrees() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  make_worktree "$T/main" "$T/wt-b"
+  pg_in "$T/wt-a" ensure
+  pg_in "$T/wt-b" ensure
+  [ "$(sock_of "$T/wt-a")" != "$(sock_of "$T/wt-b")" ] || fail "socket dirs are equal"
+  sql_in "$T/wt-a" 'create database x'
+  assert_eq "$(sql_in "$T/wt-b" "select count(*) from pg_database where datname = 'x'")" 0 "database x in wt-b"
+  assert_eq "$(sql_in "$T/wt-a" "select count(*) from pg_database where datname = 'x'")" 1 "database x in wt-a"
+}
+
+test_gc_reaps_removed_worktree() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  make_worktree "$T/main" "$T/wt-b"
+  pg_in "$T/wt-a" ensure
+  pg_in "$T/wt-b" ensure
+  local sock_b pid_b
+  sock_b="$(sock_of "$T/wt-b")"
+  pid_b="$(cat "$sock_b/pid")"
+  git -C "$T/main" worktree remove --force "$T/wt-b"
+  pg_in "$T/wt-a" gc
+  gone "$pid_b" || fail "gc left the removed worktree's server running"
+  [ ! -e "$sock_b" ] || fail "gc left $sock_b"
+  assert_eq "$(sql_in "$T/wt-a" 'select 1')" 1 "wt-a still answers"
+}
+
+test_gc_ignores_reused_pid() {
+  make_repo "$T/main"
+  sleep 60 &
+  local spid=$!
+  local d="$XDG_RUNTIME_DIR/mydia-pg/deadbeef"
+  mkdir -p "$d"
+  echo /nonexistent > "$d/root"
+  echo "$spid" > "$d/pid"
+  pg_in "$T/main" gc
+  [ ! -e "$d" ] || fail "gc left the stale socket dir"
+  kill -0 "$spid" 2>/dev/null || fail "gc killed an unrelated process"
+  kill "$spid"
+}
+
+test_pg_recovers_after_kill() {
+  make_repo "$T/main"
+  pg_in "$T/main" ensure
+  local sock pid
+  sock="$(sock_of "$T/main")"
+  pid="$(cat "$sock/pid")"
+  kill -9 "$pid"
+  gone "$pid" || fail "postmaster survived SIGKILL"
+  rm -rf "$sock"
+  pg_in "$T/main" ensure
+  assert_eq "$(sql_in "$T/main" 'select 1')" 1 "select 1 after recovery"
+}
+
+test_pg_concurrent_ensure() {
+  make_repo "$T/main"
+  pg_in "$T/main" ensure &
+  local a=$!
+  pg_in "$T/main" ensure &
+  local b=$!
+  wait "$a" || fail "first ensure failed"
+  wait "$b" || fail "second ensure failed"
+  assert_eq "$(sql_in "$T/main" 'select 1')" 1 "select 1"
+  assert_eq "$(pgrep -f -c -- "-D $(cd "$T/main" && pwd)/.dev/pg/data")" 1 "postmasters for this data dir"
+}
+
+test_path_with_spaces() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt with space"
+  local out
+  out="$(MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt with space" WT_ROOT 2>&1)" || fail "dev-env failed: $out"
+  assert_eq "$(sql_in "$T/wt with space" 'select 1')" 1 "select 1"
+}
+
+test_pg_closes_inherited_fds() {
+  # A server inheriting a caller's descriptors keeps it alive: Determinate
+  # Nix's crash reporter, and the pipe of `nix develop -c … | tail`, hung.
+  [ -d /proc/self/fd ] || return 0
+  make_repo "$T/main"
+  local marker="$T/inherited"
+  : >"$marker"
+  (exec 7>>"$marker"; pg_in "$T/main" ensure)
+  local pid
+  pid="$(cat "$(sock_of "$T/main")/pid")"
+  local f
+  for f in /proc/"$pid"/fd/*; do
+    [ "$(readlink "$f")" != "$marker" ] || fail "postgres inherited fd ${f##*/} -> $marker"
+  done
+}
+
+test_pg_follows_port_change() {
+  # A server still running with old settings (another port) is restarted.
+  make_repo "$T/main"
+  pg_in "$T/main" ensure
+  mkdir -p "$T/main/.dev"
+  echo "export MYDIA_PG_PORT=$((30000 + RANDOM % 5000))" >> "$T/main/.dev/env.local"
+  pg_in "$T/main" ensure || fail "ensure after the port change failed"
+  assert_eq "$(psql "$(url_of "$T/main")" -XAtqc 'select 1')" 1 "select 1 on the new port"
+}
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 cleanup_case() { # stop any postgres a case left behind, then remove its dirs
   local pidf pid
+  local pids=()
   for pidf in "$XDG_RUNTIME_DIR"/mydia-pg/*/pid; do
     [ -f "$pidf" ] || continue
     pid="$(cat "$pidf")"
-    kill -TERM "$pid" 2>/dev/null || true
+    [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = postgres ] || continue
+    kill -TERM "$pid" 2>/dev/null && pids+=("$pid")
   done
+  for pid in "${pids[@]}"; do gone "$pid" || kill -9 "$pid" 2>/dev/null; done
   rm -rf "$T" "$XDG_RUNTIME_DIR"
 }
 
 main() {
   # The calling shell has already sourced dev-env for the real checkout.
-  unset PORT VITE_PORT MYDIA_TEST_POSTGRES_URL WT_ROOT WT_ID WT_MAIN_ROOT WT_IS_MAIN \
+  unset PORT VITE_PORT MYDIA_PG_PORT MYDIA_TEST_POSTGRES_URL WT_ROOT WT_ID WT_MAIN_ROOT WT_IS_MAIN \
     MYDIA_DEV_STATE MYDIA_PG_SOCKET_DIR DATABASE_URL
   local cases=("$@")
   if [ ${#cases[@]} -eq 0 ]; then
     mapfile -t cases < <(declare -F | awk '{print $3}' | grep '^test_')
   fi
   mkdir -p "$MYDIA_TEST_TMP"
-  local failed=0 c err
+  local failed=0 c err rc
   for c in "${cases[@]}"; do
     T="$(mktemp -d "$MYDIA_TEST_TMP/case.XXXXXX")"
     XDG_RUNTIME_DIR="$(mktemp -d /tmp/mdt.XXXXXX)"
     export T XDG_RUNTIME_DIR
-    if err="$( (set -e; "$c") 2>&1)"; then
+    # Not inside an `if`: bash ignores `set -e` in a condition's subshell.
+    (set -e; "$c") >"$T.log" 2>&1
+    rc=$?
+    err="$(cat "$T.log")"
+    rm -f "$T.log"
+    if [ "$rc" -eq 0 ]; then
       echo "ok $c"
     else
       echo "FAIL $c: $(tail -n 5 <<<"$err")"

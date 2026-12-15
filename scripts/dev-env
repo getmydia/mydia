@@ -5,8 +5,8 @@
 # Sourced into interactive shells: never `exit`, never `set -e`; every problem
 # is one line on stderr and the shell stays usable.
 #
-# Exports PORT, VITE_PORT and MYDIA_TEST_POSTGRES_URL (plus the identity
-# variables from scripts/lib/worktree.sh), then sources .dev/env.local.
+# Exports MYDIA_TEST_POSTGRES_URL plus the identity and port variables from
+# scripts/lib/worktree.sh (which sources .dev/env.local).
 # MYDIA_DEV_NO_PG=1 / MYDIA_DEV_NO_SEED=1 skip starting Postgres / seeding target/.
 
 __mydia_dev_env() {
@@ -17,16 +17,10 @@ __mydia_dev_env() {
     return 0
   fi
 
-  # 400 slots of 10 ports from 20000, chosen by the worktree path.
-  PORT=$((20000 + (0x$WT_ID % 400) * 10))
-  VITE_PORT=$((PORT + 1))
-  MYDIA_TEST_POSTGRES_URL="postgres://postgres@/postgres?host=$MYDIA_PG_SOCKET_DIR"
-  export PORT VITE_PORT MYDIA_TEST_POSTGRES_URL
-
-  if [ -f "$MYDIA_DEV_STATE/env.local" ]; then
-    # shellcheck source=/dev/null
-    source "$MYDIA_DEV_STATE/env.local"
-  fi
+  # TCP, not the socket: code under test builds Elixir-style host/port
+  # settings from this URL.
+  MYDIA_TEST_POSTGRES_URL="postgres://postgres@127.0.0.1:$MYDIA_PG_PORT/postgres"
+  export MYDIA_TEST_POSTGRES_URL
 
   # @playwright/test must match nixpkgs' browsers exactly.
   local lock="$WT_ROOT/web/pnpm-lock.yaml" locked
@@ -39,6 +33,11 @@ __mydia_dev_env() {
 
   if command -v ss >/dev/null && [ -n "$(ss -Hltn "sport = :$PORT" 2>/dev/null)" ]; then
     echo "mydia: port $PORT is in use; if not by this worktree, set PORT in .dev/env.local" >&2
+  fi
+
+  # dev-pg reports its own failures; the shell stays usable without Postgres.
+  if [ "${MYDIA_DEV_NO_PG-}" != 1 ] && command -v pg_ctl >/dev/null; then
+    "$MYDIA_SCRIPTS/dev-pg" ensure || true
   fi
 }
 
