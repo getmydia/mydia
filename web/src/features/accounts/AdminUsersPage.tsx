@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type Role, useMe } from "../../app/auth";
@@ -50,12 +50,27 @@ export function AdminUsersPage() {
   const [flash, setFlash] = useState<Flash | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [q, setQ] = useState(search.q ?? "");
-  useEffect(() => setQ(search.q ?? ""), [search.q]);
+  /** The `q` this component last pushed to the URL; a different URL `q` came from elsewhere (back/forward). */
+  const pushed = useRef(search.q ?? "");
   useEffect(() => {
-    if (q === (search.q ?? "")) return;
-    const timer = setTimeout(() => void navigate({ to: "/admin/users", search: { ...search, q: q || undefined } as never, replace: true }), 300);
+    const fromUrl = search.q ?? "";
+    if (fromUrl !== pushed.current) {
+      pushed.current = fromUrl;
+      setQ(fromUrl);
+    }
+  }, [search.q]);
+  useEffect(() => {
+    if (q === pushed.current) return;
+    const timer = setTimeout(() => {
+      pushed.current = q;
+      void navigate({
+        to: "/admin/users",
+        search: ((prev: Search) => ({ ...prev, q: q || undefined })) as never,
+        replace: true,
+      });
+    }, 300);
     return () => clearTimeout(timer);
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, navigate]);
 
   const users = useQuery({ ...usersQuery(search), placeholderData: (previous) => previous });
 
@@ -64,8 +79,12 @@ export function AdminUsersPage() {
   }, [t]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
-  const setSearch = (next: Search) =>
-    void navigate({ to: "/admin/users", search: next as never, replace: true });
+  const setSearch = (patch: Search) =>
+    void navigate({
+      to: "/admin/users",
+      search: ((prev: Search) => ({ ...prev, ...patch })) as never,
+      replace: true,
+    });
   const notify = (text: string) => {
     setFlash({ kind: "info", text });
     void refresh();
@@ -119,7 +138,7 @@ export function AdminUsersPage() {
           className="select select-bordered"
           aria-label={t("Filter by role")}
           value={search.role ?? "all"}
-          onChange={(e) => setSearch({ ...search, role: e.target.value === "all" ? undefined : (e.target.value as Role) })}
+          onChange={(e) => setSearch({ role: e.target.value === "all" ? undefined : (e.target.value as Role) })}
         >
           <option value="all">{t("All Roles")}</option>
           {[...ROLES].reverse().map((r) => (

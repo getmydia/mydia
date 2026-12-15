@@ -109,6 +109,27 @@ test("search_updates_url", async () => {
   await waitFor(() => expect(calls.some((c) => c.path.includes("q=bo"))).toBe(true));
 });
 
+test("search_then_role_within_debounce_keeps_both", async () => {
+  stubApi(base());
+  const { router } = renderApp("/admin/users");
+  fireEvent.change(await screen.findByLabelText("Search users"), { target: { value: "bo" } });
+  fireEvent.change(screen.getByLabelText("Filter by role"), { target: { value: "admin" } });
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ q: "bo", role: "admin" }));
+  expect(screen.getByLabelText("Search users")).toHaveValue("bo");
+});
+
+test("back_navigation_updates_search_input", async () => {
+  stubApi(base());
+  const { router } = renderApp("/admin/users?q=al");
+  expect(await screen.findByLabelText("Search users")).toHaveValue("al");
+  fireEvent.change(screen.getByLabelText("Search users"), { target: { value: "bob" } });
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ q: "bob" }));
+  await router.navigate({ to: "/admin/users", search: { q: "zed" } as never });
+  await waitFor(() => expect(screen.getByLabelText("Search users")).toHaveValue("zed"));
+  router.history.back();
+  await waitFor(() => expect(screen.getByLabelText("Search users")).toHaveValue("bob"));
+});
+
 test("last_admin_demotion_shows_message", async () => {
   stubApi(
     base({
