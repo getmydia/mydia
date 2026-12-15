@@ -1,17 +1,21 @@
 //! The `accounts` feature slice. See `AGENTS.md` for what it owns.
 
+mod admin;
 mod api;
 mod authn;
 pub mod crypto;
 pub mod entities;
 mod error;
 mod feed;
+mod keys;
 mod prefs;
 mod restrictions;
 pub mod settings;
 mod users;
 
+pub use admin::PasswordChoice;
 pub use error::AccountsError;
+pub use keys::{ApiKeyInfo, ApiKeyState};
 pub use prefs::{LOCALES, default_preferences};
 pub use restrictions::{CATEGORIES, CONTENT_AGES, RestrictionsChanged};
 pub use users::{Accounts, AuthType, NewUser, ProfileUpdate, User, UserSummary};

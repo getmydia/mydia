@@ -11,7 +11,10 @@ pub enum AccountsError {
     Hash(String),
     /// Input failed validation. `message` is the Elixir changeset message
     /// (or the Elixir flash text) for `field`.
-    #[error("{field} {message}")]
+    ///
+    /// An empty `field` means `message` is a whole sentence (an Elixir flash
+    /// text) and is shown without a field name.
+    #[error("{}{message}", if field.is_empty() { String::new() } else { format!("{field} ") })]
     Invalid { field: String, message: String },
     /// The request conflicts with stored state (setup already done, a user
     /// other rows still reference).

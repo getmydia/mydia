@@ -2,7 +2,9 @@
 //! [`openapi`]) and the browser routes ([`browser_routes`]). Handlers are
 //! thin: they call [`AccountsAuthenticator`] or [`Accounts`] and map results.
 
+mod admin;
 mod browser;
+mod keys;
 mod me;
 mod session;
 
@@ -15,14 +17,14 @@ use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use chrono::{DateTime, Utc};
 use mydia_config::ServerConfig;
 use mydia_core::auth::Role;
 use mydia_http::auth::SESSION_COOKIE;
 use mydia_http::{ApiError, AppState};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
@@ -52,16 +54,25 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/session/totp", post(session::second_factor))
         .route("/me", get(me::show).patch(me::update))
         .route("/me/password", post(me::change_password))
-        .route(
-            "/me/preferences",
-            axum::routing::patch(me::update_preferences),
-        )
+        .route("/me/preferences", patch(me::update_preferences))
         .route(
             "/me/calendar-feed",
             get(me::feed_status)
                 .post(me::feed_rotate)
                 .delete(me::feed_revoke),
         )
+        .route("/users", get(admin::list).post(admin::create))
+        .route("/users/{id}", delete(admin::delete))
+        .route("/users/{id}/role", patch(admin::set_role))
+        .route("/users/{id}/password", post(admin::reset_password))
+        .route("/users/{id}/reset-2fa", post(admin::reset_second_factors))
+        .route(
+            "/users/{id}/restrictions",
+            put(admin::set_restrictions).delete(admin::clear_restrictions),
+        )
+        .route("/api-keys", get(keys::list).post(keys::create))
+        .route("/api-keys/{id}/revoke", post(keys::revoke))
+        .route("/api-keys/{id}", delete(keys::delete))
 }
 
 #[derive(OpenApi)]
@@ -79,6 +90,18 @@ pub(crate) fn routes() -> Router<AppState> {
         me::feed_status,
         me::feed_rotate,
         me::feed_revoke,
+        admin::list,
+        admin::create,
+        admin::set_role,
+        admin::reset_password,
+        admin::reset_second_factors,
+        admin::set_restrictions,
+        admin::clear_restrictions,
+        admin::delete,
+        keys::list,
+        keys::create,
+        keys::revoke,
+        keys::delete,
     ),
     components(schemas(
         UserBody,
@@ -98,6 +121,20 @@ pub(crate) fn routes() -> Router<AppState> {
         me::PasswordRequest,
         me::FeedStatus,
         me::FeedUrl,
+        admin::RestrictionsBody,
+        admin::AdminUserBody,
+        admin::PasswordModeBody,
+        admin::CreateUserRequest,
+        admin::CreateUserResponse,
+        admin::RoleRequest,
+        admin::ResetPasswordRequest,
+        admin::ResetPasswordResponse,
+        keys::StateBody,
+        keys::ScopeBody,
+        keys::ApiKeyBody,
+        keys::KeyList,
+        keys::CreateKeyRequest,
+        keys::CreatedKey,
     )),
     tags((name = "accounts", description = "Sign-in, setup and the signed-in user"))
 )]
@@ -174,7 +211,7 @@ impl IntoResponse for LoginError {
 }
 
 /// A user's role.
-#[derive(Serialize, ToSchema)]
+#[derive(Serialize, Deserialize, ToSchema)]
 #[schema(as = Role)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum RoleBody {
@@ -182,6 +219,17 @@ pub(crate) enum RoleBody {
     Readonly,
     User,
     Admin,
+}
+
+impl From<RoleBody> for Role {
+    fn from(role: RoleBody) -> Self {
+        match role {
+            RoleBody::Guest => Self::Guest,
+            RoleBody::Readonly => Self::Readonly,
+            RoleBody::User => Self::User,
+            RoleBody::Admin => Self::Admin,
+        }
+    }
 }
 
 impl From<Role> for RoleBody {

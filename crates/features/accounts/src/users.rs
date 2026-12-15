@@ -29,7 +29,7 @@ use crate::entities::{user_passkeys, user_recovery_codes, users};
 const SETUP_DONE: &str = "setup already completed";
 const LAST_ADMIN: &str = "is the only admin left; promote another user to admin first";
 const TAKEN: &str = "has already been taken";
-const BLANK: &str = "can't be blank";
+pub(crate) const BLANK: &str = "can't be blank";
 const SHORT_PASSWORD: &str = "must be at least 8 characters";
 const MIN_PASSWORD_CHARS: usize = 8;
 
@@ -160,7 +160,7 @@ fn valid_avatar_url(url: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(|c| c != '\n'))
 }
 
-fn validate_password(password: &str) -> Result<(), AccountsError> {
+pub(crate) fn validate_password(password: &str) -> Result<(), AccountsError> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
         return Err(AccountsError::invalid("password", SHORT_PASSWORD));
     }
@@ -198,7 +198,7 @@ fn validate_new_user(new: &NewUser) -> Result<(), AccountsError> {
 }
 
 /// Hashes off the async runtime (bcrypt cost 12 takes ~250 ms).
-async fn hash_password(password: String) -> Result<String, AccountsError> {
+pub(crate) async fn hash_password(password: String) -> Result<String, AccountsError> {
     tokio::task::spawn_blocking(move || password::hash(&password))
         .await
         .map_err(|err| AccountsError::Hash(err.to_string()))?

@@ -58,7 +58,7 @@ const KEY_MAX: u32 = 10;
 /// production verification uses 64 MiB (m=65536), so this bounds the memory
 /// a burst of API-key requests can take to about 256 MiB.
 const ARGON2_CONCURRENCY: usize = 4;
-static ARGON2_PERMITS: tokio::sync::Semaphore =
+pub(crate) static ARGON2_PERMITS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(ARGON2_CONCURRENCY);
 
 /// Longest username bucket key kept verbatim; longer ones are hashed so an
