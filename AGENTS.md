@@ -50,3 +50,12 @@ React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `p
 - Call the API only through the generated `api` client (`web/src/api/client.ts`, openapi-fetch) inside TanStack Query hooks. No hand-written `fetch`, no hand-written response types.
 - After changing a Rust handler or its OpenAPI schema, run `pnpm -C web gen:api` and commit `web/src/api/schema.d.ts` (CI fails if it is stale).
 - Checks: `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). On hosts where the downloaded Chromium cannot run (NixOS), set `MYDIA_E2E_CHROMIUM` to a working executable.
+
+## Parity evidence
+
+A ledger entry marked `verified` lists evidence tests, and `parity check --junit <file>` (repeatable; reports are merged, worst outcome wins) requires each to have passed. An evidence string is `<classname>::<name>` exactly as the JUnit reporter writes it:
+
+- Rust (nextest): `mydia-indexers::api::lists_indexers` (binary id, then test path).
+- Playwright e2e (`web/test-results/junit.xml`): `<spec file>::<test title>`, e.g. `smoke.spec.ts::app_loads_and_reports_health`. Titles are snake_case and unique per spec file. Spec files in subfolders of `web/e2e/` would appear with their relative path as classname.
+
+CI runs `check --junit junit.xml --junit e2e/junit.xml`.

@@ -24,6 +24,8 @@ const port = process.env.MYDIA_E2E_PORT;
 
 export default defineConfig({
   testDir: "./e2e",
+  // JUnit is parity evidence: `parity check --junit web/test-results/junit.xml`.
+  reporter: [["list"], ["junit", { outputFile: "test-results/junit.xml" }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     // Escape hatch for hosts where the downloaded browser cannot run (NixOS).

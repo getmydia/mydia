@@ -64,9 +64,10 @@ enum Command {
     Check {
         #[command(flatten)]
         paths: Paths,
-        /// nextest `JUnit` report; when given, every evidence test must have passed in it.
+        /// `JUnit` report (nextest, Playwright); repeatable. When given, every evidence
+        /// test must have passed in the merged reports.
         #[arg(long)]
-        junit: Option<PathBuf>,
+        junit: Vec<PathBuf>,
     },
     /// Write the per-slice and per-kind summary to `docs/plan/parity.md`.
     Report {
@@ -136,13 +137,18 @@ fn main() -> Result<()> {
             let map = SliceMap::load(&paths.slices)?;
             let inventory = read_inventory(&paths.inventory)?;
             let ledgers = load_all(&paths.root)?;
-            let junit = junit
-                .map(|p| {
-                    let xml = std::fs::read_to_string(&p)
-                        .with_context(|| format!("reading {}", p.display()))?;
-                    Junit::parse(&xml).with_context(|| format!("parsing {}", p.display()))
-                })
-                .transpose()?;
+            let mut merged: Option<Junit> = None;
+            for p in &junit {
+                let xml = std::fs::read_to_string(p)
+                    .with_context(|| format!("reading {}", p.display()))?;
+                let report =
+                    Junit::parse(&xml).with_context(|| format!("parsing {}", p.display()))?;
+                match &mut merged {
+                    Some(all) => all.merge(report),
+                    None => merged = Some(report),
+                }
+            }
+            let junit = merged;
             let problems = check(&map, &inventory, &ledgers, junit.as_ref());
             if !problems.is_empty() {
                 bail!(

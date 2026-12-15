@@ -18,7 +18,7 @@ pub enum Outcome {
     Failed,
 }
 
-/// The test cases of a nextest `JUnit` report, keyed `"<classname>::<name>"`.
+/// The test cases of `JUnit` reports (nextest or Playwright), keyed `"<classname>::<name>"`.
 ///
 /// nextest writes one `<testcase name="…" classname="<binary id>">` per test that
 /// ran, with a `<failure>` or `<error>` child when it did not pass. Ignored and
@@ -52,6 +52,14 @@ impl Junit {
             *slot = (*slot).max(outcome);
         }
         Ok(Self { cases })
+    }
+
+    /// Adds the cases of `other`, keeping the worst outcome of a test in both.
+    pub fn merge(&mut self, other: Self) {
+        for (case, outcome) in other.cases {
+            let slot = self.cases.entry(case).or_insert(Outcome::Passed);
+            *slot = (*slot).max(outcome);
+        }
     }
 
     pub fn outcome(&self, evidence: &str) -> Option<Outcome> {
