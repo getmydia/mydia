@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
 import { meQuery } from "../../app/auth";
+import { DetailPage } from "./DetailPage";
 import { ListingPage } from "./ListingPage";
 import { type ListingKind, parseParams, restoreSearch, toSearch } from "./listingParams";
 
@@ -30,4 +31,7 @@ function listingRoute(parent: AnyRoute, kind: ListingKind, path: "/movies" | "/t
 export const libraryRoutes = (parent: AnyRoute) => [
   listingRoute(parent, "movies", "/movies"),
   listingRoute(parent, "tv", "/tv"),
+  ...(["/media/$id", "/movies/$id", "/tv/$id"] as const).map((path) =>
+    createRoute({ getParentRoute: () => parent, path, component: DetailPage }),
+  ),
 ];

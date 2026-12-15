@@ -104,3 +104,66 @@ test("restricted_user_sees_only_allowed_categories", async ({ page, browser, bas
     await context.close();
   }
 });
+
+const BREAKING_BAD = "00000000-0000-4000-8000-00000000e201";
+
+test("media_detail_renders_show_seasons_and_movie_alias", async ({ page }) => {
+  await page.goto(`/tv/${BREAKING_BAD}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Breaking Bad" })).toBeVisible();
+  await expect(page.getByText("A chemistry teacher turns to crime.")).toBeVisible();
+  // Seasons newest first; the highest one starts open.
+  const seasons = page.getByRole("button", { name: /^S\d/ });
+  await expect(seasons).toHaveCount(2);
+  await expect(seasons.first()).toContainText("S2");
+  await expect(seasons.first()).toHaveAttribute("aria-expanded", "true");
+  await expect(seasons.last()).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("Seven Thirty-Seven")).toBeVisible();
+  await expect(page.getByText("Pilot")).toHaveCount(0);
+  await seasons.last().click();
+  await expect(page.getByText("Pilot")).toBeVisible();
+
+  // The same page answers on every alias, whatever the type.
+  await page.goto(`/media/${MATRIX}`);
+  await expect(page.getByRole("heading", { level: 1, name: "The Matrix" })).toBeVisible();
+  await expect(page.getByText("8.2/10")).toBeVisible();
+  await page.goto("/movies/00000000-0000-4000-8000-0000000000ff");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+});
+
+test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
+  test.fixme(true, "/activity arrives in Task 25");
+  await page.goto(`/tv/${BREAKING_BAD}`);
+  const toggle = page.locator("#media-monitor-toggle");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: /^S1/ }).click();
+  const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
+  await pilot.getByRole("button", { name: "Unmonitor" }).click();
+  await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+  await page.goto("/activity");
+  await expect(page.getByText("media_item.updated").first()).toBeVisible();
+  // Leave the shared fixture as found.
+  await page.goto(`/tv/${BREAKING_BAD}`);
+  await page.locator("#media-monitor-toggle").click();
+  await expect(page.locator("#media-monitor-toggle")).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^S1/ }).click();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Pilot" })
+    .getByRole("button", { name: "Monitor" })
+    .click();
+});
+
+test("toggle_episode_monitoring_round_trip", async ({ page }) => {
+  await page.goto(`/tv/${BREAKING_BAD}`);
+  await page.getByRole("button", { name: /^S1/ }).click();
+  const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
+  await pilot.getByRole("button", { name: "Unmonitor" }).click();
+  await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /^S1/ }).click();
+  await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
+  await pilot.getByRole("button", { name: "Monitor" }).click();
+  await expect(pilot.getByRole("button", { name: "Unmonitor" })).toBeVisible();
+});

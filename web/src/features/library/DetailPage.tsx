@@ -1,0 +1,465 @@
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useParams } from "@tanstack/react-router";
+import { useId, useState } from "react";
+import { api } from "../../api/client";
+import type { components } from "../../api/schema";
+import { NotFound } from "../../app/NotFound";
+import { canEditMedia, useMe } from "../../app/auth";
+import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
+import { useT } from "../../i18n";
+import { Icon } from "./icons";
+import { libraryKey } from "./ListingPage";
+import {
+  CategoryBadge,
+  ShowStatusBadge,
+  StatusBadge,
+  categoryLabel,
+  formatFileSize,
+} from "./PosterCard";
+import { EpisodeMonitoringMenu, FileRow, SeasonList, formatDate } from "./SeasonList";
+
+type Detail = components["schemas"]["LibraryMediaDetail"];
+type Preset = components["schemas"]["LibraryMonitoringPreset"];
+type ShowStatus = components["schemas"]["ShowStatus"];
+
+const detailKey = (id: string) => [...libraryKey, "item", id] as const;
+
+const detailQuery = (id: string) => ({
+  queryKey: detailKey(id),
+  queryFn: async (): Promise<Detail | null> => {
+    const { data, error, response } = await api.GET("/api/v1/library/items/{id}", { params: { path: { id } } });
+    if (response.status === 404) return null;
+    if (error || !data) throw new Error("could not load the media item", { cause: error });
+    return data;
+  },
+});
+
+/** `ShowStatus.normalize/1`: TMDB and TVDB's words for the same four states. */
+const SHOW_STATUS: Record<string, ShowStatus> = {
+  "Returning Series": "continuing",
+  Continuing: "continuing",
+  Ended: "ended",
+  Canceled: "canceled",
+  Cancelled: "canceled",
+  "In Production": "upcoming",
+  Planned: "upcoming",
+  Pilot: "upcoming",
+  Upcoming: "upcoming",
+};
+
+/** `Helpers.get_runtime/1`: `2h 15m`, `2h`, `45m`. */
+export function formatRuntime(minutes: number | null | undefined): string | null {
+  if (!minutes || minutes <= 0) return null;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  return h > 0 ? `${h}h` : `${m}m`;
+}
+
+/** `Helpers.external_links/1`. */
+export function externalLinks(item: Detail): { key: string; label: string; url: string }[] {
+  const tv = item.type === "tv_show";
+  const links = [
+    { key: "tmdb", label: "TMDB", url: item.tmdb_id && `https://www.themoviedb.org/${tv ? "tv" : "movie"}/${item.tmdb_id}` },
+    { key: "tvdb", label: "TVDB", url: tv && item.tvdb_id && `https://thetvdb.com/?tab=series&id=${item.tvdb_id}` },
+    { key: "imdb", label: "IMDb", url: item.imdb_id && `https://www.imdb.com/title/${item.imdb_id}/` },
+  ];
+  return links.filter((l): l is { key: string; label: string; url: string } => Boolean(l.url));
+}
+
+const MOVIE_CATEGORIES = ["movie", "anime_movie", "cartoon_movie"];
+const SERIES_CATEGORIES = ["tv_show", "anime_series", "cartoon_series"];
+
+function categoryOption(t: ReturnType<typeof useT>, c: string): string {
+  return {
+    movie: t("Movie"),
+    anime_movie: t("Anime Movie"),
+    cartoon_movie: t("Cartoon Movie"),
+    tv_show: t("TV Show"),
+    anime_series: t("Anime Series"),
+    cartoon_series: t("Cartoon Series"),
+  }[c] ?? categoryLabel(t, c);
+}
+
+function CategoryModal({
+  item,
+  busy,
+  onSave,
+  onReset,
+  onClose,
+}: {
+  item: Detail;
+  busy: boolean;
+  onSave: (category: string) => void;
+  onReset: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  const title = useId();
+  const select = useId();
+  const [value, setValue] = useState("");
+  const options = item.type === "movie" ? MOVIE_CATEGORIES : SERIES_CATEGORIES;
+  return (
+    <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby={title}>
+      <div className="modal-box">
+        <h3 id={title} className="mb-4 text-lg font-bold">
+          {t("Change Category")}
+        </h3>
+        <div className="mb-4 rounded-box bg-base-200 p-3">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-base-content/70">{t("Current category:")}</span>
+            {item.category ? <CategoryBadge category={item.category} size="sm" /> : <span>{t("Not set")}</span>}
+          </div>
+          {item.category_override && (
+            <div className="mt-2 text-xs text-warning">
+              {t("Category was manually set and won't change on metadata refresh")}
+            </div>
+          )}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (value) onSave(value);
+          }}
+        >
+          <label htmlFor={select} className="label font-medium">
+            {t("Select Category")}
+          </label>
+          <select id={select} className="select mb-4 w-full" value={value} onChange={(e) => setValue(e.target.value)}>
+            <option value="">{t("Select a category")}</option>
+            {options.map((c) => (
+              <option key={c} value={c}>
+                {categoryOption(t, c)}
+              </option>
+            ))}
+          </select>
+          <div className="modal-action">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              {t("Cancel")}
+            </button>
+            {item.category_override && (
+              <button type="button" className="btn btn-warning btn-outline" disabled={busy} onClick={onReset}>
+                <Icon name="arrow-path" className="h-4 w-4" /> {t("Reset to Auto")}
+              </button>
+            )}
+            <button type="submit" className="btn btn-primary" disabled={busy || !value}>
+              {t("Save Category")}
+            </button>
+          </div>
+        </form>
+      </div>
+      <div className="modal-backdrop" onClick={onClose} />
+    </div>
+  );
+}
+
+/** Every edit makes the detail and the listings stale. */
+function refresh(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: [...libraryKey] });
+}
+
+function useEdits(id: string) {
+  const queryClient = useQueryClient();
+  const [failed, setFailed] = useState(false);
+  const run = <V,>(fn: (v: V) => Promise<{ error?: unknown; response: Response }>) =>
+    useMutation({
+      mutationFn: async (v: V) => {
+        const { error, response } = await fn(v);
+        if (error || !response.ok) throw new Error("edit failed", { cause: error });
+      },
+      onMutate: () => setFailed(false),
+      onError: () => setFailed(true),
+      onSettled: () => refresh(queryClient),
+    });
+  const path = { id };
+  const item = run((body: components["schemas"]["LibraryItemPatch"]) =>
+    api.PATCH("/api/v1/library/items/{id}", { params: { path }, body }),
+  );
+  const reset = run((_: void) => api.POST("/api/v1/library/items/{id}/category/reset", { params: { path } }));
+  const episode = run((v: { id: string; monitored: boolean }) =>
+    api.PATCH("/api/v1/library/episodes/{id}", { params: { path: { id: v.id } }, body: { monitored: v.monitored } }),
+  );
+  const season = run((v: { season: number; monitored: boolean }) =>
+    api.POST("/api/v1/library/items/{id}/seasons/{season}/monitoring", {
+      params: { path: { id, season: v.season } },
+      body: { monitored: v.monitored },
+    }),
+  );
+  const preset = run((p: Preset) =>
+    api.POST("/api/v1/library/items/{id}/episode-monitoring", { params: { path }, body: { preset: p } }),
+  );
+  return { item, reset, episode, season, preset, failed };
+}
+
+function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+  return (
+    <section id={id} className="card bg-base-200 shadow-lg">
+      <div className="card-body p-4">
+        <h2 className="card-title text-lg">{title}</h2>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Detail({ item }: { item: Detail }) {
+  const t = useT();
+  const me = useMe().data;
+  const canEdit = canEditMedia(me?.role);
+  const edits = useEdits(item.id);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+
+  const backdrop = backdropUrl(item.backdrop_path);
+  const original = item.original_title && item.original_title !== item.title ? item.original_title : null;
+  const release = item.type === "tv_show" ? item.first_air_date : item.release_date;
+  const runtime = formatRuntime(item.runtime);
+  const links = externalLinks(item);
+  const showStatus = item.type === "tv_show" && item.status ? SHOW_STATUS[item.status] : undefined;
+  const episodes = item.seasons.flatMap((s) => s.episodes);
+  const availableEpisodes = episodes.filter((e) => e.files.length > 0).length;
+  const totalSize = item.seasons.reduce((n, s) => n + s.size, 0);
+
+  return (
+    <div className="relative mb-4">
+      {backdrop && (
+        <div id="page-backdrop" className="pointer-events-none fixed inset-0 overflow-hidden lg:left-64" aria-hidden="true">
+          <img src={backdrop} alt="" className="h-full w-full object-cover opacity-30" />
+          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-base-200/85 via-35% to-base-200 to-60%" />
+        </div>
+      )}
+      <div className="relative grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
+        <div>
+          <img src={posterUrl(item.poster_path)} alt={item.title} className="w-full rounded-lg shadow-lg" />
+        </div>
+        <div className="min-w-0 space-y-4">
+          <div>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h1 className="text-2xl font-bold md:text-4xl">{item.title}</h1>
+              {canEdit && (
+                <button
+                  type="button"
+                  id="media-monitor-toggle"
+                  className={`btn btn-sm gap-1 ${item.monitored ? "btn-primary" : "btn-ghost"}`}
+                  aria-pressed={item.monitored}
+                  disabled={edits.item.isPending}
+                  onClick={() => edits.item.mutate({ monitored: !item.monitored })}
+                >
+                  <Icon name="bookmark" solid={item.monitored} className="h-4 w-4" />
+                  {item.monitored ? t("Monitored") : t.pt("monitoring", "Monitor")}
+                </button>
+              )}
+            </div>
+            {original && <p className="mt-1 text-base text-base-content/70 md:text-lg">{original}</p>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-sm text-base-content/70 md:gap-3 md:text-base">
+            {(release || item.year) && (
+              <span id="media-release-date" className="font-semibold">
+                {release ? formatDate(release, t) : item.year}
+              </span>
+            )}
+            {item.content_rating && (
+              <span id="media-content-rating" className="badge badge-outline badge-sm">
+                {item.content_rating}
+              </span>
+            )}
+            {item.vote_average != null && (
+              <span className="flex items-center gap-1">
+                <Icon name="star" solid className="h-4 w-4 text-warning" />
+                {item.vote_average.toFixed(1)}/10
+              </span>
+            )}
+            {runtime && <span>{runtime}</span>}
+            {showStatus && <ShowStatusBadge status={showStatus} />}
+            <StatusBadge status={item.availability} size="sm" />
+            {canEdit ? (
+              <button
+                type="button"
+                className="cursor-pointer rounded hover:ring-2 hover:ring-primary"
+                title={t("Click to change category")}
+                aria-label={t("Click to change category")}
+                onClick={() => setCategoryOpen(true)}
+              >
+                <CategoryBadgeOrFallback item={item} />
+              </button>
+            ) : (
+              <CategoryBadgeOrFallback item={item} />
+            )}
+          </div>
+
+          {item.genres.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {item.genres.map((g) => (
+                <span key={g} className="badge badge-outline">
+                  {g}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {links.length > 0 && (
+            <div id="media-external-links" className="flex flex-wrap items-center gap-2">
+              {links.map((l) => (
+                <a
+                  key={l.key}
+                  id={`media-link-${l.key}`}
+                  href={l.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-xs btn-outline"
+                >
+                  {l.label}
+                </a>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-start gap-4 text-sm">
+            <p className="min-w-[200px] flex-1 leading-relaxed text-base-content/70">
+              {item.overview || t("No overview available.")}
+            </p>
+            <div className="ml-auto flex items-center gap-2">
+              {item.videos.map((v) => (
+                <a
+                  key={v.key}
+                  className="btn btn-sm btn-soft btn-primary gap-1.5"
+                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(v.key)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={v.name ?? undefined}
+                >
+                  <Icon name="play-circle" className="h-4 w-4" />
+                  {t("Trailer")}
+                </a>
+              ))}
+            </div>
+          </div>
+
+          {item.crew.length > 0 && (
+            <div id="crew-list" aria-label={t("Crew")} role="list" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {item.crew.map((c) => (
+                <div key={`${c.name}|${c.job}`} role="listitem">
+                  <span className="font-medium">{c.name}</span>
+                  <span className="text-base-content/60"> · {c.job}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {item.cast.length > 0 && (
+            <ul id="media-cast-row" aria-label={t("Cast")} className="flex gap-3 overflow-x-auto pb-2">
+              {item.cast.map((c) => {
+                const photo = profileUrl(c.profile_path);
+                return (
+                  <li key={`${c.name}|${c.character ?? ""}`} className="w-24 shrink-0 text-center text-xs">
+                    {photo ? (
+                      <img src={photo} alt="" className="mx-auto mb-1 h-24 w-24 rounded-full object-cover" loading="lazy" />
+                    ) : (
+                      <div className="mx-auto mb-1 h-24 w-24 rounded-full bg-base-300" />
+                    )}
+                    <div className="font-medium">{c.name}</div>
+                    {c.character && <div className="text-base-content/60">{c.character}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {edits.failed && (
+            <div role="alert" className="alert alert-error">
+              {t("Could not save the change.")}
+            </div>
+          )}
+
+          {item.type === "tv_show" && episodes.length > 0 && (
+            <section id="seasons-episodes-section" className="card bg-base-200 shadow-lg">
+              <div className="card-body p-4 pb-0">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <h2 className="card-title text-lg">{t("Seasons & Episodes")}</h2>
+                  <div className="flex flex-wrap items-center gap-2 text-sm sm:gap-4">
+                    <span className="text-base-content/60">
+                      {t.nt("%{count} season", "%{count} seasons", item.seasons.length)}
+                    </span>
+                    <span className="text-success">
+                      {t.nt("%{count} available", "%{count} available", availableEpisodes)}
+                    </span>
+                    <span>{t.nt("%{count} total", "%{count} total", episodes.length)}</span>
+                    <span id="show-total-size" className="font-mono text-base-content/70">
+                      {formatFileSize(totalSize)}
+                    </span>
+                    {canEdit && (
+                      <>
+                        <label
+                          className="flex cursor-pointer items-center gap-1.5 text-base-content/70"
+                          title={t(
+                            "Whether a season added later arrives monitored. Episodes added to a season you already have follow that season instead.",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            id="monitor-new-seasons-toggle"
+                            className="checkbox checkbox-xs"
+                            checked={item.monitor_new_seasons === "all"}
+                            onChange={(e) =>
+                              edits.item.mutate({ monitor_new_seasons: e.target.checked ? "all" : "none" })
+                            }
+                          />
+                          <span>{t("New seasons")}</span>
+                        </label>
+                        <EpisodeMonitoringMenu episodes={episodes} onApply={(p) => edits.preset.mutate(p)} />
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <SeasonList
+                seasons={item.seasons}
+                canEdit={canEdit}
+                onToggleEpisode={(e) => edits.episode.mutate({ id: e.id, monitored: !e.monitored })}
+                onToggleSeason={(season, monitored) => edits.season.mutate({ season, monitored })}
+              />
+            </section>
+          )}
+
+          {item.files.length > 0 && (
+            <Section id="media-files" title={t("Files")}>
+              <div className="divide-y divide-base-300">
+                {item.files.map((f) => (
+                  <FileRow key={f.id} file={f} />
+                ))}
+              </div>
+            </Section>
+          )}
+        </div>
+      </div>
+      {categoryOpen && (
+        <CategoryModal
+          item={item}
+          busy={edits.item.isPending || edits.reset.isPending}
+          onClose={() => setCategoryOpen(false)}
+          onSave={(category) => edits.item.mutate({ category }, { onSuccess: () => setCategoryOpen(false) })}
+          onReset={() => edits.reset.mutate(undefined, { onSuccess: () => setCategoryOpen(false) })}
+        />
+      )}
+    </div>
+  );
+}
+
+function CategoryBadgeOrFallback({ item }: { item: Detail }) {
+  const t = useT();
+  return item.category ? (
+    <CategoryBadge category={item.category} size="sm" />
+  ) : (
+    <span className="badge badge-ghost">{item.type === "movie" ? t("Movie") : t("TV Show")}</span>
+  );
+}
+
+/** `/media/:id`, `/movies/:id` and `/tv/:id`: the same page; the type is not checked, as in Elixir. */
+export function DetailPage() {
+  const { id } = useParams({ strict: false }) as { id: string };
+  const { data, isPending, isError } = useQuery(detailQuery(id));
+  if (isPending) return <span className="loading loading-spinner loading-lg" role="status" />;
+  if (isError) return <div role="alert" className="alert alert-error">Could not load the media item.</div>;
+  if (!data) return <NotFound />;
+  return <Detail item={data} />;
+}
