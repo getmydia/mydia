@@ -139,7 +139,8 @@ impl Settings {
 
     /// Stores `raw` for `key` and reloads the config. Refuses unknown,
     /// read-only and env-controlled keys and values that do not parse. A
-    /// value equal to the current effective one changes nothing.
+    /// value equal to the current effective one changes nothing, except for
+    /// a `db_over_env` key without a stored row.
     pub async fn upsert(
         &self,
         key: &str,
@@ -151,8 +152,10 @@ impl Settings {
             key: key.to_owned(),
             reason,
         })?;
+        // A `db_over_env` value equal to the env-derived one is still
+        // stored: saving pins it against later env changes (Elixir).
         let current = self.resolve(def);
-        if current.value == parsed {
+        if current.value == parsed && (!def.db_over_env || current.source == Source::Database) {
             return Ok(current);
         }
         self.write(def, raw, None, actor).await?;

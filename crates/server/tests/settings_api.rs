@@ -1,5 +1,7 @@
-//! General settings, the legacy `/api/v1/config` API and the `/admin/config`
-//! redirects, through the real router on every backend.
+//! The `settings` slice's general settings, legacy `/api/v1/config` API and
+//! `/admin/config` redirects, through the full app (every slice, as booted)
+//! on every backend. Here rather than in `mydia-settings` because it needs
+//! `accounts` to sign in and every slice's setting definitions.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -15,17 +17,18 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use chrono::{DateTime, Utc};
-use mydia_accounts::{Accounts, AccountsFeature, NewUser};
-use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_accounts::{Accounts, NewUser};
+use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::auth::Role;
 use mydia_core::clock::FixedClock;
+use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
-use mydia_http::{AppState, Feature, ProvideCtx, api_router};
+use mydia_http::{AppState, ProvideCtx};
+use mydia_settings::ConfigReloaded;
 use mydia_settings::entities::config_settings;
-use mydia_settings::{ConfigReloaded, SettingsFeature};
 use sea_orm::{ActiveModelTrait as _, EntityTrait as _, Set};
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -48,7 +51,20 @@ struct Resp {
 
 impl App {
     async fn new(backend: mydia_db::Backend, extra_env: &[(&str, &str)]) -> App {
+        Self::with_rows(backend, extra_env, &[]).await.0
+    }
+
+    /// Boots with `rows` (`key`, `value`) already stored, returning their ids.
+    async fn with_rows(
+        backend: mydia_db::Backend,
+        extra_env: &[(&str, &str)],
+        rows: &[(&str, &str)],
+    ) -> (App, Vec<Uuid>) {
         let test_db = TestDb::migrated(backend).await;
+        let mut ids = Vec::new();
+        for (key, value) in rows {
+            ids.push(insert(test_db.db(), key, value, "server").await);
+        }
         let mut env = HashMap::from([
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
@@ -64,14 +80,7 @@ impl App {
         let clock = Arc::new(FixedClock::new(
             DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
         ));
-        let features: Vec<Arc<dyn Feature>> = vec![
-            Arc::new(AccountsFeature),
-            Arc::new(SettingsFeature),
-            Arc::new(mydia_library::LibraryFeature),
-            Arc::new(mydia_system::SystemFeature),
-            Arc::new(mydia_streaming::StreamingFeature),
-            Arc::new(mydia_downloads::DownloadsFeature),
-        ];
+        let features = mydia_server::features();
         let ctx = ProvideCtx {
             db: test_db.db().clone(),
             events: EventBus::new(16),
@@ -82,28 +91,23 @@ impl App {
         for f in &features {
             f.provide(&ctx, &mut services).unwrap();
         }
-        let defs = mydia_http::kernel_settings()
-            .into_iter()
-            .chain(features.iter().flat_map(|f| f.settings()))
-            .collect();
         let state = AppState {
             db: ctx.db,
             events: ctx.events,
             config: ctx.config,
             clock: ctx.clock,
             services: services.build(),
-            settings: Arc::new(SettingsRegistry::new(defs).unwrap()),
+            settings: Arc::new(mydia_server::settings_registry(&features).unwrap()),
         };
-        let browser = features
-            .iter()
-            .fold(Router::new(), |r, f| r.merge(f.browser_routes()))
-            .with_state(state.clone());
-        let router = api_router(state.clone(), &features).merge(browser);
-        App {
-            router,
-            state,
-            _db: test_db,
-        }
+        let router = mydia_server::app(state.clone(), &features);
+        (
+            App {
+                router,
+                state,
+                _db: test_db,
+            },
+            ids,
+        )
     }
 
     async fn send(&self, req: Request<Body>) -> Resp {
@@ -183,22 +187,7 @@ impl App {
     }
 
     async fn insert_row(&self, key: &str, value: &str, category: &str) -> Uuid {
-        let id = Uuid::new_v4();
-        let now = UtcSeconds::new(self.state.clock.now());
-        config_settings::ActiveModel {
-            id: Set(DbUuid(id)),
-            key: Set(key.to_owned()),
-            value: Set(Some(value.to_owned())),
-            category: Set(category.to_owned()),
-            description: Set(None),
-            updated_by_id: Set(None),
-            inserted_at: Set(now),
-            updated_at: Set(now),
-        }
-        .insert(self.state.db.conn())
-        .await
-        .unwrap();
-        id
+        insert(&self.state.db, key, value, category).await
     }
 
     async fn row_keys(&self) -> Vec<String> {
@@ -212,6 +201,25 @@ impl App {
         keys.sort();
         keys
     }
+}
+
+async fn insert(db: &Db, key: &str, value: &str, category: &str) -> Uuid {
+    let id = Uuid::new_v4();
+    let now = UtcSeconds::new(DateTime::<Utc>::from_timestamp(1_700_000_000, 0).unwrap());
+    config_settings::ActiveModel {
+        id: Set(DbUuid(id)),
+        key: Set(key.to_owned()),
+        value: Set(Some(value.to_owned())),
+        category: Set(category.to_owned()),
+        description: Set(None),
+        updated_by_id: Set(None),
+        inserted_at: Set(now),
+        updated_at: Set(now),
+    }
+    .insert(db.conn())
+    .await
+    .unwrap();
+    id
 }
 
 fn row<'a>(general: &'a Value, key: &str) -> &'a Value {
@@ -781,5 +789,97 @@ async fn non_admin_is_403() {
             assert_eq!(res.status, StatusCode::FORBIDDEN, "{method} {path}");
             assert_eq!(res.body["error"], "Forbidden", "{method} {path}");
         }
+    }
+}
+
+#[tokio::test]
+async fn boots_with_an_unusable_row_and_deletes_it() {
+    for backend in backends() {
+        // Elixir skips such a row; so must boot (accounts resolves the
+        // server section in `provide`) and every later reload.
+        let (app, ids) = App::with_rows(backend, &[], &[("server.port", "abc")]).await;
+        let cookie = app.admin().await;
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        assert_eq!(general.status, StatusCode::OK);
+        let invalid = general.body["invalid"].as_array().unwrap();
+        assert_eq!(invalid.len(), 1, "{backend:?}");
+        assert_eq!(invalid[0]["id"], ids[0].to_string());
+
+        // Writes succeed while the bad row exists, and reload.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/server.host",
+                Some(json!({"value": "127.0.0.1"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["value"], "127.0.0.1");
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/config/server.url_host",
+                Some(json!({"value": "media.example"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        let server = app
+            .state
+            .config
+            .current()
+            .section::<mydia_config::ServerConfig>()
+            .unwrap();
+        assert_eq!(
+            (server.port, server.host.as_str(), server.url_host.as_str()),
+            (4000, "127.0.0.1", "media.example")
+        );
+
+        let res = app
+            .call(
+                "DELETE",
+                &format!("/api/v1/settings/invalid/{}", ids[0]),
+                None,
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+        let general = app
+            .call("GET", "/api/v1/settings/general", None, &cookie)
+            .await;
+        assert_eq!(general.body["invalid"], json!([]));
+        assert_eq!(row(&general.body, "server.port")["value"], 4000);
+    }
+}
+
+#[tokio::test]
+async fn db_over_env_value_equal_to_env_is_still_stored() {
+    for backend in backends() {
+        let app = App::new(backend, &[("CRASH_REPORTING_ENABLED", "true")]).await;
+        let cookie = app.admin().await;
+        let mut events = app.state.events.subscribe::<ConfigReloaded>();
+        // Equal to the env-derived value, but saving pins it (Elixir).
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/crash_reporting.enabled",
+                Some(json!({"value": "true"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(
+            (&res.body["value"], &res.body["source"]),
+            (&json!(true), &json!("database")),
+            "{backend:?}"
+        );
+        assert_eq!(
+            app.row_keys().await,
+            vec!["crash_reporting.enabled".to_owned()]
+        );
+        assert_eq!(events.try_recv().unwrap().key, "crash_reporting.enabled");
     }
 }

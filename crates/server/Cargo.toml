@@ -48,10 +48,14 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 
 [dev-dependencies]
 assert_cmd = "2"
+chrono.workspace = true
+# Cheap hashing for sign-in in tests, as `mydia-accounts`' own dev-dependency.
+mydia-accounts = { path = "../features/accounts", features = ["fast-hash"] }
 mydia-db = { path = "../kernel/db", features = ["harness"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "io-util", "time"] }
 sea-orm.workspace = true
 tower.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

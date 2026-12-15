@@ -99,14 +99,31 @@ async fn overlay_never_applies_to_database_section() {
 }
 
 #[tokio::test]
-async fn invalid_overlay_value_names_key_and_source() {
+async fn unusable_overlay_rows_are_skipped_like_elixir() {
     let t = TestDb::migrated(Backend::Sqlite).await;
     insert(t.db(), "server.port", "not-a-port").await;
+    insert(t.db(), "server.url_host", "db.example").await;
     let (o, _d) = opts("", &[]);
+    let cfg = load(&o, t.db()).await.unwrap();
+    let s = cfg.section::<ServerConfig>().unwrap();
+    assert_eq!(s.port, 4000, "the bad row is skipped");
+    assert_eq!(s.url_host, "db.example", "the good row still applies");
+
+    // A value that casts but does not fit the field (u16) is skipped too.
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    insert(t.db(), "server.port", "99999").await;
+    let cfg = load(&o, t.db()).await.unwrap();
+    assert_eq!(cfg.section::<ServerConfig>().unwrap().port, 4000);
+}
+
+#[tokio::test]
+async fn invalid_env_value_still_fails_and_names_the_variable() {
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    let (o, _d) = opts("", &[("PORT", "not-a-port")]);
     let cfg = load(&o, t.db()).await.unwrap();
     let msg = cfg.section::<ServerConfig>().unwrap_err().to_string();
     assert!(msg.contains("server.port"), "{msg}");
-    assert!(msg.contains("config_settings"), "{msg}");
+    assert!(msg.contains("PORT"), "{msg}");
 }
 
 #[tokio::test]

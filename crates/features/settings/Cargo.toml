@@ -20,19 +20,9 @@ utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
-axum.workspace = true
 chrono.workspace = true
-# A dev-dependency cycle (accounts depends on this crate) is fine for
-# integration tests: both link the same `mydia-settings` library.
-mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-# Their setting definitions, for a registry like the server's.
-mydia-downloads = { path = "../downloads" }
-mydia-library = { path = "../library" }
-mydia-streaming = { path = "../streaming" }
-mydia-system = { path = "../system" }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-tower.workspace = true
 
 [lints]
 workspace = true

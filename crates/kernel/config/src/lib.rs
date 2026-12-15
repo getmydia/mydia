@@ -134,17 +134,39 @@ impl Layers {
 
         let prefix = format!("{}.", S::KEY);
         if S::KEY != "database" {
+            // Like Elixir's `RuntimeConfig.build_config_map/1`, a row that
+            // does not cast (or does not fit the field) is skipped with a
+            // warning instead of failing the section: one bad row must not
+            // block boot or every other stored setting.
             let mut dict = Dict::new();
             for (key, raw) in &self.overlay {
-                if let Some(rest) = key.strip_prefix(&prefix) {
-                    let value = coerce(&template, rest, raw).map_err(|expected| {
-                        ConfigError::InvalidValue {
-                            key: key.clone(),
-                            origin: format!("config_settings row `{key}`"),
-                            expected,
-                        }
-                    })?;
-                    insert_dotted(&mut dict, key, value);
+                let Some(rest) = key.strip_prefix(&prefix) else {
+                    continue;
+                };
+                let value = match coerce(&template, rest, raw) {
+                    Ok(value) => value,
+                    Err(expected) => {
+                        tracing::warn!(
+                            %key,
+                            "Ignoring unusable config_settings row: expected {expected}"
+                        );
+                        continue;
+                    }
+                };
+                let mut candidate = dict.clone();
+                insert_dotted(&mut candidate, key, value);
+                let fits = fig
+                    .clone()
+                    .merge(Fixed::new("config_settings overlay", candidate.clone()))
+                    .focus(S::KEY)
+                    .extract::<S>();
+                match fits {
+                    Ok(_) => dict = candidate,
+                    Err(e) => tracing::warn!(
+                        %key,
+                        "Ignoring unusable config_settings row: {}",
+                        describe(S::KEY, &e)
+                    ),
                 }
             }
             fig = fig.merge(Fixed::new("config_settings overlay", dict));

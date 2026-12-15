@@ -219,6 +219,7 @@ async fn reload_picks_up_new_overlay_rows_and_keeps_old_config_on_error() {
     for backend in backends() {
         let t = TestDb::migrated(backend).await;
         let (o, _d) = opts("", &[]);
+        let yaml_path = o.config_file.clone();
         let handle = ConfigHandle::new(load(&o, t.db()).await.unwrap(), o);
         let host = |h: &ConfigHandle| h.current().section::<ServerConfig>().unwrap().url_host;
         assert_eq!(host(&handle), "localhost");
@@ -228,7 +229,16 @@ async fn reload_picks_up_new_overlay_rows_and_keeps_old_config_on_error() {
         handle.reload(t.db()).await.unwrap();
         assert_eq!(host(&clone), "new.example", "{backend:?}");
 
+        // An unusable row is skipped (Elixir), not a reload failure.
         insert(t.db(), "server.port", "notanumber").await;
+        handle.reload(t.db()).await.unwrap();
+        assert_eq!(
+            handle.current().section::<ServerConfig>().unwrap().port,
+            4000
+        );
+
+        // A broken YAML file fails the reload and keeps the old config.
+        std::fs::write(&yaml_path, "server: [").unwrap();
         assert!(handle.reload(t.db()).await.is_err());
         assert_eq!(host(&handle), "new.example", "{backend:?}");
     }
