@@ -21,6 +21,7 @@ fn library(db: &mydia_db::Db) -> Library {
         Arc::new(FixedClock::new(
             Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
         )),
+        mydia_events::EventBus::new(16),
     )
 }
 

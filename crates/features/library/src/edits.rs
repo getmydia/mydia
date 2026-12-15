@@ -135,9 +135,16 @@ impl Audited {
         }
     }
 
-    /// `ItemWrites.extract_meaningful_changes/2` over these fields,
-    /// serialised as `Events.serialize_change_value/1` writes a
-    /// `%{old: _, new: _}` change: `{"old": _, "new": _}`.
+    /// `ItemWrites.extract_meaningful_changes/2` over `fields`, serialised
+    /// as `Events.serialize_change_value/1` writes a `%{old: _, new: _}`
+    /// change: `{"old": _, "new": _}`.
+    fn changes_in(&self, new: &Audited, fields: &[&str]) -> Map<String, Value> {
+        let mut all = self.changes(new);
+        all.retain(|k, _| fields.contains(&k.as_str()));
+        all
+    }
+
+    /// Every changed field (see [`Audited::changes_in`]).
     fn changes(&self, new: &Audited) -> Map<String, Value> {
         let mut out = Map::new();
         let mut put = |field: &str, old: Value, new: Value| {
@@ -162,6 +169,7 @@ impl Audited {
 }
 
 /// What an item edit does to the audited fields.
+#[derive(Clone)]
 enum ItemEdit {
     Changes(ItemChanges),
     ResetCategory,
@@ -214,9 +222,7 @@ async fn save(
 
 impl Library {
     fn publish<E: Event>(&self, event: E) {
-        if let Some(bus) = &self.events {
-            bus.publish(event);
-        }
+        self.events.publish(event);
     }
 
     /// `Events.media_item_updated/5` with actor `user`/`p`.
@@ -234,9 +240,21 @@ impl Library {
         if !changes.is_empty() {
             metadata.insert("changes".into(), Value::Object(changes));
         }
+        self.record(p, item, "media_item.updated", metadata);
+    }
+
+    /// An `ActivityRecord` of category `media` about `item`, actor
+    /// `user`/`p`.
+    fn record(
+        &self,
+        p: &Principal,
+        item: &media_items::Model,
+        kind: &str,
+        metadata: Map<String, Value>,
+    ) {
         self.publish(ActivityRecord {
             category: "media".into(),
-            kind: "media_item.updated".into(),
+            kind: kind.into(),
             actor_type: Some("user".into()),
             actor_id: Some(p.user_id.to_string()),
             resource_type: Some("media_item".into()),
@@ -260,6 +278,16 @@ impl Library {
         }
         let now = UtcSeconds::new(self.clock.now());
         let p2 = p.clone();
+        // `set_monitor_new_seasons/2` writes the row (an `update_all`) and
+        // its event even when the value is unchanged.
+        let always = matches!(
+            &edit,
+            ItemEdit::Changes(ItemChanges {
+                monitor_new_seasons: Some(_),
+                ..
+            })
+        );
+        let applied = edit.clone();
         let outcome = self
             .db
             .write_txn(move |txn| {
@@ -273,26 +301,73 @@ impl Library {
                     };
                     let old = Audited::of(&row);
                     let mut new = old.clone();
-                    edit.apply(&mut new);
-                    let changes = old.changes(&new);
-                    if changes.is_empty() {
-                        return Ok(Some((row, changes)));
+                    applied.apply(&mut new);
+                    if old == new && !always {
+                        return Ok(Some((row, old, new, false)));
                     }
                     let saved = save(txn, row, &new, now).await?;
-                    Ok(Some((saved, changes)))
+                    Ok(Some((saved, old, new, true)))
                 })
             })
             .await?;
-        let (item, changes) = outcome.ok_or(LibraryError::NotFound)?;
-        if !changes.is_empty() {
-            self.audit(p, &item, "Updated", changes);
+        let (item, old, new, wrote) = outcome.ok_or(LibraryError::NotFound)?;
+        self.audit_item_edit(p, &item, &edit, &old, &new);
+        if wrote {
             self.publish(ItemUpdated { id });
         }
         Ok(())
     }
 
+    /// The records Elixir's show page actions write for this edit, one per
+    /// action, each with its own reason (Elixir has no edit that changes
+    /// several of these at once; `Jobs.MonitoringRepair` reads the
+    /// monitoring reasons back):
+    /// - `monitored`: `Monitoring enabled` / `Monitoring disabled`
+    ///   (`EpisodeEvents.toggle_monitored/2`), with its change;
+    /// - `monitor_new_seasons`: `New season monitoring set to <mode>`, no
+    ///   changes, written even when unchanged (`Monitoring.set_monitor_new_seasons/2`);
+    /// - category: `Category updated` / `Category reset to auto-detected`
+    ///   (`CategoryEvents`), with the `category` and `category_override`
+    ///   changes.
+    fn audit_item_edit(
+        &self,
+        p: &Principal,
+        item: &media_items::Model,
+        edit: &ItemEdit,
+        old: &Audited,
+        new: &Audited,
+    ) {
+        const CATEGORY: &[&str] = &["category", "category_override"];
+        match edit {
+            ItemEdit::Changes(c) => {
+                if old.monitored != new.monitored {
+                    let reason = if new.monitored == Some(true) {
+                        "Monitoring enabled"
+                    } else {
+                        "Monitoring disabled"
+                    };
+                    self.audit(p, item, reason, old.changes_in(new, &["monitored"]));
+                }
+                if let Some(mode) = c.monitor_new_seasons {
+                    let reason = format!("New season monitoring set to {}", mode.as_str());
+                    self.audit(p, item, &reason, Map::new());
+                }
+                let category = old.changes_in(new, CATEGORY);
+                if c.category.is_some() && !category.is_empty() {
+                    self.audit(p, item, "Category updated", category);
+                }
+            }
+            ItemEdit::ResetCategory => {
+                let category = old.changes_in(new, CATEGORY);
+                if !category.is_empty() {
+                    self.audit(p, item, "Category reset to auto-detected", category);
+                }
+            }
+        }
+    }
+
     /// Sets any of `monitored`, `monitor_new_seasons` and `category` in one
-    /// write, with one audit record.
+    /// write, with one audit record per action (see `audit_item_edit`).
     pub async fn update_item(
         &self,
         p: &Principal,
@@ -448,32 +523,32 @@ impl Library {
             )));
         }
         let today = p.today(self.clock.now());
-        let eps = episodes::Entity::find()
-            .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
-            .all(self.db.conn())
-            .await?;
-        let files = episode_files(self, id).await?;
-        let (on, off): (Vec<_>, Vec<_>) = eps.iter().partition(|e| {
-            let real = e.season_number > 0;
-            let has_files = files.contains_key(&e.id.0);
-            let future = e.air_date.is_some_and(|d| d.0 > today);
-            match preset {
-                MonitoringPreset::All => real,
-                MonitoringPreset::None => false,
-                MonitoringPreset::Future => real && future,
-                MonitoringPreset::Missing => real && (!has_files || future),
-                MonitoringPreset::Existing => real && has_files,
-            }
-        });
-        let on: Vec<DbUuid> = on.into_iter().map(|e| e.id).collect();
-        let off: Vec<DbUuid> = off.into_iter().map(|e| e.id).collect();
         let now = UtcSeconds::new(self.clock.now());
+        // Read and written in one transaction, as Elixir does.
         let written = self
             .db
             .write_txn(move |txn| {
                 Box::pin(async move {
+                    let eps = episodes::Entity::find()
+                        .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
+                        .all(txn)
+                        .await?;
+                    let files = episode_files(txn, id).await?;
+                    let (on, off): (Vec<_>, Vec<_>) = eps.iter().partition(|e| {
+                        let real = e.season_number > 0;
+                        let has_files = files.contains_key(&e.id.0);
+                        let future = e.air_date.is_some_and(|d| d.0 > today);
+                        match preset {
+                            MonitoringPreset::All => real,
+                            MonitoringPreset::None => false,
+                            MonitoringPreset::Future => real && future,
+                            MonitoringPreset::Missing => real && (!has_files || future),
+                            MonitoringPreset::Existing => real && has_files,
+                        }
+                    });
                     let mut written = 0;
-                    for (ids, monitored) in [(on, true), (off, false)] {
+                    for (group, monitored) in [(on, true), (off, false)] {
+                        let ids: Vec<DbUuid> = group.into_iter().map(|e| e.id).collect();
                         for chunk in ids.chunks(ID_CHUNK) {
                             written += episodes::Entity::update_many()
                                 .col_expr(episodes::Column::Monitored, Expr::value(monitored))
@@ -500,7 +575,9 @@ impl Library {
 
     /// Sets `monitored` on the items of `ids` that `p` may see, skipping the
     /// rest (Elixir `update_media_items_monitored/4`); returns how many were
-    /// written. Each item whose flag changed gets an audit record.
+    /// written. Like Elixir, every written item gets a
+    /// `media_item.monitoring_changed` record (`Events.media_item_monitoring_changed/4`:
+    /// `{title, media_type, monitored}`), changed or not.
     pub async fn set_items_monitored(
         &self,
         p: &Principal,
@@ -516,12 +593,12 @@ impl Library {
             .collect();
         let now = UtcSeconds::new(self.clock.now());
         let p2 = p.clone();
-        let (written, changed) = self
+        let (written, items) = self
             .db
             .write_txn(move |txn| {
                 Box::pin(async move {
                     let mut written = 0;
-                    let mut changed = Vec::new();
+                    let mut items = Vec::new();
                     for chunk in ids.chunks(ID_CHUNK) {
                         let rows = scope::restrict(
                             media_items::Entity::find()
@@ -540,19 +617,18 @@ impl Library {
                         .exec(txn)
                         .await?
                         .rows_affected;
-                        changed.extend(rows.into_iter().filter(|r| r.monitored != Some(monitored)));
+                        items.extend(rows);
                     }
-                    Ok((written, changed))
+                    Ok((written, items))
                 })
             })
             .await?;
-        for row in changed {
-            let old = Audited::of(&row);
-            let new = Audited {
-                monitored: Some(monitored),
-                ..old.clone()
-            };
-            self.audit(p, &row, "Updated", old.changes(&new));
+        for row in items {
+            let mut metadata = Map::new();
+            metadata.insert("title".into(), json!(row.title));
+            metadata.insert("media_type".into(), json!(row.r#type));
+            metadata.insert("monitored".into(), json!(monitored));
+            self.record(p, &row, "media_item.monitoring_changed", metadata);
             self.publish(ItemUpdated { id: row.id.0 });
         }
         Ok(written)

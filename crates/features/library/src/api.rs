@@ -93,7 +93,7 @@ pub(crate) struct Doc;
 /// The library service for a request, publishing on the app's bus, with
 /// the `downloads` hook when one is registered.
 pub(crate) fn library(state: &AppState) -> Library {
-    let lib = Library::new(state.db.clone(), state.clock.clone()).with_events(state.events.clone());
+    let lib = Library::new(state.db.clone(), state.clock.clone(), state.events.clone());
     match state.services.get::<dyn DownloadActivity>() {
         Some(activity) => lib.with_download_activity(activity),
         None => lib,

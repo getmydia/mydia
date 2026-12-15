@@ -33,7 +33,11 @@ fn now() -> DateTime<Utc> {
 }
 
 fn lib(db: &mydia_db::Db) -> Library {
-    Library::new(db.clone(), Arc::new(FixedClock::new(now())))
+    Library::new(
+        db.clone(),
+        Arc::new(FixedClock::new(now())),
+        mydia_events::EventBus::new(16),
+    )
 }
 
 fn principal(role: Role, restrictions: Restrictions, tz: Option<&str>) -> Principal {

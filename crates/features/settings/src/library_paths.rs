@@ -645,7 +645,7 @@ impl LibraryPaths {
     }
 
     fn library(&self) -> Library {
-        Library::new(self.db.clone(), self.clock.clone())
+        Library::new(self.db.clone(), self.clock.clone(), self.events.clone())
     }
 
     /// Enabled rows (monitored first, then by path), then the environment's

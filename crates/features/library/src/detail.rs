@@ -9,8 +9,8 @@ use mydia_core::auth::Principal;
 use mydia_db::types::DbUuid;
 use sea_orm::sea_query::SelectStatement;
 use sea_orm::{
-    ColumnTrait as _, EntityTrait as _, JoinType, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, QueryTrait as _, RelationDef,
+    ColumnTrait as _, ConnectionTrait, EntityTrait as _, JoinType, QueryFilter as _,
+    QueryOrder as _, QuerySelect as _, QueryTrait as _, RelationDef,
 };
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -326,10 +326,10 @@ fn episode_ids(show: Uuid) -> SelectStatement {
 /// Per episode of `show`, its files that are not in the trash (extras
 /// included, as Elixir's show page preloads `MediaFile.active()`), through
 /// `media_file_episodes`, ordered by file id.
-pub(crate) async fn episode_files(
-    lib: &Library,
+pub(crate) async fn episode_files<C: ConnectionTrait>(
+    conn: &C,
     show: Uuid,
-) -> Result<HashMap<Uuid, Vec<media_files::Model>>, LibraryError> {
+) -> Result<HashMap<Uuid, Vec<media_files::Model>>, mydia_db::DbError> {
     let links: Vec<(DbUuid, DbUuid)> = media_file_episodes::Entity::find()
         .select_only()
         .column(media_file_episodes::Column::EpisodeId)
@@ -337,7 +337,7 @@ pub(crate) async fn episode_files(
         .join(JoinType::InnerJoin, link_to_episode())
         .filter(episodes::Column::MediaItemId.eq(DbUuid(show)))
         .into_tuple()
-        .all(lib.db.conn())
+        .all(conn)
         .await?;
     let linked = media_file_episodes::Entity::find()
         .select_only()
@@ -347,7 +347,7 @@ pub(crate) async fn episode_files(
     let files: HashMap<Uuid, media_files::Model> = media_files::Entity::find()
         .filter(media_files::Column::Id.in_subquery(linked))
         .filter(media_files::Column::TrashedAt.is_null())
-        .all(lib.db.conn())
+        .all(conn)
         .await?
         .into_iter()
         .map(|f| (f.id.0, f))
@@ -462,7 +462,7 @@ impl Library {
             .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
             .all(self.db.conn())
             .await?;
-        let mut files = episode_files(self, id).await?;
+        let mut files = episode_files(self.db.conn(), id).await?;
         // Only aired episodes without files can show as downloading.
         let candidates: Vec<Uuid> = eps
             .iter()

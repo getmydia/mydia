@@ -60,25 +60,19 @@ pub struct Library {
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) activity: Option<Arc<dyn DownloadActivity>>,
-    pub(crate) events: Option<EventBus>,
+    pub(crate) events: EventBus,
 }
 
 impl Library {
-    pub fn new(db: Db, clock: Arc<dyn Clock>) -> Self {
+    /// `events` receives the edit events (`ItemUpdated`) and the audit
+    /// records (`ActivityRecord`); it is required so neither can be dropped.
+    pub fn new(db: Db, clock: Arc<dyn Clock>, events: EventBus) -> Self {
         Self {
             db,
             clock,
             activity: None,
-            events: None,
+            events,
         }
-    }
-
-    /// Publishes edit events (`ItemUpdated`, audit `ActivityRecord`s) on
-    /// `events`. Without a bus, edits publish nothing.
-    #[must_use]
-    pub fn with_events(mut self, events: EventBus) -> Self {
-        self.events = Some(events);
-        self
     }
 
     /// Uses `activity` for download state (the listing's `downloading`

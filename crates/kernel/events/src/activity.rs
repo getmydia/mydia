@@ -61,7 +61,7 @@ mod tests {
     use serde_json::json;
 
     #[tokio::test]
-    async fn activity_records_are_never_pushed_to_clients() {
+    async fn activity_record_envelope_has_topic_and_nobody_audience() {
         let bus = EventBus::new(4);
         let mut all = bus.subscribe_all();
         let id = Uuid::new_v4();

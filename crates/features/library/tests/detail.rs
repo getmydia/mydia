@@ -39,7 +39,11 @@ fn now() -> DateTime<Utc> {
 }
 
 fn lib(db: &Db) -> Library {
-    Library::new(db.clone(), Arc::new(FixedClock::new(now())))
+    lib_on(db, EventBus::new(64))
+}
+
+fn lib_on(db: &Db, bus: EventBus) -> Library {
+    Library::new(db.clone(), Arc::new(FixedClock::new(now())), bus)
 }
 
 fn principal(role: Role, restrictions: Restrictions) -> Principal {
@@ -397,7 +401,18 @@ async fn restricted_user_cannot_edit_hidden_episode() {
             .insert_episode(visible, 1, Some("2026-01-01"), true)
             .await;
         let p = restricted(&["tv_show"]);
-        let l = lib(db);
+        let bus = EventBus::new(64);
+        let mut records = bus.subscribe::<ActivityRecord>();
+        let mut updates = bus.subscribe::<ItemUpdated>();
+        let l = lib_on(db, bus.clone());
+        assert_eq!(
+            kind(l.set_category(&p, hidden, "tv_show").await),
+            ErrorKind::NotFound
+        );
+        assert_eq!(
+            kind(l.reset_category(&p, hidden).await),
+            ErrorKind::NotFound
+        );
         assert_eq!(
             kind(l.set_episode_monitored(&p, hidden_ep, false).await),
             ErrorKind::NotFound
@@ -428,9 +443,22 @@ async fn restricted_user_cannot_edit_hidden_episode() {
                 .unwrap(),
             1
         );
-        assert_eq!(item(db, hidden).await.monitored, Some(true));
+        let hidden_row = item(db, hidden).await;
+        assert_eq!(hidden_row.monitored, Some(true));
+        assert_eq!(
+            hidden_row.updated_at.get().to_rfc3339(),
+            "2026-08-18T21:01:36+00:00"
+        );
         assert_eq!(item(db, visible).await.monitored, Some(false));
         assert!(monitored_flags(db, hidden).await[&(1, 1)]);
+        // Only the visible item was recorded and announced; nothing for the
+        // refused edits.
+        let r = record(&mut records);
+        assert_eq!(r.kind, "media_item.monitoring_changed");
+        assert_eq!(r.resource_id, Some(visible));
+        assert!(matches!(records.try_recv(), Err(TryRecvError::Empty)));
+        assert_eq!(updates.try_recv().unwrap(), ItemUpdated { id: visible });
+        assert!(matches!(updates.try_recv(), Err(TryRecvError::Empty)));
 
         l.set_episode_monitored(&p, visible_ep, false)
             .await
@@ -460,54 +488,89 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
         let bus = EventBus::new(32);
         let mut records = bus.subscribe::<ActivityRecord>();
         let mut updates = bus.subscribe::<ItemUpdated>();
-        let l = lib(db).with_events(bus.clone());
+        let l = lib_on(db, bus.clone());
         let p = user();
-        let expected = |changes: Value| ActivityRecord {
-            category: "media".into(),
-            kind: "media_item.updated".into(),
-            actor_type: Some("user".into()),
-            actor_id: Some(p.user_id.to_string()),
-            resource_type: Some("media_item".into()),
-            resource_id: Some(show),
-            severity: Severity::Info,
-            metadata: json!({
-                "title": "Show",
-                "media_type": "tv_show",
-                "reason": "Updated",
-                "changes": changes,
-            }),
+        let expected = |reason: &str, changes: Option<Value>| {
+            let mut metadata = json!({"title": "Show", "media_type": "tv_show", "reason": reason});
+            if let Some(c) = changes {
+                metadata["changes"] = c;
+            }
+            ActivityRecord {
+                category: "media".into(),
+                kind: "media_item.updated".into(),
+                actor_type: Some("user".into()),
+                actor_id: Some(p.user_id.to_string()),
+                resource_type: Some("media_item".into()),
+                resource_id: Some(show),
+                severity: Severity::Info,
+                metadata,
+            }
+        };
+        let none = |rx: &mut tokio::sync::broadcast::Receiver<ActivityRecord>| {
+            matches!(rx.try_recv(), Err(TryRecvError::Empty))
         };
 
         l.set_monitored(&p, show, false).await.unwrap();
         assert_eq!(
             record(&mut records),
-            expected(json!({"monitored": {"old": true, "new": false}}))
+            expected(
+                "Monitoring disabled",
+                Some(json!({"monitored": {"old": true, "new": false}}))
+            )
         );
         assert_eq!(updates.try_recv().unwrap(), ItemUpdated { id: show });
         let row = item(db, show).await;
         assert_eq!(row.monitored, Some(false));
         assert_eq!(row.updated_at.get(), now());
 
-        // No change, no record.
+        // No change, no record and no write.
         l.set_monitored(&p, show, false).await.unwrap();
-        assert!(matches!(records.try_recv(), Err(TryRecvError::Empty)));
+        assert!(none(&mut records));
+        assert!(matches!(updates.try_recv(), Err(TryRecvError::Empty)));
 
+        l.set_monitored(&p, show, true).await.unwrap();
+        assert_eq!(
+            record(&mut records),
+            expected(
+                "Monitoring enabled",
+                Some(json!({"monitored": {"old": false, "new": true}}))
+            )
+        );
+
+        // `set_monitor_new_seasons/2`: a reason, no changes, written even
+        // when unchanged.
         l.set_monitor_new_seasons(&p, show, NewSeasons::None)
             .await
             .unwrap();
         assert_eq!(
             record(&mut records),
-            expected(json!({"monitor_new_seasons": {"old": "all", "new": "none"}}))
+            expected("New season monitoring set to none", None)
+        );
+        assert_eq!(
+            item(db, show).await.monitor_new_seasons.as_deref(),
+            Some("none")
+        );
+        l.set_monitor_new_seasons(&p, show, NewSeasons::None)
+            .await
+            .unwrap();
+        assert_eq!(
+            record(&mut records),
+            expected("New season monitoring set to none", None)
         );
 
+        while updates.try_recv().is_ok() {}
         l.set_category(&p, show, "anime_series").await.unwrap();
         assert_eq!(
             record(&mut records),
-            expected(json!({
-                "category": {"old": "tv_show", "new": "anime_series"},
-                "category_override": {"old": false, "new": true},
-            }))
+            expected(
+                "Category updated",
+                Some(json!({
+                    "category": {"old": "tv_show", "new": "anime_series"},
+                    "category_override": {"old": false, "new": true},
+                }))
+            )
         );
+        assert_eq!(updates.try_recv().unwrap(), ItemUpdated { id: show });
         assert_eq!(
             kind(l.set_category(&p, show, "music").await),
             ErrorKind::Invalid
@@ -516,34 +579,54 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
         l.reset_category(&p, show).await.unwrap();
         assert_eq!(
             record(&mut records),
-            expected(json!({"category_override": {"old": true, "new": false}}))
+            expected(
+                "Category reset to auto-detected",
+                Some(json!({"category_override": {"old": true, "new": false}}))
+            )
         );
         let row = item(db, show).await;
         assert_eq!(row.category.as_deref(), Some("anime_series"));
         assert!(!row.category_override);
+        assert!(none(&mut records));
 
-        // Several fields in one edit: one record.
+        // Several fields in one edit: one record per action, as the Elixir
+        // page writes them one at a time.
         l.update_item(
             &p,
             show,
             ItemChanges {
-                monitored: Some(true),
+                monitored: Some(false),
                 monitor_new_seasons: Some(NewSeasons::All),
-                category: None,
+                category: Some("tv_show".into()),
             },
         )
         .await
         .unwrap();
         assert_eq!(
             record(&mut records),
-            expected(json!({
-                "monitored": {"old": false, "new": true},
-                "monitor_new_seasons": {"old": "none", "new": "all"},
-            }))
+            expected(
+                "Monitoring disabled",
+                Some(json!({"monitored": {"old": true, "new": false}}))
+            )
         );
-        assert!(matches!(records.try_recv(), Err(TryRecvError::Empty)));
+        assert_eq!(
+            record(&mut records),
+            expected("New season monitoring set to all", None)
+        );
+        assert_eq!(
+            record(&mut records),
+            expected(
+                "Category updated",
+                Some(json!({
+                    "category": {"old": "anime_series", "new": "tv_show"},
+                    "category_override": {"old": false, "new": true},
+                }))
+            )
+        );
+        assert!(none(&mut records));
 
-        // The batch audits each item it changes.
+        // The batch: `media_item.monitoring_changed` for every item written,
+        // changed or not (`BulkWrites`).
         let other = fx.insert_movie(Item::new("Other")).await;
         assert_eq!(
             l.set_items_monitored(&p, &[show, other], false)
@@ -552,13 +635,26 @@ async fn monitor_edit_publishes_activity_record_with_changes() {
             2
         );
         let mut batch: Vec<ActivityRecord> = vec![record(&mut records), record(&mut records)];
+        assert!(none(&mut records));
         batch.sort_by_key(|r| r.metadata["title"].as_str().unwrap().to_owned());
-        assert_eq!(batch[0].resource_id, Some(other));
         assert_eq!(
-            batch[0].metadata["changes"],
-            json!({"monitored": {"old": true, "new": false}})
+            batch[0],
+            ActivityRecord {
+                category: "media".into(),
+                kind: "media_item.monitoring_changed".into(),
+                actor_type: Some("user".into()),
+                actor_id: Some(p.user_id.to_string()),
+                resource_type: Some("media_item".into()),
+                resource_id: Some(other),
+                severity: Severity::Info,
+                metadata: json!({"title": "Other", "media_type": "movie", "monitored": false}),
+            }
         );
         assert_eq!(batch[1].resource_id, Some(show));
+        assert_eq!(
+            batch[1].metadata,
+            json!({"title": "Show", "media_type": "tv_show", "monitored": false})
+        );
     }
 }
 
@@ -611,7 +707,7 @@ async fn apply_episode_monitoring_presets_match_elixir() {
 
         let bus = EventBus::new(32);
         let mut records = bus.subscribe::<ActivityRecord>();
-        let l = lib(db).with_events(bus.clone());
+        let l = lib_on(db, bus.clone());
         let p = user();
         for (preset, expected) in cases {
             let written = l.apply_episode_monitoring(&p, show, preset).await.unwrap();
