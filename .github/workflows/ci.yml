@@ -8,32 +8,23 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Every job runs its commands in the Nix dev shell (flake.nix), the same one
+# developers and agents use: toolchain from rust-toolchain.toml, Postgres from
+# scripts/dev-pg (started by the shellHook), Chromium from nixpkgs.
+defaults:
+  run:
+    shell: nix develop -c bash -eo pipefail {0}
+
 jobs:
   rust:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      MYDIA_TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+      # The shellHook starts this checkout's Postgres and sets
+      # MYDIA_TEST_POSTGRES_URL; a missing server is a failure.
       MYDIA_REQUIRE_POSTGRES: "1"
     steps:
       - uses: actions/checkout@v4
-      - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@nextest
+      - uses: ./.github/actions/nix-shell
       - name: Format
         run: cargo fmt --check
       - name: Clippy
@@ -52,32 +43,27 @@ jobs:
   web:
     needs: rust
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
+    env:
+      MYDIA_DEV_NO_PG: "1"
     steps:
       - uses: actions/checkout@v4
-      - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup toolchain install
-        working-directory: .
-      - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
+      - uses: ./.github/actions/nix-shell
+      - name: pnpm store path
+        id: pnpm
+        run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
         with:
-          version: 12
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - run: pnpm -C web install --frozen-lockfile
       - name: Generated API client is committed and current
         run: |
-          pnpm gen:api
-          git diff --exit-code src/api/schema.d.ts
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm e2e
+          pnpm -C web gen:api
+          git diff --exit-code web/src/api/schema.d.ts
+      - run: pnpm -C web test
+      - run: pnpm -C web build
+      - run: pnpm -C web e2e
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist
@@ -87,11 +73,11 @@ jobs:
   release-build:
     needs: web
     runs-on: ubuntu-latest
+    env:
+      MYDIA_DEV_NO_PG: "1"
     steps:
       - uses: actions/checkout@v4
-      - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/nix-shell
       - uses: actions/download-artifact@v4
         with:
           name: web-dist
@@ -103,11 +89,11 @@ jobs:
   parity:
     needs: rust
     runs-on: ubuntu-latest
+    env:
+      MYDIA_DEV_NO_PG: "1"
     steps:
       - uses: actions/checkout@v4
-      - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/nix-shell
       - uses: actions/download-artifact@v4
         with:
           name: junit
@@ -121,18 +107,28 @@ jobs:
   # parity/inventory.json is what the tracked mydia commit produces.
   parity-inventory:
     runs-on: ubuntu-latest
+    env:
+      MYDIA_DEV_NO_PG: "1"
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/nix-shell
       - name: Check out mydia at tracked_mydia_commit
         run: |
           commit=$(sed -n 's/^tracked_mydia_commit = "\(.*\)"$/\1/p' parity/slices.toml)
           test -n "$commit"
           git clone --no-checkout https://github.com/getmydia/mydia.git ../mydia
           git -C ../mydia checkout --detach "$commit"
-      - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       - name: Regenerate inventory
         run: cargo run -p mydia-parity -- inventory --mydia ../mydia
       - name: Inventory is current
         run: git diff --exit-code parity/inventory.json
+
+  # The dev environment itself: the flake evaluates and builds, and the
+  # per-worktree scripts (ports, Postgres, seeding, agent hook) behave.
+  dev-env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nix-shell
+      - run: nix flake check
+      - run: scripts/test-dev-env.sh

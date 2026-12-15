@@ -1,0 +1,21 @@
+name: Nix dev shell
+description: >-
+  Installs Nix, restores the Nix store and cargo caches, and exposes the dev
+  shell's toolchain to later `uses:` steps. Jobs run their commands in the
+  shell through `defaults.run.shell: nix develop -c bash -eo pipefail {0}`.
+runs:
+  using: composite
+  steps:
+    - uses: DeterminateSystems/nix-installer-action@v23
+    - uses: nix-community/cache-nix-action@v7
+      with:
+        primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'nix/**', 'rust-toolchain.toml') }}
+        restore-prefixes-first-match: nix-${{ runner.os }}-
+        gc-max-store-size-linux: 6G
+    # rust-cache runs outside the dev shell and keys on `rustc -vV`.
+    - name: Expose the dev shell's toolchain to actions
+      shell: bash
+      run: nix develop -c bash -c 'dirname "$(command -v rustc)"' >> "$GITHUB_PATH"
+      env:
+        MYDIA_DEV_NO_PG: "1"
+    - uses: Swatinem/rust-cache@v2
