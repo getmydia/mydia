@@ -6,9 +6,10 @@ use utoipa::openapi::path::Paths;
 
 use crate::Feature;
 use crate::router::{__path_health, __path_openapi_doc, Health};
+use crate::sse::__path_events;
 
 #[derive(OpenApi)]
-#[openapi(paths(health, openapi_doc), components(schemas(Health)))]
+#[openapi(paths(health, openapi_doc, events), components(schemas(Health)))]
 struct KernelDoc;
 
 /// Kernel paths merged with every feature's, features prefixed with

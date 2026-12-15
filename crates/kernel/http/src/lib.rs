@@ -8,6 +8,7 @@ mod feature;
 mod openapi;
 mod router;
 pub mod services;
+mod sse;
 mod state;
 
 pub use csrf::CSRF_HEADER;

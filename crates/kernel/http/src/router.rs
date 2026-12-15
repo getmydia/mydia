@@ -70,6 +70,7 @@ pub fn api_router(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
     let doc = Arc::new(merged_openapi(features));
     let mut v1: Router<AppState> = Router::new()
         .route("/health", get(health))
+        .route("/events", get(crate::sse::events))
         .route(
             "/openapi.json",
             get(move || {
