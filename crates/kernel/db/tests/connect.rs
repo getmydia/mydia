@@ -4,11 +4,12 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mydia_core::error::{Classify as _, ErrorKind};
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::{Backend, DbError};
 use sea_orm::sqlx::ConnectOptions as _;
 use sea_orm::sqlx::sqlite::SqliteConnectOptions;
-use sea_orm::{ConnectionTrait, DbErr, Statement, TryGetable};
+use sea_orm::{ConnectionTrait, DbErr, RuntimeErr, Statement, TryGetable};
 use tokio::sync::Notify;
 
 /// Runs `sql` and returns the first column of its single row.
@@ -76,6 +77,9 @@ async fn write_txn_takes_the_write_lock_at_begin_on_sqlite() {
         err.to_string().contains("database is locked"),
         "unexpected error: {err}"
     );
+    // Wrapped as SeaORM wraps it, a locked database is transient.
+    let wrapped = DbError::Query(DbErr::Exec(RuntimeErr::SqlxError(Arc::new(err))));
+    assert_eq!(wrapped.kind(), ErrorKind::Unavailable);
 
     release.notify_one();
     writer.await.expect("writer task").expect("writer txn");

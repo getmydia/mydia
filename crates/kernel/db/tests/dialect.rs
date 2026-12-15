@@ -1,0 +1,93 @@
+//! Backend-specific SQL fragments from `mydia_db::dialect`.
+
+use mydia_db::Backend;
+use mydia_db::dialect::json_text;
+use mydia_db::harness::{TestDb, backends};
+use mydia_db::types::JsonMap;
+use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, Query};
+use sea_orm::{ConnectionTrait, StatementBuilder};
+
+#[tokio::test]
+async fn json_text_extracts_nested_text() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let conn = db.db().conn();
+        let json_type = match backend {
+            Backend::Sqlite => "TEXT",
+            Backend::Postgres => "jsonb",
+        };
+        conn.execute_unprepared(&format!(
+            "CREATE TABLE scratch (id INTEGER, data {json_type})"
+        ))
+        .await
+        .unwrap();
+        let doc = serde_json::json!({
+            "a": {"b": "x", "it's": {"c.d": "quoted"}},
+            "n": 1
+        });
+        let insert = Query::insert()
+            .into_table(Alias::new("scratch"))
+            .columns([Alias::new("id"), Alias::new("data")])
+            .values([1.into(), JsonMap(doc).into()])
+            .unwrap()
+            .to_owned();
+        conn.execute(&insert).await.unwrap();
+
+        let cases: &[(&[&str], Option<&str>)] = &[
+            (&["a", "b"], Some("x")),
+            (&["a", "it's", "c.d"], Some("quoted")),
+            (&["a", "missing"], None),
+        ];
+        for (path, expected) in cases {
+            let select = Query::select()
+                .expr(json_text(backend, Expr::col(Alias::new("data")), path))
+                .from(Alias::new("scratch"))
+                .and_where(Expr::col(Alias::new("id")).eq(1))
+                .to_owned();
+            let row = conn
+                .query_one(&select)
+                .await
+                .unwrap_or_else(|err| {
+                    panic!(
+                        "{backend:?} {}: {err}",
+                        StatementBuilder::build(&select, &conn.get_database_backend())
+                    )
+                })
+                .unwrap();
+            let got: Option<String> = row.try_get_by_index(0).unwrap();
+            assert_eq!(got.as_deref(), *expected, "{backend:?} {path:?}");
+        }
+
+        // Usable as a filter operand.
+        let filtered = Query::select()
+            .expr(Expr::col(Alias::new("id")))
+            .from(Alias::new("scratch"))
+            .and_where(json_text(backend, Expr::col(Alias::new("data")), &["a", "b"]).eq("x"))
+            .to_owned();
+        assert!(
+            conn.query_one(&filtered).await.unwrap().is_some(),
+            "{backend:?}"
+        );
+    }
+}
+
+#[test]
+fn json_text_renders_literal_paths() {
+    let render = |backend, path: &[&str]| {
+        let q = Query::select()
+            .expr(json_text(backend, Expr::col(Alias::new("data")), path))
+            .to_owned();
+        match backend {
+            Backend::Sqlite => q.to_string(sea_orm::sea_query::SqliteQueryBuilder),
+            Backend::Postgres => q.to_string(sea_orm::sea_query::PostgresQueryBuilder),
+        }
+    };
+    assert_eq!(
+        render(Backend::Sqlite, &["a", "b"]),
+        r#"SELECT json_extract("data", '$.a.b')"#
+    );
+    assert_eq!(
+        render(Backend::Postgres, &["a", "b"]),
+        r#"SELECT ("data" #>> '{a,b}')"#
+    );
+}

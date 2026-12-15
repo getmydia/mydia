@@ -18,7 +18,7 @@ use sea_orm::sqlx::postgres::PgConnection;
 use sea_orm::sqlx::{AssertSqlSafe, Connection as _};
 use tempfile::TempDir;
 
-use crate::{Backend, Db, DbConfig, connect};
+use crate::{Backend, Db, DbConfig, connect, migrate};
 
 /// Admin URL for the Postgres server tests create databases on.
 pub const POSTGRES_URL_ENV: &str = "MYDIA_TEST_POSTGRES_URL";
@@ -113,6 +113,16 @@ impl TestDb {
                 TestDb { db, url, cleanup }
             }
         }
+    }
+
+    /// A database on `backend` with the baseline installed and no feature
+    /// migrations.
+    pub async fn migrated(backend: Backend) -> TestDb {
+        let db = TestDb::empty(backend).await;
+        migrate(db.db(), vec![])
+            .await
+            .unwrap_or_else(|err| panic!("install baseline on {backend:?}: {err}"));
+        db
     }
 
     /// The connected pool.
