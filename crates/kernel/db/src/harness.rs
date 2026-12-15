@@ -14,6 +14,7 @@
 
 use std::thread;
 
+use sea_orm::ConnectionTrait as _;
 use sea_orm::sqlx::postgres::PgConnection;
 use sea_orm::sqlx::{AssertSqlSafe, Connection as _};
 use tempfile::TempDir;
@@ -134,6 +135,51 @@ impl TestDb {
     pub fn url(&self) -> &str {
         &self.url
     }
+}
+
+/// Runs each statement in order; panics naming the statement that failed.
+pub async fn execute_all(db: &Db, statements: &[&str]) {
+    for sql in statements {
+        db.conn()
+            .execute_unprepared(sql)
+            .await
+            .unwrap_or_else(|err| panic!("{:?}: {sql}: {err}", db.backend()));
+    }
+}
+
+/// Inserts `$model` through entity module `$entity` (reset to all-set), then
+/// reads it back by primary key `$pk`; both results must equal `$model`.
+/// `$db` is a [`Db`]. The caller needs `sea_orm` as a dependency.
+#[macro_export]
+macro_rules! assert_entity_round_trip {
+    ($db:expr, $entity:ident, $pk:expr, $model:expr $(,)?) => {{
+        let db: &$crate::Db = $db;
+        let model = $model;
+        let inserted = ::sea_orm::ActiveModelTrait::insert(
+            ::sea_orm::ActiveModelTrait::reset_all($entity::ActiveModel::from(model.clone())),
+            db.conn(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{:?}: insert {}: {e}", db.backend(), stringify!($entity)));
+        assert_eq!(
+            inserted,
+            model,
+            "{:?}: {} as returned by insert",
+            db.backend(),
+            stringify!($entity)
+        );
+        let read = <$entity::Entity as ::sea_orm::EntityTrait>::find_by_id($pk)
+            .one(db.conn())
+            .await
+            .unwrap_or_else(|e| panic!("{:?}: read {}: {e}", db.backend(), stringify!($entity)));
+        assert_eq!(
+            read,
+            Some(model),
+            "{:?}: {} as read back",
+            db.backend(),
+            stringify!($entity)
+        );
+    }};
 }
 
 impl Drop for TestDb {

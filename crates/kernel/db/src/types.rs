@@ -9,6 +9,7 @@
 //! | [`JsonMap`]      | `map`               | compact JSON text             | `jsonb`        |
 //! | [`DbDate`]       | `date`              | `2026-08-18`                  | `date`         |
 //! | [`TextArray`]    | `{:array, :string}` | JSON array text `["a","b"]`   | `text[]`/`varchar[]` |
+//! | [`DbFloat`]      | `float`             | REAL, or INTEGER (see below)  | `double precision` |
 //!
 //! Booleans need no codec: SeaORM's `bool` is INTEGER 0/1 on SQLite already.
 //! Postgres timestamps are `without time zone` and hold UTC.
@@ -53,6 +54,14 @@
 //! Caveat: these values report `Value::Enum` to code that inspects [`Value`]s.
 //! Inside SeaORM only `ActiveEnum` handling looks at that variant, and it
 //! passes such values through unchanged.
+//!
+//! # Floats: NUMERIC affinity
+//!
+//! Every float column in the SQLite baseline is declared `NUMERIC`, so SQLite
+//! stores a whole-number REAL (`1.0`) as INTEGER `1`, and sqlx refuses to
+//! decode an INTEGER value as `f64`. [`DbFloat`] binds a plain double (the
+//! same write Elixir makes) and decodes either storage class. It is not a
+//! text codec.
 //!
 //! # Arrays: the one backend-dependent encoding
 //!
@@ -508,6 +517,63 @@ impl_codec!(
     DbDate,
     TextArray,
 );
+
+/// Ecto `:float` on a column SQLite declares `NUMERIC`. See the module docs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, PartialOrd)]
+pub struct DbFloat(pub f64);
+
+impl From<DbFloat> for Value {
+    fn from(v: DbFloat) -> Value {
+        Value::Double(Some(v.0))
+    }
+}
+
+impl Nullable for DbFloat {
+    fn null() -> Value {
+        Value::Double(None)
+    }
+}
+
+impl ValueType for DbFloat {
+    fn try_from(v: Value) -> Result<Self, ValueTypeErr> {
+        <f64 as ValueType>::try_from(v).map(DbFloat)
+    }
+    fn type_name() -> String {
+        "DbFloat".to_owned()
+    }
+    fn array_type() -> ArrayType {
+        ArrayType::Double
+    }
+    fn column_type() -> ColumnType {
+        ColumnType::Double
+    }
+}
+
+impl TryGetable for DbFloat {
+    fn try_get_by<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
+        match <f64 as TryGetable>::try_get_by(res, idx) {
+            Ok(v) => Ok(DbFloat(v)),
+            Err(TryGetError::DbErr(err)) if res.try_as_pg_row().is_none() => {
+                // A whole number stored as INTEGER under NUMERIC affinity.
+                match <i64 as TryGetable>::try_get_by(res, idx) {
+                    #[expect(
+                        clippy::cast_precision_loss,
+                        reason = "SQLite only stores integers it converted from a REAL"
+                    )]
+                    Ok(v) => Ok(DbFloat(v as f64)),
+                    Err(_) => Err(TryGetError::DbErr(err)),
+                }
+            }
+            Err(err) => Err(err),
+        }
+    }
+}
+
+impl IntoActiveValue<DbFloat> for DbFloat {
+    fn into_active_value(self) -> ActiveValue<DbFloat> {
+        ActiveValue::Set(self)
+    }
+}
 
 /// UUID keys are never generated from an auto-increment id.
 impl TryFromU64 for DbUuid {

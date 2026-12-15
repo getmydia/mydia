@@ -9,7 +9,9 @@
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, backends};
-use mydia_db::types::{DbDate, DbUuid, JsonMap, NaiveSeconds, TextArray, UtcMicros, UtcSeconds};
+use mydia_db::types::{
+    DbDate, DbFloat, DbUuid, JsonMap, NaiveSeconds, TextArray, UtcMicros, UtcSeconds,
+};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, Statement,
 };
@@ -491,5 +493,97 @@ async fn array_write_bypassing_before_save_fails_on_postgres() {
                 assert!(err.to_string().contains("malformed array literal"), "{err}");
             }
         }
+    }
+}
+
+mod floats {
+    use mydia_db::types::DbFloat;
+    use sea_orm::entity::prelude::*;
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "codec_scratch_floats")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: i32,
+        pub value: DbFloat,
+        pub opt_value: Option<DbFloat>,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+async fn create_floats_table(db: &TestDb) {
+    let sql = match db.db().backend() {
+        // As in the baseline: every float column is NUMERIC on SQLite.
+        Backend::Sqlite => {
+            "CREATE TABLE codec_scratch_floats \
+             (id INTEGER PRIMARY KEY, value NUMERIC NOT NULL, opt_value NUMERIC)"
+        }
+        Backend::Postgres => {
+            "CREATE TABLE codec_scratch_floats \
+             (id integer PRIMARY KEY, value double precision NOT NULL, opt_value double precision)"
+        }
+    };
+    db.db()
+        .conn()
+        .execute_unprepared(sql)
+        .await
+        .expect("create floats scratch table");
+}
+
+#[tokio::test]
+async fn floats_read_whole_numbers_stored_as_integer() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        create_floats_table(&db).await;
+        db.db()
+            .conn()
+            .execute_unprepared(
+                "INSERT INTO codec_scratch_floats (id, value, opt_value) \
+                 VALUES (1, 1.0, 2.5), (2, 3, NULL)",
+            )
+            .await
+            .expect("insert raw rows");
+        let rows = floats::Entity::find()
+            .all(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: read: {e}"));
+        assert_eq!(
+            rows,
+            vec![
+                floats::Model {
+                    id: 1,
+                    value: DbFloat(1.0),
+                    opt_value: Some(DbFloat(2.5)),
+                },
+                floats::Model {
+                    id: 2,
+                    value: DbFloat(3.0),
+                    opt_value: None,
+                },
+            ],
+            "{backend:?}"
+        );
+
+        let model = floats::Model {
+            id: 3,
+            value: DbFloat(4.0),
+            opt_value: Some(DbFloat(0.25)),
+        };
+        let inserted = floats::ActiveModel::from(model.clone())
+            .reset_all()
+            .insert(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: insert: {e}"));
+        assert_eq!(inserted, model, "{backend:?}");
+        let above = floats::Entity::find()
+            .filter(floats::Column::Value.gt(DbFloat(2.0)))
+            .all(db.db().conn())
+            .await
+            .unwrap_or_else(|e| panic!("{backend:?}: filter: {e}"));
+        assert_eq!(above.len(), 2, "{backend:?}");
     }
 }
