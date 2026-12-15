@@ -13,13 +13,17 @@ const RANDOM_LEN: usize = 32;
 /// Characters of the random part shown in `key_prefix`.
 const SHOWN_LEN: usize = 8;
 
-/// `argon2_elixir` defaults: m_cost 16 (65536 KiB), t_cost 3, parallelism 4,
-/// hashlen 32, argon2id.
-#[cfg(not(any(test, feature = "fast-hash")))]
-const PARAMS: (u32, u32, u32) = (65_536, 3, 4);
+/// `argon2_elixir` defaults: `m_cost` 16 (65536 KiB), `t_cost` 3,
+/// parallelism 4, hashlen 32, argon2id. `(m KiB, t, p)`.
+const PROD_PARAMS: (u32, u32, u32) = (65_536, 3, 4);
 /// Elixir's `config/test.exs` (`t_cost: 1, m_cost: 8`, i.e. 256 KiB).
-#[cfg(any(test, feature = "fast-hash"))]
-const PARAMS: (u32, u32, u32) = (256, 1, 4);
+const FAST_PARAMS: (u32, u32, u32) = (256, 1, 4);
+
+const PARAMS: (u32, u32, u32) = if cfg!(any(test, feature = "fast-hash")) {
+    FAST_PARAMS
+} else {
+    PROD_PARAMS
+};
 const OUTPUT_LEN: usize = 32;
 
 /// Generates a new key. Returns `(plain, key_prefix)`, where `key_prefix` is
@@ -61,4 +65,21 @@ pub fn hash(key: &str) -> String {
 /// recorded in that string. A malformed hash never verifies.
 pub fn verify(key: &str, hash: &str) -> bool {
     hasher().verify_password(key.as_bytes(), hash).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use argon2::Params;
+
+    use super::{FAST_PARAMS, OUTPUT_LEN, PROD_PARAMS};
+
+    #[test]
+    fn prod_argon2_params_are_elixir_defaults() {
+        assert_eq!(PROD_PARAMS, (65_536, 3, 4));
+        assert_eq!(OUTPUT_LEN, 32);
+        let (m, t, p) = PROD_PARAMS;
+        assert!(Params::new(m, t, p, Some(OUTPUT_LEN)).is_ok());
+        let (m, t, p) = FAST_PARAMS;
+        assert!(Params::new(m, t, p, Some(OUTPUT_LEN)).is_ok());
+    }
 }
