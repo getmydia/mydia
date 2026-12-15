@@ -427,7 +427,7 @@ export interface paths {
          * Registered settings by category (headings sorted, as Elixir's map of
          *     them renders; rows in registration order), and the invalid stored rows.
          */
-        get: operations["general"];
+        get: operations["get_general_settings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -449,7 +449,7 @@ export interface paths {
          *     current one changes nothing. Keys set by an environment variable (except
          *     crash reporting, where the stored value wins) and read-only keys are 422.
          */
-        put: operations["update"];
+        put: operations["update_general_setting"];
         post?: never;
         delete?: never;
         options?: never;
@@ -485,14 +485,14 @@ export interface paths {
          * Enabled stored library paths (monitored first, then by path), then the
          *     ones the environment or YAML declares that no row has (`read_only`).
          */
-        get: operations["list"];
+        get: operations["list_library_paths"];
         put?: never;
         /**
          * Creates a library path. The directory must exist and be readable (an
          *     `s3://<backend>/<prefix>` path must name a storage backend). A requested
          *     default moves the flag from the library that has it.
          */
-        post: operations["create"];
+        post: operations["create_library_path"];
         delete?: never;
         options?: never;
         head?: never;
@@ -507,7 +507,7 @@ export interface paths {
             cookie?: never;
         };
         /** Stored libraries as a filter offers them: id, label and type only. */
-        get: operations["options"];
+        get: operations["library_path_options"];
         put?: never;
         post?: never;
         delete?: never;
@@ -530,14 +530,14 @@ export interface paths {
          * Deletes a stored library path with its media files; media items keep
          *     their records without a library.
          */
-        delete: operations["delete"];
+        delete: operations["delete_library_path"];
         options?: never;
         head?: never;
         /**
          * Changes a stored library path; absent fields stay. A new path must
          *     already hold the library's files. Environment-declared paths are 422.
          */
-        patch: operations["update"];
+        patch: operations["update_library_path"];
         trace?: never;
     };
     "/api/v1/settings/library-paths/{id}/default": {
@@ -553,7 +553,7 @@ export interface paths {
          * Makes the library the default download target for `kind`, clearing the
          *     flag from the library that had it.
          */
-        post: operations["set_default"];
+        post: operations["set_default_library_path"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1953,7 +1953,7 @@ export interface operations {
             };
         };
     };
-    general: {
+    get_general_settings: {
         parameters: {
             query?: never;
             header?: never;
@@ -1980,7 +1980,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_general_setting: {
         parameters: {
             query?: never;
             header?: never;
@@ -2060,7 +2060,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_library_paths: {
         parameters: {
             query?: never;
             header?: never;
@@ -2094,7 +2094,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_library_path: {
         parameters: {
             query?: never;
             header?: never;
@@ -2134,7 +2134,7 @@ export interface operations {
             };
         };
     };
-    options: {
+    library_path_options: {
         parameters: {
             query?: never;
             header?: never;
@@ -2161,7 +2161,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_library_path: {
         parameters: {
             query?: never;
             header?: never;
@@ -2207,7 +2207,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_library_path: {
         parameters: {
             query?: never;
             header?: never;
@@ -2259,7 +2259,7 @@ export interface operations {
             };
         };
     };
-    set_default: {
+    set_default_library_path: {
         parameters: {
             query?: never;
             header?: never;

@@ -217,6 +217,7 @@ fn display_category(key: &str) -> Option<&'static str> {
 #[utoipa::path(
     get,
     path = "/general",
+    operation_id = "get_general_settings",
     tag = "settings",
     responses(
         (status = 200, description = "Settings by category", body = GeneralSettings),
@@ -261,6 +262,7 @@ pub(crate) async fn general(
 #[utoipa::path(
     put,
     path = "/general/{key}",
+    operation_id = "update_general_setting",
     tag = "settings",
     params(("key" = String, Path, description = "Dotted setting key")),
     request_body = UpdateRequest,

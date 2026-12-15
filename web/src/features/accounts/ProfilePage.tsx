@@ -36,7 +36,7 @@ const DARK_THEMES = [
 ] as const;
 
 /** `Mydia.Locale` native names. */
-const LANGUAGES: [string, string][] = [
+export const LANGUAGES: [string, string][] = [
   ["en", "English"],
   ["es", "Español"],
   ["pt_BR", "Português (Brasil)"],
