@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends};
 use mydia_db::types::{DbUuid, JsonMap, UtcMicros, UtcSeconds};
 use mydia_downloads::entities::{
     download_client_configs, downloads, path_mapping_configs, release_blacklist,
@@ -60,6 +60,7 @@ async fn entities_load_from_baseline() {
                 web_ui_url: Some("web_ui_url".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, download_client_configs::Entity).await;
         assert_entity_round_trip!(
             db,
             downloads,
@@ -103,6 +104,7 @@ async fn entities_load_from_baseline() {
                 path_mapping_searched_at: Some(UtcSeconds(at(0))),
             }
         );
+        assert_unique_keys_are_indexes(db, downloads::Entity).await;
         assert_entity_round_trip!(
             db,
             path_mapping_configs,
@@ -116,6 +118,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, path_mapping_configs::Entity).await;
         assert_entity_round_trip!(
             db,
             release_blacklist,
@@ -132,5 +135,6 @@ async fn entities_load_from_baseline() {
                 fallback_guid: Some("fallback_guid".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, release_blacklist::Entity).await;
     }
 }

@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbUuid, TextArray, UtcSeconds};
 use mydia_remote_access::entities::{pairing_claims, remote_access_config, remote_devices};
 
@@ -54,6 +54,7 @@ async fn entities_load_from_baseline() {
                 client_device_id: Some("client_device_id".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, remote_devices::Entity).await;
         assert_entity_round_trip!(
             db,
             pairing_claims,
@@ -70,6 +71,7 @@ async fn entities_load_from_baseline() {
                 lookup_key: Some("lookup_key".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, pairing_claims::Entity).await;
         assert_entity_round_trip!(
             db,
             remote_access_config,
@@ -83,5 +85,6 @@ async fn entities_load_from_baseline() {
                 direct_urls: Some(TextArray::new(strings(&["a", "b c"]))),
             }
         );
+        assert_unique_keys_are_indexes(db, remote_access_config::Entity).await;
     }
 }

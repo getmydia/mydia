@@ -29,6 +29,8 @@ A slice is one crate under `crates/features/` owning one product area end to end
 
 Every slice error enum implements `mydia_core::error::Classify`. Inject time through `mydia_core::clock::Clock`.
 
+Array columns (`TextArray`) need the entity's `before_save` re-encode hook; bulk writes and filters on array columns go through a `mydia-db` dialect helper (to be added with the first consumer).
+
 ## Tests
 
 ```

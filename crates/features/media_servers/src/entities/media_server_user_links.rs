@@ -16,11 +16,7 @@ pub struct Model {
     pub media_server_config_id: DbUuid,
     #[sea_orm(unique_key = "media_server_user_links_media_server_config_id_user_id_index")]
     pub user_id: DbUuid,
-    #[sea_orm(
-        column_type = "Text",
-        nullable,
-        unique_key = "media_server_user_links_config_remote_user_index"
-    )]
+    #[sea_orm(column_type = "Text", nullable)]
     pub remote_user_id: Option<String>,
     #[sea_orm(column_type = "Text", nullable)]
     pub remote_username: Option<String>,

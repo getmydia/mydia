@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends};
 use mydia_db::types::{DbUuid, JsonMap, UtcSeconds};
 use mydia_import_lists::entities::{import_list_items, import_lists};
 use serde_json::json;
@@ -50,6 +50,7 @@ async fn entities_load_from_baseline() {
                 target_collection_id: None,
             }
         );
+        assert_unique_keys_are_indexes(db, import_lists::Entity).await;
         assert_entity_round_trip!(
             db,
             import_list_items,
@@ -69,5 +70,6 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, import_list_items::Entity).await;
     }
 }

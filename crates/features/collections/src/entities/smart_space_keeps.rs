@@ -12,11 +12,8 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: DbUuid,
-    #[sea_orm(unique)]
     pub media_item_id: DbUuid,
-    #[sea_orm(unique_key = "smart_space_keeps_season_index")]
     pub season_number: Option<i32>,
-    #[sea_orm(unique)]
     pub episode_id: Option<DbUuid>,
     pub created_by_id: Option<DbUuid>,
     pub inserted_at: UtcSeconds,

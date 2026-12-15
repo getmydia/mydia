@@ -37,9 +37,7 @@ pub struct Model {
     pub write_nfo: bool,
     #[sea_orm(column_type = "Text")]
     pub tv_metadata_source: String,
-    #[sea_orm(unique)]
     pub default_for_movies: bool,
-    #[sea_orm(unique)]
     pub default_for_series: bool,
     #[sea_orm(column_type = "Text", nullable)]
     pub name: Option<String>,

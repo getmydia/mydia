@@ -14,7 +14,7 @@ None yet. `LibraryFeature` implements `mydia_http::Feature` with no routes. `ent
 ## Entities
 
 - Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs (UUIDs, timestamps, JSON maps, dates, floats, string arrays) and relations to other slices' tables removed. Keep new columns in the same style.
-- `media_items` and `media_segments` lost their `unique_key` attributes that include `type` (sea-orm-macros 2.0.4 cannot name a raw-identifier column in one); the database indexes are unchanged.
+- `unique` / `unique_key` attributes appear only where the column set is exactly a plain (not partial, not expression) unique index on both backends; `tests/entities.rs` checks this with `assert_unique_keys_are_indexes`. The generated `find_by_*`/`delete_by_*` helpers are only safe on such keys.
 
 ## Tests and ledger
 

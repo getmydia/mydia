@@ -32,13 +32,8 @@ pub struct Model {
     pub metadata: Option<String>,
     pub inserted_at: UtcSeconds,
     pub updated_at: UtcSeconds,
-    #[sea_orm(unique_key = "media_files_active_library_path_relative_path_index")]
     pub library_path_id: Option<DbUuid>,
-    #[sea_orm(
-        column_type = "Text",
-        nullable,
-        unique_key = "media_files_active_library_path_relative_path_index"
-    )]
+    #[sea_orm(column_type = "Text", nullable)]
     pub relative_path: Option<String>,
     #[sea_orm(column_type = "Text", nullable)]
     pub cover_blob: Option<String>,

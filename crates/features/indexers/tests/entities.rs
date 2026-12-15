@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends};
 use mydia_db::types::{DbFloat, DbUuid, TextArray, UtcMicros, UtcSeconds};
 use mydia_indexers::entities::{
     cardigann_definitions, cardigann_search_sessions, indexer_configs, indexer_search_events,
@@ -65,6 +65,7 @@ async fn entities_load_from_baseline() {
                 in_library: true,
             }
         );
+        assert_unique_keys_are_indexes(db, cardigann_definitions::Entity).await;
         assert_entity_round_trip!(
             db,
             cardigann_search_sessions,
@@ -78,6 +79,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, cardigann_search_sessions::Entity).await;
         assert_entity_round_trip!(
             db,
             indexer_configs,
@@ -101,6 +103,7 @@ async fn entities_load_from_baseline() {
                 min_post_age_minutes: Some(1),
             }
         );
+        assert_unique_keys_are_indexes(db, indexer_configs::Entity).await;
         assert_entity_round_trip!(
             db,
             indexer_search_events,
@@ -121,6 +124,7 @@ async fn entities_load_from_baseline() {
                 http_requests: Some(1),
             }
         );
+        assert_unique_keys_are_indexes(db, indexer_search_events::Entity).await;
         assert_entity_round_trip!(
             db,
             search_backoffs,
@@ -138,6 +142,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, search_backoffs::Entity).await;
         assert_entity_round_trip!(
             db,
             tracker_rule_configs,
@@ -156,6 +161,7 @@ async fn entities_load_from_baseline() {
                 query_limit: Some(1),
             }
         );
+        assert_unique_keys_are_indexes(db, tracker_rule_configs::Entity).await;
         assert_entity_round_trip!(
             db,
             tracker_sightings,
@@ -170,5 +176,6 @@ async fn entities_load_from_baseline() {
                 last_seen_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, tracker_sightings::Entity).await;
     }
 }

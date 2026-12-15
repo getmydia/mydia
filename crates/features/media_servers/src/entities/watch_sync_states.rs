@@ -12,15 +12,12 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: DbUuid,
-    #[sea_orm(unique_key = "watch_sync_states_movie_index")]
     pub user_id: DbUuid,
-    #[sea_orm(column_type = "Text", unique_key = "watch_sync_states_movie_index")]
+    #[sea_orm(column_type = "Text")]
     pub provider: String,
-    #[sea_orm(column_type = "Text", unique_key = "watch_sync_states_movie_index")]
+    #[sea_orm(column_type = "Text")]
     pub provider_instance_id: String,
-    #[sea_orm(unique_key = "watch_sync_states_movie_index")]
     pub media_item_id: Option<DbUuid>,
-    #[sea_orm(unique_key = "watch_sync_states_episode_index")]
     pub episode_id: Option<DbUuid>,
     pub synced_watched: bool,
     pub synced_position_seconds: Option<i32>,

@@ -14,6 +14,7 @@ None yet. `LibraryApiFeature` implements `mydia_http::Feature` with no routes. `
 ## Entities
 
 - Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs (UUIDs, timestamps, JSON maps, dates, floats, string arrays) and relations to other slices' tables removed. Keep new columns in the same style.
+- `unique` / `unique_key` attributes appear only where the column set is exactly a plain (not partial, not expression) unique index on both backends; `tests/entities.rs` checks this with `assert_unique_keys_are_indexes`. The generated `find_by_*`/`delete_by_*` helpers are only safe on such keys.
 - `media_item_revisions.changed_at` is written by database triggers (on SQLite as `YYYY-MM-DD HH:MM:SS.fff`). The entity reads it as `UtcMicros`; never write it or range-filter on it, order by `revision` instead (`tests/revisions.rs`).
 
 ## Tests and ledger

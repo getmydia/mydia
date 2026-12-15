@@ -13,7 +13,7 @@ use mydia_accounts::entities::{
     user_preferences, user_recovery_codes, users,
 };
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends};
 use mydia_db::types::{DbUuid, JsonMap, TextArray, UtcSeconds};
 use serde_json::json;
 
@@ -57,6 +57,7 @@ async fn entities_load_from_baseline() {
                 totp_last_used_at: Some(UtcSeconds(at(0))),
             }
         );
+        assert_unique_keys_are_indexes(db, users::Entity).await;
         assert_entity_round_trip!(
             db,
             api_keys,
@@ -74,6 +75,7 @@ async fn entities_load_from_baseline() {
                 permissions: Some(TextArray::new(strings(&["a", "b c"]))),
             }
         );
+        assert_unique_keys_are_indexes(db, api_keys::Entity).await;
         assert_entity_round_trip!(
             db,
             calendar_feed_tokens,
@@ -87,6 +89,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, calendar_feed_tokens::Entity).await;
         assert_entity_round_trip!(
             db,
             custom_themes,
@@ -102,6 +105,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, custom_themes::Entity).await;
         assert_entity_round_trip!(
             db,
             user_access_restrictions,
@@ -115,6 +119,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, user_access_restrictions::Entity).await;
         assert_entity_round_trip!(
             db,
             user_passkeys,
@@ -134,6 +139,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, user_passkeys::Entity).await;
         assert_entity_round_trip!(
             db,
             user_preferences,
@@ -146,6 +152,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, user_preferences::Entity).await;
         assert_entity_round_trip!(
             db,
             user_recovery_codes,
@@ -158,5 +165,6 @@ async fn entities_load_from_baseline() {
                 inserted_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, user_recovery_codes::Entity).await;
     }
 }

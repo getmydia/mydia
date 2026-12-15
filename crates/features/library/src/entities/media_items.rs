@@ -19,7 +19,6 @@ pub struct Model {
     #[sea_orm(column_type = "Text", nullable)]
     pub original_title: Option<String>,
     pub year: Option<i32>,
-    #[sea_orm(unique_key = "media_items_type_tmdb_id_index")]
     pub tmdb_id: Option<i32>,
     #[sea_orm(column_type = "Text", nullable)]
     pub imdb_id: Option<String>,

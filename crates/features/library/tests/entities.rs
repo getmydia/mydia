@@ -10,7 +10,7 @@
 use chrono::NaiveDate;
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbDate, DbFloat, DbUuid, UtcSeconds};
 use mydia_library::entities::{
     episodes, import_candidates, import_runs, media_file_episodes, media_files, media_items,
@@ -74,6 +74,7 @@ async fn entities_load_from_baseline() {
                 minimum_availability: Some("minimum_availability".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, media_items::Entity).await;
         assert_entity_round_trip!(
             db,
             episodes,
@@ -95,6 +96,7 @@ async fn entities_load_from_baseline() {
                 last_language_check_at: Some(UtcSeconds(at(0))),
             }
         );
+        assert_unique_keys_are_indexes(db, episodes::Entity).await;
         assert_entity_round_trip!(
             db,
             import_candidates,
@@ -126,6 +128,7 @@ async fn entities_load_from_baseline() {
                 returned_at: Some(UtcSeconds(at(0))),
             }
         );
+        assert_unique_keys_are_indexes(db, import_candidates::Entity).await;
         assert_entity_round_trip!(
             db,
             import_runs,
@@ -148,6 +151,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, import_runs::Entity).await;
         assert_entity_round_trip!(
             db,
             media_files,
@@ -195,6 +199,7 @@ async fn entities_load_from_baseline() {
                 trashed_reason: Some("trashed_reason".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, media_files::Entity).await;
         assert_entity_round_trip!(
             db,
             media_file_episodes,
@@ -207,6 +212,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, media_file_episodes::Entity).await;
         assert_entity_round_trip!(
             db,
             media_segments,
@@ -223,6 +229,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, media_segments::Entity).await;
         assert_entity_round_trip!(
             db,
             storage_backends,
@@ -241,5 +248,6 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, storage_backends::Entity).await;
     }
 }

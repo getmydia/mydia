@@ -12,24 +12,13 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: DbUuid,
-    #[sea_orm(
-        column_type = "Text",
-        unique_key = "remote_item_mappings_movie_copy_index"
-    )]
+    #[sea_orm(column_type = "Text")]
     pub provider: String,
-    #[sea_orm(
-        column_type = "Text",
-        unique_key = "remote_item_mappings_movie_copy_index"
-    )]
+    #[sea_orm(column_type = "Text")]
     pub provider_instance_id: String,
-    #[sea_orm(unique_key = "remote_item_mappings_movie_copy_index")]
     pub media_item_id: Option<DbUuid>,
-    #[sea_orm(unique_key = "remote_item_mappings_episode_copy_index")]
     pub episode_id: Option<DbUuid>,
-    #[sea_orm(
-        column_type = "Text",
-        unique_key = "remote_item_mappings_movie_copy_index"
-    )]
+    #[sea_orm(column_type = "Text")]
     pub remote_id: String,
     pub last_seen_at: Option<UtcSeconds>,
     pub inserted_at: UtcSeconds,

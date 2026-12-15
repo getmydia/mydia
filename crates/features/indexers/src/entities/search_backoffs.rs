@@ -12,9 +12,8 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: DbUuid,
-    #[sea_orm(column_type = "Text", unique_key = "search_backoffs_resource_unique")]
+    #[sea_orm(column_type = "Text")]
     pub resource_type: String,
-    #[sea_orm(unique_key = "search_backoffs_resource_unique")]
     pub resource_id: DbUuid,
     pub season_number: Option<i32>,
     pub failure_count: i32,

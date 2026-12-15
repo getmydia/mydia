@@ -12,11 +12,14 @@
     reason = "test-only code: setup failure or a misconfigured CI run must fail the test"
 )]
 
+use std::collections::BTreeSet;
 use std::thread;
 
-use sea_orm::ConnectionTrait as _;
 use sea_orm::sqlx::postgres::PgConnection;
 use sea_orm::sqlx::{AssertSqlSafe, Connection as _};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait as _, EntityTrait, Iden as _, Iterable as _, Schema, Statement,
+};
 use tempfile::TempDir;
 
 use crate::{Backend, Db, DbConfig, connect, migrate};
@@ -134,6 +137,75 @@ impl TestDb {
     /// The URL the pool was opened with.
     pub fn url(&self) -> &str {
         &self.url
+    }
+}
+
+/// Column sets of `table`'s plain unique indexes: not partial (`WHERE`), not
+/// on expressions (Postgres; SQLite reports expression columns as NULL
+/// names, which never match a key), not the primary key.
+pub async fn full_unique_indexes(db: &Db, table: &str) -> BTreeSet<BTreeSet<String>> {
+    let (sql, backend) = match db.backend() {
+        Backend::Sqlite => (
+            "SELECT il.name, ii.name FROM pragma_index_list($1) AS il \
+             JOIN pragma_index_info(il.name) AS ii \
+             WHERE il.\"unique\" = 1 AND il.partial = 0 AND il.origin <> 'pk'",
+            sea_orm::DbBackend::Sqlite,
+        ),
+        Backend::Postgres => (
+            "SELECT i.relname::text, a.attname::text FROM pg_index ix \
+             JOIN pg_class i ON i.oid = ix.indexrelid \
+             JOIN pg_class t ON t.oid = ix.indrelid \
+             JOIN pg_namespace n ON n.oid = t.relnamespace AND n.nspname = current_schema() \
+             JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (ix.indkey) \
+             WHERE t.relname = $1 AND ix.indisunique AND NOT ix.indisprimary \
+             AND ix.indpred IS NULL AND ix.indexprs IS NULL",
+            sea_orm::DbBackend::Postgres,
+        ),
+    };
+    let rows = db
+        .conn()
+        .query_all_raw(Statement::from_sql_and_values(backend, sql, [table.into()]))
+        .await
+        .unwrap_or_else(|err| panic!("{:?}: unique indexes of {table}: {err}", db.backend()));
+    let mut by_index = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
+    for row in rows {
+        let index: String = row.try_get_by_index(0).expect("index name");
+        let column: String = row.try_get_by_index(1).expect("column name");
+        by_index.entry(index).or_default().insert(column);
+    }
+    by_index.into_values().collect()
+}
+
+/// Fails unless every unique key `entity` declares (`unique` columns and
+/// `unique_key` groups) is exactly the column set of one of
+/// [`full_unique_indexes`]. A key over part of an index, or over a partial
+/// index, would make the generated `find_by_*`/`delete_by_*` helpers match
+/// more rows than the database guarantees.
+pub async fn assert_unique_keys_are_indexes<E: EntityTrait>(db: &Db, entity: E) {
+    let table = entity.table_name();
+    let mut keys: Vec<BTreeSet<String>> = E::Column::iter()
+        .filter(|col| col.def().is_unique())
+        .map(|col| BTreeSet::from([col.to_string()]))
+        .collect();
+    keys.extend(
+        Schema::new(sea_orm::DbBackend::Sqlite)
+            .create_index_from_entity(entity)
+            .iter()
+            .filter(|stmt| stmt.is_unique_key())
+            .map(|stmt| {
+                stmt.get_index_spec()
+                    .get_column_names()
+                    .into_iter()
+                    .collect()
+            }),
+    );
+    let indexes = full_unique_indexes(db, table).await;
+    for key in keys {
+        assert!(
+            indexes.contains(&key),
+            "{:?}: {table}: unique key {key:?} is not a full unique index; indexes: {indexes:?}",
+            db.backend()
+        );
     }
 }
 

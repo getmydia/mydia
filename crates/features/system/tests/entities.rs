@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends};
 use mydia_db::types::{DbUuid, JsonMap, TextArray, UtcMicros, UtcSeconds};
 use mydia_system::entities::{
     error_tracker_errors, error_tracker_meta, error_tracker_occurrences, events,
@@ -51,6 +51,7 @@ async fn entities_load_from_baseline() {
                 muted: true,
             }
         );
+        assert_unique_keys_are_indexes(db, error_tracker_errors::Entity).await;
         assert_entity_round_trip!(
             db,
             error_tracker_meta,
@@ -60,6 +61,7 @@ async fn entities_load_from_baseline() {
                 value: "value".to_owned(),
             }
         );
+        assert_unique_keys_are_indexes(db, error_tracker_meta::Entity).await;
         assert_entity_round_trip!(
             db,
             error_tracker_occurrences,
@@ -74,6 +76,7 @@ async fn entities_load_from_baseline() {
                 breadcrumbs: TextArray::new(strings(&["a", "b c"])),
             }
         );
+        assert_unique_keys_are_indexes(db, error_tracker_occurrences::Entity).await;
         assert_entity_round_trip!(
             db,
             events,
@@ -91,5 +94,6 @@ async fn entities_load_from_baseline() {
                 inserted_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, events::Entity).await;
     }
 }

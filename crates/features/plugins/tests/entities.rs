@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbUuid, JsonMap, UtcMicros, UtcSeconds};
 use mydia_plugins::entities::{
     plugin_account_links, plugin_configs, plugin_instances, plugin_kv, plugin_logs,
@@ -56,6 +56,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcMicros(at(123_456)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_sources::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_configs,
@@ -82,6 +83,7 @@ async fn entities_load_from_baseline() {
                 plugin_source_id: Some(id("f19cbcdf-85d2-5b0e-9844-fdb07a305b19")),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_configs::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_instances,
@@ -102,6 +104,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcMicros(at(123_456)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_instances::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_account_links,
@@ -123,6 +126,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcMicros(at(123_456)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_account_links::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_kv,
@@ -139,6 +143,7 @@ async fn entities_load_from_baseline() {
                 size_bytes: 1,
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_kv::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_logs,
@@ -157,6 +162,7 @@ async fn entities_load_from_baseline() {
                 instance_id: Some(id("e64b243e-81ca-5ea6-8ae3-b33d6817d9fd")),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_logs::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_pending_writes,
@@ -175,6 +181,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_pending_writes::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_shelf_dismissals,
@@ -194,6 +201,7 @@ async fn entities_load_from_baseline() {
                 year: Some(1),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_shelf_dismissals::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_shelves,
@@ -212,6 +220,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcMicros(at(123_456)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_shelves::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_shelf_items,
@@ -231,6 +240,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcMicros(at(123_456)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_shelf_items::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_write_grants,
@@ -246,6 +256,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_write_grants::Entity).await;
         assert_entity_round_trip!(
             db,
             plugin_write_journal,
@@ -266,6 +277,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcMicros(at(123_456)),
             }
         );
+        assert_unique_keys_are_indexes(db, plugin_write_journal::Entity).await;
         assert_entity_round_trip!(
             db,
             user_integrations,
@@ -287,5 +299,6 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, user_integrations::Entity).await;
     }
 }

@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_metadata::entities::discover_ignored_titles;
 
@@ -45,5 +45,6 @@ async fn entities_load_from_baseline() {
                 inserted_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, discover_ignored_titles::Entity).await;
     }
 }

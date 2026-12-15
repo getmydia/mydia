@@ -12,11 +12,8 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: DbUuid,
-    #[sea_orm(unique_key = "playback_progress_user_media_item_unique")]
     pub user_id: DbUuid,
-    #[sea_orm(unique_key = "playback_progress_user_media_item_unique")]
     pub media_item_id: Option<DbUuid>,
-    #[sea_orm(unique_key = "playback_progress_user_episode_unique")]
     pub episode_id: Option<DbUuid>,
     pub position_seconds: i32,
     pub duration_seconds: i32,

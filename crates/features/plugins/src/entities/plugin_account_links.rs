@@ -12,16 +12,11 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: DbUuid,
-    #[sea_orm(unique_key = "plugin_account_links_instance_user_index")]
     pub instance_id: DbUuid,
     #[sea_orm(column_type = "Text")]
     pub plugin_slug: String,
-    #[sea_orm(unique_key = "plugin_account_links_instance_user_index")]
     pub user_id: Option<DbUuid>,
-    #[sea_orm(
-        column_type = "Text",
-        unique_key = "plugin_account_links_instance_credential_index"
-    )]
+    #[sea_orm(column_type = "Text")]
     pub role: String,
     #[sea_orm(column_type = "Text")]
     pub source: String,
@@ -29,11 +24,7 @@ pub struct Model {
     pub status: String,
     #[sea_orm(column_type = "Text", nullable)]
     pub access_token: Option<String>,
-    #[sea_orm(
-        column_type = "Text",
-        nullable,
-        unique_key = "plugin_account_links_instance_external_index"
-    )]
+    #[sea_orm(column_type = "Text", nullable)]
     pub external_user_id: Option<String>,
     #[sea_orm(column_type = "Text", nullable)]
     pub external_username: Option<String>,

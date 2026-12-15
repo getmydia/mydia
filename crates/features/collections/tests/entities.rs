@@ -12,7 +12,7 @@ use mydia_collections::entities::{
     collection_items, collections, smart_space_keeps, smart_space_overrides,
 };
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbUuid, UtcSeconds};
 
 fn id(text: &str) -> DbUuid {
@@ -58,6 +58,7 @@ async fn entities_load_from_baseline() {
                 exclusive: true,
             }
         );
+        assert_unique_keys_are_indexes(db, collections::Entity).await;
         assert_entity_round_trip!(
             db,
             collection_items,
@@ -70,6 +71,7 @@ async fn entities_load_from_baseline() {
                 inserted_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, collection_items::Entity).await;
         assert_entity_round_trip!(
             db,
             smart_space_keeps,
@@ -83,6 +85,7 @@ async fn entities_load_from_baseline() {
                 inserted_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, smart_space_keeps::Entity).await;
         assert_entity_round_trip!(
             db,
             smart_space_overrides,
@@ -97,5 +100,6 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, smart_space_overrides::Entity).await;
     }
 }

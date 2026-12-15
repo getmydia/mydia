@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_subtitles::entities::{
     media_hashes, subtitle_provider_configs, subtitle_track_settings, subtitles,
@@ -46,6 +46,7 @@ async fn entities_load_from_baseline() {
                 calculated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, media_hashes::Entity).await;
         assert_entity_round_trip!(
             db,
             subtitle_provider_configs,
@@ -70,6 +71,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, subtitle_provider_configs::Entity).await;
         assert_entity_round_trip!(
             db,
             subtitle_track_settings,
@@ -86,6 +88,7 @@ async fn entities_load_from_baseline() {
                 resync_at: Some(UtcSeconds(at(0))),
             }
         );
+        assert_unique_keys_are_indexes(db, subtitle_track_settings::Entity).await;
         assert_entity_round_trip!(
             db,
             subtitles,
@@ -107,5 +110,6 @@ async fn entities_load_from_baseline() {
                 forced: true,
             }
         );
+        assert_unique_keys_are_indexes(db, subtitles::Entity).await;
     }
 }

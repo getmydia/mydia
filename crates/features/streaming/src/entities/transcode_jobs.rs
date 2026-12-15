@@ -12,12 +12,8 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: DbUuid,
-    #[sea_orm(unique_key = "transcode_jobs_media_file_id_resolution_index")]
     pub media_file_id: DbUuid,
-    #[sea_orm(
-        column_type = "Text",
-        unique_key = "transcode_jobs_media_file_id_resolution_index"
-    )]
+    #[sea_orm(column_type = "Text")]
     pub resolution: String,
     #[sea_orm(column_type = "Text")]
     pub status: String,

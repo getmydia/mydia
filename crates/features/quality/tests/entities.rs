@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends};
 use mydia_db::types::{DbUuid, TextArray, UtcSeconds};
 use mydia_quality::entities::{custom_formats, quality_profile_custom_formats, quality_profiles};
 
@@ -45,6 +45,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, custom_formats::Entity).await;
         assert_entity_round_trip!(
             db,
             quality_profiles,
@@ -66,6 +67,7 @@ async fn entities_load_from_baseline() {
                 grab_delay_hours: 1,
             }
         );
+        assert_unique_keys_are_indexes(db, quality_profiles::Entity).await;
         assert_entity_round_trip!(
             db,
             quality_profile_custom_formats,
@@ -80,5 +82,6 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, quality_profile_custom_formats::Entity).await;
     }
 }

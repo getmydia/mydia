@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_streaming::entities::{
     audio_language_preferences, continue_watching_dismissals, playback_progress,
@@ -50,6 +50,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, audio_language_preferences::Entity).await;
         assert_entity_round_trip!(
             db,
             continue_watching_dismissals,
@@ -63,6 +64,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, continue_watching_dismissals::Entity).await;
         assert_entity_round_trip!(
             db,
             playback_progress,
@@ -82,6 +84,7 @@ async fn entities_load_from_baseline() {
                 last_write_origin: Some("last_write_origin".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, playback_progress::Entity).await;
         assert_entity_round_trip!(
             db,
             subtitle_language_preferences,
@@ -99,6 +102,7 @@ async fn entities_load_from_baseline() {
                 updated_at: UtcSeconds(at(0)),
             }
         );
+        assert_unique_keys_are_indexes(db, subtitle_language_preferences::Entity).await;
         assert_entity_round_trip!(
             db,
             transcode_jobs,
@@ -121,5 +125,6 @@ async fn entities_load_from_baseline() {
                 user_id: None,
             }
         );
+        assert_unique_keys_are_indexes(db, transcode_jobs::Entity).await;
     }
 }

@@ -9,7 +9,7 @@
 
 use chrono::{DateTime, TimeZone as _, Utc};
 use mydia_db::assert_entity_round_trip;
-use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::harness::{TestDb, assert_unique_keys_are_indexes, backends, execute_all};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_requests::entities::media_requests;
 
@@ -59,5 +59,6 @@ async fn entities_load_from_baseline() {
                 poster_path: Some("poster_path".to_owned()),
             }
         );
+        assert_unique_keys_are_indexes(db, media_requests::Entity).await;
     }
 }

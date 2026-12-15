@@ -28,11 +28,7 @@ pub struct Model {
     pub updated_at: UtcSeconds,
     pub last_upgrade_check_at: Option<UtcSeconds>,
     pub absolute_number: Option<i32>,
-    #[sea_orm(
-        column_type = "Text",
-        nullable,
-        unique_key = "episodes_media_item_id_provider_episode_id_index"
-    )]
+    #[sea_orm(column_type = "Text", nullable)]
     pub provider_episode_id: Option<String>,
     pub last_language_check_at: Option<UtcSeconds>,
     #[sea_orm(has_many)]
