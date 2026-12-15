@@ -1,0 +1,302 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, reason = "tests")]
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::{get, post};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
+use mydia_core::clock::SystemClock;
+use mydia_db::Backend;
+use mydia_db::harness::TestDb;
+use mydia_events::EventBus;
+use mydia_http::auth::{
+    AdminUser, AuthFailure, Authenticator, Credentials, CurrentUser, MaybeUser,
+};
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, api_router};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+#[derive(Default)]
+struct Fake {
+    calls: AtomicUsize,
+}
+
+fn principal(role: Role, method: AuthMethod) -> Principal {
+    Principal::new(Uuid::nil(), role, Restrictions::default(), None, method)
+}
+
+#[async_trait]
+impl Authenticator for Fake {
+    async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if c.session.as_deref() == Some("s-user") {
+            return Ok(Some(principal(Role::User, AuthMethod::Session)));
+        }
+        match c.bearer.as_deref() {
+            Some("b-admin") => return Ok(Some(principal(Role::Admin, AuthMethod::Bearer))),
+            Some("bad") => return Err(AuthFailure::InvalidToken),
+            _ => {}
+        }
+        match c.api_key.as_deref() {
+            Some("k-user") => Ok(Some(principal(Role::User, AuthMethod::ApiKey))),
+            Some(_) => Err(AuthFailure::InvalidApiKey),
+            None => Ok(None),
+        }
+    }
+
+    async fn calendar_feed(
+        &self,
+        _token: &str,
+        _ip: std::net::IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+}
+
+async fn who(MaybeUser(p): MaybeUser) -> String {
+    p.map_or_else(|| "anon".to_owned(), |p| p.role.as_str().to_owned())
+}
+async fn me(CurrentUser(p): CurrentUser) -> String {
+    p.role.as_str().to_owned()
+}
+async fn admin(_: AdminUser) -> &'static str {
+    "admin"
+}
+async fn both(MaybeUser(_): MaybeUser, CurrentUser(p): CurrentUser) -> String {
+    p.role.as_str().to_owned()
+}
+async fn write() -> &'static str {
+    "written"
+}
+
+struct Demo;
+impl Feature for Demo {
+    fn name(&self) -> &'static str {
+        "demo"
+    }
+    fn routes(&self) -> Router<AppState> {
+        Router::new()
+            .route("/who", get(who))
+            .route("/me", get(me))
+            .route("/admin", get(admin))
+            .route("/both", get(both))
+            .route("/write", post(write))
+    }
+}
+
+async fn app() -> (Router, Arc<Fake>, TestDb) {
+    let test_db = TestDb::migrated(Backend::Sqlite).await;
+    let opts = LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env: HashMap::new(),
+    };
+    let config = load(&opts, test_db.db()).await.unwrap();
+    let fake = Arc::new(Fake::default());
+    let mut services = ServicesBuilder::default();
+    services.insert::<dyn Authenticator>(fake.clone()).unwrap();
+    let state = AppState {
+        db: test_db.db().clone(),
+        events: EventBus::new(16),
+        config: ConfigHandle::new(config, opts),
+        clock: Arc::new(SystemClock),
+        services: services.build(),
+        settings: Arc::new(SettingsRegistry::default()),
+    };
+    let features: Vec<Arc<dyn Feature>> = vec![Arc::new(Demo)];
+    (api_router(state, &features), fake, test_db)
+}
+
+async fn send(req: Request<Body>) -> (StatusCode, String, usize) {
+    let (router, fake, _db) = app().await;
+    let res = router.oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        String::from_utf8(bytes.to_vec()).unwrap(),
+        fake.calls.load(Ordering::SeqCst),
+    )
+}
+
+fn get_req(uri: &str) -> axum::http::request::Builder {
+    Request::get(uri)
+}
+
+#[tokio::test]
+async fn session_beats_bearer() {
+    let req = get_req("/api/v1/demo/me")
+        .header(header::COOKIE, "other=1; mydia_session=s-user")
+        .header(header::AUTHORIZATION, "Bearer b-admin")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "user");
+}
+
+#[tokio::test]
+async fn bearer_regex_is_case_insensitive_with_optional_colon() {
+    for h in ["bearer b-admin", "BEARER:  b-admin"] {
+        let req = get_req("/api/v1/demo/me")
+            .header(header::AUTHORIZATION, h)
+            .body(Body::empty())
+            .unwrap();
+        let (status, body, _) = send(req).await;
+        assert_eq!(status, StatusCode::OK, "{h}");
+        assert_eq!(body, "admin");
+    }
+}
+
+#[tokio::test]
+async fn invalid_bearer_is_401_with_elixir_body() {
+    for uri in ["/api/v1/demo/me", "/api/v1/demo/who"] {
+        let req = get_req(uri)
+            .header(header::AUTHORIZATION, "Bearer bad")
+            .body(Body::empty())
+            .unwrap();
+        let (status, body, _) = send(req).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
+        let v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            v,
+            json!({"error":"Unauthorized","message":"Invalid authentication token"})
+        );
+    }
+}
+
+#[tokio::test]
+async fn api_key_from_query_param_when_no_header() {
+    let req = get_req("/api/v1/demo/me?x=1&api_key=k-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "user"));
+
+    let req = get_req("/api/v1/demo/me?api_key=nope")
+        .header("x-api-key", "k-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(req).await;
+    assert_eq!(status, StatusCode::OK, "header beats query");
+
+    let req = get_req("/api/v1/demo/me?api_key=zzz")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["message"], "Invalid API key");
+}
+
+#[tokio::test]
+async fn anonymous_current_user_is_401_with_elixir_body() {
+    let req = get_req("/api/v1/demo/me").body(Body::empty()).unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        v,
+        json!({"error":"Unauthorized","message":"You must be logged in to access this resource"})
+    );
+    let req = get_req("/api/v1/demo/who").body(Body::empty()).unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "anon"));
+}
+
+#[tokio::test]
+async fn user_on_admin_route_is_403_with_elixir_body() {
+    let req = get_req("/api/v1/demo/admin")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        v,
+        json!({"error":"Forbidden","message":"You do not have permission to access this resource"})
+    );
+    let req = get_req("/api/v1/demo/admin")
+        .header(header::AUTHORIZATION, "Bearer b-admin")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(req).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn cookie_post_without_csrf_header_is_403() {
+    let req = Request::post("/api/v1/demo/write")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let v: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        v,
+        json!({"error":"Forbidden","message":"Missing CSRF header"})
+    );
+}
+
+#[tokio::test]
+async fn cookie_post_with_csrf_header_passes() {
+    let req = Request::post("/api/v1/demo/write")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .header("x-mydia-csrf", "1")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "written"));
+}
+
+#[tokio::test]
+async fn bearer_post_without_csrf_header_passes() {
+    let req = Request::post("/api/v1/demo/write")
+        .header(header::AUTHORIZATION, "Bearer b-admin")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(req).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn get_with_cookie_needs_no_csrf_header() {
+    let req = get_req("/api/v1/demo/me")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(req).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn authenticates_once_per_request() {
+    let req = get_req("/api/v1/demo/both")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, calls) = send(req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(calls, 1);
+
+    // The CSRF layer shares the cache with the handler's extractors.
+    let req = Request::post("/api/v1/demo/write")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .header("x-mydia-csrf", "1")
+        .body(Body::empty())
+        .unwrap();
+    let (_, _, calls) = send(req).await;
+    assert_eq!(calls, 1);
+}
