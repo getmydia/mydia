@@ -12,6 +12,7 @@ members = [
     "crates/shared/mydia_subsync",
     "crates/shared/mydia_plugin_sdk",
     "crates/shared/mydia_plugin_macros",
+    "parity",
 ]
 # Builds for wasm32-wasip2 only.
 exclude = ["crates/shared/cardigann_guest"]

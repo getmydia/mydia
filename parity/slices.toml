@@ -1,0 +1,17 @@
+# Parity configuration. Task 11 extends this file with the slice mapping and
+# `tracked_mydia_commit`; for now it only carries the integration denylist.
+
+[integrations]
+# File stems directly under the adapter directories that are helpers, not adapters
+# (registries, error types, HTTP helpers, result structs).
+deny = [
+    "registry",
+    "error",
+    "helpers",
+    "http",
+    "failure_category",
+    "prowlarr_privacy",
+    "tvdb_cast_link",
+    "quota_info",
+    "search_result",
+]

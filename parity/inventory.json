@@ -1,0 +1,6452 @@
+[
+  {
+    "id": "config:auth.jwt_allowed_drift",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:118",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.jwt_ttl_days",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:117",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.local_enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:107",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_client_id",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:111",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_client_secret",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:112",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_default_role",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:116",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_discovery_document_uri",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:110",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:108",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_issuer",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:109",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_link_by_email",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:115",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_redirect_uri",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:113",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:auth.oidc_scopes",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:114",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:built_in_torrent.api_port",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:23",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.download_limit_kib",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:28",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.download_path",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:20",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:19",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.listen_port",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:22",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.min_free_space_gb",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:24",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.priority",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:26",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.seed_goal_action",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:34",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.seed_ratio",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:32",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.seed_time",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:33",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.state_path",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:21",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.through_vpn",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:31",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:built_in_torrent.upload_limit_kib",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/built_in_torrent.ex:29",
+    "owner_hint": "Mydia.Config.Schema.BuiltInTorrent"
+  },
+  {
+    "id": "config:cardigann.engine",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/cardigann.ex:13",
+    "owner_hint": "Mydia.Config.Schema.Cardigann"
+  },
+  {
+    "id": "config:database.path",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:101",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:database.pool_size",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:102",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.api_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:357",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.category",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:358",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.connection_settings",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:360",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.download_directory",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:359",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:348",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.external_torrents",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:364",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.host",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:350",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.name",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:334",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.password",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:356",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.port",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:351",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.priority",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:349",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.type",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:336",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.url_base",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:353",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.use_ssl",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:352",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.username",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:355",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:download_clients.web_ui_url",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:354",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:downloads.audio_language",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:180",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:downloads.auto_reject_limit",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:155",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:downloads.min_seeders",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:172",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:downloads.monitor_interval_minutes",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:146",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:downloads.release_blacklist_default_ttl_days",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:150",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:downloads.subtitle_language",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:193",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:flaresolverr.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/flaresolverr.ex:11",
+    "owner_hint": "Mydia.Config.Schema.FlareSolverr"
+  },
+  {
+    "id": "config:flaresolverr.max_concurrent_requests",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/flaresolverr.ex:16",
+    "owner_hint": "Mydia.Config.Schema.FlareSolverr"
+  },
+  {
+    "id": "config:flaresolverr.max_timeout",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/flaresolverr.ex:14",
+    "owner_hint": "Mydia.Config.Schema.FlareSolverr"
+  },
+  {
+    "id": "config:flaresolverr.timeout",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/flaresolverr.ex:13",
+    "owner_hint": "Mydia.Config.Schema.FlareSolverr"
+  },
+  {
+    "id": "config:flaresolverr.url",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/flaresolverr.ex:12",
+    "owner_hint": "Mydia.Config.Schema.FlareSolverr"
+  },
+  {
+    "id": "config:indexers.api_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:376",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.base_url",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:375",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.categories",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:378",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.connection_settings",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:381",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:373",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.indexer_ids",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:377",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.name",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:371",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.priority",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:374",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.rate_limit",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:379",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.timeout",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:380",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:indexers.type",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:372",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:library_paths.default_for_movies",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:428",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:library_paths.default_for_series",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:429",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:library_paths.monitored",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:426",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:library_paths.name",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:420",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:library_paths.path",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:419",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:library_paths.scan_interval",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:427",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:library_paths.type",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:425",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:logging.format",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/logging.ex:12",
+    "owner_hint": "Mydia.Config.Schema.Logging"
+  },
+  {
+    "id": "config:logging.level",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/logging.ex:11",
+    "owner_hint": "Mydia.Config.Schema.Logging"
+  },
+  {
+    "id": "config:media.auto_search_on_add",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:128",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.completed_show_refresh_threshold_hours",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:136",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.default_season_monitoring",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:133",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.minimum_availability",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:132",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.monitor_by_default",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:134",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.movies_auto_organize",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:126",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.movies_path",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:124",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.season_refresh_threshold_hours",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:135",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.trash_retention_days",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:139",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.tv_auto_organize",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:127",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media.tv_path",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:125",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media_servers.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:399",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media_servers.name",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:397",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media_servers.token",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:401",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media_servers.type",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:398",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:media_servers.url",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:400",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:metadata.language",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/metadata.ex:13",
+    "owner_hint": "Mydia.Config.Schema.Metadata"
+  },
+  {
+    "id": "config:oban.max_age_days",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/oban.ex:12",
+    "owner_hint": "Mydia.Config.Schema.Oban"
+  },
+  {
+    "id": "config:oban.poll_interval",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/oban.ex:11",
+    "owner_hint": "Mydia.Config.Schema.Oban"
+  },
+  {
+    "id": "config:path_mappings.local_prefix",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:465",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:path_mappings.remote_prefix",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:464",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_instances.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:449",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_instances.legacy_source",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:451",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_instances.name",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:448",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_instances.plugin",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:447",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_instances.settings",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:450",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_settings.settings",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:438",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_settings.slug",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:437",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_sources.public_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:459",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugin_sources.url",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:458",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.fuel_enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:289",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.fuel_limit",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:290",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.index_public_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:313",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.index_url",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:312",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.invocation_timeout_ms",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:292",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.memory_limit_bytes",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:291",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.override_dir",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:319",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.page_http_timeout_ms",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:308",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.page_timeout_ms",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:307",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.pool_size",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:300",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.schedule_timeout_ms",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:296",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.setup_timeout_ms",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:299",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.store_max_bytes",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:304",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:plugins.store_max_keys",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:303",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:proxy.bypass",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/proxy.ex:18",
+    "owner_hint": "Mydia.Config.Schema.Proxy"
+  },
+  {
+    "id": "config:proxy.indexers",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/proxy.ex:20",
+    "owner_hint": "Mydia.Config.Schema.Proxy"
+  },
+  {
+    "id": "config:proxy.metadata",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/proxy.ex:21",
+    "owner_hint": "Mydia.Config.Schema.Proxy"
+  },
+  {
+    "id": "config:proxy.other",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/proxy.ex:22",
+    "owner_hint": "Mydia.Config.Schema.Proxy"
+  },
+  {
+    "id": "config:proxy.target",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/proxy.ex:19",
+    "owner_hint": "Mydia.Config.Schema.Proxy"
+  },
+  {
+    "id": "config:proxy.url",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/proxy.ex:17",
+    "owner_hint": "Mydia.Config.Schema.Proxy"
+  },
+  {
+    "id": "config:remote_access.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/remote_access.ex:21",
+    "owner_hint": "Mydia.Config.Schema.RemoteAccess"
+  },
+  {
+    "id": "config:remote_access.relay_urls",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/remote_access.ex:22",
+    "owner_hint": "Mydia.Config.Schema.RemoteAccess"
+  },
+  {
+    "id": "config:server.guardian_secret_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:92",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:server.host",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:88",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:server.port",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:87",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:server.secret_key_base",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:91",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:server.url_host",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:90",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:server.url_scheme",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:89",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:smart_space.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/smart_space.ex:19",
+    "owner_hint": "Mydia.Config.Schema.SmartSpace"
+  },
+  {
+    "id": "config:smart_space.grace_days",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/smart_space.ex:21",
+    "owner_hint": "Mydia.Config.Schema.SmartSpace"
+  },
+  {
+    "id": "config:smart_space.selected_users",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/smart_space.ex:23",
+    "owner_hint": "Mydia.Config.Schema.SmartSpace"
+  },
+  {
+    "id": "config:smart_space.unit",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/smart_space.ex:20",
+    "owner_hint": "Mydia.Config.Schema.SmartSpace"
+  },
+  {
+    "id": "config:smart_space.watched_by",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/smart_space.ex:22",
+    "owner_hint": "Mydia.Config.Schema.SmartSpace"
+  },
+  {
+    "id": "config:storage_backends.access_key_id",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:412",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:storage_backends.bucket",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:411",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:storage_backends.endpoint",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:409",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:storage_backends.name",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:408",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:storage_backends.path_style",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:414",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:storage_backends.region",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:410",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:storage_backends.secret_access_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:413",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:streaming.audio_language",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:235",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:streaming.hwaccel",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:274",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:streaming.hwaccel_device",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:278",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:streaming.max_transcode_height",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:218",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:streaming.prefer_default_audio_track",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:244",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:streaming.subtitle_language",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:258",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:subtitle_providers.api_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:392",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:subtitle_providers.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:388",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:subtitle_providers.name",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:386",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:subtitle_providers.password",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:391",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:subtitle_providers.priority",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:389",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:subtitle_providers.type",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:387",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:subtitle_providers.username",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:390",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:tracker_rules.grab_limit",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/tracker_rule.ex:29",
+    "owner_hint": "Mydia.Config.Schema.TrackerRule"
+  },
+  {
+    "id": "config:tracker_rules.private",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/tracker_rule.ex:28",
+    "owner_hint": "Mydia.Config.Schema.TrackerRule"
+  },
+  {
+    "id": "config:tracker_rules.query_limit",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/tracker_rule.ex:30",
+    "owner_hint": "Mydia.Config.Schema.TrackerRule"
+  },
+  {
+    "id": "config:tracker_rules.seed_ratio",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/tracker_rule.ex:26",
+    "owner_hint": "Mydia.Config.Schema.TrackerRule"
+  },
+  {
+    "id": "config:tracker_rules.seed_time",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/tracker_rule.ex:27",
+    "owner_hint": "Mydia.Config.Schema.TrackerRule"
+  },
+  {
+    "id": "config:tracker_rules.tracker",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/tracker_rule.ex:25",
+    "owner_hint": "Mydia.Config.Schema.TrackerRule"
+  },
+  {
+    "id": "config:ui.default_locale",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/ui.ex:15",
+    "owner_hint": "Mydia.Config.Schema.Ui"
+  },
+  {
+    "id": "config:upgrades.sweep_batch_size",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:203",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:upgrades.sweep_enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema.ex:200",
+    "owner_hint": "Mydia.Config.Schema"
+  },
+  {
+    "id": "config:vpn.control_port",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:34",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.enabled",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:22",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.openvpn_password",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:26",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.openvpn_user",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:25",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.port_forwarding",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:33",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.provider",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:23",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.proxy_port",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:35",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.server_cities",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:31",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.server_countries",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:29",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.server_hostnames",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:32",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.server_regions",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:30",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.type",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:24",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.wireguard_addresses",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:28",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "config:vpn.wireguard_private_key",
+    "kind": "config",
+    "source": "lib/mydia/config/schema/vpn.ex:27",
+    "owner_hint": "Mydia.Config.Schema.Vpn"
+  },
+  {
+    "id": "cron:* * * * * Mydia.Jobs.FileAnalysis",
+    "kind": "cron",
+    "source": "config/config.exs:361",
+    "owner_hint": "Mydia.Jobs.FileAnalysis"
+  },
+  {
+    "id": "cron:* * * * * Mydia.Jobs.PluginScheduler",
+    "kind": "cron",
+    "source": "config/config.exs:317",
+    "owner_hint": "Mydia.Jobs.PluginScheduler"
+  },
+  {
+    "id": "cron:*/15 * * * * Mydia.Jobs.ImportListScheduler",
+    "kind": "cron",
+    "source": "config/config.exs:332",
+    "owner_hint": "Mydia.Jobs.ImportListScheduler"
+  },
+  {
+    "id": "cron:*/15 * * * * Mydia.Jobs.LibraryScanScheduler",
+    "kind": "cron",
+    "source": "config/config.exs:334",
+    "owner_hint": "Mydia.Jobs.LibraryScanScheduler"
+  },
+  {
+    "id": "cron:*/2 * * * * Mydia.Jobs.DownloadMonitor",
+    "kind": "cron",
+    "source": "config/config.exs:319",
+    "owner_hint": "Mydia.Jobs.DownloadMonitor"
+  },
+  {
+    "id": "cron:*/30 * * * * Mydia.Jobs.MediaServerWatchedSync {\"mode\":\"all_enabled\"}",
+    "kind": "cron",
+    "source": "config/config.exs:355",
+    "owner_hint": "Mydia.Jobs.MediaServerWatchedSync"
+  },
+  {
+    "id": "cron:*/30 * * * * Mydia.Jobs.TVShowSearch {\"mode\":\"all_monitored\"}",
+    "kind": "cron",
+    "source": "config/config.exs:323",
+    "owner_hint": "Mydia.Jobs.TVShowSearch"
+  },
+  {
+    "id": "cron:*/5 * * * * Mydia.Jobs.ExtraClassification",
+    "kind": "cron",
+    "source": "config/config.exs:365",
+    "owner_hint": "Mydia.Jobs.ExtraClassification"
+  },
+  {
+    "id": "cron:*/5 * * * * Mydia.Jobs.SegmentDetectionScheduler",
+    "kind": "cron",
+    "source": "config/config.exs:337",
+    "owner_hint": "Mydia.Jobs.SegmentDetectionScheduler"
+  },
+  {
+    "id": "cron:0 * * * * Mydia.Jobs.MovieSearch {\"mode\":\"all_monitored\"}",
+    "kind": "cron",
+    "source": "config/config.exs:321",
+    "owner_hint": "Mydia.Jobs.MovieSearch"
+  },
+  {
+    "id": "cron:0 1 * * * Mydia.Jobs.UpgradeSweep",
+    "kind": "cron",
+    "source": "config/config.exs:375",
+    "owner_hint": "Mydia.Jobs.UpgradeSweep"
+  },
+  {
+    "id": "cron:0 2 * * 0 Mydia.Jobs.EventCleanup",
+    "kind": "cron",
+    "source": "config/config.exs:325",
+    "owner_hint": "Mydia.Jobs.EventCleanup"
+  },
+  {
+    "id": "cron:0 3 * * * Mydia.Jobs.DefinitionSync",
+    "kind": "cron",
+    "source": "config/config.exs:327",
+    "owner_hint": "Mydia.Jobs.DefinitionSync"
+  },
+  {
+    "id": "cron:0 4 * * * Mydia.Jobs.SyncRunCleanup",
+    "kind": "cron",
+    "source": "config/config.exs:353",
+    "owner_hint": "Mydia.Jobs.SyncRunCleanup"
+  },
+  {
+    "id": "cron:0 5 * * * Mydia.Jobs.TrashCleanup",
+    "kind": "cron",
+    "source": "config/config.exs:349",
+    "owner_hint": "Mydia.Jobs.TrashCleanup"
+  },
+  {
+    "id": "cron:0 5 * * 0 Mydia.Jobs.MetadataRefresh {\"refresh_all\":true}",
+    "kind": "cron",
+    "source": "config/config.exs:339",
+    "owner_hint": "Mydia.Jobs.MetadataRefresh"
+  },
+  {
+    "id": "cron:0 6 * * 1 Mydia.Jobs.UpdateCheck",
+    "kind": "cron",
+    "source": "config/config.exs:370",
+    "owner_hint": "Mydia.Jobs.UpdateCheck"
+  },
+  {
+    "id": "cron:0 7 * * * Mydia.Jobs.PluginUpdateCheck",
+    "kind": "cron",
+    "source": "config/config.exs:367",
+    "owner_hint": "Mydia.Jobs.PluginUpdateCheck"
+  },
+  {
+    "id": "cron:15 5 * * * Mydia.Jobs.MetadataBackfill",
+    "kind": "cron",
+    "source": "config/config.exs:347",
+    "owner_hint": "Mydia.Jobs.MetadataBackfill"
+  },
+  {
+    "id": "cron:30 0 * * * Mydia.Jobs.AiringEpisodeRefresh {\"scope\":\"all\"}",
+    "kind": "cron",
+    "source": "config/config.exs:344",
+    "owner_hint": "Mydia.Jobs.AiringEpisodeRefresh"
+  },
+  {
+    "id": "cron:30 4 * * * Mydia.Jobs.PluginLogCleanup",
+    "kind": "cron",
+    "source": "config/config.exs:372",
+    "owner_hint": "Mydia.Jobs.PluginLogCleanup"
+  },
+  {
+    "id": "cron:30 5 * * * Mydia.Jobs.BlacklistCleanup",
+    "kind": "cron",
+    "source": "config/config.exs:357",
+    "owner_hint": "Mydia.Jobs.BlacklistCleanup"
+  },
+  {
+    "id": "cron:30 5 * * * Mydia.Jobs.SmartSpaceCleanup",
+    "kind": "cron",
+    "source": "config/config.exs:351",
+    "owner_hint": "Mydia.Jobs.SmartSpaceCleanup"
+  },
+  {
+    "id": "cron:30 6,12,18 * * * Mydia.Jobs.AiringEpisodeRefresh {\"scope\":\"hot\"}",
+    "kind": "cron",
+    "source": "config/config.exs:345",
+    "owner_hint": "Mydia.Jobs.AiringEpisodeRefresh"
+  },
+  {
+    "id": "cron:45 * * * * Mydia.Jobs.CardigannHealthCheck",
+    "kind": "cron",
+    "source": "config/config.exs:330",
+    "owner_hint": "Mydia.Jobs.CardigannHealthCheck"
+  },
+  {
+    "id": "cron:45 4 * * * Mydia.Jobs.IndexerStatsCleanup",
+    "kind": "cron",
+    "source": "config/config.exs:359",
+    "owner_hint": "Mydia.Jobs.IndexerStatsCleanup"
+  },
+  {
+    "id": "cron:5 0 * * * Mydia.Jobs.LibraryRevisionClock",
+    "kind": "cron",
+    "source": "config/config.exs:377",
+    "owner_hint": "Mydia.Jobs.LibraryRevisionClock"
+  },
+  {
+    "id": "gql:AccessToken.expiresAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1035",
+    "owner_hint": "AccessToken"
+  },
+  {
+    "id": "gql:AccessToken.token",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1032",
+    "owner_hint": "AccessToken"
+  },
+  {
+    "id": "gql:ApiKey.expiresAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1056",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:ApiKey.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1041",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:ApiKey.insertedAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1062",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:ApiKey.keyPrefix",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1047",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:ApiKey.lastUsedAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1053",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:ApiKey.name",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1044",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:ApiKey.permissions",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1050",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:ApiKey.revokedAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1059",
+    "owner_hint": "ApiKey"
+  },
+  {
+    "id": "gql:Artwork.backdropUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:673",
+    "owner_hint": "Artwork"
+  },
+  {
+    "id": "gql:Artwork.posterUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:670",
+    "owner_hint": "Artwork"
+  },
+  {
+    "id": "gql:Artwork.thumbnailUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:676",
+    "owner_hint": "Artwork"
+  },
+  {
+    "id": "gql:AudioLanguagePreferenceResult.language",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1338",
+    "owner_hint": "AudioLanguagePreferenceResult"
+  },
+  {
+    "id": "gql:AudioLanguagePreferenceResult.mediaItemId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1335",
+    "owner_hint": "AudioLanguagePreferenceResult"
+  },
+  {
+    "id": "gql:AudioLanguagePreferenceResult.preferredAudioLanguages",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1341",
+    "owner_hint": "AudioLanguagePreferenceResult"
+  },
+  {
+    "id": "gql:CalendarEntry.airDate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1526",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.artwork",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1544",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.episodeNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1535",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.files",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1546",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1520",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.kind",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1523",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.mediaItemId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1538",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.mediaItemTitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1541",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.seasonNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1532",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CalendarEntry.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1529",
+    "owner_hint": "CalendarEntry"
+  },
+  {
+    "id": "gql:CancelDownloadResult.success",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1272",
+    "owner_hint": "CancelDownloadResult"
+  },
+  {
+    "id": "gql:CastMember.character",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:403",
+    "owner_hint": "CastMember"
+  },
+  {
+    "id": "gql:CastMember.name",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:402",
+    "owner_hint": "CastMember"
+  },
+  {
+    "id": "gql:CastMember.profileUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:404",
+    "owner_hint": "CastMember"
+  },
+  {
+    "id": "gql:ClaimCode.code",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1173",
+    "owner_hint": "ClaimCode"
+  },
+  {
+    "id": "gql:ClaimCode.expiresAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1176",
+    "owner_hint": "ClaimCode"
+  },
+  {
+    "id": "gql:ClaimCode.relayRegistered",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1179",
+    "owner_hint": "ClaimCode"
+  },
+  {
+    "id": "gql:Collection.description",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:381",
+    "owner_hint": "Collection"
+  },
+  {
+    "id": "gql:Collection.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:379",
+    "owner_hint": "Collection"
+  },
+  {
+    "id": "gql:Collection.itemCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:384",
+    "owner_hint": "Collection"
+  },
+  {
+    "id": "gql:Collection.name",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:380",
+    "owner_hint": "Collection"
+  },
+  {
+    "id": "gql:Collection.posterPaths",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:385",
+    "owner_hint": "Collection"
+  },
+  {
+    "id": "gql:Collection.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:382",
+    "owner_hint": "Collection"
+  },
+  {
+    "id": "gql:Collection.visibility",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:383",
+    "owner_hint": "Collection"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.artwork",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:296",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.episodeNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:316",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.files",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:306",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:290",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.imdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:324",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.lastActivityAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:303",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.progress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:298",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.seasonNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:314",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.showId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:309",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.showTitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:312",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.state",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:300",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:294",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.tmdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:318",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.tvdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:321",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:ContinueWatchingItem.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:292",
+    "owner_hint": "ContinueWatchingItem"
+  },
+  {
+    "id": "gql:CreateApiKeyResult.apiKey",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1068",
+    "owner_hint": "CreateApiKeyResult"
+  },
+  {
+    "id": "gql:CreateApiKeyResult.key",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1071",
+    "owner_hint": "CreateApiKeyResult"
+  },
+  {
+    "id": "gql:DownloadJobStatus.error",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1263",
+    "owner_hint": "DownloadJobStatus"
+  },
+  {
+    "id": "gql:DownloadJobStatus.fileSize",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1266",
+    "owner_hint": "DownloadJobStatus"
+  },
+  {
+    "id": "gql:DownloadJobStatus.jobId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1254",
+    "owner_hint": "DownloadJobStatus"
+  },
+  {
+    "id": "gql:DownloadJobStatus.progress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1260",
+    "owner_hint": "DownloadJobStatus"
+  },
+  {
+    "id": "gql:DownloadJobStatus.status",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1257",
+    "owner_hint": "DownloadJobStatus"
+  },
+  {
+    "id": "gql:DownloadOption.actualSize",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1233",
+    "owner_hint": "DownloadOption"
+  },
+  {
+    "id": "gql:DownloadOption.estimatedSize",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1224",
+    "owner_hint": "DownloadOption"
+  },
+  {
+    "id": "gql:DownloadOption.label",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1221",
+    "owner_hint": "DownloadOption"
+  },
+  {
+    "id": "gql:DownloadOption.resolution",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1218",
+    "owner_hint": "DownloadOption"
+  },
+  {
+    "id": "gql:DownloadOption.transcodeProgress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1230",
+    "owner_hint": "DownloadOption"
+  },
+  {
+    "id": "gql:DownloadOption.transcodeStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1227",
+    "owner_hint": "DownloadOption"
+  },
+  {
+    "id": "gql:Episode.airDate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:613",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.ancestors",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:603",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.children",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:601",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.episodeNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:609",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.files",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:626",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.hasFile",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:635",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:597",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.isPlayable",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:605",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.monitored",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:615",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.overview",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:617",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.parent",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:599",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.progress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:629",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.runtime",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:620",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.seasonNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:607",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.show",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:638",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.thumbnailUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:623",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:611",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:Episode.watchStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:632",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "gql:LibraryPath.ancestors",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:965",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.autoImport",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:987",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.autoOrganize",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:984",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.autoRename",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:993",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.children",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:963",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:959",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.isPlayable",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:967",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.lastScanAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:981",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.monitored",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:975",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.parent",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:961",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.path",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:969",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.scanInterval",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:978",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.tvMetadataSource",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:996",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:972",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LibraryPath.writeNfo",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:990",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "gql:LoginInput.deviceId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1083",
+    "owner_hint": "LoginInput"
+  },
+  {
+    "id": "gql:LoginInput.deviceName",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1086",
+    "owner_hint": "LoginInput"
+  },
+  {
+    "id": "gql:LoginInput.password",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1080",
+    "owner_hint": "LoginInput"
+  },
+  {
+    "id": "gql:LoginInput.platform",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1089",
+    "owner_hint": "LoginInput"
+  },
+  {
+    "id": "gql:LoginInput.username",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1077",
+    "owner_hint": "LoginInput"
+  },
+  {
+    "id": "gql:LoginResult.challengeToken",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1116",
+    "owner_hint": "LoginResult"
+  },
+  {
+    "id": "gql:LoginResult.expiresIn",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1110",
+    "owner_hint": "LoginResult"
+  },
+  {
+    "id": "gql:LoginResult.token",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1104",
+    "owner_hint": "LoginResult"
+  },
+  {
+    "id": "gql:LoginResult.totpRequired",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1113",
+    "owner_hint": "LoginResult"
+  },
+  {
+    "id": "gql:LoginResult.user",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1107",
+    "owner_hint": "LoginResult"
+  },
+  {
+    "id": "gql:MediaFile.audioCodec",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:781",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.bitrate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:796",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.codec",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:778",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.container",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:808",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.directPlaySupported",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:817",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.directPlayUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:833",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.directory",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:805",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.dolbyVisionBlCompatId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:790",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.dolbyVisionProfile",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:787",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.duration",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:811",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.externalSubtitles",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:814",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.fileName",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:802",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.hdrFormat",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:784",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:772",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.preferredSubtitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:839",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.resolution",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:775",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.segments",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:846",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.size",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:793",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.streamUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:830",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.streams",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:799",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaFile.subtitles",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:836",
+    "owner_hint": "MediaFile"
+  },
+  {
+    "id": "gql:MediaSegment.endMs",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:864",
+    "owner_hint": "MediaSegment"
+  },
+  {
+    "id": "gql:MediaSegment.startMs",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:861",
+    "owner_hint": "MediaSegment"
+  },
+  {
+    "id": "gql:MediaSegment.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:858",
+    "owner_hint": "MediaSegment"
+  },
+  {
+    "id": "gql:MediaStream.aspectRatio",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:758",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.bitDepth",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:747",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.bitrate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:727",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.channelLayout",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:763",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.channels",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:761",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.codec",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:709",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.codecLong",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:712",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.colorPrimaries",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:753",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.colorSpace",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:749",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.colorTransfer",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:751",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.dolbyVisionProfile",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:755",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.frameRate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:742",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.height",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:740",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.index",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:704",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.isCommentary",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:736",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.isDefault",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:730",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.isForced",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:732",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.isHearingImpaired",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:734",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.language",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:721",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.level",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:718",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.pixelFormat",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:745",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.profile",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:715",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.sampleRate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:766",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:724",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:707",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaStream.width",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:738",
+    "owner_hint": "MediaStream"
+  },
+  {
+    "id": "gql:MediaToken.expiresAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1023",
+    "owner_hint": "MediaToken"
+  },
+  {
+    "id": "gql:MediaToken.permissions",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1026",
+    "owner_hint": "MediaToken"
+  },
+  {
+    "id": "gql:MediaToken.token",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1020",
+    "owner_hint": "MediaToken"
+  },
+  {
+    "id": "gql:Movie.addedAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:435",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.ancestors",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:415",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.artwork",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:461",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.cast",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:452",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.category",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:431",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.children",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:413",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.contentRating",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:446",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.files",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:464",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.genres",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:443",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:409",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.imdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:429",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.isFavorite",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:473",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.isPlayable",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:417",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.monitored",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:433",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.originalTitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:421",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.overview",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:437",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.parent",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:411",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.progress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:467",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.rating",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:458",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.runtime",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:440",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.similar",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:455",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:419",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.tmdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:425",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.trailerUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:449",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.tvdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:427",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.watchStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:470",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:Movie.year",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:423",
+    "owner_hint": "Movie"
+  },
+  {
+    "id": "gql:MovieConnection.edges",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:650",
+    "owner_hint": "MovieConnection"
+  },
+  {
+    "id": "gql:MovieConnection.pageInfo",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:651",
+    "owner_hint": "MovieConnection"
+  },
+  {
+    "id": "gql:MovieConnection.totalCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:652",
+    "owner_hint": "MovieConnection"
+  },
+  {
+    "id": "gql:MovieEdge.cursor",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:645",
+    "owner_hint": "MovieEdge"
+  },
+  {
+    "id": "gql:MovieEdge.node",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:644",
+    "owner_hint": "MovieEdge"
+  },
+  {
+    "id": "gql:Mutation.cancelDownloadJob",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:245",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.createApiKey",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:145",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.deleteApiKey",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:151",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.downloadJobStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:239",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.downloadOptions",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:218",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.downloadSubtitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:251",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.endStreamingSession",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:215",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.generateClaimCode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:142",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.login",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:154",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.markEpisodeUnwatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:118",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.markEpisodeWatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:115",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.markEpisodesUpToWatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:127",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.markMovieUnwatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:112",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.markMovieWatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:109",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.markSeasonUnwatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:124",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.markSeasonWatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:121",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.prepareDownload",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:227",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.refreshAccessToken",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:139",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.refreshMediaToken",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:136",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.registerDeviceNode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:163",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.removeFromContinueWatching",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:133",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.revokeApiKey",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:148",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.revokeDevice",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:160",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.setAudioLanguagePreference",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:185",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.setSubtitleOffset",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:254",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.setSubtitlePreference",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:194",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.startStreamingSession",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:166",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.toggleFavorite",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:130",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.updateEpisodeProgress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:106",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.updateMovieProgress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:103",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Mutation.verifyTotp",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:157",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "gql:Node.ancestors",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:268",
+    "owner_hint": "Node"
+  },
+  {
+    "id": "gql:Node.children",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:266",
+    "owner_hint": "Node"
+  },
+  {
+    "id": "gql:Node.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:260",
+    "owner_hint": "Node"
+  },
+  {
+    "id": "gql:Node.isPlayable",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:271",
+    "owner_hint": "Node"
+  },
+  {
+    "id": "gql:Node.parent",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:263",
+    "owner_hint": "Node"
+  },
+  {
+    "id": "gql:NodeConnection.edges",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:283",
+    "owner_hint": "NodeConnection"
+  },
+  {
+    "id": "gql:NodeConnection.pageInfo",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:284",
+    "owner_hint": "NodeConnection"
+  },
+  {
+    "id": "gql:NodeConnection.totalCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:285",
+    "owner_hint": "NodeConnection"
+  },
+  {
+    "id": "gql:NodeEdge.cursor",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:278",
+    "owner_hint": "NodeEdge"
+  },
+  {
+    "id": "gql:NodeEdge.node",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:277",
+    "owner_hint": "NodeEdge"
+  },
+  {
+    "id": "gql:PageInfo.endCursor",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:901",
+    "owner_hint": "PageInfo"
+  },
+  {
+    "id": "gql:PageInfo.hasNextPage",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:898",
+    "owner_hint": "PageInfo"
+  },
+  {
+    "id": "gql:PageInfo.hasPreviousPage",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:899",
+    "owner_hint": "PageInfo"
+  },
+  {
+    "id": "gql:PageInfo.startCursor",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:900",
+    "owner_hint": "PageInfo"
+  },
+  {
+    "id": "gql:PrepareDownloadResult.fileSize",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1248",
+    "owner_hint": "PrepareDownloadResult"
+  },
+  {
+    "id": "gql:PrepareDownloadResult.jobId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1239",
+    "owner_hint": "PrepareDownloadResult"
+  },
+  {
+    "id": "gql:PrepareDownloadResult.progress",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1245",
+    "owner_hint": "PrepareDownloadResult"
+  },
+  {
+    "id": "gql:PrepareDownloadResult.status",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1242",
+    "owner_hint": "PrepareDownloadResult"
+  },
+  {
+    "id": "gql:Progress.durationSeconds",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:873",
+    "owner_hint": "Progress"
+  },
+  {
+    "id": "gql:Progress.lastWatchedAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:882",
+    "owner_hint": "Progress"
+  },
+  {
+    "id": "gql:Progress.percentage",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:876",
+    "owner_hint": "Progress"
+  },
+  {
+    "id": "gql:Progress.positionSeconds",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:870",
+    "owner_hint": "Progress"
+  },
+  {
+    "id": "gql:Progress.watched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:879",
+    "owner_hint": "Progress"
+  },
+  {
+    "id": "gql:Query.apiKeys",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:52",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.calendar",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:98",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.collection",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:67",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.collectionItems",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:70",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.collections",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:64",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.continueWatching",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:31",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.devices",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:55",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.episode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:19",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.favorites",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:43",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.libraries",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:10",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.movie",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:13",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.movies",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:22",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.node",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:7",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.recentlyAdded",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:34",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.remoteAccessStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:58",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.search",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:49",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.seasonEpisodes",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:28",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.serverCompatibility",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:95",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.streamingCandidates",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:61",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.subtitleContent",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:81",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.subtitleSearch",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:73",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.subtitleTrackSettings",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:89",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.trendingInLibrary",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:37",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.tvShow",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:16",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.tvShows",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:25",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.unwatched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:46",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:Query.upNext",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:40",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.addedAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:340",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.artwork",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:338",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:330",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.imdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:357",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.latestEpisodeNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:348",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.latestSeasonNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:345",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.newEpisodeCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:342",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:334",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.tmdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:351",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.trendingRank",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:360",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.tvdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:354",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:332",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.watchStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:363",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RecentlyAddedItem.year",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:336",
+    "owner_hint": "RecentlyAddedItem"
+  },
+  {
+    "id": "gql:RemoteAccessStatus.connectedPeers",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1191",
+    "owner_hint": "RemoteAccessStatus"
+  },
+  {
+    "id": "gql:RemoteAccessStatus.enabled",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1185",
+    "owner_hint": "RemoteAccessStatus"
+  },
+  {
+    "id": "gql:RemoteAccessStatus.endpointAddr",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1188",
+    "owner_hint": "RemoteAccessStatus"
+  },
+  {
+    "id": "gql:RemoteDevice.createdAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1155",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoteDevice.deviceName",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1140",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoteDevice.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1137",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoteDevice.isRevoked",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1152",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoteDevice.lastSeenAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1146",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoteDevice.nodeId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1158",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoteDevice.online",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1149",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoteDevice.platform",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1143",
+    "owner_hint": "RemoteDevice"
+  },
+  {
+    "id": "gql:RemoveFromContinueWatchingResult.mediaItemId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1011",
+    "owner_hint": "RemoveFromContinueWatchingResult"
+  },
+  {
+    "id": "gql:RemoveFromContinueWatchingResult.removed",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1014",
+    "owner_hint": "RemoveFromContinueWatchingResult"
+  },
+  {
+    "id": "gql:RevokeDeviceResult.device",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1167",
+    "owner_hint": "RevokeDeviceResult"
+  },
+  {
+    "id": "gql:RevokeDeviceResult.success",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1164",
+    "owner_hint": "RevokeDeviceResult"
+  },
+  {
+    "id": "gql:SearchResult.artwork",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:914",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.episodeNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:925",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:906",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.imdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:937",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.parentId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:928",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.score",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:916",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.seasonNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:922",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.subtitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:919",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:910",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.tmdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:931",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.tvdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:934",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:908",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResult.year",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:912",
+    "owner_hint": "SearchResult"
+  },
+  {
+    "id": "gql:SearchResults.sections",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:953",
+    "owner_hint": "SearchResults"
+  },
+  {
+    "id": "gql:SearchResults.totalCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:954",
+    "owner_hint": "SearchResults"
+  },
+  {
+    "id": "gql:SearchSection.results",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:945",
+    "owner_hint": "SearchSection"
+  },
+  {
+    "id": "gql:SearchSection.totalCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:947",
+    "owner_hint": "SearchSection"
+  },
+  {
+    "id": "gql:SearchSection.type",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:943",
+    "owner_hint": "SearchSection"
+  },
+  {
+    "id": "gql:Season.airedEpisodeCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:584",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.ancestors",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:576",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.children",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:574",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.episodeCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:582",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.episodes",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:591",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.hasFiles",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:586",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:569",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.isPlayable",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:578",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.parent",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:572",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.seasonNumber",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:580",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:Season.watchStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:588",
+    "owner_hint": "Season"
+  },
+  {
+    "id": "gql:ServerCompatibility.instanceId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1514",
+    "owner_hint": "ServerCompatibility"
+  },
+  {
+    "id": "gql:ServerCompatibility.minPlayerVersion",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1508",
+    "owner_hint": "ServerCompatibility"
+  },
+  {
+    "id": "gql:ServerCompatibility.recommendedPlayerVersion",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1511",
+    "owner_hint": "ServerCompatibility"
+  },
+  {
+    "id": "gql:ServerCompatibility.version",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1505",
+    "owner_hint": "ServerCompatibility"
+  },
+  {
+    "id": "gql:ShowNextUp.episode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:479",
+    "owner_hint": "ShowNextUp"
+  },
+  {
+    "id": "gql:ShowNextUp.progressState",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:481",
+    "owner_hint": "ShowNextUp"
+  },
+  {
+    "id": "gql:SortInput.direction",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:890",
+    "owner_hint": "SortInput"
+  },
+  {
+    "id": "gql:SortInput.field",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:888",
+    "owner_hint": "SortInput"
+  },
+  {
+    "id": "gql:SortInput.seed",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:892",
+    "owner_hint": "SortInput"
+  },
+  {
+    "id": "gql:StreamingCandidate.audioCodec",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1290",
+    "owner_hint": "StreamingCandidate"
+  },
+  {
+    "id": "gql:StreamingCandidate.container",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1284",
+    "owner_hint": "StreamingCandidate"
+  },
+  {
+    "id": "gql:StreamingCandidate.mime",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1281",
+    "owner_hint": "StreamingCandidate"
+  },
+  {
+    "id": "gql:StreamingCandidate.strategy",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1278",
+    "owner_hint": "StreamingCandidate"
+  },
+  {
+    "id": "gql:StreamingCandidate.videoCodec",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1287",
+    "owner_hint": "StreamingCandidate"
+  },
+  {
+    "id": "gql:StreamingCandidatesResult.candidates",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1393",
+    "owner_hint": "StreamingCandidatesResult"
+  },
+  {
+    "id": "gql:StreamingCandidatesResult.fileId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1390",
+    "owner_hint": "StreamingCandidatesResult"
+  },
+  {
+    "id": "gql:StreamingCandidatesResult.metadata",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1396",
+    "owner_hint": "StreamingCandidatesResult"
+  },
+  {
+    "id": "gql:StreamingMetadata.bitrate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1305",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.container",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1326",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.dolbyVisionBlCompatId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1317",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.dolbyVisionProfile",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1314",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.duration",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1296",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.hdrFormat",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1311",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.height",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1302",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.originalAudioCodec",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1323",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.originalCodec",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1320",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.preferredAudioLanguages",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1329",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.resolution",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1308",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingMetadata.width",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1299",
+    "owner_hint": "StreamingMetadata"
+  },
+  {
+    "id": "gql:StreamingSessionResult.duration",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1200",
+    "owner_hint": "StreamingSessionResult"
+  },
+  {
+    "id": "gql:StreamingSessionResult.maxBitrate",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1206",
+    "owner_hint": "StreamingSessionResult"
+  },
+  {
+    "id": "gql:StreamingSessionResult.maxHeight",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1209",
+    "owner_hint": "StreamingSessionResult"
+  },
+  {
+    "id": "gql:StreamingSessionResult.playlistMode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1212",
+    "owner_hint": "StreamingSessionResult"
+  },
+  {
+    "id": "gql:StreamingSessionResult.sessionId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1197",
+    "owner_hint": "StreamingSessionResult"
+  },
+  {
+    "id": "gql:StreamingSessionResult.startPosition",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1203",
+    "owner_hint": "StreamingSessionResult"
+  },
+  {
+    "id": "gql:SubtitleCandidate.downloadCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1448",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.format",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1444",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.hashMatch",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1452",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.hearingImpaired",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1450",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.language",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1438",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.providerName",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1457",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.rating",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1446",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.releaseName",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1441",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.score",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1455",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitleCandidate.token",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1435",
+    "owner_hint": "SubtitleCandidate"
+  },
+  {
+    "id": "gql:SubtitlePreference.forced",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1369",
+    "owner_hint": "SubtitlePreference"
+  },
+  {
+    "id": "gql:SubtitlePreference.hearingImpaired",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1372",
+    "owner_hint": "SubtitlePreference"
+  },
+  {
+    "id": "gql:SubtitlePreference.language",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1366",
+    "owner_hint": "SubtitlePreference"
+  },
+  {
+    "id": "gql:SubtitlePreference.mode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1364",
+    "owner_hint": "SubtitlePreference"
+  },
+  {
+    "id": "gql:SubtitlePreference.trackTitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1375",
+    "owner_hint": "SubtitlePreference"
+  },
+  {
+    "id": "gql:SubtitlePreferenceResult.mediaItemId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1381",
+    "owner_hint": "SubtitlePreferenceResult"
+  },
+  {
+    "id": "gql:SubtitlePreferenceResult.preference",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1384",
+    "owner_hint": "SubtitlePreferenceResult"
+  },
+  {
+    "id": "gql:SubtitleProviderStatus.error",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1468",
+    "owner_hint": "SubtitleProviderStatus"
+  },
+  {
+    "id": "gql:SubtitleProviderStatus.name",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1462",
+    "owner_hint": "SubtitleProviderStatus"
+  },
+  {
+    "id": "gql:SubtitleProviderStatus.quotaRemaining",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1464",
+    "owner_hint": "SubtitleProviderStatus"
+  },
+  {
+    "id": "gql:SubtitleProviderStatus.quotaTotal",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1466",
+    "owner_hint": "SubtitleProviderStatus"
+  },
+  {
+    "id": "gql:SubtitleSearchPayload.providers",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1475",
+    "owner_hint": "SubtitleSearchPayload"
+  },
+  {
+    "id": "gql:SubtitleSearchPayload.results",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1474",
+    "owner_hint": "SubtitleSearchPayload"
+  },
+  {
+    "id": "gql:SubtitleTrack.content",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1426",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.deliverable",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1417",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.embedded",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1414",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.forced",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1420",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.format",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1411",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.hearingImpaired",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1423",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.language",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1405",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1408",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.trackId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1402",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrack.url",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1429",
+    "owner_hint": "SubtitleTrack"
+  },
+  {
+    "id": "gql:SubtitleTrackSetting.offsetMs",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1492",
+    "owner_hint": "SubtitleTrackSetting"
+  },
+  {
+    "id": "gql:SubtitleTrackSetting.trackRef",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1489",
+    "owner_hint": "SubtitleTrackSetting"
+  },
+  {
+    "id": "gql:ToggleFavoriteResult.isFavorite",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1002",
+    "owner_hint": "ToggleFavoriteResult"
+  },
+  {
+    "id": "gql:ToggleFavoriteResult.mediaItemId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1005",
+    "owner_hint": "ToggleFavoriteResult"
+  },
+  {
+    "id": "gql:TvShow.addedAt",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:513",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.ancestors",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:493",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.artwork",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:539",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.cast",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:530",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.category",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:509",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.children",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:491",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.contentRating",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:524",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.episodeCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:548",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.genres",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:521",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:487",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.imdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:507",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.isFavorite",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:560",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.isPlayable",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:495",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.metadataSource",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:563",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.monitored",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:511",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.nextEpisode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:554",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.nextUp",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:557",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.originalTitle",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:499",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.overview",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:515",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.parent",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:489",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.rating",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:536",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.seasonCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:545",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.seasons",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:542",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.similar",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:533",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.status",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:518",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.title",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:497",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.tmdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:503",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.trailerUrl",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:527",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.tvdbId",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:505",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.watchStatus",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:551",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShow.year",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:501",
+    "owner_hint": "TvShow"
+  },
+  {
+    "id": "gql:TvShowConnection.edges",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:663",
+    "owner_hint": "TvShowConnection"
+  },
+  {
+    "id": "gql:TvShowConnection.pageInfo",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:664",
+    "owner_hint": "TvShowConnection"
+  },
+  {
+    "id": "gql:TvShowConnection.totalCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:665",
+    "owner_hint": "TvShowConnection"
+  },
+  {
+    "id": "gql:TvShowEdge.cursor",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:658",
+    "owner_hint": "TvShowEdge"
+  },
+  {
+    "id": "gql:TvShowEdge.node",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:657",
+    "owner_hint": "TvShowEdge"
+  },
+  {
+    "id": "gql:UpNextItem.episode",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:369",
+    "owner_hint": "UpNextItem"
+  },
+  {
+    "id": "gql:UpNextItem.progressState",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:373",
+    "owner_hint": "UpNextItem"
+  },
+  {
+    "id": "gql:UpNextItem.show",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:371",
+    "owner_hint": "UpNextItem"
+  },
+  {
+    "id": "gql:User.displayName",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1131",
+    "owner_hint": "User"
+  },
+  {
+    "id": "gql:User.email",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1128",
+    "owner_hint": "User"
+  },
+  {
+    "id": "gql:User.id",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1122",
+    "owner_hint": "User"
+  },
+  {
+    "id": "gql:User.username",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1125",
+    "owner_hint": "User"
+  },
+  {
+    "id": "gql:VerifyTotpInput.challengeToken",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1095",
+    "owner_hint": "VerifyTotpInput"
+  },
+  {
+    "id": "gql:VerifyTotpInput.code",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:1098",
+    "owner_hint": "VerifyTotpInput"
+  },
+  {
+    "id": "gql:WatchStatus.percentage",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:393",
+    "owner_hint": "WatchStatus"
+  },
+  {
+    "id": "gql:WatchStatus.unwatchedEpisodeCount",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:396",
+    "owner_hint": "WatchStatus"
+  },
+  {
+    "id": "gql:WatchStatus.watched",
+    "kind": "gql",
+    "source": "priv/graphql/schema.graphql:390",
+    "owner_hint": "WatchStatus"
+  },
+  {
+    "id": "integration:download_client:blackhole",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/blackhole.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Blackhole"
+  },
+  {
+    "id": "integration:download_client:debrid",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/debrid.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Debrid"
+  },
+  {
+    "id": "integration:download_client:nzbget",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/nzbget.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Nzbget"
+  },
+  {
+    "id": "integration:download_client:qbittorrent",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/qbittorrent.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.QBittorrent"
+  },
+  {
+    "id": "integration:download_client:rqbit",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/rqbit.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Rqbit"
+  },
+  {
+    "id": "integration:download_client:rtorrent",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/rtorrent.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Rtorrent"
+  },
+  {
+    "id": "integration:download_client:sabnzbd",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/sabnzbd.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Sabnzbd"
+  },
+  {
+    "id": "integration:download_client:transmission",
+    "kind": "integration",
+    "source": "lib/mydia/downloads/client/transmission.ex:1",
+    "owner_hint": "Mydia.Downloads.Client.Transmission"
+  },
+  {
+    "id": "integration:indexer:cardigann",
+    "kind": "integration",
+    "source": "lib/mydia/indexers/adapter/cardigann.ex:1",
+    "owner_hint": "Mydia.Indexers.Adapter.Cardigann"
+  },
+  {
+    "id": "integration:indexer:jackett",
+    "kind": "integration",
+    "source": "lib/mydia/indexers/adapter/jackett.ex:1",
+    "owner_hint": "Mydia.Indexers.Adapter.Jackett"
+  },
+  {
+    "id": "integration:indexer:newznab",
+    "kind": "integration",
+    "source": "lib/mydia/indexers/adapter/newznab.ex:1",
+    "owner_hint": "Mydia.Indexers.Adapter.Newznab"
+  },
+  {
+    "id": "integration:indexer:prowlarr",
+    "kind": "integration",
+    "source": "lib/mydia/indexers/adapter/prowlarr.ex:1",
+    "owner_hint": "Mydia.Indexers.Adapter.Prowlarr"
+  },
+  {
+    "id": "integration:metadata:relay",
+    "kind": "integration",
+    "source": "lib/mydia/metadata/provider/relay.ex:1",
+    "owner_hint": "Mydia.Metadata.Provider.Relay"
+  },
+  {
+    "id": "integration:subtitle:gestdown",
+    "kind": "integration",
+    "source": "lib/mydia/subtitles/provider/gestdown.ex:1",
+    "owner_hint": "Mydia.Subtitles.Provider.Gestdown"
+  },
+  {
+    "id": "integration:subtitle:open_subtitles",
+    "kind": "integration",
+    "source": "lib/mydia/subtitles/provider/open_subtitles.ex:1",
+    "owner_hint": "Mydia.Subtitles.Provider.OpenSubtitles"
+  },
+  {
+    "id": "integration:subtitle:relay",
+    "kind": "integration",
+    "source": "lib/mydia/subtitles/provider/relay.ex:1",
+    "owner_hint": "Mydia.Subtitles.Provider.Relay"
+  },
+  {
+    "id": "integration:subtitle:sub_dl",
+    "kind": "integration",
+    "source": "lib/mydia/subtitles/provider/sub_dl.ex:1",
+    "owner_hint": "Mydia.Subtitles.Provider.SubDL"
+  },
+  {
+    "id": "job:Mydia.Jobs.AiringEpisodeRefresh",
+    "kind": "job",
+    "source": "lib/mydia/jobs/airing_episode_refresh.ex:20",
+    "owner_hint": "Mydia.Jobs.AiringEpisodeRefresh"
+  },
+  {
+    "id": "job:Mydia.Jobs.ApplyImportCandidates",
+    "kind": "job",
+    "source": "lib/mydia/jobs/apply_import_candidates.ex:35",
+    "owner_hint": "Mydia.Jobs.ApplyImportCandidates"
+  },
+  {
+    "id": "job:Mydia.Jobs.BlacklistCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/blacklist_cleanup.ex:12",
+    "owner_hint": "Mydia.Jobs.BlacklistCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.CardigannHealthCheck",
+    "kind": "job",
+    "source": "lib/mydia/jobs/cardigann_health_check.ex:21",
+    "owner_hint": "Mydia.Jobs.CardigannHealthCheck"
+  },
+  {
+    "id": "job:Mydia.Jobs.ContentRatingAgeBackfill",
+    "kind": "job",
+    "source": "lib/mydia/jobs/content_rating_age_backfill.ex:23",
+    "owner_hint": "Mydia.Jobs.ContentRatingAgeBackfill"
+  },
+  {
+    "id": "job:Mydia.Jobs.ContentRatingFetch",
+    "kind": "job",
+    "source": "lib/mydia/jobs/content_rating_fetch.ex:17",
+    "owner_hint": "Mydia.Jobs.ContentRatingFetch"
+  },
+  {
+    "id": "job:Mydia.Jobs.DefinitionSync",
+    "kind": "job",
+    "source": "lib/mydia/jobs/definition_sync.ex:21",
+    "owner_hint": "Mydia.Jobs.DefinitionSync"
+  },
+  {
+    "id": "job:Mydia.Jobs.DeleteImportCandidates",
+    "kind": "job",
+    "source": "lib/mydia/jobs/delete_import_candidates.ex:19",
+    "owner_hint": "Mydia.Jobs.DeleteImportCandidates"
+  },
+  {
+    "id": "job:Mydia.Jobs.DownloadMonitor",
+    "kind": "job",
+    "source": "lib/mydia/jobs/download_monitor.ex:18",
+    "owner_hint": "Mydia.Jobs.DownloadMonitor"
+  },
+  {
+    "id": "job:Mydia.Jobs.EpisodeFetch",
+    "kind": "job",
+    "source": "lib/mydia/jobs/episode_fetch.ex:16",
+    "owner_hint": "Mydia.Jobs.EpisodeFetch"
+  },
+  {
+    "id": "job:Mydia.Jobs.EventCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/event_cleanup.ex:15",
+    "owner_hint": "Mydia.Jobs.EventCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.ExtraClassification",
+    "kind": "job",
+    "source": "lib/mydia/jobs/extra_classification.ex:25",
+    "owner_hint": "Mydia.Jobs.ExtraClassification"
+  },
+  {
+    "id": "job:Mydia.Jobs.FileAnalysis",
+    "kind": "job",
+    "source": "lib/mydia/jobs/file_analysis.ex:25",
+    "owner_hint": "Mydia.Jobs.FileAnalysis"
+  },
+  {
+    "id": "job:Mydia.Jobs.HdrBackfill",
+    "kind": "job",
+    "source": "lib/mydia/jobs/hdr_backfill.ex:25",
+    "owner_hint": "Mydia.Jobs.HdrBackfill"
+  },
+  {
+    "id": "job:Mydia.Jobs.ImportListAutoAdd",
+    "kind": "job",
+    "source": "lib/mydia/jobs/import_list_auto_add.ex:14",
+    "owner_hint": "Mydia.Jobs.ImportListAutoAdd"
+  },
+  {
+    "id": "job:Mydia.Jobs.ImportListScheduler",
+    "kind": "job",
+    "source": "lib/mydia/jobs/import_list_scheduler.ex:18",
+    "owner_hint": "Mydia.Jobs.ImportListScheduler"
+  },
+  {
+    "id": "job:Mydia.Jobs.ImportListSync",
+    "kind": "job",
+    "source": "lib/mydia/jobs/import_list_sync.ex:17",
+    "owner_hint": "Mydia.Jobs.ImportListSync"
+  },
+  {
+    "id": "job:Mydia.Jobs.ImportRun",
+    "kind": "job",
+    "source": "lib/mydia/jobs/import_run.ex:42",
+    "owner_hint": "Mydia.Jobs.ImportRun"
+  },
+  {
+    "id": "job:Mydia.Jobs.IndexerStatsCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/indexer_stats_cleanup.ex:7",
+    "owner_hint": "Mydia.Jobs.IndexerStatsCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.LibraryMove",
+    "kind": "job",
+    "source": "lib/mydia/jobs/library_move.ex:22",
+    "owner_hint": "Mydia.Jobs.LibraryMove"
+  },
+  {
+    "id": "job:Mydia.Jobs.LibraryRename",
+    "kind": "job",
+    "source": "lib/mydia/jobs/library_rename.ex:14",
+    "owner_hint": "Mydia.Jobs.LibraryRename"
+  },
+  {
+    "id": "job:Mydia.Jobs.LibraryReorganize",
+    "kind": "job",
+    "source": "lib/mydia/jobs/library_reorganize.ex:9",
+    "owner_hint": "Mydia.Jobs.LibraryReorganize"
+  },
+  {
+    "id": "job:Mydia.Jobs.LibraryRevisionClock",
+    "kind": "job",
+    "source": "lib/mydia/jobs/library_revision_clock.ex:18",
+    "owner_hint": "Mydia.Jobs.LibraryRevisionClock"
+  },
+  {
+    "id": "job:Mydia.Jobs.LibraryScanScheduler",
+    "kind": "job",
+    "source": "lib/mydia/jobs/library_scan_scheduler.ex:33",
+    "owner_hint": "Mydia.Jobs.LibraryScanScheduler"
+  },
+  {
+    "id": "job:Mydia.Jobs.LibraryScanner",
+    "kind": "job",
+    "source": "lib/mydia/jobs/library_scanner.ex:27",
+    "owner_hint": "Mydia.Jobs.LibraryScanner"
+  },
+  {
+    "id": "job:Mydia.Jobs.MediaImport",
+    "kind": "job",
+    "source": "lib/mydia/jobs/media_import.ex:23",
+    "owner_hint": "Mydia.Jobs.MediaImport"
+  },
+  {
+    "id": "job:Mydia.Jobs.MediaReclassify",
+    "kind": "job",
+    "source": "lib/mydia/jobs/media_reclassify.ex:9",
+    "owner_hint": "Mydia.Jobs.MediaReclassify"
+  },
+  {
+    "id": "job:Mydia.Jobs.MediaRematch",
+    "kind": "job",
+    "source": "lib/mydia/jobs/media_rematch.ex:28",
+    "owner_hint": "Mydia.Jobs.MediaRematch"
+  },
+  {
+    "id": "job:Mydia.Jobs.MediaServerLinkSeed",
+    "kind": "job",
+    "source": "lib/mydia/jobs/media_server_link_seed.ex:21",
+    "owner_hint": "Mydia.Jobs.MediaServerLinkSeed"
+  },
+  {
+    "id": "job:Mydia.Jobs.MediaServerWatchedSync",
+    "kind": "job",
+    "source": "lib/mydia/jobs/media_server_watched_sync.ex:25",
+    "owner_hint": "Mydia.Jobs.MediaServerWatchedSync"
+  },
+  {
+    "id": "job:Mydia.Jobs.MetadataBackfill",
+    "kind": "job",
+    "source": "lib/mydia/jobs/metadata_backfill.ex:27",
+    "owner_hint": "Mydia.Jobs.MetadataBackfill"
+  },
+  {
+    "id": "job:Mydia.Jobs.MetadataRefresh",
+    "kind": "job",
+    "source": "lib/mydia/jobs/metadata_refresh.ex:17",
+    "owner_hint": "Mydia.Jobs.MetadataRefresh"
+  },
+  {
+    "id": "job:Mydia.Jobs.MonitoringRepair",
+    "kind": "job",
+    "source": "lib/mydia/jobs/monitoring_repair.ex:47",
+    "owner_hint": "Mydia.Jobs.MonitoringRepair"
+  },
+  {
+    "id": "job:Mydia.Jobs.MovieSearch",
+    "kind": "job",
+    "source": "lib/mydia/jobs/movie_search.ex:27",
+    "owner_hint": "Mydia.Jobs.MovieSearch"
+  },
+  {
+    "id": "job:Mydia.Jobs.PathMappingSuggestionBackfill",
+    "kind": "job",
+    "source": "lib/mydia/jobs/path_mapping_suggestion_backfill.ex:17",
+    "owner_hint": "Mydia.Jobs.PathMappingSuggestionBackfill"
+  },
+  {
+    "id": "job:Mydia.Jobs.PluginLogCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/plugin_log_cleanup.ex:15",
+    "owner_hint": "Mydia.Jobs.PluginLogCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.PluginScheduler",
+    "kind": "job",
+    "source": "lib/mydia/jobs/plugin_scheduler.ex:25",
+    "owner_hint": "Mydia.Jobs.PluginScheduler"
+  },
+  {
+    "id": "job:Mydia.Jobs.PluginUpdateCheck",
+    "kind": "job",
+    "source": "lib/mydia/jobs/plugin_update_check.ex:11",
+    "owner_hint": "Mydia.Jobs.PluginUpdateCheck"
+  },
+  {
+    "id": "job:Mydia.Jobs.RematchImportCandidates",
+    "kind": "job",
+    "source": "lib/mydia/jobs/rematch_import_candidates.ex:17",
+    "owner_hint": "Mydia.Jobs.RematchImportCandidates"
+  },
+  {
+    "id": "job:Mydia.Jobs.RemoveClientTorrent",
+    "kind": "job",
+    "source": "lib/mydia/jobs/remove_client_torrent.ex:13",
+    "owner_hint": "Mydia.Jobs.RemoveClientTorrent"
+  },
+  {
+    "id": "job:Mydia.Jobs.RemoveDownload",
+    "kind": "job",
+    "source": "lib/mydia/jobs/remove_download.ex:10",
+    "owner_hint": "Mydia.Jobs.RemoveDownload"
+  },
+  {
+    "id": "job:Mydia.Jobs.SegmentDetection",
+    "kind": "job",
+    "source": "lib/mydia/jobs/segment_detection.ex:14",
+    "owner_hint": "Mydia.Jobs.SegmentDetection"
+  },
+  {
+    "id": "job:Mydia.Jobs.SegmentDetectionScheduler",
+    "kind": "job",
+    "source": "lib/mydia/jobs/segment_detection_scheduler.ex:22",
+    "owner_hint": "Mydia.Jobs.SegmentDetectionScheduler"
+  },
+  {
+    "id": "job:Mydia.Jobs.ShelfFill",
+    "kind": "job",
+    "source": "lib/mydia/jobs/shelf_fill.ex:15",
+    "owner_hint": "Mydia.Jobs.ShelfFill"
+  },
+  {
+    "id": "job:Mydia.Jobs.ShowFileRepair",
+    "kind": "job",
+    "source": "lib/mydia/jobs/show_file_repair.ex:30",
+    "owner_hint": "Mydia.Jobs.ShowFileRepair"
+  },
+  {
+    "id": "job:Mydia.Jobs.SidecarCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/sidecar_cleanup.ex:16",
+    "owner_hint": "Mydia.Jobs.SidecarCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.SmartSpaceCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/smart_space_cleanup.ex:9",
+    "owner_hint": "Mydia.Jobs.SmartSpaceCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.SubtitleResync",
+    "kind": "job",
+    "source": "lib/mydia/jobs/subtitle_resync.ex:18",
+    "owner_hint": "Mydia.Jobs.SubtitleResync"
+  },
+  {
+    "id": "job:Mydia.Jobs.SubtitleSearch",
+    "kind": "job",
+    "source": "lib/mydia/jobs/subtitle_search.ex:17",
+    "owner_hint": "Mydia.Jobs.SubtitleSearch"
+  },
+  {
+    "id": "job:Mydia.Jobs.SyncRunCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/sync_run_cleanup.ex:17",
+    "owner_hint": "Mydia.Jobs.SyncRunCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.TVShowSearch",
+    "kind": "job",
+    "source": "lib/mydia/jobs/tv_show_search.ex:47",
+    "owner_hint": "Mydia.Jobs.TVShowSearch"
+  },
+  {
+    "id": "job:Mydia.Jobs.ThumbnailGeneration",
+    "kind": "job",
+    "source": "lib/mydia/jobs/thumbnail_generation.ex:41",
+    "owner_hint": "Mydia.Jobs.ThumbnailGeneration"
+  },
+  {
+    "id": "job:Mydia.Jobs.TrashAction",
+    "kind": "job",
+    "source": "lib/mydia/jobs/trash_action.ex:22",
+    "owner_hint": "Mydia.Jobs.TrashAction"
+  },
+  {
+    "id": "job:Mydia.Jobs.TrashCleanup",
+    "kind": "job",
+    "source": "lib/mydia/jobs/trash_cleanup.ex:32",
+    "owner_hint": "Mydia.Jobs.TrashCleanup"
+  },
+  {
+    "id": "job:Mydia.Jobs.UpdateCheck",
+    "kind": "job",
+    "source": "lib/mydia/jobs/update_check.ex:12",
+    "owner_hint": "Mydia.Jobs.UpdateCheck"
+  },
+  {
+    "id": "job:Mydia.Jobs.UpgradeFinalize",
+    "kind": "job",
+    "source": "lib/mydia/jobs/upgrade_finalize.ex:22",
+    "owner_hint": "Mydia.Jobs.UpgradeFinalize"
+  },
+  {
+    "id": "job:Mydia.Jobs.UpgradeSweep",
+    "kind": "job",
+    "source": "lib/mydia/jobs/upgrade_sweep.ex:47",
+    "owner_hint": "Mydia.Jobs.UpgradeSweep"
+  },
+  {
+    "id": "job:Mydia.Plugins.Notifier.Delivery",
+    "kind": "job",
+    "source": "lib/mydia/plugins/notifier/delivery.ex:19",
+    "owner_hint": "Mydia.Plugins.Notifier.Delivery"
+  },
+  {
+    "id": "libgql:AddMediaPayload.mediaItem",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:195",
+    "owner_hint": "AddMediaPayload"
+  },
+  {
+    "id": "libgql:AddMediaPayload.userErrors",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:196",
+    "owner_hint": "AddMediaPayload"
+  },
+  {
+    "id": "libgql:AddMovieInput.libraryPathId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:129",
+    "owner_hint": "AddMovieInput"
+  },
+  {
+    "id": "libgql:AddMovieInput.monitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:130",
+    "owner_hint": "AddMovieInput"
+  },
+  {
+    "id": "libgql:AddMovieInput.qualityProfileId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:128",
+    "owner_hint": "AddMovieInput"
+  },
+  {
+    "id": "libgql:AddMovieInput.searchNow",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:131",
+    "owner_hint": "AddMovieInput"
+  },
+  {
+    "id": "libgql:AddMovieInput.tmdbId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:127",
+    "owner_hint": "AddMovieInput"
+  },
+  {
+    "id": "libgql:AddTvShowInput.libraryPathId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:139",
+    "owner_hint": "AddTvShowInput"
+  },
+  {
+    "id": "libgql:AddTvShowInput.monitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:140",
+    "owner_hint": "AddTvShowInput"
+  },
+  {
+    "id": "libgql:AddTvShowInput.qualityProfileId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:138",
+    "owner_hint": "AddTvShowInput"
+  },
+  {
+    "id": "libgql:AddTvShowInput.searchNow",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:142",
+    "owner_hint": "AddTvShowInput"
+  },
+  {
+    "id": "libgql:AddTvShowInput.seasonMonitoring",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:141",
+    "owner_hint": "AddTvShowInput"
+  },
+  {
+    "id": "libgql:AddTvShowInput.tmdbId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:137",
+    "owner_hint": "AddTvShowInput"
+  },
+  {
+    "id": "libgql:AddTvShowInput.tvdbId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:136",
+    "owner_hint": "AddTvShowInput"
+  },
+  {
+    "id": "libgql:AvailabilityStatus.downloaded",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:304",
+    "owner_hint": "AvailabilityStatus"
+  },
+  {
+    "id": "libgql:AvailabilityStatus.fileCount",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:303",
+    "owner_hint": "AvailabilityStatus"
+  },
+  {
+    "id": "libgql:AvailabilityStatus.monitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:302",
+    "owner_hint": "AvailabilityStatus"
+  },
+  {
+    "id": "libgql:AvailabilityStatus.state",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:301",
+    "owner_hint": "AvailabilityStatus"
+  },
+  {
+    "id": "libgql:AvailabilityStatus.total",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:305",
+    "owner_hint": "AvailabilityStatus"
+  },
+  {
+    "id": "libgql:Download.addedAt",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:269",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.downloadClient",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:254",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.downloadedBytes",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:250",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.episode",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:267",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.errorMessage",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:259",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.etaSeconds",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:252",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.id",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:238",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.importFailedAt",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:263",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.importFailureReason",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:261",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.indexer",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:257",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.mediaItem",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:265",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.progress",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:244",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.sizeBytes",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:247",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.status",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:242",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:Download.title",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:240",
+    "owner_hint": "Download"
+  },
+  {
+    "id": "libgql:DownloadClient.name",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:225",
+    "owner_hint": "DownloadClient"
+  },
+  {
+    "id": "libgql:DownloadClient.state",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:227",
+    "owner_hint": "DownloadClient"
+  },
+  {
+    "id": "libgql:Episode.airDate",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:318",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "libgql:Episode.episodeNumber",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:314",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "libgql:Episode.hasFile",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:322",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "libgql:Episode.id",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:310",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "libgql:Episode.monitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:320",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "libgql:Episode.seasonNumber",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:312",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "libgql:Episode.title",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:316",
+    "owner_hint": "Episode"
+  },
+  {
+    "id": "libgql:EpisodePayload.episode",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:189",
+    "owner_hint": "EpisodePayload"
+  },
+  {
+    "id": "libgql:EpisodePayload.userErrors",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:190",
+    "owner_hint": "EpisodePayload"
+  },
+  {
+    "id": "libgql:Event.data",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:109",
+    "owner_hint": "Event"
+  },
+  {
+    "id": "libgql:Event.id",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:96",
+    "owner_hint": "Event"
+  },
+  {
+    "id": "libgql:Event.occurredAt",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:100",
+    "owner_hint": "Event"
+  },
+  {
+    "id": "libgql:Event.resourceId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:107",
+    "owner_hint": "Event"
+  },
+  {
+    "id": "libgql:Event.resourceType",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:105",
+    "owner_hint": "Event"
+  },
+  {
+    "id": "libgql:Event.severity",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:103",
+    "owner_hint": "Event"
+  },
+  {
+    "id": "libgql:Event.type",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:98",
+    "owner_hint": "Event"
+  },
+  {
+    "id": "libgql:EventConnection.edges",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:121",
+    "owner_hint": "EventConnection"
+  },
+  {
+    "id": "libgql:EventConnection.pageInfo",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:122",
+    "owner_hint": "EventConnection"
+  },
+  {
+    "id": "libgql:EventEdge.cursor",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:116",
+    "owner_hint": "EventEdge"
+  },
+  {
+    "id": "libgql:EventEdge.node",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:115",
+    "owner_hint": "EventEdge"
+  },
+  {
+    "id": "libgql:Indexer.name",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:233",
+    "owner_hint": "Indexer"
+  },
+  {
+    "id": "libgql:LibraryPath.id",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:373",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "libgql:LibraryPath.path",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:374",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "libgql:LibraryPath.type",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:375",
+    "owner_hint": "LibraryPath"
+  },
+  {
+    "id": "libgql:LookupResult.imdbId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:359",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.inLibrary",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:361",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.overview",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:355",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.posterUrl",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:357",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.provider",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:345",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.providerId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:347",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.title",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:351",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.type",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:349",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:LookupResult.year",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:353",
+    "owner_hint": "LookupResult"
+  },
+  {
+    "id": "libgql:MediaItem.addedAt",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:338",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.episodes",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:340",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.id",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:328",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.imdbId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:334",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.monitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:335",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.qualityProfile",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:336",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.status",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:337",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.title",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:330",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.tmdbId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:332",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.tvdbId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:333",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.type",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:329",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.updatedAt",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:339",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItem.year",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:331",
+    "owner_hint": "MediaItem"
+  },
+  {
+    "id": "libgql:MediaItemChange.changedAt",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:279",
+    "owner_hint": "MediaItemChange"
+  },
+  {
+    "id": "libgql:MediaItemChange.deleted",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:276",
+    "owner_hint": "MediaItemChange"
+  },
+  {
+    "id": "libgql:MediaItemChange.mediaItem",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:282",
+    "owner_hint": "MediaItemChange"
+  },
+  {
+    "id": "libgql:MediaItemChange.mediaItemId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:274",
+    "owner_hint": "MediaItemChange"
+  },
+  {
+    "id": "libgql:MediaItemChangeConnection.edges",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:295",
+    "owner_hint": "MediaItemChangeConnection"
+  },
+  {
+    "id": "libgql:MediaItemChangeConnection.pageInfo",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:296",
+    "owner_hint": "MediaItemChangeConnection"
+  },
+  {
+    "id": "libgql:MediaItemChangeEdge.cursor",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:289",
+    "owner_hint": "MediaItemChangeEdge"
+  },
+  {
+    "id": "libgql:MediaItemChangeEdge.node",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:287",
+    "owner_hint": "MediaItemChangeEdge"
+  },
+  {
+    "id": "libgql:MediaItemPayload.mediaItem",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:183",
+    "owner_hint": "MediaItemPayload"
+  },
+  {
+    "id": "libgql:MediaItemPayload.userErrors",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:184",
+    "owner_hint": "MediaItemPayload"
+  },
+  {
+    "id": "libgql:Mutation.addMovie",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:49",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.addTvShow",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:52",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.applyEpisodeMonitoring",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:46",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.cancelDownload",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:67",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.rejectRelease",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:70",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.removeMediaItem",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:55",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.searchEpisode",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:64",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.searchMediaItem",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:58",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.searchSeason",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:61",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.setEpisodeMonitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:43",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.setMediaItemMonitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:37",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:Mutation.setSeasonMonitored",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:40",
+    "owner_hint": "RootMutationType"
+  },
+  {
+    "id": "libgql:PageInfo.endCursor",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:381",
+    "owner_hint": "PageInfo"
+  },
+  {
+    "id": "libgql:PageInfo.hasNextPage",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:380",
+    "owner_hint": "PageInfo"
+  },
+  {
+    "id": "libgql:QualityProfile.id",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:367",
+    "owner_hint": "QualityProfile"
+  },
+  {
+    "id": "libgql:QualityProfile.name",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:368",
+    "owner_hint": "QualityProfile"
+  },
+  {
+    "id": "libgql:Query.downloads",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:22",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "libgql:Query.events",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:25",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "libgql:Query.libraryPaths",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:10",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "libgql:Query.lookup",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:13",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "libgql:Query.mediaItem",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:16",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "libgql:Query.mediaItemChanges",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:19",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "libgql:Query.qualityProfiles",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:7",
+    "owner_hint": "RootQueryType"
+  },
+  {
+    "id": "libgql:RemoveDownloadPayload.removedId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:219",
+    "owner_hint": "RemoveDownloadPayload"
+  },
+  {
+    "id": "libgql:RemoveDownloadPayload.userErrors",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:220",
+    "owner_hint": "RemoveDownloadPayload"
+  },
+  {
+    "id": "libgql:RemoveMediaItemInput.deleteFiles",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:149",
+    "owner_hint": "RemoveMediaItemInput"
+  },
+  {
+    "id": "libgql:RemoveMediaItemInput.id",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:147",
+    "owner_hint": "RemoveMediaItemInput"
+  },
+  {
+    "id": "libgql:RemoveMediaItemPayload.filesNotDeleted",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:203",
+    "owner_hint": "RemoveMediaItemPayload"
+  },
+  {
+    "id": "libgql:RemoveMediaItemPayload.removedId",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:201",
+    "owner_hint": "RemoveMediaItemPayload"
+  },
+  {
+    "id": "libgql:RemoveMediaItemPayload.userErrors",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:206",
+    "owner_hint": "RemoveMediaItemPayload"
+  },
+  {
+    "id": "libgql:SearchPayload.queued",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:211",
+    "owner_hint": "SearchPayload"
+  },
+  {
+    "id": "libgql:SearchPayload.userErrors",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:214",
+    "owner_hint": "SearchPayload"
+  },
+  {
+    "id": "libgql:UserError.code",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:176",
+    "owner_hint": "UserError"
+  },
+  {
+    "id": "libgql:UserError.field",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:173",
+    "owner_hint": "UserError"
+  },
+  {
+    "id": "libgql:UserError.message",
+    "kind": "libgql",
+    "source": "priv/graphql/library.graphql:178",
+    "owner_hint": "UserError"
+  },
+  {
+    "id": "page:/",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:248",
+    "owner_hint": "MydiaWeb.DashboardLive.Index"
+  },
+  {
+    "id": "page:/activity",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:262",
+    "owner_hint": "MydiaWeb.ActivityLive.Index"
+  },
+  {
+    "id": "page:/admin/api-keys",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:342",
+    "owner_hint": "MydiaWeb.AdminApiKeysLive.Index"
+  },
+  {
+    "id": "page:/admin/clients",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:330",
+    "owner_hint": "MydiaWeb.AdminDownloadClientsLive.Index"
+  },
+  {
+    "id": "page:/admin/custom-formats",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:329",
+    "owner_hint": "MydiaWeb.AdminCustomFormatsLive.Index"
+  },
+  {
+    "id": "page:/admin/dashboard",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:325",
+    "owner_hint": "MydiaWeb.AdminDashboardLive.Index"
+  },
+  {
+    "id": "page:/admin/duplicates",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:334",
+    "owner_hint": "MydiaWeb.AdminDuplicatesLive.Index"
+  },
+  {
+    "id": "page:/admin/import-lists",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:343",
+    "owner_hint": "MydiaWeb.AdminImportListsLive.Index"
+  },
+  {
+    "id": "page:/admin/indexers",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:331",
+    "owner_hint": "MydiaWeb.AdminIndexersLive.Index"
+  },
+  {
+    "id": "page:/admin/jobs",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:344",
+    "owner_hint": "MydiaWeb.JobsLive.Index"
+  },
+  {
+    "id": "page:/admin/library-paths",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:333",
+    "owner_hint": "MydiaWeb.AdminLibraryPathsLive.Index"
+  },
+  {
+    "id": "page:/admin/media-servers",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:337",
+    "owner_hint": "MydiaWeb.AdminMediaServersLive.Index"
+  },
+  {
+    "id": "page:/admin/path-mappings",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:340",
+    "owner_hint": "MydiaWeb.AdminPathMappingsLive.Index"
+  },
+  {
+    "id": "page:/admin/plugins",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:339",
+    "owner_hint": "MydiaWeb.AdminPluginsLive.Index"
+  },
+  {
+    "id": "page:/admin/quality",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:328",
+    "owner_hint": "MydiaWeb.AdminQualityProfilesLive.Index"
+  },
+  {
+    "id": "page:/admin/release-blacklist",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:347",
+    "owner_hint": "MydiaWeb.AdminReleaseBlacklistLive.Index"
+  },
+  {
+    "id": "page:/admin/remote-access",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:341",
+    "owner_hint": "MydiaWeb.AdminRemoteAccessLive.Index"
+  },
+  {
+    "id": "page:/admin/requests",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:345",
+    "owner_hint": "MydiaWeb.AdminRequestsLive.Index"
+  },
+  {
+    "id": "page:/admin/settings",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:327",
+    "owner_hint": "MydiaWeb.AdminSettingsLive.Index"
+  },
+  {
+    "id": "page:/admin/smart-space",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:336",
+    "owner_hint": "MydiaWeb.AdminSmartSpaceLive.Index"
+  },
+  {
+    "id": "page:/admin/status",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:326",
+    "owner_hint": "MydiaWeb.AdminSystemLive.Index"
+  },
+  {
+    "id": "page:/admin/storage-backends",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:338",
+    "owner_hint": "MydiaWeb.AdminStorageBackendsLive.Index"
+  },
+  {
+    "id": "page:/admin/subtitle-providers",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:332",
+    "owner_hint": "MydiaWeb.AdminSubtitleProvidersLive"
+  },
+  {
+    "id": "page:/admin/trash",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:335",
+    "owner_hint": "MydiaWeb.AdminTrashLive.Index"
+  },
+  {
+    "id": "page:/admin/users",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:346",
+    "owner_hint": "MydiaWeb.AdminUsersLive.Index"
+  },
+  {
+    "id": "page:/calendar",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:261",
+    "owner_hint": "MydiaWeb.CalendarLive.Index"
+  },
+  {
+    "id": "page:/changelog",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:278",
+    "owner_hint": "MydiaWeb.ChangelogLive.Index"
+  },
+  {
+    "id": "page:/collections",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:265",
+    "owner_hint": "MydiaWeb.CollectionLive.Index"
+  },
+  {
+    "id": "page:/collections/:id",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:266",
+    "owner_hint": "MydiaWeb.CollectionLive.Show"
+  },
+  {
+    "id": "page:/devices",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:285",
+    "owner_hint": "MydiaWeb.DevicesLive.Index"
+  },
+  {
+    "id": "page:/discover",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:249",
+    "owner_hint": "MydiaWeb.DiscoverLive.Index"
+  },
+  {
+    "id": "page:/downloads",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:260",
+    "owner_hint": "MydiaWeb.DownloadsLive.Index"
+  },
+  {
+    "id": "page:/import",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:257",
+    "owner_hint": "MydiaWeb.ImportMediaLive.Index"
+  },
+  {
+    "id": "page:/integrations",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:281",
+    "owner_hint": "MydiaWeb.IntegrationsLive.Index"
+  },
+  {
+    "id": "page:/media/:id",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:250",
+    "owner_hint": "MydiaWeb.MediaLive.Show"
+  },
+  {
+    "id": "page:/movies",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:251",
+    "owner_hint": "MydiaWeb.MediaLive.Index"
+  },
+  {
+    "id": "page:/movies/:id",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:252",
+    "owner_hint": "MydiaWeb.MediaLive.Show"
+  },
+  {
+    "id": "page:/play/:type/:id",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:269",
+    "owner_hint": "MydiaWeb.PlaybackLive.Show"
+  },
+  {
+    "id": "page:/plugins/:slug",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:288",
+    "owner_hint": "MydiaWeb.PluginPageLive.Show"
+  },
+  {
+    "id": "page:/plugins/:slug/activity",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:289",
+    "owner_hint": "MydiaWeb.PluginPageLive.Activity"
+  },
+  {
+    "id": "page:/profile",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:275",
+    "owner_hint": "MydiaWeb.ProfileLive.Index"
+  },
+  {
+    "id": "page:/requests",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:272",
+    "owner_hint": "MydiaWeb.MyRequestsLive.Index"
+  },
+  {
+    "id": "page:/review",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:258",
+    "owner_hint": "MydiaWeb.ImportMediaLive.Index"
+  },
+  {
+    "id": "page:/search",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:259",
+    "owner_hint": "MydiaWeb.SearchLive.Index"
+  },
+  {
+    "id": "page:/sections/:id",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:256",
+    "owner_hint": "MydiaWeb.MediaLive.Index"
+  },
+  {
+    "id": "page:/sections/new",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:255",
+    "owner_hint": "MydiaWeb.SectionLive.New"
+  },
+  {
+    "id": "page:/setup",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:154",
+    "owner_hint": "MydiaWeb.FirstTimeSetupLive.Index"
+  },
+  {
+    "id": "page:/tv",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:253",
+    "owner_hint": "MydiaWeb.MediaLive.Index"
+  },
+  {
+    "id": "page:/tv/:id",
+    "kind": "page",
+    "source": "lib/mydia_web/router.ex:254",
+    "owner_hint": "MydiaWeb.MediaLive.Show"
+  },
+  {
+    "id": "route:DELETE /api/v1/config/:key",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:443",
+    "owner_hint": "MydiaWeb.Api.ConfigController"
+  },
+  {
+    "id": "route:DELETE /api/v1/download/job/:job_id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:399",
+    "owner_hint": "MydiaWeb.Api.DownloadController"
+  },
+  {
+    "id": "route:DELETE /api/v1/hls/:session_id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:427",
+    "owner_hint": "MydiaWeb.Api.HlsController"
+  },
+  {
+    "id": "route:DELETE /auth/oidc/link",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:168",
+    "owner_hint": "MydiaWeb.AuthController"
+  },
+  {
+    "id": "route:FORWARD /admin/errors",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:354",
+    "owner_hint": "ErrorTracker.Web"
+  },
+  {
+    "id": "route:FORWARD /api/graphiql",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:471",
+    "owner_hint": "Absinthe.Plug.GraphiQL"
+  },
+  {
+    "id": "route:FORWARD /api/graphql",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:460",
+    "owner_hint": "Absinthe.Plug"
+  },
+  {
+    "id": "route:FORWARD /api/library/graphql",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:489",
+    "owner_hint": "Absinthe.Plug"
+  },
+  {
+    "id": "route:GET /admin",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:297",
+    "owner_hint": "MydiaWeb.RedirectController"
+  },
+  {
+    "id": "route:GET /admin/config",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:301",
+    "owner_hint": "MydiaWeb.RedirectController"
+  },
+  {
+    "id": "route:GET /admin/config/*slug",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:302",
+    "owner_hint": "MydiaWeb.RedirectController"
+  },
+  {
+    "id": "route:GET /admin/devices",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:306",
+    "owner_hint": "MydiaWeb.RedirectController"
+  },
+  {
+    "id": "route:GET /admin/themes/:slug/export.css",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:312",
+    "owner_hint": "MydiaWeb.CustomThemeController"
+  },
+  {
+    "id": "route:GET /admin/transcodes",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:309",
+    "owner_hint": "MydiaWeb.RedirectController"
+  },
+  {
+    "id": "route:GET /api/player/v1/subtitles/:type/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:508",
+    "owner_hint": "MydiaWeb.Api.Player.V1.SubtitleController"
+  },
+  {
+    "id": "route:GET /api/player/v1/subtitles/:type/:id/:track",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:509",
+    "owner_hint": "MydiaWeb.Api.Player.V1.SubtitleController"
+  },
+  {
+    "id": "route:GET /api/v1/config",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:440",
+    "owner_hint": "MydiaWeb.Api.ConfigController"
+  },
+  {
+    "id": "route:GET /api/v1/config/:key",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:441",
+    "owner_hint": "MydiaWeb.Api.ConfigController"
+  },
+  {
+    "id": "route:GET /api/v1/download/:content_type/:id/options",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:396",
+    "owner_hint": "MydiaWeb.Api.DownloadController"
+  },
+  {
+    "id": "route:GET /api/v1/download/job/:job_id/file",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:410",
+    "owner_hint": "MydiaWeb.Api.DownloadController"
+  },
+  {
+    "id": "route:GET /api/v1/download/job/:job_id/status",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:398",
+    "owner_hint": "MydiaWeb.Api.DownloadController"
+  },
+  {
+    "id": "route:GET /api/v1/downloads/clients",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:362",
+    "owner_hint": "MydiaWeb.Api.DownloadClientController"
+  },
+  {
+    "id": "route:GET /api/v1/downloads/clients/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:363",
+    "owner_hint": "MydiaWeb.Api.DownloadClientController"
+  },
+  {
+    "id": "route:GET /api/v1/hls/:session_id/:segment",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:432",
+    "owner_hint": "MydiaWeb.Api.HlsController"
+  },
+  {
+    "id": "route:GET /api/v1/hls/:session_id/:track_id/:segment",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:430",
+    "owner_hint": "MydiaWeb.Api.HlsController"
+  },
+  {
+    "id": "route:GET /api/v1/hls/:session_id/:track_id/index.m3u8",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:429",
+    "owner_hint": "MydiaWeb.Api.HlsController"
+  },
+  {
+    "id": "route:GET /api/v1/hls/:session_id/index.m3u8",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:428",
+    "owner_hint": "MydiaWeb.Api.HlsController"
+  },
+  {
+    "id": "route:GET /api/v1/indexers",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:368",
+    "owner_hint": "MydiaWeb.Api.IndexerController"
+  },
+  {
+    "id": "route:GET /api/v1/indexers/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:369",
+    "owner_hint": "MydiaWeb.Api.IndexerController"
+  },
+  {
+    "id": "route:GET /api/v1/library/export",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:447",
+    "owner_hint": "MydiaWeb.Api.LibraryExportController"
+  },
+  {
+    "id": "route:GET /api/v1/media/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:375",
+    "owner_hint": "MydiaWeb.Api.MediaController"
+  },
+  {
+    "id": "route:GET /api/v1/media/:id/thumbnails.jpg",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:393",
+    "owner_hint": "MydiaWeb.Api.ThumbnailController"
+  },
+  {
+    "id": "route:GET /api/v1/media/:id/thumbnails.vtt",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:392",
+    "owner_hint": "MydiaWeb.Api.ThumbnailController"
+  },
+  {
+    "id": "route:GET /api/v1/playback/episode/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:387",
+    "owner_hint": "MydiaWeb.Api.PlaybackController"
+  },
+  {
+    "id": "route:GET /api/v1/playback/movie/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:386",
+    "owner_hint": "MydiaWeb.Api.PlaybackController"
+  },
+  {
+    "id": "route:GET /api/v1/stream/:content_type/:id/candidates",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:423",
+    "owner_hint": "MydiaWeb.Api.StreamController"
+  },
+  {
+    "id": "route:GET /api/v1/stream/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:422",
+    "owner_hint": "MydiaWeb.Api.StreamController"
+  },
+  {
+    "id": "route:GET /api/v1/stream/episode/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:420",
+    "owner_hint": "MydiaWeb.Api.StreamController"
+  },
+  {
+    "id": "route:GET /api/v1/stream/file/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:421",
+    "owner_hint": "MydiaWeb.Api.StreamController"
+  },
+  {
+    "id": "route:GET /api/v1/stream/movie/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:419",
+    "owner_hint": "MydiaWeb.Api.StreamController"
+  },
+  {
+    "id": "route:GET /auth/:provider",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:200",
+    "owner_hint": "MydiaWeb.AuthController"
+  },
+  {
+    "id": "route:GET /auth/:provider/callback",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:201",
+    "owner_hint": "MydiaWeb.AuthController"
+  },
+  {
+    "id": "route:GET /auth/auto-login",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:189",
+    "owner_hint": "MydiaWeb.AuthController"
+  },
+  {
+    "id": "route:GET /auth/local/login",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:177",
+    "owner_hint": "MydiaWeb.SessionController"
+  },
+  {
+    "id": "route:GET /auth/login",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:176",
+    "owner_hint": "MydiaWeb.SessionController"
+  },
+  {
+    "id": "route:GET /auth/login/totp",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:179",
+    "owner_hint": "MydiaWeb.SessionController"
+  },
+  {
+    "id": "route:GET /auth/logout",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:197",
+    "owner_hint": "MydiaWeb.AuthController"
+  },
+  {
+    "id": "route:GET /calendar/feed/:token",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:133",
+    "owner_hint": "MydiaWeb.CalendarFeedController"
+  },
+  {
+    "id": "route:GET /health",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:140",
+    "owner_hint": "MydiaWeb.HealthController"
+  },
+  {
+    "id": "route:GET /media/:id/poster-candidates/:library_path_id/*path",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:233",
+    "owner_hint": "MydiaWeb.PosterCandidateController"
+  },
+  {
+    "id": "route:GET /metrics",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:147",
+    "owner_hint": "MydiaWeb.MetricsController"
+  },
+  {
+    "id": "route:GET /player",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:220",
+    "owner_hint": "MydiaWeb.PlayerController"
+  },
+  {
+    "id": "route:GET /player/*path",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:221",
+    "owner_hint": "MydiaWeb.PlayerController"
+  },
+  {
+    "id": "route:GET /plugins/:slug/app",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:210",
+    "owner_hint": "MydiaWeb.PluginPageController"
+  },
+  {
+    "id": "route:GET /plugins/:slug/app/*path",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:212",
+    "owner_hint": "MydiaWeb.PluginPageController"
+  },
+  {
+    "id": "route:GET /preferences",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:229",
+    "owner_hint": "MydiaWeb.RedirectController"
+  },
+  {
+    "id": "route:GET /stream/:token/:filename",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:123",
+    "owner_hint": "MydiaWeb.StreamLinkController"
+  },
+  {
+    "id": "route:OPTIONS /plugins/:slug/app",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:208",
+    "owner_hint": "MydiaWeb.PluginPageController"
+  },
+  {
+    "id": "route:OPTIONS /plugins/:slug/app/*path",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:209",
+    "owner_hint": "MydiaWeb.PluginPageController"
+  },
+  {
+    "id": "route:POST /api/v1/config/test-connection",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:444",
+    "owner_hint": "MydiaWeb.Api.ConfigController"
+  },
+  {
+    "id": "route:POST /api/v1/download/:content_type/:id/prepare",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:397",
+    "owner_hint": "MydiaWeb.Api.DownloadController"
+  },
+  {
+    "id": "route:POST /api/v1/downloads/clients/:id/test",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:364",
+    "owner_hint": "MydiaWeb.Api.DownloadClientController"
+  },
+  {
+    "id": "route:POST /api/v1/downloads/clients/refresh",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:365",
+    "owner_hint": "MydiaWeb.Api.DownloadClientController"
+  },
+  {
+    "id": "route:POST /api/v1/hls/start",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:426",
+    "owner_hint": "MydiaWeb.Api.HlsController"
+  },
+  {
+    "id": "route:POST /api/v1/indexers/:id/reset-failures",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:371",
+    "owner_hint": "MydiaWeb.Api.IndexerController"
+  },
+  {
+    "id": "route:POST /api/v1/indexers/:id/test",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:370",
+    "owner_hint": "MydiaWeb.Api.IndexerController"
+  },
+  {
+    "id": "route:POST /api/v1/indexers/refresh",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:372",
+    "owner_hint": "MydiaWeb.Api.IndexerController"
+  },
+  {
+    "id": "route:POST /api/v1/media/:id/match",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:376",
+    "owner_hint": "MydiaWeb.Api.MediaController"
+  },
+  {
+    "id": "route:POST /api/v1/playback/episode/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:389",
+    "owner_hint": "MydiaWeb.Api.PlaybackController"
+  },
+  {
+    "id": "route:POST /api/v1/playback/movie/:id",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:388",
+    "owner_hint": "MydiaWeb.Api.PlaybackController"
+  },
+  {
+    "id": "route:POST /auth/:provider/callback",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:202",
+    "owner_hint": "MydiaWeb.AuthController"
+  },
+  {
+    "id": "route:POST /auth/local/login",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:178",
+    "owner_hint": "MydiaWeb.SessionController"
+  },
+  {
+    "id": "route:POST /auth/login/totp",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:180",
+    "owner_hint": "MydiaWeb.SessionController"
+  },
+  {
+    "id": "route:POST /auth/login/totp/passkey",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:186",
+    "owner_hint": "MydiaWeb.SessionController"
+  },
+  {
+    "id": "route:POST /auth/login/totp/passkey-options",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:185",
+    "owner_hint": "MydiaWeb.SessionController"
+  },
+  {
+    "id": "route:POST /auth/oidc/link",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:167",
+    "owner_hint": "MydiaWeb.AuthController"
+  },
+  {
+    "id": "route:POST /auth/passkey/login",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:184",
+    "owner_hint": "MydiaWeb.PasskeyController"
+  },
+  {
+    "id": "route:POST /auth/passkey/options",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:183",
+    "owner_hint": "MydiaWeb.PasskeyController"
+  },
+  {
+    "id": "route:POST /plugins/:slug/app",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:211",
+    "owner_hint": "MydiaWeb.PluginPageController"
+  },
+  {
+    "id": "route:POST /plugins/:slug/app/*path",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:213",
+    "owner_hint": "MydiaWeb.PluginPageController"
+  },
+  {
+    "id": "route:PUT /api/v1/config/:key",
+    "kind": "route",
+    "source": "lib/mydia_web/router.ex:442",
+    "owner_hint": "MydiaWeb.Api.ConfigController"
+  },
+  {
+    "id": "table:api_keys",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:22",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:audio_language_preferences",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:239",
+    "owner_hint": "streaming"
+  },
+  {
+    "id": "table:calendar_feed_tokens",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:602",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:cardigann_definitions",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:46",
+    "owner_hint": "indexers"
+  },
+  {
+    "id": "table:cardigann_search_sessions",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:580",
+    "owner_hint": "indexers"
+  },
+  {
+    "id": "table:collection_items",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:138",
+    "owner_hint": "collections"
+  },
+  {
+    "id": "table:collections",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:133",
+    "owner_hint": "collections"
+  },
+  {
+    "id": "table:config_settings",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:9",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:continue_watching_dismissals",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:245",
+    "owner_hint": "playback"
+  },
+  {
+    "id": "table:custom_formats",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:210",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:custom_themes",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:600",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:discover_ignored_titles",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:590",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:download_client_configs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:79",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:downloads",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:175",
+    "owner_hint": "downloads"
+  },
+  {
+    "id": "table:episodes",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:18",
+    "owner_hint": "media"
+  },
+  {
+    "id": "table:error_tracker_errors",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:36",
+    "owner_hint": ""
+  },
+  {
+    "id": "table:error_tracker_meta",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:35",
+    "owner_hint": ""
+  },
+  {
+    "id": "table:error_tracker_occurrences",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:38",
+    "owner_hint": ""
+  },
+  {
+    "id": "table:events",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:54",
+    "owner_hint": "events"
+  },
+  {
+    "id": "table:import_candidates",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:255",
+    "owner_hint": "library"
+  },
+  {
+    "id": "table:import_list_items",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:108",
+    "owner_hint": "import_lists"
+  },
+  {
+    "id": "table:import_lists",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:103",
+    "owner_hint": "import_lists"
+  },
+  {
+    "id": "table:import_runs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:241",
+    "owner_hint": "library"
+  },
+  {
+    "id": "table:indexer_configs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:145",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:indexer_search_events",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:582",
+    "owner_hint": "indexers"
+  },
+  {
+    "id": "table:library_paths",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:63",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:library_revision_clock",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:285",
+    "owner_hint": "library_api"
+  },
+  {
+    "id": "table:media_file_episodes",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:272",
+    "owner_hint": "library"
+  },
+  {
+    "id": "table:media_files",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:259",
+    "owner_hint": "library"
+  },
+  {
+    "id": "table:media_hashes",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:44",
+    "owner_hint": "subtitles"
+  },
+  {
+    "id": "table:media_item_revisions",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:279",
+    "owner_hint": "library_api"
+  },
+  {
+    "id": "table:media_items",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:14",
+    "owner_hint": "media"
+  },
+  {
+    "id": "table:media_requests",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:26",
+    "owner_hint": "media"
+  },
+  {
+    "id": "table:media_segments",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:208",
+    "owner_hint": "library"
+  },
+  {
+    "id": "table:media_server_configs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:215",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:media_server_user_links",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:231",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:oban_jobs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:12",
+    "owner_hint": ""
+  },
+  {
+    "id": "table:pairing_claims",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:124",
+    "owner_hint": "remote_access"
+  },
+  {
+    "id": "table:path_mapping_configs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:199",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:perf_rollups",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:533",
+    "owner_hint": "perf"
+  },
+  {
+    "id": "table:playback_progress",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:185",
+    "owner_hint": "playback"
+  },
+  {
+    "id": "table:plugin_account_links",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:549",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_configs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:196",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:plugin_instances",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:545",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_kv",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:204",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_logs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:201",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_pending_writes",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:561",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_shelf_dismissals",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:571",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_shelf_items",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:569",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_shelves",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:566",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_sources",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:573",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_write_grants",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:558",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:plugin_write_journal",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:563",
+    "owner_hint": "plugins"
+  },
+  {
+    "id": "table:quality_profile_custom_formats",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:212",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:quality_profiles",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:2",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:release_blacklist",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:193",
+    "owner_hint": "downloads"
+  },
+  {
+    "id": "table:remote_access_config",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:119",
+    "owner_hint": "remote_access"
+  },
+  {
+    "id": "table:remote_devices",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:121",
+    "owner_hint": "remote_access"
+  },
+  {
+    "id": "table:remote_item_mappings",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:223",
+    "owner_hint": "watch_sync"
+  },
+  {
+    "id": "table:schema_migrations",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:1",
+    "owner_hint": ""
+  },
+  {
+    "id": "table:search_backoffs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:166",
+    "owner_hint": "search"
+  },
+  {
+    "id": "table:smart_space_keeps",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:595",
+    "owner_hint": "smart_space"
+  },
+  {
+    "id": "table:smart_space_overrides",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:593",
+    "owner_hint": "smart_space"
+  },
+  {
+    "id": "table:storage_backends",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:576",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:subtitle_language_preferences",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:537",
+    "owner_hint": "streaming"
+  },
+  {
+    "id": "table:subtitle_provider_configs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:235",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:subtitle_track_settings",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:252",
+    "owner_hint": "subtitles"
+  },
+  {
+    "id": "table:subtitles",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:41",
+    "owner_hint": "subtitles"
+  },
+  {
+    "id": "table:sync_runs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:220",
+    "owner_hint": "sync"
+  },
+  {
+    "id": "table:tracker_rule_configs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:586",
+    "owner_hint": "settings"
+  },
+  {
+    "id": "table:tracker_sightings",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:588",
+    "owner_hint": "indexers"
+  },
+  {
+    "id": "table:transcode_jobs",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:130",
+    "owner_hint": "downloads"
+  },
+  {
+    "id": "table:user_access_restrictions",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:250",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:user_favorites",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:115",
+    "owner_hint": ""
+  },
+  {
+    "id": "table:user_integrations",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:171",
+    "owner_hint": "integrations"
+  },
+  {
+    "id": "table:user_passkeys",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:542",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:user_preferences",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:169",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:user_recovery_codes",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:540",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:users",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:4",
+    "owner_hint": "accounts"
+  },
+  {
+    "id": "table:watch_sync_states",
+    "kind": "table",
+    "source": "crates/kernel/db/baseline/sqlite.sql:225",
+    "owner_hint": "watch_sync"
+  }
+]
