@@ -5,3 +5,7 @@ junit.xml
 /web/openapi.json
 /web/test-results
 /web/playwright-report
+
+# Local agent worktrees and plan-execution scratch
+.claude/worktrees/
+.superpowers/
