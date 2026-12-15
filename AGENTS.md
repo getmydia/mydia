@@ -41,3 +41,12 @@ cargo fmt --check
 ```
 
 Database tests run on SQLite always, and on Postgres when `MYDIA_TEST_POSTGRES_URL` is set. CI sets it and sets `MYDIA_REQUIRE_POSTGRES=1`, which makes a missing URL a failure.
+
+## SPA (`web/`)
+
+React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `pnpm -C web build` writes `web/dist`, which the `mydia` binary embeds; debug builds fall back to a placeholder, release builds require the real dist.
+
+- Feature folders mirror slices: `web/src/features/<slice>/` with its pages, tests and a `routes.tsx` registered in `web/src/router.tsx`.
+- Call the API only through the generated `api` client (`web/src/api/client.ts`, openapi-fetch) inside TanStack Query hooks. No hand-written `fetch`, no hand-written response types.
+- After changing a Rust handler or its OpenAPI schema, run `pnpm -C web gen:api` and commit `web/src/api/schema.d.ts` (CI fails if it is stale).
+- Checks: `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). On hosts where the downloaded Chromium cannot run (NixOS), set `MYDIA_E2E_CHROMIUM` to a working executable.

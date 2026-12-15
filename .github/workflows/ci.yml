@@ -47,6 +47,57 @@ jobs:
           name: junit
           path: target/nextest/ci/junit.xml
 
+  # The SPA: generated client is current, unit tests, production build, e2e
+  # against the real binary. Uploads `web/dist` for the release build.
+  web:
+    needs: rust
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain (from rust-toolchain.toml)
+        run: rustup show
+        working-directory: .
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Generated API client is committed and current
+        run: |
+          pnpm gen:api
+          git diff --exit-code src/api/schema.d.ts
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+
+  # A release build embeds the SPA, so it needs the `web` job's dist.
+  release-build:
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain (from rust-toolchain.toml)
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - run: cargo build --release -p mydia-server
+
   # Ledgers match the inventory, every `verified` entry's evidence test passed in
   # this run's JUnit report, and the committed report is current.
   parity:

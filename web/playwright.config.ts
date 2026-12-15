@@ -1,0 +1,45 @@
+import { mkdtempSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defineConfig } from "@playwright/test";
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = createServer();
+    srv.listen(0, "127.0.0.1", () => {
+      const address = srv.address();
+      srv.close(() => (typeof address === "object" && address ? resolve(address.port) : reject(new Error("no port"))));
+    });
+  });
+}
+
+// Config is loaded in the main process and again in every worker: pick the
+// port and DB once and hand them down through the environment.
+if (!process.env.MYDIA_E2E_PORT) {
+  process.env.MYDIA_E2E_PORT = String(await freePort());
+  process.env.MYDIA_E2E_DB = join(mkdtempSync(join(tmpdir(), "mydia-e2e-")), "mydia.db");
+}
+const port = process.env.MYDIA_E2E_PORT;
+
+export default defineConfig({
+  testDir: "./e2e",
+  use: {
+    baseURL: `http://127.0.0.1:${port}`,
+    // Escape hatch for hosts where the downloaded browser cannot run (NixOS).
+    launchOptions: { executablePath: process.env.MYDIA_E2E_CHROMIUM || undefined },
+  },
+  webServer: {
+    // Serves the built `web/dist` embedded in the binary: run `pnpm build` first.
+    command: "cargo run -q -p mydia-server -- serve",
+    cwd: "..",
+    url: `http://127.0.0.1:${port}/api/v1/health`,
+    timeout: 300_000,
+    reuseExistingServer: false,
+    env: {
+      PORT: port,
+      HOST: "127.0.0.1",
+      DATABASE_PATH: process.env.MYDIA_E2E_DB ?? "",
+    },
+  },
+});
