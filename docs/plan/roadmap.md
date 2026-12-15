@@ -31,7 +31,7 @@ Open:
 - CI not yet run on GitHub: the workflow (`.github/workflows/ci.yml`) has only
   been exercised locally, step by step.
 
-## Phase 1: Web UI on a real library (M1) (**Done**)
+## Phase 1: Web UI on a real library (M1) (**Current**)
 
 | Slice | Scope | Pages |
 |---|---|---|
@@ -56,14 +56,19 @@ Moved out of Phase 1:
 SPA, browses the whole library and manages users and library paths. Those pages
 and routes are `verified`; differential replay runs for `/api/v1`.
 
-Checked 2026-12-15 on installs built by Elixir mydia 870a9ecb0
-(`scripts/replay.sh --init`, 230 migrations, then an admin with TOTP, a readonly
-user, an API key and a library path added through Elixir's contexts): SQLite
+Exit check passed 2026-12-15 on installs built by Elixir mydia 870a9ecb0
+(`scripts/replay.sh --init`: 230 migrations and a seeded library of 2 movies and
+1 show with 3 episodes, then an admin with TOTP, a readonly user, an API key and
+a library path added through Elixir's contexts). It has not yet been run on a
+copy of a real install. Sizes: SQLite
 1.7 MB (1 712 128 bytes), Postgres 14 MB (14 251 699 bytes, `pg_database_size`).
 On each, `mydia serve` on a copy: sign-in with password and TOTP, `/movies`,
 `/tv`, a show's detail page, `/calendar`, a user and an API key created and
 deleted, a library path added and removed, `/activity` and `/admin/status`
 (scripted Playwright run); `scripts/replay.sh` 14 requests, all match.
+
+Phase 1 is not marked Done: four exit-list pages below stay `ported`, so the
+exit criterion is not fully met, and the Done call is left to the user.
 
 Open (in Phase 1 scope; these pages stay `ported`):
 
@@ -77,7 +82,7 @@ Open (in Phase 1 scope; these pages stay `ported`):
   hint on the role select.
 - `/profile` and `/admin/settings` are `ported` by design (deferred parts below).
 
-## Phase 2: Player-ready (**Current**)
+## Phase 2: Player-ready
 
 | Slice | Scope | Pages |
 |---|---|---|
@@ -113,6 +118,9 @@ Finishes Phase 1 pages:
 - `/admin/library-paths`: the maintenance menu (reorganize, reclassify, bulk
   rename, sidecar cleanup), Export, S3 reachability and file sampling;
   `LibraryPathSync` (runtime library paths copied into rows at startup).
+- `/profile`: the add-defaults section (`Mydia.Media.AddDefaults`: library,
+  monitoring and search-on-add defaults for adding media; its quality profile
+  select needs `quality`, Phase 4).
 
 **Exit:** a library can be fully managed without automation.
 

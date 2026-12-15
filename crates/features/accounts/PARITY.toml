@@ -254,7 +254,7 @@ evidence = [
     "accounts.spec.ts::profile_updates_display_name_and_theme",
     "mydia-accounts::session::me_updates_profile_password_and_preferences",
 ]
-notes = "Not yet: avatar upload, two-factor enrolment and recovery codes, passkeys, the OIDC link (Phase 5), and the library add-defaults section. The server default time zone label is fixed to \"UTC\" (no API reports the instance zone); language options carry no translation percentages; the hide-player toggle is always shown (no player-enabled flag before streaming, Phase 2)."
+notes = "Not yet: avatar upload, two-factor enrolment and recovery codes, passkeys, the OIDC link (Phase 5), and the add-defaults section (Mydia.Media.AddDefaults, with adding media in Phase 3; its quality profile select needs quality, Phase 4). The server default time zone label is fixed to \"UTC\" (no API reports the instance zone); language options carry no translation percentages; the hide-player toggle is always shown (no player-enabled flag before streaming, Phase 2)."
 
 [[entry]]
 id = "page:/setup"
@@ -356,7 +356,7 @@ evidence = [
     "mydia-accounts::session::recovery_code_works_once",
     "mydia-accounts::crypto::decrypts_elixir_totp_secret",
 ]
-notes = "Form field totp[code], a TOTP or recovery code. Answers with redirects (/, /auth/login/totp?error=<code>, /auth/login) instead of re-rendering the page. An account whose only second factor is a passkey must use a recovery code until passkeys arrive (Phase 5). Stored secrets are decrypted from Plug.Crypto 2.x \"XCP.\" tokens only; mydia's TOTP was added on plug_crypto 2.2, so no install holds the older AES-GCM format."
+notes = "Form field totp[code], a TOTP or recovery code. Answers with redirects (/, /auth/login/totp?error=<code>, /auth/login) instead of re-rendering the page. Success always goes to /: a next or return path is not carried through the form flow. An account whose only second factor is a passkey must use a recovery code until passkeys arrive (Phase 5). Stored secrets are decrypted from Plug.Crypto 2.x \"XCP.\" tokens only; mydia's TOTP was added on plug_crypto 2.2, so no install holds the older AES-GCM format."
 
 [[entry]]
 id = "route:POST /auth/login/totp/passkey"
