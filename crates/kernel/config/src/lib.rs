@@ -117,6 +117,16 @@ impl Config {
         self.layers.section()
     }
 
+    /// The database connection this configuration names, resolved as at
+    /// boot ([`DatabaseConfig::resolve`]). The URL can carry credentials:
+    /// show it only through [`mydia_db::location`] or
+    /// [`mydia_db::redact_url`].
+    pub fn db_config(&self) -> Result<DbConfig, ConfigError> {
+        self.layers
+            .section::<DatabaseConfig>()?
+            .resolve(&self.layers.env)
+    }
+
     /// The environment variables whose name starts with `prefix` (a
     /// non-empty, specific prefix such as `"LIBRARY_PATH_"`), sorted by name,
     /// for settings that are not a single key, such as Elixir's indexed

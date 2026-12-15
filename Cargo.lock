@@ -3222,13 +3222,23 @@ dependencies = [
 name = "mydia-system"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
+ "chrono-tz",
  "mydia-config",
+ "mydia-core",
  "mydia-db",
+ "mydia-events",
  "mydia-http",
  "sea-orm",
+ "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "utoipa",
  "uuid",
 ]
 

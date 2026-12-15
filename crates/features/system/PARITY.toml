@@ -66,7 +66,11 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /admin"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::system_api::admin_redirects_by_role",
+    "mydia-system::status::health_shape",
+]
 
 [[entry]]
 id = "route:GET /admin/transcodes"
@@ -74,7 +78,11 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /health"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::status::health_shape",
+    "mydia-server::system_api::admin_redirects_by_role",
+]
 
 [[entry]]
 id = "route:GET /metrics"

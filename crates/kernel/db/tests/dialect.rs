@@ -122,3 +122,17 @@ fn json_text_renders_literal_paths() {
         r#"SELECT ("data"::jsonb #>> '{a,b}')"#
     );
 }
+
+/// SQLite: the main file's size on disk; Postgres: `pg_database_size`.
+#[tokio::test]
+async fn database_size_reports_the_connected_database() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let size = mydia_db::dialect::database_size(db.db()).await.unwrap();
+        if backend == Backend::Sqlite {
+            let path = db.url().strip_prefix("sqlite://").unwrap();
+            assert_eq!(size, std::fs::metadata(path).unwrap().len(), "{backend:?}");
+        }
+        assert!(size > 0, "{backend:?}");
+    }
+}

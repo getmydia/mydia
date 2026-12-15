@@ -178,3 +178,27 @@ async fn raw_env_and_yaml_list_accessors() {
     );
     assert_eq!(cfg.yaml_raw("nothing"), None);
 }
+
+/// `Config::db_config` resolves the connection as boot does, the overlay
+/// never taking part.
+#[tokio::test]
+async fn db_config_resolves_like_bootstrap() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        insert(test_db.db(), "database.path", "/overlay.db").await;
+        let (o, _d) = opts(
+            "database:\n  path: /yaml.db\n",
+            &[("DATABASE_TYPE", "postgres"), ("DATABASE_HOST", "db.lan")],
+        );
+        let config = load(&o, test_db.db()).await.unwrap();
+        assert_eq!(
+            config.db_config().unwrap(),
+            load_bootstrap(&o).unwrap().db,
+            "{backend:?}"
+        );
+        assert_eq!(config.db_config().unwrap().location(), "db.lan:5432/mydia");
+        let (o, _d) = opts("database:\n  path: /yaml.db\n", &[]);
+        let config = load(&o, test_db.db()).await.unwrap();
+        assert_eq!(config.db_config().unwrap().url, "sqlite:///yaml.db");
+    }
+}

@@ -53,6 +53,47 @@ pub async fn lock_table_for_insert<C: ConnectionTrait>(conn: &C, table: &str) ->
     }
 }
 
+/// The size in bytes of the database `db` is connected to.
+///
+/// - SQLite: the size of the main database file, found through
+///   `pragma_database_list` (Elixir's status page stats the Repo's
+///   `:database` path); 0 when the file is missing or in memory. The WAL
+///   file is not counted.
+/// - Postgres: `pg_database_size(current_database())`.
+pub async fn database_size(db: &crate::Db) -> Result<u64, DbErr> {
+    let conn = db.conn();
+    let backend = conn.get_database_backend();
+    match db.backend() {
+        Backend::Sqlite => {
+            let row = conn
+                .query_one_raw(sea_orm::Statement::from_string(
+                    backend,
+                    "SELECT file FROM pragma_database_list WHERE name = 'main'",
+                ))
+                .await?;
+            let file: Option<String> = match row {
+                Some(row) => row.try_get_by_index(0)?,
+                None => None,
+            };
+            Ok(file
+                .filter(|f| !f.is_empty())
+                .and_then(|f| std::fs::metadata(f).ok())
+                .map_or(0, |m| m.len()))
+        }
+        Backend::Postgres => {
+            let row = conn
+                .query_one_raw(sea_orm::Statement::from_string(
+                    backend,
+                    "SELECT pg_database_size(current_database())",
+                ))
+                .await?
+                .ok_or_else(|| DbErr::RecordNotFound("pg_database_size".to_owned()))?;
+            let size: i64 = row.try_get_by_index(0)?;
+            Ok(u64::try_from(size).unwrap_or(0))
+        }
+    }
+}
+
 fn is_plain(key: &str) -> bool {
     !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
