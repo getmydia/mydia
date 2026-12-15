@@ -65,7 +65,7 @@ fn features() -> Vec<Arc<dyn Feature>> {
     vec![Arc::new(Demo)]
 }
 
-async fn app() -> Router {
+async fn app() -> (Router, TestDb) {
     let test_db = TestDb::migrated(Backend::Sqlite).await;
     let opts = LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
@@ -78,17 +78,16 @@ async fn app() -> Router {
         config: Arc::new(config),
         clock: Arc::new(SystemClock),
     };
-    // Keep the database alive for the process lifetime of the test.
-    std::mem::forget(test_db);
-    api_router(state, &features())
+    (api_router(state, &features()), test_db)
 }
 
 async fn get_json(uri: &str) -> (StatusCode, Option<String>, Value) {
-    let res = app()
-        .await
-        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+    send_json(Request::get(uri).body(Body::empty()).unwrap()).await
+}
+
+async fn send_json(req: Request<Body>) -> (StatusCode, Option<String>, Value) {
+    let (router, _db) = app().await;
+    let res = router.oneshot(req).await.unwrap();
     let status = res.status();
     let ct = res
         .headers()
@@ -120,6 +119,8 @@ async fn unknown_api_path_is_json_404() {
         "/api/other",
         "/api",
         "/api/v1",
+        "/api/",
+        "/api/v1/",
     ] {
         let (status, ct, body) = get_json(uri).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
@@ -130,8 +131,8 @@ async fn unknown_api_path_is_json_404() {
 
 #[tokio::test]
 async fn feature_routes_are_nested_under_their_name() {
-    let res = app()
-        .await
+    let (router, _db) = app().await;
+    let res = router
         .oneshot(
             Request::get("/api/v1/demo/ping")
                 .body(Body::empty())
@@ -149,6 +150,9 @@ async fn openapi_merges_feature_paths() {
     assert_eq!(body["info"]["title"], "mydia");
     assert!(body["paths"]["/api/v1/demo/ping"]["get"].is_object());
     assert!(body["paths"]["/ping"].is_null());
+    assert!(body["paths"]["/api/v1/health"]["get"].is_object());
+    assert!(body["paths"]["/api/v1/openapi.json"]["get"].is_object());
+    assert!(body["components"]["schemas"]["Health"].is_object());
     assert!(
         merged_openapi(&features())
             .paths
@@ -167,7 +171,8 @@ async fn internal_errors_hide_details() {
 #[tokio::test]
 async fn spa_fallback_does_not_swallow_api() {
     let spa = Router::new().fallback(|| async { "spa" });
-    let router = app().await.merge(spa);
+    let (api, _db) = app().await;
+    let router = api.merge(spa);
     let body = |uri: &'static str| {
         let router = router.clone();
         async move {
@@ -187,4 +192,18 @@ async fn spa_fallback_does_not_swallow_api() {
     let (s, b) = body("/api/v1/nope").await;
     assert_eq!(s, StatusCode::NOT_FOUND);
     assert!(b.contains("not_found"));
+}
+
+#[tokio::test]
+async fn wrong_method_is_json_405() {
+    for uri in [
+        "/api/v1/health",
+        "/api/v1/demo/ping",
+        "/api/v1/openapi.json",
+    ] {
+        let (status, ct, body) = send_json(Request::post(uri).body(Body::empty()).unwrap()).await;
+        assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED, "{uri}");
+        assert_eq!(ct.as_deref(), Some("application/json"), "{uri}");
+        assert_eq!(body["error"]["code"], "method_not_allowed", "{uri}");
+    }
 }

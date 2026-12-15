@@ -2509,6 +2509,7 @@ dependencies = [
  "mydia-core",
  "mydia-db",
  "mydia-events",
+ "serde",
  "serde_json",
  "tokio",
  "tower",

@@ -1,14 +1,21 @@
 use std::sync::Arc;
 
+use utoipa::OpenApi;
+use utoipa::openapi::Info;
 use utoipa::openapi::path::Paths;
-use utoipa::openapi::{Info, OpenApi};
 
 use crate::Feature;
+use crate::router::{__path_health, __path_openapi_doc, Health};
+
+#[derive(OpenApi)]
+#[openapi(paths(health, openapi_doc), components(schemas(Health)))]
+struct KernelDoc;
 
 /// Kernel paths merged with every feature's, features prefixed with
 /// `/api/v1/{name}` so the document matches the served routes.
-pub fn merged_openapi(features: &[Arc<dyn Feature>]) -> OpenApi {
-    let mut doc = OpenApi::new(Info::new("mydia", env!("CARGO_PKG_VERSION")), Paths::new());
+pub fn merged_openapi(features: &[Arc<dyn Feature>]) -> utoipa::openapi::OpenApi {
+    let mut doc = KernelDoc::openapi();
+    doc.info = Info::new("mydia", env!("CARGO_PKG_VERSION"));
     for feature in features {
         let prefix = format!("/api/v1/{}", feature.name());
         let mut sub = feature.openapi();
