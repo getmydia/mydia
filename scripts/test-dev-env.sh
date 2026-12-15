@@ -426,6 +426,87 @@ test_agent_env_without_nix() {
   assert_eq "$(cat "$envf")" "# untouched" "env file untouched"
 }
 
+# ── final review fixes ────────────────────────────────────────────────────────
+
+test_pg_stale_pid_reused() {
+  # After a crash, postmaster.pid can name a PID that now belongs to one of
+  # our own processes: never signal it, just start a fresh server.
+  make_repo "$T/main"
+  pg_in "$T/main" ensure
+  local sock pid data
+  sock="$(sock_of "$T/main")"
+  pid="$(cat "$sock/pid")"
+  data="$(cd "$T/main" && pwd)/.dev/pg/data"
+  kill -9 "$pid"
+  gone "$pid" || fail "postmaster survived SIGKILL"
+  rm -rf "$sock"
+  sleep 60 &
+  local spid=$!
+  sed -i "1s/.*/$spid/" "$data/postmaster.pid"
+  timeout 20 bash -c 'cd "$1" && "$2/dev-pg" ensure' _ "$T/main" "$SCRIPTS" || fail "ensure failed with a reused PID"
+  kill -0 "$spid" 2>/dev/null || fail "ensure signalled an unrelated process"
+  kill "$spid"
+  assert_eq "$(sql_in "$T/main" 'select 1')" 1 "select 1"
+}
+
+test_pg_tcp_requires_password() {
+  make_repo "$T/main"
+  local out url pgport pwf
+  out="$(dev_env_vars "$T/main" MYDIA_TEST_POSTGRES_URL MYDIA_PG_PORT 2>/dev/null)"
+  url="$(var MYDIA_TEST_POSTGRES_URL <<<"$out")"
+  pgport="$(var MYDIA_PG_PORT <<<"$out")"
+  pwf="$T/main/.dev/pg/password"
+  [ -f "$pwf" ] || fail "no password file"
+  assert_eq "$(stat -c %a "$pwf")" 600 "password file mode"
+  assert_eq "$(psql "$url" -XAtqc 'select 1')" 1 "URL from dev-env connects"
+  PGPASSWORD= psql -w "postgres://postgres@127.0.0.1:$pgport/postgres" -XAtqc 'select 1' >/dev/null 2>&1 &&
+    fail "TCP login without a password succeeded"
+  return 0
+}
+
+test_pg_port_collision_withholds_url() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  make_worktree "$T/main" "$T/wt-b"
+  pg_in "$T/wt-a" ensure
+  local port_a
+  port_a="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" MYDIA_PG_PORT 2>/dev/null | var MYDIA_PG_PORT)"
+  mkdir -p "$T/wt-b/.dev"
+  echo "export MYDIA_PG_PORT=$port_a" >"$T/wt-b/.dev/env.local"
+  local out
+  out="$(MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-b" MYDIA_TEST_POSTGRES_URL 2>&1)"
+  assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "" "URL must not point at wt-a's server"
+  assert_contains "$out" "$port_a" "message names the port"
+}
+
+test_flake_evaluates_on_declared_systems() {
+  local systems sys
+  systems="$(nix eval --json "$REPO#devShells" --apply builtins.attrNames 2>/dev/null)" || fail "cannot list systems"
+  for sys in $(tr -d '[]"' <<<"$systems" | tr , ' '); do
+    nix eval --raw "$REPO#devShells.$sys.default.drvPath" >/dev/null 2>&1 || fail "devShell does not evaluate on $sys"
+  done
+}
+
+test_agent_env_follows_worktree_change() {
+  # A session that starts in one worktree and runs commands in another must
+  # get the other worktree's ports and Postgres, not the first one's.
+  make_repo "$T/main"
+  cp -r "$SCRIPTS" "$T/main/scripts"
+  git -C "$T/main" add -A
+  git -C "$T/main" -c user.name=t -c user.email=t@t commit -q -m scripts
+  make_worktree "$T/main" "$T/wt-b"
+  local envf="$T/claude-env" sys_path
+  sys_path="$(dirname "$(command -v nix)"):$(dirname "$(command -v git)"):/usr/bin:/bin"
+  (cd "$T" && env -i HOME="$HOME" PATH="$sys_path" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" \
+    CLAUDE_ENV_FILE="$envf" CLAUDE_PROJECT_DIR="$REPO" "$(command -v bash)" "$SCRIPTS/agent-env" >/dev/null 2>&1) ||
+    fail "agent-env failed"
+  local got want
+  got="$(cd "$T/wt-b" && env -i HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 \
+    "$(command -v bash)" -c 'source "$1"; echo "$WT_ROOT $PORT"' _ "$envf" 2>/dev/null)"
+  want="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-b" WT_ROOT PORT 2>/dev/null | var WT_ROOT) $(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-b" PORT 2>/dev/null | var PORT)"
+  assert_eq "$got" "$want" "WT_ROOT and PORT in the other worktree"
+}
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 cleanup_case() { # stop any postgres a case left behind, then remove its dirs

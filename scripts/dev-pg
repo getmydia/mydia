@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # This worktree's own Postgres: data in .dev/pg/data, listening on
-# 127.0.0.1:$MYDIA_PG_PORT and on a Unix socket in
-# ${XDG_RUNTIME_DIR:-/tmp}/mydia-pg/<worktree id>. See AGENTS.md.
+# 127.0.0.1:$MYDIA_PG_PORT (password in .dev/pg/password) and on a Unix socket
+# in ${XDG_RUNTIME_DIR:-/tmp}/mydia-pg/<worktree id> (no password). See AGENTS.md.
 #
 #   dev-pg ensure      remove servers of deleted worktrees, then start this one if needed
 #   dev-pg start|stop
@@ -24,6 +24,7 @@ identity() {
   PGDIR="$MYDIA_DEV_STATE/pg"
   DATA="$PGDIR/data"
   LOG="$PGDIR/log"
+  PWFILE="$PGDIR/password"
   SOCK="$MYDIA_PG_SOCKET_DIR"
 }
 
@@ -34,6 +35,15 @@ is_postgres_pid() {
   comm="$(ps -p "$1" -o comm= 2>/dev/null)" || return 1
   case "${comm##*/}" in
     postgres | postmaster) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# True when $1 is the postmaster of this worktree's data directory.
+is_our_postmaster() {
+  is_postgres_pid "${1-}" || return 1
+  case "$(ps -p "$1" -o args= 2>/dev/null)" in
+    *"-D $DATA"*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -65,24 +75,32 @@ locked() {
 
 do_start() {
   running && return 0
-  # Up, but not where this shell expects it (port or socket dir changed):
-  # restart with the current settings.
-  if [ -f "$DATA/postmaster.pid" ] && pg_ctl -D "$DATA" status >/dev/null 2>&1; then
-    pg_ctl -D "$DATA" -m fast -w stop >/dev/null 2>&1 || die "could not stop the running server, see $LOG"
+  # Left over from an earlier run. A live postmaster of this data dir is up
+  # with other settings (port or socket dir changed): restart it. Otherwise
+  # the PID is dead or, after a reboot, someone else's: never signal it.
+  if [ -f "$DATA/postmaster.pid" ]; then
+    if is_our_postmaster "$(head -n1 "$DATA/postmaster.pid")"; then
+      pg_ctl -D "$DATA" -m fast -w stop >/dev/null 2>&1 || die "could not stop the running server, see $LOG"
+    else
+      rm -f "$DATA/postmaster.pid"
+    fi
   fi
   mkdir -p "$PGDIR" "$SOCK"
   chmod 700 "$SOCK"
   if [ ! -f "$DATA/PG_VERSION" ]; then
     rm -rf "$DATA"
+    # TCP logins need this password; the socket (a 0700 dir) stays trust.
+    (umask 077 && head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32 >"$PWFILE")
     # --no-sync / fsync=off: a dev server's data is disposable, and fsync
     # makes initdb take ~8 s instead of ~0.3 s on btrfs.
-    detached initdb -D "$DATA" --auth=trust -U postgres -E UTF8 --no-instructions --no-sync >>"$LOG" 2>&1 ||
+    detached initdb -D "$DATA" --auth-local=trust --auth-host=scram-sha-256 --pwfile="$PWFILE" \
+      -U postgres -E UTF8 --no-instructions --no-sync >>"$LOG" 2>&1 ||
       die "initdb failed, see $LOG"
   fi
   # pg_ctl hands -o to sh, so the socket dir is single-quoted.
   detached pg_ctl -D "$DATA" -l "$LOG" -w -t 60 \
     -o "-c listen_addresses=127.0.0.1 -p $MYDIA_PG_PORT -k '$SOCK' -c fsync=off" start >/dev/null 2>&1 ||
-    die "postgres failed to start ($(grep -E 'FATAL|ERROR' "$LOG" | tail -n1)), see $LOG"
+    die "postgres failed to start on port $MYDIA_PG_PORT ($(grep -E 'FATAL|ERROR' "$LOG" | tail -n1 | sed 's/.*\(FATAL\|ERROR\): *//')); if another worktree uses that port, set MYDIA_PG_PORT in .dev/env.local. Log: $LOG"
   printf '%s\n' "$WT_ROOT" >"$SOCK/root"
   head -n1 "$DATA/postmaster.pid" >"$SOCK/pid"
 }
@@ -149,7 +167,7 @@ case "$cmd" in
     if [ "$(psql -h "$SOCK" -p "$MYDIA_PG_PORT" -U postgres -XAtqc "select 1 from pg_database where datname = 'mydia_dev'")" != 1 ]; then
       createdb -h "$SOCK" -p "$MYDIA_PG_PORT" -U postgres mydia_dev
     fi
-    echo "export DATABASE_URL='postgres://postgres@127.0.0.1:$MYDIA_PG_PORT/mydia_dev'"
+    echo "export DATABASE_URL='postgres://postgres:$(cat "$PWFILE")@127.0.0.1:$MYDIA_PG_PORT/mydia_dev'"
     ;;
   *)
     sed -n '2,10s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2

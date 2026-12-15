@@ -5,7 +5,8 @@
 # Sourced into interactive shells: never `exit`, never `set -e`; every problem
 # is one line on stderr and the shell stays usable.
 #
-# Exports MYDIA_TEST_POSTGRES_URL plus the identity and port variables from
+# Exports MYDIA_TEST_POSTGRES_URL (only when this worktree's own server is up,
+# or MYDIA_DEV_NO_PG=1) plus the identity and port variables from
 # scripts/lib/worktree.sh (which sources .dev/env.local).
 # MYDIA_DEV_NO_PG=1 / MYDIA_DEV_NO_SEED=1 skip starting Postgres / seeding target/.
 
@@ -16,11 +17,6 @@ __mydia_dev_env() {
     echo "mydia: not a git checkout; skipping per-worktree setup" >&2
     return 0
   fi
-
-  # TCP, not the socket: code under test builds Elixir-style host/port
-  # settings from this URL.
-  MYDIA_TEST_POSTGRES_URL="postgres://postgres@127.0.0.1:$MYDIA_PG_PORT/postgres"
-  export MYDIA_TEST_POSTGRES_URL
 
   # @playwright/test must match nixpkgs' browsers exactly.
   local lock="$WT_ROOT/web/pnpm-lock.yaml" locked
@@ -40,8 +36,20 @@ __mydia_dev_env() {
   fi
 
   # dev-pg reports its own failures; the shell stays usable without Postgres.
+  local pg_up=1
   if [ "${MYDIA_DEV_NO_PG-}" != 1 ] && command -v pg_ctl >/dev/null; then
-    "$MYDIA_SCRIPTS/dev-pg" ensure || true
+    "$MYDIA_SCRIPTS/dev-pg" ensure || pg_up=0
+  fi
+  if [ "$pg_up" = 1 ]; then
+    # TCP, not the socket: code under test builds Elixir-style host/port
+    # settings from this URL.
+    local pw=""
+    [ -f "$MYDIA_DEV_STATE/pg/password" ] && pw=":$(cat "$MYDIA_DEV_STATE/pg/password")"
+    export MYDIA_TEST_POSTGRES_URL="postgres://postgres$pw@127.0.0.1:$MYDIA_PG_PORT/postgres"
+  else
+    # Never point tests at whatever else answers on this port.
+    unset MYDIA_TEST_POSTGRES_URL
+    echo "mydia: MYDIA_TEST_POSTGRES_URL is not set: this worktree's Postgres is not running" >&2
   fi
 }
 

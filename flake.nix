@@ -17,7 +17,9 @@
       rust-overlay,
       flake-utils,
     }:
-    flake-utils.lib.eachDefaultSystem (
+    # Linux only: the shell and scripts use iproute2, util-linux and GNU
+    # coreutils behaviour (flock, cp --reflink, mv -T).
+    flake-utils.lib.eachSystem [ "x86_64-linux" "aarch64-linux" ] (
       system:
       let
         pkgs = import nixpkgs {

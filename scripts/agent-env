@@ -40,7 +40,19 @@ exports="$(
   exit 0
 }
 
-printf '%s\n' "$exports" >>"$CLAUDE_ENV_FILE"
+{
+  printf '%s\n' "$exports"
+  # Claude Code runs this file before every Bash command. When the command
+  # runs in another worktree than the session started in, re-derive that
+  # worktree's ports and Postgres.
+  cat <<'SNIPPET'
+if __mydia_r="$(git rev-parse --show-toplevel 2>/dev/null)" && [ "$__mydia_r" != "${WT_ROOT-}" ] &&
+  [ -f "$__mydia_r/scripts/dev-env" ]; then
+  source "$__mydia_r/scripts/dev-env" 2>/dev/null
+fi
+unset __mydia_r
+SNIPPET
+} >>"$CLAUDE_ENV_FILE"
 # shellcheck disable=SC1090
 eval "$exports"
 echo "Nix dev shell loaded: $(rustc --version 2>/dev/null | cut -d' ' -f1-2), PORT=${PORT-?}, MYDIA_TEST_POSTGRES_URL=${MYDIA_TEST_POSTGRES_URL-unset}"
