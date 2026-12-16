@@ -20,6 +20,7 @@ pub mod scope;
 pub mod search;
 mod service;
 pub mod settings;
+pub mod show_files;
 mod trickplay;
 pub mod watch;
 

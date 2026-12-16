@@ -9,11 +9,16 @@ async-graphql.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 chrono = { workspace = true, features = ["serde"] }
+mydia-accounts = { path = "../accounts" }
+mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-downloads = { path = "../downloads" }
 mydia-library = { path = "../library" }
+mydia-streaming = { path = "../streaming" }
+mydia-system = { path = "../system" }
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -23,7 +28,6 @@ utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
-mydia-config = { path = "../../kernel/config" }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 mydia-events = { path = "../../kernel/events" }
 serde_json.workspace = true

@@ -51,6 +51,7 @@ pub(crate) fn routes() -> Router<AppState> {
             axum::routing::delete(remove_item),
         )
         .route("/{id}/pin", post(pin).delete(unpin))
+        .merge(crate::smart_space_api::routes())
 }
 
 #[derive(OpenApi)]

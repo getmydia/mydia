@@ -4,7 +4,7 @@ mod activity;
 pub mod entities;
 pub mod settings;
 
-pub use activity::DownloadsActivity;
+pub use activity::{DownloadsActivity, Occupied};
 
 use std::sync::Arc;
 

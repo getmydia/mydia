@@ -104,3 +104,50 @@ impl DownloadActivity for DownloadsActivity {
             .await
     }
 }
+
+/// Elixir `Download.occupying/1`: not imported, not errored, and not
+/// terminally failed to import (a scheduled retry still occupies).
+fn occupying() -> Condition {
+    Condition::all()
+        .add(downloads::Column::ImportedAt.is_null())
+        .add(downloads::Column::ErrorMessage.is_null())
+        .add(
+            Condition::any()
+                .add(downloads::Column::ImportFailedAt.is_null())
+                .add(downloads::Column::ImportNextRetryAt.is_not_null()),
+        )
+}
+
+fn occupying_show() -> Condition {
+    occupying().add(downloads::Column::EpisodeId.is_null())
+}
+
+/// What Smart Space must not touch while a download occupies it
+/// (`SmartSpace.Loader.load_in_flight/1`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Occupied {
+    /// Of the asked episodes, those with an occupying download.
+    pub episodes: HashSet<Uuid>,
+    /// Of the asked media items, those with an occupying download for the
+    /// whole item (no episode).
+    pub items: HashSet<Uuid>,
+}
+
+impl DownloadsActivity {
+    /// Occupying downloads on `episode_ids` and, without an episode, on
+    /// `media_item_ids`.
+    pub async fn occupied(
+        &self,
+        media_item_ids: &[Uuid],
+        episode_ids: &[Uuid],
+    ) -> Result<Occupied, String> {
+        Ok(Occupied {
+            episodes: self
+                .chunked(downloads::Column::EpisodeId, episode_ids, occupying)
+                .await?,
+            items: self
+                .chunked(downloads::Column::MediaItemId, media_item_ids, occupying_show)
+                .await?,
+        })
+    }
+}

@@ -68,6 +68,13 @@ pub enum CollectionsError {
     /// Smart rules failed validation (`SmartRules.validate/1`'s messages).
     #[error("Invalid rules: {}", .0.join(", "))]
     InvalidRules(Vec<String>),
+    /// A Smart Space keep names no TV show, or a season or episode that is
+    /// not the show's.
+    #[error("Could not keep that.")]
+    InvalidTarget,
+    /// Another slice's read failed (Smart Space's inputs).
+    #[error("{0}")]
+    Upstream(String),
 }
 
 impl From<sea_orm::DbErr> for CollectionsError {
@@ -81,6 +88,7 @@ impl Classify for CollectionsError {
         match self {
             CollectionsError::Db(err) => err.kind(),
             CollectionsError::Library(err) => err.kind(),
+            CollectionsError::Upstream(_) => ErrorKind::Internal,
             CollectionsError::NotFound
             | CollectionsError::ItemNotFound
             | CollectionsError::MissingItems => ErrorKind::NotFound,
@@ -91,7 +99,8 @@ impl Classify for CollectionsError {
             | CollectionsError::NotSmart
             | CollectionsError::UnknownPreset
             | CollectionsError::Validation(_)
-            | CollectionsError::InvalidRules(_) => ErrorKind::Invalid,
+            | CollectionsError::InvalidRules(_)
+            | CollectionsError::InvalidTarget => ErrorKind::Invalid,
         }
     }
 }

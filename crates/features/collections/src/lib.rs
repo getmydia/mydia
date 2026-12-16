@@ -12,13 +12,16 @@ pub mod presets;
 pub mod rules;
 pub mod rules_form;
 pub mod sections;
+pub mod settings;
 mod service;
 pub mod smart_space;
+mod smart_space_api;
 
 use std::sync::Arc;
 
 use axum::Router;
 use mydia_http::AppState;
+use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{Feature, ProvideCtx};
 use mydia_library::Library;
@@ -43,7 +46,13 @@ impl Feature for CollectionsFeature {
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi()
+        let mut doc = api::Doc::openapi();
+        doc.merge(smart_space_api::Doc::openapi());
+        doc
+    }
+
+    fn settings(&self) -> Vec<SettingDef> {
+        settings::defs()
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
