@@ -82,7 +82,7 @@ Open (in Phase 1 scope; these pages stay `ported`):
   hint on the role select.
 - `/profile` and `/admin/settings` are `ported` by design (deferred parts below).
 
-## Phase 2: Player-ready
+## Phase 2: Player-ready (**Current**)
 
 | Slice | Scope | Pages |
 |---|---|---|
@@ -95,8 +95,39 @@ Player GraphQL for these slices.
 Finishes Phase 1 pages: the playback progress bar on `/movies` and `/tv`; the
 hide-player toggle on `/profile` follows the server's player flag.
 
+Scope decisions:
+
+- The whole player GraphQL schema ships in Phase 2, including the fields `library`, `accounts`, `collections` and `system` own: the player calls them and the SDL gate compares whole schemas.
+- `collections` ships favorites, `toggleFavorite`, `collections`, `collection` and `collectionItems` for manual collections; `collectionItems` on a smart collection fails with `Smart collections are not available yet` and stays `wip`.
+- `subtitleSearch` returns an empty payload and `downloadSubtitle` fails with `Subtitle providers are not available yet`; both stay `wip` until providers land (Phase 3).
+- `trendingInLibrary` fails with Elixir's own `Trending is unavailable right now` (it needs the metadata relay's curated lists) and stays `wip`.
+- `job:Mydia.Jobs.ThumbnailGeneration` is not ported (nothing in Elixir enqueues it but tests); the thumbnail routes serve files that exist.
+- Files on S3 storage backends answer 404 `Media file not available` until storage backends land (Phase 3).
+- Deliberate fixes: embedded subtitles are extracted to VTT with `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects); a `cursor:<non-integer>` starts at offset 1 instead of raising; a download interrupted by a restart is marked `failed` and download progress really moves (Elixir's never does); a deleted device's media token is 401 `Invalid device` (revoked: 403); an embedded bitmap subtitle is 415 and an unknown embedded index 404 (Elixir: 500); the `/player` config JSON escapes `<`, `>` and `&`; an invalid `ENABLE_PLAYER`, `ENABLE_REMOTE_ACCESS` or relay URL turns the feature off (Elixir refuses to boot).
+- `/admin/dashboard` (moved here from Phase 1) is ported with its backend in `streaming` and reads plays per day from `system` through the SPA (`streaming` does not depend on `system`).
+
+Status: all player GraphQL fields are `verified` except the `wip` ones above (whole-schema SDL gate, player document validation and execution in `mydia-server::player_contract`, and the differential replay below). The streaming, subtitle-serving and remote-access routes, tables and config keys are `verified` except the two preference tables and `media_segments` (no test writes them). Still `ported`, with the gaps in their `notes`: `/play/:type/:id` (no skip intro/credits, next-episode overlay, custom controls, keyboard shortcuts or subtitle/audio selection), `/devices` (no "Web" player tile, platform icons or relay-connected check) and `/admin/dashboard` (generic "Episode" titles, no chart table view).
+
 **Exit:** the unchanged Flutter player (native and web) works against mydia-rs;
 player GraphQL and player routes are `verified`.
+
+Exit check, automated part passed 2026-12-16: the player schema equals Elixir's
+(mydia 870a9ecb0), every player document validates and runs on the fixture
+library, `scripts/replay.sh --requests parity/replay/player.toml` replays 70
+requests against Elixir on SQLite and on Postgres with no mismatches, and
+`cargo nextest run --workspace` (916 tests, `MYDIA_REQUIRE_FFMPEG=1`),
+`pnpm -C web e2e` and `parity check --junit` pass. **Pending a human, so Phase 2
+is not marked Done and Phase 3 is not Current:** the manual check with the
+unchanged native Flutter player (already paired with an Elixir server) on a copy
+of a real install, on SQLite and Postgres, with `MYDIA_PLAYER_WEB_DIR` at a
+Flutter web build from `../mydia/player` at `870a9ecb0` and the install's
+`p2p_keypair.bin`: browse, play a direct-play movie, play a file that needs a
+transcode and seek far ahead, switch subtitles, mark an episode watched, download
+a 480p copy and confirm Continue Watching, over HTTP and over p2p; pair a second
+device with a typed claim code; repeat browse and play in `/player`; confirm
+`pgrep ffmpeg` is empty after stopping playback. Record the date, player version
+and database sizes here when it is done, then mark Phase 2 Done and Phase 3
+Current.
 
 ## Phase 3: Library management
 
@@ -107,6 +138,11 @@ player GraphQL and player routes are `verified`.
 | `collections` | collections, favorites, smart spaces, sections | `/collections`, `/collections/:id`, `/admin/smart-space`, `/sections/:id`, `/sections/new` |
 | `subtitles` (providers, sync) | provider search, download, resync | `/admin/subtitle-providers` |
 | `library_api` | the Library GraphQL schema | |
+
+Finishes Phase 2:
+
+- `collectionItems` for smart collections and the smart-collection counts and posters (`collections`); `subtitleSearch`, `downloadSubtitle` and the provider types, config, jobs and integrations (`subtitles`); `trendingInLibrary` (`metadata`).
+- `ThumbnailGeneration` and the output cache's LRU sweep (jobs kernel); playback of files on S3 storage backends; on-the-fly codec probing of a never-analyzed file; media segment detection (`media_segments` is read only in Phase 2).
 
 Finishes Phase 1 pages:
 
@@ -194,6 +230,10 @@ something §3.3 leaves open. Surfaces are mapped by what they do for users.
 - `/api/graphql` and `/api/graphiql` → `kernel` (schema assembly, spec §3.4); `/api/library/graphql` → `library_api`.
 - Config sections map to the slice they configure (`[config]`); `server`, `database`, `logging`, `proxy` and `oban` → `kernel`.
 - `jobs` context has no slice: each Oban worker is mapped by module, so a new worker fails `parity sync` until it is placed.
+- Phase 2 kernel crates: `mydia-media` (ffmpeg/ffprobe `Tools`, `ManagedChild`, probing, ranged responses), `mydia-graphql` (the player schema's context, auth guard, Absinthe-compatible errors, cursors, SDL helpers) and `mydia-net` (the one outbound HTTP client with `Mydia.Net`'s proxy rules). The whole player GraphQL schema shipped in Phase 2 even where the owning slice (`library`, `accounts`, `collections`, `system`) is otherwise a later phase's.
+- Cross-slice player hooks, so the dependency graph stays acyclic: `mydia_library::hooks::{WatchState, MediaPreferences}` (implemented by `streaming`), `SubtitleTracks` (`subtitles`), `FavoriteState` and `SearchExtras` (`collections`), `LibraryPathDirectory` (`settings`); `mydia_http::auth::{Authenticator (with `media_token` and `stream_link`), SessionProfiles}` (`accounts`); `mydia_accounts::hooks::DeviceDirectory` and `system`'s `InstanceIdentity` (`remote_access`).
+- Phase 2 dependency edges beyond the spec's list: `remote_access` → `library` (p2p serves library files and artwork), `streaming` → `subtitles` (session VTT and bitmap tracks), `streaming`/`subtitles`/`collections` → `library` for visibility; `streaming` does not depend on `system` and `subtitles` never on `streaming`.
+- The ENABLE_PLAYER switch lives in `streaming` (`player_switch`) and the server applies it by path prefix over the assembled router, including `/api/player/v1` from `subtitles`.
 - Credentials: passwords (bcrypt), Guardian JWTs (`server.guardian_secret_key`),
   API keys (Argon2id), TOTP secrets (Plug.Crypto `XCP.` tokens under
   `server.secret_key_base`) and recovery codes use Elixir's formats, so

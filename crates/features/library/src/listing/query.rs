@@ -324,7 +324,7 @@ pub(crate) async fn slots(db: &Db, ids: &[Uuid]) -> Result<HashMap<Uuid, Slots>,
 
 /// Elixir `RecentlyAdded.added_at_map/1`: per item, the newest of its
 /// [`slots`]. Items with no files are absent.
-pub(super) async fn added_at(
+pub(crate) async fn added_at(
     db: &Db,
     ids: &[Uuid],
 ) -> Result<HashMap<Uuid, DateTime<Utc>>, LibraryError> {

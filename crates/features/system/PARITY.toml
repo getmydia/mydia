@@ -14,23 +14,48 @@ status = "todo"
 
 [[entry]]
 id = "gql:Query.serverCompatibility"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::graphql::sdl_matches_elixir_for_system_types",
+]
 
 [[entry]]
 id = "gql:ServerCompatibility.instanceId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::graphql::sdl_matches_elixir_for_system_types",
+]
 
 [[entry]]
 id = "gql:ServerCompatibility.minPlayerVersion"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::graphql::sdl_matches_elixir_for_system_types",
+]
 
 [[entry]]
 id = "gql:ServerCompatibility.recommendedPlayerVersion"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::graphql::sdl_matches_elixir_for_system_types",
+]
 
 [[entry]]
 id = "gql:ServerCompatibility.version"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-system::graphql::sdl_matches_elixir_for_system_types",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.EventCleanup"
@@ -52,8 +77,13 @@ notes = "Expandable details are ported for media_item.updated only; the search a
 
 [[entry]]
 id = "page:/admin/dashboard"
-status = "todo"
-notes = "Phase 2 (streaming): Elixir's dashboard shows HLS sessions, plays and transcodes."
+status = "ported"
+evidence = [
+    "streaming.spec.ts::dashboard_shows_active_hls_session",
+    "mydia-streaming::dashboard::dashboard_lists_live_session_and_queued_job",
+    "mydia-streaming::dashboard::dashboard_lists_jobs_and_cancels_one",
+]
+notes = "Active HLS sessions (title, user, mode, plan, progress), the queued and running download jobs with cancel, recent jobs, and the plays-per-day chart with recent plays, live over SSE (`GET /api/v1/streaming/dashboard`, `GET /api/v1/system/playback-stats`). Missing in Phase 2 scope: episode plays in Recent Activity show a generic \"Episode\" instead of the title (REST has no lookup by episode id), and the chart has no table view. Days are UTC dates (Elixir uses the host offset)."
 
 [[entry]]
 id = "page:/admin/jobs"

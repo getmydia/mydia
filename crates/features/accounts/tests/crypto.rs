@@ -102,7 +102,7 @@ fn verifies_elixir_guardian_token() {
         .verify(s(&f, "token"), at(exp - 60))
         .expect("Elixir token verifies");
     assert_eq!(claims.sub, s(&f, "user_id"));
-    assert_eq!(claims.device_id.as_deref(), Some("d1"));
+    assert_eq!(claims.device_id.as_deref(), Some(s(&f, "device_id")));
     assert_eq!(claims.exp, exp);
     assert_eq!(claims.jti, f["token_claims"]["jti"].as_str().unwrap());
 }

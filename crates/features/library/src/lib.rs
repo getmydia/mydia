@@ -1,21 +1,32 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
 mod api;
+pub mod browse;
 pub mod calendar;
 pub mod detail;
 pub mod edits;
 pub mod entities;
+pub mod files;
+pub mod graphql;
 pub mod home;
 pub mod hooks;
 pub mod ics;
+mod items;
 mod legacy;
 pub mod listing;
+mod ranking;
 pub mod scope;
+pub mod search;
 mod service;
 pub mod settings;
+mod trickplay;
+pub mod watch;
 
 pub use edits::ItemUpdated;
-pub use service::{Library, LibraryError};
+pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
+pub use items::poster_url;
+pub use service::{GeneratedMediaBase, Library, LibraryError};
+pub use trickplay::{FileTitle, Trickplay};
 
 use axum::Router;
 use mydia_config::SettingDef;

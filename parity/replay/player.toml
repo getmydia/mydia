@@ -1,0 +1,439 @@
+# Differential replay of the player API (scripts/replay.sh --requests
+# parity/replay/player.toml): GraphQL documents under parity/graphql/player,
+# the streaming REST endpoints and the subtitle file route. Left is Elixir
+# mydia, right is mydia-rs, each on its own copy of one database, in file
+# order (the mutations at the end change state on both sides alike).
+#
+# Variables, from scripts/replay.sh `prepare`: movie_id, show_id, episode_id
+# (the first episode of the show), movie_file_id and episode_file_id (media
+# file rows on a 2 s clip). Every request authenticates with the replay API
+# key (`x-api-key`), which the GraphQL endpoint accepts like a bearer token.
+#
+# Not replayed: trendingInLibrary (Elixir asks TMDB live), and, because their
+# answers differ by construction: Login and
+# token refreshes on success (fresh tokens), StartStreamingSession (session
+# ids, ffmpeg), PrepareDownload (ffmpeg job), SubtitleSearch and
+# DownloadSubtitle (providers). Their error paths are replayed.
+#
+# Two normalizations recur: `lastWatchedAt` is the wall clock of each server's write
+# (the two servers answer up to a second apart), and the recently-added
+# list is compared as a set because every seeded row shares one
+# `inserted_at` second, a tie neither server orders the same way (the other
+# lists sort by title explicitly).
+#
+# Every `ignore` names the deviation it covers; anything else that differs
+# is a bug to fix.
+
+# `version` is each server's own build version (crates/features/system AGENTS.md).
+[[request]]
+name = "server_compatibility"
+document = "parity/graphql/player/queries/server_compatibility.graphql"
+variables = {}
+ignore = [
+  "$..version",
+]
+
+# instanceId is generated per install (each server has its own).
+[[request]]
+name = "mydia_instance_identity"
+document = "parity/graphql/player/queries/mydia_documents.graphql"
+operation = "MydiaInstanceIdentity"
+variables = {}
+ignore = [
+  "$..instanceId",
+]
+
+[[request]]
+name = "movie_detail"
+document = "parity/graphql/player/queries/movie_detail.graphql"
+variables = { id = "{movie_id}" }
+
+[[request]]
+name = "show_detail"
+document = "parity/graphql/player/queries/show_detail.graphql"
+variables = { id = "{show_id}" }
+
+[[request]]
+name = "episode_detail"
+document = "parity/graphql/player/queries/episode_detail.graphql"
+variables = { id = "{episode_id}" }
+
+[[request]]
+name = "season_episodes"
+document = "parity/graphql/player/queries/season_episodes.graphql"
+variables = { showId = "{show_id}", seasonNumber = 1 }
+
+[[request]]
+name = "movie_media_info"
+document = "parity/graphql/player/queries/media_info.graphql"
+operation = "MovieMediaInfo"
+variables = { id = "{movie_id}" }
+
+[[request]]
+name = "episode_media_info"
+document = "parity/graphql/player/queries/media_info.graphql"
+operation = "EpisodeMediaInfo"
+variables = { id = "{episode_id}" }
+
+[[request]]
+name = "movie_segments"
+document = "parity/graphql/player/queries/media_segments.graphql"
+operation = "MovieSegments"
+variables = { id = "{movie_id}" }
+
+[[request]]
+name = "episode_segments"
+document = "parity/graphql/player/queries/media_segments.graphql"
+operation = "EpisodeSegments"
+variables = { id = "{episode_id}" }
+
+[[request]]
+name = "now_playing_movie"
+document = "parity/graphql/player/queries/now_playing.graphql"
+operation = "NowPlayingMovie"
+variables = { id = "{movie_id}" }
+
+[[request]]
+name = "now_playing_episode"
+document = "parity/graphql/player/queries/now_playing.graphql"
+operation = "NowPlayingEpisode"
+variables = { id = "{episode_id}" }
+
+[[request]]
+name = "moviesfiltered"
+document = "parity/graphql/player/queries/library_filtered.graphql"
+operation = "MoviesFiltered"
+variables = { first = 10 }
+
+[[request]]
+name = "tvshowsfiltered"
+document = "parity/graphql/player/queries/library_filtered.graphql"
+operation = "TvShowsFiltered"
+variables = { first = 10 }
+
+[[request]]
+name = "unwatchedlisting"
+document = "parity/graphql/player/queries/listings.graphql"
+operation = "UnwatchedListing"
+variables = { first = 10, sort = { field = "TITLE", direction = "ASC" } }
+
+[[request]]
+name = "unwatchedlistingnoids"
+document = "parity/graphql/player/queries/listings.graphql"
+operation = "UnwatchedListingNoIds"
+variables = { first = 10, sort = { field = "TITLE", direction = "ASC" } }
+
+[[request]]
+name = "favoriteslisting"
+document = "parity/graphql/player/queries/listings.graphql"
+operation = "FavoritesListing"
+variables = { first = 10, sort = { field = "TITLE", direction = "ASC" } }
+
+[[request]]
+name = "favoriteslistingnoids"
+document = "parity/graphql/player/queries/listings.graphql"
+operation = "FavoritesListingNoIds"
+variables = { first = 10, sort = { field = "TITLE", direction = "ASC" } }
+
+[[request]]
+name = "collections"
+document = "parity/graphql/player/queries/collections.graphql"
+operation = "Collections"
+variables = { first = 10 }
+
+[[request]]
+name = "calendar"
+document = "parity/graphql/player/queries/calendar.graphql"
+variables = { start = "2008-01-01", end = "2008-12-31" }
+
+[[request]]
+name = "search"
+document = "parity/graphql/player/queries/search.graphql"
+operation = "Search"
+variables = { query = "Matrix", first = 10 }
+
+[[request]]
+name = "search_no_ids"
+document = "parity/graphql/player/queries/search.graphql"
+operation = "SearchNoIds"
+variables = { query = "Bad", first = 10 }
+
+[[request]]
+name = "recently_added_full"
+document = "parity/graphql/player/queries/recently_added_full.graphql"
+operation = "RecentlyAddedFull"
+variables = { first = 10 }
+sort_arrays_by = { "$.data.recentlyAdded" = "id" }
+
+[[request]]
+name = "recently_added_full_no_ids"
+document = "parity/graphql/player/queries/recently_added_full.graphql"
+operation = "RecentlyAddedFullNoIds"
+variables = { first = 10 }
+sort_arrays_by = { "$.data.recentlyAdded" = "id" }
+
+[[request]]
+name = "continue_watching_empty"
+document = "parity/graphql/player/queries/mydia_documents.graphql"
+operation = "MydiaContinueWatching"
+variables = { first = 10 }
+
+[[request]]
+name = "devices_list"
+document = "parity/graphql/player/queries/devices_list.graphql"
+variables = {}
+
+[[request]]
+name = "devices"
+document = "parity/graphql/player/queries/online_devices.graphql"
+operation = "Devices"
+variables = {}
+
+[[request]]
+name = "online_devices"
+document = "parity/graphql/player/queries/online_devices.graphql"
+operation = "OnlineDevices"
+variables = {}
+
+[[request]]
+name = "movie_subtitle_preference"
+document = "parity/graphql/player/queries/subtitle_preference.graphql"
+operation = "MovieSubtitlePreference"
+variables = { id = "{movie_id}" }
+
+[[request]]
+name = "episode_subtitle_preference"
+document = "parity/graphql/player/queries/subtitle_preference.graphql"
+operation = "EpisodeSubtitlePreference"
+variables = { id = "{episode_id}" }
+
+[[request]]
+name = "subtitle_track_settings"
+document = "parity/graphql/player/queries/subtitle_track_settings.graphql"
+variables = { mediaFileId = "{movie_file_id}" }
+
+[[request]]
+name = "subtitle_content_unknown_track"
+expect_errors = true
+document = "parity/graphql/player/queries/subtitle_content.graphql"
+variables = { mediaFileId = "{movie_file_id}", trackId = "embedded:99" }
+
+[[request]]
+name = "streaming_candidates_movie_no_profile"
+document = "parity/graphql/player/queries/streaming_candidates.graphql"
+variables = { contentType = "movie", id = "{movie_id}" }
+
+[[request]]
+name = "streaming_candidates_movie_browser_profile"
+document = "parity/graphql/player/queries/streaming_candidates.graphql"
+variables = { contentType = "movie", id = "{movie_id}" }
+headers = { "X-Mydia-Device-Profile" = "eyJjb250YWluZXJzIjpbIm1wNCIsIndlYm0iXSwidmlkZW9Db2RlY3MiOlsiaDI2NCIsInZwOSJdLCJhdWRpb0NvZGVjcyI6WyJhYWMiLCJvcHVzIl0sImhkckZvcm1hdHMiOltdfQ" }
+
+[[request]]
+name = "streaming_candidates_movie_native_profile"
+document = "parity/graphql/player/queries/streaming_candidates.graphql"
+variables = { contentType = "movie", id = "{movie_id}" }
+headers = { "X-Mydia-Device-Profile" = "eyJjb250YWluZXJzIjpbIm1wNCIsIm1rdiJdLCJ2aWRlb0NvZGVjcyI6WyJoMjY0IiwiaGV2YyIsImF2MSJdLCJhdWRpb0NvZGVjcyI6WyJhYWMiLCJhYzMiLCJlYWMzIl0sImhkckZvcm1hdHMiOlsiaGRyMTAiLCJobGciXX0" }
+
+[[request]]
+name = "streaming_candidates_episode_no_profile"
+document = "parity/graphql/player/queries/streaming_candidates.graphql"
+variables = { contentType = "episode", id = "{episode_id}" }
+
+[[request]]
+name = "streaming_candidates_episode_browser_profile"
+document = "parity/graphql/player/queries/streaming_candidates.graphql"
+variables = { contentType = "episode", id = "{episode_id}" }
+headers = { "X-Mydia-Device-Profile" = "eyJjb250YWluZXJzIjpbIm1wNCIsIndlYm0iXSwidmlkZW9Db2RlY3MiOlsiaDI2NCIsInZwOSJdLCJhdWRpb0NvZGVjcyI6WyJhYWMiLCJvcHVzIl0sImhkckZvcm1hdHMiOltdfQ" }
+
+[[request]]
+name = "streaming_candidates_episode_native_profile"
+document = "parity/graphql/player/queries/streaming_candidates.graphql"
+variables = { contentType = "episode", id = "{episode_id}" }
+headers = { "X-Mydia-Device-Profile" = "eyJjb250YWluZXJzIjpbIm1wNCIsIm1rdiJdLCJ2aWRlb0NvZGVjcyI6WyJoMjY0IiwiaGV2YyIsImF2MSJdLCJhdWRpb0NvZGVjcyI6WyJhYWMiLCJhYzMiLCJlYWMzIl0sImhkckZvcm1hdHMiOlsiaGRyMTAiLCJobGciXX0" }
+
+[[request]]
+name = "streaming_candidates_unknown_type"
+expect_errors = true
+document = "parity/graphql/player/queries/streaming_candidates.graphql"
+variables = { contentType = "show", id = "{movie_id}" }
+
+[[request]]
+name = "download_options_movie"
+document = "parity/graphql/player/mutations/download_options.graphql"
+variables = { contentType = "movie", id = "{movie_id}" }
+
+[[request]]
+name = "rest_candidates_movie"
+method = "GET"
+path = "/api/v1/stream/movie/{movie_id}/candidates"
+
+[[request]]
+name = "rest_candidates_episode_native_profile"
+method = "GET"
+path = "/api/v1/stream/episode/{episode_id}/candidates"
+headers = { "X-Mydia-Device-Profile" = "eyJjb250YWluZXJzIjpbIm1wNCIsIm1rdiJdLCJ2aWRlb0NvZGVjcyI6WyJoMjY0IiwiaGV2YyIsImF2MSJdLCJhdWRpb0NvZGVjcyI6WyJhYWMiLCJhYzMiLCJlYWMzIl0sImhkckZvcm1hdHMiOlsiaGRyMTAiLCJobGciXX0" }
+
+[[request]]
+name = "rest_candidates_bad_type"
+method = "GET"
+path = "/api/v1/stream/show/{show_id}/candidates"
+
+[[request]]
+name = "rest_playback_movie"
+method = "GET"
+path = "/api/v1/playback/movie/{movie_id}"
+
+[[request]]
+name = "rest_playback_episode"
+method = "GET"
+path = "/api/v1/playback/episode/{episode_id}"
+
+[[request]]
+name = "rest_subtitle_file_unknown_track"
+method = "GET"
+path = "/api/player/v1/subtitles/file/{movie_file_id}"
+
+[[request]]
+name = "rest_stream_file_ranged"
+method = "GET"
+path = "/api/v1/stream/file/{movie_file_id}"
+headers = { Range = "bytes=0-99" }
+ignore_body = true
+compare_headers = ["content-range", "content-length", "content-type", "accept-ranges"]
+
+[[request]]
+name = "toggle_favorite_on"
+document = "parity/graphql/player/mutations/toggle_favorite.graphql"
+variables = { mediaItemId = "{movie_id}" }
+
+[[request]]
+name = "favorites_after_toggle"
+document = "parity/graphql/player/queries/listings.graphql"
+operation = "FavoritesListing"
+variables = { first = 10 }
+
+[[request]]
+name = "update_movie_progress"
+document = "parity/graphql/player/mutations/update_movie_progress.graphql"
+variables = { movieId = "{movie_id}", positionSeconds = 1, durationSeconds = 2 }
+ignore = [ "$..lastWatchedAt" ]
+
+[[request]]
+name = "continue_watching_after_progress"
+document = "parity/graphql/player/queries/mydia_documents.graphql"
+operation = "MydiaContinueWatching"
+variables = { first = 10 }
+
+[[request]]
+name = "update_episode_progress"
+document = "parity/graphql/player/mutations/update_episode_progress.graphql"
+variables = { episodeId = "{episode_id}", positionSeconds = 1, durationSeconds = 2 }
+ignore = [ "$..lastWatchedAt" ]
+
+[[request]]
+name = "mark_movie_watched"
+document = "parity/graphql/player/mutations/mark_watched.graphql"
+operation = "MarkMovieWatched"
+variables = { movieId = "{movie_id}" }
+
+[[request]]
+name = "mark_movie_unwatched"
+document = "parity/graphql/player/mutations/mark_watched.graphql"
+operation = "MarkMovieUnwatched"
+variables = { movieId = "{movie_id}" }
+
+[[request]]
+name = "mark_episode_watched"
+document = "parity/graphql/player/mutations/mark_watched.graphql"
+operation = "MarkEpisodeWatched"
+variables = { episodeId = "{episode_id}" }
+
+[[request]]
+name = "mark_episode_unwatched"
+document = "parity/graphql/player/mutations/mark_watched.graphql"
+operation = "MarkEpisodeUnwatched"
+variables = { episodeId = "{episode_id}" }
+
+[[request]]
+name = "mark_season_watched"
+document = "parity/graphql/player/mutations/mark_watched.graphql"
+operation = "MarkSeasonWatched"
+variables = { showId = "{show_id}", seasonNumber = 1 }
+
+[[request]]
+name = "mark_season_unwatched"
+document = "parity/graphql/player/mutations/mark_watched.graphql"
+operation = "MarkSeasonUnwatched"
+variables = { showId = "{show_id}", seasonNumber = 1 }
+
+[[request]]
+name = "set_subtitle_preference"
+document = "parity/graphql/player/mutations/set_subtitle_preference.graphql"
+variables = { fileId = "{movie_file_id}", mode = "TRACK", language = "en" }
+
+[[request]]
+name = "set_subtitle_offset"
+document = "parity/graphql/player/mutations/set_subtitle_offset.graphql"
+variables = { mediaFileId = "{movie_file_id}", trackRef = "embedded:0", offsetMs = 250 }
+
+[[request]]
+name = "set_audio_language_preference"
+document = "parity/graphql/player/mutations/set_audio_language_preference.graphql"
+variables = { fileId = "{movie_file_id}", language = "eng" }
+
+[[request]]
+name = "remove_from_continue_watching"
+document = "parity/graphql/player/mutations/remove_from_continue_watching.graphql"
+variables = { mediaItemId = "{movie_id}" }
+
+[[request]]
+name = "toggle_favorite_off"
+document = "parity/graphql/player/mutations/toggle_favorite.graphql"
+variables = { mediaItemId = "{movie_id}" }
+
+[[request]]
+name = "cancel_download_job_unknown"
+expect_errors = true
+document = "parity/graphql/player/mutations/cancel_download_job.graphql"
+variables = { jobId = "00000000-0000-4000-8000-000000000000" }
+
+[[request]]
+name = "download_job_status_unknown"
+expect_errors = true
+document = "parity/graphql/player/mutations/download_job_status.graphql"
+variables = { jobId = "00000000-0000-4000-8000-000000000000" }
+
+[[request]]
+name = "login_wrong_password"
+expect_errors = true
+document = "parity/graphql/player/mutations/login.graphql"
+variables = { username = "replay_admin", password = "wrong", deviceId = "d1", deviceName = "Replay", platform = "linux" }
+auth = false
+
+[[request]]
+name = "refresh_access_token_invalid"
+expect_errors = true
+document = "parity/graphql/player/mutations/refresh_access_token.graphql"
+variables = { deviceToken = "nope" }
+auth = false
+
+[[request]]
+name = "refresh_media_token_invalid"
+expect_errors = true
+document = "parity/graphql/player/mutations/refresh_media_token.graphql"
+variables = { token = "nope" }
+auth = false
+
+[[request]]
+name = "verify_totp_invalid"
+expect_errors = true
+document = "parity/graphql/player/mutations/verify_totp.graphql"
+variables = { challengeToken = "nope", code = "000000" }
+auth = false
+
+[[request]]
+name = "revoke_device_unknown"
+expect_errors = true
+document = "parity/graphql/player/mutations/revoke_device.graphql"
+variables = { id = "00000000-0000-4000-8000-000000000000" }

@@ -1,5 +1,11 @@
-import { type QueryClient, type UseMutationOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import {
+  type QueryClient,
+  type UseMutationOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
@@ -7,10 +13,13 @@ import { NotFound } from "../../app/NotFound";
 import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import { useT } from "../../i18n";
+import { CopyStreamLink } from "../streaming/CopyStreamLink";
+import { nextUpQuery, progressQuery } from "../streaming/queries";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
 import {
   CategoryBadge,
+  ProgressBar,
   ShowStatusBadge,
   StatusBadge,
   categoryLabel,
@@ -243,6 +252,21 @@ function Section({ title, children, id }: { title: string; children: React.React
   );
 }
 
+type NextState = components["schemas"]["NextUpKind"];
+
+/** `Helpers.next_episode_button_text/1`. */
+function nextLabel(t: ReturnType<typeof useT>, state: NextState): string {
+  return { continue: t("Continue Watching"), next: t("Play Next Episode"), start: t("Start Watching") }[state];
+}
+
+/** The episode to play next (`load_next_episode/2`): one server read for the whole show. */
+function useNextEpisode(item: Detail) {
+  const next = useQuery({ ...nextUpQuery(item.id), enabled: item.type === "tv_show" }).data;
+  if (item.type !== "tv_show" || !next) return null;
+  const episode = item.seasons.flatMap((s) => s.episodes).find((e) => e.id === next.episode_id);
+  return episode ? { episode, state: next.state } : null;
+}
+
 function Detail({ item }: { item: Detail }) {
   const t = useT();
   const me = useMe().data;
@@ -259,6 +283,12 @@ function Detail({ item }: { item: Detail }) {
   const episodes = item.seasons.flatMap((s) => s.episodes);
   const availableEpisodes = episodes.filter((e) => e.files.length > 0).length;
   const totalSize = item.seasons.reduce((n, s) => n + s.size, 0);
+  const playableFile = item.files.find((f) => !f.extra_kind);
+  const movieProgress = useQuery({
+    ...progressQuery("movie", item.id),
+    enabled: item.type === "movie" && !!playableFile,
+  }).data;
+  const next = useNextEpisode(item);
 
   return (
     <div className="relative mb-4">
@@ -270,7 +300,10 @@ function Detail({ item }: { item: Detail }) {
       )}
       <div className="relative grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
         <div>
-          <img src={posterUrl(item.poster_path)} alt={item.title} className="w-full rounded-lg shadow-lg" />
+          <div className="relative overflow-hidden rounded-lg shadow-lg">
+            <img src={posterUrl(item.poster_path)} alt={item.title} className="w-full" />
+            <ProgressBar progress={movieProgress && { ...movieProgress, watched: !!movieProgress.watched }} />
+          </div>
         </div>
         <div className="min-w-0 space-y-4">
           <div>
@@ -327,6 +360,27 @@ function Detail({ item }: { item: Detail }) {
               <CategoryBadgeOrFallback item={item} />
             )}
           </div>
+
+          {item.type === "movie" && playableFile && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link id="play-movie" to="/play/$type/$id" params={{ type: "movie", id: item.id }} className="btn btn-primary gap-1">
+                <Icon name="play-circle" solid className="h-5 w-5" /> {t("Play Movie")}
+              </Link>
+              <CopyStreamLink fileId={playableFile.id} />
+            </div>
+          )}
+          {next && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                id="play-next-episode"
+                to="/play/$type/$id"
+                params={{ type: "episode", id: next.episode.id }}
+                className="btn btn-primary gap-1"
+              >
+                <Icon name="play-circle" solid className="h-5 w-5" /> {nextLabel(t, next.state)}
+              </Link>
+            </div>
+          )}
 
           {item.genres.length > 0 && (
             <div className="flex flex-wrap gap-2">
@@ -458,6 +512,7 @@ function Detail({ item }: { item: Detail }) {
               </div>
               <SeasonList
                 seasons={item.seasons}
+                defaultSeason={next?.episode.season_number}
                 canEdit={canEdit}
                 onToggleEpisode={(e) => edits.episode.mutate({ id: e.id, monitored: !e.monitored })}
                 onToggleSeason={(season, monitored) => edits.season.mutate({ season, monitored })}

@@ -17,17 +17,19 @@ use utoipa::{IntoParams, OpenApi};
 
 use crate::System;
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
+use crate::stats::{DayPlays, PlaybackStats, RecentPlay};
 use crate::status::{Adapter, Counts, DatabaseStatus, Status, SystemInfo};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/activity", get(activity))
         .route("/status", get(status))
+        .route("/playback-stats", get(playback_stats))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(activity, status),
+    paths(activity, status, playback_stats),
     components(schemas(
         ActivityPage,
         ActivityView,
@@ -37,7 +39,10 @@ pub(crate) fn routes() -> Router<AppState> {
         DatabaseStatus,
         Adapter,
         SystemInfo,
-        Counts
+        Counts,
+        PlaybackStats,
+        DayPlays,
+        RecentPlay
     )),
     tags((name = "system", description = "Activity feed and server status"))
 )]
@@ -107,4 +112,37 @@ pub(crate) async fn activity(
 )]
 pub(crate) async fn status(State(state): State<AppState>, AtLeast(_): AdminUser) -> Json<Status> {
     Json(System::status(&state.db, &state.config).await)
+}
+
+/// Query parameters of the playback stats.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct StatsParams {
+    /// Days in the window, today included (default 30, 1 to 365).
+    days: Option<u32>,
+}
+
+/// Plays per UTC day and the most recent plays, from `playback.started`
+/// events.
+#[utoipa::path(
+    get,
+    path = "/playback-stats",
+    operation_id = "system_get_playback_stats",
+    tag = "system",
+    params(StatsParams),
+    responses(
+        (status = 200, description = "Playback figures", body = PlaybackStats),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn playback_stats(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Query(params): Query<StatsParams>,
+) -> Result<Json<PlaybackStats>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    Ok(Json(
+        system.playback_stats(params.days.unwrap_or(30)).await?,
+    ))
 }

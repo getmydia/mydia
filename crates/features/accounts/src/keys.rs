@@ -41,6 +41,7 @@ pub struct ApiKeyInfo {
     pub inserted_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
     pub expires_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
 }
 
 impl fmt::Debug for ApiKeyInfo {
@@ -58,6 +59,19 @@ impl ApiKeyInfo {
     pub fn is_library_scope(&self) -> bool {
         self.permissions.iter().any(|p| p == "admin")
     }
+}
+
+fn check_name(name: &str) -> Result<(), AccountsError> {
+    if name.trim().is_empty() {
+        return Err(AccountsError::invalid("name", BLANK));
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(AccountsError::invalid(
+            "name",
+            "should be at most 100 character(s)",
+        ));
+    }
+    Ok(())
 }
 
 fn to_info(row: api_keys::Model, now: DateTime<Utc>) -> ApiKeyInfo {
@@ -81,6 +95,7 @@ fn to_info(row: api_keys::Model, now: DateTime<Utc>) -> ApiKeyInfo {
         inserted_at: row.inserted_at.get(),
         last_used_at: row.last_used_at.map(UtcSeconds::get),
         expires_at,
+        revoked_at: row.revoked_at.map(UtcSeconds::get),
     }
 }
 
@@ -110,20 +125,48 @@ impl Accounts {
         name: &str,
         expires_in_days: Option<u32>,
     ) -> Result<(ApiKeyInfo, String), AccountsError> {
-        if name.trim().is_empty() {
-            return Err(AccountsError::invalid("name", BLANK));
-        }
-        if name.chars().count() > MAX_NAME_CHARS {
-            return Err(AccountsError::invalid(
-                "name",
-                "should be at most 100 character(s)",
-            ));
-        }
+        check_name(name)?;
         if let Some(days) = expires_in_days
             && !EXPIRY_DAYS.contains(&days)
         {
             return Err(AccountsError::invalid("expires_in_days", "is invalid"));
         }
+        let expires_at = expires_in_days
+            .map(|days| UtcSeconds::new(self.now().get() + TimeDelta::days(i64::from(days))));
+        self.insert_api_key(owner, name, vec!["admin".to_owned()], expires_at)
+            .await
+    }
+
+    /// Creates a key with the given `permissions` and expiry, for the
+    /// player's `createApiKey`, which takes both from the caller. Name
+    /// rules as [`Accounts::create_api_key`].
+    pub async fn create_api_key_with(
+        &self,
+        owner: Uuid,
+        name: &str,
+        permissions: Vec<String>,
+        expires_at: Option<DateTime<Utc>>,
+    ) -> Result<(ApiKeyInfo, String), AccountsError> {
+        check_name(name)?;
+        self.insert_api_key(owner, name, permissions, expires_at.map(UtcSeconds::new))
+            .await
+    }
+
+    /// The owner of key `id`, whoever that is.
+    pub async fn api_key_owner(&self, id: Uuid) -> Result<Option<Uuid>, AccountsError> {
+        Ok(api_keys::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+            .map(|row| row.user_id.0))
+    }
+
+    async fn insert_api_key(
+        &self,
+        owner: Uuid,
+        name: &str,
+        permissions: Vec<String>,
+        expires_at: Option<UtcSeconds>,
+    ) -> Result<(ApiKeyInfo, String), AccountsError> {
         let (plain, prefix) = api_key::generate();
         let hash = {
             let _permit = ARGON2_PERMITS
@@ -136,8 +179,6 @@ impl Accounts {
                 .map_err(|err| AccountsError::Hash(err.to_string()))?
         };
         let now = self.now();
-        let expires_at = expires_in_days
-            .map(|days| UtcSeconds::new(now.get() + TimeDelta::days(i64::from(days))));
         let row = api_keys::ActiveModel {
             id: Set(DbUuid(Uuid::new_v4())),
             user_id: Set(DbUuid(owner)),
@@ -148,7 +189,7 @@ impl Accounts {
             inserted_at: Set(now),
             key_prefix: Set(Some(prefix)),
             revoked_at: Set(None),
-            permissions: Set(Some(TextArray::new(vec!["admin".to_owned()]))),
+            permissions: Set(Some(TextArray::new(permissions))),
         }
         .insert(self.db.conn())
         .await?;

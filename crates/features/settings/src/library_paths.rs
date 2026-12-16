@@ -705,6 +705,37 @@ impl LibraryPaths {
             .collect())
     }
 
+    /// One library by id: a stored row (disabled ones too) or a declared
+    /// path (`get_library_path!/1`). `None` when no library has the id.
+    pub async fn get(&self, id: &str) -> Result<Option<LibraryPathView>, SettingsError> {
+        if let Some(path) = id.strip_prefix(RUNTIME_ID_PREFIX) {
+            return Ok(runtime_paths(&self.config.current())
+                .into_iter()
+                .find(|p| p.path == path));
+        }
+        let Ok(id) = Uuid::parse_str(id) else {
+            return Ok(None);
+        };
+        Ok(library_paths::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+            .map(LibraryPathView::from))
+    }
+
+    /// The stored path of each row in `ids`, disabled ones included.
+    pub async fn roots(&self, ids: &[Uuid]) -> Result<Vec<(Uuid, String)>, SettingsError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(library_paths::Entity::find()
+            .filter(library_paths::Column::Id.is_in(ids.iter().copied().map(DbUuid)))
+            .all(self.db.conn())
+            .await?
+            .into_iter()
+            .map(|r| (r.id.0, r.path))
+            .collect())
+    }
+
     /// Whether a `library_paths` row has this id.
     pub async fn exists(&self, id: Uuid) -> Result<bool, SettingsError> {
         library_path_exists(&self.db, id).await

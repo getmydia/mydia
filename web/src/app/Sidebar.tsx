@@ -107,10 +107,12 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
             <li className="menu-title mt-4">
               <span>{t("Admin")}</span>
             </li>
+            <Item to="/admin/dashboard" label={t("Dashboard")} />
             <Item to="/admin/users" label={t("Users")} />
             <Item to="/admin/api-keys" label={t("API Keys")} />
             <Item to="/admin/settings" label={t("Settings")} />
             <Item to="/admin/library-paths" label={t("Library Paths")} />
+            <Item to="/admin/remote-access" label={t("Remote Access")} />
             <Item to="/admin/status" label={t("Status")} />
           </RequireRole>
         </ul>
@@ -140,6 +142,11 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
               <li>
                 <NavLink id="user-menu-profile" to="/profile">
                   {t("Profile")}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink id="user-menu-devices" to="/devices">
+                  {t("Devices")}
                 </NavLink>
               </li>
               <li>

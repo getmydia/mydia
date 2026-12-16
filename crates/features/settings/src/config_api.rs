@@ -1,7 +1,9 @@
 //! The Elixir `/api/v1/config` API (`MydiaWeb.Api.ConfigController`), with
 //! its exact response shapes. Admins only. Only registered keys are listed
-//! or written; `cardigann.engine` and `remote_access.relay_urls` are not
-//! registered yet, so their special cases are not ported.
+//! or written; `cardigann.engine` is not registered yet, so its special case
+//! is not ported. `remote_access.relay_urls` (registered by `remote_access`)
+//! is written like any key; the running p2p node restarts on the
+//! `settings.config_reloaded` event.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;

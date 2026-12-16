@@ -20,6 +20,9 @@ pkgs.mkShell (
 
       pkgs.postgresql_17
 
+      # ffmpeg and ffprobe on PATH, as Elixir's transcoder expects.
+      pkgs.ffmpeg-headless
+
       pkgs.iproute2
       pkgs.util-linux
     ]

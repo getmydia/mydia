@@ -3,12 +3,11 @@
 
 use mydia_core::auth::{Restrictions, Role};
 use mydia_db::types::{DbUuid, TextArray};
-use mydia_events::{Audience, Event};
+pub use mydia_events::access::RestrictionsChanged;
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _,
     IntoActiveModel as _, QueryFilter as _,
 };
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::entities::{user_access_restrictions, users};
@@ -27,20 +26,6 @@ pub const CATEGORIES: &[&str] = &[
     "anime_series",
     "cartoon_series",
 ];
-
-/// A user's restrictions were set or cleared. Seen by that user and admins.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct RestrictionsChanged {
-    pub user_id: Uuid,
-}
-
-impl Event for RestrictionsChanged {
-    const TOPIC: &'static str = "accounts.restrictions_changed";
-
-    fn audience(&self) -> Audience {
-        Audience::UserOrMinRole(self.user_id, Role::Admin)
-    }
-}
 
 fn to_restrictions(row: user_access_restrictions::Model) -> Restrictions {
     Restrictions::new(

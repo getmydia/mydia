@@ -2,7 +2,7 @@
 //! `Mydia.Media.LibraryListing.snapshot/2`.
 
 pub(crate) mod query;
-mod sort;
+pub(crate) mod sort;
 pub(crate) mod status;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -18,7 +18,7 @@ pub use sort::{SortKey, fold, initial, sort_title};
 pub use status::{Availability, Status};
 
 use crate::entities::media_items;
-use crate::hooks::ActiveDownloads;
+use crate::hooks::{ActiveDownloads, ItemKey};
 use crate::{Library, LibraryError};
 use query::{FileFacts, SeriesFacts};
 
@@ -158,6 +158,21 @@ pub struct LibraryRow {
     pub next_air_date: Option<NaiveDate>,
     /// When the newest content arrived, else when the item was added.
     pub added_at: DateTime<Utc>,
+    /// The viewer's item-level playback progress (a movie's; shows have
+    /// none), from the `WatchState` hook. `None` without a row or a hook.
+    pub progress: Option<RowProgress>,
+}
+
+/// A listing row's playback progress (the poster's progress bar and its
+/// Continue/Watched badge).
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = LibraryProgress)]
+pub struct RowProgress {
+    pub position_seconds: i32,
+    pub duration_seconds: Option<i32>,
+    /// 0-100.
+    pub completion_percentage: Option<f64>,
+    pub watched: bool,
 }
 
 /// One page of the listing, with figures over every match.
@@ -276,6 +291,7 @@ impl Library {
         for e in &mut page {
             e.row.added_at = added_at.get(&e.row.id).copied().unwrap_or(e.inserted_at);
         }
+        self.put_progress(p, &mut page).await?;
 
         Ok(ListingPage {
             rows: page.into_iter().map(|e| e.row).collect(),
@@ -293,6 +309,31 @@ impl Library {
             movies: query::count(&self.db, p, MediaKind::Movie).await?,
             tv_shows: query::count(&self.db, p, MediaKind::TvShow).await?,
         })
+    }
+
+    /// `put_progress/2`: only for rows about to render, keyed by the item
+    /// (`playback_progress.media_item_id`), so shows never have any.
+    async fn put_progress(&self, p: &Principal, page: &mut [Entry]) -> Result<(), LibraryError> {
+        let Some(hook) = &self.watch else {
+            return Ok(());
+        };
+        if page.is_empty() {
+            return Ok(());
+        }
+        let keys: Vec<ItemKey> = page.iter().map(|e| ItemKey::Movie(e.row.id)).collect();
+        let rows = hook
+            .progress(p, &keys)
+            .await
+            .map_err(LibraryError::WatchState)?;
+        for e in page {
+            e.row.progress = rows.get(&ItemKey::Movie(e.row.id)).map(|r| RowProgress {
+                position_seconds: r.position_seconds,
+                duration_seconds: r.duration_seconds,
+                completion_percentage: r.completion_percentage,
+                watched: r.watched,
+            });
+        }
+        Ok(())
     }
 
     pub(crate) async fn active_downloads(
@@ -398,6 +439,7 @@ fn to_entry(
             last_air_date,
             next_air_date,
             added_at: inserted_at,
+            progress: None,
         },
         inserted_at,
         rating: meta.vote_average.unwrap_or(0.0),

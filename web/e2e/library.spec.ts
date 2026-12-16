@@ -111,16 +111,18 @@ test("media_detail_renders_show_seasons_and_movie_alias", async ({ page }) => {
   await page.goto(`/tv/${BREAKING_BAD}`);
   await expect(page.getByRole("heading", { level: 1, name: "Breaking Bad" })).toBeVisible();
   await expect(page.getByText("A chemistry teacher turns to crime.")).toBeVisible();
-  // Seasons newest first; the highest one starts open.
+  // Seasons newest first; the one holding the episode to play next starts
+  // open (no history here, so the pilot in season 1), not the newest.
   const seasons = page.getByRole("button", { name: /^S\d/ });
   await expect(seasons).toHaveCount(2);
   await expect(seasons.first()).toContainText("S2");
-  await expect(seasons.first()).toHaveAttribute("aria-expanded", "true");
-  await expect(seasons.last()).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText("Seven Thirty-Seven")).toBeVisible();
-  await expect(page.getByText("Pilot")).toHaveCount(0);
-  await seasons.last().click();
+  await expect(seasons.last()).toHaveAttribute("aria-expanded", "true");
+  await expect(seasons.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("link", { name: "Start Watching" })).toBeVisible();
   await expect(page.getByText("Pilot")).toBeVisible();
+  await expect(page.getByText("Seven Thirty-Seven")).toHaveCount(0);
+  await seasons.first().click();
+  await expect(page.getByText("Seven Thirty-Seven")).toBeVisible();
 
   // The same page answers on every alias, whatever the type.
   await page.goto(`/media/${MATRIX}`);
@@ -150,7 +152,7 @@ test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(toggle).toHaveText("Not Monitored");
-    await page.getByRole("button", { name: /^S1/ }).click();
+    // Season 1 holds the next episode to play, so it is already open.
     const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
     await pilot.getByRole("button", { name: "Unmonitor" }).click();
     await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
@@ -165,12 +167,11 @@ test("toggle_episode_monitoring_and_see_activity", async ({ page }) => {
 test("toggle_episode_monitoring_round_trip", async ({ page }) => {
   try {
     await page.goto(`/tv/${BREAKING_BAD}`);
-    await page.getByRole("button", { name: /^S1/ }).click();
+    // Season 1 holds the next episode to play, so it is already open.
     const pilot = page.getByRole("listitem").filter({ hasText: "Pilot" });
     await pilot.getByRole("button", { name: "Unmonitor" }).click();
     await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
     await page.reload();
-    await page.getByRole("button", { name: /^S1/ }).click();
     await expect(pilot.getByRole("button", { name: "Monitor" })).toBeVisible();
     await pilot.getByRole("button", { name: "Monitor" }).click();
     await expect(pilot.getByRole("button", { name: "Unmonitor" })).toBeVisible();

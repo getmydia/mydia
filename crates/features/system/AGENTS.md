@@ -16,6 +16,7 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 - `System::status(&Db, &ConfigHandle)`: the admin status figures. The database size comes from `mydia_db::dialect::database_size`; download client and indexer counts stay null until their slices fill them.
 - Routes: `GET /api/v1/system/activity` (signed in), `GET /api/v1/system/status` (admin); browser routes `GET /health` (no auth) and `GET /admin` (admin 301 to `/admin/status`, other users 302 to `/`, anonymous 302 to `/auth/login`).
 
+- `System::playback_stats(days)` / `GET /api/v1/system/playback-stats?days=30` (admin; `days` 1..365): `{plays_per_day: [{date, count, movies, episodes}], recent_plays: [{user_id, resource_type, resource_id, played_at}]}` from `playback.started` rows (`Playback.Stats`). Days are UTC dates, dense and oldest first (Elixir uses the host offset). `recent_plays` (newest first by `inserted_at, id`, one per viewer and title, 15) holds references, not titles, because titles belong to `library`; the SPA resolves them and a deleted title is not dropped here.
 - Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `crash_reporting.enabled` (default false; `db_over_env`: a stored row wins over `CRASH_REPORTING_ENABLED`), `feedback.enabled` (true, no variable) and `update_check.enabled` (true, `UPDATE_CHECK_ENABLED`, category `general`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
 ## Entities
@@ -30,3 +31,9 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 - `tests/activity.rs` (recorder, feed, visibility, date presets) and `tests/status.rs` (status, `/health`). Tests that need sessions or another slice's records are in `crates/server/tests/system_api.rs`.
 - e2e: `web/e2e/system.spec.ts` (`/activity` after a library edit, `/admin/status`, non-admins redirected from admin pages).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
+- Ledger status: `serverCompatibility` is `verified`; `/admin/dashboard` stays `ported` (generic "Episode" titles in Recent Activity, no chart table view).
+
+## Player GraphQL
+
+`SystemQuery.serverCompatibility` (`src/graphql.rs`, public). `compat::server_version()` is compile-time `BUILD_VERSION` (`0.0.0-dev` when unset) plus `*<first 7 of BUILD_COMMIT>`; the player versions are `0.9.0`. `hooks::InstanceIdentity` (`instance_id() -> Option<String>`, implemented by `remote_access`) supplies `instanceId`; null without it. `tests/graphql.rs`.
+

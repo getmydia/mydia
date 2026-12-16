@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-graphql.workspace = true
+async-trait.workspace = true
 axum.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 chrono-tz.workspace = true
@@ -12,6 +14,7 @@ mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
+mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
 sea-orm.workspace = true
 serde.workspace = true
@@ -25,6 +28,7 @@ uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
+async-trait.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 tower.workspace = true
 

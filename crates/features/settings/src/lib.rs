@@ -3,6 +3,7 @@
 mod api;
 mod browser;
 mod config_api;
+mod directory;
 pub mod entities;
 mod error;
 mod general;
@@ -18,9 +19,13 @@ pub use library_paths::{
 };
 pub use settings::{DEFAULT_LOCALE, LOCALES};
 
+use std::sync::Arc;
+
 use axum::Router;
 use mydia_config::SettingDef;
-use mydia_http::{AppState, Feature};
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, ProvideCtx};
+use mydia_library::hooks::LibraryPathDirectory;
 use utoipa::OpenApi as _;
 
 /// The `settings` slice, mounted at `/api/v1/settings`.
@@ -56,5 +61,16 @@ impl Feature for SettingsFeature {
 
     fn settings(&self) -> Vec<SettingDef> {
         settings::defs()
+    }
+
+    fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        let paths = LibraryPaths::new(
+            ctx.db.clone(),
+            ctx.config.clone(),
+            ctx.events.clone(),
+            ctx.clock.clone(),
+        );
+        let directory: Arc<dyn LibraryPathDirectory> = Arc::new(directory::Directory(paths));
+        services.insert(directory)
     }
 }

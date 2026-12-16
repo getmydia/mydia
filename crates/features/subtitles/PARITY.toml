@@ -7,211 +7,348 @@ tracked_mydia_commit = "870a9ecb0"
 [[entry]]
 id = "config:subtitle_providers.api_key"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
 
 [[entry]]
 id = "config:subtitle_providers.enabled"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
 
 [[entry]]
 id = "config:subtitle_providers.name"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
 
 [[entry]]
 id = "config:subtitle_providers.password"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
 
 [[entry]]
 id = "config:subtitle_providers.priority"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
 
 [[entry]]
 id = "config:subtitle_providers.type"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
 
 [[entry]]
 id = "config:subtitle_providers.username"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
 
 [[entry]]
 id = "gql:Mutation.downloadSubtitle"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers). Signed-in users only; always fails with `Subtitle providers are not available yet`."
 
 [[entry]]
 id = "gql:Mutation.setSubtitleOffset"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:Query.subtitleContent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:Query.subtitleSearch"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers). Needs a signed-in user and a visible file (`Media file not found` otherwise); returns an empty payload (no results, no providers) because no provider is ported."
 
 [[entry]]
 id = "gql:Query.subtitleTrackSettings"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.downloadCount"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.format"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.hashMatch"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.hearingImpaired"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.language"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.providerName"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.rating"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.releaseName"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.score"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleCandidate.token"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.error"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.name"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.quotaRemaining"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.quotaTotal"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleSearchPayload.providers"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleSearchPayload.results"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
 
 [[entry]]
 id = "gql:SubtitleTrack.content"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.deliverable"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.embedded"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.forced"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.format"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.hearingImpaired"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.language"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.trackId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.url"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrackSetting.offsetMs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "gql:SubtitleTrackSetting.trackRef"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
 
 [[entry]]
 id = "integration:subtitle:gestdown"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider client."
 
 [[entry]]
 id = "integration:subtitle:open_subtitles"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider client."
 
 [[entry]]
 id = "integration:subtitle:relay"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider client."
 
 [[entry]]
 id = "integration:subtitle:sub_dl"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the provider client."
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleResync"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the worker."
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleSearch"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the worker."
 
 [[entry]]
 id = "page:/admin/subtitle-providers"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the admin page."
 
 [[entry]]
 id = "route:GET /api/player/v1/subtitles/:type/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-subtitles::api::embedded_srt_extracted_to_vtt",
+    "mydia-subtitles::api::restricted_user_subtitles_404",
+    "mydia-subtitles::api::media_token_accepted_on_subtitle_route",
+    "mydia-subtitles::api::external_track_of_other_file_is_403",
+]
+notes = "Embedded tracks come from the stored stream list (live ffprobe only without one). Deliberate deviations: a bitmap embedded track is listed but not deliverable; an unknown embedded index is 404 (Elixir fails with 500); sidecar bodies are read as lossy UTF-8 (a Latin-1 file is garbled); an embedded track's cache lives under the temp directory (`<tmp>/mydia-subtitles/<file>/`)."
 
 [[entry]]
 id = "route:GET /api/player/v1/subtitles/:type/:id/:track"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-subtitles::api::sidecar_is_converted_and_shifted",
+    "mydia-subtitles::api::external_track_of_other_file_is_403",
+    "mydia-subtitles::api::image_track_415_and_bad_format_400",
+    "mydia-subtitles::format::srt_to_vtt_and_back_match_elixir_goldens",
+    "mydia-subtitles::format::offset_shift_clamps_and_drops",
+    "mydia-subtitles::format::ass_offset_respects_format_line",
+]
+notes = "Deliberate fix: embedded extraction to VTT uses `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects). An embedded image track answers 415 (Elixir fails extraction with 500). Storage backends arrive in Phase 3. A bad format is 400, an external track of another file 403, a sidecar body is read as lossy UTF-8, and an unknown embedded index is 404 (Elixir 500)."
 
 [[entry]]
 id = "table:media_hashes"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the table is read and written by the provider search and sync only."
 
 [[entry]]
 id = "table:subtitle_provider_configs"
 status = "todo"
+notes = "Phase 3 (subtitle providers and sync): the table is read and written by the provider search and sync only."
 
 [[entry]]
 id = "table:subtitle_track_settings"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-subtitles::entities::entities_load_from_baseline",
+    "mydia-subtitles::graphql::set_offset_requires_editor_and_bounds",
+    "mydia-subtitles::graphql::track_settings_sorted",
+    "mydia-subtitles::api::sidecar_is_converted_and_shifted",
+]
 
 [[entry]]
 id = "table:subtitles"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-subtitles::entities::entities_load_from_baseline",
+    "mydia-subtitles::delivery::hook_lists_tracks_and_reads_content",
+    "mydia-subtitles::api::sidecar_is_converted_and_shifted",
+]
+notes = "Read only in Phase 2 (sidecar tracks listed and delivered); rows are written by the subtitle download and sync (Phase 3)."

@@ -1,9 +1,13 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { components } from "../../api/schema";
 import { stillUrl } from "../../app/media";
 import { getLocale, useT } from "../../i18n";
+import { CopyStreamLink } from "../streaming/CopyStreamLink";
+import { progressQuery } from "../streaming/queries";
 import { Icon } from "./icons";
-import { StatusBadge, formatFileSize } from "./PosterCard";
+import { ProgressBar, StatusBadge, formatFileSize } from "./PosterCard";
 
 type Season = components["schemas"]["LibrarySeason"];
 type Episode = components["schemas"]["LibraryEpisode"];
@@ -215,11 +219,15 @@ function EpisodeRow({
   const quality = bestResolution(episode.files);
   const still = stillUrl(episode.still_path);
   const monitorLabel = episode.monitored ? t.pt("monitoring", "Unmonitor") : t.pt("monitoring", "Monitor");
+  const playable = episode.files.find((f) => !f.extra_kind);
+  // Shares its cache entry with the detail page's next-episode lookup.
+  const progress = useQuery({ ...progressQuery("episode", episode.id), enabled: !!playable }).data;
   return (
     <li
       id={`episode-${episode.id}-row`}
-      className={`px-3 py-2 ${episode.files.length > 0 ? "border-l-2 border-l-success" : ""}`}
+      className={`relative px-3 py-2 ${episode.files.length > 0 ? "border-l-2 border-l-success" : ""}`}
     >
+      <ProgressBar progress={progress && { ...progress, watched: !!progress.watched }} />
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -239,6 +247,29 @@ function EpisodeRow({
           {episode.air_date ? formatDate(episode.air_date, t) : ""}
         </span>
         <StatusBadge status={{ state: episode.status, monitored: episode.monitored }} />
+        {playable ? (
+          <Link
+            id={`episode-${episode.id}-play`}
+            to="/play/$type/$id"
+            params={{ type: "episode", id: episode.id }}
+            className="btn btn-ghost btn-sm btn-square"
+            title={t("Play")}
+            aria-label={t("Play")}
+          >
+            <Icon name="play" solid className="h-4 w-4" />
+          </Link>
+        ) : (
+          <button
+            id={`episode-${episode.id}-play`}
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            disabled
+            title={t("No file yet")}
+            aria-label={t("Play, no file yet")}
+          >
+            <Icon name="play" solid className="h-4 w-4" />
+          </button>
+        )}
         {canEdit && (
           <button
             type="button"
@@ -258,6 +289,7 @@ function EpisodeRow({
           {episode.files.map((f) => (
             <FileRow key={f.id} file={f} />
           ))}
+          {playable && <CopyStreamLink fileId={playable.id} />}
         </div>
       )}
     </li>
@@ -424,18 +456,22 @@ function SeasonSection({
 /** Seasons as collapsible groups. The highest season number starts open. */
 export function SeasonList({
   seasons,
+  defaultSeason,
   canEdit,
   onToggleEpisode,
   onToggleSeason,
 }: {
   seasons: Season[];
+  /** The season of the episode to play next; the newest season when unknown (`default_expanded_seasons/2`). */
+  defaultSeason?: number | null;
   canEdit: boolean;
   onToggleEpisode: (e: Episode) => void;
   onToggleSeason: (season: number, monitored: boolean) => void;
 }) {
   const [toggled, setToggled] = useState<Set<number> | null>(null);
   const ordered = [...seasons].sort((a, b) => b.season_number - a.season_number);
-  const initial = new Set(ordered.length ? [ordered[0]!.season_number] : []);
+  const preferred = ordered.find((s) => s.season_number === defaultSeason) ?? ordered[0];
+  const initial = new Set(preferred ? [preferred.season_number] : []);
   const open = toggled ?? initial;
   return (
     <div className="divide-y divide-base-300">

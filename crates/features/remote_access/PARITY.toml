@@ -6,116 +6,275 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:remote_access.enabled"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::settings::defaults_tests::defaults_are_elixirs",
+    "mydia-remote-access::host::remote_access_switch_follows_the_setting",
+    "mydia-server::remote_access_api::env_locked_settings_are_refused",
+]
+notes = "A non-boolean `ENABLE_REMOTE_ACCESS` turns remote access off and logs an error (Elixir refuses to boot). It counts only while the player is on."
 
 [[entry]]
 id = "config:remote_access.relay_urls"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::settings::defaults_tests::defaults_are_elixirs",
+    "mydia-remote-access::host::relay_list_precedence",
+    "mydia-remote-access::host::relay_urls_reject_http",
+    "mydia-server::remote_access_api::admin_config_reads_and_writes_settings",
+]
+notes = "A non-https URL from `IROH_RELAY_URL` or YAML keeps the host stopped (Elixir refuses to boot); a stored row holding one is skipped with a warning; the config API refuses one with 422 before any write."
 
 [[entry]]
 id = "gql:ClaimCode.code"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::graphql::generate_claim_code_fails_while_disabled",
+    "mydia-remote-access::claims::claim_code_alphabet_length_and_ttl",
+    "mydia-remote-access::claims::relay_registered_false_when_relay_down",
+]
+notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:ClaimCode.expiresAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::graphql::generate_claim_code_fails_while_disabled",
+    "mydia-remote-access::claims::claim_code_alphabet_length_and_ttl",
+    "mydia-remote-access::claims::relay_registered_false_when_relay_down",
+]
+notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:ClaimCode.relayRegistered"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::graphql::generate_claim_code_fails_while_disabled",
+    "mydia-remote-access::claims::claim_code_alphabet_length_and_ttl",
+    "mydia-remote-access::claims::relay_registered_false_when_relay_down",
+]
+notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:Mutation.generateClaimCode"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::graphql::generate_claim_code_fails_while_disabled",
+    "mydia-remote-access::claims::claim_code_alphabet_length_and_ttl",
+    "mydia-remote-access::claims::relay_registered_false_when_relay_down",
+]
+notes = "Generated here (6 chars, rejection sampling, 300 s TTL), sealed with `mydia_p2p_core::pairing_seal`, registered with the metadata relay (204 = registered). Every failure is `Failed to generate claim code`, as Elixir's catch-all."
 
 [[entry]]
 id = "gql:Mutation.registerDeviceNode"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::register_node_requires_device_claim",
+    "mydia-server::remote_access_api::paired_tokens_authenticate",
+]
+notes = "Keyed on the token's `device_id`: none or revoked is `unauthorized`, another user's `forbidden`, a node id outside 32..128 chars `Invalid node ID` with `details: {node_id: [msg]}`."
 
 [[entry]]
 id = "gql:Mutation.revokeDevice"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+    "mydia-server::remote_access_api::revoked_device_media_token_refused",
+]
+notes = "Owner only (`forbidden`, `not_found`; a non-UUID id is `not_found`). Revoking refuses the device's media tokens (403 `Device access revoked`)."
 
 [[entry]]
 id = "gql:Query.devices"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
+notes = "The caller's devices, revoked included, newest pairing first."
 
 [[entry]]
 id = "gql:Query.remoteAccessStatus"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+]
 
 [[entry]]
 id = "gql:RemoteAccessStatus.connectedPeers"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+]
 
 [[entry]]
 id = "gql:RemoteAccessStatus.enabled"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+]
 
 [[entry]]
 id = "gql:RemoteAccessStatus.endpointAddr"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.createdAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.deviceName"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.isRevoked"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.lastSeenAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.nodeId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.online"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RemoteDevice.platform"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+]
 
 [[entry]]
 id = "gql:RevokeDeviceResult.device"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+]
 
 [[entry]]
 id = "gql:RevokeDeviceResult.success"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::graphql::sdl_matches_elixir_for_remote_access_types",
+    "mydia-remote-access::graphql::device_fields_match_the_resolvers",
+]
 
 [[entry]]
 id = "page:/admin/remote-access"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::remote_access_api::admin_config_reads_and_writes_settings",
+    "mydia-server::remote_access_api::env_locked_settings_are_refused",
+    "mydia-server::remote_access_api::claims_refused_while_remote_access_is_off",
+]
+notes = "Enable toggle (locked when env-controlled), status and peers, node id, relay and manual direct URLs. The page itself is covered by Vitest (`remoteAccess.test.tsx`), which is not JUnit evidence; the evidence is the REST routes behind it."
 
 [[entry]]
 id = "page:/devices"
-status = "todo"
+status = "ported"
+evidence = [
+    "remote_access.spec.ts::pairing_off_notice_and_revoke_device",
+]
+notes = "Device list with revoke, delete and clear inactive, the pairing modal (typed claim code and QR, countdown, closes on `remote_access.claim_consumed`). Missing in Phase 2 scope: the \"Web\" player tile for `/player`, the platform icons, and the relay-connected check for pairing availability (REST exposes it to admins only, so the page uses `remote_access_enabled && enabled`). The typed code shows only when the relay registered the claim, as Elixir. The e2e server runs with remote access off (no network), so the pairing modal is covered by Vitest only."
 
 [[entry]]
 id = "route:GET /admin/devices"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::remote_access_api::admin_devices_redirects",
+]
+notes = "Admins 302 to `/devices`; other users 302 to `/`; anonymous 302 to `/auth/login`."
 
 [[entry]]
 id = "table:pairing_claims"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::entities::entities_load_from_baseline",
+    "mydia-remote-access::claims::pairing_consumes_claim_once_under_race",
+    "mydia-remote-access::claims::expired_and_invalid_claims_are_refused",
+]
 
 [[entry]]
 id = "table:remote_access_config"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::entities::entities_load_from_baseline",
+    "mydia-remote-access::host::provision_creates_instance_id_once",
+]
 
 [[entry]]
 id = "table:remote_devices"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-remote-access::entities::entities_load_from_baseline",
+    "mydia-remote-access::devices::list_revoke_delete_and_clear_inactive",
+    "mydia-remote-access::host::login_device_reuses_client_device_id",
+    "mydia-remote-access::host::device_token_verifies_until_revoked",
+]
+notes = "Device tokens are Argon2 hashes, verified against every non-revoked device; `last_seen_at` is touched at most once per 300 s."

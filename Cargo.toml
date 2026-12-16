@@ -24,7 +24,10 @@ members = [
     "crates/kernel/core",
     "crates/kernel/db",
     "crates/kernel/events",
+    "crates/kernel/graphql",
     "crates/kernel/http",
+    "crates/kernel/media",
+    "crates/kernel/net",
     "crates/server",
     "crates/shared/mydia_p2p_core",
     "crates/shared/mydia_media_names",
@@ -43,6 +46,8 @@ license = "AGPL-3.0-or-later"
 [workspace.dependencies]
 arc-swap = "1"
 argon2 = "0.6"
+async-graphql = { version = "7", default-features = false }
+async-graphql-parser = "7"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query", "form"] }
 axum-extra = { version = "0.12", default-features = false, features = ["cookie"] }
@@ -82,6 +87,7 @@ tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["rt", "macros", "sync"] }
+tokio-util = { version = "0.7", default-features = false, features = ["io"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tracing = "0.1"
 unicode-normalization = "0.1"

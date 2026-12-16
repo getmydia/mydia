@@ -1,0 +1,29 @@
+[package]
+name = "mydia-media"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[features]
+# `synth` (test-media synthesis) and `require_ffmpeg`, for tests in this and
+# other crates.
+test-support = []
+
+[dependencies]
+axum.workspace = true
+mydia-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+http-body-util = "0.1"
+mydia-media = { path = ".", features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

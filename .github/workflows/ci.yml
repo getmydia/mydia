@@ -22,6 +22,7 @@ jobs:
       # The shellHook starts this checkout's Postgres and sets
       # MYDIA_TEST_POSTGRES_URL; a missing server is a failure.
       MYDIA_REQUIRE_POSTGRES: "1"
+      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
@@ -45,6 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MYDIA_DEV_NO_PG: "1"
+      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
@@ -81,6 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MYDIA_DEV_NO_PG: "1"
+      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
@@ -97,6 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MYDIA_DEV_NO_PG: "1"
+      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
@@ -119,6 +123,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MYDIA_DEV_NO_PG: "1"
+      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
@@ -137,6 +142,8 @@ jobs:
   # per-worktree scripts (ports, Postgres, seeding, agent hook) behave.
   dev-env:
     runs-on: ubuntu-latest
+    env:
+      MYDIA_REQUIRE_FFMPEG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell

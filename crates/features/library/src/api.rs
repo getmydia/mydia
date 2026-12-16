@@ -36,7 +36,6 @@ use crate::detail::{
     CastMember, CrewMember, EpisodeDetail, MediaDetail, MediaFileView, Season, Video,
 };
 use crate::edits::{ItemChanges, MonitoringPreset, NewSeasons};
-use crate::hooks::DownloadActivity;
 use crate::listing::{
     Availability, EpisodeCount, LibraryCounts, LibraryRow, ListingPage, ListingQuery, MediaKind,
     Quality, ShowStatus, SortKey, Status,
@@ -124,11 +123,7 @@ pub(crate) struct Doc;
 /// The library service for a request, publishing on the app's bus, with
 /// the `downloads` hook when one is registered.
 pub(crate) fn library(state: &AppState) -> Library {
-    let lib = Library::new(state.db.clone(), state.clock.clone(), state.events.clone());
-    match state.services.get::<dyn DownloadActivity>() {
-        Some(activity) => lib.with_download_activity(activity),
-        None => lib,
-    }
+    Library::from_state(state)
 }
 
 /// Listing query parameters, with Elixir's URL names.

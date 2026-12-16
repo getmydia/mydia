@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/player/v1/subtitles/{type}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the tracks of a movie's, an episode's or a file's best file. */
+        get: operations["subtitles_player_list_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/player/v1/subtitles/{type}/{id}/{track}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A track's body in the requested format, shifted by its stored offset. */
+        get: operations["subtitles_player_get_track"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/api-keys": {
         parameters: {
             query?: never;
@@ -365,6 +399,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/download/job/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancels a transcode job: stops its ffmpeg and deletes the job and the
+         *     file it made (never the library file an `original` job points at).
+         */
+        delete: operations["streaming_download_cancel_job"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/job/{job_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The finished file of a job, ranged (`Range` it cannot satisfy is the
+         *     whole file). 202 while the job is pending or transcoding, 500 when it
+         *     failed. A media token with `download` is accepted.
+         */
+        get: operations["streaming_download_job_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/job/{job_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A transcode job's status and progress. */
+        get: operations["streaming_download_job_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/{content_type}/{id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the qualities a movie or episode can be downloaded in. */
+        get: operations["streaming_download_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/{content_type}/{id}/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts (or returns) the shared transcode job for a movie or episode at a
+         *     resolution (default 720p). `original` is ready at once.
+         */
+        post: operations["streaming_download_prepare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -391,6 +520,118 @@ export interface paths {
         };
         /** Liveness probe. */
         get: operations["http_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts (or reuses) the caller's transcoding session for a media file. */
+        post: operations["streaming_hls_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Ends the caller's session: kills its encoder and removes its files.
+         *     An unknown session is not an error.
+         */
+        delete: operations["streaming_hls_terminate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/index.m3u8": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The session's playlist: the complete VOD playlist of a FULL session, or
+         *     ffmpeg's growing one, waited for up to 30 s.
+         */
+        get: operations["streaming_hls_playlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/{segment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A segment or subtitle file of the session. A FULL session waits up to
+         *     4 s for the encoder (503 with `Retry-After: 1` after that) or moves it
+         *     when the segment is far from where it is.
+         */
+        get: operations["streaming_hls_segment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/{track_id}/index.m3u8": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A per-track playlist (layouts with track directories). */
+        get: operations["streaming_hls_variant_playlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/{track_id}/{segment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A segment under a track directory, else at the session's top level. */
+        get: operations["streaming_hls_track_segment"];
         put?: never;
         post?: never;
         delete?: never;
@@ -622,6 +863,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/{id}/thumbnails.jpg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sprite sheet the VTT's cues point into. */
+        get: operations["streaming_get_thumbnails_sprite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}/thumbnails.vtt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The `WebVTT` file mapping timestamps to sprite coordinates. */
+        get: operations["streaming_get_thumbnails_vtt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -631,6 +906,186 @@ export interface paths {
         };
         /** The merged `OpenAPI` document. */
         get: operations["http_openapi_doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/episode/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An episode's playback progress (zeros when there is none). */
+        get: operations["streaming_playback_show_episode"];
+        put?: never;
+        /** Saves an episode's playback progress; watched at 90 % or more. */
+        post: operations["streaming_playback_update_episode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/movie/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A movie's playback progress (zeros when there is none). */
+        get: operations["streaming_playback_show_movie"];
+        put?: never;
+        /** Saves a movie's playback progress; watched at 90 % or more. */
+        post: operations["streaming_playback_update_movie"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/show/{id}/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The episode of a show to play next for the caller (`get_next_episode/2`,
+         *     as GraphQL `TvShow.nextUp`), for the detail page's play button.
+         */
+        get: operations["streaming_playback_show_next"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A claim code for pairing a new player, valid for five minutes. */
+        post: operations["remote_access_create_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The remote access settings and the p2p node's state. */
+        get: operations["remote_access_get_config"];
+        /**
+         * Changes the remote access settings, then answers as `GET /config`.
+         *     Nothing is written when a relay URL is refused or a setting is locked
+         *     by its environment variable.
+         */
+        put: operations["remote_access_update_config"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's devices, revoked ones included, newest first. */
+        get: operations["remote_access_list_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices/clear-inactive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the caller's devices that are offline or revoked. */
+        post: operations["remote_access_clear_inactive_devices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes one of the caller's devices. */
+        delete: operations["remote_access_delete_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes one of the caller's devices: its tokens stop working. */
+        post: operations["remote_access_revoke_device"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether remote access is on and the p2p node runs. */
+        get: operations["remote_access_get_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -783,6 +1238,155 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stream/episode/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Streams the best version file of an episode. */
+        get: operations["streaming_stream_episode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stream/file/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Streams a media file by id. */
+        get: operations["streaming_stream_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stream/movie/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Streams the best version file of a movie. */
+        get: operations["streaming_stream_movie"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stream/{content_type}/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ways to play a movie, episode or file, best first, with the source's
+         *     metadata. The player picks the first candidate it can handle and passes
+         *     its strategy to the stream routes. The `X-Mydia-Device-Profile` header
+         *     (base64url JSON) says what the client can decode; without one the
+         *     answer is for a browser.
+         */
+        get: operations["streaming_stream_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stream/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Streams a media file by id (the same as `/api/v1/stream/file/{id}`). */
+        get: operations["streaming_stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is streaming and transcoding for download right now. */
+        get: operations["streaming_get_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancels a download job: stops its ffmpeg (or takes it off the queue) and
+         *     deletes the job and the file it made.
+         */
+        delete: operations["streaming_cancel_job"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/stream-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A stream link to a file the caller may play, for opening it in an
+         *     external player. The link carries the caller's identity and never
+         *     expires; it stops working when the caller loses access.
+         */
+        post: operations["streaming_create_stream_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/activity": {
         parameters: {
             query?: never;
@@ -792,6 +1396,26 @@ export interface paths {
         };
         /** One page (50) of the activity feed the caller may read, newest first. */
         get: operations["system_list_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/playback-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plays per UTC day and the most recent plays, from `playback.started`
+         *     events.
+         */
+        get: operations["system_get_playback_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -918,9 +1542,85 @@ export interface components {
             needs_setup: boolean;
             oidc_enabled: boolean;
         };
+        CancelBody: {
+            /** @description Always `cancelled`. */
+            status: string;
+        };
+        /** @description `{"status": "cancelled"}`. */
+        CancelledJob: {
+            /** @description Always `cancelled`. */
+            status: string;
+        };
+        /** @description One way to play a file, in the Elixir JSON shape. */
+        Candidate: {
+            audio_codec?: string | null;
+            container: string;
+            /** @description `video/mp4; codecs="avc1.640028, mp4a.40.2"`. */
+            mime: string;
+            strategy: components["schemas"]["Strategy"];
+            /** @description RFC 6381 string. */
+            video_codec?: string | null;
+        };
+        /** @description Body of `GET /api/v1/stream/{content_type}/{id}/candidates`. */
+        CandidatesResponse: {
+            /** @description Most preferred first: the player takes the first it can play. */
+            candidates: components["schemas"]["Candidate"][];
+            metadata: components["schemas"]["StreamingMetadata"];
+        };
+        /** @description What the pairing QR code carries (encoded as JSON by the page). */
+        ClaimQr: {
+            claim_code: string;
+            instance_id: string;
+            /** @description The node's `EndpointAddr` JSON; the player dials it directly. */
+            node_addr: string;
+        };
+        /** @description A new claim code. */
+        ClaimView: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            qr: components["schemas"]["ClaimQr"];
+            /** @description False: the relay was unreachable, so only the QR code works. */
+            relay_registered: boolean;
+        };
+        /** @description `{"deleted": n}`. */
+        ClearedDevices: {
+            /**
+             * Format: int64
+             * @description How many devices were removed.
+             */
+            deleted: number;
+        };
         CodeRequest: {
             /** @description A six-digit TOTP code or a recovery code (`xxxxx-xxxxx`). */
             code: string;
+        };
+        /** @description `PUT /config` body; absent fields are left alone. */
+        ConfigUpdate: {
+            direct_urls?: string[] | null;
+            enabled?: boolean | null;
+            /** @description Empty clears the setting (mydia's relays). */
+            relay_urls?: string[] | null;
+        };
+        /** @description The admin remote access settings and node state. */
+        ConfigView: {
+            /** @description The first connected peer's connection: `direct`, `relay` or `mixed`. */
+            connection_type?: string | null;
+            /** @description URLs this server can be reached at, as detected now. */
+            detected_direct_urls: string[];
+            /** @description URLs players may use to reach this server directly. */
+            direct_urls: string[];
+            /** @description The `remote_access.enabled` setting. */
+            enabled: boolean;
+            /** @description `env`, `database`, `yaml` or `default`; `env` locks the toggle. */
+            enabled_source: string;
+            node_id?: string | null;
+            relay_connected: boolean;
+            relay_url?: string | null;
+            /** @description Custom iroh relays (empty: mydia's). */
+            relay_urls: string[];
+            /** @description As `enabled_source`; `env` locks the field. */
+            relay_urls_source: string;
         };
         CreateKeyRequest: {
             /**
@@ -952,11 +1652,93 @@ export interface components {
             /** @description The secret, shown once. */
             plain_key: string;
         };
+        /** @description The dashboard's live state. */
+        Dashboard: {
+            /** @description Download jobs queued or transcoding. */
+            jobs: components["schemas"]["JobView"][];
+            /** @description The 15 most recently updated finished (ready or failed) jobs. */
+            recent: components["schemas"]["JobView"][];
+            /** @description Running HLS sessions, newest first. */
+            sessions: components["schemas"]["SessionView"][];
+        };
+        /** @description Who is watching, or who started a job. */
+        DashboardUser: {
+            /** Format: uuid */
+            id: string;
+            /** @description None for an account without a username (an OIDC user). */
+            username?: string | null;
+        };
+        /** @description Plays on one UTC day. */
+        DayPlays: {
+            /**
+             * Format: int32
+             * @description `movies` plus `episodes`.
+             */
+            count: number;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`.
+             */
+            date: string;
+            /** Format: int32 */
+            episodes: number;
+            /** Format: int32 */
+            movies: number;
+        };
         /**
          * @description The media kind a library is the default download target for.
          * @enum {string}
          */
         DefaultKind: "movies" | "series";
+        /** @description A paired device. */
+        DeviceView: {
+            /**
+             * Format: date-time
+             * @description When it was paired.
+             */
+            created_at: string;
+            device_name: string;
+            /** Format: uuid */
+            id: string;
+            is_revoked: boolean;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+            /** @description The iroh node id it last reported. */
+            node_id?: string | null;
+            /** @description Seen within the last 15 minutes. */
+            online: boolean;
+            /** @description `ios`, `android`, `web`, ... (the player's device type or OS). */
+            platform: string;
+            /** Format: date-time */
+            revoked_at?: string | null;
+        };
+        /**
+         * @description One quality a client can download, with the state of its job if there is
+         *     one.
+         */
+        DownloadOption: {
+            /**
+             * Format: int64
+             * @description Actual file size in bytes once transcoded.
+             */
+            actual_size?: number | null;
+            /**
+             * Format: int64
+             * @description Estimated file size in bytes.
+             */
+            estimated_size: number;
+            /** @description Human-readable label. */
+            label: string;
+            /** @description `original`, `1080p`, `720p` or `480p`. */
+            resolution: string;
+            /**
+             * Format: double
+             * @description Transcode progress, 0.0 to 1.0.
+             */
+            transcode_progress?: number | null;
+            /** @description `pending`, `transcoding`, `ready`, `failed`, or null without a job. */
+            transcode_status?: string | null;
+        };
         /** @description The kernel error shape, `{"error": {"code", "message"}}`. */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -983,11 +1765,62 @@ export interface components {
             status: string;
             version: string;
         };
+        /** @description Body of `POST /api/v1/hls/start`. */
+        HlsStartRequest: {
+            media_file_id: string;
+        };
+        HlsStartResponse: {
+            /** @description Absolute URL of the session's playlist. */
+            master_playlist_url: string;
+            /** Format: uuid */
+            session_id: string;
+            /** @description Always `ready`. */
+            status: string;
+        };
+        HlsTerminateResponse: {
+            session_id: string;
+            /** @description `terminated`, or `not_found` when there was no such session. */
+            status: string;
+        };
         InvalidSetting: {
             /** Format: uuid */
             id: string;
             key: string;
             reason: string;
+        };
+        JobStatusBody: {
+            error?: string | null;
+            /** Format: int64 */
+            file_size?: number | null;
+            job_id: string;
+            /** Format: double */
+            progress: number;
+            status: string;
+        };
+        /** @description A download transcode job. */
+        JobView: {
+            episode?: string | null;
+            error?: string | null;
+            /** Format: int64 */
+            file_size?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            media_file_id: string;
+            /**
+             * Format: double
+             * @description 0.0 to 1.0.
+             */
+            progress: number;
+            resolution: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** @description `pending`, `transcoding`, `ready` or `failed`. */
+            status: string;
+            title?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            user?: null | components["schemas"]["DashboardUser"];
         };
         KeyList: {
             /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
@@ -1389,6 +2222,22 @@ export interface components {
             preset: components["schemas"]["LibraryMonitoringPreset"];
         };
         /**
+         * @description A listing row's playback progress (the poster's progress bar and its
+         *     Continue/Watched badge).
+         */
+        LibraryProgress: {
+            /**
+             * Format: double
+             * @description 0-100.
+             */
+            completion_percentage?: number | null;
+            /** Format: int32 */
+            duration_seconds?: number | null;
+            /** Format: int32 */
+            position_seconds: number;
+            watched: boolean;
+        };
+        /**
          * @description The quality filter values Elixir's listing offers, matched by height.
          * @enum {string}
          */
@@ -1444,6 +2293,7 @@ export interface components {
             original_title?: string | null;
             /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
             poster_path?: string | null;
+            progress?: null | components["schemas"]["LibraryProgress"];
             /** @description Distinct resolutions of the item's version files and its episodes'. */
             resolutions: string[];
             show_status?: null | components["schemas"]["ShowStatus"];
@@ -1530,6 +2380,15 @@ export interface components {
             /** @description Username or email. */
             username: string;
         };
+        /**
+         * @description Why an episode is next (`NextEpisode.determine/3`).
+         * @enum {string}
+         */
+        NextUpKind: "continue" | "next" | "start";
+        /** @description `{"options": [...]}`. */
+        OptionsBody: {
+            options: components["schemas"]["DownloadOption"][];
+        };
         /** @enum {string} */
         PasswordMode: "custom" | "random";
         /** @enum {string} */
@@ -1539,10 +2398,92 @@ export interface components {
             password: string;
             password_confirmation: string;
         };
+        /** @description What the session's ffmpeg does (`StreamPlan`). */
+        PlanView: {
+            audio_codec?: string | null;
+            /**
+             * Format: int64
+             * @description Video kbps.
+             */
+            bitrate?: number | null;
+            encode_audio: boolean;
+            encode_video: boolean;
+            /** @description `software`, `hybrid` or `full_hardware`; absent for a video copy. */
+            hardware?: string | null;
+            /** Format: int64 */
+            scale_height?: number | null;
+            /** Format: int64 */
+            scale_width?: number | null;
+            /** @description `zscale`, `libplacebo` or `vaapi`. */
+            tonemap?: string | null;
+            video_codec?: string | null;
+        };
+        /**
+         * @description Progress as the Elixir controller serializes it. Without a row:
+         *     `{position_seconds: 0, duration_seconds: null, completion_percentage:
+         *     0, watched: false}` and no `last_watched_at`.
+         */
+        PlaybackProgressBody: {
+            /** Format: double */
+            completion_percentage: number;
+            /** Format: int32 */
+            duration_seconds?: number | null;
+            /** @description ISO 8601, whole seconds. */
+            last_watched_at?: string | null;
+            /** Format: int32 */
+            position_seconds: number;
+            watched?: boolean | null;
+        };
+        /**
+         * @description A progress write. Integers or integer strings, as Ecto casts them; also
+         *     read from the query string.
+         */
+        PlaybackProgressUpdate: {
+            /** Format: int64 */
+            duration_seconds: number;
+            /** Format: int64 */
+            position_seconds: number;
+        };
+        /** @description The dashboard's playback figures. */
+        PlaybackStats: {
+            /** @description One entry per day of the window, oldest first, zero days included. */
+            plays_per_day: components["schemas"]["DayPlays"][];
+            /** @description Newest first, one per (viewer, title). */
+            recent_plays: components["schemas"]["RecentPlay"][];
+        };
+        PrepareBody: {
+            job_id: string;
+            /**
+             * Format: double
+             * @description 0.0 to 1.0.
+             */
+            progress: number;
+            /** @description `pending`, `transcoding`, `ready` or `failed`. */
+            status: string;
+        };
+        /** @description Body (or query) of the prepare route. */
+        PrepareRequest: {
+            /** @description `original`, `1080p`, `720p` (default) or `480p`. */
+            resolution?: string | null;
+        };
         /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
         ProfileRequest: {
             avatar_url?: string | null;
             display_name?: string | null;
+        };
+        /** @description One play. */
+        RecentPlay: {
+            /**
+             * Format: date-time
+             * @description When playback started.
+             */
+            played_at: string;
+            /** Format: uuid */
+            resource_id: string;
+            /** @description `media_item` (a movie) or `episode`. */
+            resource_type: string;
+            /** @description The viewer's id as recorded (not necessarily a user id). */
+            user_id?: string | null;
         };
         ResetPasswordRequest: {
             password?: string | null;
@@ -1576,10 +2517,35 @@ export interface components {
         SecondFactorResponse: {
             user: components["schemas"]["User"];
         };
+        /** @description Where the viewer is in the title (their saved progress). */
+        SessionProgress: {
+            /** Format: int32 */
+            duration_seconds?: number | null;
+            /** Format: int32 */
+            position_seconds: number;
+        };
         SessionResponse: {
             /** @description When true, post a code to `/session/totp` next. */
             totp_required: boolean;
             user?: null | components["schemas"]["User"];
+        };
+        /** @description A running HLS session. */
+        SessionView: {
+            /** @description `SxxEyy` and the episode title, for an episode. */
+            episode?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            media_file_id: string;
+            /** @description `copy` or `transcode`. */
+            mode: string;
+            plan: components["schemas"]["PlanView"];
+            progress?: null | components["schemas"]["SessionProgress"];
+            /** Format: date-time */
+            started_at: string;
+            /** @description The movie's title, or the show's. */
+            title: string;
+            user: components["schemas"]["DashboardUser"];
         };
         SetDefaultLibraryRequest: {
             kind: components["schemas"]["DefaultKind"];
@@ -1636,6 +2602,16 @@ export interface components {
             generated_password?: string | null;
             user: components["schemas"]["User"];
         };
+        /** @description `next_up` is null when no episode has a file or every one is watched. */
+        ShowNextBody: {
+            next_up?: null | components["schemas"]["ShowNextUp"];
+        };
+        /** @description The episode to play next. */
+        ShowNextUp: {
+            /** Format: uuid */
+            episode_id: string;
+            state: components["schemas"]["NextUpKind"];
+        };
         /**
          * @description A TV show's normalized airing status (Elixir `Mydia.Media.ShowStatus`).
          * @enum {string}
@@ -1643,6 +2619,66 @@ export interface components {
         ShowStatus: "continuing" | "ended" | "canceled" | "upcoming";
         /** @enum {string} */
         StateBody: "active" | "revoked" | "expired";
+        /** @description Remote access status for the devices page. */
+        StatusView: {
+            connected_peers: number;
+            /** @description Remote access is on and the p2p node is running. */
+            enabled: boolean;
+            endpoint_addr?: string | null;
+            /** @description Remote access is on (the switch), whether or not the node runs. */
+            remote_access_enabled: boolean;
+        };
+        /**
+         * @description How the player may get the file. Serialized as `DIRECT_PLAY`, `REMUX`,
+         *     `HLS_COPY` and `TRANSCODE`.
+         * @enum {string}
+         */
+        Strategy: "DIRECT_PLAY" | "REMUX" | "HLS_COPY" | "TRANSCODE";
+        /** @description Body of `POST /api/v1/streaming/stream-link`. */
+        StreamLinkRequest: {
+            media_file_id: string;
+        };
+        /** @description A stream link: a path relative to the server's origin. */
+        StreamLinkResponse: {
+            /** @description `/stream/<token>/<filename>`. */
+            url: string;
+        };
+        /**
+         * @description Facts about the source file (`build_metadata_response/2`), `snake_case` on
+         *     the REST wire.
+         */
+        StreamingMetadata: {
+            /**
+             * Format: int64
+             * @description Bits per second.
+             */
+            bitrate?: number | null;
+            container?: string | null;
+            /** Format: int32 */
+            dolby_vision_bl_compat_id?: number | null;
+            /** Format: int32 */
+            dolby_vision_profile?: number | null;
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            duration?: number | null;
+            /** @description `Dolby Vision`, `HDR10+`, `HDR10` or `HLG`. */
+            hdr_format?: string | null;
+            /** Format: int64 */
+            height?: number | null;
+            original_audio_codec?: string | null;
+            original_codec?: string | null;
+            /**
+             * @description Most preferred first; empty means the container's own default flag
+             *     should win.
+             */
+            preferred_audio_languages: string[];
+            /** @description `1080p`. */
+            resolution?: string | null;
+            /** Format: int64 */
+            width?: number | null;
+        };
         /** @description Configured download clients and indexers; null until their slices exist. */
         SystemCounts: {
             /** Format: int64 */
@@ -1700,6 +2736,30 @@ export interface components {
             database: components["schemas"]["SystemDatabaseStatus"];
             system: components["schemas"]["SystemInfo"];
         };
+        /** @description One subtitle track of a media file. */
+        Track: {
+            /** @description False for bitmap tracks. */
+            deliverable: boolean;
+            embedded: boolean;
+            forced: boolean;
+            /** @description `srt`, `ass`, `vtt`, `pgs`, `vobsub`, ... (codec names for others). */
+            format: string;
+            hearing_impaired: boolean;
+            language: string;
+            /** @description `embedded`, `provider`, `sidecar` or `upload`. */
+            origin: string;
+            title: string;
+            track_id: components["schemas"]["TrackId"];
+        };
+        /**
+         * @description A track's id: a stream index for an embedded track, the `subtitles.id`
+         *     for a sidecar. JSON carries the index as an integer.
+         */
+        TrackId: number | string;
+        /** @description `{"data": [...]}`. */
+        TrackList: {
+            data: components["schemas"]["Track"][];
+        };
         UpdateSettingRequest: {
             /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
             value: string;
@@ -1735,6 +2795,123 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    subtitles_player_list_tracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie`, `episode` or `file` */
+                type: string;
+                /** @description Media item, episode or media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Embedded tracks, then sidecars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackList"];
+                };
+            };
+            /** @description `{"error": ...}`: unknown type */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, hidden, or no files */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_player_get_track: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie`, `episode` or `file` */
+                type: string;
+                /** @description Media item, episode or media file id */
+                id: string;
+                /** @description Stream index (embedded) or subtitle id (sidecar) */
+                track: string;
+                /** @description `srt` (default), `ass` or `vtt`. */
+                format: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subtitle text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": unknown;
+                };
+            };
+            /** @description `{"error", "requested", "supported"}`: unsupported format */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sidecar belongs to another file */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, track or file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An image track cannot become text */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Extraction failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     accounts_list_api_keys: {
         parameters: {
             query?: never;
@@ -2687,6 +3864,233 @@ export interface operations {
             };
         };
     };
+    streaming_download_cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Job not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_job_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            /** @description `{"error": ..., "status": ...}`: not ready yet */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Job not found"}` or `File not found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Transcode failed: ..."}` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_job_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatusBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Job not found"}`: unknown, or its file is hidden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie` or `episode` */
+                content_type: string;
+                /** @description Media item id (movie) or episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `Original`, then each of 1080p, 720p and 480p not above the source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionsBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, hidden, or no file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_prepare: {
+        parameters: {
+            query?: {
+                /** @description Default 720p; the body's value wins */
+                resolution?: string;
+            };
+            header?: never;
+            path: {
+                /** @description `movie` or `episode` */
+                content_type: string;
+                /** @description Media item id (movie) or episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Optional; the resolution may also be a query parameter */
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["PrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description The job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareBody"];
+                };
+            };
+            /** @description `{"error": "Invalid resolution. ..."}` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, hidden, no file, or no source on disk */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     http_events: {
         parameters: {
             query?: {
@@ -2734,6 +4138,275 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Health"];
                 };
+            };
+        };
+    };
+    streaming_hls_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HlsStartRequest"];
+            };
+        };
+        responses: {
+            /** @description The session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HlsStartResponse"];
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Media file not found"}`: no such file, or hidden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: the encoder did not start */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_terminate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended, or not found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HlsTerminateResponse"];
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": unknown;
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "HLS session not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: the encoder has not written a playlist yet */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+                /** @description `segment_NNNNN.ts`, `subs_<track>.vtt` or `subs_<index>.mks` */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Forbidden"}`: the name leaves the session */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such session or file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: an image subtitle asked for as text, or extraction failed */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: not ready yet; retry after `Retry-After` seconds */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_variant_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+                /** @description Track directory */
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": unknown;
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Forbidden"}` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such session or playlist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_track_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+                /** @description Track directory */
+                track_id: string;
+                /** @description Segment file name */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The segment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Forbidden"}` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such session or segment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -3247,6 +4920,80 @@ export interface operations {
             };
         };
     };
+    streaming_get_thumbnails_sprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG, cached for a year */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such or hidden file, no thumbnails, or the file is gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_get_thumbnails_vtt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WebVTT, cached for a year */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vtt": unknown;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such or hidden file, no thumbnails, or the file is gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     http_openapi_doc: {
         parameters: {
             query?: never;
@@ -3264,6 +5011,486 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    streaming_playback_show_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Episode not found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_update_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackProgressUpdate"];
+            };
+        };
+        responses: {
+            /** @description The saved progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Episode not found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid data", "details": {field: [message]}}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_show_movie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Media item not found`, or `Media item is not a movie` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_update_movie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackProgressUpdate"];
+            };
+        };
+        responses: {
+            /** @description The saved progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Media item not found`, or `Media item is not a movie` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid data", "details": {field: [message]}}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_show_next: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Show id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The next episode, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowNextBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Media item not found` (missing, hidden or not a show) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_create_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The claim */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Remote access is off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The p2p node is not ready, or the instance has no id */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_get_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings and node state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_update_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Settings and node state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin, or the setting is set by its environment variable */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A relay URL is not https: {"error": "Validation failed", "details": {"relay_urls": [...]}} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_list_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's devices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_clear_inactive_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many were removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearedDevices"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_delete_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not one of the caller's devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_revoke_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revoked device */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not one of the caller's devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_get_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remote access status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -3625,6 +5852,452 @@ export interface operations {
             };
         };
     };
+    streaming_stream_episode: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
+                 *     candidates; absent (or unknown) auto-detects.
+                 */
+                strategy?: string;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such episode, hidden, or no playable file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid range request"}` */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_stream_file: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
+                 *     candidates; absent (or unknown) auto-detects.
+                 */
+                strategy?: string;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid range request"}` */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_stream_movie: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
+                 *     candidates; absent (or unknown) auto-detects.
+                 */
+                strategy?: string;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such movie, hidden, or no playable file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid range request"}` */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_stream_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie`, `episode` or `file` */
+                content_type: string;
+                /** @description Media item, episode or media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates and metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatesResponse"];
+                };
+            };
+            /** @description `{"error": ...}`: unknown content type */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such item, hidden, or no playable file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_stream: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
+                 *     candidates; absent (or unknown) auto-detects.
+                 */
+                strategy?: string;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid range request"}` */
+            416: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_get_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions, queued or running download jobs, recent finished jobs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledJob"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_create_stream_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description The link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamLinkResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such file, trashed, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     system_list_activity: {
         parameters: {
             query?: {
@@ -3655,6 +6328,43 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_playback_stats: {
+        parameters: {
+            query?: {
+                /** @description Days in the window, today included (default 30, 1 to 365). */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playback figures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackStats"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

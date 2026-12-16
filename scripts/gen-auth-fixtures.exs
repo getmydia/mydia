@@ -1,6 +1,7 @@
 # Generates the Elixir-side credential fixtures for the `accounts` slice
-# (crates/features/accounts/tests/fixtures/auth.json), and checks tokens
-# issued by Rust against Guardian.
+# (crates/features/accounts/tests/fixtures/auth.json) and the Phoenix.Token
+# stream-link fixture for `mydia-core` (crates/kernel/core/tests/fixtures/plug_crypto.json),
+# and checks tokens issued by Rust against Guardian.
 #
 # Run from the Elixir checkout, with the test config (Guardian secret
 # "test-secret-key-for-jwt-signing", bcrypt log_rounds 4, argon2 t=1 m=8).
@@ -11,6 +12,13 @@
 #       writes the fixture JSON (hashes and tokens are random, so commit it once)
 #   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs <token>
 #       prints Guardian's decode_and_verify result for <token>
+#   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs --media <token>
+#       prints Mydia.RemoteAccess.MediaToken's decode_and_verify result for <token>
+#   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs --stream-link
+#       writes only crates/kernel/core/tests/fixtures/plug_crypto.json (Phoenix.Token
+#       stream links; the run without arguments writes it too)
+#   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs --stream-link <token>
+#       prints MydiaWeb.StreamLink.verify's result for <token>
 
 {:ok, _} = Application.ensure_all_started(:jose)
 {:ok, _} = Application.ensure_all_started(:bcrypt_elixir)
@@ -18,6 +26,8 @@
 
 defmodule GenAuthFixtures do
   @user_id "11111111-1111-4111-8111-111111111111"
+  # A paired device of that user (remote_devices.id).
+  @device_id "22222222-2222-4222-8222-222222222222"
   @password "correct horse"
   # RFC 6238 appendix B's SHA-1 seed: 20 bytes.
   @totp_secret "12345678901234567890"
@@ -27,6 +37,8 @@ defmodule GenAuthFixtures do
   @fixture_out Path.expand("../crates/features/accounts/tests/fixtures/auth.json", __DIR__)
 
   def user, do: %Mydia.Accounts.User{id: @user_id}
+
+  def device, do: %Mydia.RemoteAccess.RemoteDevice{id: @device_id, user_id: @user_id}
 
   # Verbatim copy of the private `generate_api_key/0` in lib/mydia/accounts.ex
   # (tracked commit 870a9ecb0).
@@ -64,10 +76,20 @@ defmodule GenAuthFixtures do
 
   def generate do
     {:ok, token, claims} =
-      Mydia.Auth.Guardian.encode_and_sign(user(), %{"device_id" => "d1"})
+      Mydia.Auth.Guardian.encode_and_sign(user(), %{"device_id" => @device_id})
 
     {:ok, expired, expired_claims} =
       Mydia.Auth.Guardian.encode_and_sign(user(), %{}, ttl: {-1, :hour})
+
+    # Media tokens (Mydia.RemoteAccess.MediaToken): default permissions,
+    # stream only, and one already expired.
+    {:ok, media_token, media_claims} = Mydia.RemoteAccess.MediaToken.create_token(device())
+
+    {:ok, media_token_stream, media_stream_claims} =
+      Mydia.RemoteAccess.MediaToken.create_token(device(), permissions: ["stream"])
+
+    {:ok, media_token_expired, media_expired_claims} =
+      Mydia.RemoteAccess.MediaToken.create_token(device(), ttl: {-1, :hour})
 
     api_key = generate_api_key()
     endpoint = Application.fetch_env!(:mydia, MydiaWeb.Endpoint)
@@ -86,6 +108,13 @@ defmodule GenAuthFixtures do
       "token_exp" => claims["exp"],
       "expired_token" => expired,
       "expired_token_claims" => expired_claims,
+      "device_id" => @device_id,
+      "media_token" => media_token,
+      "media_token_claims" => media_claims,
+      "media_token_stream" => media_token_stream,
+      "media_token_stream_claims" => media_stream_claims,
+      "media_token_expired" => media_token_expired,
+      "media_token_expired_claims" => media_expired_claims,
       "api_key" => api_key,
       "api_key_prefix" => extract_key_prefix(api_key),
       # Test config: t_cost 1, m_cost 8.
@@ -111,12 +140,92 @@ defmodule GenAuthFixtures do
     IO.puts("wrote #{@fixture_out}")
   end
 
+  # Stream links (MydiaWeb.StreamLink): Phoenix.Token over {user_id, file_id}
+  # with salt "external stream", signed with the test endpoint's
+  # secret_key_base. The token signed at a fixed time is deterministic, so
+  # Rust must reproduce it byte for byte; the others cover the defaults.
+  @stream_salt "external stream"
+  @stream_file_id "33333333-3333-4333-8333-333333333333"
+  # Seconds; Plug.Crypto stores milliseconds.
+  @stream_signed_at 1_700_000_000
+  @stream_fixture_out Path.expand(
+                        "../crates/kernel/core/tests/fixtures/plug_crypto.json",
+                        __DIR__
+                      )
+
+  def generate_stream_link do
+    # Phoenix.Token reads the key from the endpoint's config table; start the
+    # endpoint (test config: no server) so the real MydiaWeb.Endpoint signs.
+    {:ok, _} = Application.ensure_all_started(:phoenix)
+    {:ok, _} = MydiaWeb.Endpoint.start_link()
+    data = {@user_id, @stream_file_id}
+    endpoint = Application.fetch_env!(:mydia, MydiaWeb.Endpoint)
+
+    fixed =
+      Phoenix.Token.sign(MydiaWeb.Endpoint, @stream_salt, data, signed_at: @stream_signed_at)
+
+    infinity =
+      Phoenix.Token.sign(MydiaWeb.Endpoint, @stream_salt, data,
+        signed_at: @stream_signed_at,
+        max_age: :infinity
+      )
+
+    now = Phoenix.Token.sign(MydiaWeb.Endpoint, @stream_salt, data)
+
+    file = %Mydia.Library.MediaFile{
+      id: @stream_file_id,
+      relative_path: "Films/Amélie (2001) #1 [x].mkv",
+      library_path: nil
+    }
+
+    fixture = %{
+      "elixir_commit" => "870a9ecb0",
+      "secret_key_base" => endpoint[:secret_key_base],
+      "salt" => @stream_salt,
+      "user_id" => @user_id,
+      "file_id" => @stream_file_id,
+      "signed_at_ms" => @stream_signed_at * 1000,
+      # term_to_binary({{user_id, file_id}, signed_at_ms, 86400}), hex.
+      "payload_hex" =>
+        Base.encode16(:erlang.term_to_binary({data, @stream_signed_at * 1000, 86400}),
+          case: :lower
+        ),
+      "token_fixed" => fixed,
+      "token_infinity" => infinity,
+      "token_now" => now,
+      "stream_link_path" => MydiaWeb.StreamLink.path(@user_id, file)
+    }
+
+    File.mkdir_p!(Path.dirname(@stream_fixture_out))
+    File.write!(@stream_fixture_out, Jason.encode_to_iodata!(fixture, pretty: true))
+    IO.puts("wrote #{@stream_fixture_out}")
+  end
+
+  def verify_stream_link(token) do
+    {:ok, _} = Application.ensure_all_started(:phoenix)
+    {:ok, _} = MydiaWeb.Endpoint.start_link()
+    IO.inspect(MydiaWeb.StreamLink.verify(token), label: "StreamLink.verify")
+  end
+
   def verify(token) do
     IO.inspect(Mydia.Auth.Guardian.decode_and_verify(token), label: "decode_and_verify")
+  end
+
+  def verify_media(token) do
+    IO.inspect(
+      Mydia.RemoteAccess.MediaToken.decode_and_verify(token, %{"typ" => "media_access"}),
+      label: "media decode_and_verify"
+    )
   end
 end
 
 case System.argv() do
-  [] -> GenAuthFixtures.generate()
+  [] ->
+    GenAuthFixtures.generate()
+    GenAuthFixtures.generate_stream_link()
+
+  ["--stream-link"] -> GenAuthFixtures.generate_stream_link()
+  ["--stream-link", token] -> GenAuthFixtures.verify_stream_link(token)
   [token] -> GenAuthFixtures.verify(token)
+  ["--media", token] -> GenAuthFixtures.verify_media(token)
 end

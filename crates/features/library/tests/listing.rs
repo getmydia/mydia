@@ -9,7 +9,7 @@
 
 mod common;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -20,7 +20,7 @@ use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends};
 use mydia_library::Library;
 use mydia_library::entities::episodes;
-use mydia_library::hooks::{ActiveDownloads, DownloadActivity};
+use mydia_library::hooks::{ActiveDownloads, DownloadActivity, ItemKey, ProgressData, WatchState};
 use mydia_library::listing::{EpisodeCount, ListingPage, ListingQuery, MediaKind, SortKey, Status};
 use mydia_library::scope;
 use sea_orm::{EntityTrait as _, QuerySelect as _};
@@ -461,6 +461,61 @@ async fn downloading_status_comes_from_hook() {
             Status::Downloading,
             "{backend:?}"
         );
+    }
+}
+
+/// Item-level progress for one movie id, as `streaming` answers.
+struct FakeWatch(Uuid);
+
+#[async_trait]
+impl WatchState for FakeWatch {
+    async fn progress(
+        &self,
+        _user: &Principal,
+        keys: &[ItemKey],
+    ) -> Result<HashMap<ItemKey, ProgressData>, String> {
+        Ok(keys
+            .iter()
+            .filter(|k| **k == ItemKey::Movie(self.0))
+            .map(|k| {
+                (
+                    *k,
+                    ProgressData {
+                        position_seconds: 40,
+                        duration_seconds: Some(100),
+                        completion_percentage: Some(40.0),
+                        watched: false,
+                        last_watched_at: None,
+                    },
+                )
+            })
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn rows_carry_progress_from_the_watch_state_hook() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(test_db.db());
+        let started = fx.insert_movie(Item::new("Started")).await;
+        fx.insert_movie(Item::new("Untouched")).await;
+
+        let page = lib(test_db.db()).listing(&user(), movies()).await.unwrap();
+        assert!(page.rows.iter().all(|r| r.progress.is_none()));
+
+        let hooked = lib(test_db.db()).with_watch_state(Arc::new(FakeWatch(started)));
+        let page = hooked.listing(&user(), movies()).await.unwrap();
+        let progress = |t: &str| {
+            let row = page.rows.iter().find(|r| r.title == t).unwrap();
+            serde_json::to_value(&row.progress).unwrap()
+        };
+        assert_eq!(
+            progress("Started"),
+            json!({"position_seconds": 40, "duration_seconds": 100,
+                   "completion_percentage": 40.0, "watched": false})
+        );
+        assert_eq!(progress("Untouched"), json!(null));
     }
 }
 

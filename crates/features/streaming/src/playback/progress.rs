@@ -1,0 +1,423 @@
+//! One movie's or episode's progress row: reads, writes with Elixir's
+//! `Progress.changeset/3` rules, the watched marks, and the `playback.*`
+//! activity records (`Mydia.Playback.save_progress/4`, `mark_watched/3`,
+//! `ensure_watched/3`, `delete_progress/3`, `Events.playback_event/4`).
+//!
+//! A write computes `completion_percentage` (capped at 100), marks the row
+//! watched at 90 % or more and never clears that flag; `watched` and
+//! `last_watched_at` are always written, since Postgres has them `NOT
+//! NULL` while SQLite rows Elixir wrote may hold NULL (read as unwatched).
+
+use std::collections::{BTreeMap, HashMap};
+
+use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
+use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
+use mydia_library::PlayableFile;
+use mydia_library::hooks::{ItemKey, ProgressData};
+use sea_orm::{
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, Condition, EntityTrait as _,
+    IntoActiveModel as _, ModelTrait as _, QueryFilter as _,
+};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use super::{Playback, PlaybackError};
+use crate::entities::playback_progress::{self, Model};
+
+/// `Progress.auto_mark_watched/2`: at or above this a row is watched.
+pub const WATCHED_THRESHOLD: f64 = 90.0;
+/// `@progress_bucket_size`: `progressed` is published once per 5 % band.
+const BUCKET_SIZE: f64 = 5.0;
+/// The origin of the player's writes.
+pub const PLAYER: &str = "player";
+
+/// A field of a write, as Ecto's `cast/3` sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attr {
+    /// Not in the attributes: the row's value stays.
+    Absent,
+    /// Explicitly null.
+    Null,
+    Int(i64),
+    /// Not castable to an integer (`is invalid`).
+    Invalid,
+}
+
+impl Attr {
+    /// A JSON request value: integers and integer strings cast, as Ecto's
+    /// `:integer` type does; anything else is invalid.
+    pub fn from_json(value: Option<&Value>) -> Attr {
+        match value {
+            None | Some(Value::Null) => Attr::Null,
+            Some(Value::Number(n)) => n.as_i64().map_or(Attr::Invalid, Attr::Int),
+            Some(Value::String(s)) => s.parse::<i64>().map_or(Attr::Invalid, Attr::Int),
+            Some(_) => Attr::Invalid,
+        }
+    }
+}
+
+/// `playback_progress` row as the hooks and GraphQL `Progress` see it
+/// (`watched` NULL reads as false).
+pub fn to_data(row: &Model) -> ProgressData {
+    ProgressData {
+        position_seconds: row.position_seconds,
+        duration_seconds: Some(row.duration_seconds),
+        completion_percentage: Some(row.completion_percentage.0),
+        watched: row.watched == Some(true),
+        last_watched_at: row.last_watched_at.map(UtcSeconds::get),
+    }
+}
+
+fn key_filter(user: Uuid, key: ItemKey) -> Condition {
+    let base = Condition::all().add(playback_progress::Column::UserId.eq(DbUuid(user)));
+    match key {
+        ItemKey::Movie(id) => base
+            .add(playback_progress::Column::MediaItemId.eq(DbUuid(id)))
+            .add(playback_progress::Column::EpisodeId.is_null()),
+        ItemKey::Episode(id) => base.add(playback_progress::Column::EpisodeId.eq(DbUuid(id))),
+    }
+}
+
+/// `playback_resource/1`: the record's resource and its id key.
+fn resource(key: ItemKey) -> (&'static str, Uuid, &'static str) {
+    match key {
+        ItemKey::Movie(id) => ("media_item", id, "media_item_id"),
+        ItemKey::Episode(id) => ("episode", id, "episode_id"),
+    }
+}
+
+/// `Events.playback_event/4`: a `playback.<action>` activity record with
+/// the id key merged into `meta`.
+fn publish(events: &EventBus, action: &str, user: Uuid, key: ItemKey, meta: Value) {
+    let (resource_type, id, id_key) = resource(key);
+    let mut metadata = json!({ id_key: id.to_string() });
+    if let (Some(out), Value::Object(meta)) = (metadata.as_object_mut(), meta) {
+        out.extend(meta);
+    }
+    events.publish(ActivityRecord {
+        category: "playback".to_owned(),
+        kind: format!("playback.{action}"),
+        actor_type: Some("user".to_owned()),
+        actor_id: Some(user.to_string()),
+        resource_type: Some(resource_type.to_owned()),
+        resource_id: Some(id),
+        severity: Severity::Info,
+        metadata,
+    });
+}
+
+/// `playback_meta/2`.
+fn meta(row: &Model, origin: &str) -> Value {
+    json!({
+        "position_seconds": row.position_seconds,
+        "duration_seconds": row.duration_seconds,
+        "completion_percentage": row.completion_percentage.0,
+        "watched": row.watched,
+        "origin": origin,
+    })
+}
+
+/// `Streaming.emit_playback_started/2`: a play of `file` began on this
+/// server (a new direct, remux or HLS session, or a GraphQL session
+/// start). A file that is neither an episode's nor an item's publishes
+/// nothing.
+pub fn publish_started(events: &EventBus, user: Uuid, file: &PlayableFile) {
+    let key = match (file.episode_id, file.media_item_id) {
+        (Some(episode), _) => ItemKey::Episode(episode),
+        (None, Some(item)) => ItemKey::Movie(item),
+        (None, None) => return,
+    };
+    publish(events, "started", user, key, json!({ "origin": PLAYER }));
+}
+
+/// `progress_bucket/1`: -1 without a row or a percentage.
+fn bucket(row: Option<&Model>) -> i64 {
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "`trunc/1` of a percentage in 0..=100"
+    )]
+    row.map_or(-1, |r| {
+        (r.completion_percentage.0 / BUCKET_SIZE).trunc() as i64
+    })
+}
+
+fn apply(
+    current: Option<i64>,
+    attr: Attr,
+    field: &'static str,
+    errors: &mut BTreeMap<&'static str, Vec<String>>,
+) -> (Option<i64>, bool) {
+    match attr {
+        Attr::Absent => (current, false),
+        Attr::Null => (None, current.is_some()),
+        Attr::Int(v) if i32::try_from(v).is_err() => {
+            errors.entry(field).or_default().push("is invalid".into());
+            (current, false)
+        }
+        Attr::Int(v) => (Some(v), current != Some(v)),
+        Attr::Invalid => {
+            errors.entry(field).or_default().push("is invalid".into());
+            (current, false)
+        }
+    }
+}
+
+/// `cast` + `validate_required` + `validate_number` of position and
+/// duration over the row's current values: the `(position, duration)` the
+/// write leaves.
+fn changeset(
+    current: Option<&Model>,
+    position: Attr,
+    duration: Attr,
+) -> Result<(i64, i64), PlaybackError> {
+    let mut errors = BTreeMap::new();
+    let (position, pos_changed) = apply(
+        current.map(|r| i64::from(r.position_seconds)),
+        position,
+        "position_seconds",
+        &mut errors,
+    );
+    let (duration, dur_changed) = apply(
+        current.map(|r| i64::from(r.duration_seconds)),
+        duration,
+        "duration_seconds",
+        &mut errors,
+    );
+    for (field, value) in [
+        ("position_seconds", position),
+        ("duration_seconds", duration),
+    ] {
+        if value.is_none() && !errors.contains_key(field) {
+            errors
+                .entry(field)
+                .or_default()
+                .push("can't be blank".into());
+        }
+    }
+    if pos_changed && position.is_some_and(|p| p < 0) {
+        errors
+            .entry("position_seconds")
+            .or_default()
+            .push("must be greater than or equal to 0".into());
+    }
+    if dur_changed && duration.is_some_and(|d| d <= 0) {
+        errors
+            .entry("duration_seconds")
+            .or_default()
+            .push("must be greater than 0".into());
+    }
+    match position.zip(duration) {
+        Some(values) if errors.is_empty() => Ok(values),
+        _ => Err(PlaybackError::Invalid(errors)),
+    }
+}
+
+impl Playback {
+    /// `get_progress/2`.
+    pub async fn get(&self, user: Uuid, key: ItemKey) -> Result<Option<Model>, PlaybackError> {
+        Ok(playback_progress::Entity::find()
+            .filter(key_filter(user, key))
+            .one(self.db.conn())
+            .await?)
+    }
+
+    /// `user`'s rows for `keys` as the hooks see them.
+    pub async fn progress_for(
+        &self,
+        user: Uuid,
+        keys: &[ItemKey],
+    ) -> Result<HashMap<ItemKey, ProgressData>, PlaybackError> {
+        let mut out = HashMap::new();
+        let (mut items, mut eps) = (Vec::new(), Vec::new());
+        for k in keys {
+            match k {
+                ItemKey::Movie(id) => items.push(DbUuid(*id)),
+                ItemKey::Episode(id) => eps.push(DbUuid(*id)),
+            }
+        }
+        for chunk in items.chunks(500) {
+            let rows = playback_progress::Entity::find()
+                .filter(playback_progress::Column::UserId.eq(DbUuid(user)))
+                .filter(playback_progress::Column::EpisodeId.is_null())
+                .filter(playback_progress::Column::MediaItemId.is_in(chunk.iter().copied()))
+                .all(self.db.conn())
+                .await?;
+            for row in rows {
+                if let Some(id) = row.media_item_id {
+                    out.insert(ItemKey::Movie(id.0), to_data(&row));
+                }
+            }
+        }
+        for chunk in eps.chunks(500) {
+            let rows = playback_progress::Entity::find()
+                .filter(playback_progress::Column::UserId.eq(DbUuid(user)))
+                .filter(playback_progress::Column::EpisodeId.is_in(chunk.iter().copied()))
+                .all(self.db.conn())
+                .await?;
+            for row in rows {
+                if let Some(id) = row.episode_id {
+                    out.insert(ItemKey::Episode(id.0), to_data(&row));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// `save_progress/4`: writes `position`/`duration` for `user`, then
+    /// publishes `finished` on the unwatched-to-watched edge, else
+    /// `progressed` when the percentage enters another 5 % band.
+    pub async fn update(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        position: Attr,
+        duration: Attr,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        self.save(user, key, position, duration, false, origin)
+            .await
+    }
+
+    async fn save(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        position: Attr,
+        duration: Attr,
+        watched: bool,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        let previous = self.get(user, key).await?;
+        let (position, duration) = changeset(previous.as_ref(), position, duration)?;
+        #[allow(clippy::cast_precision_loss, reason = "seconds of media")]
+        let pct = (position as f64 / duration as f64 * 100.0).min(100.0);
+        let was_watched = previous.as_ref().and_then(|p| p.watched);
+        let watched = if watched || pct >= WATCHED_THRESHOLD {
+            Some(true)
+        } else {
+            // Never cleared; a new row starts unwatched. A NULL Elixir
+            // wrote on SQLite is written as false.
+            Some(was_watched.unwrap_or(false))
+        };
+        let now = UtcSeconds::new(self.clock.now());
+        let (position, duration) = (
+            i32::try_from(position).unwrap_or(i32::MAX),
+            i32::try_from(duration).unwrap_or(i32::MAX),
+        );
+        let row = if let Some(existing) = &previous {
+            let mut active = existing.clone().into_active_model();
+            active.position_seconds = Set(position);
+            active.duration_seconds = Set(duration);
+            active.completion_percentage = Set(DbFloat(pct));
+            active.watched = Set(watched);
+            active.last_watched_at = Set(Some(now));
+            active.last_write_origin = Set(Some(origin.to_owned()));
+            active.updated_at = Set(now);
+            active.update(self.db.conn()).await?
+        } else {
+            let (media_item_id, episode_id) = match key {
+                ItemKey::Movie(id) => (Some(DbUuid(id)), None),
+                ItemKey::Episode(id) => (None, Some(DbUuid(id))),
+            };
+            playback_progress::ActiveModel {
+                id: Set(DbUuid(Uuid::new_v4())),
+                user_id: Set(DbUuid(user)),
+                media_item_id: Set(media_item_id),
+                episode_id: Set(episode_id),
+                position_seconds: Set(position),
+                duration_seconds: Set(duration),
+                completion_percentage: Set(DbFloat(pct)),
+                watched: Set(watched),
+                last_watched_at: Set(Some(now)),
+                inserted_at: Set(now),
+                updated_at: Set(now),
+                last_write_origin: Set(Some(origin.to_owned())),
+            }
+            .insert(self.db.conn())
+            .await?
+        };
+        if row.watched == Some(true) && was_watched != Some(true) {
+            publish(&self.events, "finished", user, key, meta(&row, origin));
+        } else if bucket(previous.as_ref()) != bucket(Some(&row)) {
+            publish(&self.events, "progressed", user, key, meta(&row, origin));
+        }
+        Ok(row)
+    }
+
+    /// `PlaybackResolver.mark_watched/2`: marks the row watched (stamping
+    /// `last_watched_at`), or writes a synthetic watched row (`0 / 1`)
+    /// when there is none. `finished` only on the unwatched-to-watched
+    /// edge.
+    pub async fn mark_watched(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        match self.get(user, key).await? {
+            Some(existing) => self.flag_watched(user, key, existing, origin).await,
+            None => {
+                self.save(user, key, Attr::Int(0), Attr::Int(1), true, origin)
+                    .await
+            }
+        }
+    }
+
+    /// `ensure_watched/3`: nothing for an already watched row (no write,
+    /// no record), else as [`Playback::mark_watched`].
+    pub(crate) async fn ensure_watched(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        origin: &str,
+    ) -> Result<(), PlaybackError> {
+        match self.get(user, key).await? {
+            Some(row) if row.watched == Some(true) => Ok(()),
+            Some(row) => self.flag_watched(user, key, row, origin).await.map(drop),
+            None => self
+                .save(user, key, Attr::Int(0), Attr::Int(1), true, origin)
+                .await
+                .map(drop),
+        }
+    }
+
+    /// `mark_watched/3` on an existing row.
+    async fn flag_watched(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        existing: Model,
+        origin: &str,
+    ) -> Result<Model, PlaybackError> {
+        let was_watched = existing.watched == Some(true);
+        let now = UtcSeconds::new(self.clock.now());
+        let mut active = existing.into_active_model();
+        active.watched = Set(Some(true));
+        active.last_watched_at = Set(Some(now));
+        active.last_write_origin = Set(Some(origin.to_owned()));
+        active.updated_at = Set(now);
+        let row = active.update(self.db.conn()).await?;
+        if !was_watched {
+            publish(&self.events, "finished", user, key, meta(&row, origin));
+        }
+        Ok(row)
+    }
+
+    /// `delete_progress/3` ("mark as unwatched"): deletes the row and
+    /// publishes `unwatched` with its last values. `NotFound` without one.
+    pub async fn mark_unwatched(
+        &self,
+        user: Uuid,
+        key: ItemKey,
+        origin: &str,
+    ) -> Result<(), PlaybackError> {
+        let Some(row) = self.get(user, key).await? else {
+            return Err(PlaybackError::NotFound);
+        };
+        let record = meta(&row, origin);
+        row.delete(self.db.conn()).await?;
+        publish(&self.events, "unwatched", user, key, record);
+        Ok(())
+    }
+}

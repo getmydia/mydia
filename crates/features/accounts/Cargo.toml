@@ -11,6 +11,7 @@ license.workspace = true
 fast-hash = []
 
 [dependencies]
+async-graphql.workspace = true
 argon2.workspace = true
 async-trait.workspace = true
 axum.workspace = true
@@ -26,6 +27,7 @@ mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
+mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
 mydia-settings = { path = "../settings" }
 pbkdf2.workspace = true

@@ -70,159 +70,356 @@ status = "todo"
 
 [[entry]]
 id = "gql:AccessToken.expiresAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:AccessToken.token"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.expiresAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.insertedAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.keyPrefix"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.lastUsedAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.name"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.permissions"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:ApiKey.revokedAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:CreateApiKeyResult.apiKey"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:CreateApiKeyResult.key"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginInput.deviceId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginInput.deviceName"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginInput.password"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginInput.platform"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginInput.username"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginResult.challengeToken"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginResult.expiresIn"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginResult.token"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginResult.totpRequired"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:LoginResult.user"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:MediaToken.expiresAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:MediaToken.permissions"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:MediaToken.token"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:Mutation.createApiKey"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:Mutation.deleteApiKey"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:Mutation.login"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:Mutation.refreshAccessToken"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:Mutation.refreshMediaToken"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
+notes = "A deleted device is `Device not found`, a revoked one is refused, as Elixir."
 
 [[entry]]
 id = "gql:Mutation.revokeApiKey"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:Mutation.verifyTotp"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
+notes = "The login device fields are not validated when the challenge is issued (Elixir's `validate_login_device`), so a bad device name fails here, after the code is spent."
 
 [[entry]]
 id = "gql:Query.apiKeys"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:User.displayName"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:User.email"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:User.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:User.username"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:VerifyTotpInput.challengeToken"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "gql:VerifyTotpInput.code"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-accounts::graphql::sdl_matches_elixir_for_accounts_types",
+]
 
 [[entry]]
 id = "page:/admin/api-keys"

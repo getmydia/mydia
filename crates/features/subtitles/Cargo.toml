@@ -5,12 +5,33 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-graphql.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-library = { path = "../library" }
+mydia-media = { path = "../../kernel/media" }
+regex.workspace = true
 sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 chrono.workspace = true
+mydia-config = { path = "../../kernel/config" }
+mydia-events = { path = "../../kernel/events" }
+mydia-media = { path = "../../kernel/media", features = ["test-support"] }
+tempfile.workspace = true
+tower.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 uuid.workspace = true

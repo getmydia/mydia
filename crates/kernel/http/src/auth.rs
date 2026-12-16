@@ -10,16 +10,19 @@ use axum::extract::{ConnectInfo, FromRef, FromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use mydia_core::auth::{Principal, Role};
+use mydia_core::auth::{MediaPermission, Principal, Role};
 use serde_json::json;
 
 use crate::AppState;
+use crate::media_auth::MediaAuthFailure;
 
 /// Name of the SPA session cookie.
 pub const SESSION_COOKIE: &str = "mydia_session";
 
 /// Everything a request may authenticate with. Precedence between them is
-/// the [`Authenticator`]'s: session, then bearer, then API key. `Debug`
+/// bearer, then session, then API key (a bearer request is never a cookie
+/// request, so it is CSRF-exempt even when the browser also sends the
+/// cookie, as the `/player` web player does). `Debug`
 /// shows which credential is present, never its value.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Credentials {
@@ -88,13 +91,16 @@ impl Credentials {
                 |c| c.0.ip(),
             );
         // Precedence is enforced here: only the winning credential is kept
-        // (session, then bearer, then API key).
-        let (bearer, api_key) = if session.is_some() {
-            (None, None)
-        } else if bearer.is_some() {
-            (bearer, None)
+        // (bearer, then session, then API key). An explicit `Authorization`
+        // header names the credential the client means to use; the cookie
+        // may just be riding along (the `/player` shell hands the player the
+        // session JWT, which it sends as a bearer next to the cookie).
+        let (session, bearer, api_key) = if bearer.is_some() {
+            (None, bearer, None)
+        } else if session.is_some() {
+            (session, None, None)
         } else {
-            (None, api_key)
+            (None, None, api_key)
         };
         Self {
             session,
@@ -105,7 +111,7 @@ impl Credentials {
     }
 }
 
-fn parse_bearer(value: &str) -> Option<String> {
+pub(crate) fn parse_bearer(value: &str) -> Option<String> {
     let rest = value
         .get(..6)
         .filter(|p| p.eq_ignore_ascii_case("bearer"))?;
@@ -119,7 +125,7 @@ fn parse_bearer(value: &str) -> Option<String> {
     Some(token.to_owned())
 }
 
-fn query_param(query: Option<&str>, name: &str) -> Option<String> {
+pub(crate) fn query_param(query: Option<&str>, name: &str) -> Option<String> {
     query?
         .split('&')
         .filter_map(|kv| kv.split_once('='))
@@ -140,7 +146,7 @@ pub enum AuthFailure {
     Internal,
 }
 
-fn auth_response(status: StatusCode, error: &str, message: &str) -> Response {
+pub(crate) fn auth_response(status: StatusCode, error: &str, message: &str) -> Response {
     (status, Json(json!({ "error": error, "message": message }))).into_response()
 }
 
@@ -191,6 +197,53 @@ pub trait Authenticator: Send + Sync {
         token: &str,
         ip: IpAddr,
     ) -> Result<Option<Principal>, AuthFailure>;
+
+    /// Authenticates a paired device's media token for `permission`
+    /// (`MydiaWeb.Plugs.MediaAuth`). The principal has
+    /// [`mydia_core::auth::AuthMethod::MediaToken`] and the device as
+    /// `device_id`. Only the media extractors
+    /// ([`crate::media_auth::MediaUser`]) call this.
+    async fn media_token(
+        &self,
+        token: &str,
+        permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure>;
+
+    /// The principal of `user_id` for a stream link whose token named it
+    /// ([`mydia_core::auth::AuthMethod::StreamLink`]): `Ok(None)` when the
+    /// user no longer exists, [`AuthFailure::Internal`] when it could not be
+    /// loaded. The stream link route calls this on every request, so a
+    /// deleted user or a new restriction applies at once.
+    async fn stream_link(&self, user_id: uuid::Uuid) -> Result<Option<Principal>, AuthFailure>;
+}
+
+/// What the browser-facing player page needs to know about a signed-in user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionProfile {
+    /// `None` for an account without a username (an OIDC user).
+    pub username: Option<String>,
+    /// The interface locale resolved for this request: the user's
+    /// `interface_language` preference, else the browser's `Accept-Language`,
+    /// else the instance default, else `en` (`Mydia.Locale.resolve/4`).
+    pub locale: String,
+}
+
+/// User details and tokens for pages the server renders itself (the
+/// player's `window.mydiaConfig`). Implemented by the `accounts` slice and
+/// registered in `Services` as `Arc<dyn SessionProfiles>`.
+#[async_trait]
+pub trait SessionProfiles: Send + Sync {
+    /// The user's profile, or `None` when the user no longer exists. The
+    /// error is a message for the log.
+    async fn profile(
+        &self,
+        user_id: uuid::Uuid,
+        accept_language: Option<&str>,
+    ) -> Result<Option<SessionProfile>, String>;
+
+    /// A fresh session token for the user, for a request that did not come
+    /// with a session cookie (`Guardian.create_token/1`).
+    fn issue_session_token(&self, user_id: uuid::Uuid) -> String;
 }
 
 /// The outcome of authenticating this request, cached in its extensions.
@@ -199,7 +252,10 @@ struct Resolved(Result<Option<Principal>, AuthFailure>);
 
 /// Authenticates once per request: the first extractor runs the authenticator,
 /// later extractors reuse the cached outcome.
-async fn resolve(parts: &mut Parts, state: &AppState) -> Result<Option<Principal>, AuthFailure> {
+pub(crate) async fn resolve(
+    parts: &mut Parts,
+    state: &AppState,
+) -> Result<Option<Principal>, AuthFailure> {
     if let Some(Resolved(r)) = parts.extensions.get::<Resolved>() {
         return r.clone();
     }

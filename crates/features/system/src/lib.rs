@@ -3,10 +3,14 @@
 pub mod activity;
 mod api;
 mod browser;
+pub mod compat;
 pub mod entities;
+pub mod graphql;
+pub mod hooks;
 pub mod recorder;
 mod service;
 pub mod settings;
+pub mod stats;
 pub mod status;
 pub mod visibility;
 

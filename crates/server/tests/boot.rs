@@ -28,6 +28,8 @@ fn options(db: &TestDb) -> LoadOptions {
     LoadOptions {
         config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
         env: HashMap::from([
+            // No p2p node in tests (Elixir's `start_remote_access: false`).
+            ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
             ("DATABASE_URL".to_owned(), db.url().to_owned()),
             ("PORT".to_owned(), "0".to_owned()),
             ("HOST".to_owned(), "127.0.0.1".to_owned()),

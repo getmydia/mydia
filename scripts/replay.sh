@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Differential replay of /api/v1 between Elixir mydia and mydia-rs.
 #
-#   scripts/replay.sh <elixir-db-copy> <port-left> <port-right>
+#   scripts/replay.sh [--requests <file>] <elixir-db-copy> <port-left> <port-right>
 #   scripts/replay.sh --init <dest>
 #
 # <elixir-db-copy> is a copy of an Elixir install's database: a SQLite file,
@@ -14,8 +14,15 @@
 #      with the same key and rows;
 #   3. starts Elixir mydia (`mix phx.server`, MIX_ENV=prod) on copy 1 at
 #      <port-left> and `mydia serve` on copy 2 at <port-right>;
-#   4. runs `parity replay` with parity/replay/v1.toml, then stops both
-#      servers and removes every copy it made.
+#   4. runs `parity replay` with the request file (parity/replay/v1.toml, or
+#      --requests, e.g. parity/replay/player.toml), then stops both servers and
+#      removes every copy it made.
+#
+# `prepare` also gives the staging database a library path and two media file
+# rows (a movie's and the first episode's) on a 2 s clip that ffmpeg makes in
+# the work directory, for requests that need a file. Each of these is passed
+# as `--var` when the request file mentions it: movie_id, show_id, episode_id,
+# movie_file_id, episode_file_id.
 #
 # `--init <dest>` builds a small install to replay against: it runs every
 # Elixir migration on <dest> (a new SQLite file, or a postgres:// URL whose
@@ -32,12 +39,15 @@
 #   MYDIA_REPLAY_CACHE    Elixir prod builds, one per backend (the adapter is a
 #                         compile-time choice) (default: ~/.cache/mydia-rs-replay)
 #   MYDIA_REPLAY_PG_CONTAINER  docker container used to run psql for Postgres
-#                         copies (default: mydia-rs-test-pg)
+#                         copies (default: mydia-rs-test-pg); set it empty to use
+#                         the host's psql against the URL's host and port (the
+#                         dev shell's per-worktree Postgres)
 #   MYDIA_REPLAY_KEEP=1   keep the work directory (logs, SQLite copies)
 #
 # Elixir runs as a production install would (config/runtime.exs, prod): with
 # throwaway SECRET_KEY_BASE and GUARDIAN_SECRET_KEY generated per run, the
-# player (and with it the HTTPS listener and p2p node) off, NIFs from
+# player (and with it the HTTPS listener) off unless the request file is
+# player.toml or MYDIA_REPLAY_PLAYER=1, remote access (p2p) off, NIFs from
 # priv/native (MYDIA_PREBUILT_NIFS=1), and data under the work directory.
 # Both servers get the same environment apart from their port and database.
 set -euo pipefail
@@ -45,14 +55,14 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mydia=$(cd "${MYDIA_ELIXIR:-$root/../mydia}" && pwd)
 cache=${MYDIA_REPLAY_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/mydia-rs-replay}
-pg_container=${MYDIA_REPLAY_PG_CONTAINER:-mydia-rs-test-pg}
+pg_container=${MYDIA_REPLAY_PG_CONTAINER-mydia-rs-test-pg}
 seed="$root/scripts/replay-seed.exs"
 if [ -n "${MYDIA_ELIXIR_PATH:-}" ]; then
   PATH="$MYDIA_ELIXIR_PATH:$PATH"
 fi
 
 usage() {
-  echo "usage: $0 <elixir-db-copy> <port-left> <port-right>" >&2
+  echo "usage: $0 [--requests <file>] <elixir-db-copy> <port-left> <port-right>" >&2
   echo "       $0 --init <dest>" >&2
   exit 2
 }
@@ -78,8 +88,14 @@ PY
   [ -n "$pg_name" ] || { echo "no database name in $1" >&2; exit 2; }
 }
 
-# psql inside the container, as the URL's user, against its maintenance db.
+# psql inside the container (or the host's psql, when the container name is
+# empty), as the URL's user, against its maintenance db.
 pg_sql() {
+  if [ -z "$pg_container" ]; then
+    PGPASSWORD="$pg_pass" psql -h "$pg_host" -p "$pg_port" -U "$pg_user" -d postgres \
+      -v ON_ERROR_STOP=1 -qtAc "$1"
+    return
+  fi
   docker exec -e PGPASSWORD="$pg_pass" "$pg_container" \
     psql -U "$pg_user" -d postgres -v ON_ERROR_STOP=1 -qtAc "$1"
 }
@@ -131,7 +147,8 @@ elixir_env() {
   # shellcheck disable=SC2046
   echo MIX_ENV=prod MYDIA_PREBUILT_NIFS=1 MIX_BUILD_PATH="$cache/build-$backend" \
     SECRET_KEY_BASE="$secret_key_base" GUARDIAN_SECRET_KEY="$guardian_secret_key" \
-    ENABLE_PLAYER=false PUBLIC_IP_ENABLED=false LOG_LEVEL=warning \
+    ENABLE_PLAYER="$player" ENABLE_REMOTE_ACCESS=false PUBLIC_IP_ENABLED=false \
+    LOG_LEVEL=warning \
     MYDIA_DATA_DIR="$2" P2P_KEYPAIR_PATH="$2/p2p_keypair.bin" $(db_env "$1")
 }
 # Compiler chatter goes to $work/mix.log, shown when mix fails.
@@ -144,6 +161,9 @@ mix_seed() {
   fi
 }
 
+# The player stays off (its routes answer 404) unless the request file is the
+# player's or MYDIA_REPLAY_PLAYER=1; remote access (p2p, relays) is always off.
+player=${MYDIA_REPLAY_PLAYER:-false}
 secret_key_base=$(secret)
 guardian_secret_key=$(secret)
 work=$(mktemp -d)
@@ -190,7 +210,17 @@ if [ "${1:-}" = "--init" ]; then
   exit 0
 fi
 
+requests="$root/parity/replay/v1.toml"
+if [ "${1:-}" = "--requests" ]; then
+  [ $# -ge 2 ] || usage
+  requests=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+  [ -f "$requests" ] || { echo "$requests: no such file" >&2; exit 1; }
+  shift 2
+fi
 [ $# -eq 3 ] || usage
+if [ "$(basename "$requests")" = player.toml ] || [ "${MYDIA_REPLAY_PLAYER:-}" = 1 ]; then
+  player=true
+fi
 src=$1
 left_port=$2
 right_port=$3
@@ -202,14 +232,32 @@ fi
 # ---- 1. staging copy with an API key ---------------------------------------------
 copy_db "$src" stage
 stage=$copied
-prepared=$(mix_seed "$stage" prepare | grep -E '^(API_KEY|MOVIE_ID|SHOW_ID)=')
+# A small clip both servers can read (the rows point at it by absolute path).
+mkdir -p "$work/media"
+ffmpeg -v error -f lavfi -i testsrc=size=320x240:rate=24:duration=2 \
+  -f lavfi -i sine=frequency=440:duration=2 -c:v libx264 -pix_fmt yuv420p \
+  -c:a aac -shortest "$work/media/replay.mp4"
+cp "$work/media/replay.mp4" "$work/media/episode-replay.mp4"
+export REPLAY_MEDIA_FILE="$work/media/replay.mp4"
+prepared=$(mix_seed "$stage" prepare | grep -E '^[A-Z_]+_ID=|^API_KEY=')
 api_key=$(sed -n 's/^API_KEY=//p' <<<"$prepared")
 movie_id=$(sed -n 's/^MOVIE_ID=//p' <<<"$prepared")
 show_id=$(sed -n 's/^SHOW_ID=//p' <<<"$prepared")
-[ -n "$api_key" ] && [ -n "$movie_id" ] && [ -n "$show_id" ] || {
-  echo "prepare did not print API_KEY/MOVIE_ID/SHOW_ID" >&2
+episode_id=$(sed -n 's/^EPISODE_ID=//p' <<<"$prepared")
+movie_file_id=$(sed -n 's/^MOVIE_FILE_ID=//p' <<<"$prepared")
+episode_file_id=$(sed -n 's/^EPISODE_FILE_ID=//p' <<<"$prepared")
+[ -n "$api_key" ] && [ -n "$movie_id" ] && [ -n "$show_id" ] \
+  && [ -n "$episode_id" ] && [ -n "$movie_file_id" ] && [ -n "$episode_file_id" ] || {
+  echo "prepare did not print every id" >&2
   exit 1
 }
+# Only the variables the request file uses (an unused --var is a warning).
+vars=()
+for name in movie_id show_id episode_id movie_file_id episode_file_id; do
+  if grep -q "{$name}" "$requests"; then
+    vars+=(--var "$name=${!name}")
+  fi
+done
 
 # ---- 2. one copy per server --------------------------------------------------------
 copy_db "$stage" left
@@ -231,7 +279,7 @@ mkdir -p "$work/data-left" "$work/data-right"
 # Same variables on both sides (each server reports env-sourced settings).
 common=(HOST=127.0.0.1 PHX_IP=127.0.0.1 PHX_SERVER=true)
 # shellcheck disable=SC2046
-(cd "$mydia" && exec setsid env "${common[@]}" PORT="$left_port" \
+(cd "$mydia" && exec setsid env "${common[@]}" PORT="$left_port" HTTPS_PORT=$((left_port + 100)) \
   $(elixir_env "$left_db" "$work/data-left") mix phx.server) >"$work/elixir.log" 2>&1 &
 pids+=($!)
 # shellcheck disable=SC2046
@@ -261,12 +309,11 @@ wait_up "$left_port" "$work/elixir.log" "${pids[0]}"
 wait_up "$right_port" "$work/rust.log" "${pids[1]}"
 
 # ---- 4. replay -----------------------------------------------------------------------
-echo "replay: $(backend_of "$src") source $src, movie $movie_id, show $show_id"
+echo "replay: $(backend_of "$src") source $src, $(basename "$requests"), movie $movie_id, show $show_id"
 status=0
 MYDIA_REPLAY_API_KEY="$api_key" "$root/target/debug/parity" replay \
   --left "http://127.0.0.1:$left_port" --right "http://127.0.0.1:$right_port" \
-  --requests "$root/parity/replay/v1.toml" \
-  --var "movie_id=$movie_id" --var "show_id=$show_id" || status=$?
+  --requests "$requests" --documents-root "$root" "${vars[@]}" || status=$?
 if [ "$status" -ne 0 ]; then
   MYDIA_REPLAY_KEEP=1
 fi

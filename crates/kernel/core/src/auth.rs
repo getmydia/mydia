@@ -65,6 +65,31 @@ pub enum AuthMethod {
     Bearer,
     ApiKey,
     CalendarFeed,
+    /// A paired device's media token (`Mydia.RemoteAccess.MediaToken`),
+    /// accepted only by the media extractors on stream and download routes.
+    MediaToken,
+    /// A stream link's signed token (`MydiaWeb.StreamLink`), accepted only
+    /// by `GET /stream/{token}/{filename}`.
+    StreamLink,
+}
+
+/// What a media token may be used for: its `permissions` claim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MediaPermission {
+    Stream,
+    Download,
+    Thumbnails,
+}
+
+impl MediaPermission {
+    /// The value in the token's `permissions` claim.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stream => "stream",
+            Self::Download => "download",
+            Self::Thumbnails => "thumbnails",
+        }
+    }
 }
 
 /// The authenticated caller of a request.
@@ -78,10 +103,14 @@ pub struct Principal {
     /// [`crate::time_zone::resolve`]). Accounts always sets it.
     pub time_zone: Option<String>,
     pub method: AuthMethod,
+    /// The paired device making the request: the access token's
+    /// `device_id` claim, or a media token's `sub`. `None` for a plain
+    /// sign-in.
+    pub device_id: Option<Uuid>,
 }
 
 impl Principal {
-    /// Builds a principal; admins are never restricted.
+    /// Builds a principal without a device; admins are never restricted.
     pub fn new(
         user_id: Uuid,
         role: Role,
@@ -103,7 +132,15 @@ impl Principal {
             restrictions,
             time_zone,
             method,
+            device_id: None,
         }
+    }
+
+    /// The same principal, acting through the paired device `device_id`.
+    #[must_use]
+    pub fn with_device(mut self, device_id: Option<Uuid>) -> Self {
+        self.device_id = device_id;
+        self
     }
 
     pub fn at_least(&self, role: Role) -> bool {
@@ -171,6 +208,17 @@ mod tests {
         assert!(!user.is_admin() && user.can_edit_media() && !user.at_least(Role::Admin));
         let readonly = principal(Role::Readonly, Restrictions::default(), None);
         assert!(!readonly.can_edit_media() && readonly.at_least(Role::Guest));
+    }
+
+    #[test]
+    fn media_permissions_use_the_claim_strings() {
+        assert_eq!(MediaPermission::Stream.as_str(), "stream");
+        assert_eq!(MediaPermission::Download.as_str(), "download");
+        assert_eq!(MediaPermission::Thumbnails.as_str(), "thumbnails");
+        let p = principal(Role::User, Restrictions::default(), None);
+        assert_eq!(p.device_id, None);
+        let id = Uuid::from_u128(7);
+        assert_eq!(p.with_device(Some(id)).device_id, Some(id));
     }
 
     #[test]
