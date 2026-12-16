@@ -32,11 +32,23 @@ status = "todo"
 
 [[entry]]
 id = "config:oban.max_age_days"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-jobs::settings::defs_match_elixir_schema",
+    "mydia-jobs::settings::defaults_env_and_stored_rows",
+    "mydia-jobs::engine::prune_deletes_finished_jobs_older_than_max_age",
+]
+notes = "Read once when the job engine starts, as Elixir reads it when Oban starts. Rows are pruned by completed_at/cancelled_at/discarded_at (Oban Basic uses scheduled_at for completed rows)."
 
 [[entry]]
 id = "config:oban.poll_interval"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-jobs::settings::defs_match_elixir_schema",
+    "mydia-jobs::settings::defaults_env_and_stored_rows",
+    "mydia-jobs::engine::stage_promotes_due_scheduled_and_retryable_jobs",
+]
+notes = "Read once when the job engine starts. It paces the stager and each queue's fallback poll; inserts through `Jobs` wake their queue at once."
 
 [[entry]]
 id = "config:proxy.bypass"
@@ -146,8 +158,19 @@ notes = "Schema assembly from every slice's objects (`mydia_server::graphql`), w
 
 [[entry]]
 id = "table:oban_jobs"
-status = "todo"
-notes = "Reused: the kernel jobs crate is in-house and uses Oban's table as it stands in the baseline (decision record docs/decisions/0001-jobs.md; spec §3.4). Pending jobs survive adoption."
+status = "verified"
+evidence = [
+    "mydia-jobs::elixir_rows::reads_every_elixir_row",
+    "mydia-jobs::elixir_rows::runs_and_updates_elixir_rows_in_oban_encodings",
+    "mydia-jobs::elixir_rows::unique_cancel_reset_and_prune_see_elixir_rows",
+    "mydia-jobs::elixir_rows::admin_queries_over_elixir_rows",
+    "mydia-jobs::insert::default_unique_is_period_60_on_args_queue_worker",
+    "mydia-jobs::insert::concurrent_unique_inserts_insert_once",
+    "mydia-jobs::engine::concurrent_fetches_never_claim_a_job_twice",
+    "mydia-jobs::engine::boot_resets_stale_executing_jobs_before_queues_start",
+    "mydia-server::boot::boot_starts_the_job_engine_with_feature_workers",
+]
+notes = "Reused: the kernel jobs crate (`crates/kernel/jobs`) is in-house and uses Oban's table as it stands in the baseline (decision record docs/decisions/0001-jobs.md; spec §3.4). Pending jobs survive adoption. Rows written by Oban 2.24.2 on both backends (tests/fixtures) are read, run and updated in Oban's encodings (errors as JSON-string entries on SQLite and jsonb objects on Postgres; attempted_by `[node]` / `{node,uuid}`). Deviations: a job whose worker no mydia-rs feature registers is discarded with an error (Oban retries it), so until every worker is ported adopted rows of unported workers are discarded; the unique lock is the blocking pg_advisory_xact_lock; cron dedupes through a unique guard instead of leader election and cron_name is not phash2; the SQLite stale reset writes attempted_by `[]` (Elixir writes NULL into a NOT NULL column); error texts carry no stack trace; inserted_at is written with microseconds instead of the column default."
 
 [[entry]]
 id = "table:perf_rollups"
