@@ -238,7 +238,6 @@ pub async fn restore(
                 tracing::warn!(media_file_id = %file.id, trashed_path = trash_path, "Restoring a media file whose trashed copy is gone from disk");
                 Ok(Restored::Restored)
             }
-            (Err(e), _) => Err(e.into()),
             (Ok(_), Ok(_)) => {
                 retained_warning(file, trash_path);
                 Ok(Restored::TrashCopyRetained)
@@ -247,7 +246,7 @@ pub async fn restore(
                 storage::rename(&trashed, &original).await?;
                 Ok(Restored::Restored)
             }
-            (Ok(_), Err(e)) => Err(e.into()),
+            (Err(e), _) | (Ok(_), Err(e)) => Err(e.into()),
         };
     }
     if !tokio::fs::try_exists(trash_path).await.unwrap_or(false) {
@@ -450,17 +449,9 @@ pub(crate) enum Class {
 /// an untrashed row still pointing here is retained.
 pub(crate) fn classify(container: &Container, row: Option<(bool, Option<&str>)>) -> Class {
     match row {
-        None => Class::Orphaned,
-        Some((true, Some(path))) => {
-            if dirname(path) == container.path {
-                Class::Tracked
-            } else {
-                Class::Orphaned
-            }
-        }
-        Some((true, None)) => Class::Tracked,
+        Some((true, path)) if path.is_none_or(|p| dirname(p) == container.path) => Class::Tracked,
         Some((false, Some(path))) if dirname(path) == container.path => Class::Retained,
-        Some((false, _)) => Class::Orphaned,
+        _ => Class::Orphaned,
     }
 }
 

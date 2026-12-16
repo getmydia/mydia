@@ -3,7 +3,7 @@
 //! [`FakeS3`] is an in-process, path-style S3 server on loopback holding one
 //! bucket in memory: enough of the API for `object_store`'s `AmazonS3`
 //! (HEAD, ranged GET, PUT with `If-None-Match: *` and `x-amz-copy-source`,
-//! DELETE, ListObjectsV2 with a delimiter, bulk delete). Signatures are not
+//! DELETE, `ListObjectsV2` with a delimiter, bulk delete). Signatures are not
 //! checked. No test touches the network.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test support")]

@@ -387,7 +387,7 @@ impl Library {
                     .await?,
             );
         }
-        rows.sort_by(|a, b| (a.inserted_at, a.id.0).cmp(&(b.inserted_at, b.id.0)));
+        rows.sort_by_key(|r| (r.inserted_at, r.id.0));
         for row in rows {
             match self.trash_media_file(row.id.0, reason, true).await {
                 Ok(trashed) => {

@@ -1,5 +1,5 @@
 //! S3-compatible object storage (`Mydia.Storage.S3`) over `object_store`
-//! (`AmazonS3`, SigV4 with ring, reqwest with rustls). Requests go direct
+//! (`AmazonS3`, `SigV4` with ring, reqwest with rustls). Requests go direct
 //! (never through the outbound proxy), like Elixir's `:direct` egress.
 
 use std::collections::HashMap;
@@ -21,11 +21,11 @@ use super::backends::BackendConfig;
 use super::{ByteStream, Entry, StorageError, StorageErrorKind, TRASH_DIR_NAME};
 
 /// Presigned URLs live 12 hours, minted per ffmpeg (re)start.
-const PRESIGN: Duration = Duration::from_secs(12 * 60 * 60);
+const PRESIGN: Duration = Duration::from_hours(12);
 /// Ordinary requests (Elixir: 30 s receive timeout, 3 transient retries).
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Copies the provider answers only when done.
-const LONG_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const LONG_TIMEOUT: Duration = Duration::from_mins(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -88,7 +88,7 @@ fn client(b: &BackendConfig, mode: Mode) -> Result<Arc<AmazonS3>, StorageError> 
         && let Some(host) = url.host_str().map(str::to_owned)
         && url.set_host(Some(&format!("{}.{host}", b.bucket))).is_ok()
     {
-        endpoint = url.as_str().trim_end_matches('/').to_owned();
+        url.as_str().trim_end_matches('/').clone_into(&mut endpoint);
     }
     let options = ClientOptions::new()
         .with_allow_http(true)
@@ -125,7 +125,7 @@ fn retries(max: usize) -> RetryConfig {
     RetryConfig {
         backoff: BackoffConfig::default(),
         max_retries: max,
-        retry_timeout: Duration::from_secs(60),
+        retry_timeout: Duration::from_mins(1),
     }
 }
 
@@ -434,8 +434,7 @@ pub(super) async fn copy(
 pub(super) async fn delete(b: &BackendConfig, key: &str, what: &str) -> Result<(), StorageError> {
     let store = client(b, Mode::Normal)?;
     match store.delete(&path(key, what)?).await {
-        Ok(()) => Ok(()),
-        Err(object_store::Error::NotFound { .. }) => Ok(()),
+        Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
         Err(e) => Err(map_err(&e, what)),
     }
 }

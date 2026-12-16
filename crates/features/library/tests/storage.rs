@@ -3,7 +3,8 @@
 //! `storage_backends` service with declared (YAML/env) backends.
 #![allow(
     clippy::unwrap_used,
-    reason = "test: a setup failure must fail the test"
+    clippy::panic,
+    reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
 use std::collections::HashMap;
