@@ -334,6 +334,42 @@ fn retry_after_is_read_as_req_reads_it() {
 }
 
 #[tokio::test]
+async fn a_retry_after_over_10_seconds_answers_at_once() {
+    let stub = UpstreamStub::start().await;
+    stub.on_fn("GET", "/r", |_| {
+        (
+            503,
+            vec![("retry-after".into(), "11".into())],
+            "busy".into(),
+        )
+    });
+    stub.on_fn("GET", "/ten", |_| {
+        (429, vec![("retry-after".into(), "10".into())], "".into())
+    });
+    let c = config(&[
+        ("MYDIA_RELAY_ENV", "test"),
+        ("RELAY_UPSTREAM_TMDB_URL", &stub.url()),
+    ]);
+    // Real seconds: a wait would show.
+    let up = Upstreams::new(&c.upstream);
+    let start = Instant::now();
+    let r = up.tmdb.get("/r", &[], HeaderMap::new()).await.unwrap();
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(r.status, 503);
+    assert_eq!(r.body.as_ref(), b"busy");
+    assert_eq!(stub.requests().len(), 1);
+    // Ten seconds is still waited for (here on a 1 ms unit).
+    let up = Upstreams::new(&c.upstream).with_retry_unit(Duration::from_millis(1));
+    let r = up.tmdb.get("/ten", &[], HeaderMap::new()).await.unwrap();
+    assert_eq!(r.status, 429);
+    assert_eq!(stub.requests().len(), 1 + 4);
+}
+
+#[tokio::test]
 async fn a_negative_retry_after_falls_back_to_the_backoff() {
     let stub = UpstreamStub::start().await;
     stub.on_fn("GET", "/r", |_| {

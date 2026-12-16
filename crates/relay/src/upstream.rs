@@ -17,7 +17,9 @@
 //! HEAD on 408, 429, 500, 502, 503 and 504 and on transport errors (timeout,
 //! connection refused, closed), up to `max_retries: 3` retries
 //! (`steps.ex:1830`). The delay is a 429/503 response's `retry-after`
-//! (`steps.ex:1844-1857`, `response.ex:241-268`), else
+//! (`steps.ex:1844-1857`, `response.ex:241-268`), capped here at
+//! [`MAX_RETRY_AFTER_SECS`] (beyond it the answer is returned as if retries
+//! ran out; Req has no cap), else
 //! `trunc(2^n * 1000 * (1 - 0.1 * rand))` ms (`steps.ex:1880`). The connect
 //! timeout is Finch's 5 s (`finch/lib/finch.ex:16,555`; Req's default pool
 //! sets none, `req/lib/req/finch.ex:617-669`).
@@ -243,6 +245,12 @@ impl Upstream {
             if !(retryable && self.retries > 0 && attempt < self.retries) {
                 return outcome;
             }
+            // Deviation (review R43): Req waits as long as `retry-after`
+            // says; a wait over the cap answers as if retries ran out, since
+            // no client waits an hour for a metadata lookup.
+            if retry_after.is_some_and(|secs| secs > MAX_RETRY_AFTER_SECS) {
+                return outcome;
+            }
             let delay = match retry_after {
                 Some(secs) => self.retry_unit.mul_f64(secs),
                 None => self
@@ -274,6 +282,9 @@ impl Upstream {
         })
     }
 }
+
+/// The longest `retry-after` the relay waits for, in seconds.
+pub const MAX_RETRY_AFTER_SECS: f64 = 10.0;
 
 fn is_transient_status(status: u16) -> bool {
     matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
