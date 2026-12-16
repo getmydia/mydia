@@ -5,6 +5,7 @@ pub mod api_items;
 pub mod browse;
 pub mod calendar;
 pub mod detail;
+pub mod duplicates;
 pub mod edits;
 pub mod entities;
 pub mod files;
@@ -66,6 +67,7 @@ impl Feature for LibraryFeature {
         let mut doc = api::Doc::openapi();
         doc.merge(storage::api::Doc::openapi());
         doc.merge(trash::api::Doc::openapi());
+        doc.merge(duplicates::api::Doc::openapi());
         doc
     }
 

@@ -2635,7 +2635,19 @@ notes = "Only the library-backed widgets: recently_added, recently_added_movies,
 
 [[entry]]
 id = "page:/admin/duplicates"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::duplicates::plan_separates_prunable_decisions_from_refusals",
+    "mydia-library::duplicates::execute_trashes_the_selected_losers_and_leaves_the_keeper",
+    "mydia-library::duplicates::undo_restores_a_trashed_file",
+    "mydia-library::duplicates::scan_finds_a_lone_stray_that_collides_with_nothing",
+    "mydia-server::duplicates_api::duplicates_api_is_admin_only",
+    "mydia-server::duplicates_api::duplicates_api_plans_trashes_and_undoes",
+    "mydia-server::duplicates_api::duplicates_api_scans_for_misfiled_files",
+    "admin-duplicates.spec.ts::duplicates_trash_and_undo_a_redundant_copy",
+    "admin-duplicates.spec.ts::duplicates_scan_finds_a_misfiled_file",
+]
+notes = "Plan, execute (trash losers), undo and the misfiled scan. SIMPLIFIED: send to Review (Needs Attention and Misfiled sections, display only) is missing until import candidates are ported. SIMPLIFIED: quality-profile ranking needs a ProfileScorer from the quality slice, so the resolution/bitrate fallback ranker is used. SIMPLIFIED: filename parsing approximates the V3 ReleaseParser and binds files by title similarity."
 
 [[entry]]
 id = "page:/admin/storage-backends"

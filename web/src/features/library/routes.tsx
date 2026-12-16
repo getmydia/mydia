@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type AnyRoute, createRoute, redirect } from "@tanstack/react-router";
 import { meQuery, requireAuth } from "../../app/auth";
+import { AdminDuplicatesPage } from "./AdminDuplicatesPage";
 import { AdminStorageBackendsPage } from "./AdminStorageBackendsPage";
 import { AdminTrashPage } from "./AdminTrashPage";
 import { CalendarPage } from "./CalendarPage";
@@ -44,6 +45,12 @@ export const libraryRoutes = (parent: AnyRoute) => [
   }),
   listingRoute(parent, "movies", "/movies"),
   listingRoute(parent, "tv", "/tv"),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/admin/duplicates",
+    beforeLoad: requireAuth("admin"),
+    component: AdminDuplicatesPage,
+  }),
   ...(["/media/$id", "/movies/$id", "/tv/$id"] as const).map((path) =>
     createRoute({ getParentRoute: () => parent, path, component: DetailPage }),
   ),
