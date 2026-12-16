@@ -233,6 +233,19 @@ pub trait LibraryPathDirectory: Send + Sync {
     /// The root path of each stored library in `ids` (a local directory or
     /// `s3://<backend>/<prefix>`), disabled ones included.
     async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String>;
+
+    /// The root of every stored library (`from lp in LibraryPath, select:
+    /// lp.path`), disabled ones included, declared ones not: the trash audit
+    /// and the storage backend delete check walk them. The default reads
+    /// [`list`](Self::list).
+    async fn all_roots(&self) -> Result<Vec<(Uuid, String)>, String> {
+        Ok(self
+            .list()
+            .await?
+            .into_iter()
+            .filter_map(|p| Uuid::parse_str(&p.id).ok().map(|id| (id, p.path)))
+            .collect())
+    }
 }
 
 /// Search sections other slices own, provided by `collections` (the

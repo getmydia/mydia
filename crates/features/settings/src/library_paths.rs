@@ -736,6 +736,16 @@ impl LibraryPaths {
             .collect())
     }
 
+    /// The id and stored path of every row, disabled ones included.
+    pub async fn all_roots(&self) -> Result<Vec<(Uuid, String)>, SettingsError> {
+        Ok(library_paths::Entity::find()
+            .all(self.db.conn())
+            .await?
+            .into_iter()
+            .map(|r| (r.id.0, r.path))
+            .collect())
+    }
+
     /// Whether a `library_paths` row has this id.
     pub async fn exists(&self, id: Uuid) -> Result<bool, SettingsError> {
         library_path_exists(&self.db, id).await

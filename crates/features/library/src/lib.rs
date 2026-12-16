@@ -22,6 +22,7 @@ pub mod settings;
 pub mod storage;
 #[cfg(feature = "test-support")]
 pub mod test_support;
+pub mod trash;
 mod trickplay;
 pub mod watch;
 

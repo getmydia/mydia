@@ -166,6 +166,11 @@ impl StorageBackends {
         }
     }
 
+    /// Over already-read declared backends.
+    pub fn from_parts(db: Db, clock: Arc<dyn Clock>, runtime: Arc<Vec<BackendConfig>>) -> Self {
+        Self { db, clock, runtime }
+    }
+
     /// Uses `runtime` as the declared backends instead of the config's.
     #[must_use]
     pub fn with_runtime(mut self, runtime: Vec<BackendConfig>) -> Self {
