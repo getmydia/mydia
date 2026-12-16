@@ -20,6 +20,7 @@ pub mod profile;
 pub mod remux;
 pub mod settings;
 pub mod stream_link;
+pub mod thumbnail_generation;
 mod thumbnails;
 
 use std::sync::Arc;
@@ -143,6 +144,12 @@ impl Feature for StreamingFeature {
             hls.spawn_reaper();
             hls::access::spawn_watcher(state, &hls);
         }
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        vec![Arc::new(thumbnail_generation::ThumbnailGeneration::new(
+            state.clone(),
+        ))]
     }
 
     fn after_start(&self, state: &AppState) -> BoxedFuture {

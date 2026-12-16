@@ -84,3 +84,5 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`,
 ## Trickplay files and file titles (`src/trickplay.rs`)
 
 `Library::trickplay_file(p, file_id, Trickplay::{Vtt, Sprite})` gives the generated file's path under the generated-media base for a file `p` may see (`Ok(None)`: NULL or unsafe blob; the path may not exist). `Library::file_titles(&[Uuid])` (unrestricted, for admin views) gives `FileTitle{title, episode, kind}` per file. `GeneratedMediaBase(PathBuf)` in `Services` overrides the base `Library::from_state` uses (tests).
+
+For streaming's `ThumbnailGeneration` job (unrestricted): `generated_base()`, `generation_file(id)` (a `PlayableFile`, trashed files included, `None` when gone), `generation_files_in_library(library_path_id, regenerate)` and `generation_files_missing_cover(library_type)` (non-extra files; the latter keeps files whose library the `LibraryPathDirectory` hook's `get` knows, of that type when given), and `record_generated_media(id, &GeneratedMediaUpdate{cover_blob, sprite: Option<(sprite, vtt)>, preview_blob})`, which sets those columns, `generated_at` and `updated_at`.

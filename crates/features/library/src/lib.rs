@@ -26,7 +26,7 @@ pub use edits::ItemUpdated;
 pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
 pub use items::poster_url;
 pub use service::{GeneratedMediaBase, Library, LibraryError};
-pub use trickplay::{FileTitle, Trickplay};
+pub use trickplay::{FileTitle, GeneratedMediaUpdate, Trickplay};
 
 use axum::Router;
 use mydia_config::SettingDef;
