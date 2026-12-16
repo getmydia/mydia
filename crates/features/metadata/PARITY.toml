@@ -15,23 +15,39 @@ notes = "`SettingDef` `metadata.language` (env `METADATA_LANGUAGE`, default `en-
 
 [[entry]]
 id = 'cron:0 5 * * 0 Mydia.Jobs.MetadataRefresh {"refresh_all":true}'
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "verified"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_failures",
+]
+notes = "Schedule (`0 5 * * 0`), args (`{\"refresh_all\":true}`), queue `media`, and `max_attempts` 3 as in Elixir. The worker itself is `job:Mydia.Jobs.MetadataRefresh` (`ported`)."
 
 [[entry]]
 id = "cron:15 5 * * * Mydia.Jobs.MetadataBackfill"
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "verified"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::metadata_backfill_enqueues_staggered_repairs_for_missing_or_outdated_items",
+]
+notes = "Schedule (`15 5 * * *`), queue `media`, `max_attempts` 3, and 86_400s unique option as in Elixir."
 
 [[entry]]
 id = 'cron:30 0 * * * Mydia.Jobs.AiringEpisodeRefresh {"scope":"all"}'
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "verified"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter",
+]
+notes = "Schedule (`30 0 * * *`), args (`{\"scope\":\"all\"}`), queue `media`, and `max_attempts` 3 as in Elixir. The worker itself is `job:Mydia.Jobs.AiringEpisodeRefresh` (`ported`)."
 
 [[entry]]
 id = 'cron:30 6,12,18 * * * Mydia.Jobs.AiringEpisodeRefresh {"scope":"hot"}'
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "verified"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter",
+]
+notes = "Schedule (`30 6,12,18 * * *`), args (`{\"scope\":\"hot\"}`), queue `media`, and `max_attempts` 3 as in Elixir. The worker itself is `job:Mydia.Jobs.AiringEpisodeRefresh` (`ported`)."
 
 [[entry]]
 id = "integration:metadata:relay"
@@ -52,33 +68,57 @@ notes = "Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and v
 
 [[entry]]
 id = "job:Mydia.Jobs.AiringEpisodeRefresh"
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "ported"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter",
+]
+notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 15 min), `EpisodePlaceholder` + `due_airing_seasons` selection (`hot` +/-1d vs `all` -14d..+7d via `Library`), relay season fetches, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: `mydia-library` does not yet expose `refresh_seasons` / episode upsert methods on `Library`, so fetched season episodes are not persisted to `episodes` yet."
 
 [[entry]]
 id = "job:Mydia.Jobs.ContentRatingAgeBackfill"
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "ported"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::content_rating_fetch_and_age_backfill_walk_unrated_items_and_retry_relay_errors",
+]
+notes = "Queue `media`, `max_attempts` 3, 3600s unique option, boot enqueue in `MetadataFeature::after_start`, and `content_rating::min_age` derivation over unrated `Library` items. SIMPLIFIED: `mydia-library` does not yet expose an optimistic `set_content_rating_age` helper on `Library` (guarded on `updated_at` and `content_rating_age IS NULL`), so derived ages are computed without persisting to `media_items`."
 
 [[entry]]
 id = "job:Mydia.Jobs.ContentRatingFetch"
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "ported"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::content_rating_fetch_and_age_backfill_walk_unrated_items_and_retry_relay_errors",
+]
+notes = "Queue `media`, `max_attempts` 3, infinite unique on `version` over all states, custom `300 * attempt` backoff, boot enqueue in `MetadataFeature::after_start`, relay lookups for unrated TMDB items, and `Outcome::Error` on relay errors for Oban retry. SIMPLIFIED: `mydia-library` does not yet expose a write helper on `Library` to persist `metadata.content_rating` and `content_rating_age` on `media_items`."
 
 [[entry]]
 id = "job:Mydia.Jobs.EpisodeFetch"
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "ported"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::episode_fetch_discards_missing_or_movie_fetches_seasons_and_checks_pending",
+]
+notes = "Queue `media`, `max_attempts` 3, infinite unique on `media_item_id` over pending states, `enqueue_episode_fetch` / `episode_fetch_pending`, discards missing items or non-shows, fetches show and seasons from relay, and emits `media_item.episodes_refreshed` `ActivityRecord`. SIMPLIFIED: `mydia-library` does not yet expose `fetch_episodes_for_new_show` / `seasons_refreshed_at` persistence on `Library`, and `indexers`' `Mydia.Jobs.TVShowSearch` is not wired for `search_on_add`."
 
 [[entry]]
 id = "job:Mydia.Jobs.MetadataBackfill"
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "verified"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::metadata_backfill_enqueues_staggered_repairs_for_missing_or_outdated_items",
+]
+notes = "Queue `media`, `max_attempts` 3, 86_400s unique option over incomplete states; reads `media_items` via `Library`, repairs missing metadata (`Full`), TV shows missing `external_ids` cross-reference (`Full`), and outdated `schema_version` (`tvdb`/`tmdb` `tv_show` < 2, `tmdb` `movie` < 3 as `MetadataOnly`), and enqueues staggered `Mydia.Jobs.MetadataRefresh` jobs (15 s apart, infinite unique on `media_item_id`)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MetadataRefresh"
-status = "todo"
-notes = "Waits for the jobs kernel."
+status = "ported"
+evidence = [
+    "mydia-metadata::jobs::feature_registers_all_metadata_workers_cron_and_boot_jobs",
+    "mydia-metadata::jobs::metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_failures",
+]
+notes = "Queue `media`, `max_attempts` 3, `StartupJitter` (max 30 min) on scheduled `refresh_all`, provider resolution (`resolve_provider`) and title-search recovery, relay detail and season fetches, and `PassFailures` `job.failed` `ActivityRecord` reporting. SIMPLIFIED: `mydia-library` does not yet expose public `Library` write helpers to persist refreshed `media_items` metadata/provider IDs/content_rating_age, reclassify the item, upsert `episodes`, or write NFO sidecars (`NfoWriter`)."
 
 [[entry]]
 id = "page:/discover"

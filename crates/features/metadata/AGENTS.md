@@ -21,7 +21,13 @@ Feature slice `metadata` (package `mydia-metadata`), mounted at `/api/v1/metadat
 - Ignore list (`src/ignores.rs`): `ignore(user, IgnoreKey)`, `unignore`, `ignored(user) -> HashSet<IgnoreKey>`; keys are `(media_type, Ref)` because TMDB numbers movies and shows separately.
 - `image_url::{image_url, poster, backdrop, profile, still}`: TMDB image URLs.
 
-Hooks it implements: `mydia_library::hooks::CuratedLists` on `Metadata` (TMDB trending and popular pages for the player GraphQL `trendingInLibrary`), registered in `provide` next to `Arc<Metadata>`. It depends on `library` only through `Library::library_status` (owned titles on the discover page) and that hook trait; `library` never depends on it.
+Hooks it implements: `mydia_library::hooks::CuratedLists` on `Metadata` (TMDB trending and popular pages for the player GraphQL `trendingInLibrary`), and `mydia_library::scan::CandidateMatcher` (`MetadataCandidateMatcher` in `src/matcher/`, wrapping `BatchMatcher`, `MetadataMatcher`, and `FileIngest` decision rules), both registered in `provide` next to `Arc<Metadata>`. It depends on `library` only through `Library`'s public API and those hook traits; `library` never depends on it.
+
+## Jobs and cron (`src/jobs.rs`, `src/content_rating.rs`)
+
+- All 6 workers (`MetadataRefresh`, `MetadataBackfill`, `AiringEpisodeRefresh`, `ContentRatingFetch`, `ContentRatingAgeBackfill`, `EpisodeFetch`) on queue `media` and all 4 cron entries (`0 5 * * 0`, `15 5 * * *`, `30 0 * * *`, `30 6,12,18 * * *`) are registered via `Feature::workers` and `Feature::cron`.
+- `MetadataFeature::after_start` enqueues `ContentRatingAgeBackfill` and `ContentRatingFetch` once per boot.
+- `MetadataBackfill` is complete (`verified`); the remaining 5 workers and `CandidateMatcher` persistence carry `SIMPLIFIED` markers where `mydia-library` does not yet expose metadata/episode/candidate write helpers on `Library`.
 
 ## REST (`src/api.rs`)
 
@@ -39,6 +45,5 @@ All routes take `CurrentUser`. `GET /discover` (`type`, `category`, `q`, `page`,
 ## Tests and ledger
 
 - No test reaches the network. `tests/common/mod.rs` runs `FakeRelay` on loopback, serving the recorded TMDB/TVDB answers in `tests/fixtures/relay/<path>.json` (`<path>@page<N>.json` for page N > 1, 404 otherwise), recording each request and able to fail a path. The e2e suite runs the same fixtures through `web/e2e/fake-relay.mjs` and points `METADATA_RELAY_URL` at it.
-- `tests/relay.rs` (the client: requests, parsing, caching, TVDB transform, the `CuratedLists` hook), `tests/api.rs` (REST, on every backend for the main case), `tests/ignores.rs`, `tests/entities.rs`; `cargo nextest run -p mydia-metadata` (Postgres when `MYDIA_TEST_POSTGRES_URL` is set). `web/src/features/metadata/DiscoverPage.test.tsx` and `web/e2e/discover.spec.ts` cover the page.
-- Jobs and crons (`MetadataRefresh`, `MetadataBackfill`, `AiringEpisodeRefresh`, `EpisodeFetch`, `ContentRatingFetch`, `ContentRatingAgeBackfill`) wait for the jobs kernel.
+- `tests/relay.rs` (the client: requests, parsing, caching, TVDB transform, the `CuratedLists` hook), `tests/api.rs` (REST, on every backend for the main case), `tests/ignores.rs`, `tests/entities.rs`, `tests/jobs.rs` (all 6 workers, 4 crons, boot enqueues), `tests/matcher.rs` (`BatchMatcher`, `MetadataMatcher`, `FileIngest` decisions, `CandidateMatcher` seam); `cargo nextest run -p mydia-metadata` (Postgres when `MYDIA_TEST_POSTGRES_URL` is set). `web/src/features/metadata/DiscoverPage.test.tsx` and `web/e2e/discover.spec.ts` cover the page.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
