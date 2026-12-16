@@ -146,6 +146,23 @@ impl Event for TrashedFileRestored {
     }
 }
 
+/// A background bulk action finished (`TrashAction`'s `trash_action_done`
+/// broadcast). Admins only.
+#[derive(Debug, Clone, Serialize)]
+pub struct TrashActionDone {
+    pub action: BulkAction,
+    #[serde(flatten)]
+    pub result: BulkResult,
+}
+
+impl Event for TrashActionDone {
+    const TOPIC: &'static str = "library.trash_action_done";
+
+    fn audience(&self) -> Audience {
+        Audience::MinRole(mydia_core::auth::Role::Admin)
+    }
+}
+
 /// The result of a batch trash (`trash_media_files/2`).
 #[derive(Debug, Clone, Default)]
 pub struct TrashBatch {

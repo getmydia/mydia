@@ -50,10 +50,15 @@ impl Feature for LibraryFeature {
 
     fn routes(&self) -> Router<AppState> {
         api::routes()
+            .merge(storage::api::routes())
+            .merge(trash::api::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi()
+        let mut doc = api::Doc::openapi();
+        doc.merge(storage::api::Doc::openapi());
+        doc.merge(trash::api::Doc::openapi());
+        doc
     }
 
     fn legacy_routes(&self) -> Router<AppState> {

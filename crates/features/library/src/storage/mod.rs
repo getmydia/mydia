@@ -9,6 +9,7 @@
 //! (an absolute path, or a presigned URL for an object). Every call returns
 //! a [`StorageError`]; only [`StorageErrorKind::NotFound`] means missing.
 
+pub(crate) mod api;
 pub mod backends;
 mod error;
 mod local;

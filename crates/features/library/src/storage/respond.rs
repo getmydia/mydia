@@ -43,7 +43,7 @@ pub async fn respond(
         }
         Err(e) => {
             tracing::warn!(path = %source.path, error = %e, "could not stat media object");
-            return json_error(StatusCode::INTERNAL_SERVER_ERROR, "File could not be read");
+            return json_error(StatusCode::BAD_GATEWAY, "Storage unavailable");
         }
     };
     let range_header = headers.get(header::RANGE).map(|v| v.to_str().unwrap_or(""));

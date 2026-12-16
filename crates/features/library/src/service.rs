@@ -234,6 +234,21 @@ impl Library {
         Ok((relative.len(), found))
     }
 
+    /// The root of every stored library path, disabled ones included,
+    /// through the library paths hook (none without it).
+    pub async fn all_library_roots(&self) -> Result<Vec<String>, LibraryError> {
+        match &self.paths {
+            Some(paths) => Ok(paths
+                .all_roots()
+                .await
+                .map_err(LibraryError::LibraryPaths)?
+                .into_iter()
+                .map(|(_, root)| root)
+                .collect()),
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// Whether a storage backend (stored, or declared by YAML or the
     /// environment) is named `name` (`get_storage_backend_by_name/1`).
     pub async fn storage_backend_exists(&self, name: &str) -> Result<bool, LibraryError> {
