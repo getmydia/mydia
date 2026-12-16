@@ -25,7 +25,8 @@ use crate::inspect;
 const DEFAULT_SINCE_MS: i64 = 3_600_000;
 /// `raw_max_lines` at the pin (never overridden): the default.
 pub const DEFAULT_MAX_LINES: usize = 200_000;
-const LEVEL_ERROR: &str = "level must be debug, info, warn or error";
+/// `level/1`'s refusal.
+pub const LEVEL_ERROR: &str = "level must be debug, info, warn or error";
 /// `DateTime.from_unix/2`'s range in milliseconds: years 0000 to 9999.
 const UNIX_MS_RANGE: std::ops::RangeInclusive<i64> = -62_167_219_200_000..=253_402_300_799_999;
 

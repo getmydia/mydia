@@ -6,6 +6,7 @@ pub mod cache;
 pub mod client_config;
 pub mod config;
 pub mod crashes;
+pub mod dashboard;
 pub mod db;
 pub mod feedback;
 pub mod ingest_rejection;
@@ -27,9 +28,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::Request;
 use axum::middleware::{from_fn, from_fn_with_state};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
+use tower::ServiceExt as _;
 
 pub use state::AppState;
 
@@ -76,16 +79,28 @@ pub fn build_app_with_api_routes(state: AppState, routes: Router<AppState>) -> R
         .layer(from_fn(middleware::router_parsers))
         .with_state(state.clone());
 
-    // MetadataRelayWeb.Router: the dashboards (Tasks 22-24) match first; any
-    // other request is forwarded to the API router.
+    // MetadataRelayWeb.Router: the dashboards match first; any other request,
+    // including a dashboard path with a method no dashboard route takes, is
+    // forwarded to the API router (`forward "/"`), never a 405.
+    let forward = {
+        let api = api.clone();
+        move |req: Request| {
+            let api = api.clone();
+            async move {
+                match api.oneshot(req).await {
+                    Ok(resp) => resp,
+                    Err(never) => match never {},
+                }
+            }
+        }
+    };
     let web: Router = Router::new()
-        // Dashboard routes (Tasks 22-24): `.merge(dashboard::routes())`.
+        .merge(dashboard::routes(&state))
+        .method_not_allowed_fallback(forward)
         .fallback_service(api)
         .with_state(state.clone());
 
-    // MetadataRelayWeb.Endpoint. Static assets (Task 22) are served outside
-    // this stack, as Plug.Static runs before PrivateByDefault: wrap the result
-    // in a router holding the asset routes with this as its fallback.
+    // MetadataRelayWeb.Endpoint, with Plug.Static (`dashboard::assets`) first.
     middleware::endpoint(state, web)
 }
 

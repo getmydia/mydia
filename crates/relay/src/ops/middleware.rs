@@ -3,7 +3,8 @@
 //!
 //! Outermost first, as the Elixir endpoint runs its plugs:
 //!
-//! 1. (static assets, Task 22, mounted outside this stack)
+//! 1. `crate::dashboard::assets::serve`: `Plug.Static`, inside Bandit's
+//!    compression ([`super::compression::compress`], outermost) only.
 //! 2. [`endpoint_parsers`][]: `Plug.Parsers` (urlencoded, multipart, JSON,
 //!    pass `*/*`) and `Plug.MethodOverride`. Its errors are rendered on the
 //!    bare conn, as Phoenix does for an exception raised in the endpoint, so
@@ -59,6 +60,7 @@ pub fn endpoint(state: AppState, inner: Router) -> Router {
     Router::new().fallback_service(
         ServiceBuilder::new()
             .layer(from_fn(super::compression::compress))
+            .layer(from_fn(crate::dashboard::assets::serve))
             .layer(from_fn_with_state(state, endpoint_parsers))
             .layer(from_fn(private_by_default))
             .layer(from_fn(request_id))
@@ -152,7 +154,7 @@ impl ParserError {
 /// `Phoenix.Controller.accepts(conn, ["json", "html"])` as the error renderer
 /// runs it: no header or `*/*` is JSON; otherwise the highest-`q` media range
 /// that names one of the two wins, JSON when none does.
-fn prefers_html(accept: Option<&HeaderValue>) -> bool {
+pub(crate) fn prefers_html(accept: Option<&HeaderValue>) -> bool {
     let Some(accept) = accept.and_then(|v| v.to_str().ok()) else {
         return false;
     };

@@ -13,6 +13,7 @@ name = "mydia-relay"
 path = "src/main.rs"
 
 [dependencies]
+askama.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -36,8 +37,10 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 sea-orm.workspace = true
 serde_json.workspace = true
+subtle.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time", "sync", "net", "signal", "rt-multi-thread", "macros"] }
+tokio-stream.workspace = true
 tower.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }

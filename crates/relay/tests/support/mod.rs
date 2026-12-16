@@ -270,8 +270,30 @@ impl TestRelay {
         }
     }
 
+    /// The app itself, for tests that read a response frame by frame.
+    pub fn app(&self) -> Router {
+        self.app.clone()
+    }
+
+    /// `GET path` with the dashboard credentials of the test config
+    /// (`admin`/`admin`, as Elixir's `config/config.exs`).
+    pub async fn dashboard_get(&self, path: &str) -> TestResponse {
+        self.request(
+            Request::get(path)
+                .header("authorization", admin_auth())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+    }
+
     pub async fn get(&self, path: &str) -> TestResponse {
         self.request(Request::get(path).body(Body::empty()).unwrap())
             .await
     }
+}
+
+/// The `authorization` header for the test dashboard credentials.
+pub fn admin_auth() -> String {
+    mydia_relay::dashboard::auth::encode_basic_auth("admin", "admin")
 }

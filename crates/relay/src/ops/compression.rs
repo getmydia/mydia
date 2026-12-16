@@ -58,6 +58,12 @@ use hyper::body::Frame;
 #[derive(Debug, Clone, Copy)]
 pub struct Chunked;
 
+/// Marks a response as a file Plug sends with `send_file` (`Plug.Static`):
+/// Bandit neither compresses it nor adds `vary`, and keeps its
+/// `content-length` for a `HEAD`, whose body it drops.
+#[derive(Debug, Clone, Copy)]
+pub struct SendFile;
+
 /// `@default_compress_threshold`.
 pub const THRESHOLD: usize = 300;
 
@@ -260,6 +266,10 @@ pub async fn compress(req: Request, next: Next) -> Response {
     );
     let resp = next.run(req).await;
     let (mut parts, body) = resp.into_parts();
+    if parts.extensions.get::<SendFile>().is_some() {
+        let body = if head { Body::empty() } else { body };
+        return Response::from_parts(parts, body);
+    }
     let status = parts.status;
     let streamed = parts.extensions.get::<Chunked>().is_some();
 

@@ -213,7 +213,26 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /logs/raw"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::logs_raw_controller_test__requires_the_dashboard_credentials",
+    "mydia-relay::dashboard::logs_raw_controller_test__prints_a_devices_recent_lines_oldest_first_after_a_header",
+    "mydia-relay::dashboard::logs_raw_controller_test__finds_a_device_by_name_ignoring_case",
+    "mydia-relay::dashboard::logs_raw_controller_test__an_ambiguous_name_is_409_and_lists_both_devices",
+    "mydia-relay::dashboard::logs_raw_controller_test__an_unknown_device_or_code_is_404",
+    "mydia-relay::dashboard::logs_raw_controller_test__filters_by_level_tag_session_and_text",
+    "mydia-relay::dashboard::logs_raw_controller_test__since_and_until_take_durations_and_iso_times",
+    "mydia-relay::dashboard::logs_raw_controller_test__a_report_prints_its_header_and_every_line_whatever_its_age",
+    "mydia-relay::dashboard::logs_raw_controller_test__caps_the_output_and_says_so",
+    "mydia-relay::dashboard::logs_raw_controller_test__unreadable_parameters_are_400",
+    "mydia-relay::dashboard::logs_raw_refuses_non_string_parameters_as_query_parse_does",
+    "mydia-relay::dashboard::logs_raw_streams_in_batches",
+    "mydia-relay::dashboard::logs_raw_is_compressed_as_a_chunked_response",
+    "mydia-relay::dashboard::the_401_is_plug_basic_auth_s",
+    "mydia-relay::dashboard::credentials_are_parsed_as_plug_does",
+    "mydia-relay::dashboard::an_unmatched_method_on_a_dashboard_path_goes_to_the_api_router",
+]
+notes = "The maximum line count is the default 200,000 (Elixir reads raw_max_lines from app config, never set at the pin); the cap test sets it on the query. A log file that fails mid-read aborts the chunked response, as the Elixir raise does."
 
 [[entry]]
 id = "route:GET /metrics"

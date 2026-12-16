@@ -1,0 +1,21 @@
+{#- MetadataRelayWeb.Layouts.app/1 inside the root layout: every dashboard
+    page extends this and fills `content`. Needs `page_title: Option<String>`
+    and `flash: Flash`. -#}
+{% extends "layout.html" %}
+{% block body %}
+<div class="min-h-screen bg-base-200 text-base-content">
+  <div class="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+    {% if let Some(error) = flash.error %}
+    <div id="dashboard-flash-error" class="alert alert-error shadow-sm">
+      <span>{{ error }}</span>
+    </div>
+    {% endif %}
+    {% if let Some(info) = flash.info %}
+    <div id="dashboard-flash-info" class="alert alert-info shadow-sm">
+      <span>{{ info }}</span>
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

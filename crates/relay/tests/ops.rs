@@ -312,7 +312,7 @@ fn trusted_proxy_an_ipv4_peer_never_matches_an_ipv6_cidr() {
 
 // ---------------------------------------------------------------------------
 // private_by_default_test.exs ("a maintainer dashboard ... even on a 401" is
-// ported with the dashboards, Task 22.)
+// in tests/dashboard.rs.)
 
 #[tokio::test]
 async fn private_by_default_test__through_the_endpoint_an_api_route_with_no_policy_of_its_own_is_private_no_store()
