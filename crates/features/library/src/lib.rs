@@ -15,6 +15,7 @@ mod legacy;
 pub mod listing;
 mod ranking;
 pub mod scope;
+pub mod search;
 mod service;
 pub mod settings;
 pub mod watch;

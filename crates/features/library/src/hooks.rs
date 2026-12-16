@@ -6,7 +6,7 @@
 //! - `downloads` implements [`DownloadActivity`].
 //! - `streaming` implements [`WatchState`] and [`MediaPreferences`].
 //! - `subtitles` implements [`SubtitleTracks`].
-//! - `collections` implements [`FavoriteState`].
+//! - `collections` implements [`FavoriteState`] and [`SearchExtras`].
 //! - `settings`, which owns `library_paths`, implements
 //!   [`LibraryPathDirectory`].
 //!
@@ -21,6 +21,7 @@ use mydia_core::auth::Principal;
 use uuid::Uuid;
 
 use crate::files::PlayableFile;
+use crate::search::{Normalized, SearchSection};
 
 /// Items and episodes with an active download (Elixir's
 /// `download_active?/1`: `completed_at IS NULL AND error_message IS NULL`).
@@ -232,4 +233,25 @@ pub trait LibraryPathDirectory: Send + Sync {
     /// The root path of each stored library in `ids` (a local directory or
     /// `s3://<backend>/<prefix>`), disabled ones included.
     async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String>;
+}
+
+/// Search sections other slices own, provided by `collections` (the
+/// `COLLECTION` section of `search`). Without a hook there is no such
+/// section.
+#[async_trait]
+pub trait SearchExtras: Send + Sync {
+    /// `user`'s own and shared collections matching `query`, as the
+    /// [`SearchKind::Collection`](crate::search::SearchKind::Collection)
+    /// section: every token matches the name, best rank first then by name,
+    /// at most `limit` results, `total_count` the number of matches. Results
+    /// carry `subtitle` `"<n> items"` and a poster path. Use
+    /// [`crate::search::contains_expr`] and [`crate::search::rank_expr`] (with
+    /// the database's backend) for the match and the score. `None` or a section with no matches is left
+    /// out.
+    async fn collections(
+        &self,
+        user: &Principal,
+        query: &Normalized,
+        limit: u64,
+    ) -> Result<Option<SearchSection>, String>;
 }

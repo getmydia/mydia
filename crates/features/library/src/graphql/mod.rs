@@ -8,6 +8,7 @@
 //!   `episode`, `seasonEpisodes`).
 //! - `lists`: the `movies` and `tvShows` connections, their sorts and the
 //!   seeded random order.
+//! - `search`: `search`, `recentlyAdded`, `trendingInLibrary` and `calendar`.
 //! - `loaders`: the request's `DataLoader`s over library reads and the
 //!   cross-slice hooks (`crate::hooks`).
 
@@ -20,6 +21,7 @@ mod browse;
 mod files;
 mod lists;
 mod loaders;
+mod search;
 mod types;
 
 use async_graphql::{EmptyMutation, MergedObject};
@@ -33,6 +35,10 @@ pub use lists::{
     ListsQuery, MovieConnection, MovieEdge, SortDirection, SortField, SortInput, TvShowConnection,
     TvShowEdge,
 };
+pub use search::{
+    CalendarEntryKind, CalendarItem, DiscoveryQuery, SearchResult, SearchResultType, SearchResults,
+    SearchSection,
+};
 pub use types::{
     Artwork, CastMember, Episode, LibraryPath, LibraryType, MediaCategory, MediaType, Movie, Node,
     NodeConnection, NodeEdge, PageInfo, Progress, RecentlyAddedItem, Season, ShowNextUp, TvShow,
@@ -41,7 +47,7 @@ pub use types::{
 
 /// Root query fields owned by `library`.
 #[derive(Default, MergedObject)]
-pub struct LibraryQuery(BrowseQuery, ListsQuery);
+pub struct LibraryQuery(BrowseQuery, ListsQuery, DiscoveryQuery);
 
 /// Root mutation fields owned by `library`.
 #[derive(Default, MergedObject)]

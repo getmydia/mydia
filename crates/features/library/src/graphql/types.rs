@@ -184,7 +184,7 @@ async fn progress_of(ctx: &Context<'_>, key: ItemKey) -> Result<Option<Progress>
 }
 
 /// The version files of `owner`.
-async fn media_files(ctx: &Context<'_>, owner: FileOwner) -> Result<Vec<MediaFile>> {
+pub(crate) async fn media_files(ctx: &Context<'_>, owner: FileOwner) -> Result<Vec<MediaFile>> {
     let rows = loaders::files(ctx, owner).await?;
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {

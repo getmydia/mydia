@@ -107,7 +107,58 @@ struct Recent {
     newest_episode: Option<Uuid>,
 }
 
+/// An item of the player's recently added rail (`RecentlyAdded.Entry`).
+#[derive(Debug, Clone)]
+pub(crate) struct RecentItem {
+    pub(crate) item: media_items::Model,
+    pub(crate) added: DateTime<Utc>,
+    /// Shows only.
+    pub(crate) new_episode_count: Option<i64>,
+    /// Season and episode number of the newest slot's episode, shows only.
+    pub(crate) latest_episode: Option<(i32, i32)>,
+}
+
 impl Library {
+    /// The newest `limit` items `p` may see whose content arrived in the
+    /// last 30 days, newest first (`RecentlyAdded.list_recent/2`). `types`
+    /// holds `media_items.type` values; `None` means any.
+    pub(crate) async fn recent_items(
+        &self,
+        p: &Principal,
+        types: Option<&[&str]>,
+        limit: usize,
+    ) -> Result<Vec<RecentItem>, LibraryError> {
+        let since = self.clock.now() - Duration::days(RECENT_DAYS);
+        let recent: Vec<Recent> = self
+            .recently_added(p, since)
+            .await?
+            .into_iter()
+            .filter(|r| types.is_none_or(|t| t.contains(&r.item.r#type.as_str())))
+            .take(limit)
+            .collect();
+        let latest = self
+            .latest_episodes(recent.iter().filter_map(|r| r.newest_episode))
+            .await?;
+        Ok(recent
+            .into_iter()
+            .map(|r| {
+                let show = r.item.r#type == "tv_show";
+                RecentItem {
+                    added: r.added,
+                    new_episode_count: show.then_some(r.new_slots),
+                    latest_episode: if show {
+                        r.newest_episode
+                            .and_then(|e| latest.get(&e))
+                            .map(|e| (e.season_number, e.episode_number))
+                    } else {
+                        None
+                    },
+                    item: r.item,
+                }
+            })
+            .collect())
+    }
+
     /// The home page's library widgets for `p`.
     pub async fn home(&self, p: &Principal) -> Result<Home, LibraryError> {
         let now = self.clock.now();
