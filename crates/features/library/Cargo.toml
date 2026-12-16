@@ -24,6 +24,8 @@ mydia-http = { path = "../../kernel/http" }
 mydia-jobs = { path = "../../kernel/jobs" }
 mydia-media = { path = "../../kernel/media" }
 mydia-media-names = { path = "../../shared/mydia_media_names" }
+mydia-quality = { path = "../quality" }
+mydia-system = { path = "../system" }
 rand.workspace = true
 futures = "0.3"
 # S3 client: SigV4 with ring; reqwest's rustls without a bundled provider
