@@ -697,6 +697,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/duplicates/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trashes the requested files that are, re-verified, losers of eligible
+         *     groups. Partial failure is reported, not rolled back.
+         */
+        post: operations["library_execute_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/duplicates/misfiled/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scans every movie and show for files filed against the wrong item.
+         *     Reads every file in the library.
+         */
+        post: operations["library_scan_misfiled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/duplicates/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The plan: eligible groups with their keeper and losers, refused groups
+         *     with the reason and suspects, and the trash retention.
+         */
+        post: operations["library_plan_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/duplicates/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restores files a run trashed; ids no longer in the trash are ignored. */
+        post: operations["library_undo_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/episodes/{id}": {
         parameters: {
             query?: never;
@@ -1739,6 +1816,63 @@ export interface components {
             /** @description `pending`, `transcoding`, `ready`, `failed`, or null without a job. */
             transcode_status?: string | null;
         };
+        /** @description An eligible group: the proposed keeper and the losers, best first. */
+        DuplicateDecision: {
+            keeper: components["schemas"]["DuplicateFile"];
+            /** @description A movie's title, or "Show S01E02". */
+            label: string;
+            losers: components["schemas"]["DuplicateFile"][];
+            /** @description `profile` or `fallback`. */
+            ranker: string;
+            /** @description Why the keeper was chosen. */
+            reason: string;
+            /** Format: uuid */
+            subject_id: string;
+            /** @description `episode` or `movie`. */
+            subject_type: string;
+        };
+        /** @description One file of a duplicate group. */
+        DuplicateFile: {
+            /** Format: int32 */
+            bitrate?: number | null;
+            codec?: string | null;
+            extra_kind?: string | null;
+            /** Format: uuid */
+            id: string;
+            relative_path?: string | null;
+            resolution?: string | null;
+            /** Format: int64 */
+            size?: number | null;
+        };
+        /** @description A group that was not proven to hold the same content. */
+        DuplicateRefusal: {
+            detail: components["schemas"]["RefusalDetail"];
+            files: components["schemas"]["DuplicateFile"][];
+            label: string;
+            /**
+             * @description `duplicate_registration`, `unanalyzed`, `duration_mismatch`,
+             *     `name_mismatch`, `episode_mismatch` or `nothing_to_prune`.
+             */
+            reason: string;
+            /** Format: uuid */
+            subject_id: string;
+            subject_type: string;
+            /**
+             * @description Files that look filed against the wrong item (none for
+             *     `duplicate_registration`).
+             */
+            suspects: string[];
+        };
+        /** @description The current plan. */
+        DuplicatesPlan: {
+            decisions: components["schemas"]["DuplicateDecision"][];
+            refusals: components["schemas"]["DuplicateRefusal"][];
+            /**
+             * Format: int64
+             * @description `media.trash_retention_days`.
+             */
+            retention_days: number;
+        };
         /** @description The kernel error shape, `{"error": {"code", "message"}}`. */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -1747,12 +1881,42 @@ export interface components {
             code: string;
             message: string;
         };
+        ExecuteOutcome: {
+            aborted: components["schemas"]["FileProblem"][];
+            /**
+             * Format: int64
+             * @description Bytes moved to the trash.
+             */
+            bytes: number;
+            failed: components["schemas"]["FileProblem"][];
+            trashed: components["schemas"]["DuplicateFile"][];
+        };
+        /**
+         * @description Files to trash, with the keeper overrides the plan on screen was built
+         *     from.
+         */
+        ExecuteRequest: {
+            file_ids: string[];
+            keepers?: {
+                [key: string]: string;
+            };
+        };
         FeedStatus: {
             enabled: boolean;
         };
         FeedUrl: {
             /** @description The feed URL, shown once. */
             url: string;
+        };
+        /**
+         * @description A file a run could not act on, and why: a trash or restore error, or a
+         *     re-verification reason (a refusal reason, `would_leave_no_file` or
+         *     `not_in_any_group`).
+         */
+        FileProblem: {
+            /** Format: uuid */
+            id: string;
+            reason: string;
         };
         /** @description The general settings page. */
         GeneralSettings: {
@@ -2380,6 +2544,24 @@ export interface components {
             /** @description Username or email. */
             username: string;
         };
+        /** @description A suspect file and why: `wrong_episode` or `unbound`. */
+        MisfiledFile: {
+            file: components["schemas"]["DuplicateFile"];
+            reason: string;
+        };
+        MisfiledFinding: {
+            /** @description The item's active files. */
+            file_count: number;
+            /** Format: uuid */
+            media_item_id: string;
+            /** @description None of the item's files binds to its title. */
+            nothing_binds: boolean;
+            suspects: components["schemas"]["MisfiledFile"][];
+            title: string;
+        };
+        MisfiledScan: {
+            findings: components["schemas"]["MisfiledFinding"][];
+        };
         /**
          * @description Why an episode is next (`NextEpisode.determine/3`).
          * @enum {string}
@@ -2397,6 +2579,15 @@ export interface components {
             current_password: string;
             password: string;
             password_confirmation: string;
+        };
+        /**
+         * @description Keeper overrides: a group's subject id to the file kept instead of the
+         *     ranked keeper.
+         */
+        PlanRequest: {
+            keepers?: {
+                [key: string]: string;
+            };
         };
         /** @description What the session's ffmpeg does (`StreamPlan`). */
         PlanView: {
@@ -2484,6 +2675,35 @@ export interface components {
             resource_type: string;
             /** @description The viewer's id as recorded (not necessarily a user id). */
             user_id?: string | null;
+        };
+        /** @description What a refusal's explanation needs; only the reason's own fields are set. */
+        RefusalDetail: {
+            /** @description `nothing_to_prune`: files left. */
+            count?: number | null;
+            /** Format: int32 */
+            expected_episode?: number | null;
+            /**
+             * Format: int32
+             * @description `episode_mismatch`: the row's numbers.
+             */
+            expected_season?: number | null;
+            /** Format: double */
+            longest?: number | null;
+            /** @description `duplicate_registration`: the shared path. */
+            path?: string | null;
+            /** @description The files the check failed on. */
+            paths?: (string | null)[] | null;
+            /** Format: double */
+            shortest?: number | null;
+            /**
+             * Format: double
+             * @description `duration_mismatch`: (longest - shortest) / longest.
+             */
+            spread?: number | null;
+            /** Format: double */
+            tolerance?: number | null;
+            /** @description `unanalyzed`: files without a duration. */
+            unanalyzed_count?: number | null;
         };
         ResetPasswordRequest: {
             password?: string | null;
@@ -2759,6 +2979,13 @@ export interface components {
         /** @description `{"data": [...]}`. */
         TrackList: {
             data: components["schemas"]["Track"][];
+        };
+        UndoOutcome: {
+            failed: components["schemas"]["FileProblem"][];
+            restored: components["schemas"]["DuplicateFile"][];
+        };
+        UndoRequest: {
+            file_ids: string[];
         };
         UpdateSettingRequest: {
             /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
@@ -4503,6 +4730,154 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_execute_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecuteRequest"];
+            };
+        };
+        responses: {
+            /** @description What was trashed, failed and skipped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecuteOutcome"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_scan_misfiled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items with suspect files, by title */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MisfiledScan"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_plan_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            /** @description The plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatesPlan"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_undo_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoRequest"];
+            };
+        };
+        responses: {
+            /** @description What was restored and what failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoOutcome"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
