@@ -3442,11 +3442,29 @@ dependencies = [
 name = "mydia-media-servers"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "axum",
  "chrono",
+ "mydia-accounts",
+ "mydia-config",
+ "mydia-core",
  "mydia-db",
+ "mydia-events",
  "mydia-http",
+ "mydia-jobs",
+ "mydia-library",
+ "mydia-net",
+ "mydia-streaming",
+ "quick-xml",
  "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "tokio",
+ "tower",
+ "tracing",
+ "url",
+ "utoipa",
  "uuid",
 ]
 
