@@ -94,18 +94,15 @@ test("movie_detail_has_play_progress_and_copies_a_stream_link", async () => {
 
 test("show_detail_plays_the_next_episode_and_opens_its_season", async () => {
   const s1 = season(1).episodes;
-  const watched = progress({ watched: true, completion_percentage: 100, position_seconds: 1000, last_watched_at: "2026-01-01T00:00:00Z" });
   const half = progress({ position_seconds: 500, completion_percentage: 50, last_watched_at: "2026-01-02T00:00:00Z" });
-  const rows: Record<string, unknown> = { [s1[0]!.id]: watched, [s1[1]!.id]: half };
-  stubApi({
+  const calls = stubApi({
     ...shell,
     [`GET /api/v1/library/items/${SHOW}`]: { body: show },
-    ...Object.fromEntries(
-      [...s1, ...season(2).episodes].map((e) => [
-        `GET /api/v1/playback/episode/${e.id}`,
-        { body: rows[e.id] ?? progress({}) },
-      ]),
-    ),
+    // One read for the whole show: the server picks the episode.
+    [`GET /api/v1/playback/show/${SHOW}/next`]: { body: { next_up: { state: "continue", episode_id: s1[1]!.id } } },
+    [`GET /api/v1/playback/episode/${s1[1]!.id}`]: { body: half },
+    // Season 2's progress reads fail (unstubbed: 404); the button does not depend on them.
+    ...Object.fromEntries([s1[0]!, s1[2]!].map((e) => [`GET /api/v1/playback/episode/${e.id}`, { body: progress({}) }])),
   });
   renderApp(`/tv/${SHOW}`);
   const next = await screen.findByRole("link", { name: /Continue Watching/ });
@@ -117,4 +114,23 @@ test("show_detail_plays_the_next_episode_and_opens_its_season", async () => {
   const row = screen.getByText("S1E2").closest("li")!;
   expect(within(row).getByRole("link", { name: "Play" })).toHaveAttribute("href", `/play/episode/${s1[1]!.id}`);
   expect(await within(row).findByTestId("progress-bar")).toBeInTheDocument();
+  expect(calls.filter((c) => c.path === `/api/v1/playback/show/${SHOW}/next`)).toHaveLength(1);
+});
+
+test("show_detail_hides_the_play_button_when_nothing_is_next", async () => {
+  stubApi({
+    ...shell,
+    [`GET /api/v1/library/items/${SHOW}`]: { body: show },
+    [`GET /api/v1/playback/show/${SHOW}/next`]: { body: { next_up: null } },
+    ...Object.fromEntries(
+      [...season(1).episodes, ...season(2).episodes].map((e) => [
+        `GET /api/v1/playback/episode/${e.id}`,
+        { body: progress({ watched: true }) },
+      ]),
+    ),
+  });
+  renderApp(`/tv/${SHOW}`);
+  expect(await screen.findByRole("heading", { level: 1, name: "Serial" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /^S\d/ }).length).toBe(2));
+  expect(screen.queryByRole("link", { name: /Continue Watching|Play Next Episode|Start Watching/ })).toBeNull();
 });

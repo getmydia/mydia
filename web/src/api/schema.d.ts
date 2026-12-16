@@ -950,6 +950,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/show/{id}/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The episode of a show to play next for the caller (`get_next_episode/2`,
+         *     as GraphQL `TvShow.nextUp`), for the detail page's play button.
+         */
+        get: operations["streaming_playback_show_next"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/remote-access/claims": {
         parameters: {
             query?: never;
@@ -2360,6 +2380,11 @@ export interface components {
             /** @description Username or email. */
             username: string;
         };
+        /**
+         * @description Why an episode is next (`NextEpisode.determine/3`).
+         * @enum {string}
+         */
+        NextUpKind: "continue" | "next" | "start";
         /** @description `{"options": [...]}`. */
         OptionsBody: {
             options: components["schemas"]["DownloadOption"][];
@@ -2576,6 +2601,16 @@ export interface components {
             /** @description Only in `random` mode: shown once. */
             generated_password?: string | null;
             user: components["schemas"]["User"];
+        };
+        /** @description `next_up` is null when no episode has a file or every one is watched. */
+        ShowNextBody: {
+            next_up?: null | components["schemas"]["ShowNextUp"];
+        };
+        /** @description The episode to play next. */
+        ShowNextUp: {
+            /** Format: uuid */
+            episode_id: string;
+            state: components["schemas"]["NextUpKind"];
         };
         /**
          * @description A TV show's normalized airing status (Elixir `Mydia.Media.ShowStatus`).
@@ -5142,6 +5177,43 @@ export interface operations {
             };
             /** @description `{"error": "Invalid data", "details": {field: [message]}}` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_show_next: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Show id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The next episode, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowNextBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Media item not found` (missing, hidden or not a show) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

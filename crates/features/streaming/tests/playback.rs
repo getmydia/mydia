@@ -494,3 +494,68 @@ async fn rest_playback_shapes_match_elixir() {
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 }
+
+/// `GET /api/v1/playback/show/{id}/next`: the detail page's next episode in
+/// one request (`get_next_episode/2`), however long the show.
+#[tokio::test]
+async fn rest_show_next_up_follows_progress() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let p = env.user(Restrictions::default()).await;
+        let (show, eps) = env.show("Show", "tv_show", &[(1, 1), (1, 2), (1, 3)]).await;
+        let uri = format!("/api/v1/playback/show/{show}/next");
+        let next = |state: &str, id: Uuid| json!({"next_up": {"state": state, "episode_id": id.to_string()}});
+        let get = || env.request(Method::GET, &uri, Some(&p), None);
+
+        assert_eq!(get().await, (StatusCode::OK, next("start", eps[0])));
+        let pb = env.playback();
+        save(&pb, &p, ItemKey::Episode(eps[0]), 110, 120).await;
+        assert_eq!(get().await, (StatusCode::OK, next("next", eps[1])));
+        save(&pb, &p, ItemKey::Episode(eps[1]), 30, 120).await;
+        assert_eq!(get().await, (StatusCode::OK, next("continue", eps[1])));
+        for ep in &eps[1..] {
+            save(&pb, &p, ItemKey::Episode(*ep), 120, 120).await;
+        }
+        assert_eq!(get().await, (StatusCode::OK, json!({"next_up": null})));
+
+        // Past the 200 episodes the page used to read one by one.
+        let numbers: Vec<(i32, i32)> = (1..=205).map(|n| (1, n)).collect();
+        let (long, long_eps) = env.show("Long", "tv_show", &numbers).await;
+        pb.mark_up_to(&p, long_eps[200]).await.unwrap();
+        let (status, body) = env
+            .request(
+                Method::GET,
+                &format!("/api/v1/playback/show/{long}/next"),
+                Some(&p),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, next("next", long_eps[201]));
+
+        // Hidden, not a show, malformed: the same 404; anonymous: 401.
+        let (movie, _) = env.movie("Film", "movie").await;
+        let restricted = env
+            .user(Restrictions::new(Some(vec!["movie".to_owned()]), None))
+            .await;
+        let not_found = json!({"error": "Media item not found"});
+        for (who, id) in [
+            (&restricted, show.to_string()),
+            (&p, movie.to_string()),
+            (&p, "nope".to_owned()),
+            (&p, Uuid::new_v4().to_string()),
+        ] {
+            let res = env
+                .request(
+                    Method::GET,
+                    &format!("/api/v1/playback/show/{id}/next"),
+                    Some(who),
+                    None,
+                )
+                .await;
+            assert_eq!(res, (StatusCode::NOT_FOUND, not_found.clone()), "{id}");
+        }
+        let (status, _) = env.request(Method::GET, &uri, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}

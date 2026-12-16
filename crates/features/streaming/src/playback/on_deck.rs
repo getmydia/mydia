@@ -16,8 +16,10 @@ use chrono::{DateTime, Duration, Utc};
 use mydia_core::auth::Principal;
 use mydia_db::is_foreign_key_violation;
 use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_library::LibraryError;
+use mydia_library::browse::ShowBundle;
 use mydia_library::entities::{episodes, media_items};
-use mydia_library::hooks::ProgressData;
+use mydia_library::hooks::{ItemKey, ProgressData};
 use mydia_library::watch::{self, NextUpState};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _};
@@ -331,6 +333,41 @@ impl Playback {
             .into_iter()
             .map(|d| (d.media_item_id.0, d.dismissed_at.get()))
             .collect())
+    }
+
+    /// The episode of `show` to play next for `p` (`Playback.get_next_episode/2`,
+    /// as the GraphQL `TvShow.nextUp`): its resume point, else the first
+    /// unwatched episode with a file (`start` without any history). `None`
+    /// when nothing has a file or everything is watched. A show `p` may not
+    /// see, or an item that is not a show, is `Library(NotFound)`.
+    pub async fn next_up(
+        &self,
+        p: &Principal,
+        show: Uuid,
+    ) -> Result<Option<(NextUpState, Uuid)>, PlaybackError> {
+        let item = self.library.item_for(p, show).await?;
+        if item.r#type != "tv_show" {
+            return Err(PlaybackError::Library(LibraryError::NotFound));
+        }
+        let bundles = self.library.show_bundles(&[show]).await?;
+        let episodes = bundles
+            .get(&show)
+            .map(ShowBundle::playable_episodes)
+            .unwrap_or_default();
+        if episodes.is_empty() {
+            return Ok(None);
+        }
+        let keys: Vec<ItemKey> = episodes.iter().copied().map(ItemKey::Episode).collect();
+        let progress: HashMap<Uuid, ProgressData> = self
+            .progress_for(p.user_id, &keys)
+            .await?
+            .into_iter()
+            .filter_map(|(key, data)| match key {
+                ItemKey::Episode(id) => Some((id, data)),
+                ItemKey::Movie(_) => None,
+            })
+            .collect();
+        Ok(watch::determine(&episodes, &progress, MIN_POSITION_SECONDS))
     }
 
     /// `dismiss_from_on_deck/3`: hides the movie or show `media_item` from

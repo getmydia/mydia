@@ -2,7 +2,6 @@ import {
   type QueryClient,
   type UseMutationOptions,
   useMutation,
-  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -15,8 +14,7 @@ import { canEditMedia, useMe } from "../../app/auth";
 import { backdropUrl, posterUrl, profileUrl } from "../../app/media";
 import { useT } from "../../i18n";
 import { CopyStreamLink } from "../streaming/CopyStreamLink";
-import { type NextState, determineNext } from "../streaming/nextEpisode";
-import { type Progress, progressQuery } from "../streaming/queries";
+import { nextUpQuery, progressQuery } from "../streaming/queries";
 import { Icon } from "./icons";
 import { libraryKey } from "./ListingPage";
 import {
@@ -254,31 +252,19 @@ function Section({ title, children, id }: { title: string; children: React.React
   );
 }
 
-/**
- * Without a batch endpoint the next episode comes from one progress read per
- * episode with a file (the rows share their cache entries with the season
- * list). Past this many, later episodes are left out of the decision.
- */
-const NEXT_EPISODE_LOOKUPS = 200;
+type NextState = components["schemas"]["NextUpKind"];
 
 /** `Helpers.next_episode_button_text/1`. */
 function nextLabel(t: ReturnType<typeof useT>, state: NextState): string {
   return { continue: t("Continue Watching"), next: t("Play Next Episode"), start: t("Start Watching") }[state];
 }
 
-/** The episode to play next (`load_next_episode/2`), once the progress reads are in. */
+/** The episode to play next (`load_next_episode/2`): one server read for the whole show. */
 function useNextEpisode(item: Detail) {
-  const playable = item.seasons
-    .flatMap((s) => s.episodes)
-    .filter((e) => e.files.some((f) => !f.extra_kind))
-    .sort((a, b) => a.season_number - b.season_number || a.episode_number - b.episode_number)
-    .slice(0, NEXT_EPISODE_LOOKUPS);
-  const reads = useQueries({
-    queries: playable.map((e) => ({ ...progressQuery("episode", e.id), enabled: item.type === "tv_show" })),
-  });
-  if (item.type !== "tv_show" || reads.some((r) => r.data === undefined)) return null;
-  const byId = new Map<string, Progress>(playable.map((e, i) => [e.id, reads[i]!.data!]));
-  return determineNext(playable, (id) => byId.get(id));
+  const next = useQuery({ ...nextUpQuery(item.id), enabled: item.type === "tv_show" }).data;
+  if (item.type !== "tv_show" || !next) return null;
+  const episode = item.seasons.flatMap((s) => s.episodes).find((e) => e.id === next.episode_id);
+  return episode ? { episode, state: next.state } : null;
 }
 
 function Detail({ item }: { item: Detail }) {

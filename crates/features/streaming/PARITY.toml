@@ -1133,7 +1133,7 @@ status = "ported"
 evidence = [
     "streaming.spec.ts::play_movie_direct_and_record_progress",
 ]
-notes = "`/play/movie/:id` and `/play/episode/:id` play in the browser: the first candidate for this browser decides direct play, remux or HLS (`hls.js`, a session ended on leaving), playback resumes from the saved position and progress is saved periodically, on pause and at the end. Missing in Phase 2 scope: skip intro and credits, the next-episode overlay, the custom controls (native `<video>` controls instead), keyboard shortcuts, and subtitle and audio-track selection. The detail page finds the next episode with one `GET /api/v1/playback/episode/{id}` per episode (capped at 200) because REST has no next-up endpoint."
+notes = "`/play/movie/:id` and `/play/episode/:id` play in the browser: the first candidate for this browser decides direct play, remux or HLS (`hls.js`, a session ended on leaving), playback resumes from the saved position and progress is saved periodically, on pause and at the end. Missing in Phase 2 scope: skip intro and credits, the next-episode overlay, the custom controls (native `<video>` controls instead), keyboard shortcuts, and subtitle and audio-track selection. The detail page's next episode comes from one `GET /api/v1/playback/show/{id}/next` (`get_next_episode/2` on the server; no Elixir route, the LiveView calls it directly)."
 
 [[entry]]
 id = "route:DELETE /api/v1/download/job/:job_id"

@@ -1,8 +1,10 @@
 //! `GET`/`POST /api/v1/playback/{movie,episode}/{id}` (Elixir
 //! `PlaybackController`, [`CurrentUser`]: a session, bearer or API key,
-//! never a media token). Thin: [`Playback`] does the work. An item or
-//! episode the caller's restrictions hide is the same 404 as a missing
-//! one, and a malformed id is a 404 too.
+//! never a media token), and the SPA's `GET /api/v1/playback/show/{id}/next`
+//! (no Elixir route: the `LiveView` reads `get_next_episode/2` directly).
+//! Thin: [`Playback`] does the work. An item or episode the caller's
+//! restrictions hide is the same 404 as a missing one, and a malformed id
+//! is a 404 too.
 #![allow(
     unused_qualifications,
     reason = "the `utoipa::path` expansion qualifies the `params` type"
@@ -21,6 +23,7 @@ use mydia_core::auth::Principal;
 use mydia_http::auth::CurrentUser;
 use mydia_http::{ApiError, AppState};
 use mydia_library::hooks::ItemKey;
+use mydia_library::watch::NextUpState;
 use mydia_library::{Library, LibraryError};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -43,12 +46,13 @@ pub(crate) fn routes() -> Router<AppState> {
             "/api/v1/playback/episode/{id}",
             get(show_episode).post(update_episode),
         )
+        .route("/api/v1/playback/show/{id}/next", get(show_next))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(show_movie, show_episode, update_movie, update_episode),
-    components(schemas(PlaybackProgressBody, PlaybackProgressUpdate)),
+    paths(show_movie, show_episode, update_movie, update_episode, show_next),
+    components(schemas(PlaybackProgressBody, PlaybackProgressUpdate, ShowNextBody, ShowNextUp, NextUpKind)),
     tags((name = "playback", description = "Elixir playback progress API"))
 )]
 pub(crate) struct Doc;
@@ -279,4 +283,69 @@ pub(crate) async fn update_episode(
     raw: Bytes,
 ) -> Response {
     update(&state, &p, Kind::Episode, &id, &params(query, &raw)).await
+}
+
+/// Why an episode is next (`NextEpisode.determine/3`).
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum NextUpKind {
+    /// Partially watched: resume it.
+    Continue,
+    /// The first unwatched episode after some history.
+    Next,
+    /// The first episode, with no history at all.
+    Start,
+}
+
+/// The episode to play next.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ShowNextUp {
+    state: NextUpKind,
+    episode_id: Uuid,
+}
+
+/// `next_up` is null when no episode has a file or every one is watched.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ShowNextBody {
+    next_up: Option<ShowNextUp>,
+}
+
+/// The episode of a show to play next for the caller (`get_next_episode/2`,
+/// as GraphQL `TvShow.nextUp`), for the detail page's play button.
+#[utoipa::path(
+    get,
+    path = "/api/v1/playback/show/{id}/next",
+    operation_id = "streaming_playback_show_next",
+    tag = "playback",
+    params(("id" = String, Path, description = "Show id")),
+    responses(
+        (status = 200, description = "The next episode, or null", body = ShowNextBody),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "`Media item not found` (missing, hidden or not a show)")
+    )
+)]
+pub(crate) async fn show_next(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+) -> Response {
+    let not_found = || direct::error(StatusCode::NOT_FOUND, "Media item not found");
+    let Ok(id) = Uuid::parse_str(&id) else {
+        return not_found();
+    };
+    match Playback::from_state(&state).next_up(&p, id).await {
+        Ok(next) => Json(ShowNextBody {
+            next_up: next.map(|(state, episode_id)| ShowNextUp {
+                state: match state {
+                    NextUpState::Continue => NextUpKind::Continue,
+                    NextUpState::Next => NextUpKind::Next,
+                    NextUpState::Start => NextUpKind::Start,
+                },
+                episode_id,
+            }),
+        })
+        .into_response(),
+        Err(PlaybackError::Library(LibraryError::NotFound)) => not_found(),
+        Err(err) => ApiError::from(err).into_response(),
+    }
 }

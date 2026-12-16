@@ -27,6 +27,19 @@ export const progressQuery = (type: PlayType, id: string) => ({
   },
 });
 
+/**
+ * `GET /api/v1/playback/show/{id}/next`: the show's episode to play next for
+ * the viewer, or null (nothing playable, all watched, or the read failed).
+ * Under `playbackKey`, so a progress write refreshes it.
+ */
+export const nextUpQuery = (showId: string) => ({
+  queryKey: [...playbackKey, "show-next", showId] as const,
+  queryFn: async () => {
+    const { data } = await api.GET("/api/v1/playback/show/{id}/next", { params: { path: { id: showId } } });
+    return data?.next_up ?? null;
+  },
+});
+
 /** The server's playable ways, most preferred first, for this device (`fetchCandidates`). */
 export const candidatesQuery = (type: PlayType, id: string) => ({
   queryKey: [...streamingKey, "candidates", type, id] as const,
