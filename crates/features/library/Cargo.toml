@@ -21,7 +21,10 @@ mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
 mydia-media = { path = "../../kernel/media" }
+mydia-media-names = { path = "../../shared/mydia_media_names" }
+rand.workspace = true
 futures = "0.3"
 # S3 client: SigV4 with ring; reqwest's rustls without a bundled provider
 # (the process installs ring's, as `mydia-net` does).
@@ -32,8 +35,9 @@ regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+md-5 = "0.11"
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "rt", "io-util"] }
+tokio = { workspace = true, features = ["fs", "rt", "io-util", "process", "time"] }
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
@@ -43,6 +47,7 @@ uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 mydia-library = { path = ".", features = ["test-support"] }
+mydia-media = { path = "../../kernel/media", features = ["test-support"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }

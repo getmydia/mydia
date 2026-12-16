@@ -1,5 +1,6 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
+pub mod analysis;
 mod api;
 pub mod api_items;
 pub mod browse;
@@ -15,12 +16,15 @@ pub mod home;
 pub mod hooks;
 pub mod ics;
 mod items;
+mod jobs;
 mod legacy;
 mod library_status;
 pub mod listing;
 mod ranking;
+pub mod scan;
 pub mod scope;
 pub mod search;
+pub mod segments;
 mod service;
 pub mod settings;
 pub mod show_files;
@@ -44,6 +48,7 @@ pub use trickplay::{FileTitle, GeneratedMediaUpdate, Trickplay};
 use axum::Router;
 use mydia_config::SettingDef;
 use mydia_http::{AppState, Feature};
+use std::sync::Arc;
 use utoipa::OpenApi as _;
 
 /// The `library` slice, mounted at `/api/v1/library`: the listing, counts,
@@ -86,5 +91,19 @@ impl Feature for LibraryFeature {
 
     fn settings(&self) -> Vec<SettingDef> {
         settings::defs()
+    }
+
+    /// Elixir enqueues the one-shot `HdrBackfill` at boot.
+    fn after_start(&self, state: &AppState) -> mydia_http::BoxedFuture {
+        let state = state.clone();
+        Box::pin(async move { analysis::enqueue_hdr_backfill(&state).await })
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        jobs::workers(state)
+    }
+
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        jobs::cron()
     }
 }

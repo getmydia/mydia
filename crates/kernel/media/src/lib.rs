@@ -12,5 +12,5 @@ pub mod synth;
 mod tools;
 
 pub use error::MediaError;
-pub use probe::{Probe, SubtitleTrack, keyframe_before, probe};
+pub use probe::{Probe, SubtitleTrack, keyframe_before, probe, resolution_label};
 pub use tools::{ManagedChild, Tool, Tools};

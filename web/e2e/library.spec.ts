@@ -14,7 +14,10 @@ test("browse_movies_search_sort_and_open_detail", async ({ page }) => {
   await expect(cards(page).first()).toContainText("Akira");
   await expect(cards(page).nth(1)).toContainText("The Matrix");
   await expect(page.locator("#library-item-count")).toHaveText("3");
-  await expect(page.locator("#library-total-size")).toHaveText("28.0 GB");
+  // The seed gives matrix.mp4 (a real 80 KB file) a size of 8 GB; FileAnalysis
+  // (cron every minute) writes back the real size, so the total depends on
+  // whether it has run yet.
+  await expect(page.locator("#library-total-size")).toHaveText(/^(28\.0|20\.0) GB$/);
 
   // Search narrows the listing and is kept in the URL.
   await page.getByPlaceholder("Search media...").fill("akira");

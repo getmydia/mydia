@@ -746,6 +746,34 @@ impl LibraryPaths {
             .collect())
     }
 
+    /// Writes a scan's state on a stored row (Elixir `LibraryScanner`'s
+    /// `Settings.update_library_path/2` calls): `last_scan_status`,
+    /// `last_scan_error`, `last_scan_at` when given, and `updated_at`. No
+    /// event: Elixir's scanner writes through the changeset only.
+    pub async fn record_scan(
+        &self,
+        id: Uuid,
+        status: &str,
+        error: Option<String>,
+        at: Option<DateTime<Utc>>,
+    ) -> Result<(), SettingsError> {
+        let Some(row) = library_paths::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+        else {
+            return Ok(());
+        };
+        let mut model: library_paths::ActiveModel = row.into();
+        model.last_scan_status = Set(Some(status.to_owned()));
+        model.last_scan_error = Set(error);
+        if let Some(at) = at {
+            model.last_scan_at = Set(Some(UtcSeconds::new(at)));
+        }
+        model.updated_at = Set(UtcSeconds::new(self.clock.now()));
+        model.update(self.db.conn()).await?;
+        Ok(())
+    }
+
     /// Whether a `library_paths` row has this id.
     pub async fn exists(&self, id: Uuid) -> Result<bool, SettingsError> {
         library_path_exists(&self.db, id).await

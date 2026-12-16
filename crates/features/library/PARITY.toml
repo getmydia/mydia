@@ -118,19 +118,38 @@ notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a store
 
 [[entry]]
 id = "cron:* * * * * Mydia.Jobs.FileAnalysis"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::analysis_jobs::the_feature_registers_analysis_workers_and_cron",
+    "mydia-library::analysis_jobs::file_analysis_worker_fills_tech_metadata_from_ffprobe",
+]
+notes = "Schedule, queue analysis, max_attempts 3 and the 60 s worker-unique option as in Elixir. The worker itself is job:Mydia.Jobs.FileAnalysis (ported)."
 
 [[entry]]
 id = "cron:*/15 * * * * Mydia.Jobs.LibraryScanScheduler"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::scan::the_feature_registers_the_scan_scheduler_cron",
+    "mydia-library::scan::the_scheduler_enqueues_jittered_scans_for_due_paths",
+]
+notes = "Schedule, queue maintenance and max_attempts 1 as in Elixir (no unique options, so the engine's cron guard applies)."
 
 [[entry]]
 id = "cron:*/5 * * * * Mydia.Jobs.ExtraClassification"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::analysis_jobs::the_feature_registers_analysis_workers_and_cron",
+    "mydia-library::analysis_jobs::extra_classification_demotes_short_movie_files",
+]
+notes = "Schedule, queue and unique options as in Elixir."
 
 [[entry]]
 id = "cron:*/5 * * * * Mydia.Jobs.SegmentDetectionScheduler"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::segments::tests::cron_runs_the_scheduler_every_five_minutes",
+    "mydia-library::segments_detection::scheduler_selects_pending_analysed_season_files",
+]
 
 [[entry]]
 id = "cron:0 5 * * * Mydia.Jobs.TrashCleanup"
@@ -2542,15 +2561,31 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.ExtraClassification"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::analysis_jobs::extra_classification_demotes_short_movie_files",
+]
+notes = "ExtraClassifier with sample_by_duration (runtime ratio 0.5, rescue floor 0.30): the unchecked tier, then movies settled more than 24 h ago; operator-set extra_source is never touched. Works from stored durations only, so files on S3 roots are classified too."
 
 [[entry]]
 id = "job:Mydia.Jobs.FileAnalysis"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::analysis_jobs::file_analysis_worker_fills_tech_metadata_from_ffprobe",
+    "mydia-library::analysis_jobs::file_analysis_records_hdr10_as_the_stored_base",
+    "mydia-library::analysis_jobs::apply_analysis_writes_once_and_never_charges_an_analyzed_row",
+    "mydia-library::analysis_jobs::ensure_codec_info_analyzes_a_never_analyzed_file_on_play",
+]
+notes = "FileAnalyzer (ffprobe, HDR10+ frame probe, DV), Library.apply_analysis/repair_file_metadata/reset_analysis_state and the repair lane are ported. SIMPLIFIED: files on s3:// roots are skipped (left un-analyzed, no attempt charged) until storage backends land (Phase 3). SIMPLIFIED: the UpgradeFinalize enqueue after a successful analysis is skipped (Phase 4, upgrades). SIMPLIFIED: non-UTF-8 ffprobe output is decoded lossily where Elixir reinterprets it as latin1. SIMPLIFIED: the on-play fallback (`Library::ensure_codec_info`) runs from streaming's candidates only, not also from the raw stream route as in Elixir."
 
 [[entry]]
 id = "job:Mydia.Jobs.HdrBackfill"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::analysis_jobs::hdr_backfill_reprobes_legacy_rows_stamps_them_and_reschedules",
+    "mydia-library::analysis_jobs::the_feature_registers_analysis_workers_and_cron",
+]
+notes = "Batch re-probe, stamping and the 5 s self-reschedule (unique across suspended/available/scheduled/retryable for 300 s) are ported; the boot enqueue is mydia_library::analysis::enqueue_hdr_backfill, called from the library Feature's after_start. SIMPLIFIED: rows on s3:// roots are skipped until storage backends land (Phase 3)."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportRun"
@@ -2570,11 +2605,22 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryScanScheduler"
-status = "todo"
+status = "verified"
+evidence = ["mydia-library::scan::the_scheduler_enqueues_jittered_scans_for_due_paths"]
+notes = "Due paths (stored, enabled, monitored, with a scan_interval; never scanned or last_scan_at at least scan_interval seconds ago) get one LibraryScanner job each, scheduled 1 s to 30 min ahead."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryScanner"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::scan::scan_detects_new_modified_and_missing_files",
+    "mydia-library::scan::scan_relinks_a_renamed_file_and_restores_a_reappearing_one",
+    "mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones",
+    "mydia-library::scan::an_empty_or_missing_library_marks_nothing_missing",
+    "mydia-library::scan::the_scanner_job_scans_by_id_by_type_and_all_monitored",
+    "mydia-settings::library_paths::record_scan_writes_the_scan_columns",
+]
+notes = "Queue media, max_attempts 3, unique on library_path_id/library_type over incomplete states forever, args by id, type or all monitored. Known-file maintenance as Elixir: modified files (size, verified_at, episode link), rename and cross-library relinks (one transaction, savepoint per relink), missing files trashed as `missing` (move: false), reappearing trashed paths restored, an empty scan marks nothing missing, candidates of vanished paths reaped; library_paths scan columns written through settings' `LibraryPathDirectory::record_scan`; scan started/completed/failed events for admins (`library.scan_*`); `scan::trigger_*` are ScanTriggers. With auto_import, unknown paths of a compatible parsed type become import_candidates (anchor key, parsed_info, first-seen time kept, match fields cleared when size or mtime change) and outstanding candidates go to `scan::CandidateMatcher` in pages of 50 (20 pages max). SIMPLIFIED: the metadata matching seam: no `CandidateMatcher` is registered until the metadata client and `FileIngest` are ported, so discovered candidates stay outstanding (Elixir's BatchMatcher/MetadataMatcher auto-promote confident matches). SIMPLIFIED: release-name parsing (candidate type, season, episodes; relink episode identity) uses the shared `mydia_media_names` parser instead of Elixir's ReleaseParser, and is_sample/is_trailer/is_extra are always false. SIMPLIFIED: s3:// library paths fail the scan until storage backends land. SIMPLIFIED: sidecar reconciliation after a scan (EDL commercial segments, subtitle sidecars) is not done. SIMPLIFIED: restoring a trashed Smart Space episode does not re-keep it (smart spaces)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaImport"
@@ -2598,11 +2644,16 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetection"
-status = "todo"
+status = "ported"
+notes = "Chapters, fingerprint consensus (with a stub fingerprinter), the fingerprint cache, black-frame refinement, attempts and states are tested on both backends; `fpcalc` (Chromaprint) is not in the dev shell, so the real fingerprint decode and `fpcalc -raw` run are untested, which keeps the entry `ported`. Deviation (unobservable): black starts are read from a `metadata` filter file instead of ffmpeg's stderr. SIMPLIFIED: a failed ffmpeg run is stored as `{:ffmpeg_error, \"<stderr tail>\"}` (no exit code). SIMPLIFIED: files on S3 storage backends do not resolve (`:path_not_resolved`) until storage backends land. SIMPLIFIED: `fpcalc` is found on PATH only (no `:fpcalc_path` override)."
 
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetectionScheduler"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::segments_detection::scheduler_selects_pending_analysed_season_files",
+    "mydia-library::segments_detection::scheduler_and_detection_jobs_write_fingerprint_segments",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.ShowFileRepair"
@@ -2809,7 +2860,9 @@ notes = "Read, and written only by monitoring edits in Phase 1; scanning and met
 
 [[entry]]
 id = "table:import_candidates"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones"]
+notes = "Written by the library scan's discovery (upsert by library path and relative path, reaping of vanished paths). SIMPLIFIED: parsed_info and media_type come from the shared `mydia_media_names` parser (see job:Mydia.Jobs.LibraryScanner). The review/import flows that read and edit candidates (`/import`, `/review`, ImportRun, accept/rematch/delete queues) are not ported."
 
 [[entry]]
 id = "table:import_runs"
@@ -2831,7 +2884,7 @@ evidence = [
     "mydia-library::entities::entities_load_from_baseline",
     "mydia-library::listing::size_sort_puts_fileless_last_both_directions",
 ]
-notes = "Read only in Phase 1 (detail files, sizes, quality, availability); scanning and import write it in Phase 3."
+notes = "Read by the listing, detail and player; written by the library scan (modified, relinked, trashed as missing, restored), FileAnalysis/HdrBackfill/ExtraClassification and segment detection state. Import (MediaImport, FileIngest) does not write it yet."
 
 [[entry]]
 id = "table:media_items"
@@ -2845,7 +2898,7 @@ notes = "Read by the listing, detail, calendar and home; written only by the Pha
 [[entry]]
 id = "table:media_segments"
 status = "ported"
-notes = "Read by `MediaSegment` (`Movie.segments`, `Episode.segments`) and replayed against Elixir (`MovieSegments`, `EpisodeSegments`); no test writes rows, and detection that fills the table is Phase 3, so the entry stays `ported`."
+notes = "Read by `MediaSegment` (`Movie.segments`, `Episode.segments`) and replayed against Elixir (`MovieSegments`, `EpisodeSegments`). Written by segment detection (`chapters` and `fingerprint` rows, tested on both backends in `segments_detection`); `edl` commercial breaks from `.edl` sidecars (`EdlSidecars`, run by the library scan) are not written yet, so the entry stays `ported`."
 
 [[entry]]
 id = "table:storage_backends"

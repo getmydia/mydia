@@ -85,7 +85,16 @@ pub fn video(dir: &Path, name: &str, synth: &Synth<'_>) -> PathBuf {
         args.extend(["-map".into(), format!("{next_input}:s")]);
     }
     args.extend(["-c:v".into(), synth.video.into()]);
-    if synth.hdr10 {
+    if synth.hdr10 && synth.video == "libx265" {
+        // libx265 drops the transfer from its VUI when the generic color
+        // flags are given (ffprobe then reports none): tag the bitstream.
+        args.extend([
+            "-pix_fmt".into(),
+            "yuv420p10le".into(),
+            "-x265-params".into(),
+            "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc".into(),
+        ]);
+    } else if synth.hdr10 {
         args.extend([
             "-pix_fmt".into(),
             "yuv420p10le".into(),
