@@ -1,0 +1,236 @@
+//! Shared test harness: [`TestRelay`] (the app on a temp SQLite database with
+//! no Redis) and [`UpstreamStub`] (a local HTTP server standing in for every
+//! upstream). Not every test file uses every item.
+
+#![allow(
+    dead_code,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test support"
+)]
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::{Body, Bytes};
+use axum::extract::State;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
+use axum::response::Response;
+use http_body_util::BodyExt;
+use mydia_core::clock::SystemClock;
+use mydia_relay::cache::Cache;
+use mydia_relay::config::Config;
+use mydia_relay::ops::metrics::Metrics;
+use mydia_relay::ops::rate_limit::RateLimiter;
+use mydia_relay::upstream::Upstreams;
+use mydia_relay::{AppState, build_app, db};
+use tower::ServiceExt;
+
+#[derive(Debug, Clone)]
+pub struct RecordedRequest {
+    pub method: String,
+    pub path_and_query: String,
+    pub headers: HeaderMap,
+    pub body: Bytes,
+}
+
+type Handler = Arc<dyn Fn(&RecordedRequest) -> (u16, Vec<(String, String)>, Bytes) + Send + Sync>;
+
+#[derive(Default)]
+struct StubInner {
+    routes: Vec<(String, String, Handler)>,
+    requests: Vec<RecordedRequest>,
+}
+
+/// A local HTTP server on `127.0.0.1:0`. A request with no registered route
+/// answers 404 `stub: no route` and is still recorded.
+pub struct UpstreamStub {
+    addr: std::net::SocketAddr,
+    inner: Arc<Mutex<StubInner>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl UpstreamStub {
+    pub async fn start() -> UpstreamStub {
+        let inner = Arc::new(Mutex::new(StubInner::default()));
+        let app = Router::new()
+            .fallback(stub_handler)
+            .with_state(Arc::clone(&inner));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        UpstreamStub { addr, inner, task }
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    /// Exact method + path-and-query match; later registrations win.
+    pub fn on(&self, method: &str, path: &str, status: u16, body: impl Into<Bytes>) {
+        let body: Bytes = body.into();
+        self.on_fn(method, path, move |_| (status, Vec::new(), body.clone()));
+    }
+
+    pub fn on_fn(
+        &self,
+        method: &str,
+        path: &str,
+        f: impl Fn(&RecordedRequest) -> (u16, Vec<(String, String)>, Bytes) + Send + Sync + 'static,
+    ) {
+        self.inner.lock().unwrap().routes.push((
+            method.to_ascii_uppercase(),
+            path.to_owned(),
+            Arc::new(f),
+        ));
+    }
+
+    pub fn requests(&self) -> Vec<RecordedRequest> {
+        self.inner.lock().unwrap().requests.clone()
+    }
+}
+
+impl Drop for UpstreamStub {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn stub_handler(State(inner): State<Arc<Mutex<StubInner>>>, req: Request<Body>) -> Response {
+    let (parts, body) = req.into_parts();
+    let body = body
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+        .unwrap_or_default();
+    let recorded = RecordedRequest {
+        method: parts.method.as_str().to_owned(),
+        path_and_query: parts
+            .uri
+            .path_and_query()
+            .map_or_else(|| parts.uri.path().to_owned(), |pq| pq.as_str().to_owned()),
+        headers: parts.headers,
+        body,
+    };
+    let handler = {
+        let mut guard = inner.lock().unwrap();
+        guard.requests.push(recorded.clone());
+        guard
+            .routes
+            .iter()
+            .rev()
+            .find(|(m, p, _)| *m == recorded.method && *p == recorded.path_and_query)
+            .map(|(_, _, h)| Arc::clone(h))
+    };
+    let (status, headers, body) = match handler {
+        Some(h) => h(&recorded),
+        None => (404, Vec::new(), Bytes::from_static(b"stub: no route")),
+    };
+    let mut resp = Response::new(Body::from(body));
+    *resp.status_mut() = StatusCode::from_u16(status).unwrap();
+    for (k, v) in headers {
+        resp.headers_mut().append(
+            HeaderName::from_bytes(k.as_bytes()).unwrap(),
+            HeaderValue::from_str(&v).unwrap(),
+        );
+    }
+    resp
+}
+
+pub struct TestResponse {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Bytes,
+}
+
+impl TestResponse {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::from_slice(&self.body).expect("a JSON body")
+    }
+}
+
+pub struct TestRelay {
+    pub state: AppState,
+    pub dir: tempfile::TempDir,
+    pub upstream: UpstreamStub,
+    app: Router,
+}
+
+impl TestRelay {
+    pub async fn new() -> TestRelay {
+        Self::with_env(&[]).await
+    }
+
+    /// Env `Test`, a temp SQLite file (player logs and backups next to it), no
+    /// Redis, and every upstream at the stub. `vars` layer on top.
+    pub async fn with_env(vars: &[(&str, &str)]) -> TestRelay {
+        let dir = tempfile::tempdir().unwrap();
+        let upstream = UpstreamStub::start().await;
+        let stub = upstream.url();
+        let mut env: HashMap<String, String> = HashMap::new();
+        env.insert("MYDIA_RELAY_ENV".into(), "test".into());
+        env.insert(
+            "SQLITE_DB_PATH".into(),
+            dir.path().join("relay.db").display().to_string(),
+        );
+        for name in [
+            "RELAY_UPSTREAM_TMDB_URL",
+            "RELAY_UPSTREAM_TVDB_URL",
+            "RELAY_UPSTREAM_MUSICBRAINZ_URL",
+            "RELAY_UPSTREAM_COVERART_URL",
+            "RELAY_UPSTREAM_OPENLIBRARY_URL",
+            "RELAY_UPSTREAM_SUBDL_API_URL",
+            "RELAY_UPSTREAM_SUBDL_DL_URL",
+            "RELAY_UPSTREAM_GITHUB_URL",
+        ] {
+            env.insert(name.into(), stub.clone());
+        }
+        for (k, v) in vars {
+            env.insert((*k).into(), (*v).into());
+        }
+        let config = Config::from_env(|name| env.get(name).cloned()).expect("test config");
+        let db = db::open(&config).await.expect("relay database");
+        let upstreams = Upstreams::new(&config.upstream).with_retry_unit(Duration::ZERO);
+        let state = AppState {
+            config: Arc::new(config),
+            db,
+            cache: Arc::new(Cache::new(None)),
+            redis: None,
+            clock: Arc::new(SystemClock),
+            upstreams: Arc::new(upstreams),
+            metrics: Arc::new(Metrics::new()),
+            rate_limiter: Arc::new(RateLimiter::new()),
+        };
+        let app = build_app(state.clone());
+        TestRelay {
+            state,
+            dir,
+            upstream,
+            app,
+        }
+    }
+
+    pub async fn request(&self, req: Request<Body>) -> TestResponse {
+        let resp = self.app.clone().oneshot(req).await.expect("infallible");
+        let (parts, body) = resp.into_parts();
+        TestResponse {
+            status: parts.status,
+            headers: parts.headers,
+            body: body.collect().await.unwrap().to_bytes(),
+        }
+    }
+
+    pub async fn get(&self, path: &str) -> TestResponse {
+        self.request(Request::get(path).body(Body::empty()).unwrap())
+            .await
+    }
+}

@@ -1,0 +1,24 @@
+//! Shared application state.
+
+use std::sync::Arc;
+
+use mydia_core::clock::Clock;
+use mydia_db::Db;
+
+use crate::cache::{Cache, RedisHandle};
+use crate::config::Config;
+use crate::ops::metrics::Metrics;
+use crate::ops::rate_limit::RateLimiter;
+use crate::upstream::Upstreams;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub config: Arc<Config>,
+    pub db: Db,
+    pub cache: Arc<Cache>,
+    pub redis: Option<RedisHandle>,
+    pub clock: Arc<dyn Clock>,
+    pub upstreams: Arc<Upstreams>,
+    pub metrics: Arc<Metrics>,
+    pub rate_limiter: Arc<RateLimiter>,
+}
