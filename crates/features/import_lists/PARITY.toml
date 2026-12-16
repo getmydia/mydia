@@ -49,8 +49,8 @@ notes = "Queue `import_lists`, max_attempts 3, unique 60s on `import_list_id`; a
 
 [[entry]]
 id = "page:/admin/import-lists"
-status = "todo"
-notes = "Backend REST under `/api/v1/import-lists` (admin-only, ENABLE_IMPORT_LISTS-gated) is ported and tested, including list CRUD/presets, test connection, sync enqueue, item filters/actions and TMDB add; the SPA page waits for the SPA wave."
+status = "ported"
+notes = "SPA `/admin/import-lists` page ported: list rows with toggle/sync/backoff/counts/actions, presets quick-add, create/edit modal with media-type coercion and validation, test connection, sync all, items modal with filters/reset/add/add-all/ignore, disabled/empty/error states, live sync invalidation; component tests in web/src/features/import_lists/ImportListsPage.test.tsx. Deviation: disabled (403) shows an in-page alert instead of redirecting to /admin/status."
 
 [[entry]]
 id = "table:import_list_items"

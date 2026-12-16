@@ -2808,11 +2808,11 @@ notes = "The missing panel has no Search and Search all buttons (and so no queue
 
 [[entry]]
 id = "page:/import"
-status = "todo"
+status = "ported"
 evidence = [
 
 ]
-notes = "REST routes under /api/v1/library/import/* are ported and tested (runs, picker counts, candidates, groups, queue actions, local show, member episode update); the SPA page itself is not built yet."
+notes = "SPA `/import` page ported (with `/review` redirect): library picker with counts/active-run spinner, start/stop run and outcome, band/search review, selection and bulk accept/cancel/dismiss/restore/rematch/delete, member expansion/episode edit, match search modal, local show, pagination, live invalidations; component tests in web/src/features/library/ImportPage.test.tsx. Missing: metadata provider toggle and cross-provider badge (API lacks fields), library display names, server-side group pagination (client pages the returned groups at 50), and current_file progress (worker leaves the column NULL)."
 [[entry]]
 id = "page:/media/:id"
 status = "ported"
@@ -2848,11 +2848,11 @@ notes = "The detail page under its movie alias; same gaps as page:/media/:id."
 
 [[entry]]
 id = "page:/review"
-status = "todo"
+status = "ported"
 evidence = [
 
 ]
-notes = "REST routes under /api/v1/library/import/* cover the review page's actions; /review is a legacy redirect to /import in Elixir and the SPA page is not built yet."
+notes = "SPA route redirects `/review` to `/import`, matching Elixir's legacy bookmark redirect; the page itself is page:/import."
 [[entry]]
 id = "page:/sections/:id"
 status = "verified"

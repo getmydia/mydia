@@ -259,11 +259,13 @@ notes = "Worker/unique/cron registered and honours upgrades.sweep_enabled; when 
 
 [[entry]]
 id = "page:/admin/indexers"
-status = "todo"
+status = "ported"
+notes = "SPA `/admin/indexers` page ported: connection CRUD/test/reset/refresh, Cardigann definitions/library/configure, FlareSolverr toggle, tracker terms overrides; component tests in web/src/features/indexers/AdminIndexersPage.test.tsx. Missing: plugin indexers tab, Cardigann search-session/login routes, unsaved-indexer test, global FlareSolverr settings modal (no API)."
 
 [[entry]]
 id = "page:/search"
-status = "todo"
+status = "ported"
+notes = "SPA `/search` page ported: query form, indexer selection, quality/seeders/size/sort filters, result table/detail; component tests in web/src/features/indexers/SearchPage.test.tsx. Missing: grab/download action, year/season/episode or movie/show selection fields, language (not in search API); non-admin cannot list Cardigann definitions."
 
 [[entry]]
 id = "route:GET /api/v1/indexers"

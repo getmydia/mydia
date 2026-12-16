@@ -100,7 +100,8 @@ notes = "Queue maintenance, max_attempts 3; prunes sync_runs inserted more than 
 
 [[entry]]
 id = "page:/admin/media-servers"
-status = "todo"
+status = "ported"
+notes = "SPA `/admin/media-servers` page ported: server list with health/read-only/badges, create/edit/test/delete, refresh, accounts modal with remote mapping and user-link CRUD, watched-sync toggle/trigger, sync runs and sync-now; component tests in web/src/features/media_servers/MediaServersPage.test.tsx. Missing: plugin media-server tab and explicit account-discovery/remote-mapping routes (no API endpoints)."
 
 [[entry]]
 id = "table:media_server_configs"

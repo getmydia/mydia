@@ -447,19 +447,23 @@ evidence = [
 
 [[entry]]
 id = "page:/admin/clients"
-status = "todo"
+status = "ported"
+notes = "SPA `/admin/clients` page ported: client config CRUD, type-specific fields, test/refresh, enable/priority, runtime read-only detection, delete confirmation; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: unsaved-config test route and pending-download delete count (no API)."
 
 [[entry]]
 id = "page:/admin/path-mappings"
-status = "todo"
+status = "ported"
+notes = "SPA `/admin/path-mappings` page ported: mapping CRUD, validation, runtime/read-only status, empty/error states; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: backfill trigger and local filesystem suggestion API."
 
 [[entry]]
 id = "page:/admin/release-blacklist"
-status = "todo"
+status = "ported"
+notes = "SPA `/admin/release-blacklist` page ported: list/filter, manual add, block/delete, cleanup, TTL display; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: search (no query parameter in API) and cleanup label is SPA-invented."
 
 [[entry]]
 id = "page:/downloads"
-status = "todo"
+status = "ported"
+notes = "SPA `/downloads` page ported: active/history rows with filters, progress/status/size, queue actions and confirmations, failed-import details, polling refresh; component tests in web/src/features/downloads/DownloadsPages.test.tsx. Missing: Issues/External tabs, match/re-match, file selection, stall reset and apply-path-mapping actions (no API); live refresh polls every 3s (no downloads SSE event topics)."
 
 [[entry]]
 id = "route:GET /api/v1/downloads/clients"

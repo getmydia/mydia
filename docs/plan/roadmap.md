@@ -180,17 +180,21 @@ formats: REST CRUD with built-in formats and regex validation, release
 scoring, the `/admin/quality` and `/admin/custom-formats` SPA pages), `vpn`
 (the 14 `vpn.*` settings, the Gluetun control client and status API) and
 `requests` (REST CRUD and the `/requests` and `/admin/requests` SPA pages).
-The 2026-12-16 porting session also landed, service-level: import runs and
-candidate review (`library::imports`, with events and the `ImportRun`,
-Apply/Delete/Rematch `WorkerDef`s) and `import_lists`' service, domain and
-TMDB/CustomURL providers; `media_servers` has its dependencies and error
-types. None of their routes, workers, cron entries or `/import`, `/review`,
-`/admin/import-lists`, `/admin/media-servers` pages exist yet. Next: the
-import workers and routes (`Mydia.Jobs.ImportRun`, Apply/Delete/Rematch
-candidates, `/import`, `/review`), import lists' jobs, cron and page, the `wip`
-Library API fields, and a re-scan route. Simplified ports carry `SIMPLIFIED`
-markers (root `AGENTS.md`, "Simplified code"); `rg SIMPLIFIED` lists them for
-the sweep.
+The 2026-12-16 porting session also landed the next parallel wave: the
+`library` import/review pipeline (promotion/`FileIngest`, `MetadataLookup`,
+`ImportRun` and Apply/Delete/Rematch workers, `/api/v1/library/import/*` routes,
+the `/import` and `/review` SPA pages), `import_lists` jobs/cron/routes/a TMDB
+add hook and the `/admin/import-lists` page, `media_servers` (configs, Jellyfin
+client, watch sync, jobs/cron, routes and `/admin/media-servers`), `downloads`
+(client adapters, queue lifecycle, monitoring/blacklist/removal jobs, path
+mappings, routes and `/downloads`, `/admin/clients`, `/admin/path-mappings`,
+`/admin/release-blacklist` pages) and `indexers` (config/tracker rules,
+Newznab/Jackett/Prowlarr/built-in Cardigann adapters, search, jobs/cron, routes
+and `/admin/indexers`, `/search` pages). Next: the `wip` Library API fields
+(add/remove/search/download control), Cardigann WASM/login/sessions, and the
+remaining slices (`plugins`, `accounts` OIDC/TOTP/passkeys). Simplified ports
+carry `SIMPLIFIED` markers (root `AGENTS.md`, "Simplified code"); `rg
+SIMPLIFIED` lists them for the sweep.
 
 ## Phase 4: Automation
 
