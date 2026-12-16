@@ -1,0 +1,25 @@
+{
+ "page": 1,
+ "total_pages": 1,
+ "results": [
+  {
+   "id": 7777,
+   "name": "Airing Show",
+   "original_name": "Airing Show",
+   "first_air_date": "2026-01-01",
+   "overview": "Airing Show overview",
+   "poster_path": "/p7777.jpg",
+   "backdrop_path": "/b7777.jpg",
+   "popularity": 80.1,
+   "vote_average": 8.4,
+   "vote_count": 900,
+   "genre_ids": [
+    18
+   ],
+   "origin_country": [
+    "US"
+   ],
+   "original_language": "en"
+  }
+ ]
+}

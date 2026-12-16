@@ -1,0 +1,42 @@
+{
+ "page": 1,
+ "total_pages": 1,
+ "results": [
+  {
+   "id": 27205,
+   "title": "Inception",
+   "original_title": "Inception",
+   "release_date": "2010-07-15",
+   "overview": "Inception overview",
+   "poster_path": "/p27205.jpg",
+   "backdrop_path": "/b27205.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  },
+  {
+   "id": 550,
+   "title": "Fight Club",
+   "original_title": "Fight Club",
+   "release_date": "1999-10-15",
+   "overview": "Fight Club overview",
+   "poster_path": "/p550.jpg",
+   "backdrop_path": "/b550.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  }
+ ]
+}

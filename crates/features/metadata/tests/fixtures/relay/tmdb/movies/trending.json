@@ -1,0 +1,60 @@
+{
+ "page": 1,
+ "total_pages": 2,
+ "results": [
+  {
+   "id": 603,
+   "title": "The Matrix",
+   "original_title": "The Matrix",
+   "release_date": "1999-03-30",
+   "overview": "The Matrix overview",
+   "poster_path": "/p603.jpg",
+   "backdrop_path": "/b603.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  },
+  {
+   "id": 27205,
+   "title": "Inception",
+   "original_title": "Inception",
+   "release_date": "2010-07-15",
+   "overview": "Inception overview",
+   "poster_path": "/p27205.jpg",
+   "backdrop_path": "/b27205.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  },
+  {
+   "id": 155,
+   "title": "The Dark Knight",
+   "original_title": "The Dark Knight",
+   "release_date": "2008-07-16",
+   "overview": "The Dark Knight overview",
+   "poster_path": "/p155.jpg",
+   "backdrop_path": "/b155.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  }
+ ]
+}

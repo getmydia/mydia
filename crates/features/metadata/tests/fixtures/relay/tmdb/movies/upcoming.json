@@ -1,0 +1,24 @@
+{
+ "page": 1,
+ "total_pages": 1,
+ "results": [
+  {
+   "id": 9999,
+   "title": "Future Film",
+   "original_title": "Future Film",
+   "release_date": "2027-01-01",
+   "overview": "Future Film overview",
+   "poster_path": "/p9999.jpg",
+   "backdrop_path": "/b9999.jpg",
+   "popularity": 50.5,
+   "vote_average": 7.9,
+   "vote_count": 1200,
+   "genre_ids": [
+    28,
+    878
+   ],
+   "original_language": "en",
+   "adult": false
+  }
+ ]
+}
