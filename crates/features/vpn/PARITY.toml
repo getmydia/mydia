@@ -6,56 +6,128 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:vpn.control_port"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::settings::tests::defaults_when_env_unset_and_out_of_range_ports_fall_back",
+    "mydia-vpn::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+]
+notes = "Default 47800, MYDIA_VPN_CONTROL_PORT, clamped to 1..=65535 on read."
 
 [[entry]]
 id = "config:vpn.enabled"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::settings::tests::defaults_when_env_unset_and_out_of_range_ports_fall_back",
+    "mydia-vpn::api::vpn_routes_handle_disabled_and_connected_states",
+]
+notes = "Default false; any non-blank MYDIA_VPN_SERVICE_PROVIDER implies enabled = true, matching Elixir VpnEnv. Gluetun container supervisor/gate lifecycle stays out-of-process until downloads/proxy routing Phase 5."
 
 [[entry]]
 id = "config:vpn.openvpn_password"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
+notes = "Secret setting (never returned in clear), MYDIA_VPN_OPENVPN_PASSWORD."
 
 [[entry]]
 id = "config:vpn.openvpn_user"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
 
 [[entry]]
 id = "config:vpn.port_forwarding"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+]
 
 [[entry]]
 id = "config:vpn.provider"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+]
+notes = "Plain string trimmed and lowercased on read (provider-table form validation comes with the Admin Settings VPN modal in Phase 5)."
 
 [[entry]]
 id = "config:vpn.proxy_port"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::settings::tests::defaults_when_env_unset_and_out_of_range_ports_fall_back",
+    "mydia-vpn::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+]
+notes = "Default 47801, MYDIA_VPN_PROXY_PORT, clamped to 1..=65535 on read."
 
 [[entry]]
 id = "config:vpn.server_cities"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
 
 [[entry]]
 id = "config:vpn.server_countries"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
 
 [[entry]]
 id = "config:vpn.server_hostnames"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
 
 [[entry]]
 id = "config:vpn.server_regions"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
 
 [[entry]]
 id = "config:vpn.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+    "mydia-vpn::service::service_status_and_proxy_url_reflect_config_and_gluetun",
+]
+notes = "Plain string trimmed and lowercased on read (provider-table form validation comes with the Admin Settings VPN modal in Phase 5)."
 
 [[entry]]
 id = "config:vpn.wireguard_addresses"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
 
 [[entry]]
 id = "config:vpn.wireguard_private_key"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-vpn::settings::tests::defaults_and_metadata_match_elixir",
+    "mydia-vpn::settings::tests::env_vars_override_all_vpn_settings",
+]
+notes = "Secret setting (never returned in clear), MYDIA_VPN_WIREGUARD_PRIVATE_KEY."

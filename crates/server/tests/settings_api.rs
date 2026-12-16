@@ -339,7 +339,7 @@ async fn put_rejects_env_controlled_key_with_elixir_message() {
         let res = app
             .call(
                 "PUT",
-                "/api/v1/settings/general/vpn.provider",
+                "/api/v1/settings/general/no.such_key",
                 Some(json!({"value": "x"})),
                 &cookie,
             )
@@ -347,8 +347,21 @@ async fn put_rejects_env_controlled_key_with_elixir_message() {
         assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(
             res.body["error"]["message"],
-            "vpn.provider: unknown configuration key"
+            "no.such_key: unknown configuration key"
         );
+
+        // `vpn.provider` is registered now that the vpn slice is ported
+        // (Elixir's `Schema.Vpn`); `determine_category` still files it
+        // under `general`.
+        let res = app
+            .call(
+                "PUT",
+                "/api/v1/settings/general/vpn.provider",
+                Some(json!({"value": "x"})),
+                &cookie,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
     }
 }
 
@@ -452,21 +465,18 @@ async fn unknown_elixir_rows_are_left_alone() {
             .call("DELETE", "/api/v1/config/server.host", None, &cookie)
             .await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        // Registered now, so the delete removes the row and reloads; only
+        // the unknown Elixir row is left alone.
         let res = app
             .call("DELETE", "/api/v1/config/vpn.provider", None, &cookie)
             .await;
-        assert_eq!(res.status, StatusCode::NOT_FOUND);
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["key"], "vpn.provider");
 
-        assert_eq!(
-            app.row_keys().await,
-            vec!["vpn.provider".to_owned(), "vpn.something_new".to_owned()]
-        );
+        assert_eq!(app.row_keys().await, vec!["vpn.something_new".to_owned()]);
         let config = app.state.config.current();
         let rows = config.overlay_rows();
-        assert_eq!(
-            rows.get("vpn.provider").map(String::as_str),
-            Some("mullvad")
-        );
+        assert!(!rows.contains_key("vpn.provider"), "{backend:?}: {rows:?}");
         assert!(rows.contains_key("vpn.something_new"));
     }
 }
@@ -606,10 +616,13 @@ async fn legacy_config_get_put_delete_shapes() {
                 &cookie,
             )
             .await;
-        assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
         assert_eq!(
             res.body,
-            json!({"error": "Validation failed", "details": {"key": ["is not a known configuration key"]}})
+            json!({"message": "Configuration setting created successfully",
+                   "data": {"key": "vpn.provider", "value": "x", "category": "general",
+                            "description": null, "source": "database",
+                            "updated_at": "2027-01-15T08:00:00Z", "updated_by_id": null}})
         );
         let res = app
             .call(
@@ -1059,6 +1072,9 @@ async fn legacy_config_masks_secret_keys() {
         app.insert_row("vpn.wireguard_private_key", "", "vpn").await;
         app.insert_row("server.secret_key_base", "stored-base", "server")
             .await;
+        // Elixir's setup runs `Loader.reload/0` after the inserts, so the
+        // runtime config (and the registry resolution) sees the rows.
+        app.state.config.reload(&app.state.db).await.unwrap();
 
         let res = app
             .call("GET", "/api/v1/config/vpn.openvpn_password", None, &cookie)

@@ -6,10 +6,15 @@ Feature slice `quality` (package `mydia-quality`), mounted at `/api/v1/quality`.
 
 - Elixir contexts (`[contexts]` in `parity/slices.toml`): `quality`. Individual modules, jobs, routes and config keys mapped to this slice are listed in `PARITY.toml`.
 - Tables (`table:` entries in `PARITY.toml`), one entity each in `src/entities/`: `custom_formats`, `quality_profile_custom_formats`, `quality_profiles`.
+- Setting `media.default_quality_profile_id` (`settings::DEFAULT_QUALITY_PROFILE_ID`, registered with `.direct_lookup()`).
 
 ## Public API
 
-None yet. `QualityFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+- `QualityFeature`: implements `mydia_http::Feature`, mounts REST routes at `/api/v1/quality`, exposes OpenAPI (`operation_id = "quality_*"`), registers `settings()`, provides `Arc<QualityService>` and `Arc<dyn QualityDirectory>` in `Services`, and seeds the 8 default profiles idempotently in `after_start`.
+- `QualityService` (`src/service.rs`) and `QualityDirectory` (`Services` trait): CRUD for quality profiles, custom formats (merged with the 6 shipped built-ins in `src/custom_formats.rs`), per-profile score assignments, default profile resolution, file/release scoring, cutoff/margin upgrade checks, and `score_release`.
+- `QualityProfileUsage`: optional hook trait for `library` to report and clear `quality_profile_id` references when deleting a profile.
+- Domain modules: `attrs` (`Attrs::from_media_file`, `Attrs::from_quality`, `HdrInfo`), `parser` (`parse_release_quality`, `effective_resolution`, `quality_score`), `sources` (`CAM_TIER`, `ALL_SOURCES`, `detect`, `is_cam_tier`), `standards` (`QualityStandards`, `score_media_file`, legacy source folding), `comparator` (`score_file`, `is_below_cutoff`, `clears_margin`, `check_upgrade`, `profile_limit_violation`), `custom_formats`, `presets`, and `QualityError` (`mydia_core::error::Classify`).
+- `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
 ## Entities
 
@@ -19,5 +24,8 @@ None yet. `QualityFeature` implements `mydia_http::Feature` with no routes. `ent
 
 ## Tests and ledger
 
-- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-quality`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- `tests/entities.rs`: round-trips all 3 owned entities on SQLite and Postgres.
+- `tests/scoring.rs`: release quality parsing, cam-tier source precision, attrs normalization, standards validation, scoring, comparator, and custom format pattern matching.
+- `tests/service.rs`: `QualityService` and `QualityDirectory` integration tests on SQLite and Postgres.
+- `tests/api.rs`: `/api/v1/quality/*` REST endpoint auth, CSRF, CRUD, scores, and release scoring on SQLite and Postgres.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

@@ -6,20 +6,41 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "page:/admin/custom-formats"
-status = "todo"
+status = "ported"
+notes = "SPA page (web/src/features/quality/CustomFormatsPage.tsx) and Vitest tests (QualityPages.test.tsx) implemented; router registration and Playwright e2e pending integration."
 
 [[entry]]
 id = "page:/admin/quality"
-status = "todo"
+status = "ported"
+notes = "SPA page (web/src/features/quality/QualityProfilesPage.tsx) and Vitest tests (QualityPages.test.tsx) implemented; router registration and Playwright e2e pending integration. Import/export and community presets modals deferred."
 
 [[entry]]
 id = "table:custom_formats"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-quality::entities::entities_load_from_baseline",
+    "mydia-quality::service::custom_formats_builtins_overrides_scores_and_release_scoring",
+    "mydia-quality::api::quality_rest_api_roundtrip_on_all_backends",
+]
+notes = "Full CRUD, built-in manifest merge, overrides, resets, and regex validation verified on SQLite and Postgres."
 
 [[entry]]
 id = "table:quality_profile_custom_formats"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-quality::entities::entities_load_from_baseline",
+    "mydia-quality::service::custom_formats_builtins_overrides_scores_and_release_scoring",
+    "mydia-quality::api::quality_rest_api_roundtrip_on_all_backends",
+]
+notes = "Per-profile score and reject assignments verified on SQLite and Postgres."
 
 [[entry]]
 id = "table:quality_profiles"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-quality::entities::entities_load_from_baseline",
+    "mydia-quality::service::quality_profiles_crud_validation_and_seeding_on_all_backends",
+    "mydia-quality::service::quality_directory_and_default_profile_from_config",
+    "mydia-quality::api::quality_rest_api_roundtrip_on_all_backends",
+]
+notes = "Full CRUD, legacy source folding, standards validation, default profile seeding, scoring, and upgrade cutoff/margin checks verified on SQLite and Postgres."

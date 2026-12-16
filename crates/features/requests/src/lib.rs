@@ -1,6 +1,8 @@
 //! The `requests` feature slice. See `AGENTS.md` for what it owns.
 
 pub mod entities;
+mod error;
+pub mod service;
 
 use mydia_http::Feature;
 

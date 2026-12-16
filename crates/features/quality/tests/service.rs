@@ -1,0 +1,469 @@
+//! `QualityService` and `QualityDirectory` integration tests on both SQLite
+//! and Postgres.
+#![allow(
+    clippy::unwrap_used,
+    clippy::too_many_lines,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use async_trait::async_trait;
+use chrono::{TimeZone as _, Utc};
+use mydia_config::{ConfigHandle, LoadOptions, load};
+use mydia_core::clock::FixedClock;
+use mydia_db::Db;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{Feature as _, ProvideCtx};
+use mydia_quality::{
+    CustomFormatInput, CustomFormatPatch, CustomFormatsChanged, MediaFileInput, MediaType,
+    ProfileFormatScore, QualityDirectory, QualityError, QualityFeature, QualityProfileInput,
+    QualityProfilePatch, QualityProfileUsage, QualityProfilesChanged, QualityService,
+    QualityStandards, ScoreReleaseRequest, UpgradeVerdict,
+};
+use uuid::Uuid;
+
+fn s(items: &[&str]) -> Vec<String> {
+    items.iter().map(|v| (*v).to_owned()).collect()
+}
+
+struct Fixture {
+    service: QualityService,
+    events: EventBus,
+    config: ConfigHandle,
+    db: Db,
+    _test_db: TestDb,
+}
+
+async fn setup(backend: mydia_db::Backend) -> Fixture {
+    let test_db = TestDb::migrated(backend).await;
+    let db = test_db.db().clone();
+    let opts = LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env: HashMap::new(),
+    };
+    let config = ConfigHandle::new(load(&opts, &db).await.unwrap(), opts);
+    let events = EventBus::new(16);
+    let clock = Arc::new(FixedClock::new(
+        Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap(),
+    ));
+    let service = QualityService::new(db.clone(), config.clone(), events.clone(), clock);
+    Fixture {
+        service,
+        events,
+        config,
+        db,
+        _test_db: test_db,
+    }
+}
+
+struct MockUsage {
+    count: AtomicU64,
+    cleared: AtomicU64,
+}
+
+#[async_trait]
+impl QualityProfileUsage for MockUsage {
+    async fn count_media_items(&self, _profile_id: Uuid) -> Result<u64, String> {
+        Ok(self.count.load(Ordering::SeqCst))
+    }
+
+    async fn clear_profile_usage(&self, _profile_id: Uuid) -> Result<(), String> {
+        self.cleared.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn quality_profiles_crud_validation_and_seeding_on_all_backends() {
+    for backend in backends() {
+        let fx = setup(backend).await;
+        let mut rx = fx.events.subscribe::<QualityProfilesChanged>();
+
+        // Default profile seeding is idempotent.
+        let seeded = fx.service.ensure_default_profiles().await.unwrap();
+        assert_eq!(seeded, 8, "{backend:?}");
+        assert_eq!(fx.service.ensure_default_profiles().await.unwrap(), 0);
+
+        let profiles = fx.service.list_profiles().await.unwrap();
+        assert_eq!(profiles.len(), 8);
+        assert!(profiles.iter().any(|p| p.name == "Any"));
+        assert!(profiles.iter().any(|p| p.name == "4K/UHD"));
+
+        // Create profile
+        let created = fx
+            .service
+            .create_profile(QualityProfileInput {
+                name: "  Custom 1080p  ".to_owned(),
+                description: Some("  Test desc  ".to_owned()),
+                upgrades_allowed: Some(true),
+                upgrade_until_score: Some(90),
+                min_upgrade_margin: Some(10),
+                grab_delay_hours: Some(2),
+                quality_standards: QualityStandards {
+                    preferred_resolutions: Some(s(&["1080p"])),
+                    preferred_sources: Some(s(&["BDRip", "WEB-DL"])),
+                    excluded_sources: Some(s(&["BDRip", "CAM"])),
+                    ..QualityStandards::default()
+                },
+            })
+            .await
+            .unwrap();
+        assert_eq!(created.name, "Custom 1080p");
+        assert_eq!(created.description.as_deref(), Some("Test desc"));
+        assert_eq!(created.upgrade_until_score, 90);
+        // Legacy sources folded on create
+        assert_eq!(
+            created
+                .quality_standards
+                .as_ref()
+                .unwrap()
+                .preferred_sources,
+            Some(s(&["BluRay", "WEB-DL"]))
+        );
+        assert_eq!(
+            created.quality_standards.as_ref().unwrap().excluded_sources,
+            Some(s(&["CAM"]))
+        );
+        assert!(rx.try_recv().is_ok());
+
+        // Duplicate name rejected with validation error
+        let dup = fx
+            .service
+            .create_profile(QualityProfileInput {
+                name: "Custom 1080p".to_owned(),
+                description: None,
+                upgrades_allowed: None,
+                upgrade_until_score: None,
+                min_upgrade_margin: None,
+                grab_delay_hours: None,
+                quality_standards: QualityStandards {
+                    preferred_resolutions: Some(s(&["1080p"])),
+                    ..QualityStandards::default()
+                },
+            })
+            .await;
+        assert!(matches!(dup, Err(QualityError::Invalid { ref field, .. }) if field == "name"));
+
+        // Get by name & id
+        assert_eq!(
+            fx.service
+                .get_profile_by_name("Custom 1080p")
+                .await
+                .unwrap()
+                .unwrap()
+                .id,
+            created.id
+        );
+
+        // Update profile
+        let updated = fx
+            .service
+            .update_profile(
+                created.id,
+                QualityProfilePatch {
+                    name: Some("Custom 1080p v2".to_owned()),
+                    upgrades_allowed: Some(false),
+                    grab_delay_hours: Some(12),
+                    ..QualityProfilePatch::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.name, "Custom 1080p v2");
+        assert!(!updated.upgrades_allowed);
+        assert_eq!(updated.grab_delay_hours, 12);
+
+        // Invalid grab_delay_hours rejected
+        let bad_delay = fx
+            .service
+            .update_profile(
+                created.id,
+                QualityProfilePatch {
+                    grab_delay_hours: Some(200),
+                    ..QualityProfilePatch::default()
+                },
+            )
+            .await;
+        assert!(matches!(
+            bad_delay,
+            Err(QualityError::Invalid { ref field, .. }) if field == "grab_delay_hours"
+        ));
+
+        // Usage hook blocks delete unless forced
+        let usage = Arc::new(MockUsage {
+            count: AtomicU64::new(3),
+            cleared: AtomicU64::new(0),
+        });
+        let svc_with_usage = fx.service.clone().with_usage(usage.clone());
+        let in_use = svc_with_usage.delete_profile(created.id, false).await;
+        assert!(matches!(
+            in_use,
+            Err(QualityError::ProfileInUse { count: 3 })
+        ));
+        svc_with_usage
+            .delete_profile(created.id, true)
+            .await
+            .unwrap();
+        assert_eq!(usage.cleared.load(Ordering::SeqCst), 1);
+
+        assert!(matches!(
+            fx.service.get_profile(created.id).await,
+            Err(QualityError::ProfileNotFound)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn custom_formats_builtins_overrides_scores_and_release_scoring() {
+    for backend in backends() {
+        let fx = setup(backend).await;
+        let mut cf_rx = fx.events.subscribe::<CustomFormatsChanged>();
+
+        // 6 built-ins listed by default in manifest order.
+        let initial = fx.service.list_custom_formats().await.unwrap();
+        assert_eq!(initial.len(), 6, "{backend:?}");
+        assert_eq!(initial[0].slug, "lang-vff");
+        assert!(initial[0].builtin);
+        assert!(!initial[0].overridden);
+        assert_eq!(initial[0].id, None);
+
+        // Cannot delete un-overridden built-in.
+        assert!(matches!(
+            fx.service.delete_custom_format("lang-vff").await,
+            Err(QualityError::BuiltinCannotDelete)
+        ));
+
+        // Cannot create operator format with a built-in slug.
+        let reserved = fx
+            .service
+            .create_custom_format(CustomFormatInput {
+                name: "VFF Custom".to_owned(),
+                slug: Some("lang-vff".to_owned()),
+                description: None,
+                patterns: s(&[r"\bVFF\b"]),
+            })
+            .await;
+        assert!(matches!(
+            reserved,
+            Err(QualityError::Invalid { ref field, .. }) if field == "slug"
+        ));
+
+        // Override built-in keeps built-in name, sets overridden = true and persists row.
+        let overridden = fx
+            .service
+            .update_custom_format(
+                "lang-vff",
+                CustomFormatPatch {
+                    name: Some("Ignored Name".to_owned()),
+                    description: Some("Updated French dub".to_owned()),
+                    patterns: Some(s(&[r"\bVFF\b", r"\bFRENCH\b"])),
+                },
+            )
+            .await
+            .unwrap();
+        assert!(overridden.builtin);
+        assert!(overridden.overridden);
+        assert!(overridden.id.is_some());
+        assert_eq!(overridden.name, "VFF");
+        assert_eq!(overridden.patterns, s(&[r"\bVFF\b", r"\bFRENCH\b"]));
+        assert!(cf_rx.try_recv().is_ok());
+
+        // Reset built-in via delete_custom_format restores shipped definition.
+        fx.service.delete_custom_format("lang-vff").await.unwrap();
+        let restored = fx.service.get_custom_format("lang-vff").await.unwrap();
+        assert!(!restored.overridden);
+        assert_eq!(restored.id, None);
+        assert_eq!(restored.patterns, s(&[r"\bVFF\b", r"\bTRUEFRENCH\b"]));
+
+        // Create operator custom format with auto-generated unique slug.
+        let op1 = fx
+            .service
+            .create_custom_format(CustomFormatInput {
+                name: "x265 Group".to_owned(),
+                slug: None,
+                description: Some("Prefer x265 releases".to_owned()),
+                patterns: s(&[r"\bx265\b"]),
+            })
+            .await
+            .unwrap();
+        assert_eq!(op1.slug, "x265-group");
+        assert!(!op1.builtin);
+
+        let op2 = fx
+            .service
+            .create_custom_format(CustomFormatInput {
+                name: "x265 Group".to_owned(),
+                slug: None,
+                description: None,
+                patterns: s(&[r"\bHEVC\b"]),
+            })
+            .await
+            .unwrap();
+        assert_eq!(op2.slug, "x265-group-2");
+
+        // Create a profile and assign scores (score 0 && !reject is omitted).
+        let profile = fx
+            .service
+            .create_profile(QualityProfileInput {
+                name: "Scoring Profile".to_owned(),
+                description: None,
+                upgrades_allowed: Some(true),
+                upgrade_until_score: Some(85),
+                min_upgrade_margin: Some(5),
+                grab_delay_hours: Some(0),
+                quality_standards: QualityStandards {
+                    preferred_resolutions: Some(s(&["1080p"])),
+                    preferred_video_codecs: Some(s(&["h265"])),
+                    excluded_sources: Some(s(&["CAM"])),
+                    ..QualityStandards::default()
+                },
+            })
+            .await
+            .unwrap();
+
+        let scored_profile = fx
+            .service
+            .set_profile_scores(
+                profile.id,
+                vec![
+                    ProfileFormatScore {
+                        format_slug: "lang-vff".to_owned(),
+                        score: 200,
+                        reject: false,
+                    },
+                    ProfileFormatScore {
+                        format_slug: op1.slug.clone(),
+                        score: 50,
+                        reject: false,
+                    },
+                    ProfileFormatScore {
+                        format_slug: "lang-vostfr".to_owned(),
+                        score: 0,
+                        reject: true,
+                    },
+                    ProfileFormatScore {
+                        format_slug: "lang-multi".to_owned(),
+                        score: 0,
+                        reject: false,
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        assert_eq!(scored_profile.custom_format_scores.len(), 3);
+
+        // Score a release against the profile.
+        let score_res = fx
+            .service
+            .score_release(ScoreReleaseRequest {
+                release_name: "Film.2026.VFF.1080p.BluRay.x265-GRP".to_owned(),
+                profile_id: Some(profile.id),
+                media_type: Some(MediaType::Movie),
+                size_bytes: None,
+                episode_count: None,
+                is_season_pack: None,
+                patterns: Some(s(&[r"\bVFF\b", r"\bVOSTFR\b"])),
+            })
+            .await
+            .unwrap();
+        assert_eq!(score_res.custom_formats.score, 250);
+        assert!(!score_res.rejected);
+        assert!((score_res.quality_score.unwrap().score - 79.0).abs() < 1e-6);
+        assert_eq!(score_res.pattern_results.unwrap().len(), 2);
+
+        // Deleting operator format removes its profile assignments.
+        let op1_id = op1.id.unwrap().to_string();
+        fx.service.delete_custom_format(&op1_id).await.unwrap();
+        let assignments = fx.service.list_assignments(profile.id).await.unwrap();
+        assert!(!assignments.iter().any(|a| a.format_slug == op1.slug));
+    }
+}
+
+#[tokio::test]
+async fn quality_directory_and_default_profile_from_config() {
+    for backend in backends() {
+        let fx = setup(backend).await;
+        let profile = fx
+            .service
+            .create_profile(QualityProfileInput {
+                name: "Default One".to_owned(),
+                description: None,
+                upgrades_allowed: Some(true),
+                upgrade_until_score: Some(90),
+                min_upgrade_margin: Some(5),
+                grab_delay_hours: Some(0),
+                quality_standards: QualityStandards {
+                    preferred_resolutions: Some(s(&["1080p"])),
+                    preferred_video_codecs: Some(s(&["h265"])),
+                    ..QualityStandards::default()
+                },
+            })
+            .await
+            .unwrap();
+
+        // Store default profile id in config_settings and reload ConfigHandle.
+        let row_id = Uuid::new_v4();
+        let insert_sql = match backend {
+            mydia_db::Backend::Sqlite => format!(
+                "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+                 VALUES ('{row_id}', 'media.default_quality_profile_id', '{}', 'media', '2026-12-16T12:00:00Z', '2026-12-16T12:00:00Z')",
+                profile.id
+            ),
+            mydia_db::Backend::Postgres => format!(
+                "INSERT INTO config_settings (id, key, value, category, inserted_at, updated_at) \
+                 VALUES ('{row_id}', 'media.default_quality_profile_id', '{}', 'media', '2026-12-16 12:00:00', '2026-12-16 12:00:00')",
+                profile.id
+            ),
+        };
+        execute_all(&fx.db, &[&insert_sql]).await;
+        fx.config.reload(&fx.db).await.unwrap();
+
+        // Register via QualityFeature::provide and query via QualityDirectory.
+        let ctx = ProvideCtx {
+            db: fx.db.clone(),
+            events: fx.events.clone(),
+            clock: Arc::new(FixedClock::new(
+                Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap(),
+            )),
+            config: fx.config.clone(),
+        };
+        let mut builder = ServicesBuilder::default();
+        QualityFeature.provide(&ctx, &mut builder).unwrap();
+        let services = builder.build();
+
+        let dir = services.get::<dyn QualityDirectory>().unwrap();
+        assert_eq!(dir.default_profile_id(), Some(profile.id));
+        let default_p = dir.get_default_profile().await.unwrap().unwrap();
+        assert!(default_p.is_default);
+        assert_eq!(default_p.id, profile.id);
+
+        let file = MediaFileInput {
+            resolution: Some("720p".to_owned()),
+            codec: Some("h264".to_owned()),
+            analyzed: true,
+            ..MediaFileInput::default()
+        };
+        assert!(
+            dir.is_below_cutoff(profile.id, &file, MediaType::Movie)
+                .await
+                .unwrap()
+        );
+        let verdict = dir
+            .check_upgrade(
+                profile.id,
+                &file,
+                "Movie.2026.1080p.BluRay.x265-GRP",
+                None,
+                MediaType::Movie,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(verdict, UpgradeVerdict::Upgrade { .. }));
+    }
+}

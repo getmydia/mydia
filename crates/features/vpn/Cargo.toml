@@ -5,7 +5,24 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+axum.workspace = true
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
 mydia-http = { path = "../../kernel/http" }
+mydia-net = { path = "../../kernel/net" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+mydia-db = { path = "../../kernel/db", features = ["harness"] }
+mydia-events = { path = "../../kernel/events" }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tower.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

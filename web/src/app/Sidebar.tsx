@@ -120,6 +120,8 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
             <Item to="/admin/subtitle-providers" label={t("Subtitle Providers")} />
             <Item to="/admin/storage-backends" label={t("Storage")} />
             <Item to="/admin/trash" label={t("Trash")} />
+            <Item to="/admin/quality" label={t("Quality")} />
+            <Item to="/admin/custom-formats" label={t("Custom Formats")} />
             <Item to="/admin/smart-space" label={t("Smart Space")} />
             <Item to="/admin/duplicates" label={t("Duplicates")} />
             <Item to="/admin/remote-access" label={t("Remote Access")} />

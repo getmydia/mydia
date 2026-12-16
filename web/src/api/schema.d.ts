@@ -1727,6 +1727,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quality/custom-formats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists all custom formats (built-ins merged with overrides, then operator formats). */
+        get: operations["quality_list_custom_formats"];
+        put?: never;
+        /** Creates a new operator-defined custom format. */
+        post: operations["quality_create_custom_format"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/custom-formats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetches a single custom format by UUID or slug. */
+        get: operations["quality_get_custom_format"];
+        put?: never;
+        post?: never;
+        /** Deletes an operator custom format, or resets an overridden built-in format. */
+        delete: operations["quality_delete_custom_format"];
+        options?: never;
+        head?: never;
+        /** Updates an operator custom format, or creates/updates an override for a built-in format. */
+        patch: operations["quality_update_custom_format"];
+        trace?: never;
+    };
+    "/api/v1/quality/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists every quality profile ordered by name. */
+        get: operations["quality_list_profiles"];
+        put?: never;
+        /** Creates a new quality profile. */
+        post: operations["quality_create_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/profiles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetches a single quality profile by UUID. */
+        get: operations["quality_get_profile"];
+        put?: never;
+        post?: never;
+        /** Deletes a quality profile. Refuses with 409 if in use unless `?force=true`. */
+        delete: operations["quality_delete_profile"];
+        options?: never;
+        head?: never;
+        /** Updates an existing quality profile. */
+        patch: operations["quality_update_profile"];
+        trace?: never;
+    };
+    "/api/v1/quality/profiles/{id}/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces a quality profile's custom format score assignments. */
+        put: operations["quality_set_profile_scores"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parses and scores a release name against an optional quality profile (and
+         *     optionally tests raw custom format regex patterns).
+         */
+        post: operations["quality_score_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/remote-access/claims": {
         parameters: {
             query?: never;
@@ -2298,6 +2409,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vpn/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restarts (cycles) the Gluetun VPN tunnel. */
+        post: operations["vpn_restart_tunnel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vpn/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current built-in VPN configuration and live Gluetun tunnel status. */
+        get: operations["vpn_get_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vpn/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tests live connectivity to the Gluetun control server and tunnel. */
+        post: operations["vpn_test_connectivity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2507,6 +2669,22 @@ export interface components {
             candidates: components["schemas"]["Candidate"][];
             metadata: components["schemas"]["StreamingMetadata"];
         };
+        /** @description Canonical scoring attributes produced by [`from_media_file`] or [`from_quality`]. */
+        CanonicalAttrs: {
+            audio_channels?: string | null;
+            audio_codec?: string | null;
+            /** Format: int64 */
+            file_size_mb?: number | null;
+            /**
+             * @description `Some(vec![])` for an analyzed SDR file; `None` when a release title
+             *     carried no HDR token so the upgrade comparator neutralizes the dimension.
+             */
+            hdr_tokens?: string[] | null;
+            media_type: components["schemas"]["MediaType"];
+            resolution?: string | null;
+            source?: string | null;
+            video_codec?: string | null;
+        };
         /** @description A cast member (`CastMember`). */
         CastMember: {
             character?: string | null;
@@ -2606,6 +2784,23 @@ export interface components {
             /** @description `private` or `shared`. */
             visibility: string;
         };
+        /** @description Per-dimension component scores returned by [`score_media_file`]. */
+        ComponentScores: {
+            /** Format: double */
+            audio_channels: number;
+            /** Format: double */
+            audio_codec: number;
+            /** Format: double */
+            file_size: number;
+            /** Format: double */
+            hdr: number;
+            /** Format: double */
+            resolution: number;
+            /** Format: double */
+            source: number;
+            /** Format: double */
+            video_codec: number;
+        };
         /** @description `PUT /config` body; absent fields are left alone. */
         ConfigUpdate: {
             direct_urls?: string[] | null;
@@ -2688,6 +2883,44 @@ export interface components {
             job?: string | null;
             name?: string | null;
             profile_path?: string | null;
+        };
+        /** @description Input for creating an operator-defined custom format. */
+        CustomFormatInput: {
+            description?: string | null;
+            name: string;
+            patterns: string[];
+            slug?: string | null;
+        };
+        /** @description Input for updating a custom format or overriding a built-in format. */
+        CustomFormatPatch: {
+            description?: string | null;
+            name?: string | null;
+            patterns?: string[] | null;
+        };
+        /**
+         * @description Result of scoring a release title against a profile's custom formats
+         *     (`Matcher.score_title/2`).
+         */
+        CustomFormatScoreResult: {
+            matched: string[];
+            matched_details: components["schemas"]["MatchedFormatDetail"][];
+            reject: boolean;
+            /** Format: int32 */
+            score: number;
+        };
+        /** @description Resolved custom format (built-in, overridden built-in, or operator-created). */
+        CustomFormatView: {
+            builtin: boolean;
+            description?: string | null;
+            /**
+             * Format: uuid
+             * @description Database row id (`None` for an un-overridden built-in format).
+             */
+            id?: string | null;
+            name: string;
+            overridden: boolean;
+            patterns: string[];
+            slug: string;
         };
         /** @description The dashboard's live state. */
         Dashboard: {
@@ -2960,6 +3193,11 @@ export interface components {
             id?: number | null;
             name?: string | null;
         };
+        /**
+         * @description Canonical HDR base formats (`Mydia.Library.Hdr.base()`).
+         * @enum {string}
+         */
+        HdrBase: "hdr10" | "hdr10_plus" | "hlg";
         /** @description Liveness probe response. */
         Health: {
             status: string;
@@ -3660,6 +3898,14 @@ export interface components {
             /** @description Username or email. */
             username: string;
         };
+        /** @description One matched custom format in [`CustomFormatScoreResult`]. */
+        MatchedFormatDetail: {
+            name: string;
+            reject: boolean;
+            /** Format: int32 */
+            score: number;
+            slug: string;
+        };
         /**
          * @description Movie or TV show (`:movie | :tv_show`).
          * @enum {string}
@@ -3722,6 +3968,11 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /**
+         * @description Whether the scored media item is a movie or an episode.
+         * @enum {string}
+         */
+        MediaType: "movie" | "episode";
         /** @description A suspect file and why: `wrong_episode` or `unbound`. */
         MisfiledFile: {
             file: components["schemas"]["DuplicateFile"];
@@ -3770,6 +4021,24 @@ export interface components {
             mode: string;
             unit?: string | null;
         };
+        /** @description Quality attributes parsed from an indexer release title or filename. */
+        ParsedQuality: {
+            audio?: string | null;
+            codec?: string | null;
+            dolby_vision: boolean;
+            hdr_format?: null | components["schemas"]["HdrBase"];
+            proper: boolean;
+            repack: boolean;
+            resolution?: string | null;
+            source?: string | null;
+        };
+        /** @description Parsed release quality metadata plus derived `TRaSH` score and cam-tier flag. */
+        ParsedQualitySummary: components["schemas"]["ParsedQuality"] & {
+            effective_resolution: string;
+            is_cam_tier: boolean;
+            /** Format: int32 */
+            trash_score: number;
+        };
         /** @enum {string} */
         PasswordMode: "custom" | "random";
         /** @enum {string} */
@@ -3778,6 +4047,22 @@ export interface components {
             current_password: string;
             password: string;
             password_confirmation: string;
+        };
+        /** @description Status of testing one regex pattern against a sample release title. */
+        PatternMatchStatus: {
+            /** @enum {string} */
+            status: "match";
+        } | {
+            /** @enum {string} */
+            status: "miss";
+        } | {
+            message: string;
+            /** @enum {string} */
+            status: "error";
+        };
+        /** @description Result for one pattern tested against a release title. */
+        PatternTestResult: components["schemas"]["PatternMatchStatus"] & {
+            pattern: string;
         };
         /** @description Pin options. */
         PinBody: {
@@ -3898,6 +4183,13 @@ export interface components {
             /** @description The rules as they would be stored. */
             rules: Record<string, never>;
         };
+        /** @description One custom format score assignment attached to a quality profile. */
+        ProfileFormatScore: {
+            format_slug: string;
+            reject: boolean;
+            /** Format: int32 */
+            score: number;
+        };
         /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
         ProfileRequest: {
             avatar_url?: string | null;
@@ -3910,6 +4202,101 @@ export interface components {
         Provider: "tmdb" | "tvdb";
         PurgeOutcome: {
             label: string;
+        };
+        /** @description The kernel error shape, for the `OpenAPI` document. */
+        QualityErrorBody: {
+            error: components["schemas"]["QualityErrorDetail"];
+        };
+        QualityErrorDetail: {
+            code: string;
+            message: string;
+        };
+        /** @description Input for creating a new quality profile. */
+        QualityProfileInput: {
+            description?: string | null;
+            /** Format: int32 */
+            grab_delay_hours?: number | null;
+            /** Format: int32 */
+            min_upgrade_margin?: number | null;
+            name: string;
+            quality_standards: components["schemas"]["QualityStandards"];
+            /** Format: int32 */
+            upgrade_until_score?: number | null;
+            upgrades_allowed?: boolean | null;
+        };
+        /** @description Partial update for an existing quality profile. */
+        QualityProfilePatch: {
+            description?: string | null;
+            /** Format: int32 */
+            grab_delay_hours?: number | null;
+            /** Format: int32 */
+            min_upgrade_margin?: number | null;
+            name?: string | null;
+            quality_standards?: null | components["schemas"]["QualityStandards"];
+            /** Format: int32 */
+            upgrade_until_score?: number | null;
+            upgrades_allowed?: boolean | null;
+        };
+        /** @description Quality profile representation returned by [`QualityService`] and the REST API. */
+        QualityProfileView: {
+            custom_format_scores: components["schemas"]["ProfileFormatScore"][];
+            description?: string | null;
+            /** Format: int32 */
+            grab_delay_hours: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            is_default: boolean;
+            is_system: boolean;
+            /** Format: date-time */
+            last_synced_at?: string | null;
+            /** Format: int32 */
+            min_upgrade_margin: number;
+            name: string;
+            quality_standards?: null | components["schemas"]["QualityStandards"];
+            source_url?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            upgrade_until_score: number;
+            upgrades_allowed: boolean;
+            /** Format: int32 */
+            version: number;
+        };
+        /**
+         * @description Result of scoring canonical attributes against a profile's standards
+         *     (`QualityProfile.score_media_file/2`).
+         */
+        QualityScoreResult: {
+            breakdown: components["schemas"]["ComponentScores"];
+            /** Format: double */
+            score: number;
+            violations: string[];
+        };
+        /** @description Per-profile quality standards stored as JSON in `quality_profiles.quality_standards`. */
+        QualityStandards: {
+            /** Format: int64 */
+            episode_max_size_mb?: number | null;
+            /** Format: int64 */
+            episode_min_size_mb?: number | null;
+            excluded_sources?: string[] | null;
+            freeleech_preference?: string | null;
+            hdr_formats?: string[] | null;
+            max_resolution?: string | null;
+            /** Format: double */
+            min_ratio?: number | null;
+            min_resolution?: string | null;
+            /** Format: int64 */
+            movie_max_size_mb?: number | null;
+            /** Format: int64 */
+            movie_min_size_mb?: number | null;
+            preferred_audio_channels?: string[] | null;
+            preferred_audio_codecs?: string[] | null;
+            preferred_resolutions?: string[] | null;
+            preferred_sources?: string[] | null;
+            preferred_video_codecs?: string[] | null;
+            require_hdr?: boolean | null;
         };
         /** @description One play. */
         RecentPlay: {
@@ -4020,6 +4407,30 @@ export interface components {
         };
         /** @enum {string} */
         ScopeBody: "library" | "player";
+        /** @description Request to score a release name (and optionally test raw regex patterns). */
+        ScoreReleaseRequest: {
+            /** Format: int32 */
+            episode_count?: number | null;
+            is_season_pack?: boolean | null;
+            media_type?: null | components["schemas"]["MediaType"];
+            patterns?: string[] | null;
+            /** Format: uuid */
+            profile_id?: string | null;
+            release_name: string;
+            /** Format: int64 */
+            size_bytes?: number | null;
+        };
+        /** @description Response from scoring a release name. */
+        ScoreReleaseResponse: {
+            canonical: components["schemas"]["CanonicalAttrs"];
+            custom_formats: components["schemas"]["CustomFormatScoreResult"];
+            limit_violation?: string | null;
+            parsed: components["schemas"]["ParsedQualitySummary"];
+            pattern_results?: components["schemas"]["PatternTestResult"][] | null;
+            quality_score?: null | components["schemas"]["QualityScoreResult"];
+            rejected: boolean;
+            release_name: string;
+        };
         /** @description A search or list hit (`SearchResult`). */
         SearchResult: {
             backdrop_path?: string | null;
@@ -4136,6 +4547,10 @@ export interface components {
         };
         SetDefaultLibraryRequest: {
             kind: components["schemas"]["DefaultKind"];
+        };
+        /** @description Request body for `PUT /profiles/{id}/scores`. */
+        SetProfileScoresRequest: {
+            scores: components["schemas"]["ProfileFormatScore"][];
         };
         /**
          * @description How a setting is edited.
@@ -4550,6 +4965,70 @@ export interface components {
             published_at?: string | null;
             site?: string | null;
             type?: string | null;
+        };
+        /** @description Result of a live Gluetun connectivity check (`POST /api/v1/vpn/test`). */
+        VpnConnectivityTest: {
+            /**
+             * Format: int32
+             * @description Forwarded port reported by Gluetun when port forwarding is active.
+             */
+            forwarded_port?: number | null;
+            /**
+             * Format: int64
+             * @description Round-trip duration in milliseconds.
+             */
+            latency_ms: number;
+            /** @description True when Gluetun is reachable and the tunnel status is `"running"`. */
+            ok: boolean;
+            /** @description Loopback HTTP proxy URL when enabled. */
+            proxy_url?: string | null;
+            /** @description Public IP reported by Gluetun when connected. */
+            public_ip?: string | null;
+            /** @description Tunnel status reported by Gluetun. */
+            tunnel_status: string;
+        };
+        /** @description Result of cycling the Gluetun tunnel (`POST /api/v1/vpn/restart`). */
+        VpnRestartResult: {
+            /** @description True once Gluetun accepted the stop and start cycle. */
+            restarted: boolean;
+            /** @description Tunnel status reported after restarting. */
+            tunnel_status: string;
+        };
+        /** @description Current configuration and live Gluetun tunnel status. */
+        VpnStatus: {
+            /** @description Whether Gluetun reports the tunnel as `running`. */
+            connected: boolean;
+            /**
+             * Format: int32
+             * @description Configured Gluetun control server port.
+             */
+            control_port: number;
+            /** @description Whether the built-in VPN is enabled. */
+            enabled: boolean;
+            /** @description Diagnostic message if Gluetun could not be queried. */
+            error?: string | null;
+            /**
+             * Format: int32
+             * @description Forwarded port reported by Gluetun when port forwarding is active.
+             */
+            forwarded_port?: number | null;
+            /** @description Whether port forwarding is enabled in configuration. */
+            port_forwarding: boolean;
+            /** @description Normalized VPN service provider, if configured. */
+            provider?: string | null;
+            /**
+             * Format: int32
+             * @description Configured Gluetun HTTP proxy port.
+             */
+            proxy_port: number;
+            /** @description Loopback HTTP proxy URL (`http://127.0.0.1:<proxy_port>`) when enabled. */
+            proxy_url?: string | null;
+            /** @description Public IP reported by Gluetun when connected. */
+            public_ip?: string | null;
+            /** @description Tunnel state (`"off"`, `"running"`, `"stopped"`, `"unreachable"`, ...). */
+            tunnel_status: string;
+            /** @description Normalized VPN protocol (`"openvpn"` or `"wireguard"`), if configured. */
+            vpn_type?: string | null;
         };
     };
     responses: never;
@@ -8664,6 +9143,602 @@ export interface operations {
             };
         };
     };
+    quality_list_custom_formats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom formats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFormatView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_create_custom_format: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFormatInput"];
+            };
+        };
+        responses: {
+            /** @description Created custom format */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFormatView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_get_custom_format: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Custom format UUID or slug */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom format */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFormatView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Custom format not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_delete_custom_format: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Custom format UUID or slug */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted or reset */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Custom format not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description Built-in format cannot be deleted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_update_custom_format: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Custom format UUID or slug */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFormatPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated custom format */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomFormatView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Custom format not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_list_profiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quality profiles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_create_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityProfileInput"];
+            };
+        };
+        responses: {
+            /** @description Created quality profile */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_get_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Quality profile id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Quality profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quality profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_delete_profile: {
+        parameters: {
+            query?: {
+                /** @description Force deletion even when the profile is assigned to media items. */
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Quality profile id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quality profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description Quality profile is in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_update_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Quality profile id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityProfilePatch"];
+            };
+        };
+        responses: {
+            /** @description Updated quality profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quality profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_set_profile_scores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Quality profile id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetProfileScoresRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated quality profile with new scores */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfileView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quality profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
+    quality_score_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoreReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Parsed quality and score breakdown */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoreReleaseResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Quality profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityErrorBody"];
+                };
+            };
+        };
+    };
     remote_access_create_claim: {
         parameters: {
             query?: never;
@@ -10128,6 +11203,122 @@ export interface operations {
             };
             /** @description Not an admin */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vpn_restart_tunnel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tunnel restarted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VpnRestartResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VPN disabled or Gluetun unreachable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vpn_get_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description VPN status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VpnStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    vpn_test_connectivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connectivity check result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VpnConnectivityTest"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VPN disabled or Gluetun unreachable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

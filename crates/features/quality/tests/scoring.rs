@@ -1,0 +1,417 @@
+//! Domain tests for release quality parsing, source detection precision,
+//! canonical attribute normalization, profile standards validation/scoring,
+//! upgrade comparison, profile limits, and custom format pattern matching.
+#![allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::too_many_lines,
+    reason = "test: assertions must fail loudly with exact values"
+)]
+
+use mydia_quality::attrs::{
+    HdrBase, HdrInfo, MediaFileInput, MediaType, from_media_file, from_quality,
+};
+use mydia_quality::comparator::{
+    ComparatorProfile, UpgradeVerdict, check_upgrade, clears_margin, is_below_cutoff,
+    profile_limit_violation, score_file,
+};
+use mydia_quality::custom_formats::{
+    CompiledFormat, PatternMatchStatus, compile_pattern, compile_patterns, score_title, slugify,
+    test_patterns, validate_patterns,
+};
+use mydia_quality::parser::{effective_resolution, parse_release_quality, quality_score};
+use mydia_quality::sources;
+use mydia_quality::standards::{QualityStandards, score_media_file};
+
+fn s(items: &[&str]) -> Vec<String> {
+    items.iter().map(|v| (*v).to_owned()).collect()
+}
+
+#[test]
+fn parses_release_quality_and_trash_score() {
+    let q1 = parse_release_quality("Movie.Name.2023.1080p.BluRay.x264.DTS-Group");
+    assert_eq!(q1.resolution.as_deref(), Some("1080p"));
+    assert_eq!(q1.source.as_deref(), Some("BluRay"));
+    assert_eq!(q1.codec.as_deref(), Some("x264"));
+    assert_eq!(q1.audio.as_deref(), Some("DTS"));
+    assert_eq!(q1.hdr_format, None);
+    assert!(!q1.dolby_vision);
+    assert!(!q1.proper);
+    assert!(!q1.repack);
+    assert_eq!(quality_score(&q1), 800 + 450 + 100 + 100);
+
+    let q2 = parse_release_quality("Show.S01E01.2160p.WEB-DL.DDP5.1.HDR.H.265-Group");
+    assert_eq!(q2.resolution.as_deref(), Some("2160p"));
+    assert_eq!(q2.source.as_deref(), Some("WEB-DL"));
+    assert_eq!(q2.codec.as_deref(), Some("H.265"));
+    assert_eq!(q2.audio.as_deref(), Some("DD+ 5.1"));
+    assert_eq!(q2.hdr_format, Some(HdrBase::Hdr10));
+    assert!(!q2.dolby_vision);
+
+    let q3 = parse_release_quality(
+        "Movie.2026.2160p.REMUX.TrueHD.Atmos.7.1.DV.HDR10+.HEVC.PROPER.REPACK-GRP",
+    );
+    assert_eq!(q3.resolution.as_deref(), Some("2160p"));
+    assert_eq!(q3.source.as_deref(), Some("REMUX"));
+    assert_eq!(q3.codec.as_deref(), Some("H.265"));
+    assert_eq!(q3.audio.as_deref(), Some("TrueHD Atmos 7.1"));
+    assert_eq!(q3.hdr_format, Some(HdrBase::Hdr10Plus));
+    assert!(q3.dolby_vision);
+    assert!(q3.proper);
+    assert!(q3.repack);
+}
+
+#[test]
+fn untagged_release_effective_resolution_is_360p() {
+    let q = parse_release_quality("Movie.XviD-AFG");
+    assert_eq!(q.resolution, None);
+    assert_eq!(q.codec.as_deref(), Some("XviD"));
+    assert_eq!(effective_resolution(Some(&q)), "360p");
+    assert_eq!(effective_resolution(None), "360p");
+}
+
+#[test]
+fn source_detection_cam_tier_precision_rules() {
+    // Ordinary words containing cam-tier substrings never match.
+    assert_eq!(
+        sources::detect("Ghosts.2026.1080p.WEB-DL"),
+        Some("WEB-DL".into())
+    );
+    assert_eq!(
+        sources::detect("Watchmen.2026.1080p.WEB-DL"),
+        Some("WEB-DL".into())
+    );
+    assert_eq!(sources::detect("Scream.2026.1080p.x264"), None);
+
+    // Lowercase short forms are not tags.
+    assert_eq!(sources::detect("Movie.2026.1080p.ts.x264"), None);
+    assert_eq!(sources::detect("Movie.2026.1080p.cam.x264"), None);
+
+    // Trailing -TS is a release group, not Telesync.
+    assert_eq!(sources::detect("Movie.2026.1080p.x264-TS"), None);
+
+    // First word of title is title zone.
+    assert_eq!(sources::detect("Ts.Marlow.2026.1080p.x264"), None);
+
+    // Episode title word `Cam` is lowercase.
+    assert_eq!(
+        sources::detect("Show.S02E03.Cam.and.Mitch.1080p.WEB-DL"),
+        Some("WEB-DL".into())
+    );
+
+    // Explicit BluRay outranks cam-tier elsewhere in the name.
+    assert_eq!(
+        sources::detect("Movie.2026.1080p.BluRay.TS.x264"),
+        Some("BluRay".into())
+    );
+
+    // Explicit cam-tier detections.
+    assert_eq!(
+        sources::detect("Movie.2026.1080p.TELESYNC.x264"),
+        Some("Telesync".into())
+    );
+    assert_eq!(
+        sources::detect("Movie.2026.1080p.HDTS.x264"),
+        Some("Telesync".into())
+    );
+    assert_eq!(
+        sources::detect("Movie.2026.1080p.HDCAM.x264"),
+        Some("CAM".into())
+    );
+    assert_eq!(
+        sources::detect("Movie.2026.1080p.CAM.x264"),
+        Some("CAM".into())
+    );
+    assert!(sources::is_cam_tier(Some("Telesync")));
+    assert!(!sources::is_cam_tier(Some("BluRay")));
+    assert!(!sources::is_cam_tier(None));
+}
+
+#[test]
+fn attrs_normalizes_media_files_and_releases_consistently() {
+    let file = MediaFileInput {
+        resolution: Some("4K".to_owned()),
+        codec: Some("HEVC (Main 10)".to_owned()),
+        audio_codec: Some("truehd".to_owned()),
+        audio_codec_raw: Some("TrueHD Atmos 7.1".to_owned()),
+        hdr_format: Some(HdrBase::Hdr10),
+        dolby_vision_profile: Some(8),
+        dolby_vision_bl_compat_id: Some(1),
+        source_metadata: Some("BDRip".to_owned()),
+        relative_path: None,
+        size_bytes: Some(10 * 1024 * 1024 * 1024),
+        analyzed: true,
+    };
+
+    let attrs = from_media_file(&file, MediaType::Movie);
+    assert_eq!(attrs.resolution.as_deref(), Some("2160p"));
+    assert_eq!(attrs.video_codec.as_deref(), Some("h265"));
+    assert_eq!(attrs.audio_codec.as_deref(), Some("atmos"));
+    assert_eq!(attrs.audio_channels.as_deref(), Some("7.1"));
+    assert_eq!(
+        attrs.hdr_tokens,
+        Some(vec!["dolby_vision".to_owned(), "hdr10".to_owned()])
+    );
+    assert_eq!(attrs.source.as_deref(), Some("BluRay"));
+    assert_eq!(attrs.file_size_mb, Some(10240));
+
+    // Cam-tier fallback from relative_path when source_metadata is absent.
+    let cam_file = MediaFileInput {
+        resolution: Some("1080p".to_owned()),
+        codec: Some("h264".to_owned()),
+        relative_path: Some("Movie.2026.HDTS.x264.mkv".to_owned()),
+        analyzed: true,
+        ..MediaFileInput::default()
+    };
+    let cam_attrs = from_media_file(&cam_file, MediaType::Movie);
+    assert_eq!(cam_attrs.source.as_deref(), Some("Telesync"));
+    assert_eq!(cam_attrs.hdr_tokens, Some(vec![])); // analyzed SDR -> empty vec, not None
+
+    // Release without HDR token yields hdr_tokens = None (so comparator neutralizes it).
+    let rel = parse_release_quality("Movie.2026.1080p.BluRay.Atmos.5.1.x265-GRP");
+    let rel_attrs = from_quality(&rel, Some(4 * 1024 * 1024 * 1024), MediaType::Movie);
+    assert_eq!(rel_attrs.hdr_tokens, None);
+    // Bare Atmos in a release title has unknown audio_codec (not TrueHD Atmos).
+    assert_eq!(rel_attrs.audio_codec, None);
+    assert_eq!(rel_attrs.audio_channels, None);
+
+    // Pre-parsed Quality with "Atmos 5.1" drops codec but keeps channels.
+    let atmos_q = mydia_quality::ParsedQuality {
+        audio: Some("Atmos 5.1".to_owned()),
+        ..mydia_quality::ParsedQuality::default()
+    };
+    let atmos_attrs = from_quality(&atmos_q, None, MediaType::Movie);
+    assert_eq!(atmos_attrs.audio_codec, None);
+    assert_eq!(atmos_attrs.audio_channels.as_deref(), Some("5.1"));
+
+    // HdrInfo display
+    assert_eq!(
+        HdrInfo {
+            base: Some(HdrBase::Hdr10Plus),
+            dv_profile: None,
+            bl_compat_id: None
+        }
+        .display(),
+        Some("HDR10+")
+    );
+}
+
+#[test]
+fn quality_standards_folds_legacy_sources_and_validates() {
+    let mut standards = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        preferred_sources: Some(s(&["BDRip", "WEB-DL", "BRRip"])),
+        excluded_sources: Some(s(&["BDRip", "CAM"])),
+        freeleech_preference: Some("prefer".to_owned()),
+        ..QualityStandards::default()
+    };
+    standards.fold_legacy_sources();
+    assert_eq!(standards.preferred_sources, Some(s(&["BluRay", "WEB-DL"])));
+    assert_eq!(standards.excluded_sources, Some(s(&["CAM"])));
+    assert!(standards.validate().is_ok());
+
+    let empty_res = QualityStandards::default();
+    assert!(
+        empty_res
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("must include at least one preferred resolution")
+    );
+
+    let bad_range = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        min_resolution: Some("2160p".to_owned()),
+        max_resolution: Some("720p".to_owned()),
+        ..QualityStandards::default()
+    };
+    assert!(
+        bad_range
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("cannot be greater than max_resolution")
+    );
+
+    let bad_freeleech = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        freeleech_preference: Some("always".to_owned()),
+        ..QualityStandards::default()
+    };
+    assert!(
+        bad_freeleech
+            .validate()
+            .unwrap_err()
+            .to_string()
+            .contains("freeleech_preference")
+    );
+}
+
+#[test]
+fn scoring_and_upgrade_comparator_behave_like_elixir() {
+    let standards = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p", "2160p"])),
+        min_resolution: Some("720p".to_owned()),
+        max_resolution: Some("2160p".to_owned()),
+        preferred_video_codecs: Some(s(&["hevc", "h264"])),
+        preferred_audio_codecs: Some(s(&["atmos", "truehd", "eac3"])),
+        preferred_audio_channels: Some(s(&["7.1", "5.1"])),
+        preferred_sources: Some(s(&["REMUX", "BluRay", "WEB-DL"])),
+        excluded_sources: Some(s(&["CAM", "Telesync"])),
+        hdr_formats: Some(s(&["dolby_vision", "hdr10"])),
+        movie_min_size_mb: Some(1024),
+        movie_max_size_mb: Some(20480),
+        ..QualityStandards::default()
+    };
+
+    let profile = ComparatorProfile {
+        upgrades_allowed: true,
+        upgrade_until_score: Some(90),
+        min_upgrade_margin: Some(5),
+        quality_standards: Some(standards.clone()),
+    };
+
+    // Unanalyzed file is unscorable and not below cutoff.
+    let unanalyzed = MediaFileInput {
+        analyzed: false,
+        ..MediaFileInput::default()
+    };
+    assert_eq!(score_file(&unanalyzed, &profile, MediaType::Movie), None);
+    assert!(!is_below_cutoff(&unanalyzed, &profile, MediaType::Movie));
+
+    // Low quality 720p h264 file is below cutoff and gets upgraded by 1080p HEVC BluRay.
+    let current_file = MediaFileInput {
+        resolution: Some("720p".to_owned()),
+        codec: Some("h264".to_owned()),
+        audio_codec_raw: Some("DD+ 5.1".to_owned()),
+        size_bytes: Some(3 * 1024 * 1024 * 1024),
+        analyzed: true,
+        ..MediaFileInput::default()
+    };
+    let current_score = score_file(&current_file, &profile, MediaType::Movie).unwrap();
+    assert!(current_score < 90.0, "expected < 90, got {current_score}");
+    assert!(is_below_cutoff(&current_file, &profile, MediaType::Movie));
+
+    let candidate = parse_release_quality("Movie.2026.1080p.BluRay.DDP5.1.x265-GRP");
+    match check_upgrade(
+        &current_file,
+        &candidate,
+        Some(8 * 1024 * 1024 * 1024),
+        &profile,
+        MediaType::Movie,
+    ) {
+        UpgradeVerdict::Upgrade {
+            current,
+            candidate,
+            delta,
+        } => {
+            assert_eq!(current, current_score);
+            assert!(candidate > current);
+            assert!(delta >= 5.0);
+        }
+        other => panic!("expected Upgrade, got {other:?}"),
+    }
+
+    // Identical release has delta 0.0 and is rejected even when min_upgrade_margin is 0.
+    let zero_margin_profile = ComparatorProfile {
+        min_upgrade_margin: Some(0),
+        ..profile.clone()
+    };
+    assert!(!clears_margin(0.0, &zero_margin_profile));
+    assert!(clears_margin(0.1, &zero_margin_profile));
+
+    // Excluded source causes a violation and score 0.0.
+    let cam_file = MediaFileInput {
+        resolution: Some("1080p".to_owned()),
+        codec: Some("h264".to_owned()),
+        relative_path: Some("Movie.2026.1080p.TELESYNC.mkv".to_owned()),
+        analyzed: true,
+        ..MediaFileInput::default()
+    };
+    let cam_attrs = from_media_file(&cam_file, MediaType::Movie);
+    let cam_res = score_media_file(Some(&standards), &cam_attrs);
+    assert_eq!(cam_res.score, 0.0);
+    assert!(!cam_res.violations.is_empty());
+
+    // Profile limits: untagged release assumes 360p -> violates min_resolution 720p.
+    let untagged = parse_release_quality("Movie.XviD-AFG");
+    let limit = profile_limit_violation(
+        Some(&untagged),
+        None,
+        None,
+        false,
+        &standards,
+        MediaType::Movie,
+    );
+    assert!(
+        limit
+            .as_deref()
+            .is_some_and(|m| m.starts_with("resolution_below_minimum: 360p (assumed"))
+    );
+
+    // Season pack per-episode sizing: 10 GB pack / 10 episodes = 1024 MB per episode -> within 1024..20480.
+    let ep_standards = QualityStandards {
+        preferred_resolutions: Some(s(&["1080p"])),
+        episode_min_size_mb: Some(500),
+        episode_max_size_mb: Some(2000),
+        ..QualityStandards::default()
+    };
+    let pack = parse_release_quality("Show.S01.1080p.WEB-DL.x265-GRP");
+    assert_eq!(
+        profile_limit_violation(
+            Some(&pack),
+            Some(10 * 1_048_576 * 1024),
+            Some(10),
+            true,
+            &ep_standards,
+            MediaType::Episode,
+        ),
+        None
+    );
+}
+
+#[test]
+fn custom_formats_slugify_validate_and_score() {
+    assert_eq!(slugify("French VFF!"), "french-vff");
+    assert_eq!(slugify("  1080p / x265  "), "1080p-x265");
+
+    assert!(validate_patterns(&[]).is_err());
+    assert!(validate_patterns(&[r"[invalid".to_owned()]).is_err());
+    assert!(validate_patterns(&[r"\bVFF\b".to_owned()]).is_ok());
+
+    let formats = vec![
+        CompiledFormat {
+            slug: "lang-vff".to_owned(),
+            name: "VFF".to_owned(),
+            score: 150,
+            reject: false,
+            patterns: compile_patterns(&s(&[r"\bVFF\b", r"\bTRUEFRENCH\b"])).unwrap(),
+        },
+        CompiledFormat {
+            slug: "lang-vostfr".to_owned(),
+            name: "VOSTFR".to_owned(),
+            score: 500,
+            reject: true,
+            patterns: vec![compile_pattern(r"\bVOSTFR\b").unwrap()],
+        },
+    ];
+
+    let ok_res = score_title("Film.2024.TrueFrench.1080p.WEB-DL", &formats);
+    assert_eq!(ok_res.score, 150);
+    assert!(!ok_res.reject);
+    assert_eq!(ok_res.matched, vec!["VFF"]);
+
+    // Rejecting format contributes 0 score even when score field is non-zero.
+    let rej_res = score_title("Film.2024.VFF.VOSTFR.1080p", &formats);
+    assert_eq!(rej_res.score, 150);
+    assert!(rej_res.reject);
+    assert_eq!(rej_res.matched, vec!["VFF", "VOSTFR"]);
+
+    let pat_res = test_patterns(&s(&[r"\bVFF\b", r"\bVOSTFR\b", r"[bad"]), "Film.2024.VFF");
+    assert_eq!(pat_res[0].result, PatternMatchStatus::Match);
+    assert_eq!(pat_res[1].result, PatternMatchStatus::Miss);
+    assert!(matches!(
+        pat_res[2].result,
+        PatternMatchStatus::Error { .. }
+    ));
+}
