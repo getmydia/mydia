@@ -179,14 +179,11 @@ fn prefers_html(accept: Option<&HeaderValue>) -> bool {
     false
 }
 
-/// Where `MetadataRelay.IngestRejection.record_parser_error/2` hooks in: the
-/// error renderer counts and logs a refused JSON body (`not_json`,
-/// `too_large`). Task 15 fills this in.
-fn record_parser_error(
-    _state: &AppState,
-    _parts: &axum::http::request::Parts,
-    _error: ParserError,
-) {
+/// `MetadataRelay.IngestRejection.record_parser_error/2`, which the error
+/// renderer runs: counts and logs a refused JSON body (`not_json`,
+/// `too_large`).
+fn record_parser_error(state: &AppState, parts: &axum::http::request::Parts, error: ParserError) {
+    crate::ingest_rejection::record_parser_error(state, parts, error);
 }
 
 /// `Plug.Parsers` (endpoint options) and `Plug.MethodOverride`.

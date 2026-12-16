@@ -19,6 +19,7 @@ use mydia_relay::jobs::Jobs;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
 use mydia_relay::pairing::Pairing;
+use mydia_relay::player_logs::ReportBudget;
 use mydia_relay::proxy::tvdb_auth::TvdbAuth;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app, db, register_jobs, serve};
@@ -68,6 +69,7 @@ async fn main() {
         upstreams.tvdb.clone(),
         clock.clone(),
     ));
+    let report_budget = Arc::new(ReportBudget::new(config.player_logs_report_budget_bytes));
     let state = AppState {
         config: Arc::new(config),
         db,
@@ -79,6 +81,7 @@ async fn main() {
         metrics: Arc::new(Metrics::new()),
         rate_limiter: Arc::new(RateLimiter::new()),
         tvdb_auth,
+        report_budget,
     };
 
     // `TVDB.Auth` logs in as it starts; a failure stops the application.

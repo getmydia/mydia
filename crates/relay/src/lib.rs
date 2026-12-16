@@ -5,10 +5,12 @@ pub mod cache;
 pub mod client_config;
 pub mod config;
 pub mod db;
+pub mod ingest_rejection;
 pub mod inspect;
 pub mod jobs;
 pub mod ops;
 pub mod pairing;
+pub mod player_logs;
 pub mod proxy;
 pub mod state;
 pub mod subtitles;
@@ -43,6 +45,7 @@ pub fn api_routes() -> Router<AppState> {
         .merge(proxy::router())
         .merge(subtitles::routes())
         .merge(pairing::routes())
+        .merge(player_logs::routes())
     // Area routes (Tasks 13-21): `.merge(<area>::routes())`.
 }
 

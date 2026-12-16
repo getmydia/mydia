@@ -26,6 +26,7 @@ use mydia_relay::config::Config;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
 use mydia_relay::pairing::Pairing;
+use mydia_relay::player_logs::ReportBudget;
 use mydia_relay::proxy::tvdb_auth::TvdbAuth;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app_with_api_routes, db};
@@ -223,6 +224,7 @@ impl TestRelay {
             upstreams.tvdb.clone(),
             clock.clone(),
         ));
+        let report_budget = Arc::new(ReportBudget::new(config.player_logs_report_budget_bytes));
         let state = AppState {
             config: Arc::new(config),
             db,
@@ -234,6 +236,7 @@ impl TestRelay {
             metrics: Arc::new(Metrics::new()),
             rate_limiter: Arc::new(RateLimiter::new()),
             tvdb_auth,
+            report_budget,
         };
         let app = build_app_with_api_routes(state.clone(), routes);
         TestRelay {

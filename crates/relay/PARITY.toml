@@ -26,7 +26,13 @@ status = "todo"
 
 [[entry]]
 id = "job:report_budget_reset"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::player_logs_ingest::report_budget_resets_on_a_new_utc_day",
+    "mydia-relay::player_logs_ingest::handler_test__a_failed_ingest_releases_the_report_budget_reservation",
+    "mydia-relay::player_logs_ingest::handler_test__concurrent_report_uploads_never_jointly_exceed_the_remaining_budget",
+]
+notes = "Elixir has no reset timer: ReportBudget keeps one (day, bytes) ETS entry per address and an entry from a previous UTC day counts as zero until the next reservation overwrites it. The Rust ReportBudget does the same in memory, so no job is registered; the lazy-reset test is the evidence."
 
 [[entry]]
 id = "job:tvdb_token_refresh"
@@ -680,7 +686,51 @@ evidence = [
 
 [[entry]]
 id = "route:POST /player-logs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::player_logs_ingest::handler_test__a_stream_batch_is_stored_and_answered_with_204",
+    "mydia-relay::player_logs_ingest::handler_test__a_report_is_answered_with_201_and_its_code",
+    "mydia-relay::player_logs_ingest::handler_test__a_body_over_1_mb_compressed_is_413",
+    "mydia-relay::player_logs_ingest::handler_test__a_body_that_inflates_past_8_mb_is_413",
+    "mydia-relay::player_logs_ingest::handler_test__a_bad_meta_line_bad_gzip_or_no_records_is_400",
+    "mydia-relay::player_logs_ingest::handler_test__an_unknown_report_code_is_400",
+    "mydia-relay::player_logs_ingest::handler_test__each_device_gets_30_batches_a_minute",
+    "mydia-relay::player_logs_ingest::handler_test__each_address_gets_120_batches_a_minute_before_anything_is_decompressed",
+    "mydia-relay::player_logs_ingest::handler_test__the_daily_quota_answers_429_with_retry_after_until_midnight_utc",
+    "mydia-relay::player_logs_ingest::handler_test__a_report_over_the_per_address_daily_budget_is_rejected_with_429_and_retry_after",
+    "mydia-relay::player_logs_ingest::handler_test__the_report_budget_is_shared_across_devices_behind_the_same_address",
+    "mydia-relay::player_logs_ingest::handler_test__stream_batches_are_not_limited_by_the_report_budget",
+    "mydia-relay::player_logs_ingest::handler_test__a_batch_that_fails_validation_is_not_charged_against_the_report_budget",
+    "mydia-relay::player_logs_ingest::handler_test__concurrent_report_uploads_never_jointly_exceed_the_remaining_budget",
+    "mydia-relay::player_logs_ingest::handler_test__a_failed_ingest_releases_the_report_budget_reservation",
+    "mydia-relay::player_logs_ingest::ingest_test__decodes_the_meta_line_and_every_valid_record",
+    "mydia-relay::player_logs_ingest::ingest_test__drops_records_that_do_not_validate_and_counts_them",
+    "mydia-relay::player_logs_ingest::ingest_test__drops_records_whose_t_is_outside_the_sane_epoch_millisecond_range",
+    "mydia-relay::player_logs_ingest::ingest_test__fills_in_defaults_and_caps_long_fields",
+    "mydia-relay::player_logs_ingest::ingest_test__rejects_a_body_whose_meta_line_is_missing_or_malformed",
+    "mydia-relay::player_logs_ingest::ingest_test__accepts_a_report_follow_up_code",
+    "mydia-relay::player_logs_ingest::ingest_test__rejects_a_body_with_no_valid_records",
+    "mydia-relay::player_logs_ingest::ingest_test__rejects_a_body_that_is_not_gzip_or_is_truncated",
+    "mydia-relay::player_logs_ingest::ingest_test__stops_decompressing_past_the_limit",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_stream_batch_becomes_one_gzipped_file_and_one_index_row",
+    "mydia-relay::player_logs_ingest::player_logs_test__records_the_device_and_what_it_sent_today",
+    "mydia-relay::player_logs_ingest::player_logs_test__refuses_a_batch_past_the_daily_quota_until_the_next_utc_day",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_report_gets_a_code_and_follow_ups_from_the_same_device_join_it",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_follow_up_is_refused_from_another_device_after_ten_minutes_or_for_an_unknown_code",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_failed_write_leaves_no_index_row_and_refunds_the_quota_charge",
+    "mydia-relay::player_logs_ingest::player_logs_test__two_concurrent_uploads_from_the_same_device_both_count_against_bytes_today",
+    "mydia-relay::player_logs_ingest::player_logs_test__two_concurrent_first_uploads_from_a_brand_new_device_do_not_raise",
+    "mydia-relay::player_logs_ingest::player_logs_test__several_uploads_racing_the_same_near_quota_device_never_push_it_over",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__malformed_json_is_a_400_with_a_json_body_logged_and_counted_as_not_json",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__a_body_over_the_parsers_limit_is_a_413_counted_as_too_large",
+    "mydia-relay::player_logs_ingest::gzip_bomb_is_rejected_within_limit",
+    "mydia-relay::player_logs_ingest::files_land_where_elixir_puts_them",
+    "mydia-relay::player_logs_ingest::elixir_written_chunk_is_readable",
+    "mydia-relay::player_logs_ingest::gunzip_reads_only_the_first_member_and_ignores_trailing_bytes",
+    "mydia-relay::player_logs_ingest::meta_device_id_is_cast_as_ecto_uuid",
+    "mydia-relay::player_logs_ingest::records_are_re_encoded_as_jason_writes_them",
+]
+notes = "Chunk files are gzip with :zlib.gzip's header (level 6, OS byte 3) but miniz_oxide's deflate, so a file's bytes (and its bytes column) can differ from what Elixir would write for the same lines; gunzipped they are equal. The storage-failure log line carries the Rust error text, not inspect of an Erlang posix atom. A batch with more than 32 session IDs lists its sessions JSON in byte order, where Elixir's order past 32 map keys is a hash order. A rejected body's client_ip is the parsed address (Ruling R15)."
 
 [[entry]]
 id = "route:POST /update-check"

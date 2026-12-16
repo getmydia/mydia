@@ -20,3 +20,9 @@ Elixir repo (`MIX_ENV=test`), then removes the worktree.
 
 Timestamps in `elixir.db` and the `schema_migrations`/`error_tracker_meta`
 inserts are the time of generation, so a regeneration changes them.
+
+`player_logs/reports/LOG-S5XPTS/1797431228578-00940083.ndjson.gz` is the file
+that `elixir.db`'s `player_log_chunks` row points at. The generator does not
+keep the log directory, so it was rebuilt with `:zlib.gzip/1` (OTP 28) from
+the two records the row describes, re-encoded as `PlayerLogs.Ingest` writes
+them; its size equals the row's `bytes` (120), which pins the reconstruction.

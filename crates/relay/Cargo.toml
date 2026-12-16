@@ -36,6 +36,7 @@ tokio = { workspace = true, features = ["time", "sync", "net", "signal", "rt-mul
 tower.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+unicode-segmentation.workspace = true
 url.workspace = true
 zip = { workspace = true, features = ["deflate-flate2"] }
 
