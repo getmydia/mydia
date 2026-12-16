@@ -160,6 +160,8 @@ Finishes Phase 1 pages:
 
 **Exit:** a library can be fully managed without automation.
 
+Status (2026-12-16, started while Phase 2's manual check is pending): landed on `main` are the jobs kernel (`mydia-jobs` on `oban_jobs`), `metadata` (relay client, `/discover`, `trendingInLibrary`), `library_api` (the Library GraphQL schema with its SDL gate), `collections` (smart rules, sections, Smart Space, smart `collectionItems`), subtitle providers (`subtitleSearch`, `downloadSubtitle`, `/admin/subtitle-providers`), storage backends (S3 direct play), trash, duplicates, library scanning, file analysis, segment detection and `ThumbnailGeneration`. Next: import and matching (the scanner's `CandidateMatcher` seam over `metadata`, `/import`, `/review`), organization (move, rename, reorganize), the wave-1 slices' jobs and cron on `mydia-jobs` (metadata, collections' Smart Space cleanup, subtitles, trash, the library_api revision clock), the `wip` Library API fields, and a re-scan route. Simplified ports carry `SIMPLIFIED` markers (root `AGENTS.md`, "Simplified code"); `rg SIMPLIFIED` lists them for the sweep.
+
 ## Phase 4: Automation
 
 | Slice | Scope | Pages |
