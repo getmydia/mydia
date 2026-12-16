@@ -13,6 +13,9 @@ use crate::client::{Client, NetError, describe};
 pub enum Method {
     Get,
     Post,
+    Put,
+    Patch,
+    Delete,
 }
 
 /// A request built by the caller: query pairs are appended to the URL,
@@ -99,6 +102,9 @@ impl Client {
         let mut builder = match request.method {
             Method::Get => self.inner.get(url),
             Method::Post => self.inner.post(url),
+            Method::Put => self.inner.put(url),
+            Method::Patch => self.inner.patch(url),
+            Method::Delete => self.inner.delete(url),
         }
         .timeout(request.timeout);
         for (name, value) in &request.headers {
