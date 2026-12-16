@@ -179,9 +179,19 @@ async fn list(
         .map_err(gql_err)?;
     let rows: Vec<Arc<ItemRow>> = models.into_iter().map(ItemRow::new).collect();
 
-    let sort = Sort::from_input(sort);
-    // The watch-state fields need one batched progress lookup; every other
-    // field costs nothing extra.
+    let sorted = sorted_rows(ctx, rows, &Sort::from_input(sort)).await?;
+
+    let first = usize::try_from(first.unwrap_or(DEFAULT_FIRST)).unwrap_or(0);
+    Ok(cursor::paginate(sorted, first, after))
+}
+
+/// `rows` ordered by `sort`. The watch-state fields need one batched
+/// progress lookup; every other field costs nothing extra.
+pub(crate) async fn sorted_rows(
+    ctx: &Context<'_>,
+    rows: Vec<Arc<ItemRow>>,
+    sort: &Sort,
+) -> Result<Vec<Arc<ItemRow>>> {
     let progress = if matches!(sort.field, SortField::LastPlayed | SortField::WatchState) {
         let keys: Vec<ItemKey> = rows.iter().map(|r| ItemKey::Movie(r.model.id.0)).collect();
         let mut by_item = HashMap::new();
@@ -194,10 +204,7 @@ async fn list(
     } else {
         HashMap::new()
     };
-    let sorted = sort_rows(rows, &sort, &progress);
-
-    let first = usize::try_from(first.unwrap_or(DEFAULT_FIRST)).unwrap_or(0);
-    Ok(cursor::paginate(sorted, first, after))
+    Ok(sort_rows(rows, sort, &progress))
 }
 
 /// A `SortInput` with its defaults filled in.
@@ -210,7 +217,7 @@ pub(crate) struct Sort {
 
 impl Sort {
     /// An absent `sort` is `%{field: :title, direction: :asc}`.
-    fn from_input(input: Option<SortInput>) -> Sort {
+    pub(crate) fn from_input(input: Option<SortInput>) -> Sort {
         Sort {
             field: input
                 .as_ref()

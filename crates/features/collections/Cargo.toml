@@ -6,15 +6,23 @@ license.workspace = true
 
 [dependencies]
 async-graphql.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-library = { path = "../library" }
 sea-orm.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
+mydia-config = { path = "../../kernel/config" }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
+mydia-events = { path = "../../kernel/events" }
+serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-uuid.workspace = true
 
 [lints]
 workspace = true

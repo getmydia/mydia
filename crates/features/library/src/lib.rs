@@ -11,6 +11,7 @@ pub mod graphql;
 pub mod home;
 pub mod hooks;
 pub mod ics;
+mod items;
 mod legacy;
 pub mod listing;
 mod ranking;
@@ -22,6 +23,7 @@ pub mod watch;
 
 pub use edits::ItemUpdated;
 pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
+pub use items::poster_url;
 pub use service::{Library, LibraryError};
 
 use axum::Router;

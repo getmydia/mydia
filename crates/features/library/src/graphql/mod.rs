@@ -8,6 +8,8 @@
 //!   `episode`, `seasonEpisodes`).
 //! - `lists`: the `movies` and `tvShows` connections, their sorts and the
 //!   seeded random order.
+//! - `rail`: `arrange` and `rail_items`, for rails other slices build from
+//!   item rows (favorites, a collection's items).
 //! - `search`: `search`, `recentlyAdded`, `trendingInLibrary` and `calendar`.
 //! - `loaders`: the request's `DataLoader`s over library reads and the
 //!   cross-slice hooks (`crate::hooks`).
@@ -21,6 +23,7 @@ mod browse;
 mod files;
 mod lists;
 mod loaders;
+mod rail;
 mod search;
 mod types;
 
@@ -35,6 +38,7 @@ pub use lists::{
     ListsQuery, MovieConnection, MovieEdge, SortDirection, SortField, SortInput, TvShowConnection,
     TvShowEdge,
 };
+pub use rail::{arrange, rail_items};
 pub use search::{
     CalendarEntryKind, CalendarItem, DiscoveryQuery, SearchResult, SearchResultType, SearchResults,
     SearchSection,

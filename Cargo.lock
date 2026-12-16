@@ -3085,10 +3085,18 @@ name = "mydia-collections"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
+ "async-trait",
  "chrono",
+ "mydia-config",
+ "mydia-core",
  "mydia-db",
+ "mydia-events",
+ "mydia-graphql",
  "mydia-http",
+ "mydia-library",
  "sea-orm",
+ "serde_json",
+ "thiserror 2.0.21",
  "tokio",
  "uuid",
 ]
