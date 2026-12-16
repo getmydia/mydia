@@ -228,6 +228,20 @@ mod tests {
                 "general",
             ),
             (
+                "remote_access.enabled",
+                &["ENABLE_REMOTE_ACCESS"],
+                "bool",
+                Some("true"),
+                "remote_access",
+            ),
+            (
+                "remote_access.relay_urls",
+                &["IROH_RELAY_URL"],
+                "list",
+                Some(""),
+                "remote_access",
+            ),
+            (
                 "ui.default_locale",
                 &["DEFAULT_UI_LANGUAGE"],
                 "select",

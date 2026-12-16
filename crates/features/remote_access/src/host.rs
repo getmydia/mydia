@@ -1,0 +1,456 @@
+//! The p2p host (`Mydia.P2p.Server`): the iroh node from `mydia_p2p_core`,
+//! its identity, and the pump that turns its events into status and hands
+//! peer requests to the [`P2pHandler`].
+//!
+//! Identity: the secret key is the raw 32 bytes of the keypair file
+//! (`P2P_KEYPAIR_PATH`, else `$MYDIA_DATA_DIR/p2p_keypair.bin`, else
+//! `priv/data/p2p_keypair.bin`), created only when absent. Paired players
+//! store the node address, so the same file must always give the same node
+//! id; a file of the wrong size is refused rather than replaced.
+
+use std::collections::HashMap;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use mydia_config::Config;
+use mydia_net::Client;
+use mydia_p2p_core::{
+    Event, HlsRequest, HlsResponder, Host, HostConfig, LogLevel, MydiaRequest, MydiaResponse,
+    PeerConnectionType,
+};
+use tokio::sync::Semaphore;
+use tokio::task::JoinHandle;
+
+use crate::direct_urls::{self, DirectUrlSettings};
+
+/// What a peer is told when its request could not be served. Says nothing
+/// on purpose: the peer need not have authenticated (`@opaque_failure`).
+pub const OPAQUE_FAILURE: &str = "Request failed";
+
+/// How long one peer request may run before it is abandoned and answered
+/// with [`OPAQUE_FAILURE`]: under the core's 30 s response timeout, so the
+/// host always gets to answer (`@request_timeout`).
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// Peer requests served at once; more are refused, not queued
+/// (`Mydia.P2p.RequestSupervisor`, two children per request of 512).
+pub const MAX_REQUESTS: usize = 256;
+
+/// HLS streams served at once (`Mydia.P2p.StreamSupervisor`).
+pub const MAX_STREAMS: usize = 256;
+
+/// The peer a request came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peer {
+    /// The peer's node id.
+    pub id: String,
+    /// How this host is connected to it, when known.
+    pub connection_type: Option<PeerConnectionType>,
+}
+
+/// Serves peer requests. Implemented by the p2p request handlers (pairing,
+/// GraphQL, HLS) and installed with [`P2pHost::set_handler`]; with none
+/// installed every request but `Ping` is answered with [`OPAQUE_FAILURE`]
+/// and every stream is aborted.
+#[async_trait]
+pub trait P2pHandler: Send + Sync {
+    /// Answers one request. Runs under [`REQUEST_TIMEOUT`].
+    async fn request(&self, peer: &Peer, request: MydiaRequest) -> MydiaResponse;
+
+    /// Serves one HLS stream through `responder` (header, chunks, then
+    /// finish or abort, all keyed by `stream_id`). Not under a deadline.
+    async fn hls(
+        &self,
+        peer: &Peer,
+        request: HlsRequest,
+        stream_id: String,
+        responder: HlsResponder,
+    );
+}
+
+/// Where the host's identity and socket come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostSettings {
+    pub keypair_path: PathBuf,
+    /// `P2P_BIND_PORT`; `None` picks a random port.
+    pub bind_port: Option<u16>,
+}
+
+impl HostSettings {
+    pub fn from_config(config: &Config) -> Self {
+        let env = |name: &str| {
+            config
+                .env_with_prefix(name)
+                .get(name)
+                .filter(|v| !v.is_empty())
+                .cloned()
+        };
+        let keypair_path = env("P2P_KEYPAIR_PATH").map_or_else(
+            || {
+                PathBuf::from(env("MYDIA_DATA_DIR").unwrap_or_else(|| "priv/data".to_owned()))
+                    .join("p2p_keypair.bin")
+            },
+            PathBuf::from,
+        );
+        let bind_port = env("P2P_BIND_PORT").and_then(|raw| {
+            let port = raw.trim().parse::<u16>().ok();
+            if port.is_none() {
+                tracing::warn!("P2P_BIND_PORT={raw:?} is not a port; using a random one");
+            }
+            port
+        });
+        Self {
+            keypair_path,
+            bind_port,
+        }
+    }
+
+    /// The directory holding the keypair, and the relay list cache.
+    pub fn data_dir(&self) -> &Path {
+        self.keypair_path.parent().unwrap_or_else(|| Path::new("."))
+    }
+}
+
+/// The secret key in `path`, written there first when the file is absent.
+/// A file that is not exactly 32 bytes is an error, never overwritten.
+pub fn load_or_create_keypair(path: &Path) -> io::Result<[u8; 32]> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    match std::fs::read(path) {
+        Ok(bytes) => return to_key(&bytes, path),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        Err(_) => {}
+    }
+    let key = iroh::SecretKey::generate().to_bytes();
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    match options.open(path) {
+        Ok(mut file) => {
+            file.write_all(&key)?;
+            file.sync_all()?;
+            tracing::info!("Generated a new p2p keypair at {}", path.display());
+            Ok(key)
+        }
+        // Another start wrote it first: that one is the identity.
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            to_key(&std::fs::read(path)?, path)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn to_key(bytes: &[u8], path: &Path) -> io::Result<[u8; 32]> {
+    <[u8; 32]>::try_from(bytes).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "{} holds {} bytes, not a 32-byte p2p keypair; refusing to replace it",
+                path.display(),
+                bytes.len()
+            ),
+        )
+    })
+}
+
+/// The `mydia_p2p_core` host configuration: the keypair (loaded or created)
+/// passed as raw bytes, so the core never writes the file itself.
+pub fn host_config(settings: &HostSettings, relay_urls: Vec<String>) -> io::Result<HostConfig> {
+    Ok(HostConfig {
+        relay_urls,
+        bind_port: settings.bind_port,
+        keypair_path: None,
+        keypair_bytes: Some(load_or_create_keypair(&settings.keypair_path)?),
+    })
+}
+
+/// The node id a host started from `config` has: its public key.
+pub fn node_id(config: &HostConfig) -> Option<String> {
+    config
+        .keypair_bytes
+        .map(|bytes| iroh::SecretKey::from_bytes(&bytes).public().to_string())
+}
+
+/// What the pump has learned about the running host.
+#[derive(Debug, Clone, Default)]
+struct Status {
+    running: bool,
+    node_id: Option<String>,
+    /// Set by the `Ready` event, enriched with this machine's addresses.
+    node_addr: Option<String>,
+    relay_connected: bool,
+    peers: HashMap<String, PeerConnectionType>,
+}
+
+/// A snapshot of the host for status displays.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HostSnapshot {
+    pub running: bool,
+    pub node_id: Option<String>,
+    pub node_addr: Option<String>,
+    pub relay_connected: bool,
+    pub connected_peers: usize,
+}
+
+struct Running {
+    host: Arc<Host>,
+    pump: JoinHandle<()>,
+}
+
+/// Starts, stops and reports on the p2p host. One per server.
+pub struct P2pHost {
+    status: Arc<Mutex<Status>>,
+    handler: Arc<RwLock<Option<Arc<dyn P2pHandler>>>>,
+    running: tokio::sync::Mutex<Option<Running>>,
+    net: Client,
+}
+
+impl Default for P2pHost {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl P2pHost {
+    pub fn new() -> Self {
+        Self {
+            status: Arc::default(),
+            handler: Arc::default(),
+            running: tokio::sync::Mutex::new(None),
+            net: Client::direct(),
+        }
+    }
+
+    /// Installs the handler peer requests go to (replacing any before it).
+    pub fn set_handler(&self, handler: Arc<dyn P2pHandler>) {
+        *self.handler.write().unwrap_or_else(PoisonError::into_inner) = Some(handler);
+    }
+
+    /// Starts the host from `config` unless one is running. `direct` says
+    /// which addresses the `Ready` node address is enriched with.
+    pub async fn start(&self, config: HostConfig, direct: DirectUrlSettings) {
+        let mut running = self.running.lock().await;
+        if running.is_some() {
+            return;
+        }
+        let node_id = node_id(&config);
+        let bind_port = config.bind_port;
+        let (host, _) = Host::new(config);
+        let host = Arc::new(host);
+        tracing::info!(
+            "P2P Host started with NodeID: {} ({})",
+            node_id.as_deref().unwrap_or("?"),
+            bind_port.map_or_else(|| "random UDP port".to_owned(), |p| format!("UDP port {p}"))
+        );
+        *lock(&self.status) = Status {
+            running: true,
+            node_id,
+            ..Status::default()
+        };
+        let pump = tokio::spawn(pump(
+            host.clone(),
+            self.status.clone(),
+            self.handler.clone(),
+            self.net.clone(),
+            direct,
+        ));
+        *running = Some(Running { host, pump });
+    }
+
+    /// Stops the host, returning once its endpoint is closed. A no-op when
+    /// none is running.
+    pub async fn stop(&self) {
+        let mut running = self.running.lock().await;
+        if let Some(Running { host, pump }) = running.take() {
+            tracing::info!("P2P Host stopping");
+            pump.abort();
+            host.shutdown().await;
+            *lock(&self.status) = Status::default();
+        }
+    }
+
+    /// The running core host, for callers that dial or stream through it.
+    pub async fn core(&self) -> Option<Arc<Host>> {
+        self.running.lock().await.as_ref().map(|r| r.host.clone())
+    }
+
+    /// What is known about the host right now.
+    pub fn snapshot(&self) -> HostSnapshot {
+        let status = lock(&self.status);
+        HostSnapshot {
+            running: status.running,
+            node_id: status.node_id.clone(),
+            node_addr: status.node_addr.clone(),
+            relay_connected: status.relay_connected,
+            connected_peers: status.peers.len(),
+        }
+    }
+}
+
+/// Reads the host's events until it stops (the task is aborted on stop:
+/// the core's log channel keeps the event channel open).
+async fn pump(
+    host: Arc<Host>,
+    status: Arc<Mutex<Status>>,
+    handler: Arc<RwLock<Option<Arc<dyn P2pHandler>>>>,
+    net: Client,
+    direct: DirectUrlSettings,
+) {
+    let requests = Arc::new(Semaphore::new(MAX_REQUESTS));
+    let streams = Arc::new(Semaphore::new(MAX_STREAMS));
+    let events = host.event_rx.clone();
+    let mut events = events.lock().await;
+    while let Some(event) = events.recv().await {
+        match event {
+            Event::Ready { node_addr } => {
+                tracing::info!("P2P Event: Ready with address");
+                lock(&status).node_addr = Some(node_addr.clone());
+                let (status, net, direct) = (status.clone(), net.clone(), direct.clone());
+                tokio::spawn(async move {
+                    let ips = direct_urls::detect_all_ips(&net, &direct).await;
+                    let enriched = direct_urls::enrich_node_addr(&node_addr, &ips);
+                    let mut status = lock(&status);
+                    if status.node_addr.as_deref() == Some(node_addr.as_str()) {
+                        status.node_addr = Some(enriched);
+                    }
+                });
+            }
+            Event::RelayConnected => {
+                tracing::info!("P2P Event: Relay Connected");
+                lock(&status).relay_connected = true;
+            }
+            Event::Connected {
+                peer_id,
+                connection_type,
+            } => {
+                tracing::info!(
+                    "P2P Event: Peer Connected {peer_id} ({})",
+                    connection_type.as_str()
+                );
+                lock(&status).peers.insert(peer_id, connection_type);
+            }
+            Event::ConnectionTypeChanged {
+                peer_id,
+                connection_type,
+            } => {
+                tracing::info!(
+                    "P2P Event: Connection type changed for {peer_id}: {}",
+                    connection_type.as_str()
+                );
+                lock(&status).peers.insert(peer_id, connection_type);
+            }
+            Event::Disconnected(peer_id) => {
+                tracing::info!("P2P Event: Peer Disconnected {peer_id}");
+                lock(&status).peers.remove(&peer_id);
+            }
+            Event::RequestReceived {
+                peer,
+                request,
+                request_id,
+            } => {
+                let peer = peer_of(&status, peer);
+                let handler = current(&handler);
+                serve_request(&host, &requests, handler, peer, request, request_id);
+            }
+            Event::HlsStreamRequest {
+                peer,
+                request,
+                stream_id,
+            } => {
+                let peer = peer_of(&status, peer);
+                let responder = host.hls_responder();
+                match (current(&handler), streams.clone().try_acquire_owned()) {
+                    (Some(handler), Ok(permit)) => {
+                        tokio::spawn(async move {
+                            handler.hls(&peer, request, stream_id, responder).await;
+                            drop(permit);
+                        });
+                    }
+                    _ => {
+                        tokio::spawn(async move {
+                            let _ = responder.abort(stream_id).await;
+                        });
+                    }
+                }
+            }
+            Event::Log {
+                level,
+                target,
+                message,
+            } => log(level, &target, &message),
+        }
+    }
+}
+
+fn current(handler: &RwLock<Option<Arc<dyn P2pHandler>>>) -> Option<Arc<dyn P2pHandler>> {
+    handler
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+fn peer_of(status: &Mutex<Status>, id: String) -> Peer {
+    let connection_type = lock(status).peers.get(&id).copied();
+    Peer {
+        id,
+        connection_type,
+    }
+}
+
+/// Answers `Ping` at once; anything else goes to the handler under the
+/// request limit and deadline, with [`OPAQUE_FAILURE`] when it cannot run.
+fn serve_request(
+    host: &Arc<Host>,
+    limit: &Arc<Semaphore>,
+    handler: Option<Arc<dyn P2pHandler>>,
+    peer: Peer,
+    request: MydiaRequest,
+    request_id: String,
+) {
+    let host = host.clone();
+    let failure = || MydiaResponse::Error(OPAQUE_FAILURE.to_owned());
+    if request == MydiaRequest::Ping {
+        tokio::spawn(async move { host.send_response(request_id, MydiaResponse::Pong).await });
+        return;
+    }
+    let (Some(handler), Ok(permit)) = (handler, limit.clone().try_acquire_owned()) else {
+        tracing::warn!(
+            "P2P request from {} refused: no handler or too many requests",
+            peer.id
+        );
+        tokio::spawn(async move { host.send_response(request_id, failure()).await });
+        return;
+    };
+    tokio::spawn(async move {
+        let response = tokio::time::timeout(REQUEST_TIMEOUT, handler.request(&peer, request))
+            .await
+            .unwrap_or_else(|_| {
+                tracing::error!("P2P request from {} timed out", peer.id);
+                failure()
+            });
+        drop(permit);
+        if let Err(error) = host.send_response(request_id, response).await {
+            tracing::debug!("P2P response not sent: {error}");
+        }
+    });
+}
+
+fn log(level: LogLevel, target: &str, message: &str) {
+    match level {
+        LogLevel::Error => tracing::error!(target: "mydia_p2p", "[{target}] {message}"),
+        LogLevel::Warn => tracing::warn!(target: "mydia_p2p", "[{target}] {message}"),
+        LogLevel::Info => tracing::info!(target: "mydia_p2p", "[{target}] {message}"),
+        LogLevel::Debug | LogLevel::Trace => {
+            tracing::debug!(target: "mydia_p2p", "[{target}] {message}");
+        }
+    }
+}
