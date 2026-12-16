@@ -53,6 +53,8 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+target_dir=${CARGO_TARGET_DIR:-$root/target}
+case "$target_dir" in /*) ;; *) target_dir="$root/$target_dir" ;; esac
 mydia=$(cd "${MYDIA_ELIXIR:-$root/../mydia}" && pwd)
 cache=${MYDIA_REPLAY_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/mydia-rs-replay}
 pg_container=${MYDIA_REPLAY_PG_CONTAINER-mydia-rs-test-pg}
@@ -284,7 +286,7 @@ common=(HOST=127.0.0.1 PHX_IP=127.0.0.1 PHX_SERVER=true)
 pids+=($!)
 # shellcheck disable=SC2046
 (cd "$work" && exec setsid env "${common[@]}" PORT="$right_port" \
-  $(elixir_env "$right_db" "$work/data-right") "$root/target/debug/mydia" serve) \
+  $(elixir_env "$right_db" "$work/data-right") "$target_dir/debug/mydia" serve) \
   >"$work/rust.log" 2>&1 &
 pids+=($!)
 
@@ -311,7 +313,7 @@ wait_up "$right_port" "$work/rust.log" "${pids[1]}"
 # ---- 4. replay -----------------------------------------------------------------------
 echo "replay: $(backend_of "$src") source $src, $(basename "$requests"), movie $movie_id, show $show_id"
 status=0
-MYDIA_REPLAY_API_KEY="$api_key" "$root/target/debug/parity" replay \
+MYDIA_REPLAY_API_KEY="$api_key" "$target_dir/debug/parity" replay \
   --left "http://127.0.0.1:$left_port" --right "http://127.0.0.1:$right_port" \
   --requests "$requests" --documents-root "$root" "${vars[@]}" || status=$?
 if [ "$status" -ne 0 ]; then

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the per-worktree dev environment scripts (scripts/dev-env,
-# scripts/dev-pg, scripts/worktree-seed, scripts/agent-env).
+# scripts/dev-pg, scripts/agent-env).
 #
 # Run inside the dev shell: `nix develop -c scripts/test-dev-env.sh [case...]`.
 # With no arguments every `test_*` function runs. Each case gets a fresh temp
@@ -69,7 +69,7 @@ test_ports_follow_formula() {
   make_repo "$T/main"
   make_worktree "$T/main" "$T/wt-a"
   local out
-  out="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-a" PORT VITE_PORT WT_ID WT_ROOT 2>/dev/null)"
+  out="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" PORT VITE_PORT WT_ID WT_ROOT 2>/dev/null)"
   local port vite id root
   port="$(var PORT <<<"$out")"
   vite="$(var VITE_PORT <<<"$out")"
@@ -84,28 +84,46 @@ test_ports_follow_formula() {
 test_env_local_overrides() {
   make_repo "$T/main"
   mkdir -p "$T/main/.dev"
-  echo 'export PORT=31337' > "$T/main/.dev/env.local"
+  {
+    echo 'export PORT=31337'
+    echo 'export CARGO_TARGET_DIR=/custom/target'
+  } > "$T/main/.dev/env.local"
   local out
-  out="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/main" PORT 2>/dev/null)"
+  out="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/main" PORT CARGO_TARGET_DIR 2>/dev/null)"
   assert_eq "$(var PORT <<<"$out")" 31337 PORT
+  assert_eq "$(var CARGO_TARGET_DIR <<<"$out")" /custom/target CARGO_TARGET_DIR
 }
 
 test_main_vs_worktree() {
   make_repo "$T/main"
   make_worktree "$T/main" "$T/wt-a"
   local m w
-  m="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/main" WT_IS_MAIN WT_MAIN_ROOT 2>/dev/null)"
-  w="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-a" WT_IS_MAIN WT_MAIN_ROOT 2>/dev/null)"
+  m="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/main" WT_IS_MAIN WT_MAIN_ROOT 2>/dev/null)"
+  w="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" WT_IS_MAIN WT_MAIN_ROOT 2>/dev/null)"
   assert_eq "$(var WT_IS_MAIN <<<"$m")" 1 "main WT_IS_MAIN"
   assert_eq "$(var WT_IS_MAIN <<<"$w")" 0 "worktree WT_IS_MAIN"
   assert_eq "$(var WT_MAIN_ROOT <<<"$m")" "$(cd "$T/main" && pwd)" "main WT_MAIN_ROOT"
   assert_eq "$(var WT_MAIN_ROOT <<<"$w")" "$(cd "$T/main" && pwd)" "worktree WT_MAIN_ROOT"
 }
 
+test_shared_target_dir() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  make_worktree "$T/main" "$T/wt-b"
+  local want m a b
+  want="$(cd "$T/main" && pwd)/target"
+  m="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/main" CARGO_TARGET_DIR 2>/dev/null)"
+  a="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" CARGO_TARGET_DIR 2>/dev/null)"
+  b="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-b" CARGO_TARGET_DIR 2>/dev/null)"
+  assert_eq "$(var CARGO_TARGET_DIR <<<"$m")" "$want" "main CARGO_TARGET_DIR"
+  assert_eq "$(var CARGO_TARGET_DIR <<<"$a")" "$want" "wt-a CARGO_TARGET_DIR"
+  assert_eq "$(var CARGO_TARGET_DIR <<<"$b")" "$want" "wt-b CARGO_TARGET_DIR"
+}
+
 test_test_url_uses_worktree_pg_port() {
   make_repo "$T/main"
   local out sock port pgport
-  out="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/main" MYDIA_PG_SOCKET_DIR MYDIA_TEST_POSTGRES_URL WT_ID PORT MYDIA_PG_PORT 2>/dev/null)"
+  out="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/main" MYDIA_PG_SOCKET_DIR MYDIA_TEST_POSTGRES_URL WT_ID PORT MYDIA_PG_PORT 2>/dev/null)"
   sock="$(var MYDIA_PG_SOCKET_DIR <<<"$out")"
   port="$(var PORT <<<"$out")"
   pgport="$(var MYDIA_PG_PORT <<<"$out")"
@@ -121,7 +139,7 @@ test_env_local_overrides_pg_port() {
   mkdir -p "$T/main/.dev"
   echo 'export MYDIA_PG_PORT=31339' > "$T/main/.dev/env.local"
   local out
-  out="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/main" MYDIA_PG_PORT MYDIA_TEST_POSTGRES_URL 2>/dev/null)"
+  out="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/main" MYDIA_PG_PORT MYDIA_TEST_POSTGRES_URL 2>/dev/null)"
   assert_eq "$(var MYDIA_PG_PORT <<<"$out")" 31339 MYDIA_PG_PORT
   assert_contains "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" ":31339/" URL
 }
@@ -131,7 +149,7 @@ test_outside_git() {
   local plain="$XDG_RUNTIME_DIR/plain"
   mkdir -p "$plain"
   local err rc
-  err="$(cd "$plain" && MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 bash -c 'source "$1"; rc=$?; echo "PORT=${PORT-}" >&2; exit $rc' _ "$SCRIPTS/dev-env" 2>&1 >/dev/null)"
+  err="$(cd "$plain" && MYDIA_DEV_NO_PG=1 bash -c 'source "$1"; rc=$?; echo "PORT=${PORT-}" >&2; exit $rc' _ "$SCRIPTS/dev-env" 2>&1 >/dev/null)"
   rc=$?
   assert_eq "$rc" 0 "exit status"
   assert_contains "$err" "not a git checkout" message
@@ -143,10 +161,10 @@ test_outside_git() {
 test_playwright_guard() {
   make_repo "$T/main"
   local err
-  err="$(cd "$T/main" && MYDIA_NIX_PLAYWRIGHT_VERSION=0.0.1 MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 bash -c 'source "$1"' _ "$SCRIPTS/dev-env" 2>&1 >/dev/null)"
+  err="$(cd "$T/main" && MYDIA_NIX_PLAYWRIGHT_VERSION=0.0.1 MYDIA_DEV_NO_PG=1 bash -c 'source "$1"' _ "$SCRIPTS/dev-env" 2>&1 >/dev/null)"
   assert_contains "$err" "0.0.1" "guard names nix version"
   assert_contains "$err" "1.64.1" "guard names lockfile version"
-  err="$(cd "$T/main" && MYDIA_NIX_PLAYWRIGHT_VERSION=1.64.1 MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 bash -c 'source "$1"' _ "$SCRIPTS/dev-env" 2>&1 >/dev/null)"
+  err="$(cd "$T/main" && MYDIA_NIX_PLAYWRIGHT_VERSION=1.64.1 MYDIA_DEV_NO_PG=1 bash -c 'source "$1"' _ "$SCRIPTS/dev-env" 2>&1 >/dev/null)"
   assert_eq "$err" "" "no output when versions match"
 }
 
@@ -159,7 +177,7 @@ pg_in() { # dir dev-pg-args...
 }
 
 sock_of() { # dir
-  MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$1" MYDIA_PG_SOCKET_DIR 2>/dev/null | var MYDIA_PG_SOCKET_DIR
+  MYDIA_DEV_NO_PG=1 dev_env_vars "$1" MYDIA_PG_SOCKET_DIR 2>/dev/null | var MYDIA_PG_SOCKET_DIR
 }
 
 sql_in() { # dir sql
@@ -167,7 +185,7 @@ sql_in() { # dir sql
 }
 
 url_of() { # dir
-  MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$1" MYDIA_TEST_POSTGRES_URL 2>/dev/null | var MYDIA_TEST_POSTGRES_URL
+  MYDIA_DEV_NO_PG=1 dev_env_vars "$1" MYDIA_TEST_POSTGRES_URL 2>/dev/null | var MYDIA_TEST_POSTGRES_URL
 }
 
 gone() { # pid: waits up to 10 s for the process to exit
@@ -270,7 +288,7 @@ test_path_with_spaces() {
   make_repo "$T/main"
   make_worktree "$T/main" "$T/wt with space"
   local out
-  out="$(MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt with space" WT_ROOT 2>&1)" || fail "dev-env failed: $out"
+  out="$(dev_env_vars "$T/wt with space" WT_ROOT 2>&1)" || fail "dev-env failed: $out"
   assert_eq "$(sql_in "$T/wt with space" 'select 1')" 1 "select 1"
 }
 
@@ -300,94 +318,6 @@ test_pg_follows_port_change() {
   assert_eq "$(psql "$(url_of "$T/main")" -XAtqc 'select 1')" 1 "select 1 on the new port"
 }
 
-# ── worktree-seed ─────────────────────────────────────────────────────────────
-
-make_main_target() { # repo
-  mkdir -p "$1/target/debug/deps" "$1/target/debug/incremental/x"
-  echo rlib >"$1/target/debug/deps/a.rlib"
-  echo inc >"$1/target/debug/incremental/x/y"
-}
-
-seed_in() { # dir: prints worktree-seed's output (stdout and stderr)
-  (cd "$1" && "$SCRIPTS/worktree-seed" 2>&1)
-}
-
-can_reflink() { # dir
-  echo probe >"$1/.reflink-src"
-  cp --reflink=always "$1/.reflink-src" "$1/.reflink-dst" 2>/dev/null
-  local rc=$?
-  rm -f "$1/.reflink-src" "$1/.reflink-dst"
-  return "$rc"
-}
-
-test_seed_copies_or_explains() {
-  make_repo "$T/main"
-  make_main_target "$T/main"
-  make_worktree "$T/main" "$T/wt-a"
-  local out
-  out="$(seed_in "$T/wt-a")"
-  assert_eq "$(grep -c . <<<"$out")" 1 "one line of output"
-  if can_reflink "$T"; then
-    assert_contains "$out" "mydia: seeded target/debug from" message
-    assert_eq "$(cat "$T/wt-a/target/debug/deps/a.rlib")" rlib "copied artifact"
-    [ ! -e "$T/wt-a/target/debug/incremental" ] || fail "incremental/ was copied"
-  else
-    assert_contains "$out" "filesystem cannot reflink" message
-    [ ! -e "$T/wt-a/target" ] || fail "target/ created without reflink"
-  fi
-}
-
-test_seed_skips_during_build() {
-  make_repo "$T/main"
-  make_main_target "$T/main"
-  make_worktree "$T/main" "$T/wt-a"
-  flock "$T/main/target/debug/.cargo-lock" sleep 5 &
-  local holder=$!
-  sleep 0.5
-  local out
-  out="$(seed_in "$T/wt-a")"
-  kill "$holder" 2>/dev/null || true
-  assert_contains "$out" "a build is running in the main checkout" message
-  [ ! -e "$T/wt-a/target" ] || fail "target/ created during a build"
-}
-
-test_seed_never_in_main() {
-  make_repo "$T/main"
-  make_main_target "$T/main"
-  assert_contains "$(seed_in "$T/main")" "this is the main checkout" message
-}
-
-test_seed_without_main_target() {
-  make_repo "$T/main"
-  make_worktree "$T/main" "$T/wt-a"
-  assert_contains "$(seed_in "$T/wt-a")" "main checkout has no target/debug" message
-}
-
-test_seed_leaves_no_partial() {
-  can_reflink "$T" || return 0
-  [ "$(id -u)" != 0 ] || return 0 # root reads mode-000 files
-  make_repo "$T/main"
-  make_main_target "$T/main"
-  echo b >"$T/main/target/debug/deps/b"
-  chmod 000 "$T/main/target/debug/deps/b"
-  make_worktree "$T/main" "$T/wt-a"
-  local out
-  out="$(seed_in "$T/wt-a")"
-  chmod 644 "$T/main/target/debug/deps/b"
-  assert_contains "$out" "mydia: not seeding target/" message
-  [ ! -e "$T/wt-a/target" ] || fail "partial target/ left behind"
-  [ -z "$(ls -d "$T/wt-a/.dev"/seed-* 2>/dev/null)" ] || fail "seed temp dir left behind"
-}
-
-test_dev_env_seeds_new_worktree() {
-  can_reflink "$T" || return 0
-  make_repo "$T/main"
-  make_main_target "$T/main"
-  make_worktree "$T/main" "$T/wt-a"
-  MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" WT_ROOT >/dev/null 2>&1
-  [ -f "$T/wt-a/target/debug/deps/a.rlib" ] || fail "dev-env did not seed"
-}
-
 # ── agent-env ─────────────────────────────────────────────────────────────────
 
 test_agent_env() {
@@ -403,6 +333,11 @@ test_agent_env() {
   assert_eq "$(grep -c . <<<"$out")" 1 "stdout is one line"
   grep -q '^export PATH=' "$envf" || fail "no PATH export"
   grep -q '^export MYDIA_TEST_POSTGRES_URL=' "$envf" || fail "no MYDIA_TEST_POSTGRES_URL export"
+  local want_target
+  want_target="$(cd "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)/target"
+  local exported_target
+  exported_target="$(env -i HOME="$HOME" "$(command -v bash)" -c 'source "$1"; printf %s "${CARGO_TARGET_DIR-}"' _ "$envf")"
+  assert_eq "$exported_target" "$want_target" "CARGO_TARGET_DIR export"
   local v
   for v in TMPDIR TMP TEMP TEMPDIR NIX_BUILD_TOP PWD OLDPWD SHLVL HOME UNRELATED_VAR CLAUDE_ENV_FILE; do
     ! grep -q "^export $v=" "$envf" || fail "$v must not be exported"
@@ -474,7 +409,7 @@ test_pg_port_collision_withholds_url() {
   mkdir -p "$T/wt-b/.dev"
   echo "export MYDIA_PG_PORT=$port_a" >"$T/wt-b/.dev/env.local"
   local out
-  out="$(MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-b" MYDIA_TEST_POSTGRES_URL 2>&1)"
+  out="$(dev_env_vars "$T/wt-b" MYDIA_TEST_POSTGRES_URL 2>&1)"
   assert_eq "$(var MYDIA_TEST_POSTGRES_URL <<<"$out")" "" "URL must not point at wt-a's server"
   assert_contains "$out" "$port_a" "message names the port"
 }
@@ -501,10 +436,10 @@ test_agent_env_follows_worktree_change() {
     CLAUDE_ENV_FILE="$envf" CLAUDE_PROJECT_DIR="$REPO" "$(command -v bash)" "$SCRIPTS/agent-env" >/dev/null 2>&1) ||
     fail "agent-env failed"
   local got want
-  got="$(cd "$T/wt-b" && env -i HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 \
-    "$(command -v bash)" -c 'source "$1"; echo "$WT_ROOT $PORT"' _ "$envf" 2>/dev/null)"
-  want="$(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-b" WT_ROOT PORT 2>/dev/null | var WT_ROOT) $(MYDIA_DEV_NO_PG=1 MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-b" PORT 2>/dev/null | var PORT)"
-  assert_eq "$got" "$want" "WT_ROOT and PORT in the other worktree"
+  got="$(cd "$T/wt-b" && env -i HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" MYDIA_DEV_NO_PG=1 \
+    "$(command -v bash)" -c 'source "$1"; echo "$WT_ROOT $PORT $CARGO_TARGET_DIR"' _ "$envf" 2>/dev/null)"
+  want="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-b" WT_ROOT PORT CARGO_TARGET_DIR 2>/dev/null | var WT_ROOT) $(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-b" PORT 2>/dev/null | var PORT) $(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-b" CARGO_TARGET_DIR 2>/dev/null | var CARGO_TARGET_DIR)"
+  assert_eq "$got" "$want" "WT_ROOT, PORT and CARGO_TARGET_DIR in the other worktree"
 }
 
 # ── runner ────────────────────────────────────────────────────────────────────
@@ -525,7 +460,7 @@ cleanup_case() { # stop any postgres a case left behind, then remove its dirs
 main() {
   # The calling shell has already sourced dev-env for the real checkout.
   unset PORT VITE_PORT MYDIA_PG_PORT MYDIA_TEST_POSTGRES_URL WT_ROOT WT_ID WT_MAIN_ROOT WT_IS_MAIN \
-    MYDIA_DEV_STATE MYDIA_PG_SOCKET_DIR DATABASE_URL
+    MYDIA_DEV_STATE MYDIA_PG_SOCKET_DIR DATABASE_URL CARGO_TARGET_DIR
   local cases=("$@")
   if [ ${#cases[@]} -eq 0 ]; then
     mapfile -t cases < <(declare -F | awk '{print $3}' | grep '^test_')

@@ -6,9 +6,10 @@
 # is one line on stderr and the shell stays usable.
 #
 # Exports MYDIA_TEST_POSTGRES_URL (only when this worktree's own server is up,
-# or MYDIA_DEV_NO_PG=1) plus the identity and port variables from
-# scripts/lib/worktree.sh (which sources .dev/env.local).
-# MYDIA_DEV_NO_PG=1 / MYDIA_DEV_NO_SEED=1 skip starting Postgres / seeding target/.
+# or MYDIA_DEV_NO_PG=1) plus the identity, port and CARGO_TARGET_DIR variables
+# from scripts/lib/worktree.sh (which sources .dev/env.local). CARGO_TARGET_DIR
+# is the main checkout's target/, shared by every worktree.
+# MYDIA_DEV_NO_PG=1 skips starting Postgres.
 
 __mydia_dev_env() {
   # shellcheck source=lib/worktree.sh
@@ -29,10 +30,6 @@ __mydia_dev_env() {
 
   if command -v ss >/dev/null && [ -n "$(ss -Hltn "sport = :$PORT" 2>/dev/null)" ]; then
     echo "mydia: port $PORT is in use; if not by this worktree, set PORT in .dev/env.local" >&2
-  fi
-
-  if [ "${MYDIA_DEV_NO_SEED-}" != 1 ] && [ "$WT_IS_MAIN" = 0 ] && [ ! -e "$WT_ROOT/target" ]; then
-    "$MYDIA_SCRIPTS/worktree-seed" || true
   fi
 
   # dev-pg reports its own failures; the shell stays usable without Postgres.
