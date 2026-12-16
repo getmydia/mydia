@@ -3492,6 +3492,7 @@ dependencies = [
  "mydia-subtitles",
  "mydia-system",
  "mydia-vpn",
+ "regex",
  "rust-embed",
  "sea-orm",
  "serde_json",
