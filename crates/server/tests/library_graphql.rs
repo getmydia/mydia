@@ -11,20 +11,25 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use axum::http::{Request, Response, StatusCode, header};
 use chrono::{DateTime, Utc};
 use mydia_accounts::{Accounts, NewUser};
 use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::auth::Role;
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_downloads::Downloads;
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, ProvideCtx};
+use mydia_jobs::{HistoryFilter, Job, Jobs};
+use mydia_library::Library;
+use mydia_library::api_items::ExternalId;
+use sea_orm::ConnectionTrait as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -43,13 +48,18 @@ struct App {
 
 impl App {
     async fn new(backend: mydia_db::Backend) -> App {
+        Self::with_env(backend, HashMap::new()).await
+    }
+
+    async fn with_env(backend: mydia_db::Backend, extra: HashMap<String, String>) -> App {
         let test_db = TestDb::migrated(backend).await;
-        let env = HashMap::from([
+        let mut env = HashMap::from([
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
             ("SECRET_KEY_BASE".to_owned(), format!("{SECRET}{SECRET}")),
             ("LIBRARY_API_KEY".to_owned(), ENV_KEY.to_owned()),
         ]);
+        env.extend(extra);
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
             env,
@@ -161,6 +171,110 @@ impl App {
     async fn sql(&self, statements: &[&str]) {
         execute_all(&self.state.db, statements).await;
     }
+
+    fn library(&self) -> Library {
+        Library::from_state(&self.state)
+    }
+
+    fn downloads(&self) -> Downloads {
+        Downloads::from_state(&self.state)
+    }
+
+    async fn jobs(&self) -> Vec<Job> {
+        Jobs::new(self.state.db.clone(), self.state.clock.clone())
+            .history(&HistoryFilter {
+                limit: 200,
+                ..HistoryFilter::default()
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn scalar(&self, sql: &str) -> i64 {
+        let backend = match self.state.db.backend() {
+            mydia_db::Backend::Sqlite => sea_orm::DatabaseBackend::Sqlite,
+            mydia_db::Backend::Postgres => sea_orm::DatabaseBackend::Postgres,
+        };
+        let row = self
+            .state
+            .db
+            .conn()
+            .query_one_raw(sea_orm::Statement::from_string(backend, sql.to_owned()))
+            .await
+            .unwrap()
+            .unwrap();
+        row.try_get_by_index::<i64>(0).unwrap()
+    }
+}
+
+/// An in-process fake metadata relay; returns its URL and the request log.
+async fn mock_relay(
+    respond: impl Fn(&str, &str) -> (u16, Value) + Send + Sync + 'static,
+) -> (String, Arc<Mutex<Vec<String>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let respond = Arc::new(respond);
+    let router = Router::new().fallback(move |req: Request<Body>| {
+        let log = log.clone();
+        let respond = respond.clone();
+        async move {
+            let path = req.uri().path().to_owned();
+            let query = req.uri().query().unwrap_or("").to_owned();
+            log.lock().unwrap().push(format!("{path}?{query}"));
+            let (status, body) = respond(&path, &query);
+            Response::builder()
+                .status(status)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap()
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+    (format!("http://{addr}"), seen)
+}
+
+fn metadata_env(relay: &str) -> HashMap<String, String> {
+    HashMap::from([("METADATA_RELAY_URL".to_owned(), relay.to_owned())])
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "test helper building one download row from its fields"
+)]
+async fn insert_download(
+    app: &App,
+    item: Option<Uuid>,
+    episode: Option<Uuid>,
+    title: &str,
+    client: Option<(&str, &str)>,
+    indexer: Option<&str>,
+    metadata: Option<&str>,
+    inserted_at: &str,
+) -> Uuid {
+    let item = item.map_or_else(|| "NULL".to_owned(), |id| format!("'{id}'"));
+    let episode = episode.map_or_else(|| "NULL".to_owned(), |id| format!("'{id}'"));
+    let (client_name, client_id) = client.map_or_else(
+        || ("NULL".to_owned(), "NULL".to_owned()),
+        |(name, id)| (format!("'{name}'"), format!("'{id}'")),
+    );
+    let indexer = indexer.map_or_else(|| "NULL".to_owned(), |name| format!("'{name}'"));
+    let metadata = metadata.map_or_else(
+        || "NULL".to_owned(),
+        |raw| format!("'{}'", raw.replace('\'', "''")),
+    );
+    let id = Uuid::new_v4();
+    app.sql(&[&format!(
+        "INSERT INTO downloads (id, media_item_id, episode_id, title, download_client, \
+         download_client_id, indexer, metadata, inserted_at, updated_at) \
+         VALUES ('{id}', {item}, {episode}, '{title}', {client_name}, {client_id}, {indexer}, \
+         {metadata}, '{inserted_at}', '{inserted_at}')"
+    )])
+    .await;
+    id
 }
 
 async fn movie(app: &App, title: &str, tmdb: i32, metadata: &str) -> Uuid {
@@ -723,54 +837,866 @@ async fn library_api_monitoring_mutations() {
 }
 
 #[tokio::test]
-async fn library_api_unported_fields_say_so() {
+async fn library_api_downloads_lists_rows_with_client_indexer_and_associations() {
     for backend in backends() {
         let app = App::new(backend).await;
-        let id = Uuid::new_v4();
-        for (doc, message) in [
-            (
-                "{ downloads { id } }".to_owned(),
-                "The download queue is not available yet",
-            ),
-            (
-                "mutation { addMovie(input: {tmdbId: 1}) { userErrors { code } } }".to_owned(),
-                "Adding media is not available yet",
-            ),
-            (
-                "mutation { addTvShow(input: {tvdbId: 1}) { userErrors { code } } }".to_owned(),
-                "Adding media is not available yet",
-            ),
-            (
-                format!("mutation {{ removeMediaItem(input: {{id: \"{id}\"}}) {{ removedId }} }}"),
-                "Removing media is not available yet",
-            ),
-            (
-                format!("mutation {{ searchMediaItem(id: \"{id}\") {{ queued }} }}"),
-                "Searching is not available yet",
-            ),
-            (
-                format!(
-                    "mutation {{ searchSeason(mediaItemId: \"{id}\", season: 1) {{ queued }} }}"
-                ),
-                "Searching is not available yet",
-            ),
-            (
-                format!("mutation {{ searchEpisode(id: \"{id}\") {{ queued }} }}"),
-                "Searching is not available yet",
-            ),
-            (
-                format!("mutation {{ cancelDownload(id: \"{id}\") {{ removedId }} }}"),
-                "Download control is not available yet",
-            ),
-            (
-                format!("mutation {{ rejectRelease(id: \"{id}\") {{ removedId }} }}"),
-                "Download control is not available yet",
-            ),
-        ] {
-            let body = app.gql(&doc, json!({})).await;
-            assert_eq!(body["data"], Value::Null, "{backend:?} {doc}: {body}");
-            assert_eq!(messages(&body), vec![message.to_owned()], "{doc}");
+        let movie_id = movie(&app, "Arrival", 4400, "{}").await;
+        let show_id = show(&app, "Series", 77, 78).await;
+        let ep_id = episode(&app, show_id, 1, 1, "2020-01-01").await;
+        let old = insert_download(
+            &app,
+            Some(movie_id),
+            None,
+            "Arrival.2016.1080p",
+            Some(("transmission", "hash-old")),
+            Some("test-indexer"),
+            Some(r#"{"size":2000}"#),
+            TS,
+        )
+        .await;
+        let recent = insert_download(
+            &app,
+            Some(movie_id),
+            None,
+            "Pending",
+            None,
+            None,
+            None,
+            "2027-01-15T07:59:00Z",
+        )
+        .await;
+        let ep_dl = insert_download(&app, None, Some(ep_id), "Episode", None, None, None, TS).await;
+
+        let query = "query($filter: DownloadFilter) { downloads(filter: $filter) { id title \
+            status progress sizeBytes downloadedBytes etaSeconds \
+            downloadClient { name state } indexer { name } errorMessage \
+            importFailureReason importFailedAt mediaItem { id title status { state } } \
+            episode { id hasFile } addedAt } }";
+        let body = app.gql(query, json!({"filter": "ALL"})).await;
+        let rows = body["data"]["downloads"].as_array().unwrap();
+        assert_eq!(rows.len(), 3, "{backend:?} {body}");
+        let by_id = |id: Uuid| {
+            rows.iter()
+                .find(|row| row["id"] == id.to_string())
+                .unwrap_or_else(|| panic!("missing download {id}: {body}"))
+        };
+
+        let old_row = by_id(old);
+        assert_eq!(old_row["title"], "Arrival.2016.1080p");
+        assert_eq!(old_row["status"], "MISSING");
+        assert_eq!(old_row["progress"], 0.0);
+        assert_eq!(old_row["sizeBytes"], 2000.0);
+        assert_eq!(old_row["downloadedBytes"], 0.0);
+        assert!(old_row["etaSeconds"].is_null());
+        assert_eq!(
+            old_row["downloadClient"],
+            json!({"name": "transmission", "state": "REMOVED"})
+        );
+        assert_eq!(old_row["indexer"], json!({"name": "test-indexer"}));
+        assert_eq!(old_row["mediaItem"]["id"], movie_id.to_string());
+        assert_eq!(old_row["mediaItem"]["title"], "Arrival");
+        // The download row is not completed or failed, so the item is
+        // "arriving" through the downloads activity hook.
+        assert_eq!(old_row["mediaItem"]["status"]["state"], "DOWNLOADING");
+        assert!(old_row["episode"].is_null());
+        assert_eq!(old_row["addedAt"], TS);
+
+        let recent_row = by_id(recent);
+        assert_eq!(recent_row["title"], "Pending");
+        assert_eq!(recent_row["status"], "GRABBING");
+        assert!(recent_row["downloadClient"].is_null());
+        assert!(recent_row["indexer"].is_null());
+        assert_eq!(recent_row["mediaItem"]["id"], movie_id.to_string());
+
+        let ep_row = by_id(ep_dl);
+        assert_eq!(
+            ep_row["episode"],
+            json!({"id": ep_id.to_string(), "hasFile": false})
+        );
+        assert!(ep_row["mediaItem"].is_null());
+
+        // Default and explicit-null filter return active rows only.
+        let short = "query($filter: DownloadFilter) { downloads(filter: $filter) { id title } }";
+        for vars in [json!({}), json!({"filter": null})] {
+            let body = app.gql(short, vars.clone()).await;
+            assert_eq!(
+                body["data"]["downloads"],
+                json!([{"id": recent.to_string(), "title": "Pending"}]),
+                "{vars} {body}"
+            );
         }
+        let body = app.gql(short, json!({"filter": "COMPLETED"})).await;
+        assert_eq!(body["data"]["downloads"], json!([]));
+
+        // A tombstoned item reports no mediaItem.
+        app.sql(&[&format!(
+            "UPDATE media_item_revisions SET deleted = TRUE WHERE media_item_id = '{movie_id}'"
+        )])
+        .await;
+        let body = app.gql(query, json!({"filter": "ALL"})).await;
+        let rows = body["data"]["downloads"].as_array().unwrap();
+        let old_row = rows
+            .iter()
+            .find(|row| row["id"] == old.to_string())
+            .unwrap();
+        assert!(old_row["mediaItem"].is_null(), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn library_api_search_mutations_queue_indexer_jobs() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let film = movie(&app, "Film", 11, "{}").await;
+        let tv = show(&app, "Series", 500, 12).await;
+        let ep = episode(&app, tv, 1, 1, "2020-01-01").await;
+
+        let search_item = "mutation($id: ID!) { searchMediaItem(id: $id) { queued userErrors { field code message } } }";
+        let body = app.gql(search_item, json!({"id": film})).await;
+        assert_eq!(
+            body["data"]["searchMediaItem"],
+            json!({"queued": true, "userErrors": []}),
+            "{backend:?} {body}"
+        );
+        let jobs = app.jobs().await;
+        let movie_job = jobs
+            .iter()
+            .find(|job| job.worker == "Mydia.Jobs.MovieSearch")
+            .expect("movie search job");
+        assert_eq!(
+            movie_job.args,
+            json!({
+                "mode": "specific",
+                "media_item_id": film.to_string(),
+                "bypass_delay": true,
+                "ignore_availability": true,
+            })
+        );
+        // A repeat inside the uniqueness window still reports queued.
+        let body = app.gql(search_item, json!({"id": film})).await;
+        assert_eq!(body["data"]["searchMediaItem"]["queued"], true);
+        assert_eq!(
+            app.jobs()
+                .await
+                .iter()
+                .filter(|job| job.worker == "Mydia.Jobs.MovieSearch")
+                .count(),
+            1
+        );
+
+        let body = app.gql(search_item, json!({"id": tv})).await;
+        assert_eq!(body["data"]["searchMediaItem"]["queued"], true);
+        let jobs = app.jobs().await;
+        assert!(
+            jobs.iter()
+                .any(|job| job.worker == "Mydia.Jobs.TVShowSearch"
+                    && job.args
+                        == json!({
+                            "mode": "show",
+                            "media_item_id": tv.to_string(),
+                            "bypass_delay": true,
+                        }))
+        );
+
+        let body = app.gql(search_item, json!({"id": Uuid::new_v4()})).await;
+        assert_eq!(
+            body["data"]["searchMediaItem"],
+            json!({"queued": false, "userErrors": [{
+                "field": ["id"], "code": "NOT_FOUND", "message": "No media item has that id"
+            }]})
+        );
+
+        let search_season = "mutation($id: ID!, $season: Int!) { searchSeason(mediaItemId: $id, season: $season) { queued userErrors { field code message } } }";
+        let body = app.gql(search_season, json!({"id": tv, "season": 2})).await;
+        assert_eq!(
+            body["data"]["searchSeason"],
+            json!({"queued": true, "userErrors": []})
+        );
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.TVShowSearch"
+                && job.args
+                    == json!({
+                        "mode": "season",
+                        "media_item_id": tv.to_string(),
+                        "season_number": 2,
+                        "bypass_delay": true,
+                    })
+        }));
+        let body = app.gql(search_season, json!({"id": tv, "season": 0})).await;
+        assert_eq!(body["data"]["searchSeason"]["queued"], true);
+        let body = app
+            .gql(search_season, json!({"id": tv, "season": -1}))
+            .await;
+        assert_eq!(
+            body["data"]["searchSeason"],
+            json!({"queued": false, "userErrors": [{
+                "field": ["season"], "code": "INVALID_INPUT", "message": "Must be 0 or greater"
+            }]})
+        );
+        let body = app
+            .gql(search_season, json!({"id": film, "season": 1}))
+            .await;
+        assert_eq!(
+            body["data"]["searchSeason"],
+            json!({"queued": false, "userErrors": [{
+                "field": ["mediaItemId"], "code": "INVALID_INPUT",
+                "message": "Only TV shows have seasons and episodes"
+            }]})
+        );
+
+        let search_episode = "mutation($id: ID!) { searchEpisode(id: $id) { queued userErrors { field code message } } }";
+        let body = app.gql(search_episode, json!({"id": ep})).await;
+        assert_eq!(
+            body["data"]["searchEpisode"],
+            json!({"queued": true, "userErrors": []})
+        );
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.TVShowSearch"
+                && job.args
+                    == json!({
+                        "mode": "specific",
+                        "episode_id": ep.to_string(),
+                        "bypass_delay": true,
+                    })
+        }));
+        let body = app.gql(search_episode, json!({"id": Uuid::new_v4()})).await;
+        assert_eq!(
+            body["data"]["searchEpisode"],
+            json!({"queued": false, "userErrors": [{
+                "field": ["id"], "code": "NOT_FOUND", "message": "No episode has that id"
+            }]})
+        );
+    }
+}
+
+fn tmdb_movie_body(id: i32, title: &str) -> Value {
+    json!({
+        "id": id,
+        "title": title,
+        "release_date": "2021-03-04",
+        "poster_path": "/poster.jpg",
+        "overview": "x",
+        "credits": {"cast": [], "crew": []},
+        "genres": []
+    })
+}
+
+fn tvdb_series_body(id: i32, title: &str) -> Value {
+    json!({
+        "status": "success",
+        "data": {
+            "id": id,
+            "name": title,
+            "firstAired": "2011-04-17",
+            "seasons": [],
+            "remoteIds": []
+        }
+    })
+}
+
+#[tokio::test]
+async fn library_api_add_movie_creates_items_reports_errors_and_queues_search() {
+    let (relay_url, log) = mock_relay(|path, _| match path {
+        "/tmdb/movies/603" => (200, tmdb_movie_body(603, "The Matrix")),
+        "/tmdb/movies/604" => (200, tmdb_movie_body(604, "Reloaded")),
+        "/tmdb/movies/605" => (200, tmdb_movie_body(605, "Unmonitored")),
+        "/tmdb/movies/606" => (200, tmdb_movie_body(606, "Filtered")),
+        "/tmdb/movies/42" => (200, tmdb_movie_body(42, "No Profile")),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, metadata_env(&relay_url)).await;
+        let add_movie = "mutation($input: AddMovieInput!) { addMovie(input: $input) { mediaItem { id title tmdbId monitored type } userErrors { field code message } } }";
+
+        let body = app.gql(add_movie, json!({"input": {"tmdbId": 603}})).await;
+        assert_eq!(body["data"]["addMovie"]["userErrors"], json!([]), "{body}");
+        let item = &body["data"]["addMovie"]["mediaItem"];
+        let id = Uuid::parse_str(item["id"].as_str().unwrap()).unwrap();
+        assert_eq!(item["title"], "The Matrix");
+        assert_eq!(item["tmdbId"], 603);
+        assert_eq!(item["monitored"], true);
+        assert_eq!(item["type"], "MOVIE");
+        assert_eq!(
+            app.library()
+                .find_by_external_id(&ExternalId::Tmdb(603), Some("movie"))
+                .await
+                .unwrap(),
+            Some(id)
+        );
+        assert!(
+            app.jobs()
+                .await
+                .iter()
+                .all(|job| job.worker != "Mydia.Jobs.MovieSearch")
+        );
+
+        // Already in the library comes back with the existing item.
+        let body = app.gql(add_movie, json!({"input": {"tmdbId": 603}})).await;
+        assert_eq!(
+            body["data"]["addMovie"],
+            json!({
+                "mediaItem": {"id": id.to_string(), "title": "The Matrix", "tmdbId": 603, "monitored": true, "type": "MOVIE"},
+                "userErrors": [{
+                    "field": null,
+                    "code": "ALREADY_IN_LIBRARY",
+                    "message": "The Matrix is already in the library"
+                }]
+            })
+        );
+
+        // searchNow queues MovieSearch without ignore_availability.
+        let body = app
+            .gql(
+                add_movie,
+                json!({"input": {"tmdbId": 604, "searchNow": true}}),
+            )
+            .await;
+        let search_id = body["data"]["addMovie"]["mediaItem"]["id"]
+            .as_str()
+            .unwrap();
+        assert_eq!(body["data"]["addMovie"]["userErrors"], json!([]));
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.MovieSearch"
+                && job.args
+                    == json!({
+                        "mode": "specific",
+                        "media_item_id": search_id,
+                        "bypass_delay": true,
+                    })
+        }));
+
+        let body = app
+            .gql(
+                add_movie,
+                json!({"input": {"tmdbId": 605, "monitored": false}}),
+            )
+            .await;
+        assert_eq!(body["data"]["addMovie"]["mediaItem"]["monitored"], false);
+
+        let body = app
+            .gql(
+                add_movie,
+                json!({"input": {"tmdbId": 42, "qualityProfileId": "nope"}}),
+            )
+            .await;
+        assert_eq!(
+            body["data"]["addMovie"],
+            json!({
+                "mediaItem": null,
+                "userErrors": [{
+                    "field": ["input", "qualityProfileId"],
+                    "code": "INVALID_INPUT",
+                    "message": "Not a valid id"
+                }]
+            })
+        );
+        assert!(
+            log.lock()
+                .unwrap()
+                .iter()
+                .all(|request| !request.starts_with("/tmdb/movies/42"))
+        );
+
+        let body = app
+            .gql(
+                add_movie,
+                json!({"input": {"tmdbId": 42, "qualityProfileId": Uuid::new_v4()}}),
+            )
+            .await;
+        assert_eq!(body["data"]["addMovie"]["mediaItem"], Value::Null);
+        assert_eq!(
+            body["data"]["addMovie"]["userErrors"],
+            json!([{
+                "field": ["input", "qualityProfileId"],
+                "code": "INVALID_INPUT",
+                "message": "quality_profile_id does not exist"
+            }])
+        );
+    }
+
+    let (down_url, _) = mock_relay(|_, _| (503, json!({"error": "down"}))).await;
+    for backend in backends() {
+        let app = App::with_env(backend, metadata_env(&down_url)).await;
+        let body = app
+            .gql(
+                "mutation { addMovie(input: {tmdbId: 42}) { mediaItem { id } userErrors { field code message } } }",
+                json!({}),
+            )
+            .await;
+        assert_eq!(
+            body["data"]["addMovie"],
+            json!({
+                "mediaItem": null,
+                "userErrors": [{
+                    "field": null,
+                    "code": "METADATA_UNAVAILABLE",
+                    "message": "The metadata relay could not provide this title"
+                }]
+            }),
+            "{backend:?} {body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch() {
+    let (relay_url, _) = mock_relay(|path, _| match path {
+        "/tvdb/series/81189/extended" => (200, tvdb_series_body(81189, "Quiet Harbor")),
+        "/tvdb/series/81190/extended" => (200, tvdb_series_body(81190, "Second Harbor")),
+        "/tmdb/tv/shows/1396" => (
+            200,
+            json!({
+                "id": 1396,
+                "name": "Breaking Bad",
+                "first_air_date": "2008-01-20",
+                "credits": {"cast": [], "crew": []},
+                "seasons": [],
+                "external_ids": {"tvdb_id": 81189, "imdb_id": "tt0903747"}
+            }),
+        ),
+        _ => (404, json!({})),
+    })
+    .await;
+    for backend in backends() {
+        let app = App::with_env(backend, metadata_env(&relay_url)).await;
+        let add_show = "mutation($input: AddTvShowInput!) { addTvShow(input: $input) { mediaItem { id title tvdbId tmdbId type } userErrors { field code message } } }";
+
+        let body = app
+            .gql(
+                add_show,
+                json!({"input": {"tvdbId": 81189, "seasonMonitoring": "NONE"}}),
+            )
+            .await;
+        assert_eq!(body["data"]["addTvShow"]["userErrors"], json!([]), "{body}");
+        let item = &body["data"]["addTvShow"]["mediaItem"];
+        let id = Uuid::parse_str(item["id"].as_str().unwrap()).unwrap();
+        assert_eq!(item["title"], "Quiet Harbor");
+        assert_eq!(item["tvdbId"], 81189);
+        assert_eq!(item["type"], "TV_SHOW");
+        let jobs = app.jobs().await;
+        let episode_fetch = jobs
+            .iter()
+            .find(|job| job.worker == "Mydia.Jobs.EpisodeFetch")
+            .expect("EpisodeFetch job");
+        assert_eq!(
+            episode_fetch.args,
+            json!({
+                "media_item_id": id.to_string(),
+                "season_monitoring": "none",
+            })
+        );
+        assert!(
+            jobs.iter()
+                .all(|job| job.worker != "Mydia.Jobs.TVShowSearch")
+        );
+
+        let body = app
+            .gql(
+                add_show,
+                json!({"input": {"tvdbId": 81190, "searchNow": true}}),
+            )
+            .await;
+        let second_id = body["data"]["addTvShow"]["mediaItem"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let jobs = app.jobs().await;
+        assert!(jobs.iter().any(|job| {
+            job.worker == "Mydia.Jobs.EpisodeFetch"
+                && job.args
+                    == json!({
+                        "media_item_id": second_id,
+                        "season_monitoring": "all",
+                        "search_on_add": true,
+                    })
+        }));
+        assert!(
+            jobs.iter()
+                .all(|job| job.worker != "Mydia.Jobs.TVShowSearch")
+        );
+
+        let body = app.gql(add_show, json!({"input": {"tmdbId": 1396}})).await;
+        let item = &body["data"]["addTvShow"]["mediaItem"];
+        assert_eq!(item["title"], "Quiet Harbor", "{body}");
+        assert_eq!(item["tmdbId"], 1396);
+        assert_eq!(item["tvdbId"], 81189);
+        assert_eq!(item["type"], "TV_SHOW");
+
+        let body = app.gql(add_show, json!({"input": {}})).await;
+        assert_eq!(
+            body["data"]["addTvShow"],
+            json!({
+                "mediaItem": null,
+                "userErrors": [{
+                    "field": ["input"],
+                    "code": "INVALID_INPUT",
+                    "message": "Give tvdbId or tmdbId"
+                }]
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let item = movie(&app, "Gone", 1, "{}").await;
+        let remove = "mutation($input: RemoveMediaItemInput!) { removeMediaItem(input: $input) { removedId filesNotDeleted userErrors { field code message } } }";
+        let body = app.gql(remove, json!({"input": {"id": item}})).await;
+        assert_eq!(
+            body["data"]["removeMediaItem"],
+            json!({"removedId": item.to_string(), "filesNotDeleted": 0, "userErrors": []}),
+            "{backend:?} {body}"
+        );
+        assert!(app.library().api_items(&[item]).await.unwrap().is_empty());
+
+        let missing = Uuid::new_v4();
+        let body = app.gql(remove, json!({"input": {"id": missing}})).await;
+        assert_eq!(
+            body["data"]["removeMediaItem"],
+            json!({
+                "removedId": null,
+                "filesNotDeleted": null,
+                "userErrors": [{
+                    "field": ["input", "id"],
+                    "code": "NOT_FOUND",
+                    "message": "No media item has that id"
+                }]
+            })
+        );
+        let body = app.gql(remove, json!({"input": {"id": "nope"}})).await;
+        assert_eq!(
+            body["data"]["removeMediaItem"]["userErrors"],
+            json!([{
+                "field": ["input", "id"],
+                "code": "INVALID_INPUT",
+                "message": "Not a valid id"
+            }])
+        );
+    }
+
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_string_lossy().into_owned();
+        let lp = Uuid::new_v4();
+        app.sql(&[&format!(
+            "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+             VALUES ('{lp}', '{root}', 'movies', '{TS}', '{TS}')"
+        )])
+        .await;
+        let item = movie(&app, "Locked", 2, "{}").await;
+        app.sql(&[&format!(
+            "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+             inserted_at, updated_at) VALUES ('{}', '{item}', '{lp}', 'as_dir.mkv', '{TS}', '{TS}')",
+            Uuid::new_v4()
+        )])
+        .await;
+        // A directory at the file's relative path makes deletion fail.
+        std::fs::create_dir_all(tmp.path().join("as_dir.mkv")).unwrap();
+        let body = app
+            .gql(
+                "mutation($input: RemoveMediaItemInput!) { removeMediaItem(input: $input) { removedId filesNotDeleted userErrors { field code message } } }",
+                json!({"input": {"id": item, "deleteFiles": true}}),
+            )
+            .await;
+        assert_eq!(
+            body["data"]["removeMediaItem"],
+            json!({"removedId": item.to_string(), "filesNotDeleted": 1, "userErrors": []}),
+            "{backend:?} {body}"
+        );
+        assert!(app.library().api_items(&[item]).await.unwrap().is_empty());
+    }
+
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_string_lossy().into_owned();
+        let lp = Uuid::new_v4();
+        app.sql(&[&format!(
+            "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+             VALUES ('{lp}', '{root}', 'movies', '{TS}', '{TS}')"
+        )])
+        .await;
+        let item = movie(&app, "Parked", 3, "{}").await;
+        let rel = "Parked (2020)/Parked.mkv";
+        let abs = tmp.path().join(rel);
+        std::fs::create_dir_all(abs.parent().unwrap()).unwrap();
+        std::fs::write(&abs, b"data").unwrap();
+        app.sql(&[&format!(
+            "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+             inserted_at, updated_at) VALUES ('{}', '{item}', '{lp}', '{rel}', '{TS}', '{TS}')",
+            Uuid::new_v4()
+        )])
+        .await;
+        let body = app
+            .gql(
+                "mutation($input: RemoveMediaItemInput!) { removeMediaItem(input: $input) { removedId filesNotDeleted userErrors { field code } } }",
+                json!({"input": {"id": item}}),
+            )
+            .await;
+        assert_eq!(
+            body["data"]["removeMediaItem"],
+            json!({"removedId": item.to_string(), "filesNotDeleted": 0, "userErrors": []}),
+            "{backend:?} {body}"
+        );
+        assert!(abs.exists());
+        assert_eq!(
+            app.scalar(&format!(
+                "SELECT COUNT(*) FROM import_candidates WHERE relative_path = '{rel}' \
+                 AND dismissed_at IS NOT NULL AND media_type = 'movie'"
+            ))
+            .await,
+            1,
+            "{backend:?}"
+        );
+    }
+
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_string_lossy().into_owned();
+        let lp = Uuid::new_v4();
+        app.sql(&[&format!(
+            "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+             VALUES ('{lp}', '{root}', 'movies', '{TS}', '{TS}')"
+        )])
+        .await;
+        let item = movie(&app, "Harbor Lights", 4, "{}").await;
+        let rel = "Harbor Lights (2020)/Harbor Lights (2020).mkv";
+        let abs = tmp.path().join(rel);
+        std::fs::create_dir_all(abs.parent().unwrap()).unwrap();
+        std::fs::write(&abs, b"video").unwrap();
+        std::fs::write(abs.parent().unwrap().join("poster.jpg"), b"art").unwrap();
+        app.sql(&[&format!(
+            "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+             inserted_at, updated_at) VALUES ('{}', '{item}', '{lp}', '{rel}', '{TS}', '{TS}')",
+            Uuid::new_v4()
+        )])
+        .await;
+        let body = app
+            .gql(
+                "mutation($input: RemoveMediaItemInput!) { removeMediaItem(input: $input) { removedId filesNotDeleted userErrors { field code } } }",
+                json!({"input": {"id": item, "deleteFiles": true}}),
+            )
+            .await;
+        assert_eq!(
+            body["data"]["removeMediaItem"],
+            json!({"removedId": item.to_string(), "filesNotDeleted": 0, "userErrors": []}),
+            "{backend:?} {body}"
+        );
+        assert!(!abs.exists());
+        assert!(!abs.parent().unwrap().exists());
+        assert!(tmp.path().exists());
+    }
+}
+
+#[tokio::test]
+async fn library_api_download_control_cancels_rejects_and_blocklists() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let router = Router::new().fallback(move |req: Request<Body>| {
+            let log = log.clone();
+            async move {
+                log.lock()
+                    .unwrap()
+                    .push(format!("{} {}", req.method(), req.uri().path()));
+                (StatusCode::OK, "")
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+
+        let config_id = Uuid::new_v4();
+        app.sql(&[&format!(
+            "INSERT INTO download_client_configs (id, name, type, enabled, priority, host, \
+             port, use_ssl, api_key, inserted_at, updated_at) \
+             VALUES ('{config_id}', 'api-test-client', 'qbittorrent', TRUE, 1, '127.0.0.1', \
+             {port}, FALSE, 'test-key', '{TS}', '{TS}')"
+        )])
+        .await;
+        let movie_id = movie(&app, "Cancel Me", 7, "{}").await;
+        let download = insert_download(
+            &app,
+            Some(movie_id),
+            None,
+            "Cancel.Me.1080p",
+            Some(("api-test-client", "hash-a")),
+            Some("1337x"),
+            None,
+            TS,
+        )
+        .await;
+        let cancel = "mutation($id: ID!) { cancelDownload(id: $id) { removedId userErrors { field code message } } }";
+        let body = app.gql(cancel, json!({"id": download})).await;
+        assert_eq!(
+            body["data"]["cancelDownload"],
+            json!({"removedId": download.to_string(), "userErrors": []}),
+            "{backend:?} {body}"
+        );
+        assert!(
+            app.downloads()
+                .get_download(download)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            seen.lock()
+                .unwrap()
+                .iter()
+                .any(|line| line == "POST /api/v2/torrents/delete"),
+            "{:?}",
+            seen.lock().unwrap()
+        );
+
+        let gone = insert_download(
+            &app,
+            Some(movie_id),
+            None,
+            "Gone.Client",
+            Some(("gone-client", "hash-b")),
+            None,
+            None,
+            TS,
+        )
+        .await;
+        let body = app.gql(cancel, json!({"id": gone})).await;
+        assert_eq!(
+            body["data"]["cancelDownload"],
+            json!({
+                "removedId": null,
+                "userErrors": [{
+                    "field": ["id"],
+                    "code": "CLIENT_UNAVAILABLE",
+                    "message": "The download client could not remove it"
+                }]
+            })
+        );
+        assert!(app.downloads().get_download(gone).await.unwrap().is_some());
+
+        let missing = Uuid::new_v4();
+        let body = app.gql(cancel, json!({"id": missing})).await;
+        assert_eq!(
+            body["data"]["cancelDownload"]["userErrors"],
+            json!([{
+                "field": ["id"],
+                "code": "NOT_FOUND",
+                "message": "No download has that id"
+            }])
+        );
+        let body = app.gql(cancel, json!({"id": "x"})).await;
+        assert_eq!(
+            body["data"]["cancelDownload"]["userErrors"],
+            json!([{
+                "field": ["id"],
+                "code": "INVALID_INPUT",
+                "message": "Not a valid id"
+            }])
+        );
+
+        let show_id = show(&app, "Rejected Show", 555, 556).await;
+        let reject_dl = insert_download(
+            &app,
+            Some(show_id),
+            None,
+            "Bad.Release",
+            None,
+            Some("1337x"),
+            Some(r#"{"guid":"api-guid","season_pack":true}"#),
+            TS,
+        )
+        .await;
+        let reject = "mutation($id: ID!, $days: Int) { rejectRelease(id: $id, blocklistDays: $days) { removedId userErrors { field code message } } }";
+        let body = app
+            .gql(reject, json!({"id": reject_dl, "days": null}))
+            .await;
+        assert_eq!(
+            body["data"]["rejectRelease"],
+            json!({"removedId": reject_dl.to_string(), "userErrors": []}),
+            "{backend:?} {body}"
+        );
+        assert!(
+            app.downloads()
+                .is_blacklisted("1337x", "api-guid")
+                .await
+                .unwrap()
+        );
+        assert!(
+            app.downloads()
+                .get_download(reject_dl)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(app.jobs().await.iter().any(|job| {
+            job.worker == "Mydia.Jobs.TVShowSearch"
+                && job.args == json!({"mode": "show", "media_item_id": show_id.to_string()})
+        }));
+
+        let ttl_dl = insert_download(
+            &app,
+            Some(movie_id),
+            None,
+            "Ttl.Release",
+            None,
+            Some("1337x"),
+            Some(r#"{"guid":"ttl-api-guid"}"#),
+            TS,
+        )
+        .await;
+        let body = app.gql(reject, json!({"id": ttl_dl, "days": 7})).await;
+        assert_eq!(body["data"]["rejectRelease"]["userErrors"], json!([]));
+        let rows = app
+            .downloads()
+            .list_blacklist(Some("rejected_by_user"), 10, 0)
+            .await
+            .unwrap();
+        let row = rows
+            .iter()
+            .find(|row| row.guid == "ttl-api-guid")
+            .expect("ttl blacklist row");
+        let expected = DateTime::<Utc>::from_timestamp(NOW + 7 * 86_400, 0).unwrap();
+        let expires = row.expires_at.unwrap();
+        assert!((expires - expected).num_seconds().abs() < 60, "{backend:?}");
+
+        let zero_dl = insert_download(
+            &app,
+            Some(movie_id),
+            None,
+            "Zero.Days",
+            None,
+            None,
+            None,
+            TS,
+        )
+        .await;
+        let body = app.gql(reject, json!({"id": zero_dl, "days": 0})).await;
+        assert_eq!(
+            body["data"]["rejectRelease"],
+            json!({
+                "removedId": null,
+                "userErrors": [{
+                    "field": ["blocklistDays"],
+                    "code": "INVALID_INPUT",
+                    "message": "Must be at least 1"
+                }]
+            })
+        );
+        assert!(
+            app.downloads()
+                .get_download(zero_dl)
+                .await
+                .unwrap()
+                .is_some()
+        );
     }
 }
 

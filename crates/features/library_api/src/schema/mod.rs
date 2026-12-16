@@ -112,12 +112,6 @@ pub(crate) fn internal(err: impl std::fmt::Display) -> Error {
     Error::new("Internal server error")
 }
 
-/// The answer for a mutation whose machinery has not been ported yet.
-// SIMPLIFIED(library_api): every caller is a stub for a field whose slice is not ported (ledger `wip`). Replace each call with the real resolver.
-pub(crate) fn not_available(what: &str) -> Error {
-    Error::new(format!("{what} is not available yet"))
-}
-
 /// Marks `err` as an error of a non-null root field.
 pub(crate) fn non_null(err: Error) -> Error {
     err.extend_with(|_, e| e.set(NULLS_PARENT, true))

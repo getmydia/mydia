@@ -13,11 +13,12 @@ use mydia_system::System;
 use uuid::Uuid;
 
 use super::types::{
-    DownloadFilter, Event, EventConnection, EventEdge, Json, LibraryPath, LibraryPathType,
-    LookupResult, MediaItem, MediaItemChange, MediaItemChangeConnection, MediaItemChangeEdge,
-    MediaType, MetadataProvider, PageInfo, QualityProfile, Severity,
+    ClientConfigState, Download, DownloadClient, DownloadFilter, DownloadStatus, Episode, Event,
+    EventConnection, EventEdge, Indexer, Json, LibraryPath, LibraryPathType, LookupResult,
+    MediaItem, MediaItemChange, MediaItemChangeConnection, MediaItemChangeEdge, MediaType,
+    MetadataProvider, PageInfo, QualityProfile, Severity,
 };
-use super::{Action, LibCtx, coded, internal, invalid_input, non_null, not_available};
+use super::{Action, LibCtx, coded, internal, invalid_input, non_null};
 use crate::event_feed::{self, TypesError};
 use crate::revisions;
 
@@ -247,15 +248,88 @@ impl Query {
     }
 
     /// The download queue and history. Contacts every configured client.
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "Download byte sizes are GraphQL Floats over Elixir's integer columns"
+    )]
     async fn downloads(
         &self,
         ctx: &Context<'_>,
         #[graphql(default_with = "Some(DownloadFilter::Active)")] filter: Option<DownloadFilter>,
-    ) -> Result<Vec<super::types::Download>> {
-        let _ = filter;
+    ) -> Result<Vec<Download>> {
         let lib = LibCtx::of(ctx);
-        lib.authorize(Action::ReadDownloads).map_err(non_null)?;
-        Err(non_null(not_available("The download queue")))
+        let run = async {
+            lib.authorize(Action::ReadDownloads)?;
+            let filter = match filter.unwrap_or(DownloadFilter::Active) {
+                DownloadFilter::All => "all",
+                DownloadFilter::Active => "active",
+                DownloadFilter::Completed => "completed",
+                DownloadFilter::Imported => "imported",
+                DownloadFilter::Failed => "failed",
+            };
+            let service = mydia_downloads::Downloads::from_state(&lib.state);
+            let rows = service
+                .list_downloads_with_status(&mydia_downloads::history::ListDownloads {
+                    filter: Some(filter.to_owned()),
+                    ..mydia_downloads::history::ListDownloads::default()
+                })
+                .await
+                .map_err(internal)?;
+
+            // Hydrate every referenced show/movie and episode in batches, as
+            // Elixir's `hydrate_associations/1` does.
+            let mut show_by_episode: HashMap<Uuid, Uuid> = HashMap::new();
+            let mut episode_ids: Vec<Uuid> = rows.iter().filter_map(|r| r.episode_id).collect();
+            episode_ids.sort_unstable();
+            episode_ids.dedup();
+            let library = lib.library();
+            for episode_id in episode_ids {
+                if let Some(show) = library.episode_show(episode_id).await.map_err(internal)? {
+                    show_by_episode.insert(episode_id, show);
+                }
+            }
+            let mut item_ids: Vec<Uuid> = rows.iter().filter_map(|r| r.media_item_id).collect();
+            item_ids.extend(show_by_episode.values().copied());
+            item_ids.sort_unstable();
+            item_ids.dedup();
+            let items = lib.items(&item_ids).await?;
+            let mut episodes: HashMap<Uuid, Episode> = HashMap::new();
+            for item in items.values() {
+                for ep in &item.all_episodes {
+                    episodes.insert(ep.id, Episode::from(ep));
+                }
+            }
+
+            let mut out = Vec::with_capacity(rows.len());
+            for row in rows {
+                let download_client = row.download_client.as_ref().map(|name| DownloadClient {
+                    name: name.clone(),
+                    state: ClientConfigState::parse(row.client_config_state.as_deref()),
+                });
+                let indexer = row.indexer.clone().map(|name| Indexer { name });
+                let media_item = row.media_item_id.and_then(|id| items.get(&id).cloned());
+                let episode = row.episode_id.and_then(|id| episodes.get(&id).cloned());
+                out.push(Download {
+                    id: ID(row.id.to_string()),
+                    title: row.title,
+                    status: DownloadStatus::parse(&row.status),
+                    progress: Some(row.progress),
+                    size_bytes: Some(row.size as f64),
+                    downloaded_bytes: Some(row.downloaded as f64),
+                    eta_seconds: row.eta.and_then(|v| i32::try_from(v).ok()),
+                    download_client,
+                    indexer,
+                    error_message: row.error_message,
+                    import_failure_reason: row.import_failure_reason,
+                    import_failed_at: row.import_failed_at.map(GqlDateTime::secs),
+                    media_item,
+                    episode,
+                    added_at: GqlDateTime::secs(row.inserted_at),
+                });
+            }
+            Ok(out)
+        };
+        run.await.map_err(non_null)
     }
 
     /// Library activity, oldest first. Best-effort: the docs explain the limits.

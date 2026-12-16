@@ -16,12 +16,13 @@ use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_jobs::{
-    CronEntry, HistoryFilter, Job, JobState, Jobs, JobsError, Outcome, PENDING_STATES, Unique,
-    UniqueStates, Worker, WorkerDef,
+    CronEntry, HistoryFilter, Job, JobState, Jobs, JobsError, NewJob, Outcome, PENDING_STATES,
+    Unique, UniqueField, UniqueStates, Worker, WorkerDef,
 };
 use mydia_library::Library;
 use mydia_library::entities::{episodes, media_items};
 use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery, ItemSort};
+use mydia_library::hooks::ProviderEpisode;
 use mydia_library::show_files::ShowFilter;
 use rand::Rng as _;
 use regex::Regex;
@@ -396,8 +397,39 @@ fn episode_in_scope(air_date: NaiveDate, today: NaiveDate, scope: AiringScope) -
     }
 }
 
+fn season_to_episodes(
+    season: &crate::types::SeasonData,
+    season_number: i64,
+) -> Vec<ProviderEpisode> {
+    season
+        .episodes
+        .iter()
+        .filter_map(|episode| {
+            let season = episode
+                .season_number
+                .or(Some(season_number))
+                .and_then(|n| i32::try_from(n).ok())?;
+            let number = episode.episode_number.and_then(|n| i32::try_from(n).ok())?;
+            let air_date = episode
+                .air_date
+                .as_deref()
+                .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
+            let metadata_json = serde_json::to_string(episode).ok();
+            Some(ProviderEpisode {
+                season_number: season,
+                episode_number: number,
+                title: episode.name.clone(),
+                air_date,
+                absolute_number: episode.absolute_number.and_then(|n| i32::try_from(n).ok()),
+                provider_episode_id: episode.provider_episode_id.clone(),
+                metadata_json,
+            })
+        })
+        .collect()
+}
+
 /// Fetches season payloads from the relay for a TV show.
-async fn fetch_show_seasons(
+async fn fetch_show_episodes(
     metadata: &Metadata,
     provider: Provider,
     provider_id: i64,
@@ -405,14 +437,14 @@ async fn fetch_show_seasons(
     season_order: Option<SeasonOrder>,
     stored_seasons: Option<&[crate::types::SeasonInfo]>,
     original_language: Option<&str>,
-) -> Result<usize, String> {
+) -> Result<Vec<ProviderEpisode>, String> {
     let series_ref = Ref {
         provider,
         id: provider_id,
     };
     match provider {
         Provider::Tmdb => {
-            let mut count = 0usize;
+            let mut episodes = Vec::new();
             for &season_num in season_numbers {
                 let s = metadata
                     .fetch_season(
@@ -425,9 +457,9 @@ async fn fetch_show_seasons(
                     )
                     .await
                     .map_err(|e| e.to_string())?;
-                count += s.episodes.len();
+                episodes.extend(season_to_episodes(&s, i64::from(season_num)));
             }
-            Ok(count)
+            Ok(episodes)
         }
         Provider::Tvdb => {
             let mut tvdb_season_ids: HashMap<i64, i64> = stored_seasons
@@ -460,7 +492,7 @@ async fn fetch_show_seasons(
                     }
                 }
             }
-            let mut count = 0usize;
+            let mut episodes = Vec::new();
             for &season_num in season_numbers {
                 let Some(&tvdb_sid) = tvdb_season_ids.get(&i64::from(season_num)) else {
                     continue;
@@ -477,9 +509,9 @@ async fn fetch_show_seasons(
                     )
                     .await
                     .map_err(|e| e.to_string())?;
-                count += s.episodes.len();
+                episodes.extend(season_to_episodes(&s, i64::from(season_num)));
             }
-            Ok(count)
+            Ok(episodes)
         }
     }
 }
@@ -566,7 +598,7 @@ impl MetadataRefreshWorker {
                 .filter(|n| *n > 0)
                 .collect();
             if !season_nums.is_empty() {
-                episode_count = fetch_show_seasons(
+                episode_count = fetch_show_episodes(
                     &self.metadata,
                     provider,
                     provider_id,
@@ -575,7 +607,8 @@ impl MetadataRefreshWorker {
                     fetched.seasons.as_deref(),
                     fetched.original_language.as_deref(),
                 )
-                .await?;
+                .await?
+                .len();
             }
         }
 
@@ -835,7 +868,7 @@ impl AiringEpisodeRefreshWorker {
                 .as_deref()
                 .and_then(|s| serde_json::from_str::<crate::types::MediaMetadata>(s).ok());
             let season_order = show.season_order.as_deref().and_then(SeasonOrder::parse);
-            let res = fetch_show_seasons(
+            let res = fetch_show_episodes(
                 &self.metadata,
                 provider,
                 provider_id,
@@ -1122,6 +1155,7 @@ pub struct EpisodeFetchWorker {
     metadata: Metadata,
     library: Library,
     events: EventBus,
+    jobs: Option<Jobs>,
 }
 
 impl EpisodeFetchWorker {
@@ -1130,7 +1164,16 @@ impl EpisodeFetchWorker {
             metadata,
             library,
             events,
+            jobs: None,
         }
+    }
+
+    /// The server's shared, waking `Jobs` handle, used to queue the show
+    /// search when the add asked for `search_on_add`.
+    #[must_use]
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = Some(jobs);
+        self
     }
 }
 
@@ -1140,6 +1183,10 @@ impl Worker for EpisodeFetchWorker {
         &EPISODE_FETCH
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one fetch, persist, monitoring, search and event port of EpisodeFetch.perform/1"
+    )]
     async fn perform(&self, job: &Job) -> Outcome {
         let Some(raw_id) = job.args.get("media_item_id").and_then(Value::as_str) else {
             return Outcome::Discard("not_found".to_owned());
@@ -1188,10 +1235,10 @@ impl Worker for EpisodeFetchWorker {
             .filter(|n| *n > 0)
             .collect();
 
-        let count = if season_nums.is_empty() {
-            0
+        let episodes = if season_nums.is_empty() {
+            Vec::new()
         } else {
-            match fetch_show_seasons(
+            match fetch_show_episodes(
                 &self.metadata,
                 provider,
                 provider_id,
@@ -1202,26 +1249,61 @@ impl Worker for EpisodeFetchWorker {
             )
             .await
             {
-                Ok(c) => c,
+                Ok(episodes) => episodes,
                 Err(e) => return Outcome::Error(e),
             }
         };
+        let count = episodes.len();
 
-        // SIMPLIFIED(job:Mydia.Jobs.EpisodeFetch): `mydia-library` does not yet expose
-        // `fetch_episodes_for_new_show` / `seasons_refreshed_at` persistence on `Library`,
-        // and `indexers`' `Mydia.Jobs.TVShowSearch` is not wired for `search_on_add`.
-        // The worker loads the show, fetches show + season episodes from the relay,
-        // and emits the `media_item.episodes_refreshed` `ActivityRecord`.
-        let _season_monitoring = job
+        if let Err(error) = self.library.upsert_episodes(item.id.0, &episodes).await {
+            return Outcome::Error(error.to_string());
+        }
+        if let Err(error) = self.library.mark_seasons_refreshed(item.id.0).await {
+            return Outcome::Error(error.to_string());
+        }
+
+        let season_monitoring = job
             .args
             .get("season_monitoring")
             .and_then(Value::as_str)
             .unwrap_or("all");
-        let _search_on_add = job
+        if let Err(error) = self
+            .library
+            .apply_initial_season_monitoring(item.id.0, season_monitoring)
+            .await
+        {
+            tracing::warn!(
+                media_item_id = %item.id.0,
+                %error,
+                "EpisodeFetch failed to apply initial season monitoring"
+            );
+        }
+
+        let search_on_add = job
             .args
             .get("search_on_add")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        if search_on_add && let Some(jobs) = &self.jobs {
+            let search = NewJob::new(
+                "Mydia.Jobs.TVShowSearch",
+                json!({
+                    "mode": "show",
+                    "media_item_id": item.id.0.to_string(),
+                    "bypass_delay": true,
+                }),
+            )
+            .queue("search")
+            .max_attempts(3)
+            .unique(Unique::new().period(60).fields(&[UniqueField::Args]));
+            if let Err(error) = jobs.insert(search).await {
+                tracing::warn!(
+                    media_item_id = %item.id.0,
+                    %error,
+                    "EpisodeFetch failed to queue the show search"
+                );
+            }
+        }
 
         self.events.publish(ActivityRecord {
             category: "media".to_owned(),
@@ -1338,11 +1420,13 @@ pub fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
             library.clone(),
         )),
         Arc::new(ContentRatingAgeBackfillWorker::new(library)),
-        Arc::new(EpisodeFetchWorker::new(
-            metadata,
-            Library::from_state(state),
-            events,
-        )),
+        Arc::new({
+            let worker = EpisodeFetchWorker::new(metadata, Library::from_state(state), events);
+            match state.services.get::<Jobs>() {
+                Some(jobs) => worker.with_jobs((*jobs).clone()),
+                None => worker,
+            }
+        }),
     ]
 }
 

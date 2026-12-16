@@ -513,7 +513,7 @@ async fn claimed(
     Ok(count > 0)
 }
 
-async fn folder_has_blockers(lib: &Library, folder: &Folder) -> bool {
+pub(crate) async fn folder_has_blockers(lib: &Library, folder: &Folder) -> bool {
     let prefix = format!("{}/", folder.relative.trim_end_matches('/'));
     let mf_rows: Vec<Option<String>> = media_files::Entity::find()
         .select_only()

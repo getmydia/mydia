@@ -24,143 +24,213 @@ notes = "Runs on `maintenance` with `max_attempts: 5`, calling `revisions::catch
 
 [[entry]]
 id = "libgql:AddMediaPayload.mediaItem"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddMediaPayload.userErrors"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddMovieInput.libraryPathId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddMovieInput.monitored"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddMovieInput.qualityProfileId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddMovieInput.searchNow"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddMovieInput.tmdbId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddTvShowInput.libraryPathId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddTvShowInput.monitored"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddTvShowInput.qualityProfileId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddTvShowInput.searchNow"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddTvShowInput.seasonMonitoring"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddTvShowInput.tmdbId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AddTvShowInput.tvdbId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:AvailabilityStatus.downloaded"
@@ -214,173 +284,258 @@ evidence = [
 
 [[entry]]
 id = "libgql:Download.addedAt"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.downloadClient"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.downloadedBytes"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.episode"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.errorMessage"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.etaSeconds"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.id"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.importFailedAt"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.importFailureReason"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.indexer"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.mediaItem"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.progress"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.sizeBytes"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.status"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.title"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:DownloadClient.name"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:DownloadClient.state"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Episode.airDate"
@@ -571,13 +726,18 @@ evidence = [
 
 [[entry]]
 id = "libgql:Indexer.name"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:LibraryPath.id"
@@ -909,23 +1069,33 @@ evidence = [
 
 [[entry]]
 id = "libgql:Mutation.addMovie"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:Mutation.addTvShow"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Adding media (addMovie/addTvShow) needs metadata matching and the add flow, built in Phase 3 by other slices; the mutation answers \"Adding media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: addMovie/addTvShow resolve full metadata through Metadata::fetch and insert through Library::add_media (validation codes/field paths, free cross-provider ids, dedupe with existing-item backfill, season monitoring, EpisodeFetch background episodes with search_on_add, MovieSearch on searchNow), but FranchiseLibrary auto-placement for a movie added with no libraryPathId is not ported, and the EpisodeFetch enqueue-failure fallback queues the show search directly instead of fetching episodes inline. Remaining work: port Mydia.Media.FranchiseLibrary and an inline episode fetch fallback."
 
 [[entry]]
 id = "libgql:Mutation.applyEpisodeMonitoring"
@@ -938,63 +1108,93 @@ evidence = [
 
 [[entry]]
 id = "libgql:Mutation.cancelDownload"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Download control needs the downloads slice's client control (Phase 3); cancelDownload/rejectRelease answer \"Download control is not available yet\". Schema shape is verified by the SDL gate."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:Mutation.rejectRelease"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Download control needs the downloads slice's client control (Phase 3); cancelDownload/rejectRelease answer \"Download control is not available yet\". Schema shape is verified by the SDL gate."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:Mutation.removeMediaItem"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Removing media needs library trash/file deletion (Phase 3); `removeMediaItem` answers \"Removing media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
 
 [[entry]]
 id = "libgql:Mutation.searchEpisode"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Searching needs indexer search and the download flow (Phase 3); the search mutations answer \"Searching is not available yet\". Schema shape is verified by the SDL gate."
+notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure."
 
 [[entry]]
 id = "libgql:Mutation.searchMediaItem"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Searching needs indexer search and the download flow (Phase 3); the search mutations answer \"Searching is not available yet\". Schema shape is verified by the SDL gate."
+notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure."
 
 [[entry]]
 id = "libgql:Mutation.searchSeason"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Searching needs indexer search and the download flow (Phase 3); the search mutations answer \"Searching is not available yet\". Schema shape is verified by the SDL gate."
+notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure."
 
 [[entry]]
 id = "libgql:Mutation.setEpisodeMonitored"
@@ -1065,13 +1265,18 @@ evidence = [
 
 [[entry]]
 id = "libgql:Query.downloads"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "The download queue needs the downloads slice's client polling (Phase 3); `downloads` answers \"The download queue is not available yet\". Schema shape is verified by the SDL gate."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Query.events"
@@ -1133,93 +1338,138 @@ evidence = [
 
 [[entry]]
 id = "libgql:RemoveDownloadPayload.removedId"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Download control needs the downloads slice's client control (Phase 3); cancelDownload/rejectRelease answer \"Download control is not available yet\". Schema shape is verified by the SDL gate."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:RemoveDownloadPayload.userErrors"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Download control needs the downloads slice's client control (Phase 3); cancelDownload/rejectRelease answer \"Download control is not available yet\". Schema shape is verified by the SDL gate."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:RemoveMediaItemInput.deleteFiles"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Removing media needs library trash/file deletion (Phase 3); `removeMediaItem` answers \"Removing media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
 
 [[entry]]
 id = "libgql:RemoveMediaItemInput.id"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Removing media needs library trash/file deletion (Phase 3); `removeMediaItem` answers \"Removing media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.filesNotDeleted"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Removing media needs library trash/file deletion (Phase 3); `removeMediaItem` answers \"Removing media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.removedId"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Removing media needs library trash/file deletion (Phase 3); `removeMediaItem` answers \"Removing media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
 
 [[entry]]
 id = "libgql:RemoveMediaItemPayload.userErrors"
-status = "wip"
+status = "ported"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Removing media needs library trash/file deletion (Phase 3); `removeMediaItem` answers \"Removing media is not available yet\". Schema shape is verified by the SDL gate."
+notes = "SIMPLIFIED: removeMediaItem validates the id, deletes through Library::delete_media_item (parks live files as dismissed import candidates when deleteFiles is false; removes files, drains episode media_files rows and deletes item folders with no remaining media when deleteFiles is true, counting files_not_deleted), but enqueueing RemoveClientTorrent for cascaded downloads, NFO/subtitle sidecar deletion and PosterStore cleanup are not ported here. Remaining work: cross-slice client-torrent cleanup hook and sidecar/poster cleanup."
 
 [[entry]]
 id = "libgql:SearchPayload.queued"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Searching needs indexer search and the download flow (Phase 3); the search mutations answer \"Searching is not available yet\". Schema shape is verified by the SDL gate."
+notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure."
 
 [[entry]]
 id = "libgql:SearchPayload.userErrors"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-server::library_graphql::library_api_downloads_lists_rows_with_client_indexer_and_associations",
+    "mydia-server::library_graphql::library_api_search_mutations_queue_indexer_jobs",
+    "mydia-server::library_graphql::library_api_add_movie_creates_items_reports_errors_and_queues_search",
+    "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
+    "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
+    "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Searching needs indexer search and the download flow (Phase 3); the search mutations answer \"Searching is not available yet\". Schema shape is verified by the SDL gate."
+notes = "searchMediaItem/searchSeason/searchEpisode validate media item/episode/season arguments (movie vs show, season >= 0 including specials 0, NOT_FOUND ids) and enqueue the MovieSearch/TVShowSearch worker definitions directly with Elixir's args, reporting queued true on insert/conflict and the top-level \"Could not queue the search\" on insertion failure."
 
 [[entry]]
 id = "libgql:UserError.code"

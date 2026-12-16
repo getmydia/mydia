@@ -112,6 +112,37 @@ pub enum ClientConfigState {
     Unknown,
 }
 
+impl ClientConfigState {
+    /// `Resolvers.Downloads.client_state/1`.
+    pub fn parse(value: Option<&str>) -> Self {
+        match value {
+            Some("present") => Self::Present,
+            Some("disabled") => Self::Disabled,
+            Some("removed") => Self::Removed,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl DownloadStatus {
+    /// `Resolvers.Downloads.status/1`.
+    pub fn parse(value: &str) -> Self {
+        match value {
+            "queued" => Self::Queued,
+            "grabbing" => Self::Grabbing,
+            "downloading" => Self::Downloading,
+            "checking" => Self::Checking,
+            "paused" => Self::Paused,
+            "seeding" => Self::Seeding,
+            "completed" => Self::Completed,
+            "imported" => Self::Imported,
+            "failed" => Self::Failed,
+            "missing" => Self::Missing,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 /// What a library path holds
 #[derive(Enum, Copy, Clone, Debug, PartialEq, Eq)]
 pub enum LibraryPathType {
@@ -121,6 +152,26 @@ pub enum LibraryPathType {
     Series,
     /// Mixed content library
     Mixed,
+}
+
+impl SeasonMonitoring {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SeasonMonitoring::All => "all",
+            SeasonMonitoring::Future => "future",
+            SeasonMonitoring::Latest => "latest",
+            SeasonMonitoring::First => "first",
+            SeasonMonitoring::None => "none",
+        }
+    }
+
+    /// `Media.Add`'s `monitor_new_seasons`: `none` for FIRST/NONE, else `all`.
+    pub fn monitor_new_seasons(self) -> &'static str {
+        match self {
+            SeasonMonitoring::First | SeasonMonitoring::None => "none",
+            SeasonMonitoring::All | SeasonMonitoring::Future | SeasonMonitoring::Latest => "all",
+        }
+    }
 }
 
 impl LibraryPathType {
@@ -605,4 +656,38 @@ pub struct SearchPayload {
 pub struct RemoveDownloadPayload {
     pub removed_id: Option<ID>,
     pub user_errors: Vec<UserError>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn download_status_and_client_state_map_like_elixir() {
+        for (raw, expected) in [
+            ("queued", DownloadStatus::Queued),
+            ("grabbing", DownloadStatus::Grabbing),
+            ("downloading", DownloadStatus::Downloading),
+            ("checking", DownloadStatus::Checking),
+            ("paused", DownloadStatus::Paused),
+            ("seeding", DownloadStatus::Seeding),
+            ("completed", DownloadStatus::Completed),
+            ("imported", DownloadStatus::Imported),
+            ("failed", DownloadStatus::Failed),
+            ("missing", DownloadStatus::Missing),
+            ("unknown", DownloadStatus::Unknown),
+            ("something-new", DownloadStatus::Unknown),
+        ] {
+            assert_eq!(DownloadStatus::parse(raw), expected, "{raw}");
+        }
+        for (raw, expected) in [
+            (Some("present"), ClientConfigState::Present),
+            (Some("disabled"), ClientConfigState::Disabled),
+            (Some("removed"), ClientConfigState::Removed),
+            (None, ClientConfigState::Unknown),
+            (Some("other"), ClientConfigState::Unknown),
+        ] {
+            assert_eq!(ClientConfigState::parse(raw), expected, "{raw:?}");
+        }
+    }
 }

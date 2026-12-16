@@ -7,6 +7,7 @@ pub mod event_feed;
 pub mod http;
 pub mod revisions;
 pub mod schema;
+mod writes;
 
 use std::sync::Arc;
 

@@ -1,0 +1,395 @@
+//! Removing media items (`Mydia.Media.Deletion`, `DiskRemoval` and the
+//! import-candidate parking of `ImportCandidates.Store`).
+//!
+//! `SIMPLIFIED(job:Mydia.Jobs.RemoveClientTorrent)`: removing a media item
+//! cascades its download rows in the database, but enqueueing
+//! `RemoveClientTorrent` belongs to the `downloads` slice (which this slice
+//! cannot call), so a torrent already in a client is left for the operator.
+//! Sidecar NFO/subtitle row deletion (`NfoWriter`, `Subtitles`) and hosted
+//! poster cleanup (`PosterStore`) are also not done here; a folder is still
+//! removed when no media remains inside it.
+
+use std::collections::{HashMap, HashSet};
+
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_events::activity::{ActivityRecord, Severity};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, IntoActiveModel as _,
+    QueryFilter as _, QuerySelect as _, Set,
+};
+use serde_json::{Map, Value, json};
+use uuid::Uuid;
+
+use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
+use crate::maintenance::dirs;
+use crate::maintenance::move_item;
+use crate::scan::anchor::anchor_for;
+use crate::scan::parse::parse_with_path;
+use crate::storage::is_s3_path;
+use crate::{Library, LibraryError};
+
+/// What deleting an item did on disk (`Mydia.Media.DiskRemoval`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeleteMediaItemResult {
+    /// Files that could not be removed from disk (`files_failed`).
+    pub files_failed: i64,
+    pub files_deleted: usize,
+    pub folders_removed: Vec<String>,
+    pub folders_kept: Vec<String>,
+}
+
+fn storage_path(file: &media_files::Model, roots: &HashMap<Uuid, String>) -> Option<String> {
+    let lp = file.library_path_id?.0;
+    let rel = file.relative_path.as_deref()?;
+    let root = roots.get(&lp)?;
+    Some(dirs::join_storage(root, rel))
+}
+
+fn provider_identity(item: &media_items::Model) -> (Option<String>, Option<String>) {
+    match (item.metadata_source.as_deref(), item.tmdb_id, item.tvdb_id) {
+        (Some("tmdb"), Some(id), _) => (Some("tmdb".into()), Some(id.to_string())),
+        (_, _, Some(id)) => (Some("tvdb".into()), Some(id.to_string())),
+        (Some("tmdb"), None, _) => (Some("tmdb".into()), None),
+        (Some("tvdb"), _, None) => (Some("tvdb".into()), None),
+        (_, Some(id), None) => (Some("tmdb".into()), Some(id.to_string())),
+        _ => (None, None),
+    }
+}
+
+fn movie_parsed_info(absolute: &str, item_type: &str) -> String {
+    let parsed = parse_with_path(absolute);
+    let mut info = Map::new();
+    info.insert("season".into(), json!(parsed.season));
+    info.insert("episodes".into(), json!(parsed.episodes));
+    info.insert("is_extra".into(), json!(parsed.is_extra));
+    info.insert("is_sample".into(), json!(parsed.is_sample));
+    info.insert("is_trailer".into(), json!(parsed.is_trailer));
+    info.insert("type".into(), json!(item_type));
+    Value::Object(info).to_string()
+}
+
+fn episode_parsed_info(season: i32, episode: i32, item_type: &str) -> String {
+    json!({
+        "season": season,
+        "episodes": [episode],
+        "type": item_type,
+    })
+    .to_string()
+}
+
+#[allow(clippy::too_many_arguments, reason = "transaction parking helper")]
+async fn upsert_candidate(
+    txn: &sea_orm::DatabaseTransaction,
+    item: &media_items::Model,
+    file: &media_files::Model,
+    root: Option<&str>,
+    parsed_info: String,
+    now: UtcSeconds,
+) -> Result<(), mydia_db::DbError> {
+    let Some(library_path_id) = file.library_path_id else {
+        return Ok(());
+    };
+    let Some(relative_path) = file.relative_path.as_deref() else {
+        return Ok(());
+    };
+    let absolute = match root {
+        Some(root) => dirs::join_storage(root, relative_path),
+        None => relative_path.to_owned(),
+    };
+    let library_root = root.unwrap_or("");
+    let anchor = anchor_for(&absolute, library_root);
+    let (provider_type, provider_id) = provider_identity(item);
+    let existing = import_candidates::Entity::find()
+        .filter(import_candidates::Column::LibraryPathId.eq(library_path_id))
+        .filter(import_candidates::Column::RelativePath.eq(relative_path))
+        .one(txn)
+        .await?;
+    if let Some(row) = existing {
+        let mut am = row.into_active_model();
+        am.anchor_key = Set(anchor.cluster_key);
+        am.size = Set(file.size);
+        am.provider_type = Set(provider_type);
+        am.provider_id = Set(provider_id);
+        am.title = Set(Some(item.title.clone()));
+        am.year = Set(item.year);
+        am.media_type = Set(Some(item.r#type.clone()));
+        am.parsed_info = Set(Some(parsed_info));
+        am.dismissed_at = Set(Some(now));
+        am.queued_op = Set(None);
+        am.queued_at = Set(None);
+        am.queue_error = Set(None);
+        am.returned_at = Set(None);
+        am.updated_at = Set(now);
+        am.update(txn).await?;
+    } else {
+        let model = import_candidates::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            library_path_id: Set(library_path_id),
+            relative_path: Set(relative_path.to_owned()),
+            anchor_key: Set(anchor.cluster_key),
+            size: Set(file.size),
+            mtime: Set(None),
+            parsed_info: Set(Some(parsed_info)),
+            provider_type: Set(provider_type),
+            provider_id: Set(provider_id),
+            title: Set(Some(item.title.clone())),
+            year: Set(item.year),
+            media_type: Set(Some(item.r#type.clone())),
+            confidence: Set(None),
+            attempts: Set(0),
+            last_error: Set(None),
+            next_retry_at: Set(None),
+            dismissed_at: Set(Some(now)),
+            discovered_at: Set(file.inserted_at),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+            queued_op: Set(None),
+            queued_at: Set(None),
+            queue_error: Set(None),
+            returned_at: Set(None),
+        };
+        model.insert(txn).await?;
+    }
+    Ok(())
+}
+
+impl Library {
+    /// `Mydia.Media.delete_media_item/3`: delete the item (cascading its
+    /// database rows) and, when `delete_files`, remove its files and empty
+    /// folders from storage. With `delete_files` false its files are parked as
+    /// dismissed import candidates instead.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one deletion transaction plus post-commit disk removal"
+    )]
+    pub async fn delete_media_item(
+        &self,
+        id: Uuid,
+        delete_files: bool,
+        actor_type: &str,
+        actor_id: &str,
+    ) -> Result<DeleteMediaItemResult, LibraryError> {
+        let item = media_items::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+            .ok_or(LibraryError::NotFound)?;
+
+        let item_eps = episodes::Entity::find()
+            .filter(episodes::Column::MediaItemId.eq(DbUuid(id)))
+            .all(self.db.conn())
+            .await?;
+        let episode_ids: Vec<DbUuid> = item_eps.iter().map(|e| e.id).collect();
+
+        let cond = if episode_ids.is_empty() {
+            Condition::all().add(media_files::Column::MediaItemId.eq(DbUuid(id)))
+        } else {
+            Condition::any()
+                .add(media_files::Column::MediaItemId.eq(DbUuid(id)))
+                .add(media_files::Column::EpisodeId.is_in(episode_ids.clone()))
+        };
+        let planned_files = media_files::Entity::find()
+            .filter(cond)
+            .all(self.db.conn())
+            .await?;
+
+        let lp_ids: Vec<Uuid> = planned_files
+            .iter()
+            .filter_map(|f| f.library_path_id.map(|v| v.0))
+            .collect();
+        let roots = self.library_roots(&lp_ids).await?;
+        let all_roots = self.all_library_roots().await?;
+        let folders = move_item::folders_for(&planned_files, &roots, &all_roots);
+
+        // Files linked to the show's episodes only through the join table
+        // still belong to this show's parking pass (Elixir's
+        // `demote_episode_files/2` reads the `episode.media_files` join).
+        let mut park_file_ids: HashSet<Uuid> = HashSet::new();
+        let mut parked_episode_of: HashMap<Uuid, (i32, i32)> = HashMap::new();
+        if !delete_files && item.r#type == "tv_show" {
+            let links: Vec<(DbUuid, DbUuid)> = media_file_episodes::Entity::find()
+                .select_only()
+                .column(media_file_episodes::Column::MediaFileId)
+                .column(media_file_episodes::Column::EpisodeId)
+                .filter(media_file_episodes::Column::EpisodeId.is_in(episode_ids.clone()))
+                .into_tuple()
+                .all(self.db.conn())
+                .await?;
+            for (file_id, episode_id) in links {
+                if let Some(ep) = item_eps.iter().find(|e| e.id == episode_id) {
+                    park_file_ids.insert(file_id.0);
+                    parked_episode_of.insert(file_id.0, (ep.season_number, ep.episode_number));
+                }
+            }
+        }
+
+        let now = UtcSeconds::new(self.clock.now());
+        let item_owned = item.clone();
+        let eps_owned = item_eps.clone();
+        let roots_owned = roots.clone();
+        let open_episode_ids = episode_ids.clone();
+        self.db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    // Episode files block the episodes' cascade delete
+                    // (`media_files.episode_id` is ON DELETE NO ACTION).
+                    if delete_files && !open_episode_ids.is_empty() {
+                        media_files::Entity::delete_many()
+                            .filter(media_files::Column::EpisodeId.is_in(open_episode_ids.clone()))
+                            .exec(txn)
+                            .await?;
+                    }
+                    if !delete_files {
+                        if item_owned.r#type == "tv_show" {
+                            let mut handled: HashSet<Uuid> = HashSet::new();
+                            for ep in &eps_owned {
+                                let ep_files = media_files::Entity::find()
+                                    .filter(media_files::Column::EpisodeId.eq(ep.id))
+                                    .all(txn)
+                                    .await?;
+                                for file in ep_files {
+                                    if file.trashed_at.is_some() {
+                                        continue;
+                                    }
+                                    handled.insert(file.id.0);
+                                    let root = file
+                                        .library_path_id
+                                        .and_then(|lp| roots_owned.get(&lp.0))
+                                        .map(String::as_str);
+                                    let info = episode_parsed_info(
+                                        ep.season_number,
+                                        ep.episode_number,
+                                        &item_owned.r#type,
+                                    );
+                                    upsert_candidate(txn, &item_owned, &file, root, info, now)
+                                        .await?;
+                                    media_files::Entity::delete_by_id(file.id).exec(txn).await?;
+                                }
+                            }
+                            for file_id in &park_file_ids {
+                                if handled.contains(file_id) {
+                                    continue;
+                                }
+                                let Some(file) = media_files::Entity::find_by_id(DbUuid(*file_id))
+                                    .one(txn)
+                                    .await?
+                                else {
+                                    continue;
+                                };
+                                let Some((season, number)) = parked_episode_of.get(file_id) else {
+                                    continue;
+                                };
+                                let root = file
+                                    .library_path_id
+                                    .and_then(|lp| roots_owned.get(&lp.0))
+                                    .map(String::as_str);
+                                let info =
+                                    episode_parsed_info(*season, *number, &item_owned.r#type);
+                                upsert_candidate(txn, &item_owned, &file, root, info, now).await?;
+                                media_files::Entity::delete_by_id(file.id).exec(txn).await?;
+                            }
+                        } else {
+                            let movie_files = media_files::Entity::find()
+                                .filter(media_files::Column::MediaItemId.eq(DbUuid(id)))
+                                .all(txn)
+                                .await?;
+                            for file in movie_files {
+                                if file.trashed_at.is_some()
+                                    || file.library_path_id.is_none()
+                                    || file.relative_path.is_none()
+                                {
+                                    continue;
+                                }
+                                let root = file
+                                    .library_path_id
+                                    .and_then(|lp| roots_owned.get(&lp.0))
+                                    .map(String::as_str);
+                                let absolute = match root {
+                                    Some(root) => dirs::join_storage(
+                                        root,
+                                        file.relative_path.as_deref().unwrap_or(""),
+                                    ),
+                                    None => file.relative_path.clone().unwrap_or_default(),
+                                };
+                                let info = movie_parsed_info(&absolute, &item_owned.r#type);
+                                upsert_candidate(txn, &item_owned, &file, root, info, now).await?;
+                                media_files::Entity::delete_by_id(file.id).exec(txn).await?;
+                            }
+                        }
+                    }
+                    media_items::Entity::delete_by_id(DbUuid(id))
+                        .exec(txn)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+            .map_err(LibraryError::Db)?;
+
+        self.events.publish(ActivityRecord {
+            category: "media".into(),
+            kind: "media_item.removed".into(),
+            actor_type: Some(actor_type.to_owned()),
+            actor_id: Some(actor_id.to_owned()),
+            resource_type: Some("media_item".into()),
+            resource_id: Some(id),
+            severity: Severity::Info,
+            metadata: json!({
+                "title": item.title,
+                "media_type": item.r#type,
+            }),
+        });
+
+        let mut result = DeleteMediaItemResult::default();
+        if !delete_files {
+            return Ok(result);
+        }
+
+        let storage = self.storage();
+        for file in &planned_files {
+            let Some(path) = storage_path(file, &roots) else {
+                result.files_failed += 1;
+                continue;
+            };
+            match storage.at(&path).await {
+                Ok(source) => match source.delete().await {
+                    Ok(()) => result.files_deleted += 1,
+                    Err(error) if error.is_not_found() => result.files_deleted += 1,
+                    Err(error) => {
+                        tracing::warn!(path = %path, %error, "Failed to delete media file");
+                        result.files_failed += 1;
+                    }
+                },
+                Err(error) => {
+                    tracing::warn!(path = %path, %error, "Failed to resolve media file for delete");
+                    result.files_failed += 1;
+                }
+            }
+        }
+
+        for folder in folders {
+            if move_item::folder_has_blockers(self, &folder).await {
+                result.folders_kept.push(folder.absolute);
+                continue;
+            }
+            let removed = if is_s3_path(&folder.library_root) {
+                match storage.location(&folder.library_root).await {
+                    Ok(location) => location.delete_prefix(&folder.relative).await.is_ok(),
+                    Err(_) => false,
+                }
+            } else {
+                tokio::fs::remove_dir_all(&folder.absolute).await.is_ok()
+            };
+            if removed {
+                if !is_s3_path(&folder.library_root)
+                    && let Some(parent) = std::path::Path::new(&folder.absolute).parent()
+                {
+                    dirs::prune_empty(&parent.to_string_lossy(), &folder.library_root).await;
+                }
+                result.folders_removed.push(folder.absolute);
+            } else {
+                result.folders_kept.push(folder.absolute);
+            }
+        }
+        Ok(result)
+    }
+}

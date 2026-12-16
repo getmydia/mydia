@@ -1,0 +1,642 @@
+//! Adding media from provider metadata (`Mydia.Media.Add`, `Media.create_media_item/3`)
+//! and the episode persistence helpers `EpisodeFetch` uses.
+
+use mydia_db::types::{DbDate, DbUuid, UtcSeconds};
+use mydia_events::activity::{ActivityRecord, Severity};
+use sea_orm::sea_query::Expr;
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
+    QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
+};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::edits::ItemUpdated;
+use crate::entities::{episodes, media_items};
+use crate::hooks::ProviderEpisode;
+use crate::maintenance::reclassify::classify;
+use crate::{Library, LibraryError};
+
+/// The metadata resolved for a title to add. Built by the caller from the
+/// metadata relay (`Add.resolve_attrs/4` + `Add.build_media_item_attrs/3`).
+#[derive(Debug, Clone)]
+pub struct AddMediaInput {
+    /// `"movie"` or `"tv_show"`.
+    pub media_type: String,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub year: Option<i32>,
+    /// The caller's primary/cross-referenced provider ids before the free-id
+    /// check; `metadata_json.external_ids` carries the provider's cross-refs.
+    pub tmdb_id: Option<i32>,
+    pub tvdb_id: Option<i32>,
+    pub imdb_id: Option<String>,
+    pub metadata_json: Option<String>,
+    /// `"tvdb"`, `"tmdb"` or `None` (TV shows only; movies stay `None`).
+    pub metadata_source: Option<String>,
+    pub monitored: bool,
+    pub quality_profile_id: Option<Uuid>,
+    pub library_path_id: Option<Uuid>,
+    /// `"all"` or `"none"` for TV shows (derived from `seasonMonitoring`).
+    pub monitor_new_seasons: Option<String>,
+    pub episodes: Vec<ProviderEpisode>,
+    pub actor_type: String,
+    pub actor_id: String,
+}
+
+/// One refused field, in Elixir's changeset field name and message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddFieldError {
+    pub field: String,
+    pub message: String,
+}
+
+/// Why `Library::add_media` did not create an item.
+#[derive(Debug, thiserror::Error)]
+pub enum AddMediaError {
+    #[error("the media item is invalid")]
+    Validation(Vec<AddFieldError>),
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+}
+
+/// The result of `Library::add_media`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddMediaOutcome {
+    /// A new item was inserted.
+    Created(Uuid),
+    /// An item with one of the same provider ids already existed.
+    AlreadyInLibrary(Uuid),
+}
+
+fn metadata_xrefs(metadata_json: Option<&str>) -> (Option<i32>, Option<i32>) {
+    let Some(value) = metadata_json.and_then(|raw| serde_json::from_str::<Value>(raw).ok()) else {
+        return (None, None);
+    };
+    let Some(ids) = value.get("external_ids") else {
+        return (None, None);
+    };
+    let pick = |key: &str| {
+        ids.get(key)
+            .and_then(Value::as_i64)
+            .and_then(|v| i32::try_from(v).ok())
+    };
+    (pick("tmdb"), pick("tvdb"))
+}
+
+impl Library {
+    /// `Media.Add.from_attrs/4` + `Media.create_media_item/3`: validates,
+    /// detects an existing item by provider id, inserts the item and any
+    /// supplied episodes, and reports the existing item when present.
+    #[allow(
+        clippy::too_many_lines,
+        clippy::similar_names,
+        reason = "the add path mirrors Elixir's validation, existing-item backfill and insert steps; TMDB and TVDB provider ids are distinct"
+    )]
+    pub async fn add_media(&self, input: AddMediaInput) -> Result<AddMediaOutcome, AddMediaError> {
+        self.validate_add(&input).await?;
+
+        let xrefs = metadata_xrefs(input.metadata_json.as_deref());
+        let media_type = input.media_type.clone();
+
+        // `Add.existing_item/2`: the caller's own ids first, then the
+        // metadata's cross-referenced ids.
+        let existing = match self
+            .find_existing_by_ids(&media_type, input.tmdb_id, input.tvdb_id)
+            .await?
+        {
+            Some(item) => Some(item),
+            None => {
+                self.find_existing_by_ids(&media_type, xrefs.0, xrefs.1)
+                    .await?
+            }
+        };
+
+        if let Some(item) = existing {
+            let updated = self
+                .backfill_existing_ids(&item, input.tmdb_id, xrefs.1, &input)
+                .await?;
+            return Ok(AddMediaOutcome::AlreadyInLibrary(updated.id.0));
+        }
+
+        // `ExternalIds.put_free_ids/3` for the new row: the caller's explicit
+        // ids win; an absent slot takes the cross-reference when no other row
+        // of the same type owns it.
+        let mut tmdb_id = input.tmdb_id;
+        if tmdb_id.is_none()
+            && let Some(id) = xrefs.0
+            && self
+                .provider_id_owner(&media_type, "tmdb", id, None)
+                .await?
+                .is_none()
+        {
+            tmdb_id = Some(id);
+        }
+        let mut tvdb_id = input.tvdb_id;
+        if tvdb_id.is_none()
+            && let Some(id) = xrefs.1
+            && self
+                .provider_id_owner(&media_type, "tvdb", id, None)
+                .await?
+                .is_none()
+        {
+            tvdb_id = Some(id);
+        }
+
+        let id = Uuid::new_v4();
+        let now = UtcSeconds::new(self.clock.now());
+        let metadata_owned = input.metadata_json.clone();
+        let metadata_source = if media_type == "tv_show" {
+            input.metadata_source.clone()
+        } else {
+            None
+        };
+        let monitor_new_seasons = if media_type == "tv_show" {
+            Some(
+                input
+                    .monitor_new_seasons
+                    .clone()
+                    .unwrap_or_else(|| "all".into()),
+            )
+        } else {
+            None
+        };
+        let media_type_owned = media_type.clone();
+        let title = input.title.clone();
+        let original_title = input.original_title.clone();
+        let imdb_id = input.imdb_id.clone();
+        let monitored = input.monitored;
+        let quality_profile_id = input.quality_profile_id;
+        let library_path_id = input.library_path_id;
+        let episodes_input = input.episodes.clone();
+
+        let inserted = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let category =
+                        classify(&media_type_owned, metadata_owned.as_deref()).to_owned();
+                    let model = media_items::ActiveModel {
+                        id: Set(DbUuid(id)),
+                        r#type: Set(media_type_owned.clone()),
+                        title: Set(title.clone()),
+                        original_title: Set(original_title.clone()),
+                        year: Set(input.year),
+                        tmdb_id: Set(tmdb_id),
+                        imdb_id: Set(imdb_id.clone()),
+                        metadata: Set(metadata_owned.clone()),
+                        monitored: Set(Some(monitored)),
+                        inserted_at: Set(now),
+                        updated_at: Set(now),
+                        quality_profile_id: Set(quality_profile_id.map(DbUuid)),
+                        category: Set(Some(category)),
+                        category_override: Set(false),
+                        seasons_refreshed_at: Set(None),
+                        tvdb_id: Set(tvdb_id),
+                        metadata_source: Set(metadata_source.clone()),
+                        last_upgrade_check_at: Set(None),
+                        library_path_id: Set(library_path_id.map(DbUuid)),
+                        monitor_new_seasons: Set(monitor_new_seasons.clone()),
+                        season_order: Set(None),
+                        content_rating_age: Set(None),
+                        last_language_check_at: Set(None),
+                        download_audio_language: Set(None),
+                        metadata_source_pinned: Set(false),
+                        poster_override: Set(None),
+                        minimum_availability: Set(None),
+                    };
+                    let saved = model.insert(txn).await?;
+                    if saved.r#type == "tv_show" && !episodes_input.is_empty() {
+                        upsert_episodes_txn(txn, &saved, &episodes_input, now).await?;
+                    }
+                    Ok(saved)
+                })
+            })
+            .await
+            .map_err(|error| AddMediaError::Library(LibraryError::Db(error)))?;
+
+        self.events.publish(ActivityRecord {
+            category: "media".into(),
+            kind: "media_item.added".into(),
+            actor_type: Some(input.actor_type.clone()),
+            actor_id: Some(input.actor_id.clone()),
+            resource_type: Some("media_item".into()),
+            resource_id: Some(inserted.id.0),
+            severity: Severity::Info,
+            metadata: json!({
+                "title": inserted.title,
+                "media_type": inserted.r#type,
+                "year": inserted.year,
+                "tmdb_id": inserted.tmdb_id,
+            }),
+        });
+        Ok(AddMediaOutcome::Created(inserted.id.0))
+    }
+
+    async fn validate_add(&self, input: &AddMediaInput) -> Result<(), AddMediaError> {
+        let mut errors = Vec::new();
+        if input.title.trim().is_empty() {
+            errors.push(AddFieldError {
+                field: "title".into(),
+                message: "can't be blank".into(),
+            });
+        }
+        if !matches!(input.media_type.as_str(), "movie" | "tv_show") {
+            errors.push(AddFieldError {
+                field: "type".into(),
+                message: "is invalid".into(),
+            });
+        }
+        if let Some(year) = input.year {
+            if year <= 1800 {
+                errors.push(AddFieldError {
+                    field: "year".into(),
+                    message: "must be greater than 1800".into(),
+                });
+            } else if year >= 2200 {
+                errors.push(AddFieldError {
+                    field: "year".into(),
+                    message: "must be less than 2200".into(),
+                });
+            }
+        } else if input.media_type == "movie" {
+            errors.push(AddFieldError {
+                field: "year".into(),
+                message: "is required for movies".into(),
+            });
+        }
+        if let Some(mode) = input.monitor_new_seasons.as_deref()
+            && !matches!(mode, "all" | "none")
+        {
+            errors.push(AddFieldError {
+                field: "monitor_new_seasons".into(),
+                message: "is invalid".into(),
+            });
+        }
+        if let Some(profile_id) = input.quality_profile_id {
+            let profiles = mydia_quality::profiles::profile_names(&self.db)
+                .await
+                .map_err(|error| {
+                    AddMediaError::Library(LibraryError::Db(mydia_db::DbError::Query(
+                        sea_orm::DbErr::Custom(error.to_string()),
+                    )))
+                })?;
+            if !profiles.iter().any(|p| p.id == profile_id) {
+                errors.push(AddFieldError {
+                    field: "quality_profile_id".into(),
+                    message: "does not exist".into(),
+                });
+            }
+        }
+        if let Some(path_id) = input.library_path_id {
+            let exists = match &self.paths {
+                Some(paths) => paths
+                    .roots(&[path_id])
+                    .await
+                    .map_err(LibraryError::LibraryPaths)
+                    .map_err(AddMediaError::Library)?
+                    .contains_key(&path_id),
+                None => false,
+            };
+            if !exists {
+                errors.push(AddFieldError {
+                    field: "library_path_id".into(),
+                    message: "does not exist".into(),
+                });
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(AddMediaError::Validation(errors))
+        }
+    }
+
+    #[allow(
+        clippy::similar_names,
+        reason = "TMDB and TVDB provider ids are distinct"
+    )]
+    async fn find_existing_by_ids(
+        &self,
+        media_type: &str,
+        tmdb: Option<i32>,
+        tvdb: Option<i32>,
+    ) -> Result<Option<media_items::Model>, LibraryError> {
+        if let Some(id) = tvdb
+            && let Some(item) = media_items::Entity::find()
+                .filter(media_items::Column::Type.eq(media_type))
+                .filter(media_items::Column::TvdbId.eq(id))
+                .order_by_asc(media_items::Column::InsertedAt)
+                .order_by_asc(media_items::Column::Id)
+                .one(self.db.conn())
+                .await?
+        {
+            return Ok(Some(item));
+        }
+        if let Some(id) = tmdb
+            && let Some(item) = media_items::Entity::find()
+                .filter(media_items::Column::Type.eq(media_type))
+                .filter(media_items::Column::TmdbId.eq(id))
+                .order_by_asc(media_items::Column::InsertedAt)
+                .order_by_asc(media_items::Column::Id)
+                .one(self.db.conn())
+                .await?
+        {
+            return Ok(Some(item));
+        }
+        Ok(None)
+    }
+
+    async fn provider_id_owner(
+        &self,
+        media_type: &str,
+        provider: &str,
+        id: i32,
+        exclude: Option<Uuid>,
+    ) -> Result<Option<Uuid>, LibraryError> {
+        let mut query =
+            media_items::Entity::find().filter(media_items::Column::Type.eq(media_type));
+        query = if provider == "tvdb" {
+            query.filter(media_items::Column::TvdbId.eq(id))
+        } else {
+            query.filter(media_items::Column::TmdbId.eq(id))
+        };
+        if let Some(exclude) = exclude {
+            query = query.filter(media_items::Column::Id.ne(DbUuid(exclude)));
+        }
+        Ok(query.one(self.db.conn()).await?.map(|row| row.id.0))
+    }
+
+    /// `Add.backfill_ids/3`: fill the existing row's absent provider id when
+    /// the cross-reference is free, and report it. A row that gains an id is
+    /// updated with the "Cross-referenced provider id" reason.
+    #[allow(
+        clippy::similar_names,
+        reason = "TMDB and TVDB provider ids are distinct"
+    )]
+    async fn backfill_existing_ids(
+        &self,
+        item: &media_items::Model,
+        tmdb: Option<i32>,
+        xref_tvdb: Option<i32>,
+        input: &AddMediaInput,
+    ) -> Result<media_items::Model, LibraryError> {
+        let mut changes = Vec::new();
+        let mut new_tmdb = item.tmdb_id;
+        if new_tmdb.is_none()
+            && let Some(id) = tmdb
+            && self
+                .provider_id_owner(&item.r#type, "tmdb", id, Some(item.id.0))
+                .await?
+                .is_none()
+        {
+            new_tmdb = Some(id);
+            changes.push(("tmdb_id", item.tmdb_id, new_tmdb));
+        }
+        let mut new_tvdb = item.tvdb_id;
+        if new_tvdb.is_none()
+            && let Some(id) = xref_tvdb
+            && self
+                .provider_id_owner(&item.r#type, "tvdb", id, Some(item.id.0))
+                .await?
+                .is_none()
+        {
+            new_tvdb = Some(id);
+            changes.push(("tvdb_id", item.tvdb_id, new_tvdb));
+        }
+        if changes.is_empty() {
+            return Ok(item.clone());
+        }
+        let now = UtcSeconds::new(self.clock.now());
+        let mut active = item.clone().into_active_model();
+        active.tmdb_id = Set(new_tmdb);
+        active.tvdb_id = Set(new_tvdb);
+        active.updated_at = Set(now);
+        let saved = active.update(self.db.conn()).await?;
+        let mut change_map = serde_json::Map::new();
+        for (field, old, new) in changes {
+            change_map.insert(field.into(), json!({"old": old, "new": new}));
+        }
+        self.events.publish(ActivityRecord {
+            category: "media".into(),
+            kind: "media_item.updated".into(),
+            actor_type: Some(input.actor_type.clone()),
+            actor_id: Some(input.actor_id.clone()),
+            resource_type: Some("media_item".into()),
+            resource_id: Some(saved.id.0),
+            severity: Severity::Info,
+            metadata: json!({
+                "title": saved.title,
+                "media_type": saved.r#type,
+                "reason": "Cross-referenced provider id",
+                "changes": Value::Object(change_map),
+            }),
+        });
+        self.events.publish(ItemUpdated { id: saved.id.0 });
+        Ok(saved)
+    }
+
+    /// Persist fetched episodes for `show_id` (`EpisodeSync.upsert_episodes_from_season/3`):
+    /// create missing rows or refresh existing ones, computing new episodes'
+    /// monitored flag from the show and season state.
+    pub async fn upsert_episodes(
+        &self,
+        show_id: Uuid,
+        episodes_data: &[ProviderEpisode],
+    ) -> Result<usize, LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let episodes_owned = episodes_data.to_vec();
+        let count = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let Some(show) = media_items::Entity::find_by_id(DbUuid(show_id))
+                        .one(txn)
+                        .await?
+                    else {
+                        return Ok(0);
+                    };
+                    upsert_episodes_txn(txn, &show, &episodes_owned, now).await
+                })
+            })
+            .await?;
+        Ok(count)
+    }
+
+    /// `Media.create_media_item/3`'s `apply_initial_season_monitoring/2`.
+    /// Returns how many episode rows were written.
+    pub async fn apply_initial_season_monitoring(
+        &self,
+        show_id: Uuid,
+        mode: &str,
+    ) -> Result<u64, LibraryError> {
+        if mode == "all" {
+            return Ok(0);
+        }
+        let show = media_items::Entity::find_by_id(DbUuid(show_id))
+            .one(self.db.conn())
+            .await?
+            .ok_or(LibraryError::NotFound)?;
+        if show.monitored == Some(false) {
+            return Ok(0);
+        }
+        let eps = episodes::Entity::find()
+            .filter(episodes::Column::MediaItemId.eq(DbUuid(show_id)))
+            .order_by_asc(episodes::Column::SeasonNumber)
+            .order_by_asc(episodes::Column::EpisodeNumber)
+            .all(self.db.conn())
+            .await?;
+        if eps.is_empty() {
+            return Ok(0);
+        }
+        let today = self.clock.now().date_naive();
+        let latest = eps
+            .iter()
+            .map(|e| e.season_number)
+            .filter(|n| *n > 0)
+            .max()
+            .unwrap_or(0);
+        let (on, off): (Vec<_>, Vec<_>) = eps.into_iter().partition(|e| match mode {
+            "future" => e.season_number > 0 && e.air_date.is_some_and(|d| d.0 > today),
+            "none" => false,
+            "first" => e.season_number == 1,
+            "latest" => e.season_number == latest && e.season_number > 0,
+            _ => e.monitored.unwrap_or(false),
+        });
+        let now = UtcSeconds::new(self.clock.now());
+        let mut written = 0u64;
+        for (rows, monitored) in [(on, true), (off, false)] {
+            let ids: Vec<DbUuid> = rows.into_iter().map(|e| e.id).collect();
+            for chunk in ids.chunks(500) {
+                written += episodes::Entity::update_many()
+                    .col_expr(episodes::Column::Monitored, Expr::value(monitored))
+                    .col_expr(episodes::Column::UpdatedAt, Expr::value(now))
+                    .filter(episodes::Column::Id.is_in(chunk.to_vec()))
+                    .exec(self.db.conn())
+                    .await?
+                    .rows_affected;
+            }
+        }
+        if written > 0 {
+            self.events.publish(ItemUpdated { id: show_id });
+        }
+        Ok(written)
+    }
+
+    /// `EpisodeSync.stamp_seasons_refreshed/1`: records that the show's
+    /// seasons were successfully fetched.
+    pub async fn mark_seasons_refreshed(&self, show_id: Uuid) -> Result<(), LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        media_items::Entity::update_many()
+            .col_expr(
+                media_items::Column::SeasonsRefreshedAt,
+                Expr::value(Some(now)),
+            )
+            .filter(media_items::Column::Id.eq(DbUuid(show_id)))
+            .exec(self.db.conn())
+            .await?;
+        Ok(())
+    }
+}
+
+async fn upsert_episodes_txn(
+    txn: &sea_orm::DatabaseTransaction,
+    show: &media_items::Model,
+    episodes_data: &[ProviderEpisode],
+    now: UtcSeconds,
+) -> Result<usize, mydia_db::DbError> {
+    let mut written = 0usize;
+    for ep in episodes_data {
+        let existing = find_existing_episode(txn, show.id, ep).await?;
+        match existing {
+            None => {
+                let monitored = should_monitor_new_episode(txn, show, ep.season_number).await?;
+                let model = episodes::ActiveModel {
+                    id: Set(DbUuid(Uuid::new_v4())),
+                    media_item_id: Set(show.id),
+                    season_number: Set(ep.season_number),
+                    episode_number: Set(ep.episode_number),
+                    title: Set(ep.title.clone()),
+                    air_date: Set(ep.air_date.map(DbDate)),
+                    metadata: Set(ep.metadata_json.clone()),
+                    monitored: Set(Some(monitored)),
+                    inserted_at: Set(now),
+                    updated_at: Set(now),
+                    last_upgrade_check_at: Set(None),
+                    absolute_number: Set(ep.absolute_number),
+                    provider_episode_id: Set(ep.provider_episode_id.clone()),
+                    last_language_check_at: Set(None),
+                };
+                if model.insert(txn).await.is_ok() {
+                    written += 1;
+                }
+            }
+            Some(row) => {
+                let mut am = row.into_active_model();
+                am.season_number = Set(ep.season_number);
+                am.episode_number = Set(ep.episode_number);
+                am.title = Set(ep.title.clone());
+                am.air_date = Set(ep.air_date.map(DbDate));
+                am.metadata = Set(ep.metadata_json.clone());
+                am.absolute_number = Set(ep.absolute_number);
+                am.provider_episode_id = Set(ep.provider_episode_id.clone());
+                am.updated_at = Set(now);
+                if am.update(txn).await.is_ok() {
+                    written += 1;
+                }
+            }
+        }
+    }
+    Ok(written)
+}
+
+async fn find_existing_episode(
+    txn: &sea_orm::DatabaseTransaction,
+    show_id: DbUuid,
+    ep: &ProviderEpisode,
+) -> Result<Option<episodes::Model>, mydia_db::DbError> {
+    if let Some(provider_id) = ep.provider_episode_id.as_deref()
+        && let Some(row) = episodes::Entity::find()
+            .filter(episodes::Column::MediaItemId.eq(show_id))
+            .filter(episodes::Column::ProviderEpisodeId.eq(provider_id))
+            .one(txn)
+            .await?
+    {
+        return Ok(Some(row));
+    }
+    let by_number = episodes::Entity::find()
+        .filter(episodes::Column::MediaItemId.eq(show_id))
+        .filter(episodes::Column::SeasonNumber.eq(ep.season_number))
+        .filter(episodes::Column::EpisodeNumber.eq(ep.episode_number))
+        .one(txn)
+        .await?;
+    Ok(match (by_number, ep.provider_episode_id.is_some()) {
+        (Some(row), true) if row.provider_episode_id.is_none() => Some(row),
+        (Some(row), false) => Some(row),
+        _ => None,
+    })
+}
+
+async fn should_monitor_new_episode(
+    txn: &sea_orm::DatabaseTransaction,
+    show: &media_items::Model,
+    season_number: i32,
+) -> Result<bool, mydia_db::DbError> {
+    if show.monitored == Some(false) {
+        return Ok(false);
+    }
+    let flags: Vec<Option<bool>> = episodes::Entity::find()
+        .select_only()
+        .column(episodes::Column::Monitored)
+        .filter(episodes::Column::MediaItemId.eq(show.id))
+        .filter(episodes::Column::SeasonNumber.eq(season_number))
+        .into_tuple()
+        .all(txn)
+        .await?;
+    if flags.is_empty() {
+        let default = show.monitor_new_seasons.as_deref().unwrap_or("all");
+        Ok(season_number > 0 && default == "all")
+    } else {
+        Ok(flags.into_iter().any(|flag| flag == Some(true)))
+    }
+}
