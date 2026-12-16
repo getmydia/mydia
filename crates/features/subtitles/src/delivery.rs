@@ -169,14 +169,21 @@ async fn extract(media: &Path, index: u32, format: Fmt) -> Result<String, Subtit
         format.muxer().into(),
         out.clone().into(),
     ];
-    let result = async {
-        tools.run(Tool::Ffmpeg, &args, EXTRACT_TIMEOUT).await?;
-        let bytes = tokio::fs::read(&out).await?;
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    // Removed however this ends, a caller hanging up mid-extraction
+    // included (ffmpeg is killed with its future).
+    let _remove = RemoveOnDrop(out.clone());
+    tools.run(Tool::Ffmpeg, &args, EXTRACT_TIMEOUT).await?;
+    let bytes = tokio::fs::read(&out).await?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Deletes a temporary file when dropped.
+struct RemoveOnDrop(PathBuf);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
     }
-    .await;
-    let _ = tokio::fs::remove_file(&out).await;
-    result
 }
 
 async fn write_cache(path: &Path, body: &str) {
@@ -188,5 +195,29 @@ async fn write_cache(path: &Path, body: &str) {
     .await;
     if let Err(error) = written {
         tracing::warn!(%error, "failed to cache extracted subtitle");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn temp_output_is_removed_when_the_caller_hangs_up() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("mydia-subextract-test.vtt");
+        std::fs::write(&path, "WEBVTT").expect("write");
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let guarded = path.clone();
+        let task = tokio::spawn(async move {
+            let _remove = RemoveOnDrop(guarded);
+            let _ = started.send(());
+            std::future::pending::<()>().await;
+        });
+        ready.await.expect("task started");
+        assert!(path.exists());
+        task.abort();
+        assert!(task.await.is_err_and(|e| e.is_cancelled()));
+        assert!(!path.exists());
     }
 }
