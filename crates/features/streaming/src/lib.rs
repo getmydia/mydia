@@ -1,11 +1,15 @@
 //! The `streaming` feature slice. See `AGENTS.md` for what it owns.
 
 mod api;
+pub mod candidates;
+pub mod codec_string;
+pub mod compat;
 pub mod direct;
 pub mod entities;
 pub mod graphql;
 pub mod player_switch;
 pub mod player_web;
+pub mod profile;
 pub mod settings;
 pub mod stream_link;
 

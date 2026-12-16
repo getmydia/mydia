@@ -9,7 +9,7 @@ Feature slice `streaming` (package `mydia-streaming`), mounted at `/api/v1/strea
 
 ## Public API
 
-`StreamingFeature` implements `mydia_http::Feature`: `POST /api/v1/streaming/stream-link`, the Elixir `/api/v1/stream/...` routes (legacy), and the browser routes `/player` and `/stream/{token}/{filename}` (below). `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`StreamingFeature` implements `mydia_http::Feature`: `POST /api/v1/streaming/stream-link`, the Elixir `/api/v1/stream/...` routes (legacy, including `/{content_type}/{id}/candidates`), the GraphQL `streamingCandidates` query, and the browser routes `/player` and `/stream/{token}/{filename}` (below). `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
 - Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `streaming.max_transcode_height` (unset by default, placeholder `"no limit"`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
@@ -21,9 +21,17 @@ Feature slice `streaming` (package `mydia-streaming`), mounted at `/api/v1/strea
 ## Direct play and stream links (`src/direct.rs`, `src/stream_link.rs`, `src/api.rs`)
 
 - Files come from `Library::from_state(&state).playable_file(p, FileRef)`, which applies the caller's restrictions and skips trashed files (and, for movie/episode refs, extras): a hidden file is the same 404 as a missing one. `direct::local_source` gives Elixir's answers for a file that cannot be served: S3 root 404 `Media file not available` (Phase 3), no path 500 `Media file path cannot be resolved`, not on disk 404 `Media file not found on disk`.
-- `GET /api/v1/stream/{file,movie,episode}/{id}`, `/api/v1/stream/{id}` (`StreamUser`): Elixir's 404 texts per route (`Movie not found`, `No media files available for this movie`, ...). `strategy` absent, `DIRECT_PLAY` or unknown serves ranged through `mydia_media::range::respond` with `x-streaming-mode: direct`; `REMUX`, `HLS_COPY`, `TRANSCODE` are 501 until Tasks 12/16. Auto-detection (Task 11) replaces the "absent or unknown" branch.
+- `GET /api/v1/stream/{file,movie,episode}/{id}`, `/api/v1/stream/{id}` (`StreamUser`): Elixir's 404 texts per route (`Movie not found`, `No media files available for this movie`, ...). `DIRECT_PLAY` serves ranged through `mydia_media::range::respond` with `x-streaming-mode: direct`; `REMUX`, `HLS_COPY`, `TRANSCODE` are 501 until Tasks 12/16. An absent or unknown `strategy` auto-detects: `compat::decide` against the `X-Mydia-Device-Profile` header, then one of the four (so `NeedsRemux`/`NeedsTranscoding` are 501 for now).
 - `DirectSessions` (registered in `Services` by `provide`, reaper spawned in `start`, `stop_all` in `stop`): one in-memory session per (file, user) mirrored by a `transcode_jobs` row (`type direct`, `status playing`, `resolution original`); `touch` returns `Started` for a new one (Task 17 publishes `playback.started` there), `reap` drops sessions idle `SESSION_TIMEOUT` (30 min, `config.exs`) every 30 s with their rows.
 - Stream links: `StreamLink::from_config` signs with `server.secret_key_base` (none: no links, the route 404s), salt `external stream`, via `mydia_core::plug_crypto` (Phoenix.Token, so Elixir-issued links verify). `url` is the path `/stream/<token>/<display name, percent-encoded>`. `GET /stream/{token}/{filename}` verifies with no max age, reloads the user through `Authenticator::stream_link` (so new restrictions and deleted users apply at once), then `playable_file`; every failure is a bare `404 Not found`; served ranged with `cache-control: private, no-store`. It starts no direct-play session (as Elixir).
+
+## Device profiles, compatibility and candidates (`src/{profile,compat,codec_string,candidates}.rs`, `src/graphql/`)
+
+- `DeviceProfile::parse(Option<&str>)`: base64url (no padding, spare bits allowed) JSON up to 4 KB; absent or anything malformed, over the caps, or with one bad codec profile or condition is `browser_default()`, never an error. Lists are lowercased; containers match exactly, codecs by substring of the ffprobe display string (so `h264` does not match `H.264 (High)`; `h.264` does).
+- `compat::decide(file, profile, can_tonemap)` ports `check_compatibility/3`; `can_tonemap` is the per-file answer (`compat::server_can_tonemap` reads `Tonemap::current()`, which stays `NONE` until the HLS work calls `Tonemap::set_current`). `compat::direct_play_supported(raw_profile, file)` is what the `MediaPreferences::direct_play_supported` hook should call.
+- `candidates::for_profile(file, profile, can_tonemap)` is what both wire formats use; `build(file, decision)` has stream-copy variants always allowed, `build_with(.., hls_copy_ok)` drops `HLS_COPY` when `compat::conditions_reject`. Order is load-bearing: the player takes the first candidate.
+- Codec strings are derived from the display name only (Elixir's raw `video_profile_idc`/`bit_depth` branch needs fields the analyzer never writes).
+- `resolve_file` (movie, episode or file by id, with Elixir's error texts) and `preferred_audio` (asks the `MediaPreferences` hook by media item id; `[]` without a hook) are shared by REST and GraphQL. GraphQL `streamingCandidates` returns only `TRANSCODE` for a relay p2p peer.
 
 ## Entities
 
@@ -33,6 +41,7 @@ Feature slice `streaming` (package `mydia-streaming`), mounted at `/api/v1/strea
 
 ## Tests and ledger
 
+- `tests/candidates.rs`: profile parsing, the decision and candidate lists over `PlayableFile` fixtures (no ffmpeg), the REST route, auto-detection and GraphQL (relay, SDL) over a database.
 - `tests/direct.rs`: stream routes, stream links and session rows over a temp library directory with fake `Authenticator` and `LibraryPathDirectory` hooks, on both backends.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-streaming`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

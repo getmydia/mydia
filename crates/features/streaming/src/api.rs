@@ -4,11 +4,15 @@
 //!
 //! - `GET /api/v1/stream/{file,movie,episode}/{id}` and `/api/v1/stream/{id}`
 //!   (`StreamController`, [`StreamUser`]: a session, bearer, API key or a
-//!   media token with `stream`). With no `strategy` or `DIRECT_PLAY` the file
-//!   is served ranged (`x-streaming-mode: direct`) and the viewer's direct
-//!   play session is refreshed. `REMUX`, `HLS_COPY` and `TRANSCODE` answer
-//!   501 until remux and HLS land; any other value, like none, auto-detects,
-//!   which is direct play until candidates land.
+//!   media token with `stream`). With `DIRECT_PLAY` the file is served ranged
+//!   (`x-streaming-mode: direct`) and the viewer's direct play session is
+//!   refreshed. `REMUX`, `HLS_COPY` and `TRANSCODE` answer 501 until remux
+//!   and HLS land. No `strategy`, or an unknown one, auto-detects with
+//!   [`compat::decide`] against the `X-Mydia-Device-Profile` header, then
+//!   takes one of the above.
+//! - `GET /api/v1/stream/{content_type}/{id}/candidates` (same auth): the
+//!   prioritized candidates and the file's metadata, for the player to pick
+//!   a strategy from.
 //! - `GET /stream/{token}/{filename}` (`StreamLinkController`, browser
 //!   route): the token is the credential. Every failure is a bare 404.
 //! - `POST /api/v1/streaming/stream-link` (`CurrentUser`): a stream link for
@@ -29,12 +33,15 @@ use mydia_core::error::ErrorKind;
 use mydia_http::auth::{Authenticator, CurrentUser};
 use mydia_http::media_auth::{MediaUser, StreamUser};
 use mydia_http::{ApiError, AppState};
-use mydia_library::{FileRef, Library, LibraryError};
+use mydia_library::{FileRef, Library, LibraryError, PlayableFile};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
+use crate::candidates::{self, Candidate, ResolveError, StreamingMetadata};
+use crate::compat::{self, Decision};
 use crate::direct::{self, DirectSessions};
+use crate::profile::DeviceProfile;
 use crate::stream_link::{self, StreamLink};
 
 /// Routes under `/api/v1/streaming`.
@@ -49,7 +56,14 @@ pub(crate) fn legacy_routes() -> Router<AppState> {
         .route("/api/v1/stream/movie/{id}", get(stream_movie))
         .route("/api/v1/stream/episode/{id}", get(stream_episode))
         .route("/api/v1/stream/{id}", get(stream_any))
+        .route(
+            "/api/v1/stream/{content_type}/{id}/candidates",
+            get(stream_candidates),
+        )
 }
+
+/// Elixir's `DeviceProfile` plug reads this header.
+const DEVICE_PROFILE_HEADER: &str = "x-mydia-device-profile";
 
 /// `GET /stream/{token}/{filename}`.
 pub(crate) fn browser_routes() -> Router<AppState> {
@@ -66,7 +80,8 @@ pub(crate) struct Doc;
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(stream_file, stream_movie, stream_episode, stream_any),
+    paths(stream_file, stream_movie, stream_episode, stream_any, stream_candidates),
+    components(schemas(CandidatesResponse)),
     tags((name = "stream", description = "Elixir stream API"))
 )]
 pub(crate) struct LegacyDoc;
@@ -146,15 +161,17 @@ async fn stream(
         Ok(path) => path,
         Err(response) => return response,
     };
-    if let Some(strategy @ ("REMUX" | "HLS_COPY" | "TRANSCODE")) = params.strategy.as_deref() {
+    let strategy = match params.strategy.as_deref() {
+        Some(s @ ("DIRECT_PLAY" | "REMUX" | "HLS_COPY" | "TRANSCODE")) => s,
+        // None or unknown: `route_with_auto_detection/3`.
+        _ => auto_detect(&file, headers),
+    };
+    if strategy != "DIRECT_PLAY" {
         return direct::error(
             StatusCode::NOT_IMPLEMENTED,
             &format!("Streaming strategy {strategy} is not available yet"),
         );
     }
-    // DIRECT_PLAY; none or an unknown one auto-detects
-    // (`route_with_auto_detection/3`), which is direct play until the
-    // candidates port lands.
     if let Some(sessions) = state.services.get::<DirectSessions>() {
         if let Err(error) = sessions.touch(file.id, p.user_id).await {
             tracing::warn!(%error, "failed to start direct play session tracker");
@@ -163,6 +180,31 @@ async fn stream(
         tracing::warn!("no direct play session tracker registered");
     }
     direct::send_ranged(&path, method, headers, HeaderMap::new()).await
+}
+
+/// The strategy for a request without one: [`compat::decide`] against the
+/// device profile header (none or malformed answers as a browser would, as
+/// before profiles existed).
+fn auto_detect(file: &PlayableFile, headers: &HeaderMap) -> &'static str {
+    let profile = DeviceProfile::parse(
+        headers
+            .get(DEVICE_PROFILE_HEADER)
+            .and_then(|v| v.to_str().ok()),
+    );
+    match compat::decide(file, &profile, compat::server_can_tonemap(file)) {
+        Decision::DirectPlay => "DIRECT_PLAY",
+        Decision::NeedsRemux => {
+            tracing::info!(reason = %compat::remux_reason(file), "auto-detected remux");
+            "REMUX"
+        }
+        Decision::NeedsTranscoding => {
+            tracing::info!(
+                reason = %compat::transcoding_reason(file, &profile),
+                "auto-detected transcoding"
+            );
+            "TRANSCODE"
+        }
+    }
 }
 
 /// Streams a media file by id.
@@ -271,6 +313,67 @@ pub(crate) async fn stream_any(
     headers: HeaderMap,
 ) -> Response {
     stream(&state, &p, Target::File, &id, params, &method, &headers).await
+}
+
+/// Body of `GET /api/v1/stream/{content_type}/{id}/candidates`.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct CandidatesResponse {
+    /// Most preferred first: the player takes the first it can play.
+    candidates: Vec<Candidate>,
+    metadata: StreamingMetadata,
+}
+
+/// The ways to play a movie, episode or file, best first, with the source's
+/// metadata. The player picks the first candidate it can handle and passes
+/// its strategy to the stream routes. The `X-Mydia-Device-Profile` header
+/// (base64url JSON) says what the client can decode; without one the
+/// answer is for a browser.
+#[utoipa::path(
+    get,
+    path = "/api/v1/stream/{content_type}/{id}/candidates",
+    operation_id = "streaming_stream_candidates",
+    tag = "stream",
+    params(
+        ("content_type" = String, Path, description = "`movie`, `episode` or `file`"),
+        ("id" = String, Path, description = "Media item, episode or media file id"),
+    ),
+    responses(
+        (status = 200, description = "Candidates and metadata", body = CandidatesResponse),
+        (status = 400, description = "`{\"error\": ...}`: unknown content type"),
+        (status = 401, description = "Not signed in, or a bad media token"),
+        (status = 404, description = "`{\"error\": ...}`: no such item, hidden, or no playable file")
+    )
+)]
+pub(crate) async fn stream_candidates(
+    State(state): State<AppState>,
+    MediaUser(p): StreamUser,
+    Path((content_type, id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let file = match candidates::resolve_file(&state, &p, &content_type, &id).await {
+        Ok(file) => file,
+        Err(ResolveError::InvalidContentType) => {
+            return direct::error(
+                StatusCode::BAD_REQUEST,
+                &ResolveError::InvalidContentType.message(),
+            );
+        }
+        Err(ResolveError::Internal(err)) => return ApiError::from(err).into_response(),
+        Err(e) => return direct::error(StatusCode::NOT_FOUND, &e.message()),
+    };
+    let profile = DeviceProfile::parse(
+        headers
+            .get(DEVICE_PROFILE_HEADER)
+            .and_then(|v| v.to_str().ok()),
+    );
+    let candidate_list =
+        candidates::for_profile(&file, &profile, compat::server_can_tonemap(&file));
+    let audio = candidates::preferred_audio(&state, &p, &file).await;
+    Json(CandidatesResponse {
+        candidates: candidate_list,
+        metadata: candidates::metadata(&file, audio),
+    })
+    .into_response()
 }
 
 fn bare_not_found() -> Response {

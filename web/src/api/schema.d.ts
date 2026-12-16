@@ -834,6 +834,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stream/{content_type}/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The ways to play a movie, episode or file, best first, with the source's
+         *     metadata. The player picks the first candidate it can handle and passes
+         *     its strategy to the stream routes. The `X-Mydia-Device-Profile` header
+         *     (base64url JSON) says what the client can decode; without one the
+         *     answer is for a browser.
+         */
+        get: operations["streaming_stream_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream/{id}": {
         parameters: {
             query?: never;
@@ -1006,6 +1029,22 @@ export interface components {
             /** @description No user exists yet: first-time setup is open. */
             needs_setup: boolean;
             oidc_enabled: boolean;
+        };
+        /** @description One way to play a file, in the Elixir JSON shape. */
+        Candidate: {
+            audio_codec?: string | null;
+            container: string;
+            /** @description `video/mp4; codecs="avc1.640028, mp4a.40.2"`. */
+            mime: string;
+            strategy: components["schemas"]["Strategy"];
+            /** @description RFC 6381 string. */
+            video_codec?: string | null;
+        };
+        /** @description Body of `GET /api/v1/stream/{content_type}/{id}/candidates`. */
+        CandidatesResponse: {
+            /** @description Most preferred first: the player takes the first it can play. */
+            candidates: components["schemas"]["Candidate"][];
+            metadata: components["schemas"]["StreamingMetadata"];
         };
         CodeRequest: {
             /** @description A six-digit TOTP code or a recovery code (`xxxxx-xxxxx`). */
@@ -1732,6 +1771,12 @@ export interface components {
         ShowStatus: "continuing" | "ended" | "canceled" | "upcoming";
         /** @enum {string} */
         StateBody: "active" | "revoked" | "expired";
+        /**
+         * @description How the player may get the file. Serialized as `DIRECT_PLAY`, `REMUX`,
+         *     `HLS_COPY` and `TRANSCODE`.
+         * @enum {string}
+         */
+        Strategy: "DIRECT_PLAY" | "REMUX" | "HLS_COPY" | "TRANSCODE";
         /** @description Body of `POST /api/v1/streaming/stream-link`. */
         StreamLinkRequest: {
             media_file_id: string;
@@ -1740,6 +1785,42 @@ export interface components {
         StreamLinkResponse: {
             /** @description `/stream/<token>/<filename>`. */
             url: string;
+        };
+        /**
+         * @description Facts about the source file (`build_metadata_response/2`), `snake_case` on
+         *     the REST wire.
+         */
+        StreamingMetadata: {
+            /**
+             * Format: int64
+             * @description Bits per second.
+             */
+            bitrate?: number | null;
+            container?: string | null;
+            /** Format: int32 */
+            dolby_vision_bl_compat_id?: number | null;
+            /** Format: int32 */
+            dolby_vision_profile?: number | null;
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            duration?: number | null;
+            /** @description `Dolby Vision`, `HDR10+`, `HDR10` or `HLG`. */
+            hdr_format?: string | null;
+            /** Format: int64 */
+            height?: number | null;
+            original_audio_codec?: string | null;
+            original_codec?: string | null;
+            /**
+             * @description Most preferred first; empty means the container's own default flag
+             *     should win.
+             */
+            preferred_audio_languages: string[];
+            /** @description `1080p`. */
+            resolution?: string | null;
+            /** Format: int64 */
+            width?: number | null;
         };
         /** @description Configured download clients and indexers; null until their slices exist. */
         SystemCounts: {
@@ -3911,6 +3992,52 @@ export interface operations {
             };
             /** @description A strategy that is not available yet */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_stream_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie`, `episode` or `file` */
+                content_type: string;
+                /** @description Media item, episode or media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates and metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidatesResponse"];
+                };
+            };
+            /** @description `{"error": ...}`: unknown content type */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such item, hidden, or no playable file */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

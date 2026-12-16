@@ -300,11 +300,14 @@ impl Env {
         let sql = |v: Option<&str>| v.map_or_else(|| "NULL".to_owned(), |s| format!("'{s}'"));
         self.sql(&[format!(
             "INSERT INTO media_files (id, media_item_id, episode_id, library_path_id, \
-             relative_path, resolution, bitrate, trashed_at, extra_kind, inserted_at, updated_at) \
-             VALUES ('{id}', {item}, {episode}, '{}', '{relative}', {}, {}, {}, {}, '{TS}', '{TS}')",
+             relative_path, resolution, bitrate, trashed_at, extra_kind, codec, audio_codec, \
+             metadata, inserted_at, updated_at) \
+             VALUES ('{id}', {item}, {episode}, '{}', '{relative}', {}, {}, {}, {}, \
+             'H.264 (High)', 'AAC', '{{\"container\": \"mp4\"}}', '{TS}', '{TS}')",
             spec.library.unwrap_or(self.local),
             sql(spec.resolution),
-            spec.bitrate.map_or_else(|| "NULL".to_owned(), |b| b.to_string()),
+            spec.bitrate
+                .map_or_else(|| "NULL".to_owned(), |b| b.to_string()),
             sql(spec.trashed.then_some(TS)),
             sql(spec.extra),
         )])
