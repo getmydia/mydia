@@ -11,9 +11,14 @@ chrono.workspace = true
 mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
+mydia-media-names = { path = "../../shared/mydia_media_names" }
 mydia-net = { path = "../../kernel/net" }
+rand.workspace = true
+regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -28,9 +33,9 @@ uuid.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 axum.workspace = true
-mydia-events = { path = "../../kernel/events" }
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 tower.workspace = true
 uuid.workspace = true

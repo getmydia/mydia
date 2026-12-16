@@ -1,0 +1,958 @@
+//! Metadata matching for discovered import candidates: ports of
+//! `Mydia.Library.BatchMatcher`, `Mydia.Library.MetadataMatcher`,
+//! `Mydia.Library.MatchScoring`, `Mydia.Library.Text`, and the decision logic
+//! of `Mydia.Library.FileIngest`.
+
+pub mod text;
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
+use std::sync::{Arc, LazyLock};
+
+use async_trait::async_trait;
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
+use mydia_library::Library;
+use mydia_library::entities::{episodes, media_items};
+use mydia_library::filter::{CmpOp, FilterValue, ItemField, ItemPredicate, ItemQuery};
+use mydia_library::hooks::LibraryPathData;
+use mydia_library::scan::anchor::anchor_for;
+use mydia_library::scan::parse::parse_with_path;
+use mydia_library::scan::{CandidateMatcher, OutstandingCandidate};
+use mydia_media_names::parser::{self, LibraryKind, ParsedKind};
+use regex::Regex;
+use serde_json::Value;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+use uuid::Uuid;
+
+use crate::error::MetadataError;
+use crate::options::{FetchOptions, SearchOptions};
+use crate::service::Metadata;
+use crate::types::{MediaKind, Provider, Ref, SearchResult};
+
+use self::text::{
+    exact_title_match, match_key, normalize_search_query, popularity_score, split_title_year,
+    title_derivative_penalty, title_similarity, year_contradiction, year_match,
+};
+
+/// Default auto-accept threshold (`Mydia.ImportCandidates.auto_accept_threshold/0`).
+pub const AUTO_ACCEPT_THRESHOLD: f64 = 0.85;
+/// Local database match confidence (`MetadataMatcher.@local_match_confidence`).
+const LOCAL_MATCH_CONFIDENCE: f64 = 0.95;
+/// Penalty confidence when a local TV show lacks the parsed episode
+/// (`MetadataMatcher.@missing_episode_confidence`).
+const MISSING_EPISODE_CONFIDENCE: f64 = 0.6;
+/// Penalty applied when both sides carry years that disagree by more than 1.
+const YEAR_CONTRADICTION_PENALTY: f64 = 0.25;
+/// Default group concurrency for [`BatchMatcher`].
+const DEFAULT_MAX_CONCURRENCY: usize = 4;
+
+#[expect(clippy::expect_used, reason = "valid static regex literal")]
+static EXTERNAL_ID_TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)[\[{](tmdb|tvdb)(?:id)?-([a-z0-9]+)[\]}]").expect("external id regex")
+});
+
+/// How a match was obtained (`MatchResult.match_type`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatchType {
+    FullMatch,
+    PartialMatch,
+    DirectIdLookup,
+}
+
+/// Parsed file attributes extracted for matching and ingest decisions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedPathInfo {
+    pub media_type: Option<MediaKind>,
+    pub title: Option<String>,
+    pub year: Option<i32>,
+    pub season: Option<i32>,
+    pub episodes: Vec<i32>,
+    pub is_sample: bool,
+    pub is_trailer: bool,
+    pub is_extra: bool,
+    pub external_id: Option<String>,
+    pub external_provider: Option<Provider>,
+}
+
+/// A candidate match verdict (`Mydia.Library.Structs.MatchResult`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchResult {
+    pub provider_id: String,
+    pub provider_type: Provider,
+    pub title: String,
+    pub year: Option<i32>,
+    pub match_confidence: f64,
+    pub match_type: MatchType,
+    pub parsed: ParsedPathInfo,
+    pub from_local_db: bool,
+}
+
+/// Failure reasons returned when matching a file path.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum MatchError {
+    #[error("unknown media type")]
+    UnknownMediaType,
+    #[error("no title extracted")]
+    NoTitleExtracted,
+    #[error("no matches found")]
+    NoMatchesFound,
+    #[error("low confidence match")]
+    LowConfidenceMatch,
+    #[error("relay error: {0}")]
+    Relay(String),
+    #[error("library error: {0}")]
+    Library(String),
+}
+
+/// Ingest decision (`Mydia.Library.FileIngest.decide/4`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IngestDecision {
+    Promote,
+    Candidate,
+}
+
+fn system_admin() -> Principal {
+    Principal::new(
+        Uuid::nil(),
+        Role::Admin,
+        Restrictions::default(),
+        None,
+        AuthMethod::LibraryEnvKey,
+    )
+}
+
+/// `Mydia.Metadata.TvProvider.for_library/1`.
+pub fn tv_provider_for_library(lp: &LibraryPathData) -> Option<Provider> {
+    if matches!(lp.r#type.as_str(), "series" | "mixed") {
+        lp.tv_metadata_source.as_deref().and_then(Provider::parse)
+    } else {
+        None
+    }
+}
+
+/// `Mydia.Metadata.TvProvider.other/1`.
+pub fn other_tv_provider(provider: Option<Provider>) -> Option<Provider> {
+    match provider {
+        Some(Provider::Tvdb) => Some(Provider::Tmdb),
+        Some(Provider::Tmdb) => Some(Provider::Tvdb),
+        None => None,
+    }
+}
+
+/// Parses a file path into [`ParsedPathInfo`] using `mydia_library::scan::parse`
+/// and `mydia_media_names::parser`.
+pub fn parse_candidate_path(path: &str, library_root: &str, library_type: &str) -> ParsedPathInfo {
+    let scan_parsed = parse_with_path(path);
+    let lib_kind = LibraryKind::from_str(library_type).unwrap_or(LibraryKind::Mixed);
+    let parsed_file = parser::parse(Path::new(path), Path::new(library_root), lib_kind);
+
+    let (external_provider, external_id) = EXTERNAL_ID_TAG
+        .captures(path)
+        .and_then(|caps| {
+            let prov = match caps.get(1)?.as_str().to_ascii_lowercase().as_str() {
+                "tmdb" => Provider::Tmdb,
+                "tvdb" => Provider::Tvdb,
+                _ => return None,
+            };
+            let id = caps.get(2)?.as_str().to_owned();
+            Some((Some(prov), Some(id)))
+        })
+        .unwrap_or((None, None));
+
+    let media_type = match parsed_file.as_ref().map(|p| &p.kind) {
+        Some(ParsedKind::Episode { .. }) => Some(MediaKind::TvShow),
+        Some(ParsedKind::Movie) => Some(MediaKind::Movie),
+        None => match scan_parsed.r#type {
+            "tv_show" => Some(MediaKind::TvShow),
+            "movie" if external_id.is_some() => Some(MediaKind::Movie),
+            _ => None,
+        },
+    };
+
+    let title = parsed_file
+        .as_ref()
+        .map(|p| p.title.clone())
+        .filter(|t| !t.is_empty());
+    let year = parsed_file.as_ref().and_then(|p| p.year);
+
+    ParsedPathInfo {
+        media_type,
+        title,
+        year,
+        season: scan_parsed.season,
+        episodes: scan_parsed.episodes,
+        is_sample: scan_parsed.is_sample,
+        is_trailer: scan_parsed.is_trailer,
+        is_extra: scan_parsed.is_extra,
+        external_id,
+        external_provider,
+    }
+}
+
+/// `Mydia.Library.FileIngest.decide/4` under `:unattended` policy.
+pub fn decide_ingest(
+    parsed: &ParsedPathInfo,
+    match_result: &MatchResult,
+    library_tv_provider: Option<Provider>,
+    threshold: f64,
+) -> IngestDecision {
+    if parsed.is_sample || parsed.is_trailer || parsed.is_extra {
+        return IngestDecision::Candidate;
+    }
+    if !match_result.from_local_db
+        && parsed.media_type == Some(MediaKind::TvShow)
+        && let Some(lib_provider) = library_tv_provider
+        && lib_provider != match_result.provider_type
+    {
+        return IngestDecision::Candidate;
+    }
+    if match_result.match_confidence >= threshold {
+        IngestDecision::Promote
+    } else {
+        IngestDecision::Candidate
+    }
+}
+
+/// Resolves individual file paths against local library items and the metadata relay
+/// (`Mydia.Library.MetadataMatcher`).
+#[derive(Clone)]
+pub struct MetadataMatcher {
+    metadata: Metadata,
+    library: Library,
+}
+
+impl MetadataMatcher {
+    pub fn new(metadata: Metadata, library: Library) -> Self {
+        Self { metadata, library }
+    }
+
+    /// Matches one file path (`MetadataMatcher.match_file/2`).
+    pub async fn match_file(
+        &self,
+        path: &str,
+        library_root: &str,
+        library_type: &str,
+        tv_provider: Option<Provider>,
+    ) -> Result<MatchResult, MatchError> {
+        let parsed = parse_candidate_path(path, library_root, library_type);
+        match parsed.media_type {
+            Some(MediaKind::Movie) => self.match_movie(&parsed).await,
+            Some(MediaKind::TvShow) => self.match_tv_show(&parsed, tv_provider).await,
+            None => Err(MatchError::UnknownMediaType),
+        }
+    }
+
+    async fn match_movie(&self, parsed: &ParsedPathInfo) -> Result<MatchResult, MatchError> {
+        if let Some(Ok(matched)) = self.lookup_by_external_id(parsed, MediaKind::Movie).await {
+            return Ok(matched);
+        }
+        let Some(title) = parsed.title.as_deref() else {
+            return Err(MatchError::NoTitleExtracted);
+        };
+        if let Some(local) = self.find_local_movie(parsed, title).await? {
+            return Ok(local);
+        }
+        self.search_external_movie(parsed, title).await
+    }
+
+    async fn match_tv_show(
+        &self,
+        parsed: &ParsedPathInfo,
+        tv_provider: Option<Provider>,
+    ) -> Result<MatchResult, MatchError> {
+        if let Some(Ok(matched)) = self.lookup_by_external_id(parsed, MediaKind::TvShow).await {
+            return Ok(matched);
+        }
+        let Some(title) = parsed.title.as_deref() else {
+            return Err(MatchError::NoTitleExtracted);
+        };
+        if let Some(local) = self.find_local_tv_show(parsed, title).await? {
+            return Ok(local);
+        }
+        self.search_external_tv_show_with_fallback(parsed, title, tv_provider)
+            .await
+    }
+
+    async fn lookup_by_external_id(
+        &self,
+        parsed: &ParsedPathInfo,
+        kind: MediaKind,
+    ) -> Option<Result<MatchResult, MetadataError>> {
+        let provider = parsed.external_provider?;
+        let raw_id = parsed.external_id.as_deref()?;
+        let int_id = raw_id.parse::<i64>().ok().filter(|id| *id > 0)?;
+
+        if let (MediaKind::Movie, Provider::Tvdb) = (kind, provider) {
+            return None;
+        }
+
+        let r = Ref {
+            provider,
+            id: int_id,
+        };
+        let opts = FetchOptions {
+            media_type: Some(kind),
+            ..FetchOptions::default()
+        };
+        match self.metadata.fetch(r, &opts).await {
+            Ok(meta) => {
+                let title = meta
+                    .title
+                    .clone()
+                    .unwrap_or_else(|| parsed.title.clone().unwrap_or_default());
+                Some(Ok(MatchResult {
+                    provider_id: raw_id.to_owned(),
+                    provider_type: provider,
+                    title,
+                    year: meta.year,
+                    match_confidence: 0.99,
+                    match_type: MatchType::DirectIdLookup,
+                    parsed: parsed.clone(),
+                    from_local_db: false,
+                }))
+            }
+            Err(err) => {
+                tracing::warn!(
+                    provider = provider.as_str(),
+                    id = raw_id,
+                    error = %err,
+                    "Direct external ID lookup failed; falling back to title search"
+                );
+                Some(Err(err))
+            }
+        }
+    }
+
+    async fn load_items_by_type(&self, kind: &str) -> Result<Vec<media_items::Model>, MatchError> {
+        let q = ItemQuery::new(ItemPredicate::Cmp(
+            ItemField::Type,
+            CmpOp::Eq,
+            FilterValue::Text(kind.to_owned()),
+        ));
+        let ids = self
+            .library
+            .filter_item_ids(None, &q)
+            .await
+            .map_err(|e| MatchError::Library(e.to_string()))?;
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.library
+            .visible_items(&system_admin(), &ids)
+            .await
+            .map_err(|e| MatchError::Library(e.to_string()))
+    }
+
+    async fn find_local_movie(
+        &self,
+        parsed: &ParsedPathInfo,
+        title: &str,
+    ) -> Result<Option<MatchResult>, MatchError> {
+        let items = self.load_items_by_type("movie").await?;
+        let candidates: Vec<_> = items
+            .into_iter()
+            .filter(|item| {
+                same_title(item, title) && years_compatible(item_year(item), parsed.year)
+            })
+            .collect();
+        let Some(item) = pick_local(candidates, parsed.year) else {
+            return Ok(None);
+        };
+        let (pid, ptype) = provider_id_for_item(&item, MediaKind::Movie);
+        Ok(Some(MatchResult {
+            provider_id: pid.unwrap_or_else(|| item.id.0.to_string()),
+            provider_type: ptype.unwrap_or(Provider::Tmdb),
+            title: item.title,
+            year: item.year,
+            match_confidence: LOCAL_MATCH_CONFIDENCE,
+            match_type: MatchType::FullMatch,
+            parsed: parsed.clone(),
+            from_local_db: true,
+        }))
+    }
+
+    async fn find_local_tv_show(
+        &self,
+        parsed: &ParsedPathInfo,
+        title: &str,
+    ) -> Result<Option<MatchResult>, MatchError> {
+        let items = self.load_items_by_type("tv_show").await?;
+        let candidates: Vec<_> = items
+            .into_iter()
+            .filter(|item| {
+                same_title(item, title) && years_compatible(item_year(item), parsed.year)
+            })
+            .collect();
+        let Some(item) = pick_local(candidates, parsed.year) else {
+            return Ok(None);
+        };
+        let (pid, ptype) = provider_id_for_item(&item, MediaKind::TvShow);
+        let confidence = self.local_tv_confidence(item.id.0, parsed).await?;
+        Ok(Some(MatchResult {
+            provider_id: pid.unwrap_or_else(|| item.id.0.to_string()),
+            provider_type: ptype.unwrap_or(Provider::Tmdb),
+            title: item.title,
+            year: item.year,
+            match_confidence: confidence,
+            match_type: MatchType::FullMatch,
+            parsed: parsed.clone(),
+            from_local_db: true,
+        }))
+    }
+
+    async fn local_tv_confidence(
+        &self,
+        show_id: Uuid,
+        parsed: &ParsedPathInfo,
+    ) -> Result<f64, MatchError> {
+        let Some(season) = parsed.season else {
+            return Ok(LOCAL_MATCH_CONFIDENCE);
+        };
+        if parsed.episodes.is_empty() {
+            return Ok(LOCAL_MATCH_CONFIDENCE);
+        }
+        let eps: Vec<episodes::Model> = self
+            .library
+            .episodes_of(&system_admin(), show_id)
+            .await
+            .map_err(|e| MatchError::Library(e.to_string()))?;
+        if eps.is_empty() {
+            return Ok(LOCAL_MATCH_CONFIDENCE);
+        }
+        let known: HashSet<(i32, i32)> = eps
+            .into_iter()
+            .map(|e| (e.season_number, e.episode_number))
+            .collect();
+        if parsed
+            .episodes
+            .iter()
+            .all(|ep| known.contains(&(season, *ep)))
+        {
+            Ok(LOCAL_MATCH_CONFIDENCE)
+        } else {
+            Ok(MISSING_EPISODE_CONFIDENCE)
+        }
+    }
+
+    async fn search_external_movie(
+        &self,
+        parsed: &ParsedPathInfo,
+        title: &str,
+    ) -> Result<MatchResult, MatchError> {
+        let normalized = normalize_search_query(title);
+        let mut opts = SearchOptions {
+            media_type: Some(MediaKind::Movie),
+            year: parsed.year,
+            ..SearchOptions::default()
+        };
+        let mut results = self
+            .metadata
+            .search(&normalized, &opts)
+            .await
+            .map_err(|e| MatchError::Relay(e.to_string()))?;
+        if results.is_empty() && parsed.year.is_some() {
+            opts.year = None;
+            results = self
+                .metadata
+                .search(&normalized, &opts)
+                .await
+                .map_err(|e| MatchError::Relay(e.to_string()))?;
+        }
+        if results.is_empty() {
+            return Err(MatchError::NoMatchesFound);
+        }
+        select_best_movie_match(&results, parsed, title)
+    }
+
+    async fn search_external_tv_show_with_fallback(
+        &self,
+        parsed: &ParsedPathInfo,
+        title: &str,
+        tv_provider: Option<Provider>,
+    ) -> Result<MatchResult, MatchError> {
+        match self
+            .search_external_tv_show(parsed, title, tv_provider)
+            .await
+        {
+            Err(MatchError::NoMatchesFound) => {
+                let Some(other) = other_tv_provider(tv_provider) else {
+                    return Err(MatchError::NoMatchesFound);
+                };
+                self.search_external_tv_show(parsed, title, Some(other))
+                    .await
+            }
+            other_res => other_res,
+        }
+    }
+
+    async fn search_external_tv_show(
+        &self,
+        parsed: &ParsedPathInfo,
+        title: &str,
+        provider: Option<Provider>,
+    ) -> Result<MatchResult, MatchError> {
+        let normalized = normalize_search_query(title);
+        let mut opts = SearchOptions {
+            media_type: Some(MediaKind::TvShow),
+            year: parsed.year,
+            provider,
+            ..SearchOptions::default()
+        };
+        let results = self
+            .metadata
+            .search(&normalized, &opts)
+            .await
+            .map_err(|e| MatchError::Relay(e.to_string()))?;
+
+        if results.is_empty() {
+            if parsed.year.is_some() {
+                opts.year = None;
+                let retry = self
+                    .metadata
+                    .search(&normalized, &opts)
+                    .await
+                    .map_err(|e| MatchError::Relay(e.to_string()))?;
+                if !retry.is_empty() {
+                    return select_best_tv_match(&retry, parsed, title);
+                }
+            }
+            return self.try_series_level_match(parsed, title, provider).await;
+        }
+
+        match select_best_tv_match(&results, parsed, title) {
+            Ok(matched) => Ok(matched),
+            Err(MatchError::LowConfidenceMatch) => {
+                self.try_series_level_match(parsed, title, provider).await
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    async fn try_series_level_match(
+        &self,
+        parsed: &ParsedPathInfo,
+        title: &str,
+        provider: Option<Provider>,
+    ) -> Result<MatchResult, MatchError> {
+        let normalized = normalize_search_query(title);
+        let opts = SearchOptions {
+            media_type: Some(MediaKind::TvShow),
+            provider,
+            ..SearchOptions::default()
+        };
+        let results = self
+            .metadata
+            .search(&normalized, &opts)
+            .await
+            .map_err(|e| MatchError::Relay(e.to_string()))?;
+        if results.is_empty() {
+            return Err(MatchError::NoMatchesFound);
+        }
+        let best = results
+            .iter()
+            .filter_map(|r| {
+                let result_title = r.display_title()?;
+                let score = calculate_series_match_score(r, result_title, title, parsed.year);
+                Some((r, result_title, score))
+            })
+            .max_by(|a, b| a.2.total_cmp(&b.2));
+
+        match best {
+            Some((series, result_title, score)) if score >= 0.5 => {
+                let provider_type =
+                    Ref::from_search_result(series).map_or(series.provider, |r| r.provider);
+                Ok(MatchResult {
+                    provider_id: series.provider_id.clone(),
+                    provider_type,
+                    title: result_title.to_owned(),
+                    year: series.year,
+                    match_confidence: score,
+                    match_type: MatchType::PartialMatch,
+                    parsed: parsed.clone(),
+                    from_local_db: false,
+                })
+            }
+            _ => Err(MatchError::NoMatchesFound),
+        }
+    }
+}
+
+fn select_best_movie_match(
+    results: &[SearchResult],
+    parsed: &ParsedPathInfo,
+    search_title: &str,
+) -> Result<MatchResult, MatchError> {
+    let best = results
+        .iter()
+        .filter_map(|r| {
+            let result_title = r.display_title()?;
+            let score = calculate_movie_match_score(r, result_title, search_title, parsed.year);
+            Some((r, result_title, score))
+        })
+        .max_by(|a, b| a.2.total_cmp(&b.2));
+
+    match best {
+        Some((r, result_title, score)) if score >= 0.5 => Ok(MatchResult {
+            provider_id: r.provider_id.clone(),
+            provider_type: Provider::Tmdb,
+            title: result_title.to_owned(),
+            year: r.year,
+            match_confidence: score,
+            match_type: MatchType::FullMatch,
+            parsed: parsed.clone(),
+            from_local_db: false,
+        }),
+        _ => Err(MatchError::LowConfidenceMatch),
+    }
+}
+
+fn select_best_tv_match(
+    results: &[SearchResult],
+    parsed: &ParsedPathInfo,
+    search_title: &str,
+) -> Result<MatchResult, MatchError> {
+    let best = results
+        .iter()
+        .filter_map(|r| {
+            let result_title = r.display_title()?;
+            let score = calculate_tv_match_score(r, result_title, search_title, parsed.year);
+            Some((r, result_title, score))
+        })
+        .max_by(|a, b| a.2.total_cmp(&b.2));
+
+    match best {
+        Some((r, result_title, score)) if score >= 0.5 => {
+            let provider_type = Ref::from_search_result(r).map_or(r.provider, |rf| rf.provider);
+            Ok(MatchResult {
+                provider_id: r.provider_id.clone(),
+                provider_type,
+                title: result_title.to_owned(),
+                year: r.year,
+                match_confidence: score,
+                match_type: MatchType::FullMatch,
+                parsed: parsed.clone(),
+                from_local_db: false,
+            })
+        }
+        _ => Err(MatchError::LowConfidenceMatch),
+    }
+}
+
+fn calculate_movie_match_score(
+    result: &SearchResult,
+    result_title: &str,
+    search_title: &str,
+    parsed_year: Option<i32>,
+) -> f64 {
+    let mut score = 0.5;
+    score += title_similarity(result_title, search_title) * 0.2;
+    if year_match(result.year, parsed_year) {
+        score += 0.15;
+    }
+    if year_contradiction(result.year, parsed_year) {
+        score -= YEAR_CONTRADICTION_PENALTY;
+    }
+    score += popularity_score(result.popularity) * 0.1;
+    if exact_title_match(result_title, search_title) {
+        score += 0.1;
+    }
+    score += title_derivative_penalty(result_title, search_title);
+    score.min(1.0)
+}
+
+fn calculate_tv_match_score(
+    result: &SearchResult,
+    raw_title: &str,
+    search_title: &str,
+    parsed_year: Option<i32>,
+) -> f64 {
+    let (result_title, title_year) = split_title_year(raw_title);
+    let result_year = result.year.or(title_year);
+    let mut score = 0.5;
+    score += title_similarity(result_title, search_title) * 0.25;
+    if year_match(result_year, parsed_year) {
+        score += 0.1;
+    }
+    if year_contradiction(result_year, parsed_year) {
+        score -= YEAR_CONTRADICTION_PENALTY;
+    }
+    score += popularity_score(result.popularity) * 0.1;
+    if result.first_air_date.is_some() {
+        score += 0.05;
+    }
+    if exact_title_match(result_title, search_title) {
+        score += 0.15;
+    }
+    score += title_derivative_penalty(result_title, search_title);
+    score.min(1.0)
+}
+
+fn calculate_series_match_score(
+    result: &SearchResult,
+    result_title: &str,
+    search_title: &str,
+    parsed_year: Option<i32>,
+) -> f64 {
+    let mut score = 0.5;
+    score += title_similarity(result_title, search_title) * 0.2;
+    if year_match(result.year, parsed_year) {
+        score += 0.1;
+    }
+    score += popularity_score(result.popularity) * 0.1;
+    if exact_title_match(result_title, search_title) {
+        score += 0.15;
+    }
+    score += title_derivative_penalty(result_title, search_title);
+    score.min(1.0)
+}
+
+fn alt_titles(item: &media_items::Model) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some(orig) = &item.original_title
+        && !orig.is_empty()
+    {
+        out.push(orig.clone());
+    }
+    if let Some(raw) = item.metadata.as_deref()
+        && let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw)
+        && let Some(Value::Array(alts)) = map.get("alternative_titles")
+    {
+        for a in alts {
+            if let Some(s) = a.as_str()
+                && !s.is_empty()
+            {
+                out.push(s.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn same_title(item: &media_items::Model, parsed_title: &str) -> bool {
+    let key = match_key(parsed_title);
+    if key.is_empty() {
+        return false;
+    }
+    let (bare, _) = split_title_year(&item.title);
+    if match_key(&item.title) == key || match_key(bare) == key {
+        return true;
+    }
+    alt_titles(item).into_iter().any(|t| match_key(&t) == key)
+}
+
+fn item_year(item: &media_items::Model) -> Option<i32> {
+    item.year.or_else(|| split_title_year(&item.title).1)
+}
+
+fn years_compatible(item_year: Option<i32>, parsed_year: Option<i32>) -> bool {
+    match (item_year, parsed_year) {
+        (Some(iy), Some(py)) => (iy - py).abs() <= 1,
+        _ => true,
+    }
+}
+
+fn pick_local(
+    mut candidates: Vec<media_items::Model>,
+    parsed_year: Option<i32>,
+) -> Option<media_items::Model> {
+    match candidates.len() {
+        0 => None,
+        1 => candidates.pop(),
+        _ => {
+            let py = parsed_year?;
+            let mut exact: Vec<_> = candidates
+                .into_iter()
+                .filter(|c| item_year(c) == Some(py))
+                .collect();
+            if exact.len() == 1 { exact.pop() } else { None }
+        }
+    }
+}
+
+fn provider_id_for_item(
+    item: &media_items::Model,
+    kind: MediaKind,
+) -> (Option<String>, Option<Provider>) {
+    match kind {
+        MediaKind::TvShow => {
+            if let Some(tvdb) = item.tvdb_id {
+                (Some(tvdb.to_string()), Some(Provider::Tvdb))
+            } else if let Some(tmdb) = item.tmdb_id {
+                (Some(tmdb.to_string()), Some(Provider::Tmdb))
+            } else {
+                (None, None)
+            }
+        }
+        MediaKind::Movie => item.tmdb_id.map_or((None, None), |id| {
+            (Some(id.to_string()), Some(Provider::Tmdb))
+        }),
+    }
+}
+
+/// Groups a batch of paths by [`anchor_for`], resolves one head file per anchor group,
+/// and reuses that match verdict across tail files while re-parsing each tail's own
+/// season/episode metadata (`Mydia.Library.BatchMatcher`).
+#[derive(Clone)]
+pub struct BatchMatcher {
+    matcher: MetadataMatcher,
+    max_concurrency: usize,
+}
+
+impl BatchMatcher {
+    pub fn new(matcher: MetadataMatcher) -> Self {
+        Self {
+            matcher,
+            max_concurrency: DEFAULT_MAX_CONCURRENCY,
+        }
+    }
+
+    #[must_use]
+    pub fn with_max_concurrency(mut self, max_concurrency: usize) -> Self {
+        self.max_concurrency = max_concurrency.max(1);
+        self
+    }
+
+    fn group_key(path: &str, library_root: &str) -> String {
+        let anchor = anchor_for(path, library_root);
+        if anchor.anchor_path.is_empty() || anchor.cluster_key == "__root__" {
+            path.to_owned()
+        } else {
+            anchor.cluster_key
+        }
+    }
+
+    /// Matches `candidates` for `library_path`, returning one `Result` per input candidate
+    /// in the same order.
+    pub async fn match_candidates(
+        &self,
+        library_path: &LibraryPathData,
+        candidates: &[OutstandingCandidate],
+        tv_provider: Option<Provider>,
+    ) -> Vec<Result<MatchResult, MatchError>> {
+        if candidates.is_empty() {
+            return Vec::new();
+        }
+
+        let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (idx, c) in candidates.iter().enumerate() {
+            let key = Self::group_key(&c.absolute_path, &library_path.path);
+            groups.entry(key).or_default().push(idx);
+        }
+
+        let sem = Arc::new(Semaphore::new(self.max_concurrency));
+        let mut join_set = JoinSet::new();
+
+        for (_key, indices) in groups {
+            let permit = Arc::clone(&sem);
+            let matcher = self.matcher.clone();
+            let root = library_path.path.clone();
+            let lib_type = library_path.r#type.clone();
+            let paths: Vec<(usize, String)> = indices
+                .into_iter()
+                .map(|i| (i, candidates[i].absolute_path.clone()))
+                .collect();
+            join_set.spawn(async move {
+                let _acquired = permit.acquire().await;
+                let mut out = Vec::with_capacity(paths.len());
+                let Some(((head_idx, head_path), tail)) = paths.split_first() else {
+                    return out;
+                };
+                let head_res = matcher
+                    .match_file(head_path, &root, &lib_type, tv_provider)
+                    .await;
+                out.push((*head_idx, head_res.clone()));
+                for (tail_idx, tail_path) in tail {
+                    let reused = match &head_res {
+                        Ok(found) => {
+                            let mut copy = found.clone();
+                            copy.parsed = parse_candidate_path(tail_path, &root, &lib_type);
+                            Ok(copy)
+                        }
+                        Err(err) => Err(err.clone()),
+                    };
+                    out.push((*tail_idx, reused));
+                }
+                out
+            });
+        }
+
+        let mut results: Vec<Option<Result<MatchResult, MatchError>>> =
+            vec![None; candidates.len()];
+        while let Some(joined) = join_set.join_next().await {
+            if let Ok(group_results) = joined {
+                for (idx, res) in group_results {
+                    if let Some(slot) = results.get_mut(idx) {
+                        *slot = Some(res);
+                    }
+                }
+            }
+        }
+
+        results
+            .into_iter()
+            .map(|r| r.unwrap_or(Err(MatchError::Relay("matcher task failed".into()))))
+            .collect()
+    }
+}
+
+/// The `mydia_library::scan::CandidateMatcher` implementation provided by the
+/// `metadata` slice and registered in `Services`.
+pub struct MetadataCandidateMatcher {
+    batch: BatchMatcher,
+}
+
+impl MetadataCandidateMatcher {
+    pub fn new(metadata: Metadata, library: Library) -> Self {
+        Self {
+            batch: BatchMatcher::new(MetadataMatcher::new(metadata, library)),
+        }
+    }
+
+    pub fn batch_matcher(&self) -> &BatchMatcher {
+        &self.batch
+    }
+}
+
+#[async_trait]
+impl CandidateMatcher for MetadataCandidateMatcher {
+    async fn match_and_ingest(
+        &self,
+        library_path: &LibraryPathData,
+        candidates: Vec<OutstandingCandidate>,
+    ) -> Result<usize, String> {
+        let tv_provider = tv_provider_for_library(library_path);
+        let results = self
+            .batch
+            .match_candidates(library_path, &candidates, tv_provider)
+            .await;
+
+        // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir's `FileIngest.ingest/3`
+        // updates `import_candidates` with suggested matches/backoff and calls
+        // `CandidatePromotion.promote_group/3` to write `media_items`, `episodes`,
+        // `media_files`, and `media_file_episodes` and delete promoted candidates.
+        // `mydia-library` does not yet expose candidate update/promotion methods on
+        // `Library` (and `metadata` must not write `library` tables directly), so we
+        // execute the full `BatchMatcher` + `MetadataMatcher` + `decide_ingest`
+        // pipeline and return `Ok(0)` without mutating `import_candidates`.
+        let mut would_promote = 0usize;
+        for (candidate, res) in candidates.iter().zip(results.iter()) {
+            if let Ok(matched) = res
+                && decide_ingest(&matched.parsed, matched, tv_provider, AUTO_ACCEPT_THRESHOLD)
+                    == IngestDecision::Promote
+            {
+                would_promote += 1;
+                tracing::debug!(
+                    candidate_id = %candidate.id,
+                    path = %candidate.relative_path,
+                    provider = matched.provider_type.as_str(),
+                    provider_id = %matched.provider_id,
+                    confidence = matched.match_confidence,
+                    "Candidate matched above threshold; awaiting Library FileIngest API"
+                );
+            }
+        }
+        let _ = would_promote;
+        Ok(0)
+    }
+}
