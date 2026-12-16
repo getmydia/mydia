@@ -5,6 +5,7 @@
 pub mod bandit;
 pub mod body;
 pub mod client_ip;
+pub mod compression;
 pub mod metrics;
 pub mod middleware;
 pub mod rate_limit;

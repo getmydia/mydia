@@ -21,6 +21,7 @@ sha2.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 flate2.workspace = true
+zstd.workspace = true
 http-body-util = "0.1"
 hyper = { version = "1", default-features = false, features = ["http1"] }
 lettre = { workspace = true, features = ["smtp-transport", "builder", "tokio1", "tokio1-rustls", "ring", "rustls-native-certs"] }

@@ -857,7 +857,10 @@ async fn unknown_route_is_plain_404() {
     assert_eq!(resp.text(), "Not found");
     assert_eq!(header(&resp, "cache-control"), Some("private, no-store"));
     assert_eq!(header(&resp, "content-type"), None);
-    assert_eq!(header_names(&resp), ["cache-control", "x-request-id"]);
+    assert_eq!(
+        header_names(&resp),
+        ["cache-control", "vary", "x-request-id"]
+    );
 }
 
 #[tokio::test]
@@ -923,6 +926,7 @@ async fn cors_preflight_matches_corsica() {
             "access-control-allow-methods",
             "access-control-allow-origin",
             "cache-control",
+            "vary",
             "x-request-id"
         ]
     );
@@ -952,7 +956,10 @@ async fn cors_invalid_preflight_is_200_without_cors_headers() {
         let resp = relay.request(req).await;
         assert_eq!(resp.status, StatusCode::OK);
         assert_eq!(resp.text(), "");
-        assert_eq!(header_names(&resp), ["cache-control", "x-request-id"]);
+        assert_eq!(
+            header_names(&resp),
+            ["cache-control", "vary", "x-request-id"]
+        );
     }
 }
 
@@ -969,7 +976,8 @@ async fn cors_simple_request_gets_the_wildcard_origin() {
         .await;
     assert_eq!(resp.status, StatusCode::OK);
     assert_eq!(header(&resp, "access-control-allow-origin"), Some("*"));
-    assert_eq!(header(&resp, "vary"), None);
+    // Bandit adds its own `vary` to every answer but a 204.
+    assert_eq!(header(&resp, "vary"), Some("accept-encoding"));
 
     let missing = relay
         .request(
@@ -1139,7 +1147,10 @@ async fn malformed_json_is_endpoint_400_without_request_id() {
             header(&resp, "cache-control"),
             Some("max-age=0, private, must-revalidate")
         );
-        assert_eq!(header_names(&resp), ["cache-control", "content-type"]);
+        assert_eq!(
+            header_names(&resp),
+            ["cache-control", "content-type", "vary"]
+        );
     }
 
     // With Origin and a valid request id the bare conn still has neither.
@@ -1153,7 +1164,10 @@ async fn malformed_json_is_endpoint_400_without_request_id() {
                 .unwrap(),
         )
         .await;
-    assert_eq!(header_names(&resp), ["cache-control", "content-type"]);
+    assert_eq!(
+        header_names(&resp),
+        ["cache-control", "content-type", "vary"]
+    );
 }
 
 #[tokio::test]
@@ -1207,7 +1221,10 @@ async fn invalid_utf8_in_query_or_form_is_endpoint_400() {
         let resp = relay.request(req).await;
         assert_eq!(resp.status, StatusCode::BAD_REQUEST);
         assert_eq!(resp.text(), r#"{"error":"Bad Request"}"#);
-        assert_eq!(header_names(&resp), ["cache-control", "content-type"]);
+        assert_eq!(
+            header_names(&resp),
+            ["cache-control", "content-type", "vary"]
+        );
     }
     // A malformed escape is left as is (URI.decode_www_form since Elixir 1.13).
     assert_eq!(relay.get("/health?a=%zz").await.status, StatusCode::OK);
@@ -1236,7 +1253,10 @@ async fn a_name_nested_past_32_keys_is_endpoint_400() {
         let resp = relay.request(req).await;
         assert_eq!(resp.status, StatusCode::BAD_REQUEST);
         assert_eq!(resp.text(), r#"{"error":"Bad Request"}"#);
-        assert_eq!(header_names(&resp), ["cache-control", "content-type"]);
+        assert_eq!(
+            header_names(&resp),
+            ["cache-control", "content-type", "vary"]
+        );
     }
     let resp = relay
         .request(post(

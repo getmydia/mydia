@@ -26,12 +26,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
-use axum::body::{Body, HttpBody};
+use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{
     ACCEPT, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS,
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD,
-    CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ORIGIN,
+    CACHE_CONTROL, CONTENT_TYPE, ORIGIN,
 };
 use axum::http::{HeaderValue, Method, StatusCode, Uri};
 use axum::middleware::{Next, from_fn, from_fn_with_state, map_request};
@@ -58,6 +58,7 @@ const PLUG_DEFAULT_CACHE_CONTROL: &str = "max-age=0, private, must-revalidate";
 pub fn endpoint(state: AppState, inner: Router) -> Router {
     Router::new().fallback_service(
         ServiceBuilder::new()
+            .layer(from_fn(super::compression::compress))
             .layer(from_fn_with_state(state, endpoint_parsers))
             .layer(from_fn(private_by_default))
             .layer(from_fn(request_id))
@@ -357,21 +358,14 @@ pub fn generate_request_id() -> HeaderValue {
     HeaderValue::from_str(&encoded).unwrap_or_else(|_| HeaderValue::from_static(""))
 }
 
-/// `Plug.Head`: a `HEAD` request is routed as `GET`; the response keeps its
-/// headers (and the length the body would have had) without the body.
+/// `Plug.Head`: a `HEAD` request is routed as `GET`. The answer keeps the
+/// body until the outermost layer ([`super::compression::compress`]), which
+/// measures it (Bandit compresses it for the `content-length`) and drops it.
 pub async fn head(mut req: Request, next: Next) -> Response {
-    if req.method() != Method::HEAD {
-        return next.run(req).await;
+    if req.method() == Method::HEAD {
+        *req.method_mut() = Method::GET;
     }
-    *req.method_mut() = Method::GET;
-    let resp = next.run(req).await;
-    let (mut parts, body) = resp.into_parts();
-    if let Some(len) = body.size_hint().exact()
-        && !parts.headers.contains_key(CONTENT_LENGTH)
-    {
-        parts.headers.insert(CONTENT_LENGTH, HeaderValue::from(len));
-    }
-    Response::from_parts(parts, Body::empty())
+    next.run(req).await
 }
 
 /// Corsica's `allow_methods` and `allow_headers` as the endpoint sets them.
