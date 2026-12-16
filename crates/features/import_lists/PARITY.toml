@@ -7,18 +7,22 @@ tracked_mydia_commit = "870a9ecb0"
 [[entry]]
 id = "cron:*/15 * * * * Mydia.Jobs.ImportListScheduler"
 status = "todo"
+notes = "Pending. The service side exists (`ImportListsService::list_sync_due_lists` with the exponential backoff state in `config`), but no cron entry or worker is registered."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListAutoAdd"
 status = "todo"
+notes = "Pending. The service side exists (`ImportListsService::auto_add_items`, duplicate detection against `media_items` and the `ImportListAddHook` seam for TMDB creation), but no worker is registered."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListScheduler"
 status = "todo"
+notes = "Pending. The due-list logic it would enqueue from is `ImportListsService::list_sync_due_lists`."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListSync"
 status = "todo"
+notes = "Pending. The service side exists (`ImportListsService::sync_list` over the TMDB and CustomURL providers, with `mark_sync_success`/`mark_sync_error` and backoff state), but no worker is registered."
 
 [[entry]]
 id = "page:/admin/import-lists"
@@ -27,7 +31,9 @@ status = "todo"
 [[entry]]
 id = "table:import_list_items"
 status = "todo"
+notes = "Read and written by `ImportListsService` (upsert, mark added/failed, ignore, reset, pending/effective status views), but no route or worker reaches it yet."
 
 [[entry]]
 id = "table:import_lists"
 status = "todo"
+notes = "CRUD, presets (`Mydia.ImportLists.available_presets`), sync state and backoff config are ported in `ImportListsService`, but no route or worker reaches it yet."

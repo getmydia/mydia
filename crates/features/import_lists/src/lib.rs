@@ -1,6 +1,19 @@
 //! The `import_lists` feature slice. See `AGENTS.md` for what it owns.
 
+pub mod domain;
 pub mod entities;
+mod error;
+pub mod provider;
+pub mod service;
+pub mod settings;
+
+pub use error::ImportListsError;
+pub use service::{
+    AddPendingStats, CreateFromPresetInput, CreateImportListInput, ImportListAddContext,
+    ImportListAddHook, ImportListAddOutcome, ImportListItemCounts, ImportListItemView,
+    ImportListSyncCompleted, ImportListView, ImportListsService, PresetView, SyncStats,
+    TestConnectionInput, TestConnectionResult, UpdateImportListInput, UpsertOutcome,
+};
 
 use mydia_http::Feature;
 
