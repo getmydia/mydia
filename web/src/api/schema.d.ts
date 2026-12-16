@@ -5782,21 +5782,22 @@ export interface operations {
     };
     streaming_stream_episode: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Episode id */
-                id: string;
+            query?: {
                 /**
                  * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
                  *     candidates; absent (or unknown) auto-detects.
                  */
-                strategy: string | null;
+                strategy?: string;
                 /**
                  * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
                  *     redirect (browsers cannot follow one through `fetch`).
                  */
-                resolve: string | null;
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
             };
             cookie?: never;
         };
@@ -5852,21 +5853,22 @@ export interface operations {
     };
     streaming_stream_file: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Media file id */
-                id: string;
+            query?: {
                 /**
                  * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
                  *     candidates; absent (or unknown) auto-detects.
                  */
-                strategy: string | null;
+                strategy?: string;
                 /**
                  * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
                  *     redirect (browsers cannot follow one through `fetch`).
                  */
-                resolve: string | null;
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
             };
             cookie?: never;
         };
@@ -5922,21 +5924,22 @@ export interface operations {
     };
     streaming_stream_movie: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Media item id */
-                id: string;
+            query?: {
                 /**
                  * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
                  *     candidates; absent (or unknown) auto-detects.
                  */
-                strategy: string | null;
+                strategy?: string;
                 /**
                  * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
                  *     redirect (browsers cannot follow one through `fetch`).
                  */
-                resolve: string | null;
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
             };
             cookie?: never;
         };
@@ -6038,21 +6041,22 @@ export interface operations {
     };
     streaming_stream: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Media file id */
-                id: string;
+            query?: {
                 /**
                  * @description `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
                  *     candidates; absent (or unknown) auto-detects.
                  */
-                strategy: string | null;
+                strategy?: string;
                 /**
                  * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
                  *     redirect (browsers cannot follow one through `fetch`).
                  */
-                resolve: string | null;
+                resolve?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
             };
             cookie?: never;
         };

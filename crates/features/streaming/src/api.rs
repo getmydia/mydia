@@ -98,6 +98,7 @@ pub(crate) struct LegacyDoc;
 
 /// Query parameters of the stream routes.
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(crate) struct StreamParams {
     /// `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
     /// candidates; absent (or unknown) auto-detects.
