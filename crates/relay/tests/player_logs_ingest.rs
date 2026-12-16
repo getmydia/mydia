@@ -1422,3 +1422,39 @@ fn records_are_re_encoded_as_jason_writes_them() {
         r#"{"l":"warn","msg":"é\"\\","sid":null,"src":"rust","t":5,"tag":"t\u0001"}"#
     );
 }
+
+#[tokio::test]
+async fn an_accepted_batch_is_stored_even_when_the_client_goes_away() {
+    use sea_orm::{ConnectionTrait as _, TransactionTrait as _};
+    let relay = TestRelay::new().await;
+    // Hold SQLite's write lock so storing waits.
+    let lock = relay.state.db.conn().begin().await.unwrap();
+    lock.execute_unprepared("CREATE TABLE hold_write_lock (x)")
+        .await
+        .unwrap();
+    let body = gz_body(&[
+        m(meta_map(json!({"kind": "report", "note": "Audio drifts"}))),
+        m(record_map(json!({}))),
+    ]);
+    // The client goes away mid-store: hyper drops the handler future.
+    let dropped = tokio::time::timeout(Duration::from_millis(300), post_logs(&relay, body)).await;
+    assert!(dropped.is_err(), "storing should still be waiting");
+    lock.rollback().await.unwrap();
+    // Budget, quota and storage finish together: the report and its chunk.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while all_chunks(&relay).await.is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the dropped batch was never stored"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let chunks = all_chunks(&relay).await;
+    assert_eq!(chunks.len(), 1);
+    assert_eq!(chunks[0].kind, "report");
+    let reports = player_log_reports::Entity::find()
+        .all(relay.state.db.conn())
+        .await
+        .unwrap();
+    assert_eq!(reports.len(), 1);
+}

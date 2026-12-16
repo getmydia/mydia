@@ -9,6 +9,10 @@
 //! 5. for a report batch only, the per-address daily report budget
 //!    ([`super::ReportBudget`]), released again if storing then fails;
 //! 6. the daily per-device quota and storage ([`super::PlayerLogs::ingest`]).
+//!
+//! Steps 5 and 6 run in a task of their own that the handler awaits: hyper
+//! drops a handler whose client went away (Bandit lets it finish), and a
+//! batch half done would keep its budget or quota charge without its file.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -102,6 +106,22 @@ async fn accept(
         &format!("player_logs:device:{}", batch.meta.device_id),
         DEVICE_LIMIT,
     )?;
+    let state = state.clone();
+    match tokio::spawn(async move { commit(&state, address, now, batch).await }).await {
+        Ok(result) => result,
+        Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+        Err(e) => Err(Rejection::Ingest(IngestError::Storage(e.to_string()))),
+    }
+}
+
+/// The budget, quota and storage of an accepted batch, run to the end even
+/// when the client is gone.
+async fn commit(
+    state: &AppState,
+    address: IpAddr,
+    now: DateTime<Utc>,
+    batch: Batch,
+) -> Result<(String, Ingested), Rejection> {
     let is_report = batch.meta.kind == "report";
     if is_report {
         state

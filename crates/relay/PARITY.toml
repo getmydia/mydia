@@ -81,6 +81,7 @@ id = "route:DELETE /backup/v1/vaults/:id"
 status = "verified"
 evidence = [
     "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_rules::put_slot_runs_to_the_end_when_the_caller_is_dropped",
     "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
     "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
     "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
@@ -958,6 +959,7 @@ id = "route:POST /player-logs"
 status = "verified"
 evidence = [
     "mydia-relay::player_logs_ingest::handler_test__a_stream_batch_is_stored_and_answered_with_204",
+    "mydia-relay::player_logs_ingest::an_accepted_batch_is_stored_even_when_the_client_goes_away",
     "mydia-relay::player_logs_ingest::handler_test__a_report_is_answered_with_201_and_its_code",
     "mydia-relay::player_logs_ingest::handler_test__a_body_over_1_mb_compressed_is_413",
     "mydia-relay::player_logs_ingest::handler_test__a_body_that_inflates_past_8_mb_is_413",

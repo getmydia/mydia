@@ -1502,3 +1502,43 @@ async fn elixir_written_backup_rows_load() {
     assert!(!b.vault_exists(&vault).await.unwrap());
     assert!(!backup_dir.join(&vault).exists());
 }
+
+/// Holds SQLite's write lock (a DDL in an open transaction) until dropped
+/// with `rollback`, so a write started meanwhile waits.
+async fn hold_write_lock(db: &mydia_db::Db) -> sea_orm::DatabaseTransaction {
+    use sea_orm::{ConnectionTrait as _, TransactionTrait as _};
+    let txn = db.conn().begin().await.unwrap();
+    txn.execute_unprepared("CREATE TABLE hold_write_lock (x)")
+        .await
+        .unwrap();
+    txn
+}
+
+#[tokio::test]
+async fn put_slot_runs_to_the_end_when_the_caller_is_dropped() {
+    let (_relay, b) = setup().await;
+    let v = create(&b).await;
+    let lock = hold_write_lock(b.db()).await;
+    // The client goes away while the write waits for the lock: hyper drops
+    // the handler future.
+    let dropped = tokio::time::timeout(
+        std::time::Duration::from_millis(300),
+        put(&b, &v.vault, &v.signer, &v.slot, b"ciphertext", None, 1),
+    )
+    .await;
+    assert!(dropped.is_err(), "the write should still be waiting");
+    lock.rollback().await.unwrap();
+    // The write finishes anyway: row and file together.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Ok(found) = b.get_slot(&v.vault, &v.slot).await {
+            assert_eq!(found, (b"ciphertext".to_vec(), 1));
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the dropped write never landed"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}

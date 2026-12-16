@@ -446,7 +446,34 @@ impl Backup {
     /// under a fresh generation. The previous seq's file is deleted after
     /// commit. A write that fails `PreconditionFailed` still spent its
     /// budget.
+    ///
+    /// It runs in a task of its own that the caller awaits, so a client that
+    /// goes away mid-request (hyper then drops the handler) cannot leave a
+    /// written file without its row, or a replaced file undeleted.
     pub async fn put_slot(
+        &self,
+        vault_id: &str,
+        signer: &[u8],
+        slot_id: &str,
+        body: Bytes,
+        if_match: Option<i64>,
+        epoch: i64,
+    ) -> Result<i64, BackupError> {
+        let this = self.clone();
+        let (vault_id, signer, slot_id) =
+            (vault_id.to_owned(), signer.to_vec(), slot_id.to_owned());
+        let task = tokio::spawn(async move {
+            this.put_slot_to_end(&vault_id, &signer, &slot_id, body, if_match, epoch)
+                .await
+        });
+        match task.await {
+            Ok(result) => result,
+            Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+            Err(_) => Err(BackupError::Storage),
+        }
+    }
+
+    async fn put_slot_to_end(
         &self,
         vault_id: &str,
         signer: &[u8],
