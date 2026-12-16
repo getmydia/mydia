@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 ipnet.workspace = true
@@ -27,14 +28,14 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 sea-orm.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["time", "sync"] }
+tokio = { workspace = true, features = ["time", "sync", "net", "signal", "rt-multi-thread", "macros"] }
+tower.workspace = true
 tracing.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 url.workspace = true
 
 [dev-dependencies]
-base64.workspace = true
 http-body-util = "0.1"
-tower.workspace = true
 rand.workspace = true
 mydia-db = { path = "../kernel/db", features = ["harness"] }
 tempfile.workspace = true

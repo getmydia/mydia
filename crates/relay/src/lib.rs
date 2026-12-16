@@ -1,17 +1,101 @@
 //! The mydia metadata relay: a Rust port of the Elixir `metadata-relay`.
 
+pub mod boot;
 pub mod cache;
+pub mod client_config;
 pub mod config;
 pub mod db;
+pub mod jobs;
 pub mod ops;
 pub mod state;
 pub mod upstream;
 
+use std::future::Future;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use tokio::net::TcpListener;
+use tokio::sync::Notify;
+
 pub use state::AppState;
 
-/// The relay's router. Task 7 adds the middleware stack and the areas' routes.
-pub fn build_app(state: AppState) -> axum::Router {
-    axum::Router::new()
-        .fallback(|| async { axum::http::StatusCode::NOT_FOUND })
-        .with_state(state)
+use crate::jobs::Jobs;
+use crate::ops::{middleware, routes};
+
+/// The relay's app: `MetadataRelayWeb.Endpoint` around
+/// `MetadataRelayWeb.Router` (dashboards, then everything else forwarded to
+/// `MetadataRelay.Router`).
+pub fn build_app(state: AppState) -> Router {
+    // MetadataRelay.Router: its Plug.Parsers, then (Task 9) the response cache
+    // and the proxy rate limit, then the routes and the catch-all 404. Axum
+    // runs the last `.layer` first, so Task 9 adds
+    // `.layer(ProxyRateLimitLayer)` and then `.layer(CacheLayer)` directly
+    // above `router_parsers`, giving parsers → cache → proxy rate limit.
+    let api: Router = Router::new()
+        .merge(routes::routes())
+        // Area routes (Tasks 10-21): `.merge(<area>::routes())`.
+        .fallback(routes::not_found)
+        .method_not_allowed_fallback(routes::not_found)
+        // Task 9: cache and proxy rate limit layers go here.
+        .layer(axum::middleware::from_fn(middleware::router_parsers))
+        .with_state(state.clone());
+
+    // MetadataRelayWeb.Router: the dashboards (Tasks 22-24) match first; any
+    // other request is forwarded to the API router.
+    let web: Router = Router::new()
+        // Dashboard routes (Tasks 22-24): `.merge(dashboard::routes())`.
+        .fallback_service(api)
+        .with_state(state.clone());
+
+    // MetadataRelayWeb.Endpoint. Static assets (Task 22) are served outside
+    // this stack, as Plug.Static runs before PrivateByDefault: wrap the result
+    // in a router holding the asset routes with this as its fallback.
+    middleware::endpoint(state, web)
+}
+
+/// Registers the periodic jobs (`main` runs them; each area adds its own).
+pub fn register_jobs(state: &AppState, jobs: &mut Jobs) {
+    // Cache.InMemory's periodic sweep of expired entries.
+    let cache = Arc::clone(&state.cache);
+    jobs.spawn_periodic(
+        "cache_cleanup",
+        cache::in_memory::CLEANUP_INTERVAL,
+        move || {
+            let cache = Arc::clone(&cache);
+            Box::pin(async move { cache.cleanup_expired() })
+        },
+    );
+    // Area jobs (Tasks 11, 15, 16, 18, 21): `<area>::register_jobs(state, jobs)`.
+}
+
+/// Serves `app` on `listener` until `shutdown` resolves, then stops accepting
+/// connections and lets in-flight requests finish for at most `drain`.
+pub async fn serve(
+    listener: TcpListener,
+    app: Router,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+    drain: Duration,
+) -> std::io::Result<()> {
+    let signalled = Arc::new(Notify::new());
+    let notify = Arc::clone(&signalled);
+    let server = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        shutdown.await;
+        notify.notify_one();
+    });
+    tokio::select! {
+        result = server.into_future() => result,
+        () = async {
+            signalled.notified().await;
+            tokio::time::sleep(drain).await;
+        } => {
+            tracing::warn!("in-flight requests still running after {}s, stopping", drain.as_secs());
+            Ok(())
+        }
+    }
 }

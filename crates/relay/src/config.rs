@@ -6,7 +6,6 @@
 //! environment is `MYDIA_RELAY_ENV`.
 
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 
 use ipnet::IpNet;
 use mydia_core::error::{Classify, ErrorKind};
@@ -194,15 +193,6 @@ fn dirname(path: &Path) -> &Path {
     }
 }
 
-/// `TrustedProxy.parse_cidr/1`: `addr/prefix` with a prefix in range, else dropped.
-fn parse_cidr(entry: &str) -> Option<IpNet> {
-    let (_, prefix) = entry.split_once('/')?;
-    if prefix.is_empty() || !prefix.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    IpNet::from_str(entry).ok()
-}
-
 fn trusted_cidrs(get: &impl Fn(&str) -> Option<String>) -> Vec<IpNet> {
     let configured: Vec<String> = raw(get, "RELAY_TRUSTED_PROXY_CIDRS")
         .unwrap_or_default()
@@ -221,7 +211,7 @@ fn trusted_cidrs(get: &impl Fn(&str) -> Option<String>) -> Vec<IpNet> {
     };
     entries
         .iter()
-        .filter_map(|entry| parse_cidr(entry))
+        .filter_map(|entry| crate::ops::trusted_proxy::parse_cidr(entry))
         .collect()
 }
 
