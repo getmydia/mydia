@@ -46,8 +46,10 @@ notes = "SIMPLIFIED: the environment value is matched case-sensitively; Elixir d
 
 [[entry]]
 id = "cron:30 5 * * * Mydia.Jobs.SmartSpaceCleanup"
-status = "todo"
-notes = "Waits for the jobs kernel (and the library trash for `SmartSpace.run/1`)."
+status = "verified"
+evidence = [
+    "mydia-collections::smart_space_cleanup::cron_schedules_at_05_30_utc_and_dedupes_within_minute",
+]
 
 [[entry]]
 id = "gql:Collection.description"
@@ -179,8 +181,13 @@ evidence = [
 
 [[entry]]
 id = "job:Mydia.Jobs.SmartSpaceCleanup"
-status = "todo"
-notes = "SIMPLIFIED: `SmartSpace.run/1` is not ported. Waits for the jobs kernel. `SmartSpace.run/1` (trash files, unmonitor episodes, record events) also waits for the library trash; eligibility (`upcoming`) is ported."
+status = "verified"
+evidence = [
+    "mydia-collections::smart_space_cleanup::worker_trashes_eligible_episodes_unmonitors_and_records_events",
+    "mydia-collections::smart_space_cleanup::worker_skips_when_selected_users_misconfigured_without_failing_job",
+    "mydia-collections::smart_space_cleanup::run_respects_cap_without_splitting_episode_groups",
+]
+notes = "Runs `SmartSpace::run` via `Mydia.Jobs.SmartSpaceCleanup` (`maintenance`, max_attempts 3, unique 3600 s): trashes due files with `reason: smart_space`, applies the 200-file episode-group cap, unmonitors/re-monitors episodes, and records `smart_space.cleanup`/`smart_space.run`/`smart_space.misconfigured` activity events."
 
 [[entry]]
 id = "page:/admin/smart-space"

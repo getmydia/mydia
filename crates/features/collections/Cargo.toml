@@ -13,8 +13,10 @@ mydia-accounts = { path = "../accounts" }
 mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
 mydia-downloads = { path = "../downloads" }
 mydia-library = { path = "../library" }
 mydia-streaming = { path = "../streaming" }
@@ -29,8 +31,8 @@ uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-mydia-events = { path = "../../kernel/events" }
 serde_json.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]

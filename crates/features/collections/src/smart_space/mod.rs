@@ -4,6 +4,11 @@
 
 pub mod evaluator;
 pub mod inputs;
+pub mod jobs;
 pub mod service;
 
-pub use service::{KeepView, OverrideAttrs, OverrideView, SmartSpace, SmartSpaceConfig, Target};
+pub use jobs::{SMART_SPACE_CLEANUP, SmartSpaceCleanupWorker};
+pub use service::{
+    DEFAULT_CAP, KeepView, OverrideAttrs, OverrideView, RunOutcome, RunSummary, SmartSpace,
+    SmartSpaceConfig, Target,
+};

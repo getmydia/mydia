@@ -1,29 +1,32 @@
 //! The Smart Space service: the evaluator's inputs (Elixir
-//! `SmartSpace.Loader`), `upcoming/1`, `last_run_at/0` and the per-show
-//! keeps and overrides (`SmartSpace.Rules`).
+//! `SmartSpace.Loader`), `upcoming/1`, `run/1`, `last_run_at/0` and the
+//! per-show keeps and overrides (`SmartSpace.Rules`).
 //!
 //! The inputs come from other slices' public APIs: shows, episodes and
 //! files from `library`, playback rows from `streaming`, occupying
 //! downloads from `downloads`, usernames from `accounts` and the last run
-//! from `system`'s activity log. `run/1` (trashing) waits for the library's
-//! trash and the jobs kernel.
+//! from `system`'s activity log.
 
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
 use mydia_accounts::Accounts;
 use mydia_config::ConfigHandle;
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_downloads::DownloadsActivity;
+use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_library::show_files::ShowFilter;
+use mydia_library::trash::TrashReason;
 use mydia_streaming::playback::Playback;
 use mydia_system::System;
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, Condition, EntityTrait as _,
     IntoActiveModel as _, QueryFilter as _, QueryOrder as _,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::evaluator::{self, Rule};
@@ -35,15 +38,12 @@ use crate::entities::{smart_space_keeps, smart_space_overrides};
 use crate::settings;
 use crate::{Collections, CollectionsError};
 
-// SIMPLIFIED(job:Mydia.Jobs.SmartSpaceCleanup): `SmartSpace.run/1` is not
-// ported (trash the due files with `reason: :smart_space`, the per-run cap
-// with episode groups, unmonitor/re-monitor episodes, `smart_space.run`,
-// `smart_space.cleanup` and `smart_space.misconfigured` events). It needs
-// the library trash and the jobs kernel.
 // SIMPLIFIED(table:smart_space_keeps): `Rules.carry_episode_keeps_to_seasons/1`
 // is not ported; the metadata provider switch that calls it must port it
 // with it.
 
+/// `@default_cap`.
+pub const DEFAULT_CAP: usize = 200;
 /// `@default_within_days`.
 pub const DEFAULT_WITHIN_DAYS: i64 = 30;
 /// `@run_types`.
@@ -106,6 +106,23 @@ pub struct OverrideAttrs {
     pub grace_days: Option<i64>,
 }
 
+/// Summary of one `SmartSpace::run` execution (`Mydia.SmartSpace.summary`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunSummary {
+    pub cleanups: usize,
+    pub files: usize,
+    pub failed: usize,
+    pub bytes: u64,
+    pub capped: bool,
+}
+
+/// Outcome of `SmartSpace::run`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunOutcome {
+    Completed(RunSummary),
+    Misconfigured,
+}
+
 /// The Smart Space service. Cheap to clone.
 #[derive(Clone)]
 pub struct SmartSpace {
@@ -115,6 +132,7 @@ pub struct SmartSpace {
     downloads: DownloadsActivity,
     accounts: Accounts,
     system: System,
+    events: EventBus,
 }
 
 fn upstream(e: impl std::fmt::Display) -> CollectionsError {
@@ -131,6 +149,7 @@ impl SmartSpace {
             downloads: DownloadsActivity::new(state.db.clone()),
             accounts: Accounts::new(state.db.clone(), state.clock.clone(), state.events.clone()),
             system: System::new(state.db.clone(), state.clock.clone()),
+            events: state.events.clone(),
         }
     }
 
@@ -348,6 +367,144 @@ impl SmartSpace {
             now + Duration::days(within_days),
             now.date_naive(),
         ))
+    }
+
+    /// `SmartSpace.run/1`: trashes everything eligible now, up to `cap` files
+    /// (default [`DEFAULT_CAP`]).
+    ///
+    /// Returns [`RunOutcome::Misconfigured`] (and records a warning event) when
+    /// the `"selected"` policy names users that do not resolve.
+    pub async fn run(&self, cap: Option<usize>) -> Result<RunOutcome, CollectionsError> {
+        let now = self.collections.clock.now();
+        let cap = cap.unwrap_or(DEFAULT_CAP);
+        let inputs = self.load(None, &self.config()).await?;
+
+        if inputs.shows.is_empty() {
+            return Ok(RunOutcome::Completed(RunSummary::default()));
+        }
+        if inputs.selected_user_ids == SelectedUsers::Misconfigured {
+            self.record_event(
+                "smart_space.misconfigured",
+                None,
+                Severity::Warning,
+                json!({}),
+            );
+            return Ok(RunOutcome::Misconfigured);
+        }
+
+        let eligible = evaluator::eligible(&inputs, now, now.date_naive());
+        let (chosen, skipped, oversized) = apply_cap(eligible, cap);
+        let capped = !skipped.is_empty();
+        if capped {
+            let skipped_files: usize = skipped.iter().map(|c| c.file_ids.len()).sum();
+            tracing::warn!(
+                cap,
+                skipped_cleanups = skipped.len(),
+                skipped_files,
+                oversized_groups = oversized,
+                "Smart Space hit its per-run cap; skipped cleanups wait for a later run, \
+                 oversized ones are never taken automatically"
+            );
+        }
+
+        let mut summary = RunSummary {
+            capped,
+            ..RunSummary::default()
+        };
+        let mut run = RunState::default();
+        for cleanup in chosen {
+            self.apply_cleanup(&cleanup, &mut summary, &mut run).await?;
+        }
+
+        self.record_event(
+            "smart_space.run",
+            None,
+            Severity::Info,
+            json!({
+                "cleanups": summary.cleanups,
+                "files": summary.files,
+                "failed": summary.failed,
+                "bytes": summary.bytes,
+                "capped": summary.capped,
+            }),
+        );
+        Ok(RunOutcome::Completed(summary))
+    }
+
+    async fn apply_cleanup(
+        &self,
+        cleanup: &Cleanup,
+        summary: &mut RunSummary,
+        run: &mut RunState,
+    ) -> Result<(), CollectionsError> {
+        let admin = system_admin();
+        let library = &self.collections.library;
+
+        let candidate_eps: Vec<Uuid> = cleanup
+            .episode_ids
+            .iter()
+            .copied()
+            .filter(|id| !run.held.contains(id))
+            .collect();
+
+        let existing = library.episodes_by_id(&candidate_eps).await?;
+        let mut unmonitored = run.unmonitored.clone();
+        for (ep_id, ep) in &existing {
+            if ep.monitored != Some(false) {
+                unmonitored.insert(*ep_id);
+                library.set_episode_monitored(&admin, *ep_id, false).await?;
+            }
+        }
+
+        let batch = library
+            .trash_media_files(&cleanup.file_ids, Some(TrashReason::SmartSpace))
+            .await?;
+
+        let held = failed_coverage(cleanup, &batch.failed);
+        for ep_id in held.intersection(&unmonitored) {
+            library.set_episode_monitored(&admin, *ep_id, true).await?;
+        }
+
+        run.unmonitored = unmonitored.difference(&held).copied().collect();
+        run.held.extend(held);
+
+        if !batch.trashed.is_empty() {
+            self.record_event(
+                "smart_space.cleanup",
+                Some(cleanup.media_item_id),
+                Severity::Info,
+                json!({
+                    "season_number": cleanup.season_number,
+                    "episode_count": cleanup.episode_ids.len(),
+                    "file_count": batch.trashed.len(),
+                    "bytes": batch.bytes,
+                }),
+            );
+            summary.cleanups += 1;
+        }
+        summary.files += batch.trashed.len();
+        summary.failed += batch.failed.len();
+        summary.bytes += batch.bytes;
+        Ok(())
+    }
+
+    fn record_event(
+        &self,
+        kind: &str,
+        resource_id: Option<Uuid>,
+        severity: Severity,
+        metadata: Value,
+    ) {
+        self.events.publish(ActivityRecord {
+            category: "media".to_owned(),
+            kind: kind.to_owned(),
+            actor_type: Some("job".to_owned()),
+            actor_id: Some("smart_space".to_owned()),
+            resource_type: resource_id.map(|_| "media_item".to_owned()),
+            resource_id,
+            severity,
+            metadata,
+        });
     }
 
     /// A show's effective rule (the show page's Smart Space card).
@@ -746,4 +903,89 @@ fn override_errors(
         }
     }
     errors
+}
+
+#[derive(Default)]
+struct RunState {
+    unmonitored: HashSet<Uuid>,
+    held: HashSet<Uuid>,
+}
+
+fn system_admin() -> Principal {
+    Principal::new(
+        Uuid::nil(),
+        Role::Admin,
+        Restrictions::default(),
+        None,
+        AuthMethod::Session,
+    )
+}
+
+fn failed_coverage(cleanup: &Cleanup, failed: &[(Uuid, String)]) -> HashSet<Uuid> {
+    let by_id: HashMap<Uuid, &[Uuid]> = cleanup
+        .files
+        .iter()
+        .map(|f| (f.id, f.episode_ids.as_slice()))
+        .collect();
+    let mut out = HashSet::new();
+    for (file_id, _) in failed {
+        if let Some(eps) = by_id.get(file_id) {
+            out.extend(eps.iter().copied());
+        }
+    }
+    out
+}
+
+/// Connected groups of cleanups sharing an episode, ordered by earliest
+/// member. Cleanups exceeding `cap` are skipped whole (never split); a later
+/// smaller group can still fit.
+fn apply_cap(cleanups: Vec<Cleanup>, cap: usize) -> (Vec<Cleanup>, Vec<Cleanup>, usize) {
+    struct Group {
+        members: Vec<(usize, Cleanup)>,
+        episodes: HashSet<Uuid>,
+    }
+
+    let mut groups: Vec<Group> = Vec::new();
+    for (idx, cleanup) in cleanups.into_iter().enumerate() {
+        let eps: HashSet<Uuid> = cleanup.episode_ids.iter().copied().collect();
+        let (touching, rest): (Vec<_>, Vec<_>) = groups
+            .into_iter()
+            .partition(|g| !g.episodes.is_disjoint(&eps));
+        let mut merged = Group {
+            members: vec![(idx, cleanup)],
+            episodes: eps,
+        };
+        for g in touching {
+            merged.members.extend(g.members);
+            merged.episodes.extend(g.episodes);
+        }
+        merged.members.sort_by_key(|(i, _)| *i);
+        groups = rest;
+        groups.push(merged);
+    }
+    groups.sort_by_key(|g| g.members.first().map_or(usize::MAX, |(i, _)| *i));
+
+    let group_files =
+        |g: &Group| -> usize { g.members.iter().map(|(_, c)| c.file_ids.len()).sum() };
+    let oversized = groups.iter().filter(|g| group_files(g) > cap).count();
+
+    let mut total = 0usize;
+    let mut chosen = Vec::new();
+    let mut skipped = Vec::new();
+    for group in groups {
+        let count = group_files(&group);
+        if total + count <= cap {
+            total += count;
+            chosen.extend(group.members);
+        } else {
+            skipped.extend(group.members);
+        }
+    }
+    chosen.sort_by_key(|(i, _)| *i);
+    skipped.sort_by_key(|(i, _)| *i);
+    (
+        chosen.into_iter().map(|(_, c)| c).collect(),
+        skipped.into_iter().map(|(_, c)| c).collect(),
+        oversized,
+    )
 }

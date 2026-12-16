@@ -65,4 +65,12 @@ impl Feature for CollectionsFeature {
         services.insert(search)?;
         services.insert(sections)
     }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        smart_space::jobs::workers(state)
+    }
+
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        smart_space::jobs::cron()
+    }
 }
