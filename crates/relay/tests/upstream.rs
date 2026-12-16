@@ -288,7 +288,7 @@ async fn test_relay_serves_404_fallback() {
 
 #[test]
 fn req_and_finch_defaults_at_the_pin() {
-    // req 0.7.5 steps.ex:298 and req.ex:445, steps.ex:1829; finch 0.25.0
+    // req 0.7.5 steps.ex:298 and req.ex:445, steps.ex:1830; finch 0.25.0
     // finch.ex:16 (Req's default pool sets no connect timeout of its own).
     assert_eq!(REQ_USER_AGENT, "req/0.7.5");
     assert_eq!(REQ_RECEIVE_TIMEOUT, Duration::from_secs(15));

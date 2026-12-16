@@ -24,7 +24,7 @@ use axum::response::Response;
 pub const MAX_REQUEST_LINE_LENGTH: usize = 10_000;
 /// `max_header_length` default (`bandit/lib/bandit.ex:165-166`).
 pub const MAX_HEADER_LENGTH: usize = 10_000;
-/// `max_header_count` default (`bandit/lib/bandit/http1/socket.ex:250`).
+/// `max_header_count` default (`bandit/lib/bandit/http1/socket.ex:249`).
 pub const MAX_HEADER_COUNT: usize = 50;
 
 /// Bandit's checks, outermost: a request line over 10 000 bytes is a 414, more
@@ -87,7 +87,7 @@ fn check(req: &Request) -> Result<(), StatusCode> {
     }
 }
 
-/// `resolve_request_target!/3` (`bandit/lib/bandit/http1/socket.ex:183-201`):
+/// `resolve_request_target!/3` (`bandit/lib/bandit/http1/socket.ex:179-201`):
 /// an origin-form path, an `http`/`https` absolute-form URI, `*` for OPTIONS
 /// only and an authority for CONNECT only.
 fn target(req: &Request) -> Result<(), StatusCode> {
@@ -108,7 +108,7 @@ fn target(req: &Request) -> Result<(), StatusCode> {
 }
 
 /// `Bandit.Pipeline.determine_host_and_port!/4`
-/// (`bandit/lib/bandit/pipeline.ex:83-139`): HTTP/1.1 needs exactly one valid
+/// (`bandit/lib/bandit/pipeline.ex:92-147`): HTTP/1.1 needs exactly one valid
 /// Host header; HTTP/1.0 may have none. An absolute-form target's authority
 /// must be valid too.
 fn valid_host(req: &Request) -> bool {
@@ -126,7 +126,7 @@ fn valid_host(req: &Request) -> bool {
 }
 
 /// `Bandit.Headers.parse_hostlike_header!/1`
-/// (`bandit/lib/bandit/headers.ex:126-176`): `[IPv6 or IPvFuture]` with an
+/// (`bandit/lib/bandit/headers.ex:129-200`): `[IPv6 or IPvFuture]` with an
 /// optional `:port`, or a reg-name with at most one `:port`.
 pub fn valid_hostlike(value: &[u8]) -> bool {
     if let Some(rest) = value.strip_prefix(b"[") {

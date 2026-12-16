@@ -16,7 +16,7 @@
 //! Req's `:safe_transient` (`req/lib/req/steps.ex:1738-1815`) retries GET and
 //! HEAD on 408, 429, 500, 502, 503 and 504 and on transport errors (timeout,
 //! connection refused, closed), up to `max_retries: 3` retries
-//! (`steps.ex:1829`). The delay is a 429/503 response's `retry-after`
+//! (`steps.ex:1830`). The delay is a 429/503 response's `retry-after`
 //! (`steps.ex:1844-1857`, `response.ex:241-268`), else
 //! `trunc(2^n * 1000 * (1 - 0.1 * rand))` ms (`steps.ex:1880`). The connect
 //! timeout is Finch's 5 s (`finch/lib/finch.ex:16,555`; Req's default pool
@@ -48,7 +48,7 @@ pub const REQ_RECEIVE_TIMEOUT: Duration = Duration::from_secs(15);
 const GITHUB_RECEIVE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Finch `@default_connect_timeout` (`finch/lib/finch.ex:16`).
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-/// Req's `max_retries` default (`req/lib/req/steps.ex:1829`).
+/// Req's `max_retries` default (`req/lib/req/steps.ex:1830`).
 pub const MAX_RETRIES: u32 = 3;
 /// Req's one second: backoff is `2^n * 1000` ms less jitter.
 const BACKOFF_UNIT: Duration = Duration::from_secs(1);
