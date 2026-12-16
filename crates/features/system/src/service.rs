@@ -12,6 +12,15 @@ pub enum SystemError {
     /// A database statement failed.
     #[error(transparent)]
     Db(#[from] DbError),
+    /// The requested record was not found.
+    #[error("{0} not found")]
+    NotFound(&'static str),
+    /// An argument or filter value was invalid.
+    #[error("{0}")]
+    Invalid(String),
+    /// A state transition is not valid for the record's current state.
+    #[error("{0}")]
+    Conflict(String),
 }
 
 impl From<sea_orm::DbErr> for SystemError {
@@ -24,6 +33,9 @@ impl Classify for SystemError {
     fn kind(&self) -> ErrorKind {
         match self {
             SystemError::Db(err) => err.kind(),
+            SystemError::NotFound(_) => ErrorKind::NotFound,
+            SystemError::Invalid(_) => ErrorKind::Invalid,
+            SystemError::Conflict(_) => ErrorKind::Conflict,
         }
     }
 }

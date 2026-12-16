@@ -7,29 +7,50 @@
     reason = "the `utoipa::path` expansion qualifies the `params` type"
 )]
 
-use axum::extract::{Query, State};
-use axum::routing::get;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser};
 use mydia_http::{ApiError, AppState};
 use serde::Deserialize;
 use utoipa::{IntoParams, OpenApi};
 
-use crate::System;
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
+use crate::errors::{
+    ErrorDetail, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
+};
 use crate::stats::{DayPlays, PlaybackStats, RecentPlay};
 use crate::status::{Adapter, Counts, DatabaseStatus, Status, SystemInfo};
+use crate::{System, SystemError};
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/activity", get(activity))
         .route("/status", get(status))
         .route("/playback-stats", get(playback_stats))
+        .route("/errors", get(list_errors))
+        .route("/errors/{id}", get(get_error).delete(delete_error))
+        .route("/errors/{id}/resolve", post(resolve_error))
+        .route("/errors/{id}/unresolve", post(unresolve_error))
+        .route("/errors/{id}/mute", post(mute_error))
+        .route("/errors/{id}/unmute", post(unmute_error))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(activity, status, playback_stats),
+    paths(
+        activity,
+        status,
+        playback_stats,
+        list_errors,
+        get_error,
+        resolve_error,
+        unresolve_error,
+        mute_error,
+        unmute_error,
+        delete_error
+    ),
     components(schemas(
         ActivityPage,
         ActivityView,
@@ -42,9 +63,14 @@ pub(crate) fn routes() -> Router<AppState> {
         Counts,
         PlaybackStats,
         DayPlays,
-        RecentPlay
+        RecentPlay,
+        ErrorStatus,
+        ErrorSummary,
+        ErrorOccurrenceView,
+        ErrorPage,
+        ErrorDetail
     )),
-    tags((name = "system", description = "Activity feed and server status"))
+    tags((name = "system", description = "Activity feed, error tracker, jobs, changelog and server status"))
 )]
 pub(crate) struct Doc;
 
@@ -145,4 +171,225 @@ pub(crate) async fn playback_stats(
     Ok(Json(
         system.playback_stats(params.days.unwrap_or(30)).await?,
     ))
+}
+
+/// Query parameters for listing tracked errors.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ErrorListParams {
+    /// Filter by status: `unresolved`, `resolved`, or `all`.
+    status: Option<String>,
+    /// Filter by muted flag.
+    muted: Option<bool>,
+    /// Filter by exact error `kind`.
+    kind: Option<String>,
+    /// Case-insensitive substring match against `kind` or `reason`.
+    search: Option<String>,
+    /// Page size (default 50, max 100).
+    limit: Option<u64>,
+    /// Rows to skip (default 0).
+    offset: Option<u64>,
+}
+
+/// Lists tracked error groups, newest occurrence first.
+#[utoipa::path(
+    get,
+    path = "/errors",
+    operation_id = "system_list_errors",
+    tag = "system",
+    params(ErrorListParams),
+    responses(
+        (status = 200, description = "Tracked errors", body = ErrorPage),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Invalid filter")
+    )
+)]
+pub(crate) async fn list_errors(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Query(params): Query<ErrorListParams>,
+) -> Result<Json<ErrorPage>, ApiError> {
+    let status = match params.status.as_deref().map(str::trim) {
+        None | Some("" | "all") => None,
+        Some(raw) => Some(
+            ErrorStatus::parse(raw)
+                .ok_or_else(|| SystemError::Invalid(format!("invalid status: {raw}")))?,
+        ),
+    };
+    let filter = ErrorFilter {
+        status,
+        muted: params.muted,
+        kind: params.kind,
+        search: params.search,
+        limit: params.limit.unwrap_or(50),
+        offset: params.offset.unwrap_or(0).min(i64::MAX.unsigned_abs()),
+    };
+    let system = System::new(state.db.clone(), state.clock.clone());
+    Ok(Json(system.list_errors(&filter).await?))
+}
+
+/// Query parameters for error detail occurrences pagination.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ErrorDetailParams {
+    /// Occurrences page size (default 20, max 100).
+    limit: Option<u64>,
+    /// Occurrences to skip (default 0).
+    offset: Option<u64>,
+}
+
+/// Returns one error group and its recent occurrences.
+#[utoipa::path(
+    get,
+    path = "/errors/{id}",
+    operation_id = "system_get_error",
+    tag = "system",
+    params(
+        ("id" = i64, Path, description = "Error ID"),
+        ErrorDetailParams
+    ),
+    responses(
+        (status = 200, description = "Error details", body = ErrorDetail),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Error not found")
+    )
+)]
+pub(crate) async fn get_error(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+    Query(params): Query<ErrorDetailParams>,
+) -> Result<Json<ErrorDetail>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    Ok(Json(
+        system
+            .get_error(
+                id,
+                params.limit.unwrap_or(20),
+                params.offset.unwrap_or(0).min(i64::MAX.unsigned_abs()),
+            )
+            .await?,
+    ))
+}
+
+/// Marks a tracked error as resolved.
+#[utoipa::path(
+    post,
+    path = "/errors/{id}/resolve",
+    operation_id = "system_resolve_error",
+    tag = "system",
+    params(("id" = i64, Path, description = "Error ID")),
+    responses(
+        (status = 200, description = "Resolved error", body = ErrorSummary),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Error not found")
+    )
+)]
+pub(crate) async fn resolve_error(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<ErrorSummary>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    Ok(Json(
+        system.set_error_status(id, ErrorStatus::Resolved).await?,
+    ))
+}
+
+/// Reopens a resolved error as unresolved.
+#[utoipa::path(
+    post,
+    path = "/errors/{id}/unresolve",
+    operation_id = "system_unresolve_error",
+    tag = "system",
+    params(("id" = i64, Path, description = "Error ID")),
+    responses(
+        (status = 200, description = "Unresolved error", body = ErrorSummary),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Error not found")
+    )
+)]
+pub(crate) async fn unresolve_error(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<ErrorSummary>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    Ok(Json(
+        system.set_error_status(id, ErrorStatus::Unresolved).await?,
+    ))
+}
+
+/// Mutes a tracked error.
+#[utoipa::path(
+    post,
+    path = "/errors/{id}/mute",
+    operation_id = "system_mute_error",
+    tag = "system",
+    params(("id" = i64, Path, description = "Error ID")),
+    responses(
+        (status = 200, description = "Muted error", body = ErrorSummary),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Error not found")
+    )
+)]
+pub(crate) async fn mute_error(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<ErrorSummary>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    Ok(Json(system.set_error_muted(id, true).await?))
+}
+
+/// Unmutes a tracked error.
+#[utoipa::path(
+    post,
+    path = "/errors/{id}/unmute",
+    operation_id = "system_unmute_error",
+    tag = "system",
+    params(("id" = i64, Path, description = "Error ID")),
+    responses(
+        (status = 200, description = "Unmuted error", body = ErrorSummary),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Error not found")
+    )
+)]
+pub(crate) async fn unmute_error(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<ErrorSummary>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    Ok(Json(system.set_error_muted(id, false).await?))
+}
+
+/// Deletes a tracked error group and its occurrences.
+#[utoipa::path(
+    delete,
+    path = "/errors/{id}",
+    operation_id = "system_delete_error",
+    tag = "system",
+    params(("id" = i64, Path, description = "Error ID")),
+    responses(
+        (status = 204, description = "Error deleted"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Error not found")
+    )
+)]
+pub(crate) async fn delete_error(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    system.delete_error(id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
