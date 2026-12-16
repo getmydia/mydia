@@ -107,7 +107,17 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
           <SidebarSections Link={NavLink} />
           <Item to="/collections" label={t("Collections")} />
           <Item to="/calendar" label={t("Calendar")} />
-          {canEditMedia(me.role) && <Item to="/activity" label={t("Activity")} />}
+          {canEditMedia(me.role) && (
+            <>
+              <li className="menu-title mt-4">
+                <span>{t("Acquisition")}</span>
+              </li>
+              <Item to="/search" label={t("Search")} />
+              <Item to="/downloads" label={t("Downloads")} />
+              <Item to="/import" label={t("Import")} />
+              <Item to="/activity" label={t("Activity")} />
+            </>
+          )}
           <RequireRole min="admin">
             <li className="menu-title mt-4">
               <span>{t("Admin")}</span>
@@ -119,6 +129,12 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
             <Item to="/admin/library-paths" label={t("Library Paths")} />
             <Item to="/admin/subtitle-providers" label={t("Subtitle Providers")} />
             <Item to="/admin/storage-backends" label={t("Storage")} />
+            <Item to="/admin/clients" label={t("Clients")} />
+            <Item to="/admin/indexers" label={t("Indexers")} />
+            <Item to="/admin/path-mappings" label={t("Path Mappings")} />
+            <Item to="/admin/media-servers" label={t("Media Servers")} />
+            <Item to="/admin/release-blacklist" label={t("Release Blacklist")} />
+            <Item to="/admin/import-lists" label={t("Import Lists")} />
             <Item to="/admin/trash" label={t("Trash")} />
             <Item to="/admin/quality" label={t("Quality")} />
             <Item to="/admin/custom-formats" label={t("Custom Formats")} />

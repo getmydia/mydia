@@ -40,6 +40,12 @@ test("sidebar_shows_admin_group_for_admin", async () => {
     "Library Paths": "/admin/library-paths",
     "Subtitle Providers": "/admin/subtitle-providers",
     Storage: "/admin/storage-backends",
+    Clients: "/admin/clients",
+    Indexers: "/admin/indexers",
+    "Path Mappings": "/admin/path-mappings",
+    "Media Servers": "/admin/media-servers",
+    "Release Blacklist": "/admin/release-blacklist",
+    "Import Lists": "/admin/import-lists",
     Trash: "/admin/trash",
     Status: "/admin/status",
   };
