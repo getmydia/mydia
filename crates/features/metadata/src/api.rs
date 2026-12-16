@@ -326,6 +326,7 @@ pub(crate) async fn discover(
     } else if filtered(&opts) {
         category = DiscoverCategory::Discover;
     }
+    // SIMPLIFIED(page:/discover): restricted users get no remote titles; Elixir narrows them with `RemoteFilter` (allowed categories and ratings). Port RemoteFilter.
     if !p.restrictions.is_unrestricted() {
         return Ok(Json(DiscoverPage {
             category,
@@ -426,6 +427,7 @@ pub(crate) async fn details(
     Query(params): Query<KindParams>,
 ) -> Result<Json<MediaMetadata>, ApiError> {
     let r = parse_ref(&r)?;
+    // SIMPLIFIED(page:/discover): restricted users get no remote titles; Elixir narrows them with `RemoteFilter` (allowed categories and ratings). Port RemoteFilter.
     if !p.restrictions.is_unrestricted() {
         return Err(ApiError::not_found("Not found"));
     }

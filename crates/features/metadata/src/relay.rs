@@ -7,6 +7,7 @@
 //! timeout. Elixir's Req client also retries transient failures three
 //! times; this client does not retry.
 
+// SIMPLIFIED(integration:metadata:relay): no retries; Elixir's Req client retries transient failures three times. Port the retry policy.
 use std::collections::HashMap;
 use std::time::Duration;
 

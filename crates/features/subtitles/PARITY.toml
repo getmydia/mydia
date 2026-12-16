@@ -170,7 +170,7 @@ evidence = [
     "mydia-subtitles::search::relay_search_and_download_through_graphql",
     "mydia-subtitles::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
 ]
-notes = "Same weights as Elixir's `Scoring`, but the release name is read by a reduced parser (group, resolution, source, codec, audio) until the library's `ReleaseParser` port lands; unusual release names can score differently."
+notes = "SIMPLIFIED: same weights as Elixir's `Scoring`, but the release name is read by a reduced parser (group, resolution, source, codec, audio) until the library's `ReleaseParser` port lands; unusual release names can score differently."
 
 [[entry]]
 id = "gql:SubtitleCandidate.token"

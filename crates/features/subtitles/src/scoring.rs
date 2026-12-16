@@ -89,6 +89,7 @@ fn stem(name: &str) -> &str {
 
 /// Parses a release name (`ReleaseParser.parse(name, standardize: true)`,
 /// the fields scoring reads).
+// SIMPLIFIED(gql:SubtitleCandidate.score): reduced ReleaseParser (quality and group only); swap for the full `Mydia.Library.ReleaseParser` port.
 pub fn parse(name: &str) -> Reference {
     let stem = stem(name);
     let tokens: Vec<&str> = SPLIT.split(stem).filter(|t| !t.is_empty()).collect();

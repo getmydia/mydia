@@ -119,6 +119,10 @@ React + TypeScript (Vite), TanStack Router and Query, Tailwind 4 + daisyUI 5. `p
 - Checks: `pnpm -C web test` (Vitest), `pnpm -C web build`, `pnpm -C web e2e` (Playwright; starts `mydia` on a temp SQLite DB and serves the built dist, so build first). The dev shell provides Chromium. `@playwright/test` is pinned to nixpkgs' Playwright, so bump both together: the shell warns when they differ. `MYDIA_E2E_CHROMIUM` still overrides the browser.
 - e2e projects run `setup` (creates the admin) → `seed` (`e2e/seed.ts` loads `e2e/fixtures/library.sql`, Elixir encodings, into the server's SQLite file `MYDIA_E2E_DB` with `node:sqlite`, Node ≥ 22.5) → `app`.
 
+## Simplified code
+
+Wherever code simplifies, approximates or stubs Elixir behaviour (a reduced parser, partial semantics, missing edge cases, a fail-closed shortcut, a stub, a timer instead of a job), mark it on that code with `// SIMPLIFIED(<ledger surface id or slice>): <what differs from Elixir and what a full port needs>`, and start the matching sentence in the ledger entry's `notes` with `SIMPLIFIED:`. Such an entry is not `verified` unless the simplification is unobservable. `rg 'SIMPLIFIED'` lists them all, for the sweep before cutover.
+
 ## Parity evidence
 
 A ledger entry marked `verified` lists evidence tests, and `parity check --junit <file>` (repeatable; reports are merged, worst outcome wins) requires each to have passed. An evidence string is `<classname>::<name>` exactly as the JUnit reporter writes it:

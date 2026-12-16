@@ -90,6 +90,7 @@ impl Feature for LibraryApiFeature {
     /// `Mydia.Jobs.LibraryRevisionClock` (cron `5 0 * * *`): a task that
     /// sleeps until 00:05 UTC and sweeps. A failed sweep is logged and
     /// retried at the next tick (Elixir retries up to five times).
+    // SIMPLIFIED(job:Mydia.Jobs.LibraryRevisionClock): a tokio timer, not a jobs-kernel worker; no retries (Elixir: max_attempts 5). Move onto mydia-jobs.
     fn start(&self, state: &AppState) {
         let state = state.clone();
         tokio::spawn(async move {

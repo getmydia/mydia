@@ -113,6 +113,7 @@ pub(crate) fn internal(err: impl std::fmt::Display) -> Error {
 }
 
 /// The answer for a mutation whose machinery has not been ported yet.
+// SIMPLIFIED(library_api): every caller is a stub for a field whose slice is not ported (ledger `wip`). Replace each call with the real resolver.
 pub(crate) fn not_available(what: &str) -> Error {
     Error::new(format!("{what} is not available yet"))
 }

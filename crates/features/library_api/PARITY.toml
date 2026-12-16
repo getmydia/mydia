@@ -10,7 +10,7 @@ status = "ported"
 evidence = [
     "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]
-notes = "Runs as a tokio task in the library_api feature (00:05 UTC daily, plus once at startup) until the jobs kernel lands; no oban_jobs row. A startup sweep failure is logged and does not abort boot."
+notes = "SIMPLIFIED: runs as a tokio task in the library_api feature (00:05 UTC daily, plus once at startup) until the jobs kernel lands; no oban_jobs row. A startup sweep failure is logged and does not abort boot."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryRevisionClock"
@@ -18,7 +18,7 @@ status = "ported"
 evidence = [
     "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]
-notes = "Runs as a tokio task in the library_api feature (00:05 UTC daily, plus once at startup) until the jobs kernel lands; no oban_jobs row. A startup sweep failure is logged and does not abort boot."
+notes = "SIMPLIFIED: runs as a tokio task in the library_api feature (00:05 UTC daily, plus once at startup) until the jobs kernel lands; no oban_jobs row. A startup sweep failure is logged and does not abort boot."
 
 [[entry]]
 id = "libgql:AddMediaPayload.mediaItem"

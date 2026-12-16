@@ -48,7 +48,7 @@ evidence = [
     "mydia-metadata::relay::collections_recommendations_and_watch_providers",
     "mydia-metadata::relay::caches_answers_but_not_failures",
 ]
-notes = "Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and video fallbacks), seasons, images, curated lists, discover, genres, collections, recommendations, watch providers, TVDB orderings and connection test, through `mydia-net` with Elixir's cache keys and TTLs (in memory, per process). Missing: people (`Metadata.People`: person search, details and credits), `RegionalSources` (the discover country rows) and `NfoWriter`. Deliberate deviation: no request retries (Elixir's `Req` retries transient failures); a failure is returned at once and not cached."
+notes = "Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and video fallbacks), seasons, images, curated lists, discover, genres, collections, recommendations, watch providers, TVDB orderings and connection test, through `mydia-net` with Elixir's cache keys and TTLs (in memory, per process). Missing: people (`Metadata.People`: person search, details and credits), `RegionalSources` (the discover country rows) and `NfoWriter`. SIMPLIFIED: no request retries (Elixir's `Req` retries transient failures); a failure is returned at once and not cached."
 
 [[entry]]
 id = "job:Mydia.Jobs.AiringEpisodeRefresh"
@@ -91,7 +91,7 @@ evidence = [
     "mydia-metadata::api::discover_filters_go_to_tmdb_discover",
     "mydia-metadata::api::discover_search_marks_tvdb_shows_in_the_library",
 ]
-notes = "Movies and TV tabs, curated lists, Custom (TMDB discover: genre, language, year range, rating, sort), search, library status with a link to the owned item, hide in library, the ignore list with show ignored and undo, load more; URL params parse leniently as `UrlParams`. Missing: the People tab, the country tab and its regional rows, the detail modal and its recommendations rail, grid density, and saving hide-owned/show-ignored in user preferences (page state only). Add to library waits for library import (Phase 3), Request for the requests slice. Deviation: a principal with content restrictions gets no remote titles (`RemoteFilter` is not ported; fail closed)."
+notes = "Movies and TV tabs, curated lists, Custom (TMDB discover: genre, language, year range, rating, sort), search, library status with a link to the owned item, hide in library, the ignore list with show ignored and undo, load more; URL params parse leniently as `UrlParams`. Missing: the People tab, the country tab and its regional rows, the detail modal and its recommendations rail, grid density, and saving hide-owned/show-ignored in user preferences (page state only). Add to library waits for library import (Phase 3), Request for the requests slice. SIMPLIFIED: a principal with content restrictions gets no remote titles (`RemoteFilter` is not ported; fail closed)."
 
 [[entry]]
 id = "table:discover_ignored_titles"

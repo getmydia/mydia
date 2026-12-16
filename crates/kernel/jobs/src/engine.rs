@@ -47,6 +47,7 @@ pub const PRUNE_LIMIT: u64 = 10_000;
 /// entry per minute, whatever its state, so a repeated tick (two processes,
 /// a restart within the minute) cannot enqueue twice. Oban relies on leader
 /// election for this instead.
+// SIMPLIFIED(table:oban_jobs): cron dedup by a unique guard instead of Oban's leader election; cron_name is not phash2.
 pub const CRON_GUARD: Unique = Unique::new()
     .period(59)
     .fields(&[UniqueField::Worker, UniqueField::Meta])
