@@ -198,8 +198,9 @@ async fn item(
 }
 
 fn titles(v: &Value, key: &str) -> Vec<String> {
+    assert!(v.is_array(), "{v}");
     v.as_array()
-        .unwrap_or_else(|| panic!("{v}"))
+        .unwrap()
         .iter()
         .map(|i| i[key].as_str().unwrap().to_owned())
         .collect()

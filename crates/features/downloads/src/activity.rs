@@ -146,7 +146,11 @@ impl DownloadsActivity {
                 .chunked(downloads::Column::EpisodeId, episode_ids, occupying)
                 .await?,
             items: self
-                .chunked(downloads::Column::MediaItemId, media_item_ids, occupying_show)
+                .chunked(
+                    downloads::Column::MediaItemId,
+                    media_item_ids,
+                    occupying_show,
+                )
                 .await?,
         })
     }
