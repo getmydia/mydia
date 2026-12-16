@@ -214,6 +214,7 @@ fn failure(err: &SubtitlesError, file: &PlayableFile, track: &str) -> Response {
             (StatusCode::NOT_FOUND, "Media file not found on disk")
         }
         SubtitlesError::UnsupportedFormat(_)
+        | SubtitlesError::Invalid(_)
         | SubtitlesError::Extraction(_)
         | SubtitlesError::Db(_)
         | SubtitlesError::Io(_) => {

@@ -28,6 +28,9 @@ pub enum SubtitlesError {
     /// ffmpeg failed or is missing.
     #[error("Failed to extract subtitle track")]
     Extraction(String),
+    /// A value was refused; the text is shown to the caller as is.
+    #[error("{0}")]
+    Invalid(String),
     /// A database statement failed.
     #[error("database: {0}")]
     Db(#[from] DbErr),
@@ -45,7 +48,9 @@ impl From<MediaError> for SubtitlesError {
 impl Classify for SubtitlesError {
     fn kind(&self) -> ErrorKind {
         match self {
-            Self::UnsupportedFormat(_) | Self::ImageSubtitle => ErrorKind::Invalid,
+            Self::UnsupportedFormat(_) | Self::ImageSubtitle | Self::Invalid(_) => {
+                ErrorKind::Invalid
+            }
             Self::SubtitleNotFound | Self::FileNotFound | Self::MediaFileNotFound => {
                 ErrorKind::NotFound
             }

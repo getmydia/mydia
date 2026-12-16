@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use async_graphql::{EmptySubscription, Schema};
 use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
@@ -22,6 +23,7 @@ use mydia_core::clock::FixedClock;
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, execute_all};
 use mydia_events::EventBus;
+use mydia_graphql::{GqlCtx, Source, errors};
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
@@ -29,6 +31,7 @@ use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::{FileRef, Library, PlayableFile};
 use mydia_subtitles::SubtitlesFeature;
+use mydia_subtitles::graphql::{SubtitlesMutation, SubtitlesQuery};
 use serde_json::Value;
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -208,21 +211,26 @@ impl Env {
     }
 
     pub async fn user(&self, categories: Option<&[&str]>) -> Principal {
+        self.user_with_role(Role::User, categories).await
+    }
+
+    pub async fn user_with_role(&self, role: Role, categories: Option<&[&str]>) -> Principal {
         let restrictions = Restrictions::new(
             categories.map(|c| c.iter().map(|s| (*s).to_owned()).collect()),
             None,
         );
         let p = Principal::new(
             Uuid::new_v4(),
-            Role::User,
+            role,
             restrictions,
             None,
             AuthMethod::Session,
         );
         self.sql(&[format!(
             "INSERT INTO users (id, role, inserted_at, updated_at) \
-             VALUES ('{}', 'user', '{TS}', '{TS}')",
-            p.user_id
+             VALUES ('{}', '{}', '{TS}', '{TS}')",
+            p.user_id,
+            role.as_str()
         )])
         .await;
         self.fake.users.lock().unwrap().insert(p.user_id, p.clone());
@@ -291,11 +299,41 @@ impl Env {
         .await;
     }
 
+    /// The stored `(track_ref, offset_ms)` rows of a file.
+    pub async fn offsets_of(&self, file: Uuid) -> Vec<(String, i32)> {
+        mydia_subtitles::Subtitles::from_state(&self.state)
+            .offsets(file)
+            .await
+            .unwrap()
+    }
+
     pub async fn playable(&self, p: &Principal, file: Uuid) -> PlayableFile {
         Library::from_state(&self.state)
             .playable_file(p, FileRef::File(file))
             .await
             .unwrap()
+    }
+
+    /// Runs `query` against the slice's own GraphQL objects as `who`.
+    pub async fn gql(&self, who: Option<&Principal>, query: &str) -> Value {
+        #[derive(async_graphql::MergedObject, Default)]
+        #[graphql(name = "RootQueryType")]
+        struct Query(SubtitlesQuery);
+        #[derive(async_graphql::MergedObject, Default)]
+        #[graphql(name = "RootMutationType")]
+        struct Mutation(SubtitlesMutation);
+        let schema = Schema::build(Query::default(), Mutation::default(), EmptySubscription)
+            .disable_suggestions()
+            .finish();
+        let source = Source::Http {
+            ip: std::net::IpAddr::from([127, 0, 0, 1]),
+        };
+        let ctx = GqlCtx::new(self.state.clone(), who.cloned(), source, None);
+        let mut resp = schema
+            .execute(async_graphql::Request::new(query).data(ctx))
+            .await;
+        errors::absinthe_compat(&mut resp);
+        errors::to_json(&resp)
     }
 
     pub async fn get(&self, uri: &str, who: Option<&Principal>) -> Reply {
