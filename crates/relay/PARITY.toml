@@ -1,0 +1,364 @@
+# Parity ledger for the metadata relay (spec: docs/superpowers/specs/2026-12-16-metadata-relay-rust-design.md).
+# Not generated: `parity sync` never touches it. `parity check` validates it
+# against parity/relay/routes.txt and parity/relay/COMMIT.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0cb0cb7f12e7ce36cb91b835d1080051"
+
+[[entry]]
+id = "job:backup_sweeper"
+status = "todo"
+
+[[entry]]
+id = "job:cache_cleanup"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::register_jobs_schedules_the_cache_sweep",
+]
+
+[[entry]]
+id = "job:player_logs_sweeper"
+status = "todo"
+
+[[entry]]
+id = "job:releases_poller"
+status = "todo"
+
+[[entry]]
+id = "job:report_budget_reset"
+status = "todo"
+
+[[entry]]
+id = "job:tvdb_token_refresh"
+status = "todo"
+
+[[entry]]
+id = "route:DELETE /backup/v1/vaults/:id"
+status = "todo"
+
+[[entry]]
+id = "route:DELETE /pairing/claim/:code"
+status = "todo"
+
+[[entry]]
+id = "route:DELETE /pairing/v2/claim/:lookup_key"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/subtitles/download-url/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /api/v1/subtitles/download/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /backup/v1/vaults/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /backup/v1/vaults/:id/slots/:slot"
+status = "todo"
+
+[[entry]]
+id = "route:GET /client-config"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::client_config_env_test__get_client_config_returns_the_configured_list_as_json",
+    "mydia-relay::ops::client_config_env_test__get_client_config_is_public_for_an_hour",
+]
+
+[[entry]]
+id = "route:GET /configuration"
+status = "todo"
+
+[[entry]]
+id = "route:GET /errors"
+status = "todo"
+
+[[entry]]
+id = "route:GET /feedback"
+status = "todo"
+
+[[entry]]
+id = "route:GET /health"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::health_body_matches_elixir_bytes",
+    "mydia-relay::ops::configuration_test__get_health_reports_subtitle_support_as_configured_when_the_key_is_set",
+]
+
+[[entry]]
+id = "route:GET /installs"
+status = "todo"
+
+[[entry]]
+id = "route:GET /ip"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::ip_route_test__get_ip_returns_the_caller_s_address_and_is_never_cached",
+    "mydia-relay::ops::ip_route_uses_the_forwarded_hop_from_a_trusted_peer",
+]
+
+[[entry]]
+id = "route:GET /logs"
+status = "todo"
+
+[[entry]]
+id = "route:GET /logs/devices/:device_id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /logs/raw"
+status = "todo"
+
+[[entry]]
+id = "route:GET /metrics"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::metrics_route_serves_the_counters_as_text",
+    "mydia-relay::ops::metrics_text_order",
+]
+
+[[entry]]
+id = "route:GET /music/artist/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /music/cover/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /music/recording/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /music/release-group/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /music/release/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /music/search"
+status = "todo"
+
+[[entry]]
+id = "route:GET /openlibrary/authors/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /openlibrary/isbn/:isbn"
+status = "todo"
+
+[[entry]]
+id = "route:GET /openlibrary/search"
+status = "todo"
+
+[[entry]]
+id = "route:GET /openlibrary/works/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /pairing/claim/:code"
+status = "todo"
+
+[[entry]]
+id = "route:GET /pairing/v2/claim/:lookup_key"
+status = "todo"
+
+[[entry]]
+id = "route:GET /stats"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::stats_reports_service_version_and_cache_stats",
+]
+
+[[entry]]
+id = "route:GET /tmdb/collections/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/genre/movie"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/genre/tv"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/list/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/:id/images"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/discover"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/now_playing"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/popular"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/search"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/trending"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/movies/upcoming"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/person/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/person/popular"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/person/search"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/airing_today"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/discover"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/on_the_air"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/popular"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/search"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/shows/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/shows/:id/:season"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/shows/:id/images"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/tv/trending"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tmdb/watch/providers/:type"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/artwork/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/episodes/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/episodes/:id/extended"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/search"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/seasons/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/seasons/:id/extended"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/series/:id"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/series/:id/episodes"
+status = "todo"
+
+[[entry]]
+id = "route:GET /tvdb/series/:id/extended"
+status = "todo"
+
+[[entry]]
+id = "route:OPTIONS /pairing/claim/:code"
+status = "todo"
+
+[[entry]]
+id = "route:OPTIONS /pairing/v2/claim/:lookup_key"
+status = "todo"
+
+[[entry]]
+id = "route:POST /api/v1/subtitles/search"
+status = "todo"
+
+[[entry]]
+id = "route:POST /backup/v1/lookup"
+status = "todo"
+
+[[entry]]
+id = "route:POST /backup/v1/vaults"
+status = "todo"
+
+[[entry]]
+id = "route:POST /backup/v1/vaults/:id/members"
+status = "todo"
+
+[[entry]]
+id = "route:POST /crashes/report"
+status = "todo"
+
+[[entry]]
+id = "route:POST /feedback"
+status = "todo"
+
+[[entry]]
+id = "route:POST /pairing/claim"
+status = "todo"
+
+[[entry]]
+id = "route:POST /pairing/v2/claim"
+status = "todo"
+
+[[entry]]
+id = "route:POST /player-logs"
+status = "todo"
+
+[[entry]]
+id = "route:POST /update-check"
+status = "todo"
+
+[[entry]]
+id = "route:PUT /backup/v1/vaults/:id/slots/:slot"
+status = "todo"

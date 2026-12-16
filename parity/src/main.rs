@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use mydia_parity::check::{Junit, check};
+use mydia_parity::check::{Junit, check, check_relay};
 use mydia_parity::ledger::{self, load_all, sync, write_all};
 use mydia_parity::replay::{Replay, RequestFile};
 use mydia_parity::slices::SliceMap;
@@ -153,6 +153,20 @@ fn replay(out: &mut impl Write, args: ReplayArgs) -> Result<()> {
     Ok(())
 }
 
+/// The relay ledger's checks that need `parity/relay/{routes.txt,COMMIT}`.
+fn relay_problems(root: &Path, ledgers: &ledger::Ledgers) -> Result<Vec<String>> {
+    let Some(relay) = ledgers.get(ledger::RELAY) else {
+        return Ok(vec![
+            "relay: ledger is missing (crates/relay/PARITY.toml)".to_owned(),
+        ]);
+    };
+    let read = |name: &str| {
+        let path = root.join("parity/relay").join(name);
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
+    };
+    Ok(check_relay(relay, &read("routes.txt")?, &read("COMMIT")?))
+}
+
 fn read_inventory(path: &Path) -> Result<Vec<Surface>> {
     let text =
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
@@ -225,7 +239,8 @@ fn main() -> Result<()> {
                 }
             }
             let junit = merged;
-            let problems = check(&map, &inventory, &ledgers, junit.as_ref());
+            let mut problems = check(&map, &inventory, &ledgers, junit.as_ref());
+            problems.extend(relay_problems(&paths.root, &ledgers)?);
             if !problems.is_empty() {
                 bail!(
                     "parity check found {} problems:\n  {}",
