@@ -514,6 +514,9 @@ function refusalExplanation(t: T, r: Refusal): string {
  * here; that needs import candidates, which are not ported yet, so the
  * section only explains what is wrong.
  */
+// SIMPLIFIED(page:/admin/duplicates): display only. Elixir's Leave/Review radios,
+// "Send N files to Review" buttons, review modal and "Mark flagged" reset need
+// send_to_review (import candidates), which is not ported.
 function NeedsAttention({ refusals }: { refusals: Refusal[] }) {
   const t = useT();
   return (
@@ -592,6 +595,8 @@ function FileList({
  * The Misfiled section: an on-demand scan for files whose own name and folder
  * point to another title or episode. Display only, as Needs Attention.
  */
+// SIMPLIFIED(page:/admin/duplicates): display only. Elixir's per-file Leave/Review
+// radios and "Send to Review" actions need send_to_review, which is not ported.
 function Misfiled() {
   const t = useT();
   const scan = useMutation({

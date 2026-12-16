@@ -40,6 +40,9 @@ pub struct ScoredFile {
 /// `Upgrades.Comparator.score_file/3`, provided by the slice that owns
 /// quality profiles. Without one, every group takes the fallback ranker.
 #[async_trait]
+// SIMPLIFIED(page:/admin/duplicates): no slice provides this yet (the quality
+// slice will port `Upgrades.Comparator.score_file/3`), so every group is ranked
+// by the resolution/bitrate fallback even when its item has a quality profile.
 pub trait ProfileScorer: Send + Sync {
     /// One score per file against the profile, `None` for an unscorable
     /// file (never analyzed, or the profile has no quality standards, or
@@ -133,12 +136,12 @@ async fn rank(
             SubjectType::Movie => "movie",
         };
         let inputs: Vec<ScoredFile> = group.files.iter().map(scored).collect();
-        let scores = scorer
+        let profile_scores = scorer
             .score(profile.0, media_type, &inputs)
             .await
             .map_err(LibraryError::Invalid)?;
-        if scores.len() == group.files.len() && scores.iter().all(Option::is_some) {
-            let mut pairs: Vec<(f64, GroupFile)> = scores
+        if profile_scores.len() == group.files.len() && profile_scores.iter().all(Option::is_some) {
+            let mut pairs: Vec<(f64, GroupFile)> = profile_scores
                 .into_iter()
                 .flatten()
                 .zip(group.files.iter().cloned())

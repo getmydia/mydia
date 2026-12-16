@@ -103,7 +103,7 @@ pub fn normalize(name: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Anchor {
     /// Relative to the library root; `""` for a loose file.
-    pub anchor_path: String,
+    pub path: String,
     pub cluster_key: String,
     pub season_hint: Option<i32>,
 }
@@ -116,7 +116,7 @@ fn valid_title(segment: &str) -> bool {
 
 fn loose() -> Anchor {
     Anchor {
-        anchor_path: String::new(),
+        path: String::new(),
         cluster_key: "__root__".to_owned(),
         season_hint: None,
     }
@@ -124,7 +124,7 @@ fn loose() -> Anchor {
 
 fn anchor(segments: &[&str], season: Option<i32>) -> Anchor {
     Anchor {
-        anchor_path: segments.join("/"),
+        path: segments.join("/"),
         cluster_key: segments.last().map_or_else(String::new, |s| normalize(s)),
         season_hint: season,
     }
@@ -215,27 +215,24 @@ mod tests {
     #[test]
     fn anchors_like_elixir() {
         let a = anchor_for("Cornemuse (1999)/Season 02/Cornemuse (1999) - S02E01.mkv");
-        assert_eq!(a.anchor_path, "Cornemuse (1999)");
+        assert_eq!(a.path, "Cornemuse (1999)");
         assert_eq!(a.cluster_key, "cornemuse");
         assert_eq!(a.season_hint, Some(2));
 
         let a = anchor_for("Show Name/ep.mkv");
-        assert_eq!((a.anchor_path.as_str(), a.season_hint), ("Show Name", None));
+        assert_eq!((a.path.as_str(), a.season_hint), ("Show Name", None));
 
         let a = anchor_for("The Wire/Season 01/1080p/Disc 2/ep.mkv");
-        assert_eq!(
-            (a.anchor_path.as_str(), a.season_hint),
-            ("The Wire", Some(1))
-        );
+        assert_eq!((a.path.as_str(), a.season_hint), ("The Wire", Some(1)));
 
         let a = anchor_for("The Wire/The.Wire.S01.1080p.BluRay/Season 01/ep.mkv");
         assert_eq!(
-            (a.anchor_path.as_str(), a.cluster_key.as_str()),
+            (a.path.as_str(), a.cluster_key.as_str()),
             ("The Wire", "the wire")
         );
 
         let a = anchor_for("Season 01/ep.mkv");
-        assert_eq!(a.anchor_path, "Season 01");
+        assert_eq!(a.path, "Season 01");
         assert_eq!(a.cluster_key, "season 01");
         assert_eq!(a.season_hint, None);
 
@@ -244,12 +241,12 @@ mod tests {
 
         let a = anchor_for("Show Name/.hidden/ep.mkv");
         assert_eq!(
-            (a.anchor_path.as_str(), a.cluster_key.as_str()),
+            (a.path.as_str(), a.cluster_key.as_str()),
             ("Show Name", "show name")
         );
 
         let a = anchor_for("Anime/One Piece/Season 1/ep.mkv");
-        assert_eq!(a.anchor_path, "Anime/One Piece");
+        assert_eq!(a.path, "Anime/One Piece");
         assert_eq!(a.cluster_key, "one piece");
         assert_eq!(a.season_hint, Some(1));
     }

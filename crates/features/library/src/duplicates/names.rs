@@ -84,7 +84,7 @@ pub struct Parsed {
 
 macro_rules! pattern {
     ($name:ident, $re:expr) => {
-        #[expect(
+        #[allow(
             clippy::expect_used,
             reason = "literal pattern is valid; covered by the tests below"
         )]
@@ -201,6 +201,11 @@ fn marker(s: &str, had_group: bool) -> Option<(usize, Option<i32>, Vec<i32>)> {
 /// `ReleaseParser.parse/2` on a filename, untargeted: the title (what comes
 /// before the first episode marker, year or quality token), season and
 /// episodes the name itself carries.
+// SIMPLIFIED(page:/admin/duplicates): Elixir parses with the V3 ReleaseParser;
+// this reads title, season and episodes from the common naming shapes only
+// (scene names, SxxEyy, NxM, bare Exx, `[Group] Title - 12`, season packs).
+// Unusual release names may parse differently. A full port replaces this with
+// the ported ReleaseParser.
 pub fn parse_filename(name: &str) -> Parsed {
     let stem = stem(basename(name));
     let stripped = SITE_PREFIX.replace(stem, "");
@@ -304,6 +309,9 @@ pub fn parse_with_path(path: &str) -> Parsed {
 /// `Misfile.unbound?/2`: the filename's own title does not bind to the
 /// item (best similarity against its names below 0.5; no title at all is
 /// unbound).
+// SIMPLIFIED(page:/admin/duplicates): binding uses `title_similarity` of the
+// parsed title against the item's names (< 0.5 unbound), not the V3 parser's
+// TargetContext binding flags. A full port uses the ported ReleaseParser.
 pub fn unbound(relative_path: &str, target: &Target) -> bool {
     let Some(title) = parse_filename(relative_path).title else {
         return true;

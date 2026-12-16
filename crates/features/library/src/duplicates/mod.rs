@@ -16,6 +16,10 @@
 //! profile ranker needs a [`ranker::ProfileScorer`] (the quality slice);
 //! without one every group is ranked by the fallback.
 
+// SIMPLIFIED(page:/admin/duplicates): `Prune.send_to_review/2` and
+// `Misfile.send_to_review/2` are not ported (they need import candidates), so
+// refused groups and misfiled files can be listed but not detached to Review.
+
 pub(crate) mod anchor;
 pub(crate) mod api;
 pub mod eligibility;
@@ -240,7 +244,7 @@ impl Duplicates {
                     .filter(|f| f.episode_id == Some(ep.id))
                     .map(with_root)
                     .collect();
-                (!group_files.is_empty()).then(|| Group {
+                (!group_files.is_empty()).then_some(Group {
                     subject_type: SubjectType::Episode,
                     subject_id: ep.id.0,
                     episode: Some(ep),
@@ -268,7 +272,7 @@ impl Duplicates {
                     .filter(|f| f.media_item_id.is_some_and(|m| m.0 == *id))
                     .map(with_root)
                     .collect();
-                (!group_files.is_empty()).then(|| Group {
+                (!group_files.is_empty()).then_some(Group {
                     subject_type: SubjectType::Movie,
                     subject_id: *id,
                     episode: None,
