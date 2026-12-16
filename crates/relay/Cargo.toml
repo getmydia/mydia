@@ -15,7 +15,14 @@ path = "src/main.rs"
 [dependencies]
 ipnet.workspace = true
 mydia-core = { path = "../kernel/core" }
+mydia-db = { path = "../kernel/db" }
+sea-orm.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+mydia-db = { path = "../kernel/db", features = ["harness"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

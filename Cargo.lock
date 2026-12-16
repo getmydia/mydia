@@ -3415,7 +3415,11 @@ version = "0.1.0"
 dependencies = [
  "ipnet",
  "mydia-core",
+ "mydia-db",
+ "sea-orm",
+ "tempfile",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
