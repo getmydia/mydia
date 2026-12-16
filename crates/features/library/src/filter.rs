@@ -271,7 +271,9 @@ impl Library {
             };
             select = select.order_by(key, order);
         }
-        if let Some(limit) = q.limit {
+        // SQLite has no `OFFSET` without `LIMIT`: an offset alone takes
+        // every remaining row.
+        if let Some(limit) = q.limit.or(q.offset.map(|_| i64::MAX.unsigned_abs())) {
             select = select.limit(limit);
         }
         if let Some(offset) = q.offset {

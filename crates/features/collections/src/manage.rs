@@ -159,13 +159,13 @@ fn changeset(
                 add("smart_rules", msg);
             }
         }
-        (Some("smart"), None) if new || row.smart_rules.is_none() => {
+        (Some("smart"), None) if new => {
             add(
                 "smart_rules",
                 "smart collections require at least one rule condition",
             );
         }
-        (Some("manual"), _) if row.smart_rules.is_some() => {
+        (Some("manual"), Some(_)) => {
             add("smart_rules", "should not be set for manual collections");
         }
         _ => {}
