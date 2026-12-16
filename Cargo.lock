@@ -3086,6 +3086,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "async-trait",
+ "axum",
  "chrono",
  "mydia-config",
  "mydia-core",
@@ -3095,9 +3096,12 @@ dependencies = [
  "mydia-http",
  "mydia-library",
  "sea-orm",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
+ "utoipa",
  "uuid",
 ]
 

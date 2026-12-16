@@ -31,11 +31,14 @@ pub enum FilterValue {
     Bool(bool),
     /// Compared with a timestamp column in its stored encoding.
     Time(DateTime<Utc>),
+    /// Compared with a UUID column in its stored encoding.
+    Uuid(Uuid),
 }
 
 /// What a predicate reads from a `media_items` row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ItemField {
+    Id,
     Category,
     /// `movie` or `tv_show`.
     Type,
@@ -126,6 +129,7 @@ fn col(c: media_items::Column) -> SimpleExpr {
 
 fn field_expr(backend: Backend, field: &ItemField) -> SimpleExpr {
     match field {
+        ItemField::Id => col(media_items::Column::Id),
         ItemField::Category => col(media_items::Column::Category),
         ItemField::Type => col(media_items::Column::Type),
         ItemField::Year => col(media_items::Column::Year),
@@ -149,6 +153,7 @@ fn value(v: &FilterValue) -> Value {
         FilterValue::Float(f) => Value::from(*f),
         FilterValue::Bool(b) => Value::from(*b),
         FilterValue::Time(t) => Value::from(UtcSeconds::new(*t)),
+        FilterValue::Uuid(u) => Value::from(DbUuid(*u)),
     }
 }
 
