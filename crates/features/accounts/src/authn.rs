@@ -498,11 +498,11 @@ impl AccountsAuthenticator {
 #[async_trait]
 impl Authenticator for AccountsAuthenticator {
     async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
-        if let Some(token) = &c.session {
-            return self.principal_from_jwt(token, AuthMethod::Session).await;
-        }
         if let Some(token) = &c.bearer {
             return self.principal_from_jwt(token, AuthMethod::Bearer).await;
+        }
+        if let Some(token) = &c.session {
+            return self.principal_from_jwt(token, AuthMethod::Session).await;
         }
         if let Some(key) = &c.api_key {
             return self.principal_from_api_key(key, c.ip).await;

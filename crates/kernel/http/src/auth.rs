@@ -20,7 +20,9 @@ use crate::media_auth::MediaAuthFailure;
 pub const SESSION_COOKIE: &str = "mydia_session";
 
 /// Everything a request may authenticate with. Precedence between them is
-/// the [`Authenticator`]'s: session, then bearer, then API key. `Debug`
+/// bearer, then session, then API key (a bearer request is never a cookie
+/// request, so it is CSRF-exempt even when the browser also sends the
+/// cookie, as the `/player` web player does). `Debug`
 /// shows which credential is present, never its value.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Credentials {
@@ -89,13 +91,16 @@ impl Credentials {
                 |c| c.0.ip(),
             );
         // Precedence is enforced here: only the winning credential is kept
-        // (session, then bearer, then API key).
-        let (bearer, api_key) = if session.is_some() {
-            (None, None)
-        } else if bearer.is_some() {
-            (bearer, None)
+        // (bearer, then session, then API key). An explicit `Authorization`
+        // header names the credential the client means to use; the cookie
+        // may just be riding along (the `/player` shell hands the player the
+        // session JWT, which it sends as a bearer next to the cookie).
+        let (session, bearer, api_key) = if bearer.is_some() {
+            (None, bearer, None)
+        } else if session.is_some() {
+            (session, None, None)
         } else {
-            (None, api_key)
+            (None, None, api_key)
         };
         Self {
             session,

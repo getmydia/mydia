@@ -413,6 +413,38 @@ async fn cookie_post_needs_csrf_header() {
     }
 }
 
+/// The `/player` web player: the shell hands it the session JWT, which it
+/// sends as `Authorization: Bearer` while the browser also sends the
+/// cookie, and it never sends `x-mydia-csrf`. The bearer wins, so the
+/// request is CSRF-exempt.
+#[tokio::test]
+async fn web_player_cookie_plus_bearer_needs_no_csrf_header() {
+    for backend in backends() {
+        let app = App::new(backend).await;
+        let cookie = app.session("alice").await;
+        let token = cookie.trim_start_matches("mydia_session=").to_owned();
+        let bearer = format!("Bearer {token}");
+        let headers = [("cookie", cookie.as_str()), ("authorization", &bearer)];
+
+        let reply = app.post("{ secret }", &headers).await;
+        assert_eq!(reply.status, StatusCode::OK, "{backend:?} {}", reply.body);
+        assert!(reply.body["data"]["secret"].is_string(), "{}", reply.body);
+
+        let mut req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/hls/start")
+            .header(header::CONTENT_TYPE, "application/json");
+        for (k, v) in headers {
+            req = req.header(k, v);
+        }
+        let body = json!({ "media_file_id": Uuid::new_v4().to_string() }).to_string();
+        let reply = app.send(req.body(Body::from(body)).unwrap()).await;
+        // Authenticated and past CSRF: the unknown file is a 404.
+        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{}", reply.body);
+        assert_eq!(reply.body, json!({ "error": "Media file not found" }));
+    }
+}
+
 #[tokio::test]
 async fn requests_are_read_as_absinthe_plug_reads_them() {
     for backend in backends() {

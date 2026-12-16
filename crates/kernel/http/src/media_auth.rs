@@ -85,7 +85,7 @@ impl IntoResponse for MediaRejection {
 /// The caller of a media route: a signed-in user, or a paired device's media
 /// token carrying the permission `P` (0 stream, 1 download, 2 thumbnails).
 ///
-/// - Regular credentials (session, bearer access token, API key) win: when
+/// - Regular credentials (bearer access token, session, API key) win: when
 ///   they authenticate, no media token is looked at, and the session's CSRF
 ///   rule applies as in the other extractors.
 /// - Otherwise the media token is the `Authorization: Bearer` value (one that

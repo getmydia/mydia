@@ -230,6 +230,8 @@ async fn access_token_wins_over_media_token() {
     );
     assert_eq!(res.media_calls, 0);
 
+    // A bearer wins over the cookie, so a media-token bearer sent with a
+    // session cookie is the device's media token, not the session.
     let (name, value) = bearer("m-all");
     let res = get_with(
         "/api/v1/demo/stream",
@@ -237,6 +239,15 @@ async fn access_token_wins_over_media_token() {
             (name, value.as_str()),
             (header::COOKIE, "mydia_session=s-user"),
         ],
+    )
+    .await;
+    assert_eq!((res.status, res.body), (StatusCode::OK, media_device()));
+    assert_eq!(res.media_calls, 1);
+
+    // The session cookie alone still authenticates.
+    let res = get_with(
+        "/api/v1/demo/stream?token=m-all",
+        &[(header::COOKIE, "mydia_session=s-user")],
     )
     .await;
     assert_eq!(

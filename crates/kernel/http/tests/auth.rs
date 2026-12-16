@@ -161,7 +161,7 @@ fn get_req(uri: &str) -> axum::http::request::Builder {
 }
 
 #[tokio::test]
-async fn session_beats_bearer() {
+async fn bearer_beats_session() {
     let req = get_req("/api/v1/demo/me")
         .header(header::COOKIE, "other=1; mydia_session=s-user")
         .header(header::AUTHORIZATION, "Bearer b-admin")
@@ -169,7 +169,42 @@ async fn session_beats_bearer() {
         .unwrap();
     let (status, body, _) = send(req).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "user");
+    assert_eq!(body, "admin");
+}
+
+/// The `/player` web player sends its session JWT as a bearer next to the
+/// browser's cookie and never sends the CSRF header: the request is
+/// bearer-authenticated, so it is exempt. A bad bearer is still a 401, not
+/// a fallback to the cookie.
+#[tokio::test]
+async fn bearer_with_cookie_is_csrf_exempt() {
+    let req = Request::post("/api/v1/demo/write")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .header(header::AUTHORIZATION, "Bearer b-admin")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "written"));
+
+    let req = Request::post("/api/v1/demo/write")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .header(header::AUTHORIZATION, "Bearer bad")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(req).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let req = Request::post("/api/v1/demo/write")
+        .header(header::COOKIE, "mydia_session=s-user")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body, _) = send(req).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "cookie-only still needs CSRF"
+    );
+    assert!(body.contains("Missing CSRF header"), "{body}");
 }
 
 #[tokio::test]
