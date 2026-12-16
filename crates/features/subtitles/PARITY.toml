@@ -194,11 +194,26 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/player/v1/subtitles/:type/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-subtitles::api::embedded_srt_extracted_to_vtt",
+    "mydia-subtitles::api::restricted_user_subtitles_404",
+    "mydia-subtitles::api::media_token_accepted_on_subtitle_route",
+]
+notes = "Embedded tracks come from the stored stream list (live ffprobe only without one)."
 
 [[entry]]
 id = "route:GET /api/player/v1/subtitles/:type/:id/:track"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-subtitles::api::sidecar_is_converted_and_shifted",
+    "mydia-subtitles::api::external_track_of_other_file_is_403",
+    "mydia-subtitles::api::image_track_415_and_bad_format_400",
+    "mydia-subtitles::format::srt_to_vtt_and_back_match_elixir_goldens",
+    "mydia-subtitles::format::offset_shift_clamps_and_drops",
+    "mydia-subtitles::format::ass_offset_respects_format_line",
+]
+notes = "Deliberate fix: embedded extraction to VTT uses `-f webvtt` (Elixir passes `vtt`, which ffmpeg rejects). An embedded image track answers 415 (Elixir fails extraction with 500). Storage backends arrive in Phase 3."
 
 [[entry]]
 id = "table:media_hashes"

@@ -9,7 +9,7 @@ Feature slice `subtitles` (package `mydia-subtitles`), mounted at `/api/v1/subti
 
 ## Public API
 
-None yet. `SubtitlesFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`Subtitles` (service, `Subtitles::from_state`): `tracks(&PlayableFile)` (embedded from the stored stream list, ffprobe only without one, then sidecar rows), `deliver(&PlayableFile, track, Fmt)` (sidecar read and converted, or embedded extraction cached under `<tmp>/mydia-subtitles/<file>/`; the track's `subtitle_track_settings` offset applies), `format::convert`, `offset::shift`. It also implements `mydia_library::hooks::SubtitleTracks`, registered in `provide`. Legacy routes `GET /api/player/v1/subtitles/{type}/{id}[/{track}]` (`StreamUser`; the ENABLE_PLAYER gate is applied by the server). The slice depends on `library` and `mydia-media`, never on `streaming`. `SubtitlesFeature` implements `mydia_http::Feature`; it has no `/api/v1/subtitles` routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
 ## Entities
 

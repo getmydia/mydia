@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/player/v1/subtitles/{type}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the tracks of a movie's, an episode's or a file's best file. */
+        get: operations["subtitles_player_list_tracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/player/v1/subtitles/{type}/{id}/{track}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A track's body in the requested format, shifted by its stored offset. */
+        get: operations["subtitles_player_get_track"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/api-keys": {
         parameters: {
             query?: never;
@@ -1879,6 +1913,30 @@ export interface components {
             database: components["schemas"]["SystemDatabaseStatus"];
             system: components["schemas"]["SystemInfo"];
         };
+        /** @description One subtitle track of a media file. */
+        Track: {
+            /** @description False for bitmap tracks. */
+            deliverable: boolean;
+            embedded: boolean;
+            forced: boolean;
+            /** @description `srt`, `ass`, `vtt`, `pgs`, `vobsub`, ... (codec names for others). */
+            format: string;
+            hearing_impaired: boolean;
+            language: string;
+            /** @description `embedded`, `provider`, `sidecar` or `upload`. */
+            origin: string;
+            title: string;
+            track_id: components["schemas"]["TrackId"];
+        };
+        /**
+         * @description A track's id: a stream index for an embedded track, the `subtitles.id`
+         *     for a sidecar. JSON carries the index as an integer.
+         */
+        TrackId: number | string;
+        /** @description `{"data": [...]}`. */
+        TrackList: {
+            data: components["schemas"]["Track"][];
+        };
         UpdateSettingRequest: {
             /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
             value: string;
@@ -1914,6 +1972,123 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    subtitles_player_list_tracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie`, `episode` or `file` */
+                type: string;
+                /** @description Media item, episode or media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Embedded tracks, then sidecars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackList"];
+                };
+            };
+            /** @description `{"error": ...}`: unknown type */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, hidden, or no files */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_player_get_track: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie`, `episode` or `file` */
+                type: string;
+                /** @description Media item, episode or media file id */
+                id: string;
+                /** @description Stream index (embedded) or subtitle id (sidecar) */
+                track: string;
+                /** @description `srt` (default), `ass` or `vtt`. */
+                format: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subtitle text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": unknown;
+                };
+            };
+            /** @description `{"error", "requested", "supported"}`: unsupported format */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The sidecar belongs to another file */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, track or file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An image track cannot become text */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Extraction failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     accounts_list_api_keys: {
         parameters: {
             query?: never;
