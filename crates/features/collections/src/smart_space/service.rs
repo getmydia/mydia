@@ -161,7 +161,11 @@ impl SmartSpace {
 
     /// Every username, for the settings card's choices.
     pub async fn usernames(&self) -> Result<Vec<String>, CollectionsError> {
-        let users = self.accounts.list_users(None, None).await.map_err(upstream)?;
+        let users = self
+            .accounts
+            .list_users(None, None)
+            .await
+            .map_err(upstream)?;
         Ok(users.into_iter().filter_map(|u| u.username).collect())
     }
 
@@ -172,7 +176,11 @@ impl SmartSpace {
         if config.global.watched_by != "selected" {
             return Ok(SelectedUsers::default());
         }
-        let users = self.accounts.list_users(None, None).await.map_err(upstream)?;
+        let users = self
+            .accounts
+            .list_users(None, None)
+            .await
+            .map_err(upstream)?;
         let by_name: HashMap<String, Uuid> = users
             .into_iter()
             .filter_map(|u| u.username.map(|n| (n, u.id)))
@@ -619,7 +627,10 @@ impl SmartSpace {
             .await?
             .into_iter()
             .collect();
-        let episode_ids: Vec<Uuid> = rows.iter().filter_map(|k| k.episode_id.map(|e| e.0)).collect();
+        let episode_ids: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|k| k.episode_id.map(|e| e.0))
+            .collect();
         let codes = self.episode_codes(&episode_ids).await?;
         Ok(rows
             .into_iter()

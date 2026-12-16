@@ -31,7 +31,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/smart-space/keeps", post(keep))
         .route("/smart-space/keeps/{id}", delete(unkeep))
         .route("/smart-space/shows/{media_item_id}", get(show))
-        .route("/smart-space/shows/{media_item_id}/override", put(put_override))
+        .route(
+            "/smart-space/shows/{media_item_id}/override",
+            put(put_override),
+        )
 }
 
 #[derive(OpenApi)]
@@ -163,7 +166,10 @@ pub(crate) async fn overview(
 ) -> Result<Json<SmartSpaceOverview>, ApiError> {
     let svc = SmartSpace::from_state(&state);
     let cleanups = svc.upcoming(DEFAULT_WITHIN_DAYS, None).await?;
-    let bytes_due = cleanups.iter().map(|c| c.bytes).fold(0i64, i64::saturating_add);
+    let bytes_due = cleanups
+        .iter()
+        .map(|c| c.bytes)
+        .fold(0i64, i64::saturating_add);
     Ok(Json(SmartSpaceOverview {
         enabled: svc.rule_enabled().await?,
         last_run_at: svc.last_run_at().await?,

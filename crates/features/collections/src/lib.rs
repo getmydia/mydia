@@ -12,16 +12,16 @@ pub mod presets;
 pub mod rules;
 pub mod rules_form;
 pub mod sections;
-pub mod settings;
 mod service;
+pub mod settings;
 pub mod smart_space;
 mod smart_space_api;
 
 use std::sync::Arc;
 
 use axum::Router;
-use mydia_http::AppState;
 use mydia_config::SettingDef;
+use mydia_http::AppState;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{Feature, ProvideCtx};
 use mydia_library::Library;

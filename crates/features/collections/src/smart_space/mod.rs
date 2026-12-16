@@ -6,6 +6,4 @@ pub mod evaluator;
 pub mod inputs;
 pub mod service;
 
-pub use service::{
-    KeepView, OverrideAttrs, OverrideView, SmartSpace, SmartSpaceConfig, Target,
-};
+pub use service::{KeepView, OverrideAttrs, OverrideView, SmartSpace, SmartSpaceConfig, Target};

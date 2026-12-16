@@ -132,7 +132,8 @@ impl Library {
             }
         }
         files.sort_by(|a, b| {
-            (a.inserted_at.get(), a.id.0.to_string()).cmp(&(b.inserted_at.get(), b.id.0.to_string()))
+            (a.inserted_at.get(), a.id.0.to_string())
+                .cmp(&(b.inserted_at.get(), b.id.0.to_string()))
         });
         let mut out: HashMap<Uuid, Vec<CoveringFile>> = HashMap::new();
         for f in files {

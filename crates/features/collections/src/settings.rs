@@ -58,5 +58,11 @@ pub const SELECTED_USERS: SettingDef = SettingDef::new(
 
 /// The slice's setting definitions, in the Smart Space card's order.
 pub fn defs() -> Vec<SettingDef> {
-    vec![ENABLED, UNIT, GRACE_DAYS, WATCHED_BY_SETTING, SELECTED_USERS]
+    vec![
+        ENABLED,
+        UNIT,
+        GRACE_DAYS,
+        WATCHED_BY_SETTING,
+        SELECTED_USERS,
+    ]
 }
