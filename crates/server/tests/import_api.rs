@@ -535,7 +535,7 @@ async fn import_api_candidates_groups_and_queue_actions() {
                 &admin,
             )
             .await;
-        assert_eq!(page["total"], 1);
+        assert_eq!(page["total"], 1, "{page}");
 
         let (_, page) = app
             .call(

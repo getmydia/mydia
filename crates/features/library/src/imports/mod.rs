@@ -5,8 +5,12 @@
 pub mod api;
 pub mod ingest;
 pub mod jobs;
+pub mod media_import;
+pub mod media_rematch;
 pub mod queue_errors;
 pub mod review;
 pub mod runs;
 
 pub use ingest::{IngestOutcome, IngestPolicy, PromotionError};
+pub use media_import::{MEDIA_IMPORT, MediaImportWorker};
+pub use media_rematch::{MEDIA_REMATCH, MediaRematchWorker};

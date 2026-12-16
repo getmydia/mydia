@@ -25,7 +25,6 @@ use super::runs::{ImportCandidatesChanged, importable_type, require_editor};
 use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
 use crate::hooks::CandidateMatchOutcome;
 use crate::scan::walk;
-use crate::search::escape_like;
 use crate::{Library, LibraryError};
 
 /// Confidence threshold at or above which a candidate group is `ready`.
@@ -540,39 +539,28 @@ fn filter_status_cond(status: CandidateStatus) -> Condition {
 pub(crate) fn apply_q_filter(
     q: sea_orm::Select<import_candidates::Entity>,
     term: Option<&str>,
+    backend: mydia_db::Backend,
 ) -> sea_orm::Select<import_candidates::Entity> {
     let Some(term) = term.map(str::trim).filter(|s| !s.is_empty()) else {
         return q;
     };
-    let like = format!("%{}%", escape_like(&term.to_lowercase()));
+    let token = term.to_lowercase();
     q.filter(
         Condition::any()
-            .add(Expr::cust_with_exprs(
-                "LOWER(?) LIKE ? ESCAPE '!'",
-                [
-                    Expr::col((
-                        import_candidates::Entity,
-                        import_candidates::Column::AnchorKey,
-                    )),
-                    Expr::val(like.clone()),
-                ],
+            .add(crate::search::contains_expr(
+                backend,
+                "import_candidates.anchor_key",
+                &token,
             ))
-            .add(Expr::cust_with_exprs(
-                "LOWER(COALESCE(?, '')) LIKE ? ESCAPE '!'",
-                [
-                    Expr::col((
-                        import_candidates::Entity,
-                        import_candidates::Column::RelativePath,
-                    )),
-                    Expr::val(like.clone()),
-                ],
+            .add(crate::search::contains_expr(
+                backend,
+                "import_candidates.relative_path",
+                &token,
             ))
-            .add(Expr::cust_with_exprs(
-                "LOWER(COALESCE(?, '')) LIKE ? ESCAPE '!'",
-                [
-                    Expr::col((import_candidates::Entity, import_candidates::Column::Title)),
-                    Expr::val(like),
-                ],
+            .add(crate::search::contains_expr(
+                backend,
+                "import_candidates.title",
+                &token,
             )),
     )
 }
@@ -592,7 +580,7 @@ impl Library {
         if let Some(anchor) = filter.anchor_key.as_deref() {
             q = q.filter(import_candidates::Column::AnchorKey.eq(anchor));
         }
-        q = apply_q_filter(q, filter.q.as_deref());
+        q = apply_q_filter(q, filter.q.as_deref(), self.db.backend());
         let rows = q
             .order_by_asc(import_candidates::Column::RelativePath)
             .order_by_asc(import_candidates::Column::Id)
@@ -994,7 +982,7 @@ impl Library {
             return Ok(out);
         }
 
-        q = apply_q_filter(q, sel.q.as_deref());
+        q = apply_q_filter(q, sel.q.as_deref(), self.db.backend());
         let rows = q.all(self.db.conn()).await?;
         let excluded: HashSet<&str> = sel
             .excluded_anchor_keys
@@ -1833,7 +1821,7 @@ impl Library {
             .filter(filter_status_cond(status))
             .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
             .filter(import_candidates::Column::AnchorKey.eq(anchor_key));
-        query = apply_q_filter(query, q);
+        query = apply_q_filter(query, q, self.db.backend());
         let rows = query
             .order_by_asc(import_candidates::Column::RelativePath)
             .order_by_asc(import_candidates::Column::Id)

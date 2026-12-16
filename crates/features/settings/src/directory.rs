@@ -58,4 +58,17 @@ impl LibraryPathDirectory for Directory {
             .await
             .map_err(|e| e.to_string())
     }
+
+    async fn disabled(&self, id: &str) -> Result<bool, String> {
+        self.0.is_disabled(id).await.map_err(|e| e.to_string())
+    }
+
+    async fn default_path(&self, kind: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self
+            .0
+            .default_for(kind)
+            .await
+            .map_err(|e| e.to_string())?
+            .map(data))
+    }
 }

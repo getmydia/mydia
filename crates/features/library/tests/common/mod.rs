@@ -12,6 +12,8 @@ use mydia_db::harness::execute_all;
 use serde_json::Value;
 use uuid::Uuid;
 
+pub mod fakes;
+
 pub const TS: &str = "2026-08-18T21:01:36Z";
 
 /// A media item to insert. `monitored` defaults to `TRUE`.

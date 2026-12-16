@@ -20,6 +20,7 @@ pub mod entities;
 mod error;
 pub mod health;
 pub mod history;
+pub mod importer;
 pub mod jobs;
 pub mod model;
 pub mod path_mapping;
@@ -31,6 +32,7 @@ pub mod settings;
 pub use activity::{DownloadsActivity, Occupied};
 pub use client_configs::RUNTIME_CLIENT_PREFIX;
 pub use error::DownloadsError;
+pub use importer::DownloadsImporter;
 pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
 pub use service::Downloads;
 
@@ -41,7 +43,7 @@ use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_jobs::{CronEntry, Worker};
-use mydia_library::hooks::DownloadActivity;
+use mydia_library::hooks::{DownloadActivity, DownloadImporter};
 use utoipa::OpenApi as _;
 
 /// The `downloads` slice, mounted at `/api/v1/downloads`.
@@ -74,6 +76,9 @@ impl Feature for DownloadsFeature {
             ctx.clock.clone(),
             ctx.events.clone(),
         ));
+        let importer: Arc<dyn DownloadImporter> =
+            Arc::new(DownloadsImporter::new((*downloads).clone()));
+        services.insert(importer)?;
         services.insert(downloads)
     }
 

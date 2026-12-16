@@ -278,6 +278,20 @@ pub trait LibraryPathDirectory: Send + Sync {
         Ok(())
     }
 
+    /// Whether `id` is a disabled stored library (`LibraryPath.disabled`).
+    /// Declared paths are never disabled. Without an override no path is
+    /// disabled.
+    async fn disabled(&self, _id: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// The library flagged as the default target for `kind` (`movies` or
+    /// `series`), disabled ones excluded (`Settings.default_library_for/1`).
+    /// Without an override there is no default.
+    async fn default_path(&self, _kind: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(None)
+    }
+
     /// Category subdirectory mappings (`library_paths.category_paths`).
     async fn category_paths(&self, _id: &str) -> Result<BTreeMap<String, String>, String> {
         Ok(BTreeMap::new())
@@ -493,6 +507,47 @@ pub struct DownloadRecord {
     pub metadata: Option<Value>,
     pub path_mapping_remote_prefix: Option<String>,
     pub path_mapping_local_prefix: Option<String>,
+    /// The client's configured download root (`DownloadClientConfig.download_directory`).
+    pub download_directory: Option<String>,
+    /// Whether the client writes one folder per job (`ClientRemoval.job_folder_client?`).
+    pub job_folder_client: bool,
+}
+
+/// Outcome attributes of a failed import attempt (`MediaImport.Failure`).
+#[derive(Debug, Clone)]
+pub struct DownloadImportFailure {
+    /// The user-facing message stored as `import_last_error`.
+    pub message: String,
+    /// Short failure tag stored as `import_failure_reason` (`path_mapping_mismatch`, ...).
+    pub failure_reason: Option<String>,
+    /// The client-reported path stored as `import_reported_path`.
+    pub reported_path: Option<String>,
+    pub attempt: i32,
+    pub terminal: bool,
+}
+
+impl DownloadImportFailure {
+    pub fn new(message: String, attempt: i32, terminal: bool) -> Self {
+        Self {
+            message,
+            failure_reason: None,
+            reported_path: None,
+            attempt,
+            terminal,
+        }
+    }
+
+    #[must_use]
+    pub fn with_reason(mut self, reason: &str) -> Self {
+        self.failure_reason = Some(reason.to_owned());
+        self
+    }
+
+    #[must_use]
+    pub fn with_reported_path(mut self, path: &str) -> Self {
+        self.reported_path = Some(path.to_owned());
+        self
+    }
 }
 
 /// One source file belonging to a download.
@@ -536,10 +591,25 @@ pub trait DownloadImporter: Send + Sync {
     async fn record_import_failure(
         &self,
         download_id: Uuid,
-        error: &str,
-        attempt: i32,
-        terminal: bool,
+        failure: DownloadImportFailure,
     ) -> Result<(), String>;
+
+    /// Replaces the download row's `metadata` JSON (`Downloads.update_download/2`).
+    /// Used by early imports and failure candidate snapshots.
+    async fn update_download_metadata(
+        &self,
+        download_id: Uuid,
+        metadata: Value,
+    ) -> Result<(), String>;
+
+    /// Flags unresolved files (`FileImport.flag_unresolved_files/2`): sets
+    /// `match_status: "unresolved_files"` and replaces `metadata`.
+    async fn set_unresolved_files(&self, download_id: Uuid, metadata: Value) -> Result<(), String>;
+
+    /// Applies the configured path mappings to `path` (`PathMapping.rewrite/1`).
+    async fn map_path(&self, path: &str) -> String {
+        path.to_owned()
+    }
 
     async fn remove_from_client(&self, _download: &DownloadRecord) -> Result<(), String> {
         Ok(())

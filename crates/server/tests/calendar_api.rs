@@ -54,8 +54,12 @@ impl Reply {
 
 impl App {
     async fn new(backend: mydia_db::Backend) -> App {
+        Self::with_env(backend, &[]).await
+    }
+
+    async fn with_env(backend: mydia_db::Backend, extra_env: &[(&str, &str)]) -> App {
         let test_db = TestDb::migrated(backend).await;
-        let env = HashMap::from([
+        let mut env = HashMap::from([
             // No p2p node in tests (Elixir's `start_remote_access: false`).
             ("ENABLE_REMOTE_ACCESS".to_owned(), "false".to_owned()),
             ("GUARDIAN_SECRET_KEY".to_owned(), SECRET.to_owned()),
@@ -63,6 +67,9 @@ impl App {
             ("URL_SCHEME".to_owned(), "https".to_owned()),
             ("URL_HOST".to_owned(), "media.example".to_owned()),
         ]);
+        for (key, value) in extra_env {
+            env.insert((*key).to_owned(), (*value).to_owned());
+        }
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
             env,
@@ -461,5 +468,58 @@ async fn feed_database_error_is_500() {
             json!({"error": {"code": "internal", "message": "internal error"}}),
             "{backend:?}"
         );
+    }
+}
+
+/// `media.minimum_availability` (default `released`, `MINIMUM_AVAILABILITY`
+/// override) drives the missing list's movie availability gate.
+#[tokio::test]
+async fn calendar_missing_uses_configured_minimum_availability() {
+    for backend in backends() {
+        let insert_movie = |db: &mydia_db::Db, title: &str| {
+            let title = title.to_owned();
+            let db = db.clone();
+            async move {
+                let id = Uuid::new_v4();
+                execute_all(
+                    &db,
+                    &[&format!(
+                        "INSERT INTO media_items (id, type, title, monitored, category, metadata, inserted_at, updated_at) \
+                         VALUES ('{id}', 'movie', '{title}', TRUE, 'movie', \
+                         '{{\"release_date\":\"2027-01-05\"}}', '{TS}', '{TS}')"
+                    )],
+                )
+                .await;
+                id
+            }
+        };
+
+        // Default `released`: the theatrical + 90 days gate excludes it.
+        let app = App::new(backend).await;
+        insert_movie(&app.state.db, "Unreleased Film").await;
+        let admin = app.session("min-admin", Role::Admin, None).await;
+        let reply = app.get("/api/v1/library/calendar/missing", &admin).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        assert_eq!(reply.json()["total"], 0, "{backend:?} {}", reply.body);
+
+        // `MINIMUM_AVAILABILITY=announced` never waits.
+        let app = App::with_env(backend, &[("MINIMUM_AVAILABILITY", "announced")]).await;
+        let film = insert_movie(&app.state.db, "Announced Film").await;
+        let admin = app.session("announced-admin", Role::Admin, None).await;
+        let reply = app.get("/api/v1/library/calendar/missing", &admin).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let body = reply.json();
+        assert_eq!(body["total"], 1, "{backend:?} {body}");
+        assert_eq!(body["entries"][0]["id"], film.to_string());
+
+        // `in_cinemas` waits for the theatrical date (2027-01-05 already past).
+        let app = App::with_env(backend, &[("MINIMUM_AVAILABILITY", "in_cinemas")]).await;
+        let film = insert_movie(&app.state.db, "In Cinemas Film").await;
+        let admin = app.session("cinemas-admin", Role::Admin, None).await;
+        let reply = app.get("/api/v1/library/calendar/missing", &admin).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let body = reply.json();
+        assert_eq!(body["total"], 1, "{backend:?} {body}");
+        assert_eq!(body["entries"][0]["id"], film.to_string());
     }
 }
