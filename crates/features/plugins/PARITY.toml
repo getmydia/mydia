@@ -218,23 +218,23 @@ notes = "Worker implemented (durable delivery payload with config.webhook_url, c
 
 [[entry]]
 id = "page:/admin/plugins"
-status = "todo"
-notes = "SPA page in a later wave; backend admin REST routes under /api/v1/plugins are implemented."
+status = "ported"
+notes = "SPA `/admin/plugins` page ported: installed plugin rows (provenance/status/re-approval/shelf-failure/instance badges, clamped description, network hosts), Browse store modal with catalog states, capability-approval modal (host-owned capability summary, publisher/replaces warnings), approve/re-approve, enable/disable, settings modal (schema fields, visible_when, events chips, write-only secrets) with role ceilings, logs modal (activity-log level/query filters and test-event trigger), detail modal, remove confirmation, plugin sources card (preview/trust-and-add/remove) and a sideload modal; component tests in web/src/features/plugins/AdminPluginsPage.test.tsx. SIMPLIFIED: the update-available badge is omitted because plugin.update_available records are not exposed by any API route. SIMPLIFIED: the logs modal omits the Network tab (plugin.http_request rows are not listable through the activity API, which hides them) and has no live tail (no plugin log event topic). SIMPLIFIED: fields set through the environment or config file are neither disabled nor marked read-only and a save includes them, because PluginConfig does not expose DeclaredSettings keys. SIMPLIFIED: the SPA adds a Revoke action in the detail modal (Elixir's admin UI has no revoke control) and a sideload modal (Elixir sideloads only via the CLI), both with SPA-authored strings."
 
 [[entry]]
 id = "page:/integrations"
-status = "todo"
-notes = "SPA page in a later wave; backend Integrations REST routes (connectable/connect/poll/disconnect/grants/account-links) are implemented."
+status = "ported"
+notes = "SPA `/integrations` page ported: connectable plugins with host-run device flow (verification URL, user code, polling with slow_down interval backoff, pending/expired/denied handling), connect/reconnect, disconnect confirmation, admin-linked account list, standing plugin permission grants with revoke; component tests in web/src/features/plugins/IntegrationsPage.test.tsx. SIMPLIFIED: linked accounts show the plugin slug instead of Elixir's instance (plugin) label because PluginAccountLinkView has no instance name and a non-admin cannot list plugin names."
 
 [[entry]]
 id = "page:/plugins/:slug"
-status = "todo"
-notes = "SPA plugin page host in a later wave; page-session token API and /plugins/:slug/app transport routes are implemented."
+status = "ported"
+notes = "SPA `/plugins/:slug` page host ported: page-session minting (session id, frame token, choices), sandboxed iframe with frame_token URL, theme bridge on load and color-scheme changes, write-confirmation modal from POST /{slug}/pending with confirm/deny posting mydia confirmed/denied/expired messages and ignoring requests while a decision is pending, Activity link; component tests in web/src/features/plugins/PluginPage.test.tsx. SIMPLIFIED: a missing, disabled or not-granted page renders an in-page unavailable notice with a Home button instead of Elixir's redirect to `/`. SIMPLIFIED: the frame token is not re-minted after 45 minutes because no API re-signs a token for an existing session (a reload mints a new page session)."
 
 [[entry]]
 id = "page:/plugins/:slug/activity"
-status = "todo"
-notes = "SPA page in a later wave; journal and logs REST routes are implemented."
+status = "ported"
+notes = "SPA `/plugins/:slug/activity` page ported: the signed-in user's journal grouped by batch newest first, applied/undone/conflict/irreversible statuses, per-entry undo and batch undo with Elixir's flash messages; component tests in web/src/features/plugins/PluginActivityPage.test.tsx. The API (like Elixir's Journal.list/3) has only a limit, so the page lists the first 100 entries with no filters or pagination; plugin logs stay in the admin logs modal as in Elixir."
 
 [[entry]]
 id = "route:GET /plugins/:slug/app"

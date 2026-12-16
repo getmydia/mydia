@@ -3,6 +3,8 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { api } from "../api/client";
 import { AddSectionButton, SidebarSections } from "../features/collections/SidebarSections";
+import type { PluginPageLink } from "../features/plugins/api";
+import { Icon, isIconName } from "../features/system/icons";
 import { useT } from "../i18n";
 import { RequireRole } from "./RequireRole";
 import { type User, canEditMedia } from "./auth";
@@ -25,6 +27,24 @@ export function useSidebarCounts(): SidebarCounts {
     staleTime: 30_000,
   });
   return counts.data ? { movies: counts.data.movies, tv: counts.data.tv_shows } : {};
+}
+
+/** The enabled plugin pages (`Plugins.list_pages/0`), for the sidebar links. */
+export function useSidebarPluginPages(): PluginPageLink[] {
+  const pages = useQuery({
+    queryKey: ["plugins", "pages"],
+    queryFn: async () => {
+      const { data, error, response } = await api.GET("/api/v1/plugins/pages");
+      if (!response.ok || error || !data) throw new Error("could not load plugin pages", { cause: error });
+      return data;
+    },
+    staleTime: 30_000,
+  });
+  return pages.data ?? [];
+}
+
+function pageIcon(icon: string): string {
+  return icon.startsWith("hero-") ? icon.slice(5) : icon;
 }
 
 /**
@@ -84,7 +104,15 @@ function displayName(user: User): string {
   return user.display_name || user.username || user.email || "";
 }
 
-export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts }) {
+export function Sidebar({
+  me,
+  counts = {},
+  pluginPages = [],
+}: {
+  me: User;
+  counts?: SidebarCounts;
+  pluginPages?: PluginPageLink[];
+}) {
   const t = useT();
   const name = displayName(me);
   return (
@@ -107,6 +135,17 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
           <SidebarSections Link={NavLink} />
           <Item to="/collections" label={t("Collections")} />
           <Item to="/calendar" label={t("Calendar")} />
+          {pluginPages.map((page) => {
+            const icon = pageIcon(page.icon);
+            return (
+              <li key={page.slug}>
+                <NavLink id={`plugin-nav-${page.slug}`} to={`/plugins/${page.slug}`}>
+                  {isIconName(icon) && <Icon name={icon} className="h-4 w-4" />}
+                  <span>{page.title}</span>
+                </NavLink>
+              </li>
+            );
+          })}
           {canEditMedia(me.role) && (
             <>
               <li className="menu-title mt-4">
@@ -142,6 +181,7 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
             <Item to="/admin/duplicates" label={t("Duplicates")} />
             <Item to="/admin/remote-access" label={t("Remote Access")} />
             <Item to="/admin/status" label={t("Status")} />
+            <Item to="/admin/plugins" label={t("Plugins")} />
           </RequireRole>
         </ul>
       </nav>
@@ -170,6 +210,11 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
               <li>
                 <NavLink id="user-menu-profile" to="/profile">
                   {t("Profile")}
+                </NavLink>
+              </li>
+              <li>
+                <NavLink id="user-menu-integrations" to="/integrations">
+                  {t("Integrations")}
                 </NavLink>
               </li>
               <li>

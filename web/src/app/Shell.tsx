@@ -4,7 +4,7 @@ import { useT } from "../i18n";
 import { useMe } from "./auth";
 import { LoadError } from "./LoadError";
 import { useLiveEvents } from "./events";
-import { Sidebar, useSidebarCounts } from "./Sidebar";
+import { Sidebar, useSidebarCounts, useSidebarPluginPages } from "./Sidebar";
 
 /**
  * The authenticated layout: sidebar (a drawer below `lg`), page outlet and
@@ -14,6 +14,7 @@ export function Shell() {
   const t = useT();
   const me = useMe();
   const counts = useSidebarCounts();
+  const pluginPages = useSidebarPluginPages();
   const navigate = useNavigate();
   const href = useRouterState({ select: (s) => s.location.href });
   useLiveEvents();
@@ -62,7 +63,7 @@ export function Shell() {
       </div>
       <div className="drawer-side z-40">
         <label htmlFor="main-drawer" aria-label={t("Close sidebar")} className="drawer-overlay" />
-        <Sidebar me={me.data} counts={counts} />
+        <Sidebar me={me.data} counts={counts} pluginPages={pluginPages} />
       </div>
     </div>
   );
