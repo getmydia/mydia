@@ -53,6 +53,7 @@ mydia-media = { path = "../../kernel/media", features = ["test-support"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+tower.workspace = true
 
 [lints]
 workspace = true

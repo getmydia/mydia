@@ -61,9 +61,14 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(crate::duplicates::api::routes())
 }
 
-/// Routes outside `/api`: the iCal feed.
+/// Routes outside `/api`: the iCal feed and poster-candidate thumbnails.
 pub(crate) fn browser_routes() -> Router<AppState> {
-    Router::new().route("/calendar/feed/{token}", get(calendar_feed))
+    Router::new()
+        .route("/calendar/feed/{token}", get(calendar_feed))
+        .route(
+            "/media/{id}/poster-candidates/{library_path_id}/{*path}",
+            get(poster_candidate),
+        )
 }
 
 #[derive(OpenApi)]
@@ -613,4 +618,38 @@ async fn calendar_feed(
         body,
     )
         .into_response()
+}
+
+/// `GET /media/{id}/poster-candidates/{library_path_id}/{*path}`
+/// (`PosterCandidateController.show/2`): serves an image file from the item's
+/// folder(s) for the poster picker's "From folder" tab.
+async fn poster_candidate(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path((id, library_path_id, path)): Path<(String, String, String)>,
+) -> Response {
+    if !p.can_edit_media() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (Ok(item_id), Ok(lp_id)) = (Uuid::parse_str(&id), Uuid::parse_str(&library_path_id)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let rel_path = path.trim_start_matches('/');
+    match library(&state)
+        .read_poster_candidate(&p, item_id, lp_id, rel_path)
+        .await
+    {
+        Ok((bytes, content_type)) => (
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, "private, max-age=60"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(crate::posters::PosterReadError::Forbidden) => StatusCode::FORBIDDEN.into_response(),
+        Err(
+            crate::posters::PosterReadError::NotFound | crate::posters::PosterReadError::TooLarge,
+        ) => StatusCode::NOT_FOUND.into_response(),
+    }
 }

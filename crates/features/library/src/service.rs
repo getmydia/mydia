@@ -9,6 +9,7 @@ use mydia_db::types::DbUuid;
 use mydia_db::{Db, DbError};
 use mydia_events::EventBus;
 use mydia_http::AppState;
+use mydia_quality::QualityDirectory;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
 use uuid::Uuid;
 
@@ -88,6 +89,7 @@ pub struct Library {
     pub(crate) paths: Option<Arc<dyn LibraryPathDirectory>>,
     pub(crate) watch: Option<Arc<dyn WatchState>>,
     pub(crate) sections: Option<Arc<dyn SectionExclusions>>,
+    pub(crate) quality: Option<Arc<dyn QualityDirectory>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
     /// Storage backends declared by YAML or the environment.
@@ -107,6 +109,7 @@ impl Library {
             paths: None,
             watch: None,
             sections: None,
+            quality: None,
             events,
             generated_base: generated_media_base(),
             runtime_backends: Arc::new(Vec::new()),
@@ -123,6 +126,7 @@ impl Library {
         lib.paths = state.services.get::<dyn LibraryPathDirectory>();
         lib.watch = state.services.get::<dyn WatchState>();
         lib.sections = state.services.get::<dyn SectionExclusions>();
+        lib.quality = state.services.get::<dyn QualityDirectory>();
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
             lib.generated_base.clone_from(&base.0);
         }
@@ -207,6 +211,13 @@ impl Library {
     #[must_use]
     pub fn with_section_exclusions(mut self, sections: Arc<dyn SectionExclusions>) -> Self {
         self.sections = Some(sections);
+        self
+    }
+
+    /// Uses `quality` for quality profile names in catalog exports.
+    #[must_use]
+    pub fn with_quality_directory(mut self, quality: Arc<dyn QualityDirectory>) -> Self {
+        self.quality = Some(quality);
         self
     }
 

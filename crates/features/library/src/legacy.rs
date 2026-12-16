@@ -3,24 +3,30 @@
 //! `{"error": "Media item not found"}` for a missing, hidden or malformed id.
 //! A malformed id is 404 on both backends, as Elixir answers on SQLite;
 //! Elixir on Postgres fails the uuid cast and answers 400 instead.
+#![allow(
+    unused_qualifications,
+    reason = "the `utoipa::path` expansion qualifies the `params` type"
+)]
 
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{Path, Query, State};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::SecondsFormat;
 use mydia_core::auth::Principal;
 use mydia_db::types::DbUuid;
-use mydia_http::auth::CurrentUser;
+use mydia_http::auth::{AdminUser, CurrentUser};
 use mydia_http::{ApiError, AppState};
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+use serde::Deserialize;
 use serde_json::{Value, json};
-use utoipa::OpenApi;
+use utoipa::{IntoParams, OpenApi};
 use uuid::Uuid;
 
 use crate::detail::{Meta, effective_poster};
 use crate::entities::episodes;
+use crate::export::{ExportFormat, to_csv, to_files_csv, to_json};
 use crate::{Library, LibraryError};
 
 const TMDB: &str = "https://image.tmdb.org/t/p";
@@ -95,12 +101,14 @@ impl Library {
 }
 
 pub(crate) fn routes() -> Router<AppState> {
-    Router::new().route("/api/v1/media/{id}", get(show))
+    Router::new()
+        .route("/api/v1/media/{id}", get(show))
+        .route("/api/v1/library/export", get(export_catalog))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(show),
+    paths(show, export_catalog),
     tags((name = "media", description = "Elixir media API"))
 )]
 pub(crate) struct Doc;
@@ -133,4 +141,67 @@ pub(crate) async fn show(
             .into_response()),
         Err(e) => Err(e.into()),
     }
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ExportParams {
+    /// Export format: `json` (default), `csv`, or `files_csv`.
+    format: Option<String>,
+}
+
+/// Downloads the library catalog as JSON (`format=json`), a per-item CSV
+/// (`format=csv`) or a per-file CSV (`format=files_csv`). Admin only.
+#[utoipa::path(
+    get,
+    path = "/api/v1/library/export",
+    operation_id = "library_export_catalog",
+    tag = "media",
+    params(ExportParams),
+    responses(
+        (status = 200, description = "Exported catalog"),
+        (status = 400, description = "Invalid format"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn export_catalog(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(params): Query<ExportParams>,
+) -> Result<Response, ApiError> {
+    let raw_fmt = params.format.as_deref().unwrap_or("json");
+    let Some(format) = ExportFormat::parse(raw_fmt) else {
+        return Ok((
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": "Bad Request",
+                "message": "format must be json, csv or files_csv"
+            })),
+        )
+            .into_response());
+    };
+
+    let include_files = format != ExportFormat::Csv;
+    let rows = crate::api::library(&state)
+        .export_rows(include_files)
+        .await?;
+    let now = state.clock.now();
+    let version = mydia_system::compat::server_version();
+    let body: Vec<u8> = match format {
+        ExportFormat::Json => {
+            to_json(&rows, now, &version).map_err(|e| ApiError::new(mydia_core::error::ErrorKind::Internal, "internal_error", e.to_string()))?
+        }
+        ExportFormat::Csv => to_csv(&rows).into_bytes(),
+        ExportFormat::FilesCsv => to_files_csv(&rows).into_bytes(),
+    };
+    let disposition = format!("attachment; filename=\"{}\"", format.filename(now));
+    Ok((
+        [
+            (header::CONTENT_TYPE, format.content_type().to_owned()),
+            (header::CONTENT_DISPOSITION, disposition),
+        ],
+        body,
+    )
+        .into_response())
 }
