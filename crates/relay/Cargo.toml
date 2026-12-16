@@ -55,6 +55,7 @@ rand.workspace = true
 mydia-db = { path = "../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time", "macros", "net"] }
+scraper = "0.29.0"
 
 [lints]
 workspace = true

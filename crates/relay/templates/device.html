@@ -1,0 +1,47 @@
+{#- MetadataRelayWeb.LogsLive.Device (its inline render/1). -#}
+{% extends "app.html" %}
+{% block content %}
+      <section id="log-device-page" class="space-y-6">
+        <header class="space-y-2">
+          <a href="/logs" class="link link-hover text-sm">All devices</a>
+          <h1 class="text-3xl font-semibold tracking-tight">{{ name }}</h1>
+          <p class="text-sm text-base-content/60">
+            <span class="font-mono">{{ id }}</span>
+            · {{ platform }} {{ os_version }} · app {{ app_version }}
+          </p>
+          <a href="{{ last_hour_url }}" class="btn btn-sm btn-primary">
+            Last hour as text
+          </a>
+        </header>
+
+        <section class="card border border-base-300 bg-base-100 shadow-sm">
+          <div class="card-body gap-4">
+            <h2 class="card-title text-lg">Sessions</h2>
+            <div class="overflow-x-auto">
+              <table id="log-sessions" class="table">
+                <thead>
+                  <tr>
+                    <th>Session</th>
+                    <th>From</th>
+                    <th>To</th>
+                    <th>Lines</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for session in sessions %}
+                  <tr id="{{ session.dom_id }}" class="hover">
+                    <td>
+                      <a href="{{ session.url }}" class="link link-hover font-mono">{{ session.sid }}</a>
+                    </td>
+                    <td>{{ session.from }}</td>
+                    <td>{{ session.to }}</td>
+                    <td>{{ session.lines }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </section>
+{% endblock %}

@@ -19,7 +19,7 @@ use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder a
 use serde_json::Value;
 
 use super::PlayerLogs;
-use crate::db::entities::{player_log_chunks, player_log_devices};
+use crate::db::entities::{player_log_chunks, player_log_devices, player_log_reports};
 use crate::inspect;
 
 const DEFAULT_SINCE_MS: i64 = 3_600_000;
@@ -409,6 +409,110 @@ impl PlayerLogs {
             .order_by_asc(Column::Id)
             .all(self.db.conn())
             .await
+    }
+}
+
+/// One session of a device, summed over its chunks (`SessionSummary`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionSummary {
+    pub sid: Option<String>,
+    pub first_t: i64,
+    pub last_t: i64,
+    pub lines: i64,
+}
+
+impl PlayerLogs {
+    /// `PlayerLogs.list_devices/0`: most recently seen first.
+    pub async fn list_devices(&self) -> Result<Vec<player_log_devices::Model>, sea_orm::DbErr> {
+        player_log_devices::Entity::find()
+            .order_by_desc(player_log_devices::Column::LastSeenAt)
+            .all(self.db.conn())
+            .await
+    }
+
+    /// `PlayerLogs.list_recent_reports/1`: newest first.
+    pub async fn list_recent_reports(
+        &self,
+        limit: u64,
+    ) -> Result<Vec<player_log_reports::Model>, sea_orm::DbErr> {
+        use sea_orm::QuerySelect as _;
+        player_log_reports::Entity::find()
+            .order_by_desc(player_log_reports::Column::InsertedAt)
+            .limit(limit)
+            .all(self.db.conn())
+            .await
+    }
+
+    /// `PlayerLogs.active_device_ids/1`: the devices that sent a stream
+    /// batch after `since` (truncated to the second).
+    pub async fn active_device_ids(
+        &self,
+        since: DateTime<Utc>,
+    ) -> Result<std::collections::HashSet<String>, sea_orm::DbErr> {
+        use player_log_chunks::Column;
+        use sea_orm::QuerySelect as _;
+        let ids: Vec<String> = player_log_chunks::Entity::find()
+            .select_only()
+            .column(Column::DeviceId)
+            .distinct()
+            .filter(Column::Kind.eq("stream"))
+            .filter(Column::InsertedAt.gt(mydia_db::types::UtcSeconds::new(since)))
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        Ok(ids.into_iter().collect())
+    }
+
+    /// `PlayerLogs.device_sessions/2`: the sessions across the device's
+    /// newest `limit` chunks, newest first.
+    pub async fn device_sessions(
+        &self,
+        device_id: &str,
+        limit: u64,
+    ) -> Result<Vec<SessionSummary>, sea_orm::DbErr> {
+        use player_log_chunks::Column;
+        use sea_orm::QuerySelect as _;
+        let rows: Vec<String> = player_log_chunks::Entity::find()
+            .select_only()
+            .column(Column::Sessions)
+            .filter(Column::DeviceId.eq(device_id))
+            .order_by_desc(Column::LastT)
+            .limit(limit)
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        // `Enum.group_by/2`'s map order: a `nil` session first, then IDs in
+        // byte order; the sort by `last_t` is stable.
+        let mut groups: std::collections::BTreeMap<Option<String>, SessionSummary> =
+            std::collections::BTreeMap::new();
+        for sessions in rows {
+            let parts: Vec<Value> = serde_json::from_str(&sessions)
+                .map_err(|e| sea_orm::DbErr::Custom(format!("chunk sessions: {e}")))?;
+            for part in parts {
+                let sid = part["sid"].as_str().map(str::to_owned);
+                let (first, last, n) = (
+                    part["first"].as_i64().unwrap_or_default(),
+                    part["last"].as_i64().unwrap_or_default(),
+                    part["n"].as_i64().unwrap_or_default(),
+                );
+                groups
+                    .entry(sid.clone())
+                    .and_modify(|s| {
+                        s.first_t = Ord::min(s.first_t, first);
+                        s.last_t = Ord::max(s.last_t, last);
+                        s.lines += n;
+                    })
+                    .or_insert(SessionSummary {
+                        sid,
+                        first_t: first,
+                        last_t: last,
+                        lines: n,
+                    });
+            }
+        }
+        let mut sessions: Vec<SessionSummary> = groups.into_values().collect();
+        sessions.sort_by_key(|s| std::cmp::Reverse(s.last_t));
+        Ok(sessions)
     }
 }
 

@@ -24,6 +24,9 @@ pub mod assets;
 pub mod auth;
 pub mod browser;
 pub mod csrf;
+pub mod feedback;
+pub mod installs;
+pub mod logs;
 pub mod logs_raw;
 
 use askama::Template;
@@ -33,7 +36,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 
 use crate::AppState;
 use crate::ops::bandit::plug_reason_phrase;
@@ -60,17 +63,20 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     pages.merge(plain)
 }
 
-/// The HTML pages (`live` routes and `ErrorTracker`'s dashboard). Tasks 23
-/// and 24 replace the placeholders.
+/// The HTML pages (`live` routes and `ErrorTracker`'s dashboard). Task 24
+/// replaces the `/errors` placeholders.
 fn pages() -> Router<AppState> {
     Router::new()
         .route("/errors", get(placeholder("Errors")))
         .route("/errors/{id}", get(placeholder("Errors")))
         .route("/errors/{id}/{occurrence_id}", get(placeholder("Errors")))
-        .route("/feedback", get(placeholder("Feedback Dashboard")))
-        .route("/installs", get(placeholder("Installs")))
-        .route("/logs", get(placeholder("Player logs")))
-        .route("/logs/devices/{device_id}", get(placeholder("Device")))
+        .route("/feedback", get(feedback::index))
+        .route("/feedback/{id}/read", post(feedback::mark_read))
+        .route("/feedback/{id}/archive", post(feedback::archive))
+        .route("/feedback/{id}/github-ref", post(feedback::save_github_ref))
+        .route("/installs", get(installs::index))
+        .route("/logs", get(logs::index))
+        .route("/logs/devices/{device_id}", get(logs::device))
 }
 
 /// Routes behind the dashboard auth only.

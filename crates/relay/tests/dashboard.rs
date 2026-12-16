@@ -933,3 +933,632 @@ async fn logs_raw_is_compressed_as_a_chunked_response() {
     assert_eq!(header(&deflate, "content-encoding"), Some("deflate"));
     assert_eq!(header(&deflate, "content-length"), None);
 }
+
+// ---- feedback_live_test.exs, installs_live_test.exs, logs_live_test.exs ----
+//
+// The LiveView events are HTTP here: a filter is a query parameter, and
+// mark read, archive and save the GitHub reference are POSTs answered with
+// a 303 back to `/feedback`.
+
+fn html(resp: &TestResponse) -> scraper::Html {
+    scraper::Html::parse_document(&resp.text())
+}
+
+fn has(page: &scraper::Html, selector: &str) -> bool {
+    page.select(&scraper::Selector::parse(selector).unwrap())
+        .next()
+        .is_some()
+}
+
+fn text_of(page: &scraper::Html, selector: &str) -> String {
+    page.select(&scraper::Selector::parse(selector).unwrap())
+        .map(|e| e.text().collect::<String>())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn attr_of(page: &scraper::Html, selector: &str, attr: &str) -> Option<String> {
+    page.select(&scraper::Selector::parse(selector).unwrap())
+        .next()
+        .and_then(|e| e.value().attr(attr).map(str::to_owned))
+}
+
+/// A browser form POST from the dashboard's own page.
+async fn post_form(relay: &TestRelay, path: &str, fields: &[(&str, &str)]) -> TestResponse {
+    let body = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(fields)
+        .finish();
+    relay
+        .request(
+            Request::post(path)
+                .header("authorization", admin_auth())
+                .header("sec-fetch-site", "same-origin")
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+}
+
+fn location(resp: &TestResponse) -> &str {
+    assert_eq!(resp.status, StatusCode::SEE_OTHER);
+    header(resp, "location").unwrap()
+}
+
+async fn submit(
+    relay: &TestRelay,
+    kind: &str,
+    message: &str,
+    at: chrono::DateTime<Utc>,
+) -> mydia_relay::feedback::Submission {
+    mydia_relay::feedback::create_submission(
+        &relay.state.db,
+        at,
+        &mydia_relay::feedback::NewSubmission {
+            r#type: kind.to_owned(),
+            message: message.to_owned(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+}
+
+async fn submission_state(relay: &TestRelay, id: &str) -> String {
+    mydia_relay::feedback::get_submission(&relay.state.db, id)
+        .await
+        .unwrap()
+        .unwrap()
+        .state
+}
+
+fn at(day: u32) -> chrono::DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 1, day, 0, 0, 0).unwrap()
+}
+
+#[tokio::test]
+async fn feedback_live_test__lists_unread_rows_by_default_newest_first() {
+    let relay = TestRelay::new().await;
+    let unread_old = submit(&relay, "bug", "Unread old", at(1)).await;
+    let read = submit(&relay, "idea", "Already handled", at(2)).await;
+    let archived = submit(&relay, "question", "Stored away", at(3)).await;
+    let unread_new = submit(&relay, "bug", "Unread new", at(4)).await;
+    let db = &relay.state.db;
+    mydia_relay::feedback::set_state(db, at(5), &read.id, mydia_relay::feedback::State::Read)
+        .await
+        .unwrap();
+    mydia_relay::feedback::set_state(
+        db,
+        at(5),
+        &archived.id,
+        mydia_relay::feedback::State::Archived,
+    )
+    .await
+    .unwrap();
+
+    let resp = relay.dashboard_get("/feedback").await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let page = html(&resp);
+    assert!(has(&page, "#feedback-dashboard"));
+    assert!(has(&page, &format!("#feedback-{}", unread_new.id)));
+    assert!(has(&page, &format!("#feedback-{}", unread_old.id)));
+    assert!(!has(&page, &format!("#feedback-{}", read.id)));
+    assert!(!has(&page, &format!("#feedback-{}", archived.id)));
+    let body = resp.text();
+    assert!(
+        body.find(&format!("feedback-{}", unread_new.id)).unwrap()
+            < body.find(&format!("feedback-{}", unread_old.id)).unwrap()
+    );
+    // The stats count every submission, whatever the filters.
+    assert_eq!(
+        text_of(&page, "#feedback-stat-total .stat-value").trim(),
+        "4"
+    );
+    assert_eq!(
+        text_of(&page, "#feedback-stat-unread .stat-value").trim(),
+        "2"
+    );
+    assert_eq!(
+        text_of(&page, "#feedback-stat-read .stat-value").trim(),
+        "1"
+    );
+    assert_eq!(
+        text_of(&page, "#feedback-stat-archived .stat-value").trim(),
+        "1"
+    );
+    assert!(
+        text_of(&page, "#feedback-filter-summary")
+            .contains("Showing 2 matching submissions - State: unread - Type: all types")
+    );
+}
+
+#[tokio::test]
+async fn feedback_live_test__switching_state_filter_to_all_surfaces_all_rows() {
+    let relay = TestRelay::new().await;
+    let unread = submit(&relay, "bug", "Unread", at(1)).await;
+    let read = submit(&relay, "idea", "Read", at(2)).await;
+    let archived = submit(&relay, "question", "Archived", at(3)).await;
+    let db = &relay.state.db;
+    mydia_relay::feedback::set_state(db, at(5), &read.id, mydia_relay::feedback::State::Read)
+        .await
+        .unwrap();
+    mydia_relay::feedback::set_state(
+        db,
+        at(5),
+        &archived.id,
+        mydia_relay::feedback::State::Archived,
+    )
+    .await
+    .unwrap();
+
+    let resp = relay.dashboard_get("/feedback?state=all&type=all").await;
+    assert!(resp.text().contains("Showing 3 matching submissions"));
+    let page = html(&resp);
+    for id in [&unread.id, &read.id, &archived.id] {
+        assert!(has(&page, &format!("#feedback-{id}")));
+    }
+    // The form is a GET that sends the filters back.
+    assert_eq!(
+        attr_of(&page, "#feedback-filters", "method").as_deref(),
+        Some("get")
+    );
+    assert!(has(
+        &page,
+        "#feedback-filter-state option[value='all'][selected]"
+    ));
+
+    let by_type = relay.dashboard_get("/feedback?state=all&type=idea").await;
+    let page = html(&by_type);
+    assert!(has(&page, &format!("#feedback-{}", read.id)));
+    assert!(!has(&page, &format!("#feedback-{}", unread.id)));
+    assert!(has(
+        &page,
+        "#feedback-filter-type option[value='idea'][selected]"
+    ));
+}
+
+#[tokio::test]
+async fn feedback_live_test__invalid_filter_values_fall_back_to_safe_defaults() {
+    let relay = TestRelay::new().await;
+    let unread = submit(&relay, "bug", "Unread", at(1)).await;
+    let read = submit(&relay, "idea", "Read", at(2)).await;
+    mydia_relay::feedback::set_state(
+        &relay.state.db,
+        at(5),
+        &read.id,
+        mydia_relay::feedback::State::Read,
+    )
+    .await
+    .unwrap();
+
+    let resp = relay
+        .dashboard_get("/feedback?state=bogus&type=bogus")
+        .await;
+    let body = resp.text();
+    assert!(body.contains("State: all states"));
+    assert!(body.contains("Type: all types"));
+    let page = html(&resp);
+    assert!(has(&page, &format!("#feedback-{}", unread.id)));
+    assert!(has(&page, &format!("#feedback-{}", read.id)));
+}
+
+#[tokio::test]
+async fn feedback_live_test__mark_read_transitions_an_unread_row() {
+    let relay = TestRelay::new().await;
+    let submission = submit(&relay, "bug", "Unread", at(1)).await;
+
+    let page = html(&relay.dashboard_get("/feedback").await);
+    let selector = format!("#mark-read-{}", submission.id);
+    assert!(has(&page, &selector));
+    // The button's form carries the filters in force.
+    assert_eq!(
+        attr_of(
+            &page,
+            &format!("form[action='/feedback/{}/read']", submission.id),
+            "method"
+        )
+        .as_deref(),
+        Some("post")
+    );
+
+    let resp = post_form(
+        &relay,
+        &format!("/feedback/{}/read", submission.id),
+        &[("state", "unread"), ("type", "all")],
+    )
+    .await;
+    assert_eq!(location(&resp), "/feedback?state=unread&type=all");
+    assert_eq!(submission_state(&relay, &submission.id).await, "read");
+    let page = html(&relay.dashboard_get("/feedback?state=unread&type=all").await);
+    assert!(!has(&page, &selector));
+    assert!(!has(&page, &format!("#feedback-{}", submission.id)));
+}
+
+#[tokio::test]
+async fn feedback_live_test__archive_transitions_a_read_row() {
+    let relay = TestRelay::new().await;
+    let submission = submit(&relay, "bug", "Read", at(1)).await;
+    mydia_relay::feedback::set_state(
+        &relay.state.db,
+        at(2),
+        &submission.id,
+        mydia_relay::feedback::State::Read,
+    )
+    .await
+    .unwrap();
+
+    let page = html(&relay.dashboard_get("/feedback?state=all&type=all").await);
+    let selector = format!("#archive-{}", submission.id);
+    assert!(has(&page, &selector));
+
+    let resp = post_form(
+        &relay,
+        &format!("/feedback/{}/archive", submission.id),
+        &[("state", "all"), ("type", "all")],
+    )
+    .await;
+    // The filters in force are kept.
+    assert_eq!(location(&resp), "/feedback?state=all&type=all");
+    assert_eq!(submission_state(&relay, &submission.id).await, "archived");
+    let page = html(&relay.dashboard_get(location(&resp)).await);
+    assert!(!has(&page, &selector));
+    assert!(has(&page, &format!("#feedback-{}", submission.id)));
+}
+
+#[tokio::test]
+async fn feedback_live_test__saving_github_ref_persists_the_tag() {
+    let relay = TestRelay::new().await;
+    let submission = submit(&relay, "bug", "Unread", at(1)).await;
+
+    let resp = post_form(
+        &relay,
+        &format!("/feedback/{}/github-ref", submission.id),
+        &[
+            ("state", "unread"),
+            ("type", "bug"),
+            ("github_ref", "gh#123"),
+        ],
+    )
+    .await;
+    assert_eq!(location(&resp), "/feedback?state=unread&type=bug");
+    let stored = mydia_relay::feedback::get_submission(&relay.state.db, &submission.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.github_ref.as_deref(), Some("gh#123"));
+
+    let resp = relay.dashboard_get(location(&resp)).await;
+    assert!(resp.text().contains("Filed as gh#123"));
+    let page = html(&resp);
+    assert_eq!(
+        attr_of(
+            &page,
+            &format!("#github-ref-input-{}", submission.id),
+            "value"
+        )
+        .as_deref(),
+        Some("gh#123")
+    );
+
+    // A blank value clears the tag.
+    post_form(
+        &relay,
+        &format!("/feedback/{}/github-ref", submission.id),
+        &[("github_ref", "")],
+    )
+    .await;
+    let stored = mydia_relay::feedback::get_submission(&relay.state.db, &submission.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.github_ref, None);
+}
+
+#[tokio::test]
+async fn feedback_live_test__saving_github_ref_for_a_missing_row_shows_an_error() {
+    let relay = TestRelay::new().await;
+    let resp = post_form(
+        &relay,
+        &format!("/feedback/{}/github-ref", uuid::Uuid::new_v4()),
+        &[("state", "unread"), ("type", "all"), ("github_ref", "gh#1")],
+    )
+    .await;
+    let target = location(&resp).to_owned();
+    assert!(target.starts_with("/feedback?state=unread&type=all"));
+    let page = html(&relay.dashboard_get(&target).await);
+    assert_eq!(
+        text_of(&page, "#dashboard-flash-error").trim(),
+        "Feedback no longer exists."
+    );
+    // The notice is a fixed set; nothing else is ever shown as a flash.
+    let page = html(&relay.dashboard_get("/feedback?notice=%3Cb%3Ex").await);
+    assert!(!has(&page, "#dashboard-flash-error"));
+}
+
+#[tokio::test]
+async fn feedback_live_test__saving_github_ref_with_an_invalid_id_shows_an_error() {
+    let relay = TestRelay::new().await;
+    let resp = post_form(
+        &relay,
+        "/feedback/not-a-uuid/github-ref",
+        &[("github_ref", "gh#1")],
+    )
+    .await;
+    let page = html(&relay.dashboard_get(location(&resp)).await);
+    assert_eq!(
+        text_of(&page, "#dashboard-flash-error").trim(),
+        "Feedback no longer exists."
+    );
+    // The same for the other two actions.
+    for action in ["read", "archive"] {
+        let resp = post_form(&relay, &format!("/feedback/nope/{action}"), &[]).await;
+        assert!(location(&resp).contains("notice=missing"));
+    }
+}
+
+#[tokio::test]
+async fn feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth() {
+    let relay = TestRelay::new().await;
+    let submission = submit(&relay, "bug", "Unread", at(1)).await;
+    let path = format!("/feedback/{}/read", submission.id);
+
+    let cross_site = relay
+        .request(
+            Request::post(&path)
+                .header("authorization", admin_auth())
+                .header("sec-fetch-site", "cross-site")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(cross_site.status, StatusCode::FORBIDDEN);
+
+    let anonymous = relay
+        .request(
+            Request::post(&path)
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(submission_state(&relay, &submission.id).await, "unread");
+}
+
+#[tokio::test]
+async fn a_long_message_is_cut_and_expands_in_a_details() {
+    let relay = TestRelay::new().await;
+    let long = format!("{}END", "x".repeat(300));
+    let short = "short one";
+    let long_row = submit(&relay, "idea", &long, at(2)).await;
+    let short_row = submit(&relay, "idea", short, at(1)).await;
+
+    let page = html(&relay.dashboard_get("/feedback").await);
+    let preview = text_of(&page, &format!("#feedback-message-{}", long_row.id));
+    assert_eq!(preview.trim(), format!("{}...", "x".repeat(220)));
+    assert!(has(
+        &page,
+        &format!("details#toggle-expand-{} summary", long_row.id)
+    ));
+    assert_eq!(
+        text_of(&page, &format!("#feedback-message-full-{}", long_row.id)).trim(),
+        long
+    );
+    assert_eq!(
+        text_of(&page, &format!("#feedback-message-{}", short_row.id)).trim(),
+        short
+    );
+    assert!(!has(&page, &format!("#toggle-expand-{}", short_row.id)));
+    // Anonymous and unknown values, as the template's `||` defaults.
+    assert!(text_of(&page, &format!("#feedback-{}", short_row.id)).contains("anonymous"));
+    assert!(text_of(&page, &format!("#feedback-{}", short_row.id)).contains("None provided"));
+}
+
+#[tokio::test]
+async fn an_empty_inbox_says_so() {
+    let relay = TestRelay::new().await;
+    let page = html(&relay.dashboard_get("/feedback?state=read&type=bug").await);
+    assert!(has(&page, "#feedback-empty-state"));
+    assert!(
+        text_of(&page, "#feedback-empty-state")
+            .contains("No read bug submissions match the current filters.")
+    );
+}
+
+#[tokio::test]
+async fn installs_live_test__requires_the_dashboard_credentials() {
+    let relay = TestRelay::new().await;
+    assert_eq!(
+        relay.get("/installs").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn installs_live_test__shows_an_empty_state_before_any_install_has_checked() {
+    let relay = TestRelay::new().await;
+    let page = html(&relay.dashboard_get("/installs").await);
+    assert!(has(&page, "#installs-empty"));
+    assert!(!has(&page, "#installs-weeks"));
+}
+
+#[tokio::test]
+async fn installs_live_test__lists_weekly_counts_and_the_latest_week_s_breakdowns() {
+    let relay = TestRelay::new().await;
+    mydia_relay::update_check::record(
+        &relay.state.db,
+        &json!({
+            "install_id": "c".repeat(64),
+            "version": "0.16.0",
+            "arch": "aarch64",
+            "db": "postgres",
+        }),
+        Utc::now(),
+    )
+    .await
+    .unwrap();
+
+    let week = mydia_relay::update_check::week_of(Utc::now().date_naive());
+    let resp = relay.dashboard_get("/installs").await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let page = html(&resp);
+    let row = text_of(
+        &page,
+        &format!("#installs-week-{}", week.format("%Y-%m-%d")),
+    );
+    assert!(row.contains('1'));
+    assert!(row.contains("in progress"));
+    assert!(text_of(&page, "#installs-by-version").contains("0.16.0"));
+    assert!(text_of(&page, "#installs-by-architecture").contains("aarch64"));
+    assert!(text_of(&page, "#installs-by-database").contains("postgres"));
+    assert!(
+        text_of(&page, "#installs-by-version")
+            .contains(&format!("week of {}", week.format("%Y-%m-%d")))
+    );
+}
+
+#[tokio::test]
+async fn logs_live_test__requires_the_dashboard_credentials() {
+    let relay = TestRelay::new().await;
+    assert_eq!(relay.get("/logs").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        relay
+            .get(&format!("/logs/devices/{DEVICE_ID}"))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn logs_live_test__shows_an_empty_state_before_any_device_has_sent_logs() {
+    let relay = TestRelay::new().await;
+    let page = html(&relay.dashboard_get("/logs").await);
+    assert!(has(&page, "#logs-dashboard"));
+    assert!(has(&page, "#logs-devices-empty"));
+    assert!(has(&page, "#logs-reports-empty"));
+}
+
+#[tokio::test]
+async fn logs_live_test__lists_devices_marks_one_that_streamed_recently_and_lists_reports() {
+    let relay = TestRelay::new().await;
+    let report_only_id = "0b7d3c2e-1a4f-4e6b-9c8d-2f3e4a5b6c7d";
+    let records = [record_map(json!({"t": now_ms()}))];
+
+    assert_eq!(
+        ingest(&relay, &batch(meta(|_| {}), &records)).await,
+        Ingested::Stream
+    );
+    let Ingested::Report(code) = ingest(
+        &relay,
+        &batch(
+            meta(|m| {
+                m.kind = "report".to_owned();
+                m.note = Some("Audio drifts".to_owned());
+            }),
+            &records,
+        ),
+    )
+    .await
+    else {
+        panic!("a report");
+    };
+    let Ingested::Report(_) = ingest(
+        &relay,
+        &batch(
+            meta(|m| {
+                m.device_id = report_only_id.to_owned();
+                m.device_name = Some("Living Room TV".to_owned());
+                m.kind = "report".to_owned();
+            }),
+            &records,
+        ),
+    )
+    .await
+    else {
+        panic!("a report");
+    };
+
+    let resp = relay.dashboard_get("/logs").await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let page = html(&resp);
+    assert!(has(&page, &format!("#log-device-{DEVICE_ID}")));
+    assert!(has(
+        &page,
+        &format!("#log-device-{DEVICE_ID} .badge-success")
+    ));
+    assert!(has(&page, &format!("#log-device-{report_only_id}")));
+    assert!(!has(
+        &page,
+        &format!("#log-device-{report_only_id} .badge-success")
+    ));
+    assert!(has(&page, &format!("#log-report-{code}")));
+    assert!(has(
+        &page,
+        &format!("#log-report-{code} a[href='/logs/raw?code={code}']")
+    ));
+    assert!(text_of(&page, &format!("#log-report-{code}")).contains("Audio drifts"));
+    // A report's device shows by name, and each device links to its page.
+    assert!(text_of(&page, "#logs-reports").contains("Living Room TV"));
+    assert!(has(
+        &page,
+        &format!("#log-device-{DEVICE_ID} a[href='/logs/devices/{DEVICE_ID}']")
+    ));
+}
+
+#[tokio::test]
+async fn logs_live_test__the_device_page_lists_sessions_newest_first() {
+    let relay = TestRelay::new().await;
+    let records = [
+        record_map(json!({"t": 1_000, "sid": "s1"})),
+        record_map(json!({"t": 2_000, "sid": "s1"})),
+        record_map(json!({"t": 5_000, "sid": "s2"})),
+    ];
+    assert_eq!(
+        ingest(&relay, &batch(meta(|_| {}), &records)).await,
+        Ingested::Stream
+    );
+
+    let resp = relay
+        .dashboard_get(&format!("/logs/devices/{DEVICE_ID}"))
+        .await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let page = html(&resp);
+    assert!(has(&page, "#log-device-page"));
+    assert!(has(&page, "#log-session-s1"));
+    assert!(has(&page, "#log-session-s2"));
+    let body = resp.text();
+    assert!(body.find("log-session-s2").unwrap() < body.find("log-session-s1").unwrap());
+    // s1's two lines, and the raw link `session_url/2` builds.
+    let s1 = text_of(&page, "#log-session-s1");
+    assert!(s1.contains("1970-01-01 00:00:01 UTC"));
+    assert!(s1.contains("1970-01-01 00:00:02 UTC"));
+    assert!(s1.trim_end().ends_with('2'));
+    assert_eq!(
+        attr_of(&page, "#log-session-s1 a", "href").unwrap(),
+        format!(
+            "/logs/raw?device={DEVICE_ID}&session=s1&since=1970-01-01T00%3A00%3A01.000Z&until=1970-01-01T00%3A00%3A02.000Z"
+        )
+    );
+    assert_eq!(
+        attr_of(&page, "a.btn-primary", "href").unwrap(),
+        format!("/logs/raw?device={DEVICE_ID}&since=1h")
+    );
+    assert_eq!(
+        text_of(&page, "title").trim(),
+        "Work MacBook · Metadata Relay"
+    );
+}
+
+#[tokio::test]
+async fn logs_live_test__an_unknown_device_goes_back_to_the_list() {
+    let relay = TestRelay::new().await;
+    let resp = relay.dashboard_get("/logs/devices/no-such-device").await;
+    assert_eq!(resp.status, StatusCode::FOUND);
+    assert_eq!(header(&resp, "location"), Some("/logs?notice=no_device"));
+    let page = html(&relay.dashboard_get("/logs?notice=no_device").await);
+    assert_eq!(
+        text_of(&page, "#dashboard-flash-error").trim(),
+        "No logs from that device."
+    );
+}

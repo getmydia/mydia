@@ -181,7 +181,21 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /feedback"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__lists_unread_rows_by_default_newest_first",
+    "mydia-relay::dashboard::feedback_live_test__switching_state_filter_to_all_surfaces_all_rows",
+    "mydia-relay::dashboard::feedback_live_test__invalid_filter_values_fall_back_to_safe_defaults",
+    "mydia-relay::dashboard::feedback_live_test__mark_read_transitions_an_unread_row",
+    "mydia-relay::dashboard::feedback_live_test__archive_transitions_a_read_row",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_persists_the_tag",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_for_a_missing_row_shows_an_error",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_with_an_invalid_id_shows_an_error",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+    "mydia-relay::dashboard::a_long_message_is_cut_and_expands_in_a_details",
+    "mydia-relay::dashboard::an_empty_inbox_says_so",
+]
+notes = "The LiveView events are HTTP: filters are the state and type query parameters, Expand message is a details element, and a failed action redirects with notice=missing or notice=failed, which shows the flash."
 
 [[entry]]
 id = "route:GET /health"
@@ -193,7 +207,12 @@ evidence = [
 
 [[entry]]
 id = "route:GET /installs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::installs_live_test__requires_the_dashboard_credentials",
+    "mydia-relay::dashboard::installs_live_test__shows_an_empty_state_before_any_install_has_checked",
+    "mydia-relay::dashboard::installs_live_test__lists_weekly_counts_and_the_latest_week_s_breakdowns",
+]
 
 [[entry]]
 id = "route:GET /ip"
@@ -205,11 +224,22 @@ evidence = [
 
 [[entry]]
 id = "route:GET /logs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::logs_live_test__requires_the_dashboard_credentials",
+    "mydia-relay::dashboard::logs_live_test__shows_an_empty_state_before_any_device_has_sent_logs",
+    "mydia-relay::dashboard::logs_live_test__lists_devices_marks_one_that_streamed_recently_and_lists_reports",
+]
 
 [[entry]]
 id = "route:GET /logs/devices/:device_id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::logs_live_test__the_device_page_lists_sessions_newest_first",
+    "mydia-relay::dashboard::logs_live_test__an_unknown_device_goes_back_to_the_list",
+    "mydia-relay::dashboard::logs_live_test__requires_the_dashboard_credentials",
+]
+notes = "An unknown device answers 302 to /logs?notice=no_device (push_navigate with its flash)."
 
 [[entry]]
 id = "route:GET /logs/raw"
@@ -929,3 +959,32 @@ evidence = [
     "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
     "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
 ]
+
+[[entry]]
+id = "route:POST /feedback/:id/read"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__mark_read_transitions_an_unread_row",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event mark_read as a form POST answered 303 to /feedback with the filters kept (hidden fields). Behind the dashboard CSRF guard."
+
+[[entry]]
+id = "route:POST /feedback/:id/archive"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__archive_transitions_a_read_row",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event archive as a form POST answered 303 to /feedback with the filters kept (hidden fields). Behind the dashboard CSRF guard."
+
+[[entry]]
+id = "route:POST /feedback/:id/github-ref"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_persists_the_tag",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_for_a_missing_row_shows_an_error",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_with_an_invalid_id_shows_an_error",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event save_github_ref as a form POST answered 303 to /feedback with the filters kept (hidden fields). Behind the dashboard CSRF guard."

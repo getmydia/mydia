@@ -163,6 +163,41 @@ pub async fn list_submissions(
         .map_err(db_error)
 }
 
+/// The counts of `Feedback.submission_summary/0` the dashboard shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Summary {
+    pub total: u64,
+    pub unread: u64,
+    pub read: u64,
+    pub archived: u64,
+}
+
+/// `Feedback.submission_summary/0`: submissions in total and per state.
+pub async fn submission_summary(db: &Db) -> Result<Summary, FeedbackError> {
+    use sea_orm::{ExprTrait as _, QuerySelect as _, sea_query::Expr};
+    let rows: Vec<(String, i64)> = submissions::Entity::find()
+        .select_only()
+        .column(submissions::Column::State)
+        .column_as(Expr::col(submissions::Column::Id).count(), "n")
+        .group_by(submissions::Column::State)
+        .into_tuple()
+        .all(db.conn())
+        .await
+        .map_err(db_error)?;
+    let mut summary = Summary::default();
+    for (state, n) in rows {
+        let n = n.unsigned_abs();
+        summary.total += n;
+        match State::parse(&state) {
+            Some(State::Unread) => summary.unread += n,
+            Some(State::Read) => summary.read += n,
+            Some(State::Archived) => summary.archived += n,
+            None => {}
+        }
+    }
+    Ok(summary)
+}
+
 /// `Feedback.get_submission/1`: `None` for an id that is not a UUID.
 pub async fn get_submission(db: &Db, id: &str) -> Result<Option<Submission>, FeedbackError> {
     let Some(id) = cast_uuid(id) else {
