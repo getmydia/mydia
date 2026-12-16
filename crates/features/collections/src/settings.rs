@@ -11,6 +11,10 @@ pub const UNITS: &[&str] = &["season", "episode"];
 /// `SmartSpace.watched_by_values/0`.
 pub const WATCHED_BY: &[&str] = &["all_started", "any", "selected"];
 
+// SIMPLIFIED(config:smart_space.enabled): parsed by the kernel's Bool rule,
+// which also accepts `yes`/`on`; Elixir's `SmartSpaceEnv` only takes its
+// `parse_boolean/1` values and stops startup on `yes`. A full port needs a
+// per-def strict boolean parser.
 pub const ENABLED: SettingDef = SettingDef::new(
     "smart_space.enabled",
     "general",
@@ -20,6 +24,9 @@ pub const ENABLED: SettingDef = SettingDef::new(
 .env(&["SMART_SPACE_ENABLED"])
 .default("false");
 
+// SIMPLIFIED(config:smart_space.unit): the kernel's Select rule matches the
+// trimmed value case-sensitively; Elixir downcases it first (`SEASON` is
+// accepted there, refused here). A full port needs a case-folding Select.
 pub const UNIT: SettingDef = SettingDef::new(
     "smart_space.unit",
     "general",
@@ -38,6 +45,8 @@ pub const GRACE_DAYS: SettingDef = SettingDef::new(
 .env(&["SMART_SPACE_GRACE_DAYS"])
 .default("7");
 
+// SIMPLIFIED(config:smart_space.watched_by): case-sensitive like `UNIT`
+// above; Elixir downcases the environment value first.
 pub const WATCHED_BY_SETTING: SettingDef = SettingDef::new(
     "smart_space.watched_by",
     "general",

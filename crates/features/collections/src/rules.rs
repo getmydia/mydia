@@ -532,6 +532,9 @@ fn condition_predicate(
         },
         ("inserted_at", "within_last") => match positive_integer(value) {
             Some(days) => {
+                // SIMPLIFIED(page:/collections): days are capped at a million
+                // so the date stays representable; Elixir has no cap
+                // (unobservable for real libraries).
                 let days = i64::try_from(days).unwrap_or(i64::MAX).min(1_000_000);
                 P::Cmp(
                     ItemField::InsertedAt,
@@ -545,6 +548,10 @@ fn condition_predicate(
     })
 }
 
+// SIMPLIFIED(page:/collections): RFC 3339 only; Elixir's
+// `DateTime.from_iso8601/1` also takes a space separator and basic-format
+// timestamps. Other forms fall back to "no condition" here (matching every
+// item) where Elixir would filter. A full port needs an ISO 8601 parser.
 /// `DateTime.from_iso8601/1`: an ISO 8601 timestamp with an offset.
 fn parse_datetime(v: &Value) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(v.as_str()?)

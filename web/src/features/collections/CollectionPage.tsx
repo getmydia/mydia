@@ -20,6 +20,8 @@ function itemHref(item: { id: string; type: string }) {
 }
 
 /** `/collections/:id` (Elixir `CollectionLive.Show`). */
+// SIMPLIFIED(page:/collections/:id): no Play All button; Elixir starts the
+// collection in the queue player. A full port needs the player queue URL.
 export function CollectionPage() {
   const t = useT();
   const { id } = useParams({ strict: false }) as { id: string };
@@ -423,6 +425,9 @@ function AddItemsDialog({
   const members = useQuery({
     queryKey: [...collectionsKey, "members", collectionId],
     queryFn: async () => {
+      // SIMPLIFIED(page:/collections/:id): membership for the Add Items dialog
+      // reads the first 500 items only; Elixir checks every item. A full port
+      // needs an endpoint returning all member ids.
       const { data, error, response } = await api.GET("/api/v1/collections/{id}/items", {
         params: { path: { id: collectionId }, query: { offset: 0, limit: 500 } },
       });

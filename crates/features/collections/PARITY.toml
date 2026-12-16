@@ -6,11 +6,11 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:smart_space.enabled"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
+notes = "SIMPLIFIED: the environment value also accepts `yes`/`on` (kernel Bool rule); Elixir stops startup on them. Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "config:smart_space.grace_days"
@@ -18,7 +18,7 @@ status = "verified"
 evidence = [
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "config:smart_space.selected_users"
@@ -26,23 +26,23 @@ status = "verified"
 evidence = [
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
+notes = "Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "config:smart_space.unit"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
+notes = "SIMPLIFIED: the environment value is matched case-sensitively; Elixir downcases it first. Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "config:smart_space.watched_by"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
+notes = "SIMPLIFIED: the environment value is matched case-sensitively; Elixir downcases it first. Read by Smart Space (`collections::settings`, stored as `general`)."
 
 [[entry]]
 id = "cron:30 5 * * * Mydia.Jobs.SmartSpaceCleanup"
@@ -180,7 +180,7 @@ evidence = [
 [[entry]]
 id = "job:Mydia.Jobs.SmartSpaceCleanup"
 status = "todo"
-notes = "Waits for the jobs kernel. `SmartSpace.run/1` (trash files, unmonitor episodes, record events) also waits for the library trash; eligibility (`upcoming`) is ported."
+notes = "SIMPLIFIED: `SmartSpace.run/1` is not ported. Waits for the jobs kernel. `SmartSpace.run/1` (trash files, unmonitor episodes, record events) also waits for the library trash; eligibility (`upcoming`) is ported."
 
 [[entry]]
 id = "page:/admin/smart-space"
@@ -189,7 +189,7 @@ evidence = [
     "collections.spec.ts::admin_smart_space_page_loads",
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Several Smart Space msgids are not in the imported locales yet (English until the next i18n import). The Smart Space card of a TV show page (`/api/v1/collections/smart-space/shows/{id}`) has its API but no SPA card yet."
+notes = "Several Smart Space msgids are not in the imported locales yet (English until the next i18n import)."
 
 [[entry]]
 id = "page:/collections"
@@ -199,7 +199,7 @@ evidence = [
     "collections.spec.ts::create_smart_collection_with_rules_editor",
     "mydia-server::collections_api::collections_api_crud_items_and_preview",
 ]
-notes = "Missing: Play All (needs the queue player). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups."
+notes = "SIMPLIFIED: an `inserted_at` rule value must be RFC 3339 (Elixir takes any ISO 8601 form; others match every item here). Missing: Play All (needs the queue player). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups."
 
 [[entry]]
 id = "page:/collections/:id"
@@ -209,7 +209,7 @@ evidence = [
     "collections.spec.ts::pin_smart_collection_as_section",
     "mydia-server::collections_api::collections_api_crud_items_and_preview",
 ]
-notes = "Missing: Play All (needs the queue player). Added: move up/down reorder buttons (Elixir has no reorder control; their labels are not Elixir msgids). The Add Items dialog marks members from the first 500 items only."
+notes = "SIMPLIFIED: no Play All (needs the queue player). SIMPLIFIED: the Add Items dialog marks members from the first 500 items only. Added: move up/down reorder buttons (Elixir has no reorder control; their labels are not Elixir msgids)."
 
 [[entry]]
 id = "table:collection_items"
@@ -233,12 +233,12 @@ evidence = [
 
 [[entry]]
 id = "table:smart_space_keeps"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-collections::entities::entities_load_from_baseline",
     "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
 ]
-notes = "Keep, unkeep and list (idempotent keep, target checks). `carry_episode_keeps_to_seasons/1` waits for the metadata provider switch that calls it."
+notes = "SIMPLIFIED: `carry_episode_keeps_to_seasons/1` is not ported (its caller, the metadata provider switch, does not exist yet). Keep, unkeep and list (idempotent keep, target checks) are ported."
 
 [[entry]]
 id = "table:smart_space_overrides"

@@ -35,6 +35,15 @@ use crate::entities::{smart_space_keeps, smart_space_overrides};
 use crate::settings;
 use crate::{Collections, CollectionsError};
 
+// SIMPLIFIED(job:Mydia.Jobs.SmartSpaceCleanup): `SmartSpace.run/1` is not
+// ported (trash the due files with `reason: :smart_space`, the per-run cap
+// with episode groups, unmonitor/re-monitor episodes, `smart_space.run`,
+// `smart_space.cleanup` and `smart_space.misconfigured` events). It needs
+// the library trash and the jobs kernel.
+// SIMPLIFIED(table:smart_space_keeps): `Rules.carry_episode_keeps_to_seasons/1`
+// is not ported; the metadata provider switch that calls it must port it
+// with it.
+
 /// `@default_within_days`.
 pub const DEFAULT_WITHIN_DAYS: i64 = 30;
 /// `@run_types`.

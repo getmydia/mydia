@@ -2622,7 +2622,7 @@ evidence = [
     "mydia-library::detail::detail_groups_seasons_desc_and_episode_status",
     "mydia-library::detail::apply_episode_monitoring_presets_match_elixir",
 ]
-notes = "Missing in Phase 1 scope: success flashes after edits (\"Category updated successfully\", monitoring messages; failures are shown); the Lock category checkbox always starts checked (Elixir starts from the current override); a preset's \"today\" is the browser's date, not the user's zone; a failed category save reads \"Failed to update monitoring\". The timeline is not ported either (Elixir reads it from the events table, which system now stores). Later phases: downloads, subtitles, quality profile, target library and the poster picker, with their owning slices."
+notes = "SIMPLIFIED: no Smart Space card on a TV show (its API is `/api/v1/collections/smart-space/shows/{id}`). Missing in Phase 1 scope: success flashes after edits (\"Category updated successfully\", monitoring messages; failures are shown); the Lock category checkbox always starts checked (Elixir starts from the current override); a preset's \"today\" is the browser's date, not the user's zone; a failed category save reads \"Failed to update monitoring\". The timeline is not ported either (Elixir reads it from the events table, which system now stores). Later phases: downloads, subtitles, quality profile, target library and the poster picker, with their owning slices."
 
 [[entry]]
 id = "page:/movies"
