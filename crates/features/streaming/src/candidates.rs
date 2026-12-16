@@ -195,7 +195,7 @@ impl ResolveError {
 
 /// `Candidates.resolve_media_file/3` plus the access check: the best
 /// version file of a movie or episode, or a file by id. A malformed id is
-/// not found, like a missing one.
+/// not found, like a missing one. A never-analyzed file is analyzed first.
 pub(crate) async fn resolve_file(
     state: &AppState,
     p: &Principal,
@@ -210,14 +210,17 @@ pub(crate) async fn resolve_file(
     };
     let not_found = || ResolveError::NotFound(content_type.to_owned());
     let id = Uuid::parse_str(id).map_err(|_| not_found())?;
-    Library::from_state(state)
+    let library = Library::from_state(state);
+    let file = library
         .playable_file(p, make(id))
         .await
         .map_err(|err| match err {
             LibraryError::NotFound => not_found(),
             LibraryError::NoFiles => ResolveError::NoFiles,
             other => ResolveError::Internal(other),
-        })
+        })?;
+    // `Candidates.ensure_codec_info/1`: a never-analyzed file is probed now.
+    Ok(library.ensure_codec_info(file).await)
 }
 
 /// The viewer's resolved audio language list for the file

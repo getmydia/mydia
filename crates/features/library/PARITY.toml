@@ -78,7 +78,12 @@ status = "todo"
 
 [[entry]]
 id = "cron:* * * * * Mydia.Jobs.FileAnalysis"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::analysis_jobs::the_feature_registers_analysis_workers_and_cron",
+    "mydia-library::analysis_jobs::file_analysis_worker_fills_tech_metadata_from_ffprobe",
+]
+notes = "Schedule, queue analysis, max_attempts 3 and the 60 s worker-unique option as in Elixir. The worker itself is job:Mydia.Jobs.FileAnalysis (ported)."
 
 [[entry]]
 id = "cron:*/15 * * * * Mydia.Jobs.LibraryScanScheduler"
@@ -86,7 +91,12 @@ status = "todo"
 
 [[entry]]
 id = "cron:*/5 * * * * Mydia.Jobs.ExtraClassification"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::analysis_jobs::the_feature_registers_analysis_workers_and_cron",
+    "mydia-library::analysis_jobs::extra_classification_demotes_short_movie_files",
+]
+notes = "Schedule, queue and unique options as in Elixir."
 
 [[entry]]
 id = "cron:*/5 * * * * Mydia.Jobs.SegmentDetectionScheduler"
@@ -2495,15 +2505,31 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.ExtraClassification"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::analysis_jobs::extra_classification_demotes_short_movie_files",
+]
+notes = "ExtraClassifier with sample_by_duration (runtime ratio 0.5, rescue floor 0.30): the unchecked tier, then movies settled more than 24 h ago; operator-set extra_source is never touched. Works from stored durations only, so files on S3 roots are classified too."
 
 [[entry]]
 id = "job:Mydia.Jobs.FileAnalysis"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::analysis_jobs::file_analysis_worker_fills_tech_metadata_from_ffprobe",
+    "mydia-library::analysis_jobs::file_analysis_records_hdr10_as_the_stored_base",
+    "mydia-library::analysis_jobs::apply_analysis_writes_once_and_never_charges_an_analyzed_row",
+    "mydia-library::analysis_jobs::ensure_codec_info_analyzes_a_never_analyzed_file_on_play",
+]
+notes = "FileAnalyzer (ffprobe, HDR10+ frame probe, DV), Library.apply_analysis/repair_file_metadata/reset_analysis_state and the repair lane are ported. Missing (Phase 3): files on s3:// roots are skipped (left un-analyzed, no attempt charged) until storage backends land. Deviations: the UpgradeFinalize enqueue after a successful analysis is skipped (Phase 4, upgrades); non-UTF-8 ffprobe output is decoded lossily where Elixir reinterprets it as latin1."
 
 [[entry]]
 id = "job:Mydia.Jobs.HdrBackfill"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::analysis_jobs::hdr_backfill_reprobes_legacy_rows_stamps_them_and_reschedules",
+    "mydia-library::analysis_jobs::the_feature_registers_analysis_workers_and_cron",
+]
+notes = "Batch re-probe, stamping and the 5 s self-reschedule (unique across suspended/available/scheduled/retryable for 300 s) are ported; the boot enqueue is mydia_library::analysis::enqueue_hdr_backfill, called from the library Feature's after_start. Missing (Phase 3): rows on s3:// roots are skipped until storage backends land."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportRun"
