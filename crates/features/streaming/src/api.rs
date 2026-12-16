@@ -213,7 +213,8 @@ async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Me
         return remux_failure(StatusCode::INTERNAL_SERVER_ERROR, "Streaming not available");
     };
     let preferred = candidates::preferred_audio(state, p, file).await;
-    let audio_index = audio::select(file, Some(&preferred), None, &[], false);
+    let (configured, prefer_default) = audio::configured(&state.config.current());
+    let audio_index = audio::select(file, Some(&preferred), None, &configured, prefer_default);
     let transcode_audio = audio_index.is_some_and(|index| needs_aac(file, index));
     let sessions = state.services.get::<DirectSessions>();
     if let Some(sessions) = &sessions

@@ -225,3 +225,19 @@ fn choose<'a>(
         .or_else(|| candidates.first().copied())
         .unwrap_or(audio[0])
 }
+
+/// `AudioTrackSelector.configured/0`: the operator's
+/// `streaming.audio_language` and `streaming.prefer_default_audio_track`.
+pub fn configured(config: &mydia_config::Config) -> (Vec<String>, bool) {
+    use serde_json::Value;
+    let languages = match config.typed(&crate::settings::AUDIO_LANGUAGE) {
+        Some(Value::Array(items)) => items
+            .into_iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let prefer_default =
+        config.typed(&crate::settings::PREFER_DEFAULT_AUDIO_TRACK) == Some(Value::Bool(true));
+    (languages, prefer_default)
+}

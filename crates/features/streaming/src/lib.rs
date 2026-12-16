@@ -24,12 +24,14 @@ use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use utoipa::OpenApi as _;
 
 use crate::direct::DirectSessions;
+use crate::hls::hwaccel::{HwAccel, ProbeConfig};
 
 /// The `streaming` slice, mounted at `/api/v1/streaming` (`POST /stream-link`).
 /// Legacy routes: the Elixir `/api/v1/stream/...` routes. Browser routes: the
 /// Flutter web player at `/player` and stream links at
 /// `/stream/{token}/{filename}`. Provides the [`DirectSessions`] tracker and
-/// runs its reaper; `settings()` registers its setting definitions.
+/// runs its reaper, and the [`HwAccel`] service, whose hardware and tonemap
+/// probe `start` spawns; `settings()` registers its setting definitions.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StreamingFeature;
 
@@ -66,12 +68,16 @@ impl Feature for StreamingFeature {
         services.insert(Arc::new(DirectSessions::new(
             ctx.db.clone(),
             ctx.clock.clone(),
-        )))
+        )))?;
+        services.insert(Arc::new(HwAccel::new()))
     }
 
     fn start(&self, state: &AppState) {
         if let Some(sessions) = state.services.get::<DirectSessions>() {
             sessions.spawn_reaper();
+        }
+        if let Some(hwaccel) = state.services.get::<HwAccel>() {
+            hwaccel.spawn_probe(ProbeConfig::from_config(&state.config.current()));
         }
     }
 
