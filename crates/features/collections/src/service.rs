@@ -217,7 +217,12 @@ impl Collections {
             let first = u64::try_from(first).unwrap_or(u64::MAX);
             let after = u64::try_from(after).unwrap_or(u64::MAX);
             return self
-                .smart_ids(Some(p), row.smart_rules.as_deref(), Some(first), Some(after))
+                .smart_ids(
+                    Some(p),
+                    row.smart_rules.as_deref(),
+                    Some(first),
+                    Some(after),
+                )
                 .await;
         }
         self.visible_members(p, id, first, after).await

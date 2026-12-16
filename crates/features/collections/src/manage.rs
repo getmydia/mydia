@@ -267,7 +267,11 @@ impl Collections {
             exclusive: false,
         };
         changeset(&mut row, &attrs, true)?;
-        let saved = row.into_active_model().reset_all().insert(self.db.conn()).await?;
+        let saved = row
+            .into_active_model()
+            .reset_all()
+            .insert(self.db.conn())
+            .await?;
         self.view(p, saved).await
     }
 
@@ -278,7 +282,10 @@ impl Collections {
         p: &Principal,
         id: Uuid,
     ) -> Result<collections::Model, CollectionsError> {
-        let row = self.visible(p, id).await?.ok_or(CollectionsError::NotFound)?;
+        let row = self
+            .visible(p, id)
+            .await?
+            .ok_or(CollectionsError::NotFound)?;
         if row.user_id.0 != p.user_id {
             return Err(CollectionsError::Unauthorized);
         }
@@ -369,7 +376,10 @@ impl Collections {
         p: &Principal,
         id: Uuid,
     ) -> Result<collections::Model, CollectionsError> {
-        let row = self.visible(p, id).await?.ok_or(CollectionsError::NotFound)?;
+        let row = self
+            .visible(p, id)
+            .await?
+            .ok_or(CollectionsError::NotFound)?;
         if row.user_id.0 != p.user_id {
             return Err(CollectionsError::Unauthorized);
         }

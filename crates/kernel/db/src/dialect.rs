@@ -41,7 +41,10 @@ pub fn json_number(backend: Backend, column: impl Into<SimpleExpr>, path: &[&str
         Backend::Sqlite => json_text(backend, column, path),
         Backend::Postgres => Expr::cust_with_exprs(
             "(($1::jsonb #>> $2)::numeric)",
-            [column.into(), Expr::Constant(Value::from(postgres_path(path)))],
+            [
+                column.into(),
+                Expr::Constant(Value::from(postgres_path(path))),
+            ],
         ),
     }
 }

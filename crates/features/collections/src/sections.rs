@@ -99,7 +99,10 @@ fn pinned_categories(rows: &[collections::Model]) -> Vec<String> {
 impl Collections {
     /// `list_pinned_sections/1`: the viewer's own pinned collections by
     /// `pinned_position`, then name.
-    async fn pinned_rows(&self, p: &Principal) -> Result<Vec<collections::Model>, CollectionsError> {
+    async fn pinned_rows(
+        &self,
+        p: &Principal,
+    ) -> Result<Vec<collections::Model>, CollectionsError> {
         Ok(collections::Entity::find()
             .filter(collections::Column::UserId.eq(DbUuid(p.user_id)))
             .filter(collections::Column::PinnedPosition.is_not_null())
@@ -133,7 +136,10 @@ impl Collections {
             return Ok(self.library.visible_item_ids(p, &ids).await?.len() as u64);
         }
         match rules::compile_text(row.smart_rules.as_deref().unwrap_or("{}"), self.clock.now()) {
-            Ok(c) => Ok(self.library.count_filtered(Some(p), &c.predicate, None).await?),
+            Ok(c) => Ok(self
+                .library
+                .count_filtered(Some(p), &c.predicate, None)
+                .await?),
             Err(_) => Ok(0),
         }
     }
@@ -149,7 +155,10 @@ impl Collections {
         let now = self.clock.now();
         Ok(SectionClaims {
             categories: pinned_categories(&exclusive),
-            predicates: exclusive.iter().filter_map(|r| exclusion(&r.r#type, r.smart_rules.as_deref(), now)).collect(),
+            predicates: exclusive
+                .iter()
+                .filter_map(|r| exclusion(&r.r#type, r.smart_rules.as_deref(), now))
+                .collect(),
         })
     }
 
@@ -174,7 +183,10 @@ impl Collections {
         exclusive: bool,
         sidebar_icon: Option<Option<String>>,
     ) -> Result<CollectionView, CollectionsError> {
-        let row = self.visible(p, id).await?.ok_or(CollectionsError::NotFound)?;
+        let row = self
+            .visible(p, id)
+            .await?
+            .ok_or(CollectionsError::NotFound)?;
         if row.r#type != "smart" {
             return Err(CollectionsError::NotSmart);
         }
@@ -186,7 +198,8 @@ impl Collections {
             .max()
             .unwrap_or(-1)
             + 1;
-        let eligible = exclusion(&row.r#type, row.smart_rules.as_deref(), self.clock.now()).is_some();
+        let eligible =
+            exclusion(&row.r#type, row.smart_rules.as_deref(), self.clock.now()).is_some();
         let row = self.owned(p, id).await?;
         let attrs = CollectionAttrs {
             pinned_position: Some(Some(next)),
@@ -220,7 +233,8 @@ impl Collections {
         exclusive: bool,
     ) -> Result<CollectionView, CollectionsError> {
         let row = self.owned(p, id).await?;
-        let eligible = exclusion(&row.r#type, row.smart_rules.as_deref(), self.clock.now()).is_some();
+        let eligible =
+            exclusion(&row.r#type, row.smart_rules.as_deref(), self.clock.now()).is_some();
         let attrs = CollectionAttrs {
             name: Some(name),
             sidebar_icon: Some(sidebar_icon),
@@ -277,13 +291,17 @@ impl Collections {
         p: &Principal,
         id: Uuid,
     ) -> Result<(CollectionView, Option<ItemPredicate>), CollectionsError> {
-        let row = self.visible(p, id).await?.ok_or(CollectionsError::NotFound)?;
+        let row = self
+            .visible(p, id)
+            .await?
+            .ok_or(CollectionsError::NotFound)?;
         if row.r#type != "smart" {
             return Err(CollectionsError::NotFound);
         }
-        let predicate = rules::compile_text(row.smart_rules.as_deref().unwrap_or("{}"), self.clock.now())
-            .ok()
-            .map(|c| c.predicate);
+        let predicate =
+            rules::compile_text(row.smart_rules.as_deref().unwrap_or("{}"), self.clock.now())
+                .ok()
+                .map(|c| c.predicate);
         Ok((self.view(p, row).await?, predicate))
     }
 

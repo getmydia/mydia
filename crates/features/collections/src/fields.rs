@@ -63,7 +63,14 @@ pub fn definitions() -> Vec<FieldDef> {
         step: 0.1,
     });
     vec![
-        def("type", "Type", "Basic", "enum", &["eq", "in", "not_in"], true),
+        def(
+            "type",
+            "Type",
+            "Basic",
+            "enum",
+            &["eq", "in", "not_in"],
+            true,
+        ),
         def(
             "category",
             "Category",
@@ -80,7 +87,14 @@ pub fn definitions() -> Vec<FieldDef> {
             &["eq", "gt", "gte", "lt", "lte", "between"],
             false,
         ),
-        def("title", "Title", "Basic", "text", &["eq", "contains"], false),
+        def(
+            "title",
+            "Title",
+            "Basic",
+            "text",
+            &["eq", "contains"],
+            false,
+        ),
         def("monitored", "Monitored", "Basic", "boolean", &["eq"], true),
         rating,
         def(
@@ -173,7 +187,10 @@ pub fn supported_condition(condition: &Value) -> bool {
             .is_some_and(|v| chrono::DateTime::parse_from_rfc3339(v).is_ok());
     }
     // `to_string(&1) == operator` never holds for a non-string operator.
-    match (field.and_then(Value::as_str), operator.and_then(Value::as_str)) {
+    match (
+        field.and_then(Value::as_str),
+        operator.and_then(Value::as_str),
+    ) {
         (Some(f), Some(op)) => supported_operator(f, op),
         _ => false,
     }

@@ -57,7 +57,12 @@ fn genre(
     }
 }
 
-fn series(key: &'static str, name: &'static str, description: &'static str, status: &str) -> Preset {
+fn series(
+    key: &'static str,
+    name: &'static str,
+    description: &'static str,
+    status: &str,
+) -> Preset {
     Preset {
         key,
         name,

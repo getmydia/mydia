@@ -233,7 +233,9 @@ fn field_value_type_error(
     let in_set = |set: &[&str]| field_in(Some(field_v), set);
 
     if is_op("within_last") && !in_set(DATE_FIELDS) {
-        return Some(format!("{prefix}: within_last is only valid on date fields"));
+        return Some(format!(
+            "{prefix}: within_last is only valid on date fields"
+        ));
     }
     if is_op("within_last") {
         return positive_integer(value).is_none().then(|| {

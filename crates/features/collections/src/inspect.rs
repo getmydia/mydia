@@ -53,7 +53,11 @@ pub fn inspect(v: &Value) -> String {
             format!(
                 "%{{{}}}",
                 map.iter()
-                    .map(|(k, v)| format!("{} => {}", inspect(&Value::String(k.clone())), inspect(v)))
+                    .map(|(k, v)| format!(
+                        "{} => {}",
+                        inspect(&Value::String(k.clone())),
+                        inspect(v)
+                    ))
                     .collect::<Vec<_>>()
                     .join(", ")
             )

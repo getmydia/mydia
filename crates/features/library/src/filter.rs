@@ -14,8 +14,8 @@ use mydia_db::dialect::{json_number, json_text};
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::sea_query::{Expr, ExprTrait as _, Func, Order, SimpleExpr};
 use sea_orm::{
-    ColumnTrait as _, Condition, EntityTrait as _, PaginatorTrait as _, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, QueryTrait as _, Select, Value,
+    ColumnTrait as _, Condition, EntityTrait as _, PaginatorTrait as _, QueryFilter as _,
+    QueryOrder as _, QuerySelect as _, QueryTrait as _, Select, Value,
 };
 use uuid::Uuid;
 
@@ -215,7 +215,8 @@ pub fn exclude(backend: Backend, predicate: &ItemPredicate) -> Condition {
         .column(media_items::Column::Id)
         .filter(condition(backend, predicate))
         .into_query();
-    Condition::all().add(Expr::col((media_items::Entity, media_items::Column::Id)).not_in_subquery(matched))
+    Condition::all()
+        .add(Expr::col((media_items::Entity, media_items::Column::Id)).not_in_subquery(matched))
 }
 
 /// `category IS NULL OR category NOT IN (names)` (Elixir's
@@ -234,7 +235,11 @@ pub fn exclude_categories(names: &[String]) -> Option<Condition> {
     )
 }
 
-fn base(backend: Backend, p: Option<&Principal>, predicate: &ItemPredicate) -> Select<media_items::Entity> {
+fn base(
+    backend: Backend,
+    p: Option<&Principal>,
+    predicate: &ItemPredicate,
+) -> Select<media_items::Entity> {
     let select = media_items::Entity::find().filter(condition(backend, predicate));
     match p {
         Some(p) => scope::restrict(select, p),
@@ -260,7 +265,9 @@ impl Library {
                 ItemSort::Title => col(media_items::Column::Title),
                 ItemSort::Year => col(media_items::Column::Year),
                 ItemSort::InsertedAt => col(media_items::Column::InsertedAt),
-                ItemSort::MetaNumber(key) => field_expr(backend, &ItemField::MetaNumber(key.clone())),
+                ItemSort::MetaNumber(key) => {
+                    field_expr(backend, &ItemField::MetaNumber(key.clone()))
+                }
             };
             select = select.order_by(key, order);
         }
@@ -308,4 +315,3 @@ impl Library {
             .collect())
     }
 }
-

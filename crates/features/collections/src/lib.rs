@@ -1,5 +1,6 @@
 //! The `collections` feature slice. See `AGENTS.md` for what it owns.
 
+mod api;
 pub mod entities;
 mod favorites;
 pub mod fields;
@@ -16,22 +17,33 @@ pub mod smart_space;
 
 use std::sync::Arc;
 
+use axum::Router;
+use mydia_http::AppState;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{Feature, ProvideCtx};
 use mydia_library::Library;
 use mydia_library::hooks::{FavoriteState, SearchExtras, SectionExclusions};
+use utoipa::OpenApi as _;
 
 pub use service::{CollectionView, Collections, CollectionsError};
 
-/// The `collections` slice, mounted at `/api/v1/collections`. No routes yet;
-/// it serves the player GraphQL fields and the library's favorite and search
-/// hooks.
+/// The `collections` slice, mounted at `/api/v1/collections`: collections,
+/// smart collections and sidebar sections, the player GraphQL fields and the
+/// library's favorite, search and section-exclusion hooks.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct CollectionsFeature;
 
 impl Feature for CollectionsFeature {
     fn name(&self) -> &'static str {
         "collections"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        api::Doc::openapi()
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
