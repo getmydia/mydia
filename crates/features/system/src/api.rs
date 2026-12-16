@@ -13,12 +13,18 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use mydia_http::auth::{AdminUser, AtLeast, CurrentUser};
 use mydia_http::{ApiError, AppState};
+use mydia_jobs::{JobState, Jobs};
 use serde::Deserialize;
 use utoipa::{IntoParams, OpenApi};
 
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
+use crate::changelog::{self, ChangelogEntry, ChangelogResponse};
 use crate::errors::{
     ErrorDetail, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
+};
+use crate::jobs_admin::{
+    ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, JobView, QueueStateCount,
+    WorkerCountsView,
 };
 use crate::stats::{DayPlays, PlaybackStats, RecentPlay};
 use crate::status::{Adapter, Counts, DatabaseStatus, Status, SystemInfo};
@@ -35,6 +41,12 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/errors/{id}/unresolve", post(unresolve_error))
         .route("/errors/{id}/mute", post(mute_error))
         .route("/errors/{id}/unmute", post(unmute_error))
+        .route("/jobs", get(list_jobs))
+        .route("/jobs/{id}", get(get_job))
+        .route("/jobs/{id}/retry", post(retry_job))
+        .route("/jobs/{id}/cancel", post(cancel_job))
+        .route("/jobs/{id}/discard", post(discard_job))
+        .route("/changelog", get(list_changelog))
 }
 
 #[derive(OpenApi)]
@@ -49,7 +61,13 @@ pub(crate) fn routes() -> Router<AppState> {
         unresolve_error,
         mute_error,
         unmute_error,
-        delete_error
+        delete_error,
+        list_jobs,
+        get_job,
+        retry_job,
+        cancel_job,
+        discard_job,
+        list_changelog
     ),
     components(schemas(
         ActivityPage,
@@ -68,7 +86,15 @@ pub(crate) fn routes() -> Router<AppState> {
         ErrorSummary,
         ErrorOccurrenceView,
         ErrorPage,
-        ErrorDetail
+        ErrorDetail,
+        JobErrorView,
+        JobView,
+        QueueStateCount,
+        ExecutingJobView,
+        WorkerCountsView,
+        JobListResponse,
+        ChangelogEntry,
+        ChangelogResponse
     )),
     tags((name = "system", description = "Activity feed, error tracker, jobs, changelog and server status"))
 )]
@@ -392,4 +418,181 @@ pub(crate) async fn delete_error(
     let system = System::new(state.db.clone(), state.clock.clone());
     system.delete_error(id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Query parameters for listing background jobs.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct JobListParams {
+    /// Filter by worker module name (e.g. `Mydia.Jobs.EventCleanup`).
+    worker: Option<String>,
+    /// Filter by Oban job state (`available`, `scheduled`, `executing`, `retryable`, `completed`, `discarded`, `cancelled`, `suspended`).
+    state: Option<String>,
+    /// Page size (default 20, max 100).
+    limit: Option<u64>,
+    /// Rows to skip (default 0).
+    offset: Option<u64>,
+}
+
+/// Lists background jobs with queue counts, executing jobs, and worker stats.
+#[utoipa::path(
+    get,
+    path = "/jobs",
+    operation_id = "system_list_jobs",
+    tag = "system",
+    params(JobListParams),
+    responses(
+        (status = 200, description = "Background jobs and queue counts", body = JobListResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Invalid filter")
+    )
+)]
+pub(crate) async fn list_jobs(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Query(params): Query<JobListParams>,
+) -> Result<Json<JobListResponse>, ApiError> {
+    let job_state = match params.state.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(raw) => Some(
+            JobState::parse(raw)
+                .ok_or_else(|| SystemError::Invalid(format!("invalid job state: {raw}")))?,
+        ),
+    };
+    let filter = JobListFilter {
+        worker: params.worker,
+        state: job_state,
+        limit: params.limit.unwrap_or(20),
+        offset: params.offset.unwrap_or(0).min(i64::MAX.unsigned_abs()),
+    };
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    Ok(Json(system.list_jobs(jobs.as_deref(), &filter).await?))
+}
+
+/// Returns a single background job by ID.
+#[utoipa::path(
+    get,
+    path = "/jobs/{id}",
+    operation_id = "system_get_job",
+    tag = "system",
+    params(("id" = i64, Path, description = "Oban job ID")),
+    responses(
+        (status = 200, description = "Job details", body = JobView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Job not found")
+    )
+)]
+pub(crate) async fn get_job(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<JobView>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    Ok(Json(system.get_job(jobs.as_deref(), id).await?))
+}
+
+/// Retries a scheduled, retryable, discarded, cancelled or suspended job immediately.
+#[utoipa::path(
+    post,
+    path = "/jobs/{id}/retry",
+    operation_id = "system_retry_job",
+    tag = "system",
+    params(("id" = i64, Path, description = "Oban job ID")),
+    responses(
+        (status = 200, description = "Job queued for retry", body = JobView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Job not found"),
+        (status = 409, description = "Job cannot be retried in its current state")
+    )
+)]
+pub(crate) async fn retry_job(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<JobView>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    Ok(Json(system.retry_job(jobs.as_deref(), id).await?))
+}
+
+/// Cancels a non-final job.
+#[utoipa::path(
+    post,
+    path = "/jobs/{id}/cancel",
+    operation_id = "system_cancel_job",
+    tag = "system",
+    params(("id" = i64, Path, description = "Oban job ID")),
+    responses(
+        (status = 200, description = "Job cancelled", body = JobView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Job not found"),
+        (status = 409, description = "Job is already finished")
+    )
+)]
+pub(crate) async fn cancel_job(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<JobView>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    Ok(Json(system.cancel_job(jobs.as_deref(), id).await?))
+}
+
+/// Discards an available, scheduled, retryable or suspended job.
+#[utoipa::path(
+    post,
+    path = "/jobs/{id}/discard",
+    operation_id = "system_discard_job",
+    tag = "system",
+    params(("id" = i64, Path, description = "Oban job ID")),
+    responses(
+        (status = 200, description = "Job discarded", body = JobView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Job not found"),
+        (status = 409, description = "Job cannot be discarded in its current state")
+    )
+)]
+pub(crate) async fn discard_job(
+    State(state): State<AppState>,
+    AtLeast(_): AdminUser,
+    Path(id): Path<i64>,
+) -> Result<Json<JobView>, ApiError> {
+    let system = System::new(state.db.clone(), state.clock.clone());
+    let jobs = state.services.get::<Jobs>();
+    Ok(Json(system.discard_job(jobs.as_deref(), id).await?))
+}
+
+/// Query parameters for bundled release notes.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ChangelogParams {
+    /// Last-seen version string; entries newer than this are marked `unseen: true`.
+    since: Option<String>,
+}
+
+/// Bundled release notes, newest first.
+#[utoipa::path(
+    get,
+    path = "/changelog",
+    operation_id = "system_list_changelog",
+    tag = "system",
+    params(ChangelogParams),
+    responses(
+        (status = 200, description = "Bundled release notes", body = ChangelogResponse),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn list_changelog(
+    CurrentUser(_): CurrentUser,
+    Query(params): Query<ChangelogParams>,
+) -> Json<ChangelogResponse> {
+    Json(changelog::entries(params.since.as_deref()))
 }
