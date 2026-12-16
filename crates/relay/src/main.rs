@@ -22,6 +22,7 @@ use mydia_relay::ops::rate_limit::RateLimiter;
 use mydia_relay::pairing::Pairing;
 use mydia_relay::player_logs::ReportBudget;
 use mydia_relay::proxy::tvdb_auth::TvdbAuth;
+use mydia_relay::update_check::releases::Releases;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app, db, register_jobs, serve};
 use tracing_subscriber::EnvFilter;
@@ -88,6 +89,7 @@ async fn main() {
         tvdb_auth,
         report_budget,
         notifier,
+        releases: Arc::new(Releases::new()),
     };
 
     // `TVDB.Auth` logs in as it starts; a failure stops the application.

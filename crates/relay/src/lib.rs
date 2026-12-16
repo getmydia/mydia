@@ -18,6 +18,7 @@ pub mod player_logs;
 pub mod proxy;
 pub mod state;
 pub mod subtitles;
+pub mod update_check;
 pub mod upstream;
 
 use std::future::Future;
@@ -53,6 +54,7 @@ pub fn api_routes() -> Router<AppState> {
         .merge(backup::routes())
         .merge(feedback::routes())
         .merge(crashes::routes())
+        .merge(update_check::routes())
     // Area routes (Tasks 13-21): `.merge(<area>::routes())`.
 }
 
@@ -102,6 +104,7 @@ pub fn register_jobs(state: &AppState, jobs: &mut Jobs) {
     proxy::tvdb::register_jobs(state, jobs);
     player_logs::sweeper::register_jobs(state, jobs);
     backup::sweeper::register_jobs(state, jobs);
+    update_check::register_jobs(state, jobs);
     // Area jobs (Tasks 18, 21): `<area>::register_jobs(state, jobs)`.
 }
 

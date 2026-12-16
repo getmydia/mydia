@@ -13,6 +13,7 @@ use crate::ops::rate_limit::RateLimiter;
 use crate::pairing::Pairing;
 use crate::player_logs::ReportBudget;
 use crate::proxy::tvdb_auth::TvdbAuth;
+use crate::update_check::releases::Releases;
 use crate::upstream::Upstreams;
 
 #[derive(Clone)]
@@ -33,4 +34,6 @@ pub struct AppState {
     pub report_budget: Arc<ReportBudget>,
     /// `MetadataRelay.Mailer`: how maintainer mail is sent.
     pub notifier: Arc<dyn Notifier>,
+    /// `MetadataRelay.UpdateCheck.Releases`.
+    pub releases: Arc<Releases>,
 }

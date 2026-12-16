@@ -39,7 +39,21 @@ evidence = [
 
 [[entry]]
 id = "job:releases_poller"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::update_check::register_jobs_schedules_the_releases_poller_hourly",
+    "mydia-relay::update_check::the_releases_poller_reads_github_as_soon_as_it_starts",
+    "mydia-relay::update_check::update_check_test__refresh_stores_the_parsed_answer",
+    "mydia-relay::update_check::update_check_test__refresh_keeps_the_previous_answer_when_github_fails",
+    "mydia-relay::update_check::refresh_keeps_the_previous_answer_for_a_body_that_is_not_a_list",
+    "mydia-relay::update_check::update_check_test__parse_considers_only_v_prefixed_server_releases_and_skips_drafts",
+    "mydia-relay::update_check::update_check_test__parse_a_stable_release_outranks_its_own_betas_for_a_beta_install",
+    "mydia-relay::update_check::update_check_test__parse_an_empty_list_knows_nothing",
+    "mydia-relay::update_check::parse_follows_the_generator_patterns_and_the_tag_regex",
+    "mydia-relay::update_check::parse_a_tag_that_is_not_a_string_makes_the_refresh_raise",
+    "mydia-relay::update_check::version_compare_matches_elixir",
+]
+notes = "The poller reads GitHub as it starts, then every hour, as the GenServer does; a test environment never polls. The Elixir release list is read with `per_page=50`, and the cache of one answer is a `RwLock` where Elixir uses `:persistent_term`."
 
 [[entry]]
 id = "job:report_budget_reset"
@@ -862,7 +876,21 @@ notes = "Chunk files are gzip with :zlib.gzip's header (level 6, OS byte 3) but 
 
 [[entry]]
 id = "route:POST /update-check"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::update_check::update_check_test__post_records_the_check_and_offers_the_newest_stable_release_to_a_stable_install",
+    "mydia-relay::update_check::update_check_test__post_offers_the_newest_release_of_any_kind_to_a_beta_install",
+    "mydia-relay::update_check::update_check_test__post_answers_with_nulls_while_no_release_is_known",
+    "mydia-relay::update_check::update_check_test__post_rejects_an_invalid_body_without_recording_it",
+    "mydia-relay::update_check::post_without_a_body_names_every_field",
+    "mydia-relay::update_check::post_answers_a_validated_check_when_the_write_fails",
+    "mydia-relay::update_check::update_check_test__record_keeps_one_row_per_install_per_week_holding_the_latest_check",
+    "mydia-relay::update_check::update_check_test__record_rejects_anything_that_is_not_the_documented_shape",
+    "mydia-relay::update_check::update_check_test__record_ignores_fields_it_does_not_know",
+    "mydia-relay::update_check::invalid_fields_come_in_changeset_error_order",
+    "mydia-relay::update_check::record_stores_the_week_as_the_monday_and_checked_at_to_the_second",
+    "mydia-relay::update_check::version_parse_matches_elixir",
+]
 
 [[entry]]
 id = "route:PUT /backup/v1/vaults/:id/slots/:slot"

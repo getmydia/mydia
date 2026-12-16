@@ -29,6 +29,7 @@ use mydia_relay::ops::rate_limit::RateLimiter;
 use mydia_relay::pairing::Pairing;
 use mydia_relay::player_logs::ReportBudget;
 use mydia_relay::proxy::tvdb_auth::TvdbAuth;
+use mydia_relay::update_check::releases::Releases;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app_with_api_routes, db};
 use tower::ServiceExt;
@@ -242,6 +243,7 @@ impl TestRelay {
             tvdb_auth,
             report_budget,
             notifier: notifier.clone(),
+            releases: Arc::new(Releases::new()),
         };
         let app = build_app_with_api_routes(state.clone(), routes);
         TestRelay {
