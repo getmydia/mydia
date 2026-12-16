@@ -897,6 +897,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/details/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Full metadata of a title (`tmdb:603`, `tvdb:81189`): cast, crew,
+         *     videos, seasons. Restricted callers get 404.
+         */
+        get: operations["metadata_get_details"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of a curated list, TMDB discover or a search, with the
+         *     caller's library and ignore status on each title.
+         */
+        get: operations["metadata_list_discover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** TMDB's genres for a media type, for the discover filters. */
+        get: operations["metadata_list_genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/ignores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's ignored titles. */
+        get: operations["metadata_list_ignores"];
+        put?: never;
+        /** Hides a title from the caller's discover browsing. Idempotent. */
+        post: operations["metadata_add_ignore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/metadata/ignores/{media_type}/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Brings an ignored title back. Idempotent. */
+        delete: operations["metadata_remove_ignore"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -1667,6 +1759,16 @@ export interface components {
             candidates: components["schemas"]["Candidate"][];
             metadata: components["schemas"]["StreamingMetadata"];
         };
+        /** @description A cast member (`CastMember`). */
+        CastMember: {
+            character?: string | null;
+            name?: string | null;
+            /** Format: int64 */
+            order?: number | null;
+            profile_path?: string | null;
+            /** Format: int64 */
+            tmdb_person_id?: number | null;
+        };
         /** @description What the pairing QR code carries (encoded as JSON by the page). */
         ClaimQr: {
             claim_code: string;
@@ -1752,6 +1854,13 @@ export interface components {
             /** @description The secret, shown once. */
             plain_key: string;
         };
+        /** @description A crew member (`CrewMember`). */
+        CrewMember: {
+            department?: string | null;
+            job?: string | null;
+            name?: string | null;
+            profile_path?: string | null;
+        };
         /** @description The dashboard's live state. */
         Dashboard: {
             /** @description Download jobs queued or transcoding. */
@@ -1813,6 +1922,41 @@ export interface components {
             revoked_at?: string | null;
         };
         /**
+         * @description What a discover page shows: a curated list, TMDB discover (any filter
+         *     set), or a search.
+         * @enum {string}
+         */
+        DiscoverCategory: "trending" | "popular" | "upcoming" | "now_playing" | "on_the_air" | "airing_today" | "discover" | "search";
+        /** @description One title, with what the caller's library and ignore list say about it. */
+        DiscoverItem: components["schemas"]["SearchResult"] & {
+            /** @description On the caller's ignore list. */
+            ignored: boolean;
+            /**
+             * Format: uuid
+             * @description The library item with this provider id and type, if any.
+             */
+            library_item_id?: string | null;
+        };
+        /** @description One page of discover results. */
+        DiscoverPage: {
+            /**
+             * @description The category answered: `discover` when any filter is set, `search`
+             *     with a query.
+             */
+            category: components["schemas"]["DiscoverCategory"];
+            media_type: components["schemas"]["MediaKind"];
+            /** Format: int32 */
+            page: number;
+            /** @description The caller has content restrictions, so remote titles are withheld. */
+            restricted: boolean;
+            results: components["schemas"]["DiscoverItem"][];
+            /**
+             * Format: int32
+             * @description Search answers one page (`total_pages` = `page`).
+             */
+            total_pages: number;
+        };
+        /**
          * @description One quality a client can download, with the state of its job if there is
          *     one.
          */
@@ -1847,6 +1991,14 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @description The ids of the other providers (`external_ids`). */
+        ExternalIds: {
+            imdb?: string | null;
+            /** Format: int64 */
+            tmdb?: number | null;
+            /** Format: int64 */
+            tvdb?: number | null;
+        };
         FeedStatus: {
             enabled: boolean;
         };
@@ -1859,6 +2011,12 @@ export interface components {
             categories: components["schemas"]["SettingsCategory"][];
             /** @description Stored rows of registered settings that cannot be used. */
             invalid: components["schemas"]["InvalidSetting"][];
+        };
+        /** @description A TMDB genre. */
+        Genre: {
+            /** Format: int64 */
+            id?: number | null;
+            name?: string | null;
         };
         /** @description Liveness probe response. */
         Health: {
@@ -1881,6 +2039,13 @@ export interface components {
             session_id: string;
             /** @description `terminated`, or `not_found` when there was no such session. */
             status: string;
+        };
+        /** @description One ignored title. */
+        IgnoredTitle: {
+            /** @description `movie` or `tv_show`. */
+            media_type: components["schemas"]["MediaKind"];
+            /** @description `tmdb:<id>` or `tvdb:<id>`. */
+            ref: string;
         };
         InvalidSetting: {
             /** Format: uuid */
@@ -2481,6 +2646,68 @@ export interface components {
             username: string;
         };
         /**
+         * @description Movie or TV show (`:movie | :tv_show`).
+         * @enum {string}
+         */
+        MediaKind: "movie" | "tv_show";
+        /** @description Full metadata of a movie or show (`MediaMetadata`, schema version 3). */
+        MediaMetadata: {
+            alternative_titles: string[];
+            backdrop_path?: string | null;
+            cast: components["schemas"]["CastMember"][];
+            /** Format: int64 */
+            collection_id?: number | null;
+            collection_name?: string | null;
+            content_rating?: string | null;
+            crew: components["schemas"]["CrewMember"][];
+            digital_release_date?: string | null;
+            episode_run_time?: number[] | null;
+            external_ids?: null | components["schemas"]["ExternalIds"];
+            first_air_date?: string | null;
+            genres: string[];
+            homepage?: string | null;
+            /** Format: int64 */
+            id?: number | null;
+            imdb_id?: string | null;
+            in_production?: boolean | null;
+            last_air_date?: string | null;
+            media_type: components["schemas"]["MediaKind"];
+            /** Format: int64 */
+            number_of_episodes?: number | null;
+            /** Format: int64 */
+            number_of_seasons?: number | null;
+            origin_country: string[];
+            original_language?: string | null;
+            original_title?: string | null;
+            overview?: string | null;
+            physical_release_date?: string | null;
+            /** Format: double */
+            popularity?: number | null;
+            poster_path?: string | null;
+            production_companies: string[];
+            production_countries: string[];
+            provider: components["schemas"]["Provider"];
+            provider_id: string;
+            recommended_tmdb_ids: number[];
+            release_date?: string | null;
+            /** Format: int64 */
+            runtime?: number | null;
+            /** Format: int32 */
+            schema_version: number;
+            seasons?: components["schemas"]["SeasonInfo"][] | null;
+            spoken_languages: string[];
+            status?: string | null;
+            tagline?: string | null;
+            title?: string | null;
+            videos: components["schemas"]["Video"][];
+            /** Format: double */
+            vote_average?: number | null;
+            /** Format: int64 */
+            vote_count?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /**
          * @description Why an episode is next (`NextEpisode.determine/3`).
          * @enum {string}
          */
@@ -2571,6 +2798,11 @@ export interface components {
             avatar_url?: string | null;
             display_name?: string | null;
         };
+        /**
+         * @description The provider that owns an id.
+         * @enum {string}
+         */
+        Provider: "tmdb" | "tvdb";
         /** @description One play. */
         RecentPlay: {
             /**
@@ -2614,6 +2846,49 @@ export interface components {
         };
         /** @enum {string} */
         ScopeBody: "library" | "player";
+        /** @description A search or list hit (`SearchResult`). */
+        SearchResult: {
+            backdrop_path?: string | null;
+            content_rating?: string | null;
+            first_air_date?: string | null;
+            genre_ids: number[];
+            /** Format: int64 */
+            id?: number | null;
+            imdb_id?: string | null;
+            media_type: components["schemas"]["MediaKind"];
+            name?: string | null;
+            origin_country: string[];
+            original_language?: string | null;
+            original_name?: string | null;
+            original_title?: string | null;
+            overview?: string | null;
+            /** Format: double */
+            popularity?: number | null;
+            poster_path?: string | null;
+            provider: components["schemas"]["Provider"];
+            provider_id: string;
+            release_date?: string | null;
+            title?: string | null;
+            /** Format: double */
+            vote_average?: number | null;
+            /** Format: int64 */
+            vote_count?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description One season in a show's season list (`SeasonInfo`). */
+        SeasonInfo: {
+            air_date?: string | null;
+            /** Format: int64 */
+            episode_count?: number | null;
+            name?: string | null;
+            overview?: string | null;
+            poster_path?: string | null;
+            /** Format: int64 */
+            season_number?: number | null;
+            /** Format: int64 */
+            tvdb_season_id?: number | null;
+        };
         SecondFactorResponse: {
             user: components["schemas"]["User"];
         };
@@ -2947,6 +3222,17 @@ export interface components {
             };
             role: components["schemas"]["Role"];
             username?: string | null;
+        };
+        /** @description A trailer or teaser (`Video`). */
+        Video: {
+            id?: string | null;
+            key?: string | null;
+            name?: string | null;
+            official?: boolean | null;
+            /** @description ISO 8601, as the provider sent it, when it parses. */
+            published_at?: string | null;
+            site?: string | null;
+            type?: string | null;
         };
     };
     responses: never;
@@ -5149,6 +5435,258 @@ export interface operations {
             };
             /** @description `{"error": ...}`: no such or hidden file, no thumbnails, or the file is gone */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_get_details: {
+        parameters: {
+            query?: {
+                /** @description `movie` (default) or `tv_show`. */
+                type?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Provider ref, `tmdb:<id>` or `tvdb:<id>` */
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaMetadata"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown title */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad ref */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_list_discover: {
+        parameters: {
+            query?: {
+                /** @description `movie` (default) or `tv_show`. */
+                type?: string;
+                /**
+                 * @description `trending` (default), `popular`, `upcoming`/`now_playing` (movies),
+                 *     `on_the_air`/`airing_today` (shows) or `discover`.
+                 */
+                category?: string;
+                /** @description A search query; wins over the category. */
+                q?: string;
+                /** @description Page (default 1). */
+                page?: string;
+                /** @description Comma-separated TMDB genre ids (all must match). */
+                genre?: string;
+                /** @description Original language (ISO 639-1). */
+                language?: string;
+                /** @description First release year (1900..2099). */
+                year_from?: string;
+                /** @description Last release year (1900..2099). */
+                year_to?: string;
+                /** @description Minimum TMDB rating (0..10). */
+                rating?: string;
+                /**
+                 * @description `popularity.desc` (default), `vote_average.desc`, or the type's date
+                 *     field (`primary_release_date` or `first_air_date`) `.desc`/`.asc`.
+                 */
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Results page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_list_genres: {
+        parameters: {
+            query?: {
+                /** @description `movie` (default) or `tv_show`. */
+                type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Genres */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Genre"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The metadata relay failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_list_ignores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ignored titles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IgnoredTitle"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_add_ignore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IgnoredTitle"];
+            };
+        };
+        responses: {
+            /** @description Ignored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad ref */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    metadata_remove_ignore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie` or `tv_show` */
+                media_type: components["schemas"]["MediaKind"];
+                /** @description Provider ref, `tmdb:<id>` or `tvdb:<id>` */
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No longer ignored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad media type or ref */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

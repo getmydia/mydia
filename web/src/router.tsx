@@ -12,6 +12,7 @@ import { Shell } from "./app/Shell";
 import { requireAuth } from "./app/auth";
 import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes";
 import { libraryRoutes } from "./features/library/routes";
+import { metadataRoutes } from "./features/metadata/routes";
 import { remoteAccessRoutes } from "./features/remote_access/routes";
 import { settingsRoutes } from "./features/settings/routes";
 import { streamingRoutes } from "./features/streaming/routes";
@@ -44,6 +45,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     authed.addChildren([
       ...accountsAuthedRoutes(authed),
       ...libraryRoutes(authed),
+      ...metadataRoutes(authed),
       ...remoteAccessRoutes(authed),
       ...settingsRoutes(authed),
       ...streamingRoutes(authed),

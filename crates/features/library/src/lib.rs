@@ -14,6 +14,7 @@ pub mod hooks;
 pub mod ics;
 mod items;
 mod legacy;
+mod library_status;
 pub mod listing;
 mod ranking;
 pub mod scope;
@@ -21,13 +22,16 @@ pub mod search;
 mod service;
 pub mod settings;
 pub mod subtitle_subject;
+mod trending;
 mod trickplay;
 pub mod watch;
 
 pub use edits::ItemUpdated;
 pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
 pub use items::poster_url;
+pub use library_status::LibraryStatus;
 pub use service::{GeneratedMediaBase, Library, LibraryError};
+pub use trending::TrendingError;
 pub use trickplay::{FileTitle, Trickplay};
 
 use axum::Router;

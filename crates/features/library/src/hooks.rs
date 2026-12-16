@@ -7,6 +7,7 @@
 //! - `streaming` implements [`WatchState`] and [`MediaPreferences`].
 //! - `subtitles` implements [`SubtitleTracks`].
 //! - `collections` implements [`FavoriteState`] and [`SearchExtras`].
+//! - `metadata` implements [`CuratedLists`].
 //! - `settings`, which owns `library_paths`, implements
 //!   [`LibraryPathDirectory`].
 //!
@@ -254,4 +255,34 @@ pub trait SearchExtras: Send + Sync {
         query: &Normalized,
         limit: u64,
     ) -> Result<Option<SearchSection>, String>;
+}
+
+/// A TMDB curated list the trending ranking walks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CuratedListKind {
+    Trending,
+    Popular,
+}
+
+/// One page of a curated list: its TMDB ids in list order (an id that is
+/// not an integer is left out) and the list's page count, when known.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CuratedPage {
+    pub tmdb_ids: Vec<i64>,
+    pub total_pages: Option<u32>,
+}
+
+/// The metadata relay's curated lists (`Metadata.fetch_curated_list/2`),
+/// provided by `metadata`, for `trendingInLibrary`
+/// ([`crate::Library::trending_in_library`]). Without a hook the ranking
+/// fails, as Elixir's does when the relay is unreachable.
+#[async_trait]
+pub trait CuratedLists: Send + Sync {
+    /// Page `page` (from 1) of `list` for `kind` (`movie` or `tv_show`).
+    async fn page(
+        &self,
+        list: CuratedListKind,
+        kind: &str,
+        page: u32,
+    ) -> Result<CuratedPage, String>;
 }

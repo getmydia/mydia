@@ -3378,11 +3378,26 @@ dependencies = [
 name = "mydia-metadata"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "axum",
  "chrono",
+ "mydia-config",
+ "mydia-core",
  "mydia-db",
+ "mydia-events",
  "mydia-http",
+ "mydia-library",
+ "mydia-net",
  "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "tokio",
+ "tower",
+ "tracing",
+ "unicode-normalization",
+ "url",
+ "utoipa",
  "uuid",
 ]
 

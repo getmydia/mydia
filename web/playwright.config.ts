@@ -18,9 +18,11 @@ async function freePort(): Promise<number> {
 // port and DB once and hand them down through the environment.
 if (!process.env.MYDIA_E2E_PORT) {
   process.env.MYDIA_E2E_PORT = String(await freePort());
+  process.env.MYDIA_E2E_RELAY_PORT = String(await freePort());
   process.env.MYDIA_E2E_DB = join(mkdtempSync(join(tmpdir(), "mydia-e2e-")), "mydia.db");
 }
 const port = process.env.MYDIA_E2E_PORT;
+const relayPort = process.env.MYDIA_E2E_RELAY_PORT;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -45,23 +47,32 @@ export default defineConfig({
     // Escape hatch for hosts where the downloaded browser cannot run (NixOS).
     launchOptions: { executablePath: process.env.MYDIA_E2E_CHROMIUM || undefined },
   },
-  webServer: {
-    // Serves the built `web/dist` embedded in the binary: run `pnpm build` first.
-    command: "cargo run -q -p mydia-server -- serve",
-    cwd: "..",
-    url: `http://127.0.0.1:${port}/api/v1/health`,
-    timeout: 300_000,
-    reuseExistingServer: false,
-    env: {
-      PORT: port,
-      HOST: "127.0.0.1",
-      DATABASE_PATH: process.env.MYDIA_E2E_DB ?? "",
-      GUARDIAN_SECRET_KEY: "e2e-secret-key-that-is-at-least-32-chars",
-      SECRET_KEY_BASE: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
-      // Server state (the p2p keypair, the relay cache) goes to the temp dir,
-      // never `priv/data` under the repo, and no p2p node reaches the network.
-      MYDIA_DATA_DIR: dirname(process.env.MYDIA_E2E_DB ?? tmpdir()),
-      ENABLE_REMOTE_ACCESS: "false",
+  webServer: [
+    {
+      // The metadata relay, answering recorded TMDB/TVDB fixtures.
+      command: `node e2e/fake-relay.mjs ${relayPort}`,
+      url: `http://127.0.0.1:${relayPort}/configuration`,
+      reuseExistingServer: false,
     },
-  },
+    {
+      // Serves the built `web/dist` embedded in the binary: run `pnpm build` first.
+      command: "cargo run -q -p mydia-server -- serve",
+      cwd: "..",
+      url: `http://127.0.0.1:${port}/api/v1/health`,
+      timeout: 300_000,
+      reuseExistingServer: false,
+      env: {
+        PORT: port,
+        HOST: "127.0.0.1",
+        DATABASE_PATH: process.env.MYDIA_E2E_DB ?? "",
+        GUARDIAN_SECRET_KEY: "e2e-secret-key-that-is-at-least-32-chars",
+        SECRET_KEY_BASE: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
+        // Server state (the p2p keypair, the relay cache) goes to the temp dir,
+        // never `priv/data` under the repo, and no p2p node reaches the network.
+        MYDIA_DATA_DIR: dirname(process.env.MYDIA_E2E_DB ?? tmpdir()),
+        ENABLE_REMOTE_ACCESS: "false",
+        METADATA_RELAY_URL: `http://127.0.0.1:${relayPort}`,
+      },
+    },
+  ],
 });

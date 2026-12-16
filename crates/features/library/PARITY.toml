@@ -1641,8 +1641,14 @@ evidence = [
 
 [[entry]]
 id = "gql:Query.trendingInLibrary"
-status = "wip"
-notes = "Phase 3 (metadata trending). Signed-in users only (as every non-public root field). An EPISODE request answers `[]`; any other type fails with Elixir's `Trending is unavailable right now` because there is no trending source until the `metadata` slice exists. `RecentlyAddedItem` trending fields are shaped as Elixir's but never populated."
+status = "verified"
+evidence = [
+    "mydia-library::graphql_discovery::trending_returns_elixir_error_text",
+    "mydia-library::graphql_discovery::trending_ranks_owned_titles_from_the_curated_lists",
+    "mydia-library::graphql_discovery::trending_fails_when_the_first_page_fails",
+    "mydia-metadata::relay::curated_hook_reads_trending_pages",
+]
+notes = "Lists come from the `CuratedLists` hook (`metadata`, TMDB trending then popular through the relay, cached 30 minutes). Without the hook every non-episode request fails with Elixir's `Trending is unavailable right now`."
 
 [[entry]]
 id = "gql:Query.tvShow"

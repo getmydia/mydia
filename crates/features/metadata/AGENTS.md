@@ -4,19 +4,41 @@ Feature slice `metadata` (package `mydia-metadata`), mounted at `/api/v1/metadat
 
 ## What it owns
 
-- Elixir contexts (`[contexts]` in `parity/slices.toml`): `metadata`. Individual modules, jobs, routes and config keys mapped to this slice are listed in `PARITY.toml`.
+- Elixir contexts (`[contexts]` in `parity/slices.toml`): `metadata` (`Mydia.Metadata`, the metadata-relay provider, its structs, cache and `ProviderIdRegistry`), plus `Mydia.Accounts.DiscoverIgnores` and the `/discover` LiveView. Individual modules, jobs, routes and config keys mapped to this slice are listed in `PARITY.toml`.
 - Tables (`table:` entries in `PARITY.toml`), one entity each in `src/entities/`: `discover_ignored_titles`.
+- Settings (`src/settings.rs`): `metadata.language` (`METADATA_LANGUAGE`, default `en-US`; `settings::language(&Config)` treats values outside 2..16 characters as unset). The relay URL is `METADATA_RELAY_URL` from the environment only (`settings::relay_url`, default `https://relay.mydia.dev`), as in Elixir.
 
-## Public API
+## Public service API
 
-None yet. `MetadataFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`Metadata` (`src/service.rs`): cheap to clone; `Metadata::new(db, clock, config)`, or `Metadata::from_state(&AppState)`, which returns the instance `provide` registered (one shared cache) and builds one otherwise. Every outbound call goes through `mydia_net::Client` (proxy rules of `Mydia.Net`) to the metadata relay, with Elixir's cache keys and TTLs in an in-process cache (`src/cache.rs`, `Clock`-based). Errors are `MetadataError` (`Classify`: `NotFound` 404, `InvalidRequest`/`InvalidConfig` 422, `Api`/`Network`/`Parse` 503, `Db` 500). No retries: a failure is returned at once and never cached.
+
+- `search(query, &SearchOptions) -> Vec<SearchResult>` (`search_cached/3`, 1 h): movies on TMDB; shows on TVDB unless `provider: Some(Provider::Tmdb)`.
+- `fetch(Ref, &FetchOptions) -> MediaMetadata` (`fetch_by_ref_cached/3`, 1 h): `Ref::tmdb(603)`/`Ref::tvdb(81189)`; TVDB answers are transformed to TMDB's shape (cast linked to TMDB people, videos and rating fallbacks), `season_order` picks the TVDB ordering. A TMDB ref without `media_type` is fetched as a movie unless the `ProviderIdRegistry` knows it is a show. `default_append_to_response(kind)` is the full-detail resource list.
+- `fetch_season(Ref, n, &SeasonOptions) -> SeasonData` (24 h; TVDB needs `tvdb_season_id`), `invalidate_season`, `tvdb_raw_seasons`, `available_orderings`, `tvdb_ordering_episodes`.
+- `fetch_images(Ref, &ImageOptions) -> ImagesResponse`, `fetch_collection(id, language)`, `fetch_recommendations(tmdb_id, kind, language) -> RecommendationPools` (TMDB only).
+- `trending(kind)`, `curated(CuratedList, kind, page) -> ResultsPage` (30 min), `discover(kind, &DiscoverOptions) -> ResultsPage` (15 min), `genres(kind)`, `watch_providers(kind, region)` (24 h).
+- `test_connection()`, `language()`, `relay_url()`, `clear_cache()`.
+- Ignore list (`src/ignores.rs`): `ignore(user, IgnoreKey)`, `unignore`, `ignored(user) -> HashSet<IgnoreKey>`; keys are `(media_type, Ref)` because TMDB numbers movies and shows separately.
+- `image_url::{image_url, poster, backdrop, profile, still}`: TMDB image URLs.
+
+Hooks it implements: `mydia_library::hooks::CuratedLists` on `Metadata` (TMDB trending and popular pages for the player GraphQL `trendingInLibrary`), registered in `provide` next to `Arc<Metadata>`. It depends on `library` only through `Library::library_status` (owned titles on the discover page) and that hook trait; `library` never depends on it.
+
+## REST (`src/api.rs`)
+
+All routes take `CurrentUser`. `GET /discover` (`type`, `category`, `q`, `page`, `genre`, `language`, `year_from`, `year_to`, `rating`, `sort`, parsed leniently like `DiscoverLive.UrlParams`; any filter makes it TMDB discover, `q` makes it a search) returns `DiscoverPage` with each title's `library_item_id` and `ignored`. `GET /genres`, `GET /details/{ref}`, `GET`/`POST /ignores`, `DELETE /ignores/{media_type}/{ref}`. A principal with content restrictions gets empty results (and 404 on details): Elixir's `RemoteFilter` is not ported, so the port fails closed.
+
+## SPA
+
+`web/src/features/metadata`: `/discover` (`DiscoverPage.tsx`, URL search in `discoverParams.ts`), in the sidebar after Home.
 
 ## Entities
 
-- Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs (UUIDs, timestamps, JSON maps, dates, floats, string arrays) and relations to other slices' tables removed. Keep new columns in the same style.
-- `unique` / `unique_key` attributes appear only where the column set is exactly a plain (not partial, not expression) unique index on both backends; `tests/entities.rs` checks this with `assert_unique_keys_are_indexes`. The generated `find_by_*`/`delete_by_*` helpers are only safe on such keys.
+- Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs and relations to other slices' tables removed. Keep new columns in the same style.
+- `unique` / `unique_key` attributes appear only where the column set is exactly a plain unique index on both backends; `tests/entities.rs` checks this with `assert_unique_keys_are_indexes`.
 
 ## Tests and ledger
 
-- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-metadata`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- No test reaches the network. `tests/common/mod.rs` runs `FakeRelay` on loopback, serving the recorded TMDB/TVDB answers in `tests/fixtures/relay/<path>.json` (`<path>@page<N>.json` for page N > 1, 404 otherwise), recording each request and able to fail a path. The e2e suite runs the same fixtures through `web/e2e/fake-relay.mjs` and points `METADATA_RELAY_URL` at it.
+- `tests/relay.rs` (the client: requests, parsing, caching, TVDB transform, the `CuratedLists` hook), `tests/api.rs` (REST, on every backend for the main case), `tests/ignores.rs`, `tests/entities.rs`; `cargo nextest run -p mydia-metadata` (Postgres when `MYDIA_TEST_POSTGRES_URL` is set). `web/src/features/metadata/DiscoverPage.test.tsx` and `web/e2e/discover.spec.ts` cover the page.
+- Jobs and crons (`MetadataRefresh`, `MetadataBackfill`, `AiringEpisodeRefresh`, `EpisodeFetch`, `ContentRatingFetch`, `ContentRatingAgeBackfill`) wait for the jobs kernel.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

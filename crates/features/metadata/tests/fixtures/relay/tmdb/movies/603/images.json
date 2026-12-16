@@ -1,0 +1,31 @@
+{
+ "id": 603,
+ "posters": [
+  {
+   "file_path": "/poster-en.jpg",
+   "width": 1000,
+   "height": 1500,
+   "aspect_ratio": 0.667,
+   "vote_average": 5.5,
+   "vote_count": 10,
+   "iso_639_1": "en"
+  }
+ ],
+ "backdrops": [
+  {
+   "file_path": "/backdrop.jpg",
+   "width": 3840,
+   "height": 2160,
+   "aspect_ratio": 1.778,
+   "iso_639_1": null
+  }
+ ],
+ "logos": [
+  {
+   "file_path": "/logo.png",
+   "width": 500,
+   "height": 200,
+   "iso_639_1": "en"
+  }
+ ]
+}
