@@ -32,6 +32,9 @@ use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::{FileRef, Library, PlayableFile};
 use mydia_subtitles::SubtitlesFeature;
 use mydia_subtitles::graphql::{SubtitlesMutation, SubtitlesQuery};
+use mydia_subtitles::health::Health;
+use mydia_subtitles::providers::Endpoints;
+use mydia_subtitles::search::SubtitleSearch;
 use serde_json::Value;
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -133,6 +136,39 @@ impl Reply {
     }
 }
 
+/// What a test changes about the environment.
+#[derive(Default)]
+pub struct Options {
+    /// Provider base URLs; by default every one is a closed local port, so
+    /// no test reaches the network.
+    pub endpoints: Option<Endpoints>,
+    /// The YAML configuration file's contents.
+    pub yaml: Option<String>,
+}
+
+/// Every provider at `base` (a [`serve`]d mock): `/os`, `/gestdown`,
+/// `/subdl`, `/subdl-dl`, `/relay`; relay retries without sleeping.
+pub fn endpoints_at(base: &str) -> Endpoints {
+    Endpoints {
+        opensubtitles: format!("{base}/os"),
+        gestdown: format!("{base}/gestdown"),
+        subdl: format!("{base}/subdl"),
+        subdl_download: format!("{base}/subdl-dl"),
+        relay: Some(format!("{base}/relay")),
+        backoff_scale: 0.0,
+    }
+}
+
+/// Serves `router` on a loopback port; the base URL.
+pub async fn serve(router: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, router).await.unwrap();
+    });
+    format!("http://{addr}")
+}
+
 pub struct Env {
     pub db: TestDb,
     pub state: AppState,
@@ -140,14 +176,29 @@ pub struct Env {
     pub fake: Arc<Fake>,
     pub dir: tempfile::TempDir,
     pub library: Uuid,
+    pub clock: Arc<FixedClock>,
+    _config_dir: tempfile::TempDir,
 }
 
 impl Env {
     pub async fn new(backend: Backend) -> Env {
+        Self::with(backend, Options::default()).await
+    }
+
+    pub async fn with(backend: Backend, options: Options) -> Env {
         let db = TestDb::migrated(backend).await;
         let dir = tempfile::tempdir().unwrap();
+        let config_dir = tempfile::tempdir().unwrap();
+        let config_file = match &options.yaml {
+            Some(yaml) => {
+                let path = config_dir.path().join("config.yml");
+                std::fs::write(&path, yaml).unwrap();
+                path
+            }
+            None => PathBuf::from("/nonexistent/mydia-config.yml"),
+        };
         let opts = LoadOptions {
-            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            config_file,
             env: HashMap::from([(
                 "SECRET_KEY_BASE".to_owned(),
                 "CuiGpJ9j+jd1Xb0aq51rBSKLxBYwqr3tvwvMyS2aXBUAlHRtSCT3/GX8fxFcV6UE".to_owned(),
@@ -160,6 +211,13 @@ impl Env {
         let fake = Arc::new(Fake::default());
         let mut services = ServicesBuilder::default();
         services.insert::<dyn Authenticator>(fake.clone()).unwrap();
+        let endpoints = options
+            .endpoints
+            .unwrap_or_else(|| endpoints_at("http://127.0.0.1:1"));
+        services.insert::<Endpoints>(Arc::new(endpoints)).unwrap();
+        services
+            .insert::<Health>(Arc::new(Health::default()))
+            .unwrap();
         services
             .insert::<dyn LibraryPathDirectory>(Arc::new(Roots(HashMap::from([(
                 library,
@@ -181,11 +239,12 @@ impl Env {
             db: db.db().clone(),
             events,
             config,
-            clock,
+            clock: clock.clone(),
             services: services.build(),
             settings: Arc::new(SettingsRegistry::default()),
         };
         let router = Router::new()
+            .nest("/api/v1/subtitles", SubtitlesFeature.routes())
             .merge(SubtitlesFeature.legacy_routes())
             .with_state(state.clone());
         let env = Env {
@@ -195,6 +254,8 @@ impl Env {
             fake,
             dir,
             library,
+            clock: clock.clone(),
+            _config_dir: config_dir,
         };
         env.sql(&[format!(
             "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
@@ -240,6 +301,121 @@ impl Env {
     /// The media token authenticates as `p`.
     pub fn issue_media_token(&self, p: &Principal) {
         *self.fake.media_user.lock().unwrap() = Some(p.user_id);
+    }
+
+    pub fn search(&self) -> SubtitleSearch {
+        SubtitleSearch::from_state(&self.state)
+    }
+
+    pub fn health(&self) -> Arc<Health> {
+        self.state.services.get::<Health>().unwrap()
+    }
+
+    /// A movie with external ids.
+    pub async fn movie_ids(&self, imdb: Option<&str>, tmdb: Option<i32>) -> Uuid {
+        let id = Uuid::new_v4();
+        let imdb = imdb.map_or("NULL".to_owned(), |v| format!("'{v}'"));
+        let tmdb = tmdb.map_or("NULL".to_owned(), |v| v.to_string());
+        self.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, category, imdb_id, tmdb_id, inserted_at, \
+             updated_at) VALUES ('{id}', 'movie', 'Film', 'movie', {imdb}, {tmdb}, '{TS}', '{TS}')"
+        )])
+        .await;
+        id
+    }
+
+    /// A show (`tvdb`) with one episode `s`x`e` and its file; the file id.
+    pub async fn episode_file(&self, tvdb: i32, s: i32, e: i32) -> Uuid {
+        let (show, episode, file) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let relative = format!("{file}/show.s01e02.mkv");
+        std::fs::create_dir_all(self.dir.path().join(file.to_string())).unwrap();
+        self.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, category, tvdb_id, inserted_at, \
+                 updated_at) VALUES ('{show}', 'tv_show', 'Show', 'tv', {tvdb}, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, \
+                 inserted_at, updated_at) VALUES ('{episode}', '{show}', {s}, {e}, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, episode_id, library_path_id, relative_path, \
+                 metadata, inserted_at, updated_at) \
+                 VALUES ('{file}', '{episode}', '{}', '{relative}', '{{}}', '{TS}', '{TS}')",
+                self.library
+            ),
+        ])
+        .await;
+        file
+    }
+
+    /// The file's `OpenSubtitles` hash row.
+    pub async fn media_hash(&self, file: Uuid, hash: &str, size: i64) {
+        self.sql(&[format!(
+            "INSERT INTO media_hashes (media_file_id, opensubtitles_hash, file_size, \
+             calculated_at) VALUES ('{file}', '{hash}', {size}, '{TS}')"
+        )])
+        .await;
+    }
+
+    /// A stored provider row; `extra` is `(column, SQL literal)` pairs.
+    pub async fn provider_row(
+        &self,
+        name: &str,
+        kind: &str,
+        priority: i32,
+        extra: &[(&str, &str)],
+    ) -> Uuid {
+        let id = Uuid::new_v4();
+        let cols: String = extra.iter().map(|(c, _)| [", ", c].concat()).collect();
+        let vals: String = extra.iter().map(|(_, v)| [", ", v].concat()).collect();
+        self.sql(&[format!(
+            "INSERT INTO subtitle_provider_configs (id, name, type, enabled, priority, vip_status, \
+             inserted_at, updated_at{cols}) VALUES ('{id}', '{name}', '{kind}', TRUE, {priority}, \
+             FALSE, '{TS}', '{TS}'{vals})"
+        )])
+        .await;
+        id
+    }
+
+    /// Sends a JSON request as `who` (cookie plus the CSRF header).
+    pub async fn send(
+        &self,
+        method: &str,
+        uri: &str,
+        who: Option<&Principal>,
+        body: Option<Value>,
+    ) -> Reply {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("x-mydia-csrf", "1");
+        if let Some(p) = who {
+            req = req.header("cookie", format!("mydia_session={}", p.user_id));
+        }
+        let body = match body {
+            Some(v) => {
+                req = req.header("content-type", "application/json");
+                Body::from(v.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec();
+        Reply {
+            status,
+            headers,
+            body,
+        }
     }
 
     pub async fn movie(&self, category: &str) -> Uuid {

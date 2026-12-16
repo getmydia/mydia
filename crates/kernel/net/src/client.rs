@@ -124,7 +124,10 @@ impl Client {
         Ok(url)
     }
 
-    pub(crate) async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, NetError> {
+    pub(crate) async fn send(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<reqwest::Response, NetError> {
         request
             .send()
             .await

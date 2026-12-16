@@ -1,14 +1,23 @@
 //! The `subtitles` feature slice. See `AGENTS.md` for what it owns.
 
 mod api;
+pub mod candidate;
+pub mod chain;
 pub mod delivery;
 pub mod entities;
 pub mod error;
 pub mod format;
 pub mod graphql;
+pub mod health;
 mod hooks_impl;
 pub mod image_track;
 pub mod offset;
+pub mod provider_configs;
+pub mod providers;
+mod providers_api;
+pub mod resync;
+pub mod scoring;
+pub mod search;
 mod session;
 pub mod track_settings;
 pub mod tracks;
@@ -60,15 +69,26 @@ impl Subtitles {
     }
 }
 
-/// The `subtitles` slice, mounted at `/api/v1/subtitles` (no routes there).
-/// Legacy routes: `/api/player/v1/subtitles/...`. Provides the library's
-/// [`SubtitleTracks`] hook.
+/// The `subtitles` slice, mounted at `/api/v1/subtitles` (the provider
+/// configurations). Legacy routes: `/api/player/v1/subtitles/...`. Provides
+/// the library's [`SubtitleTracks`] hook. [`search::SubtitleSearch`] reads
+/// the provider base URLs ([`providers::Endpoints`]) and circuit breaker
+/// ([`health::Health`]) from the services when a test registers them, else
+/// the real URLs and the process-wide breaker.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SubtitlesFeature;
 
 impl Feature for SubtitlesFeature {
     fn name(&self) -> &'static str {
         "subtitles"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        providers_api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        providers_api::Doc::openapi()
     }
 
     fn legacy_routes(&self) -> Router<AppState> {

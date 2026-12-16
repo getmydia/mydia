@@ -31,6 +31,9 @@ pub enum SubtitlesError {
     /// A value was refused; the text is shown to the caller as is.
     #[error("{0}")]
     Invalid(String),
+    /// Something else is missing; the text is shown to the caller as is.
+    #[error("{0}")]
+    NotFound(String),
     /// A database statement failed.
     #[error("database: {0}")]
     Db(#[from] DbErr),
@@ -51,9 +54,10 @@ impl Classify for SubtitlesError {
             Self::UnsupportedFormat(_) | Self::ImageSubtitle | Self::Invalid(_) => {
                 ErrorKind::Invalid
             }
-            Self::SubtitleNotFound | Self::FileNotFound | Self::MediaFileNotFound => {
-                ErrorKind::NotFound
-            }
+            Self::SubtitleNotFound
+            | Self::FileNotFound
+            | Self::MediaFileNotFound
+            | Self::NotFound(_) => ErrorKind::NotFound,
             Self::Unauthorized => ErrorKind::Forbidden,
             Self::Extraction(_) | Self::Db(_) | Self::Io(_) => ErrorKind::Internal,
         }
