@@ -1,7 +1,8 @@
 //! `/api/v1/plugins` and `/plugins/{slug}/app` through the full app on every
 //! backend: auth, lifecycle, settings/ceilings, logs, sources, page sessions,
-//! frame-token page calls, CORS/CSP hardening and OpenAPI shape.
+//! frame-token page calls, CORS/CSP hardening and `OpenAPI` shape.
 #![allow(
+    clippy::expect_used,
     clippy::unwrap_used,
     clippy::panic,
     clippy::too_many_lines,
