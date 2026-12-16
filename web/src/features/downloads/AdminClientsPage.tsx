@@ -1,0 +1,965 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useState } from "react";
+import { useT } from "../../i18n";
+import { ApiFailure, type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { Icon } from "../system/icons";
+import {
+  type ClientConfigInput,
+  type ClientSummary,
+  type ClientType,
+  type ClientView,
+  clientQuery,
+  clientsQuery,
+  createClient,
+  deleteClient,
+  downloadsKeys,
+  refreshClients,
+  testClient,
+  updateClient,
+} from "./api";
+import {
+  externalProviderLabel,
+  healthBadgeClass,
+  healthDetails,
+  healthLabel,
+} from "./format";
+import type { Translate } from "./format";
+
+const RUNTIME_PREFIX = "runtime::download_client::";
+
+const CLIENT_TYPES: { value: ClientType; label: string }[] = [
+  { value: "qbittorrent", label: "qBittorrent" },
+  { value: "transmission", label: "Transmission" },
+  { value: "rqbit", label: "rqbit" },
+  { value: "rtorrent", label: "rTorrent" },
+  { value: "blackhole", label: "Blackhole" },
+  { value: "sabnzbd", label: "SABnzbd" },
+  { value: "nzbget", label: "NZBGet" },
+  { value: "debrid", label: "Debrid" },
+];
+
+const CATEGORY_TYPES: ClientType[] = ["qbittorrent", "transmission", "rtorrent", "sabnzbd", "nzbget"];
+const PRIORITY_PROFILE_TYPES: ClientType[] = CATEGORY_TYPES;
+const EXTERNAL_TORRENT_TYPES: ClientType[] = ["qbittorrent", "transmission", "rqbit"];
+const DEBRID_PROVIDERS = [
+  ["real_debrid", "Real-Debrid"],
+  ["all_debrid", "AllDebrid"],
+  ["premiumize", "Premiumize"],
+  ["tor_box", "TorBox"],
+] as const;
+
+const DEFAULT_PORTS: Partial<Record<ClientType, string>> = {
+  qbittorrent: "8080",
+  transmission: "9091",
+  rqbit: "3030",
+  rtorrent: "80",
+  sabnzbd: "8080",
+  nzbget: "6789",
+};
+
+const PRIORITY_TIERS = [
+  ["verylow", "Very Low"],
+  ["low", "Low"],
+  ["normal", "Normal"],
+  ["high", "High"],
+  ["veryhigh", "Very High"],
+] as const;
+
+const PRIORITY_PLACEHOLDERS: Partial<Record<ClientType, Record<string, string>>> = {
+  sabnzbd: { verylow: "-100", low: "-1", normal: "0", high: "1", veryhigh: "2" },
+  nzbget: { verylow: "-100", low: "-50", normal: "0", high: "50", veryhigh: "100" },
+  transmission: { verylow: "-1", low: "-1", normal: "0", high: "1", veryhigh: "1" },
+  rtorrent: { verylow: "0", low: "1", normal: "2", high: "3", veryhigh: "3" },
+};
+
+const CATEGORY_KEYS = [
+  ["movie", "Movies"],
+  ["tv", "TV Shows"],
+  ["music", "Music"],
+] as const;
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function isRuntime(client: ClientSummary): boolean {
+  return (
+    (client as ClientSummary & { runtime?: boolean }).runtime === true ||
+    client.id.startsWith(RUNTIME_PREFIX)
+  );
+}
+
+function endpointLabel(client: ClientSummary): string {
+  const rawSettings = (client as ClientSummary & { connection_settings?: unknown }).connection_settings;
+  if (client.type === "blackhole") {
+    const watch = asRecord(rawSettings).watch_folder;
+    return typeof watch === "string" && watch ? watch : "Blackhole";
+  }
+  if (client.type === "debrid") {
+    const provider = externalProviderLabel(asRecord(rawSettings).provider);
+    return provider || "Debrid";
+  }
+  return `${client.use_ssl ? "https" : "http"}://${client.host ?? ""}:${client.port ?? ""}`;
+}
+
+function errorText(e: unknown, fallback: string): string {
+  return e instanceof ApiFailure && e.message ? e.message : fallback;
+}
+
+export function AdminClientsPage() {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const clients = useQuery(clientsQuery());
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [editing, setEditing] = useState<string | "new" | null>(null);
+  const [deleting, setDeleting] = useState<ClientSummary | null>(null);
+
+  useEffect(() => {
+    document.title = `${t("Configuration - Download Clients")} · Mydia`;
+  }, [t]);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: downloadsKeys.clients() });
+
+  const refreshAll = useMutation({
+    mutationFn: refreshClients,
+    onSuccess: (message) => {
+      setFlash({ kind: "info", text: message ? t(message) : t("Refreshed") });
+      void refresh();
+    },
+    onError: (e) => setFlash({ kind: "error", text: errorText(e, t("Failed to refresh download clients")) }),
+  });
+
+  const toggle = useMutation({
+    mutationFn: (client: ClientSummary) => updateClient(client.id, { enabled: !client.enabled }),
+    onSuccess: (_, client) => {
+      setFlash({
+        kind: "info",
+        text: client.enabled
+          ? t("Download client disabled")
+          : t("Download client enabled"),
+      });
+      void refresh();
+    },
+    onError: (e) => setFlash({ kind: "error", text: errorText(e, t("Failed to save download client")) }),
+  });
+
+  const test = useMutation({
+    mutationFn: (client: ClientSummary) => testClient(client.id),
+    onSuccess: (health) => {
+      if (health.status === "healthy") {
+        const details = healthDetails(health);
+        setFlash({ kind: "info", text: connectionSuccessMessage(t, details) });
+      } else {
+        setFlash({
+          kind: "error",
+          text: t("Connection failed: %{error}", {
+            error: health.error || healthLabel(t, health),
+          }),
+        });
+      }
+      void refresh();
+    },
+    onError: (e, client) => {
+      setFlash({
+        kind: "error",
+        text: t("Failed to test download client: %{reason}", {
+          reason: errorText(e, client.name),
+        }),
+      });
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: (client: ClientSummary) => deleteClient(client.id),
+    onSuccess: () => {
+      setFlash({ kind: "info", text: t("Download client deleted successfully") });
+      setDeleting(null);
+      void refresh();
+    },
+    onError: (e, client) => {
+      setFlash({
+        kind: "error",
+        text: t("Failed to delete download client: %{reason}", {
+          reason: errorText(e, client.name),
+        }),
+      });
+      setDeleting(null);
+      void refresh();
+    },
+  });
+
+  const editTip = t("Cannot edit runtime-configured clients");
+  const deleteTip = t("Cannot delete runtime-configured clients");
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">{t("Download Clients")}</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            id="refresh-download-clients"
+            className="btn btn-sm btn-ghost"
+            disabled={refreshAll.isPending}
+            onClick={() => refreshAll.mutate()}
+          >
+            <Icon name="arrow-path" className="h-4 w-4" />
+            {t("Refresh")}
+          </button>
+          <button
+            type="button"
+            id="new-download-client"
+            className="btn btn-sm btn-primary"
+            onClick={() => setEditing("new")}
+          >
+            <Icon name="plus-circle" className="h-4 w-4" />
+            {t("New")}
+          </button>
+        </div>
+      </div>
+
+      <FlashBanner flash={flash} />
+
+      {clients.isLoading && <p className="text-base-content/60">{t("Loading…")}</p>}
+
+      {clients.isError && (
+        <div role="alert" className="alert alert-error">
+          <span>{t("Failed to load download clients")}</span>
+          <button type="button" className="btn btn-sm" onClick={() => void clients.refetch()}>
+            {t("Retry")}
+          </button>
+        </div>
+      )}
+
+      {clients.data && clients.data.length === 0 && (
+        <div id="download-clients-empty" className="py-10 text-center text-base-content/70">
+          {t("No download clients configured yet. Add qBittorrent or Transmission to get started.")}
+        </div>
+      )}
+
+      {clients.data && clients.data.length > 0 && (
+        <ul id="download-clients" className="divide-y divide-base-300 rounded-box bg-base-200">
+          {clients.data.map((client) => {
+            const runtime = isRuntime(client);
+            const health = client.health;
+            const details = healthDetails(health);
+            const version = typeof details.version === "string" ? details.version : null;
+            return (
+              <li
+                key={client.id}
+                id={`download-client-${client.id}`}
+                className="flex flex-wrap items-center justify-between gap-3 p-4"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 font-semibold">
+                    <span id={`download-client-name-${client.id}`}>{client.name}</span>
+                    {runtime && (
+                      <span
+                        className="badge badge-primary badge-xs gap-1"
+                        title={t("Configured via environment variables (read-only)")}
+                      >
+                        <Icon name="shield-exclamation" className="h-3 w-3" />
+                        ENV
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono text-sm text-base-content/70">{endpointLabel(client)}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <span className="badge badge-outline badge-sm">{client.type}</span>
+                    <span
+                      className="badge badge-outline badge-sm"
+                      title={t("Grabs go to the enabled client with the lowest priority")}
+                    >
+                      {t("Priority %{priority}", { priority: client.priority })}
+                    </span>
+                    <span className={`badge badge-sm ${client.enabled ? "badge-success" : "badge-ghost"}`}>
+                      {client.enabled ? t("Enabled") : t("Disabled")}
+                    </span>
+                    <span
+                      className={`badge badge-sm ${healthBadgeClass(health.status)}`}
+                      title={
+                        health.status === "unhealthy" && health.error
+                          ? health.error
+                          : version
+                            ? t("Version: %{version}", { version })
+                            : undefined
+                      }
+                    >
+                      {healthLabel(t, health)}
+                    </span>
+                    {health.status === "unhealthy" && health.error && (
+                      <span className="text-xs text-error">{health.error}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    id={`test-download-client-${client.id}`}
+                    className="btn btn-ghost btn-sm"
+                    disabled={test.isPending}
+                    onClick={() => test.mutate(client)}
+                  >
+                    {t("Test connection")}
+                  </button>
+                  <span title={runtime ? editTip : undefined}>
+                    <button
+                      type="button"
+                      id={`toggle-download-client-${client.id}`}
+                      className="btn btn-ghost btn-sm"
+                      disabled={runtime || toggle.isPending}
+                      onClick={() => toggle.mutate(client)}
+                    >
+                      {client.enabled ? t("Disable") : t("Enable")}
+                    </button>
+                  </span>
+                  <span title={runtime ? editTip : undefined}>
+                    <button
+                      type="button"
+                      id={`edit-download-client-${client.id}`}
+                      className="btn btn-ghost btn-sm"
+                      disabled={runtime}
+                      onClick={() => setEditing(client.id)}
+                    >
+                      {t("Edit")}
+                    </button>
+                  </span>
+                  <span title={runtime ? deleteTip : undefined}>
+                    <button
+                      type="button"
+                      id={`delete-download-client-${client.id}`}
+                      className="btn btn-ghost btn-sm text-error"
+                      disabled={runtime}
+                      onClick={() => setDeleting(client)}
+                    >
+                      {t("Delete")}
+                    </button>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {clients.data && clients.data.length > 0 && (
+        <p id="download-clients-seeding-note" className="text-sm text-base-content/70">
+          {t(
+            "When Mydia grabs a release from a tracker with seeding rules, qBittorrent receives the minimum ratio and seed time, and Transmission the minimum ratio. rTorrent and rqbit receive nothing. On every torrent client, Remove After Import waits until the tracker's rules are met.",
+          )}
+        </p>
+      )}
+
+      {editing !== null && (
+        <ClientModal
+          clientId={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setFlash({ kind: "info", text: t("Download client saved successfully") });
+            void refresh();
+          }}
+        />
+      )}
+
+      {deleting && (
+        <Modal
+          id="delete-download-client-modal"
+          title={t("Delete '%{name}'?", { name: deleting.name })}
+          onClose={() => setDeleting(null)}
+        >
+          <div className="modal-action">
+            <button type="button" className="btn btn-ghost" id="cancel-delete-download-client" onClick={() => setDeleting(null)}>
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-error"
+              id="confirm-delete-download-client"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(deleting)}
+            >
+              {t("Delete client")}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function connectionSuccessMessage(t: Translate, details: Record<string, unknown>): string {
+  if (typeof details.version === "string") {
+    return t("Connection successful! Version: %{version}", { version: details.version });
+  }
+  if (typeof details.rpc_version === "string") {
+    return t("Connection successful! RPC Version: %{version}", { version: details.rpc_version });
+  }
+  return t("Connection successful! Connected");
+}
+
+function ClientModal({
+  clientId,
+  onClose,
+  onSaved,
+}: {
+  clientId: string | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useT();
+  const detail = useQuery({ ...clientQuery(clientId ?? ""), enabled: clientId !== null });
+  if (clientId !== null && !detail.data) {
+    return (
+      <Modal
+        id="download-client-modal"
+        title={t("Edit Download Client")}
+        subtitle={t("Update client settings")}
+        onClose={onClose}
+      >
+        {detail.isError ? (
+          <div role="alert" className="alert alert-error">
+            <span>{t("Failed to load download client")}</span>
+          </div>
+        ) : (
+          <p className="text-base-content/60">{t("Loading…")}</p>
+        )}
+      </Modal>
+    );
+  }
+  return (
+    <ClientForm
+      key={clientId ?? "new"}
+      existing={detail.data ?? null}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
+  );
+}
+
+function ClientForm({
+  existing,
+  onClose,
+  onSaved,
+}: {
+  existing: ClientView | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const t = useT();
+  const existingSettings = asRecord(existing?.connection_settings);
+  const existingCategories = asRecord(existing?.categories);
+  const existingProfile = asRecord(existing?.priority_profile);
+  const initialType = existing?.type ?? "qbittorrent";
+
+  const [name, setName] = useState(existing?.name ?? "");
+  const [type, setType] = useState<ClientType>(initialType);
+  const [enabled, setEnabled] = useState(existing?.enabled ?? true);
+  const [priority, setPriority] = useState(String(existing?.priority ?? 1));
+  const [host, setHost] = useState(existing?.host ?? "");
+  const [port, setPort] = useState(
+    existing?.port != null ? String(existing.port) : (DEFAULT_PORTS[initialType] ?? ""),
+  );
+  const [useSsl, setUseSsl] = useState(existing?.use_ssl ?? false);
+  const [urlBase, setUrlBase] = useState(existing?.url_base ?? "");
+  const [webUiUrl, setWebUiUrl] = useState(existing?.web_ui_url ?? "");
+  const [username, setUsername] = useState(existing?.username ?? "");
+  const [password, setPassword] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [downloadDirectory, setDownloadDirectory] = useState(existing?.download_directory ?? "");
+  const [removeCompleted, setRemoveCompleted] = useState(existing?.remove_completed ?? false);
+  const [externalTorrents, setExternalTorrents] = useState(existing?.external_torrents ?? "auto");
+  const [graceMinutes, setGraceMinutes] = useState(
+    String(existing?.incomplete_grace_minutes ?? (initialType === "debrid" ? 1440 : 60)),
+  );
+  const [watchFolder, setWatchFolder] = useState(String(existingSettings.watch_folder ?? ""));
+  const [completedFolder, setCompletedFolder] = useState(
+    String(existingSettings.completed_folder ?? ""),
+  );
+  const [useCategorySubfolders, setUseCategorySubfolders] = useState(
+    existingSettings.use_category_subfolders === true ||
+      existingSettings.use_category_subfolders === "true",
+  );
+  const [provider, setProvider] = useState(String(existingSettings.provider ?? "real_debrid"));
+  const [categories, setCategories] = useState<Record<string, string>>({
+    movie: String(existingCategories.movie ?? ""),
+    tv: String(existingCategories.tv ?? ""),
+    music: String(existingCategories.music ?? ""),
+  });
+  const [priorityProfile, setPriorityProfile] = useState<Record<string, string>>({
+    verylow: String(existingProfile.verylow ?? ""),
+    low: String(existingProfile.low ?? ""),
+    normal: String(existingProfile.normal ?? ""),
+    high: String(existingProfile.high ?? ""),
+    veryhigh: String(existingProfile.veryhigh ?? ""),
+  });
+  const [generalError, setGeneralError] = useState<string | null>(null);
+
+  const isNetwork = type !== "blackhole" && type !== "debrid";
+  const categoryCapable = CATEGORY_TYPES.includes(type);
+  const profileCapable = PRIORITY_PROFILE_TYPES.includes(type);
+  const externalCapable = EXTERNAL_TORRENT_TYPES.includes(type);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const settings: Record<string, unknown> = { ...existingSettings };
+      if (type === "blackhole") {
+        settings.watch_folder = watchFolder.trim();
+        settings.completed_folder = completedFolder.trim();
+        settings.use_category_subfolders = useCategorySubfolders;
+      } else if (type === "debrid") {
+        settings.provider = provider;
+      }
+      const cleanedCategories: Record<string, string> = {};
+      for (const [key, value] of Object.entries(categories)) {
+        if (value.trim()) cleanedCategories[key] = value.trim();
+      }
+      const cleanedProfile: Record<string, string> = {};
+      for (const [key, value] of Object.entries(priorityProfile)) {
+        if (value.trim()) cleanedProfile[key] = value.trim();
+      }
+      const parsedPriority = Number.parseInt(priority, 10);
+      const parsedPort = Number.parseInt(port, 10);
+      const parsedGrace = Number.parseInt(graceMinutes, 10);
+      const body: ClientConfigInput = {
+        name: name.trim(),
+        type,
+        enabled,
+        priority: Number.isFinite(parsedPriority) ? parsedPriority : 1,
+        ...(isNetwork
+          ? {
+              host: host.trim(),
+              port: Number.isFinite(parsedPort) ? parsedPort : undefined,
+              use_ssl: useSsl,
+              username: username.trim(),
+              url_base: urlBase.trim(),
+              web_ui_url: webUiUrl.trim(),
+              download_directory: downloadDirectory.trim(),
+            }
+          : {}),
+        ...(type === "debrid" ? { download_directory: downloadDirectory.trim() } : {}),
+        ...(password ? { password } : {}),
+        ...(apiKey ? { api_key: apiKey } : {}),
+        categories: categoryCapable ? cleanedCategories : {},
+        ...(categoryCapable ? { category: "" } : {}),
+        priority_profile: profileCapable ? cleanedProfile : {},
+        incomplete_grace_minutes: Number.isFinite(parsedGrace) ? parsedGrace : 60,
+        connection_settings: settings,
+        remove_completed: removeCompleted,
+        external_torrents: externalCapable ? externalTorrents : "auto",
+      };
+      return existing ? updateClient(existing.id, body) : createClient(body);
+    },
+    onSuccess: onSaved,
+    onError: (e) => {
+      setGeneralError(errorText(e, t("Failed to save download client")));
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setGeneralError(null);
+    if (!name.trim()) {
+      setGeneralError(t("name can't be blank"));
+      return;
+    }
+    if (isNetwork && !host.trim()) {
+      setGeneralError(t("host can't be blank"));
+      return;
+    }
+    if (isNetwork) {
+      const n = Number.parseInt(port, 10);
+      if (!Number.isFinite(n) || n < 1 || n > 65535) {
+        setGeneralError(t("port must be less than 65536 and greater than 0"));
+        return;
+      }
+    }
+    if (type === "blackhole" && (!watchFolder.trim() || !completedFolder.trim())) {
+      setGeneralError(t("connection_settings must include watch_folder and completed_folder"));
+      return;
+    }
+    if (type === "debrid" && !apiKey && !existing?.has_api_key) {
+      setGeneralError(t("api_key can't be blank"));
+      return;
+    }
+    const p = Number.parseInt(priority, 10);
+    if (Number.isFinite(p) && p <= 0) {
+      setGeneralError(t("priority must be greater than 0"));
+      return;
+    }
+    save.mutate();
+  };
+
+  const changeType = (next: ClientType) => {
+    const previousDefault = DEFAULT_PORTS[type];
+    setType(next);
+    if (next !== "blackhole" && next !== "debrid" && (!port || port === previousDefault)) {
+      setPort(DEFAULT_PORTS[next] ?? "");
+    }
+  };
+
+  const field = (
+    id: string,
+    label: string,
+    value: string,
+    setValue: (value: string) => void,
+    extra: Record<string, unknown> = {},
+  ) => (
+    <div>
+      <label htmlFor={id} className="label-text mb-1 block">
+        {label}
+      </label>
+      <input
+        id={id}
+        className="input input-bordered w-full"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        {...extra}
+      />
+    </div>
+  );
+
+  const placeholders = type === "qbittorrent" ? {} : (PRIORITY_PLACEHOLDERS[type] ?? {});
+
+  return (
+    <Modal
+      id="download-client-modal"
+      title={existing ? t("Edit Download Client") : t("Add Download Client")}
+      subtitle={existing ? t("Update client settings") : t("Configure a new download client")}
+      onClose={onClose}
+    >
+      {generalError && (
+        <div role="alert" className="alert alert-error mb-4">
+          <span>{generalError}</span>
+        </div>
+      )}
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {field("download-client-name", t("Name"), name, setName)}
+          <div>
+            <label htmlFor="download-client-type" className="label-text mb-1 block">
+              {t.pt("download client", "Type")}
+            </label>
+            <select
+              id="download-client-type"
+              className="select select-bordered w-full"
+              value={type}
+              onChange={(e) => changeType(e.target.value as ClientType)}
+            >
+              {CLIENT_TYPES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="download-client-priority" className="label-text mb-1 block">
+              {t("Priority")}
+            </label>
+            <input
+              id="download-client-priority"
+              type="number"
+              className="input input-bordered w-full"
+              value={priority}
+              onChange={(e) => setPriority(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-2">
+          <input
+            id="download-client-enabled"
+            type="checkbox"
+            className="toggle toggle-success toggle-sm"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />
+          <span className="label-text">{t("Enabled")}</span>
+        </label>
+
+        <div className="divider my-1" />
+
+        {isNetwork && (
+          <div className="space-y-3">
+            <h4 className="text-sm font-medium text-base-content/80">{t("Connection")}</h4>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {field("download-client-host", t("Host"), host, setHost, { placeholder: "localhost" })}
+              {field("download-client-port", t("Port"), port, setPort, { type: "number" })}
+              <label className="flex cursor-pointer items-center gap-2 pt-6">
+                <input
+                  id="download-client-ssl"
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={useSsl}
+                  onChange={(e) => setUseSsl(e.target.checked)}
+                />
+                <span className="label-text">{t("SSL")}</span>
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {field("download-client-username", t("Username"), username, setUsername, {
+                autoComplete: "off",
+              })}
+              {field("download-client-password", t("Password"), password, setPassword, {
+                type: "password",
+                autoComplete: "new-password",
+                placeholder: existing?.has_password ? t("Leave blank to keep") : undefined,
+              })}
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                {field("download-client-api-key", t("API Key"), apiKey, setApiKey, {
+                  type: "password",
+                  autoComplete: "new-password",
+                  placeholder: existing?.has_api_key ? t("Leave blank to keep") : undefined,
+                })}
+                {type === "sabnzbd" && (
+                  <p className="mt-1 text-xs text-base-content/60">
+                    {t("Config > General > API Key in SABnzbd, not the NZB Key")}
+                  </p>
+                )}
+              </div>
+              {field("download-client-url-base", t("URL Base"), urlBase, setUrlBase, {
+                placeholder: "/transmission/",
+              })}
+            </div>
+            <div>
+              <label htmlFor="download-client-web-ui-url" className="label-text mb-1 block">
+                {t("Web UI URL (optional)")}
+              </label>
+              <input
+                id="download-client-web-ui-url"
+                type="url"
+                className="input input-bordered w-full"
+                value={webUiUrl}
+                placeholder="https://qbittorrent.example.org"
+                onChange={(e) => setWebUiUrl(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-base-content/60">
+                {t("Address your browser uses to open this client. Leave blank to use host and port.")}
+              </p>
+            </div>
+            {field("download-client-download-directory", t("Download Directory"), downloadDirectory, setDownloadDirectory)}
+          </div>
+        )}
+
+        {type === "blackhole" && (
+          <div className="space-y-3">
+            <h4 className="text-sm font-medium text-base-content/80">{t("Folder Settings")}</h4>
+            <p className="text-xs text-base-content/60">
+              {t("Blackhole writes .torrent files to a watch folder for external processing.")}
+            </p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {field("download-client-watch-folder", t("Watch Folder"), watchFolder, setWatchFolder, {
+                placeholder: "/path/to/watch",
+              })}
+              {field(
+                "download-client-completed-folder",
+                t("Completed Folder"),
+                completedFolder,
+                setCompletedFolder,
+                { placeholder: "/path/to/completed" },
+              )}
+            </div>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                id="download-client-category-subfolders"
+                type="checkbox"
+                className="toggle toggle-primary toggle-sm"
+                checked={useCategorySubfolders}
+                onChange={(e) => setUseCategorySubfolders(e.target.checked)}
+              />
+              <span className="label-text">
+                {t("Category Subfolders")}
+                <span className="block text-xs text-base-content/50">{t("Create movies/tv subfolders")}</span>
+              </span>
+            </label>
+          </div>
+        )}
+
+        {type === "debrid" && (
+          <div className="space-y-3">
+            <h4 className="text-sm font-medium text-base-content/80">{t("Debrid Service")}</h4>
+            <p className="alert alert-info text-sm">
+              {t(
+                "Releases are submitted to your chosen provider and downloaded on their infrastructure. Your IP never participates in the swarm.",
+              )}
+            </p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label htmlFor="download-client-provider" className="label-text mb-1 block">
+                  {t("Provider")}
+                </label>
+                <select
+                  id="download-client-provider"
+                  className="select select-bordered w-full"
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value)}
+                >
+                  {DEBRID_PROVIDERS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {field("download-client-api-key", t("API Key"), apiKey, setApiKey, {
+                type: "password",
+                autoComplete: "new-password",
+                placeholder: existing?.has_api_key ? t("Leave blank to keep") : undefined,
+              })}
+            </div>
+            {field(
+              "download-client-download-directory",
+              t("Download Directory (optional)"),
+              downloadDirectory,
+              setDownloadDirectory,
+              { placeholder: "/data/debrid-downloads" },
+            )}
+            <p className="text-xs text-base-content/60">
+              {t(
+                "Where Mydia writes files pulled from the debrid provider before importing them into your library. Defaults to %{default_dir} when the standard %{data_dir} volume is mounted, otherwise the system temp directory. Override only if you need a specific filesystem (e.g., a faster disk or one with more headroom).",
+                { default_dir: "/data/debrid-downloads", data_dir: "/data" },
+              )}
+            </p>
+          </div>
+        )}
+
+        {categoryCapable && (
+          <div className="space-y-2" id="download-client-categories">
+            <h4 className="text-sm font-medium text-base-content/80">{t("Categories")}</h4>
+            {existing?.category &&
+              !existingCategories.movie &&
+              !existingCategories.tv &&
+              !existingCategories.music && (
+                <div className="alert alert-warning text-sm py-2">
+                  {t(
+                    "This client uses the legacy single category %{category} for all content types. Saving will migrate it to per-content-type categories below.",
+                    { category: existing.category },
+                  )}
+                </div>
+              )}
+            <p className="text-xs text-base-content/50">
+              {t("Optional. Routes downloads to the right client-side category by content type.")}
+            </p>
+            <p className="text-xs text-base-content/50">
+              {t("Leave blank to add torrents without a category.")}
+            </p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {CATEGORY_KEYS.map(([key, label]) => (
+                <div key={key}>
+                  <label htmlFor={`download-client-categories-${key}`} className="label-text mb-1 block">
+                    {t(label)}
+                  </label>
+                  <input
+                    id={`download-client-categories-${key}`}
+                    className="input input-bordered w-full"
+                    value={categories[key] ?? ""}
+                    onChange={(e) => setCategories({ ...categories, [key]: e.target.value })}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {externalCapable && (
+          <div className="space-y-2" id="download-client-external-torrents-section">
+            <label htmlFor="download-client-external-torrents" className="text-sm font-medium text-base-content/80">
+              {t("External torrents")}
+            </label>
+            <select
+              id="download-client-external-torrents"
+              className="select select-bordered w-full"
+              value={externalTorrents}
+              onChange={(e) => setExternalTorrents(e.target.value)}
+            >
+              <option value="auto">{t("Automatic (recommended)")}</option>
+              <option value="adopt">{t("Adopt any match")}</option>
+              {type !== "rqbit" && <option value="category_only">{t("Only my category")}</option>}
+              <option value="ignore">{t("Ignore")}</option>
+            </select>
+            <p className="text-xs text-base-content/60">
+              {t("Ignore never imports from this client. Use this for a client you manage yourself.")}
+            </p>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="download-client-grace-minutes" className="label-text mb-1 block">
+            {t("Stalled timeout (minutes)")}
+          </label>
+          <input
+            id="download-client-grace-minutes"
+            type="number"
+            min={1}
+            className="input input-bordered w-full"
+            value={graceMinutes}
+            onChange={(e) => setGraceMinutes(e.target.value)}
+          />
+        </div>
+
+        {profileCapable && (
+          <details className="collapse collapse-arrow bg-base-200" id="download-client-priority-profile">
+            <summary className="collapse-title text-sm font-medium">{t("Advanced: Priority profile")}</summary>
+            <div className="collapse-content space-y-2">
+              <p className="text-xs text-base-content/50">
+                {t(
+                  "Map each abstract priority tier to the value this client understands. Leave blank to use the adapter's built-in default (shown as placeholder).",
+                )}
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {PRIORITY_TIERS.map(([key, label]) => (
+                  <div key={key}>
+                    <label htmlFor={`download-client-priority-${key}`} className="label-text mb-1 block">
+                      {t(label)}
+                    </label>
+                    <input
+                      id={`download-client-priority-${key}`}
+                      className="input input-bordered w-full"
+                      placeholder={placeholders[key] ?? ""}
+                      value={priorityProfile[key] ?? ""}
+                      onChange={(e) =>
+                        setPriorityProfile({ ...priorityProfile, [key]: e.target.value })
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </details>
+        )}
+
+        <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-base-200 px-4 py-3">
+          <input
+            id="download-client-remove-completed"
+            type="checkbox"
+            className="toggle toggle-primary toggle-sm"
+            checked={removeCompleted}
+            onChange={(e) => setRemoveCompleted(e.target.checked)}
+          />
+          <span className="label-text">
+            {t("Remove After Import")}
+            <span className="block text-xs text-base-content/50">
+              {t(
+                "Remove downloads from the client after importing. Torrent clients that support seeding wait until the torrent is stopped or paused (seed ratio/time), then remove. Usenet and similar clients remove immediately.",
+              )}
+            </span>
+          </span>
+        </label>
+
+        <div className="modal-action">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            {t("Cancel")}
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+            {save.isPending ? t("Saving...") : existing ? t("Save Changes") : t("Add Client")}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

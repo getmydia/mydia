@@ -12,6 +12,7 @@ import { Shell } from "./app/Shell";
 import { requireAuth } from "./app/auth";
 import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes";
 import { collectionsRoutes } from "./features/collections/routes";
+import { downloadsRoutes } from "./features/downloads/routes";
 import { importListsRoutes } from "./features/import_lists/routes";
 import { indexersRoutes } from "./features/indexers/routes";
 import { libraryRoutes } from "./features/library/routes";
@@ -51,6 +52,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     authed.addChildren([
       ...accountsAuthedRoutes(authed),
       ...collectionsRoutes(authed),
+      ...downloadsRoutes(authed),
       ...importListsRoutes(authed),
       ...indexersRoutes(authed),
       ...libraryRoutes(authed),
