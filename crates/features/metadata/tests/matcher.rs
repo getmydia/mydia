@@ -1,0 +1,400 @@
+//! Two-backend tests for `BatchMatcher`, `MetadataMatcher`, `FileIngest` decision
+//! rules, and the `CandidateMatcher` seam invoked by `Library::scan::Scanner`.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    clippy::float_cmp,
+    reason = "test code"
+)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::routing::get;
+use common::{FakeRelay, config, now};
+use mydia_config::SettingsRegistry;
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_library::Library;
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, ScanRecord};
+use mydia_library::scan::{CandidateMatcher, OutstandingCandidate, Scanner};
+use mydia_metadata::{
+    AUTO_ACCEPT_THRESHOLD, BatchMatcher, IngestDecision, MatchError, MatchType, Metadata,
+    MetadataFeature, MetadataMatcher, Provider, decide_ingest, parse_candidate_path,
+};
+use serde_json::json;
+use uuid::Uuid;
+
+const TS: &str = "2026-08-18T21:01:36Z";
+
+#[derive(Default)]
+struct FakePaths {
+    paths: Mutex<Vec<LibraryPathData>>,
+}
+
+#[async_trait]
+impl LibraryPathDirectory for FakePaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(self.paths.lock().unwrap().clone())
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self
+            .paths
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned())
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(self
+            .paths
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|p| {
+                let id = Uuid::parse_str(&p.id).ok()?;
+                ids.contains(&id).then(|| (id, p.path.clone()))
+            })
+            .collect())
+    }
+
+    async fn record_scan(&self, _id: Uuid, _record: ScanRecord) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+fn lp(id: Uuid, path: &str, kind: &str, tv_source: Option<&str>) -> LibraryPathData {
+    LibraryPathData {
+        id: id.to_string(),
+        path: path.to_owned(),
+        r#type: kind.to_owned(),
+        monitored: true,
+        scan_interval: None,
+        last_scan_at: None,
+        auto_organize: false,
+        auto_import: true,
+        write_nfo: false,
+        auto_rename: false,
+        tv_metadata_source: tv_source.map(str::to_owned),
+    }
+}
+
+#[tokio::test]
+async fn batch_matcher_collapses_season_folder_to_one_relay_search() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let relay = FakeRelay::start().await;
+        let cfg = config(&test_db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+        let metadata = Metadata::new(test_db.db().clone(), clock.clone(), cfg);
+        let library = Library::new(test_db.db().clone(), clock, events);
+
+        let batch = BatchMatcher::new(MetadataMatcher::new(metadata, library));
+        let path_data = lp(Uuid::new_v4(), "/tv", "series", Some("tvdb"));
+
+        let candidates = vec![
+            OutstandingCandidate {
+                id: Uuid::new_v4(),
+                relative_path: "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E01.mkv".into(),
+                absolute_path: "/tv/Breaking Bad (2008)/Season 01/Breaking.Bad.S01E01.mkv".into(),
+                media_type: Some("tv_show".into()),
+            },
+            OutstandingCandidate {
+                id: Uuid::new_v4(),
+                relative_path: "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E02.mkv".into(),
+                absolute_path: "/tv/Breaking Bad (2008)/Season 01/Breaking.Bad.S01E02.mkv".into(),
+                media_type: Some("tv_show".into()),
+            },
+            OutstandingCandidate {
+                id: Uuid::new_v4(),
+                relative_path: "Breaking Bad (2008)/Season 01/Breaking.Bad.S01E03.mkv".into(),
+                absolute_path: "/tv/Breaking Bad (2008)/Season 01/Breaking.Bad.S01E03.mkv".into(),
+                media_type: Some("tv_show".into()),
+            },
+        ];
+
+        let results = batch
+            .match_candidates(&path_data, &candidates, Some(Provider::Tvdb))
+            .await;
+        assert_eq!(results.len(), 3);
+        assert_eq!(relay.hits("/tvdb/search").len(), 1);
+
+        let r0 = results[0].as_ref().unwrap();
+        let r1 = results[1].as_ref().unwrap();
+        let r2 = results[2].as_ref().unwrap();
+        assert_eq!(r0.provider_id, "81189");
+        assert_eq!(r0.provider_type, Provider::Tvdb);
+        assert!(r0.match_confidence >= AUTO_ACCEPT_THRESHOLD);
+        assert_eq!(r1.provider_id, "81189");
+        assert_eq!(r2.provider_id, "81189");
+        assert_eq!(r0.parsed.episodes, vec![1]);
+        assert_eq!(r1.parsed.episodes, vec![2]);
+        assert_eq!(r2.parsed.episodes, vec![3]);
+    }
+}
+
+#[tokio::test]
+async fn metadata_matcher_matches_local_items_first_and_checks_episode_confidence() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let relay = FakeRelay::start().await;
+        let cfg = config(&test_db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+        let metadata = Metadata::new(test_db.db().clone(), clock.clone(), cfg);
+        let library = Library::new(test_db.db().clone(), clock, events);
+
+        let movie_id = Uuid::new_v4();
+        let show_id = Uuid::new_v4();
+        let ep_id = Uuid::new_v4();
+
+        execute_all(
+            test_db.db(),
+            &[
+                &format!(
+                    "INSERT INTO media_items (id, type, title, year, tmdb_id, inserted_at, updated_at) \
+                     VALUES ('{movie_id}', 'movie', 'The Matrix', 1999, 603, '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO media_items (id, type, title, year, tvdb_id, inserted_at, updated_at) \
+                     VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 2008, 81189, '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, inserted_at, updated_at) \
+                     VALUES ('{ep_id}', '{show_id}', 1, 1, 'Pilot', '{TS}', '{TS}')"
+                ),
+            ],
+        )
+        .await;
+
+        let matcher = MetadataMatcher::new(metadata, library);
+
+        // Movie matches local DB with 0 relay calls.
+        let m = matcher
+            .match_file(
+                "/movies/The Matrix (1999)/The.Matrix.1999.mkv",
+                "/movies",
+                "movies",
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(m.from_local_db);
+        assert_eq!(m.provider_id, "603");
+        assert_eq!(m.provider_type, Provider::Tmdb);
+        assert_eq!(m.match_confidence, 0.95);
+
+        // TV episode present in DB -> 0.95 confidence.
+        let ep_ok = matcher
+            .match_file(
+                "/tv/Breaking Bad (2008)/Season 01/Breaking.Bad.S01E01.mkv",
+                "/tv",
+                "series",
+                Some(Provider::Tvdb),
+            )
+            .await
+            .unwrap();
+        assert!(ep_ok.from_local_db);
+        assert_eq!(ep_ok.provider_id, "81189");
+        assert_eq!(ep_ok.match_confidence, 0.95);
+
+        // TV episode missing from DB -> penalized to 0.6 (kept for review).
+        let ep_miss = matcher
+            .match_file(
+                "/tv/Breaking Bad (2008)/Season 01/Breaking.Bad.S01E99.mkv",
+                "/tv",
+                "series",
+                Some(Provider::Tvdb),
+            )
+            .await
+            .unwrap();
+        assert!(ep_miss.from_local_db);
+        assert_eq!(ep_miss.match_confidence, 0.6);
+
+        assert!(relay.seen().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn metadata_matcher_direct_id_lookup_and_cross_provider_fallback() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let relay = FakeRelay::start().await;
+        let cfg = config(&test_db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+        let metadata = Metadata::new(test_db.db().clone(), clock.clone(), cfg);
+        let library = Library::new(test_db.db().clone(), clock.clone(), events.clone());
+        let matcher = MetadataMatcher::new(metadata, library.clone());
+
+        let direct = matcher
+            .match_file(
+                "/movies/The Matrix (1999) [tmdb-603]/movie.mkv",
+                "/movies",
+                "movies",
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(direct.match_type, MatchType::DirectIdLookup);
+        assert_eq!(direct.provider_id, "603");
+        assert_eq!(direct.match_confidence, 0.99);
+        assert_eq!(relay.hits("/tmdb/movies/603").len(), 1);
+
+        // Custom loopback relay that returns empty on TVDB search and a match on TMDB TV search.
+        let app = Router::new()
+            .route(
+                "/tvdb/search",
+                get(|| async { axum::Json(json!({"data": []})) }),
+            )
+            .route(
+                "/tmdb/tv/search",
+                get(|| async {
+                    axum::Json(json!({
+                        "results": [{
+                            "id": 1396,
+                            "name": "Breaking Bad",
+                            "first_air_date": "2008-01-20",
+                            "popularity": 500.0
+                        }]
+                    }))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let custom_cfg = config(
+            &test_db,
+            None,
+            &[("METADATA_RELAY_URL", &format!("http://{addr}"))],
+        )
+        .await;
+        let fallback_meta = Metadata::new(test_db.db().clone(), clock, custom_cfg);
+        let fallback_matcher = MetadataMatcher::new(fallback_meta, library);
+
+        let fallback = fallback_matcher
+            .match_file(
+                "/tv/Breaking Bad (2008)/Season 01/Breaking.Bad.S01E01.mkv",
+                "/tv",
+                "series",
+                Some(Provider::Tvdb),
+            )
+            .await
+            .unwrap();
+        assert_eq!(fallback.provider_type, Provider::Tmdb);
+        assert_eq!(fallback.provider_id, "1396");
+        assert!(!fallback.from_local_db);
+
+        // Cross-provider TV match refuses unattended promotion.
+        assert_eq!(
+            decide_ingest(
+                &fallback.parsed,
+                &fallback,
+                Some(Provider::Tvdb),
+                AUTO_ACCEPT_THRESHOLD
+            ),
+            IngestDecision::Candidate
+        );
+        // Same match from local DB or matching library provider promotes.
+        let mut local_copy = fallback.clone();
+        local_copy.from_local_db = true;
+        assert_eq!(
+            decide_ingest(
+                &local_copy.parsed,
+                &local_copy,
+                Some(Provider::Tvdb),
+                AUTO_ACCEPT_THRESHOLD
+            ),
+            IngestDecision::Promote
+        );
+        // Extras stay in review.
+        let mut extra_parsed =
+            parse_candidate_path("/movies/The Matrix (1999)/sample.mkv", "/movies", "movies");
+        extra_parsed.is_sample = true;
+        assert_eq!(
+            decide_ingest(&extra_parsed, &direct, None, AUTO_ACCEPT_THRESHOLD),
+            IngestDecision::Candidate
+        );
+        // Unknown media type errors cleanly.
+        assert_eq!(
+            fallback_matcher
+                .match_file("/movies/1080p.mkv", "/movies", "movies", None)
+                .await
+                .unwrap_err(),
+            MatchError::UnknownMediaType
+        );
+    }
+}
+
+#[tokio::test]
+async fn candidate_matcher_seam_invoked_by_library_scanner() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let relay = FakeRelay::start().await;
+        let cfg = config(&test_db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+
+        let root = tempfile::tempdir().unwrap();
+        let movie_dir = root.path().join("The Matrix (1999)");
+        std::fs::create_dir_all(&movie_dir).unwrap();
+        std::fs::write(movie_dir.join("The.Matrix.1999.1080p.mkv"), b"video-bytes").unwrap();
+
+        let lib_id = Uuid::new_v4();
+        let root_str = root.path().display().to_string();
+        execute_all(
+            test_db.db(),
+            &[&format!(
+                "INSERT INTO library_paths (id, path, type, auto_import, inserted_at, updated_at) \
+                 VALUES ('{lib_id}', '{root_str}', 'movies', TRUE, '{TS}', '{TS}')"
+            )],
+        )
+        .await;
+
+        let paths = Arc::new(FakePaths::default());
+        let path_data = lp(lib_id, &root_str, "movies", None);
+        paths.paths.lock().unwrap().push(path_data.clone());
+
+        let mut services = ServicesBuilder::default();
+        services.insert::<dyn LibraryPathDirectory>(paths).unwrap();
+        MetadataFeature
+            .provide(
+                &ProvideCtx {
+                    db: test_db.db().clone(),
+                    events: events.clone(),
+                    clock: clock.clone(),
+                    config: cfg.clone(),
+                },
+                &mut services,
+            )
+            .unwrap();
+        let state = AppState {
+            db: test_db.db().clone(),
+            events,
+            config: cfg,
+            clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::default()),
+        };
+
+        assert!(state.services.get::<dyn CandidateMatcher>().is_some());
+        let scanner = Scanner::from_state(&state);
+        let summary = scanner.scan_library_path(&path_data).await.unwrap();
+        assert_eq!(summary.candidates, 1);
+        assert_eq!(summary.auto_linked, 0);
+        // Confirm Scanner invoked MetadataCandidateMatcher which queried the relay.
+        assert_eq!(relay.hits("/tmdb/movies/search").len(), 1);
+    }
+}

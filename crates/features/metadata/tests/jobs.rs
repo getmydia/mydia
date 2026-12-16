@@ -1,0 +1,685 @@
+//! Two-backend tests for metadata Oban workers, cron schedules, boot jobs,
+//! and provider/placeholder helpers on SQLite and Postgres.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    reason = "test code"
+)]
+
+mod common;
+
+use std::sync::Arc;
+
+use chrono::{Duration, NaiveDate, Utc};
+use common::{FakeRelay, config, now};
+use mydia_config::SettingsRegistry;
+use mydia_core::clock::{Clock, FixedClock};
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_jobs::{Engine, HistoryFilter, Job, JobState, Jobs, JobsConfig, Outcome, Worker};
+use mydia_library::Library;
+use mydia_library::scan::CandidateMatcher;
+use mydia_metadata::MetadataFeature;
+use mydia_metadata::jobs::{
+    AIRING_EPISODE_REFRESH, AiringEpisodeRefreshWorker, AiringScope, CONTENT_RATING_AGE_BACKFILL,
+    CONTENT_RATING_FETCH, ContentRatingAgeBackfillWorker, ContentRatingFetchWorker, EPISODE_FETCH,
+    EpisodeFetchWorker, METADATA_BACKFILL, METADATA_REFRESH, MetadataBackfillWorker,
+    MetadataRefreshWorker, due_airing_seasons, enqueue_episode_fetch, episode_fetch_pending,
+    placeholder,
+};
+use serde_json::json;
+use uuid::Uuid;
+
+const TS: &str = "2026-08-18T21:01:36Z";
+
+struct Env {
+    test_db: TestDb,
+    relay: FakeRelay,
+    state: AppState,
+    jobs: Arc<Jobs>,
+    clock: Arc<FixedClock>,
+}
+
+impl Env {
+    async fn new(backend: mydia_db::Backend) -> Self {
+        let test_db = TestDb::migrated(backend).await;
+        let relay = FakeRelay::start().await;
+        let config = config(&test_db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(64);
+        let jobs = Arc::new(Jobs::new(test_db.db().clone(), clock.clone()));
+        let mut services = ServicesBuilder::default();
+        services.insert(jobs.clone()).unwrap();
+        MetadataFeature
+            .provide(
+                &ProvideCtx {
+                    db: test_db.db().clone(),
+                    events: events.clone(),
+                    clock: clock.clone(),
+                    config: config.clone(),
+                },
+                &mut services,
+            )
+            .unwrap();
+        let state = AppState {
+            db: test_db.db().clone(),
+            events,
+            config,
+            clock: clock.clone(),
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::default()),
+        };
+        Self {
+            test_db,
+            relay,
+            state,
+            jobs,
+            clock,
+        }
+    }
+
+    async fn sql(&self, statements: &[String]) {
+        let refs: Vec<&str> = statements.iter().map(String::as_str).collect();
+        execute_all(self.test_db.db(), &refs).await;
+    }
+
+    fn library(&self) -> Library {
+        Library::from_state(&self.state)
+    }
+
+    fn metadata(&self) -> mydia_metadata::Metadata {
+        mydia_metadata::Metadata::from_state(&self.state)
+    }
+}
+
+fn dummy_job(worker: &str, args: serde_json::Value, meta: serde_json::Value) -> Job {
+    let t = now();
+    Job {
+        id: 1,
+        state: JobState::Executing,
+        queue: "media".to_owned(),
+        worker: worker.to_owned(),
+        args,
+        meta,
+        tags: Vec::new(),
+        attempt: 1,
+        max_attempts: 3,
+        priority: 0,
+        attempted_by: Vec::new(),
+        errors: Vec::new(),
+        inserted_at: t,
+        scheduled_at: t,
+        attempted_at: Some(t),
+        completed_at: None,
+        cancelled_at: None,
+        discarded_at: None,
+    }
+}
+
+#[tokio::test]
+async fn feature_registers_all_metadata_workers_cron_and_boot_jobs() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+
+        assert!(env.state.services.get::<dyn CandidateMatcher>().is_some());
+
+        let workers = MetadataFeature.workers(&env.state);
+        let names: Vec<&str> = workers.iter().map(|w| w.def().name).collect();
+        assert_eq!(
+            names,
+            vec![
+                "Mydia.Jobs.MetadataRefresh",
+                "Mydia.Jobs.MetadataBackfill",
+                "Mydia.Jobs.AiringEpisodeRefresh",
+                "Mydia.Jobs.ContentRatingFetch",
+                "Mydia.Jobs.ContentRatingAgeBackfill",
+                "Mydia.Jobs.EpisodeFetch",
+            ]
+        );
+        for w in &workers {
+            assert_eq!(w.def().queue, "media");
+            assert_eq!(w.def().max_attempts, 3);
+        }
+
+        let crons = MetadataFeature.cron();
+        let summary: Vec<(&str, &str, serde_json::Value)> = crons
+            .iter()
+            .map(|c| (c.expr.as_str(), c.worker.name, c.args.clone()))
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                (
+                    "0 5 * * 0",
+                    "Mydia.Jobs.MetadataRefresh",
+                    json!({"refresh_all": true})
+                ),
+                ("15 5 * * *", "Mydia.Jobs.MetadataBackfill", json!({})),
+                (
+                    "30 0 * * *",
+                    "Mydia.Jobs.AiringEpisodeRefresh",
+                    json!({"scope": "all"})
+                ),
+                (
+                    "30 6,12,18 * * *",
+                    "Mydia.Jobs.AiringEpisodeRefresh",
+                    json!({"scope": "hot"})
+                ),
+            ]
+        );
+
+        // after_start enqueues boot jobs; second call deduplicates via unique.
+        MetadataFeature.after_start(&env.state).await;
+        MetadataFeature.after_start(&env.state).await;
+        assert_eq!(
+            env.jobs
+                .count_history(Some(CONTENT_RATING_AGE_BACKFILL.name), None)
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            env.jobs
+                .count_history(Some(CONTENT_RATING_FETCH.name), None)
+                .await
+                .unwrap(),
+            1
+        );
+    }
+}
+
+#[tokio::test]
+async fn metadata_backfill_enqueues_staggered_repairs_for_missing_or_outdated_items() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let alpha_null = Uuid::new_v4();
+        let beta_xref = Uuid::new_v4();
+        let gamma_old_movie = Uuid::new_v4();
+        let delta_ok_show = Uuid::new_v4();
+        let eps_ok_movie = Uuid::new_v4();
+
+        let meta_no_ext = json!({
+            "provider_id": "81189",
+            "provider": "tvdb",
+            "media_type": "tv_show",
+            "schema_version": 2
+        })
+        .to_string();
+        let meta_v2_movie = json!({
+            "provider_id": "603",
+            "provider": "tmdb",
+            "media_type": "movie",
+            "schema_version": 2
+        })
+        .to_string();
+        let meta_ok_show = json!({
+            "provider_id": "81189",
+            "provider": "tvdb",
+            "media_type": "tv_show",
+            "external_ids": {"tmdb": 1396, "tvdb": 81189},
+            "schema_version": 2
+        })
+        .to_string();
+        let meta_ok_movie = json!({
+            "provider_id": "603",
+            "provider": "tmdb",
+            "media_type": "movie",
+            "schema_version": 3
+        })
+        .to_string();
+
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, metadata, inserted_at, updated_at) \
+                 VALUES ('{alpha_null}', 'movie', 'Alpha Missing', NULL, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, tmdb_id, metadata_source, metadata, inserted_at, updated_at) \
+                 VALUES ('{beta_xref}', 'tv_show', 'Beta Missing Xref', 81189, NULL, 'tvdb', '{meta_no_ext}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata_source, metadata, inserted_at, updated_at) \
+                 VALUES ('{gamma_old_movie}', 'movie', 'Gamma Outdated', 603, 'tmdb', '{meta_v2_movie}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, tmdb_id, metadata_source, metadata, inserted_at, updated_at) \
+                 VALUES ('{delta_ok_show}', 'tv_show', 'Delta UpToDate', 81190, 1397, 'tvdb', '{meta_ok_show}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata_source, metadata, inserted_at, updated_at) \
+                 VALUES ('{eps_ok_movie}', 'movie', 'Epsilon UpToDate', 604, 'tmdb', '{meta_ok_movie}', '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+
+        let engine = Engine::builder(env.jobs.as_ref().clone())
+            .config(JobsConfig::default())
+            .events(env.state.events.clone())
+            .workers(vec![Arc::new(MetadataBackfillWorker::new(
+                env.library(),
+                Some(env.jobs.clone()),
+            )) as Arc<dyn Worker>])
+            .manual()
+            .build()
+            .unwrap();
+        engine.start().await.unwrap();
+
+        let first = env
+            .jobs
+            .insert(METADATA_BACKFILL.new_job(json!({})))
+            .await
+            .unwrap();
+        assert!(!first.conflict);
+        // Backfill worker unique window prevents a duplicate within 86400s.
+        let dup = env
+            .jobs
+            .insert(METADATA_BACKFILL.new_job(json!({})))
+            .await
+            .unwrap();
+        assert!(dup.conflict);
+
+        let ran = engine.run_once("media").await.unwrap();
+        assert_eq!(ran.len(), 1);
+        assert_eq!(ran[0].1, JobState::Completed);
+
+        let mut queued = env
+            .jobs
+            .history(&HistoryFilter {
+                worker: Some(METADATA_REFRESH.name.to_owned()),
+                state: None,
+                limit: 20,
+                offset: 0,
+            })
+            .await
+            .unwrap();
+        queued.sort_by_key(|j| j.scheduled_at);
+        assert_eq!(queued.len(), 3);
+
+        let base = env.clock.now();
+        assert_eq!(
+            queued[0].args,
+            json!({"media_item_id": alpha_null.to_string()})
+        );
+        assert_eq!(queued[0].scheduled_at, base);
+        assert_eq!(queued[0].state, JobState::Scheduled);
+
+        assert_eq!(
+            queued[1].args,
+            json!({"media_item_id": beta_xref.to_string()})
+        );
+        assert_eq!(queued[1].scheduled_at, base + Duration::seconds(15));
+        assert_eq!(queued[1].state, JobState::Scheduled);
+
+        assert_eq!(
+            queued[2].args,
+            json!({"media_item_id": gamma_old_movie.to_string(), "fetch_episodes": false})
+        );
+        assert_eq!(queued[2].scheduled_at, base + Duration::seconds(30));
+        assert_eq!(queued[2].state, JobState::Scheduled);
+
+        // Stager promotes the due (+0s) refresh to Available while future ones stay Scheduled.
+        assert_eq!(engine.stage().await.unwrap(), vec!["media".to_owned()]);
+        let staged = env.jobs.get(queued[0].id).await.unwrap().unwrap();
+        assert_eq!(staged.state, JobState::Available);
+
+        // Running backfill directly a second time deduplicates against pending refreshes.
+        let worker = MetadataBackfillWorker::new(env.library(), Some(env.jobs.clone()));
+        assert_eq!(
+            worker
+                .perform(&dummy_job(METADATA_BACKFILL.name, json!({}), json!({})))
+                .await,
+            Outcome::Ok
+        );
+        assert_eq!(
+            env.jobs
+                .count_history(Some(METADATA_REFRESH.name), None)
+                .await
+                .unwrap(),
+            3
+        );
+    }
+}
+
+#[tokio::test]
+async fn metadata_refresh_fetches_from_relay_snoozes_on_cron_and_reports_pass_failures() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let movie_id = Uuid::new_v4();
+        let show_id = Uuid::new_v4();
+        let broken_id = Uuid::new_v4();
+
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata_source, monitored, inserted_at, updated_at) \
+                 VALUES ('{movie_id}', 'movie', 'The Matrix', 603, 'tmdb', TRUE, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+                 VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 81189, 'tvdb', TRUE, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, monitored, inserted_at, updated_at) \
+                 VALUES ('{broken_id}', 'movie', 'No Match Anywhere', TRUE, '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+        // Make search return 404 for the broken item so recovery fails cleanly.
+        env.relay.fail("/tmdb/movies/search", 404);
+
+        let worker =
+            MetadataRefreshWorker::new(env.metadata(), env.library(), env.state.events.clone());
+
+        // First scheduled refresh_all snoozes via StartupJitter.
+        let snooze = worker
+            .perform(&dummy_job(
+                METADATA_REFRESH.name,
+                json!({"refresh_all": true}),
+                json!({}),
+            ))
+            .await;
+        assert!(matches!(snooze, Outcome::Snooze(s) if (1..=1800).contains(&s)));
+
+        // Missing single item returns Error("not_found").
+        assert_eq!(
+            worker
+                .perform(&dummy_job(
+                    METADATA_REFRESH.name,
+                    json!({"media_item_id": Uuid::new_v4().to_string()}),
+                    json!({})
+                ))
+                .await,
+            Outcome::Error("not_found".to_owned())
+        );
+
+        // Subscribe to events to capture PassFailures ActivityRecord.
+        let mut rx = env.state.events.subscribe_all();
+        let outcome = worker
+            .perform(&dummy_job(
+                METADATA_REFRESH.name,
+                json!({"refresh_all": true}),
+                json!({"snoozed": 1}),
+            ))
+            .await;
+        assert_eq!(outcome, Outcome::Ok);
+
+        // Movie 603 and TVDB 81189 + Season 1 (30272) were fetched from relay.
+        assert_eq!(env.relay.hits("/tmdb/movies/603").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+
+        let evt = rx.try_recv().expect("expected job.failed ActivityRecord");
+        assert_eq!(evt.topic, "activity.record");
+        assert_eq!(evt.payload["kind"], "job.failed");
+        assert_eq!(evt.payload["actor_id"], "metadata_refresh");
+        assert_eq!(evt.payload["metadata"]["total"], 3);
+        assert_eq!(evt.payload["metadata"]["succeeded"], 2);
+        assert_eq!(evt.payload["metadata"]["failed"], 1);
+        assert_eq!(
+            evt.payload["metadata"]["sample_failures"][0]["media_item_id"],
+            broken_id.to_string()
+        );
+    }
+}
+
+#[tokio::test]
+async fn airing_episode_refresh_selects_due_seasons_and_enforces_scope_and_jitter() {
+    assert!(placeholder::is_title(Some("TBA ")));
+    assert!(placeholder::is_title(Some("Episode 8")));
+    assert!(!placeholder::is_title(Some("Pilot")));
+    assert!(placeholder::is_overview(Some("TBC")));
+    assert!(placeholder::is_still(Some("  ")));
+    assert!(!placeholder::is_title_change(Some("TBA "), Some("TBA")));
+    assert!(placeholder::is_title_change(
+        Some("TBA "),
+        Some("Ozymandias")
+    ));
+
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let today: NaiveDate = now().date_naive(); // 2026-12-16
+        let hot_show = Uuid::new_v4();
+        let warm_show = Uuid::new_v4();
+        let unmonitored_show = Uuid::new_v4();
+
+        let ep_hot = Uuid::new_v4();
+        let ep_warm_overview = Uuid::new_v4();
+        let ep_warm_numbered = Uuid::new_v4();
+        let ep_unmonitored = Uuid::new_v4();
+
+        let d_today = today.format("%Y-%m-%d").to_string();
+        let d_minus_5 = (today - Duration::days(5)).format("%Y-%m-%d").to_string();
+        let d_plus_4 = (today + Duration::days(4)).format("%Y-%m-%d").to_string();
+
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+                 VALUES ('{hot_show}', 'tv_show', 'Hot Show', 81189, 'tvdb', TRUE, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata_source, monitored, inserted_at, updated_at) \
+                 VALUES ('{warm_show}', 'tv_show', 'Warm Show', 1396, 'tmdb', TRUE, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, monitored, inserted_at, updated_at) \
+                 VALUES ('{unmonitored_show}', 'tv_show', 'Unmonitored Show', 99999, 'tvdb', FALSE, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, air_date, inserted_at, updated_at) \
+                 VALUES ('{ep_hot}', '{hot_show}', 1, 1, 'TBA ', '{d_today}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, air_date, metadata, inserted_at, updated_at) \
+                 VALUES ('{ep_warm_overview}', '{warm_show}', 1, 1, 'Aired Ep', '{d_minus_5}', '{{\"overview\":\"TBD\",\"still_path\":\"/x.jpg\"}}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, air_date, inserted_at, updated_at) \
+                 VALUES ('{ep_warm_numbered}', '{warm_show}', 2, 1, 'Episode 1', '{d_plus_4}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO episodes (id, media_item_id, season_number, episode_number, title, air_date, inserted_at, updated_at) \
+                 VALUES ('{ep_unmonitored}', '{unmonitored_show}', 1, 1, 'TBA', '{d_today}', '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+
+        let hot_due = due_airing_seasons(&env.library(), today, AiringScope::Hot)
+            .await
+            .unwrap();
+        assert_eq!(hot_due.len(), 1);
+        assert_eq!(hot_due[0].0.id.0, hot_show);
+        assert_eq!(hot_due[0].1, vec![1]);
+
+        let all_due = due_airing_seasons(&env.library(), today, AiringScope::All)
+            .await
+            .unwrap();
+        assert_eq!(all_due.len(), 2);
+        assert_eq!(all_due[0].0.id.0, hot_show);
+        assert_eq!(all_due[0].1, vec![1]);
+        assert_eq!(all_due[1].0.id.0, warm_show);
+        assert_eq!(all_due[1].1, vec![1, 2]);
+
+        let worker = AiringEpisodeRefreshWorker::new(
+            env.metadata(),
+            env.library(),
+            env.state.events.clone(),
+            env.clock.clone(),
+        );
+        // Unknown scope cancels.
+        assert!(matches!(
+            worker
+                .perform(&dummy_job(
+                    AIRING_EPISODE_REFRESH.name,
+                    json!({"scope": "bogus"}),
+                    json!({})
+                ))
+                .await,
+            Outcome::Cancel(_)
+        ));
+        // First run snoozes 1..=900s.
+        assert!(matches!(
+            worker
+                .perform(&dummy_job(
+                    AIRING_EPISODE_REFRESH.name,
+                    json!({"scope": "hot"}),
+                    json!({})
+                ))
+                .await,
+            Outcome::Snooze(s) if (1..=900).contains(&s)
+        ));
+        // Snoozed hot run fetches season 1 (30272) for TVDB 81189.
+        assert_eq!(
+            worker
+                .perform(&dummy_job(
+                    AIRING_EPISODE_REFRESH.name,
+                    json!({"scope": "hot"}),
+                    json!({"snoozed": 1})
+                ))
+                .await,
+            Outcome::Ok
+        );
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn content_rating_fetch_and_age_backfill_walk_unrated_items_and_retry_relay_errors() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let unrated = Uuid::new_v4();
+        let rated_no_age = Uuid::new_v4();
+
+        let empty_meta = json!({"provider_id": "603", "provider": "tmdb"}).to_string();
+        let pg13_meta = json!({"provider_id": "604", "content_rating": "PG-13"}).to_string();
+
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata, inserted_at, updated_at) \
+                 VALUES ('{unrated}', 'movie', 'The Matrix', 603, '{empty_meta}', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, metadata, inserted_at, updated_at) \
+                 VALUES ('{rated_no_age}', 'movie', 'Rated Movie', 604, '{pg13_meta}', '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+
+        let fetch_worker = ContentRatingFetchWorker::new(env.metadata(), env.library());
+        let mut j = dummy_job(CONTENT_RATING_FETCH.name, json!({"delay_ms": 0}), json!({}));
+        j.attempt = 2;
+        assert_eq!(fetch_worker.backoff(&j), 600);
+
+        // Relay failure causes Outcome::Error so Oban retries.
+        env.relay.fail("/tmdb/movies/603", 503);
+        assert!(matches!(
+            fetch_worker.perform(&j).await,
+            Outcome::Error(msg) if msg.contains("relay_errors: 1")
+        ));
+
+        // Relay recovery allows Outcome::Ok.
+        env.relay.heal("/tmdb/movies/603");
+        assert_eq!(fetch_worker.perform(&j).await, Outcome::Ok);
+        assert_eq!(env.relay.hits("/tmdb/movies/603").len(), 2);
+
+        let age_worker = ContentRatingAgeBackfillWorker::new(env.library());
+        assert_eq!(
+            age_worker
+                .perform(&dummy_job(
+                    CONTENT_RATING_AGE_BACKFILL.name,
+                    json!({"batch_size": 10}),
+                    json!({})
+                ))
+                .await,
+            Outcome::Ok
+        );
+    }
+}
+
+#[tokio::test]
+async fn episode_fetch_discards_missing_or_movie_fetches_seasons_and_checks_pending() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let movie_id = Uuid::new_v4();
+        let show_id = Uuid::new_v4();
+
+        env.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, tmdb_id, inserted_at, updated_at) \
+                 VALUES ('{movie_id}', 'movie', 'Not A Show', 603, '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_items (id, type, title, tvdb_id, metadata_source, inserted_at, updated_at) \
+                 VALUES ('{show_id}', 'tv_show', 'Breaking Bad', 81189, 'tvdb', '{TS}', '{TS}')"
+            ),
+        ])
+        .await;
+
+        let inserted = enqueue_episode_fetch(&env.jobs, show_id, Some("missing"), true)
+            .await
+            .unwrap();
+        assert!(!inserted.conflict);
+        // Duplicate pending job for same show conflicts.
+        let dup = enqueue_episode_fetch(&env.jobs, show_id, Some("all"), false)
+            .await
+            .unwrap();
+        assert!(dup.conflict);
+        assert!(episode_fetch_pending(&env.jobs, show_id).await.unwrap());
+        assert!(!episode_fetch_pending(&env.jobs, movie_id).await.unwrap());
+
+        let worker =
+            EpisodeFetchWorker::new(env.metadata(), env.library(), env.state.events.clone());
+
+        // Movie discards cleanly.
+        assert_eq!(
+            worker
+                .perform(&dummy_job(
+                    EPISODE_FETCH.name,
+                    json!({"media_item_id": movie_id.to_string()}),
+                    json!({})
+                ))
+                .await,
+            Outcome::Discard("not_found".to_owned())
+        );
+
+        // Drive the queued job through Engine to completion.
+        let mut rx = env.state.events.subscribe_all();
+        let engine = Engine::builder(env.jobs.as_ref().clone())
+            .config(JobsConfig::default())
+            .events(env.state.events.clone())
+            .workers(vec![Arc::new(EpisodeFetchWorker::new(
+                env.metadata(),
+                env.library(),
+                env.state.events.clone(),
+            )) as Arc<dyn Worker>])
+            .manual()
+            .build()
+            .unwrap();
+        engine.start().await.unwrap();
+        let ran = engine.run_once("media").await.unwrap();
+        assert_eq!(ran.len(), 1);
+        assert_eq!(ran[0].1, JobState::Completed);
+        assert!(!episode_fetch_pending(&env.jobs, show_id).await.unwrap());
+
+        assert_eq!(env.relay.hits("/tvdb/series/81189/extended").len(), 1);
+        assert_eq!(env.relay.hits("/tvdb/seasons/30272/extended").len(), 1);
+
+        let mut saw_refreshed = false;
+        while let Ok(evt) = rx.try_recv() {
+            if evt.topic == "activity.record"
+                && evt.payload["kind"] == "media_item.episodes_refreshed"
+            {
+                saw_refreshed = true;
+                assert_eq!(evt.payload["actor_id"], "episode_fetch");
+                assert_eq!(evt.payload["resource_id"], show_id.to_string());
+            }
+        }
+        assert!(saw_refreshed);
+    }
+}
+
+#[allow(dead_code, reason = "ensures Clock import stays live")]
+fn _check_clock(c: &dyn Clock) -> chrono::DateTime<Utc> {
+    c.now()
+}

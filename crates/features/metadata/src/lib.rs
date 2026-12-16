@@ -2,12 +2,15 @@
 
 mod api;
 mod cache;
+pub mod content_rating;
 pub mod entities;
 mod error;
 mod hooks_impl;
 mod ignores;
 pub mod image_url;
+pub mod jobs;
 mod language;
+pub mod matcher;
 mod options;
 mod relay;
 mod service;
@@ -20,13 +23,20 @@ use std::sync::Arc;
 use axum::Router;
 use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
-use mydia_http::{AppState, Feature, ProvideCtx};
+use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
+use mydia_jobs::{CronEntry, Worker};
+use mydia_library::Library;
 use mydia_library::hooks::CuratedLists;
+use mydia_library::scan::CandidateMatcher;
 use utoipa::OpenApi as _;
 
 pub use api::{DiscoverCategory, DiscoverItem, DiscoverPage, IgnoredTitle};
 pub use error::MetadataError;
 pub use ignores::IgnoreKey;
+pub use matcher::{
+    AUTO_ACCEPT_THRESHOLD, BatchMatcher, IngestDecision, MatchError, MatchResult, MatchType,
+    MetadataCandidateMatcher, MetadataMatcher, ParsedPathInfo, decide_ingest, parse_candidate_path,
+};
 pub use options::{
     DiscoverOptions, FetchOptions, ImageOptions, SearchOptions, SeasonOptions, SeasonOrder,
 };
@@ -60,8 +70,25 @@ impl Feature for MetadataFeature {
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let metadata = Metadata::new(ctx.db.clone(), ctx.clock.clone(), ctx.config.clone());
+        let library = Library::new(ctx.db.clone(), ctx.clock.clone(), ctx.events.clone());
         let lists: Arc<dyn CuratedLists> = Arc::new(metadata.clone());
+        let matcher: Arc<dyn CandidateMatcher> =
+            Arc::new(MetadataCandidateMatcher::new(metadata.clone(), library));
         services.insert(lists)?;
+        services.insert(matcher)?;
         services.insert(Arc::new(metadata))
+    }
+
+    fn after_start(&self, state: &AppState) -> BoxedFuture {
+        let state = state.clone();
+        Box::pin(async move { jobs::enqueue_boot_jobs(&state).await })
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn Worker>> {
+        jobs::workers(state)
+    }
+
+    fn cron(&self) -> Vec<CronEntry> {
+        jobs::cron()
     }
 }
