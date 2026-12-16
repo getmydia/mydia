@@ -29,6 +29,7 @@ use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::test_support::FakeS3;
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::direct::{DirectSessions, SESSION_TIMEOUT};
 use mydia_streaming::entities::transcode_jobs;
@@ -147,15 +148,34 @@ struct Env {
     dir: tempfile::TempDir,
     local: Uuid,
     s3: Uuid,
+    /// The bucket behind the `s3://bucket/media` library.
+    bucket: FakeS3,
 }
 
 impl Env {
     async fn new(backend: Backend) -> Env {
         let db = TestDb::migrated(backend).await;
         let dir = tempfile::tempdir().unwrap();
+        let bucket = FakeS3::start("bucket").await;
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
-            env: HashMap::from([("SECRET_KEY_BASE".to_owned(), SECRET_KEY_BASE.to_owned())]),
+            env: HashMap::from([
+                ("SECRET_KEY_BASE".to_owned(), SECRET_KEY_BASE.to_owned()),
+                ("STORAGE_BACKEND_1_NAME".to_owned(), "bucket".to_owned()),
+                ("STORAGE_BACKEND_1_BUCKET".to_owned(), "bucket".to_owned()),
+                (
+                    "STORAGE_BACKEND_1_ENDPOINT".to_owned(),
+                    bucket.endpoint().to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_ACCESS_KEY_ID".to_owned(),
+                    "AK".to_owned(),
+                ),
+                (
+                    "STORAGE_BACKEND_1_SECRET_ACCESS_KEY".to_owned(),
+                    "SK".to_owned(),
+                ),
+            ]),
         };
         let config = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
         let clock = Arc::new(FixedClock::new(Utc::now()));
@@ -203,6 +223,7 @@ impl Env {
             dir,
             local,
             s3,
+            bucket,
         };
         env.sql(&[
             format!(
@@ -892,7 +913,7 @@ async fn stream_link_for_trashed_file_is_404() {
 }
 
 #[tokio::test]
-async fn s3_backed_file_is_404_with_message() {
+async fn s3_backed_file_plays_directly_through_a_ranged_proxy() {
     for backend in backends() {
         let env = Env::new(backend).await;
         let ann = env.user(Restrictions::default()).await;
@@ -907,24 +928,65 @@ async fn s3_backed_file_is_404_with_message() {
                 },
             )
             .await;
-        for uri in [
+        let uris = [
             format!("/api/v1/stream/{file}"),
             format!("/api/v1/stream/movie/{movie}"),
-        ] {
-            let res = env.get(&uri, &ann, &[]).await;
+        ];
+        // No object yet: Elixir's `exists?` answer.
+        for uri in &uris {
+            let res = env.get(uri, &ann, &[]).await;
             assert_eq!(res.status, StatusCode::NOT_FOUND, "{backend:?} {uri}");
-            assert_eq!(res.json(), json!({"error": "Media file not available"}));
+            assert_eq!(res.json(), json!({"error": "Media file not found on disk"}));
         }
-        // A stream link to it is issued (the web UI lists the file) but
-        // serves the bare 404.
+
+        let bytes = content();
+        env.bucket
+            .put(&format!("media/{file}/Cloud.mkv"), bytes.clone());
+        for uri in &uris {
+            let res = env.get(uri, &ann, &[]).await;
+            assert_eq!(res.status, StatusCode::OK, "{backend:?} {uri}");
+            assert_eq!(res.header("x-streaming-mode"), Some("direct"));
+            assert_eq!(res.body, bytes);
+        }
+        let res = env.get(&uris[0], &ann, &[("range", "bytes=10-19")]).await;
+        assert_eq!(res.status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            res.header("content-range"),
+            Some(format!("bytes 10-19/{}", bytes.len()).as_str())
+        );
+        assert_eq!(res.body, &bytes[10..20]);
+        let res = env.get(&uris[0], &ann, &[("range", "bytes=999999-")]).await;
+        assert_eq!(res.status, StatusCode::RANGE_NOT_SATISFIABLE);
+
+        // ffmpeg does not read objects: remux is refused.
+        let res = env
+            .get(
+                &format!("/api/v1/stream/file/{file}?strategy=REMUX"),
+                &ann,
+                &[],
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::BAD_GATEWAY);
+        assert_eq!(res.json(), json!({"error": "Failed to start streaming"}));
+
+        // A stream link proxies it too.
         let res = env.stream_link(&ann, file).await;
         assert_eq!(res.status, StatusCode::OK);
         let url = res.json()["url"].as_str().unwrap().to_owned();
         assert!(url.ends_with("/Cloud.mkv"), "{url}");
-        let res = env.anonymous(&url, &[]).await;
-        assert_eq!(res.status, StatusCode::NOT_FOUND);
-        assert_eq!(res.body, b"Not found");
-        assert!(env.jobs().await.is_empty());
+        let res = env.anonymous(&url, &[("range", "bytes=0-3")]).await;
+        assert_eq!(res.status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(res.body, &bytes[0..4]);
+
+        // A failing bucket reads as missing, as Elixir's `exists?`.
+        env.bucket.set_status_override(Some(500));
+        let res = env.get(&uris[0], &ann, &[]).await;
+        assert_eq!(
+            res.status,
+            StatusCode::NOT_FOUND,
+            "exists? is false on any error"
+        );
+        env.bucket.set_status_override(None);
     }
 }
 
