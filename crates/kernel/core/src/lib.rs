@@ -1,7 +1,8 @@
 //! Kernel primitives shared by every crate: the authenticated principal,
-//! time and error classification.
+//! time, error classification and Phoenix.Token-compatible signing.
 
 pub mod auth;
 pub mod clock;
 pub mod error;
+pub mod plug_crypto;
 pub mod time_zone;

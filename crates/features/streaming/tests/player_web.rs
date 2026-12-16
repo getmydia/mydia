@@ -66,6 +66,10 @@ impl Authenticator for Fake {
     ) -> Result<Principal, MediaAuthFailure> {
         Err(MediaAuthFailure::Invalid)
     }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
 }
 
 #[async_trait]

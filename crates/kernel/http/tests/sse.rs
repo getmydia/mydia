@@ -58,6 +58,10 @@ impl Authenticator for Fake {
     ) -> Result<Principal, mydia_http::media_auth::MediaAuthFailure> {
         Err(mydia_http::media_auth::MediaAuthFailure::Invalid)
     }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
 }
 
 #[derive(Clone, Serialize)]

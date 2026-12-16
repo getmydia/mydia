@@ -3123,8 +3123,14 @@ dependencies = [
 name = "mydia-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "chrono-tz",
+ "hmac",
+ "pbkdf2",
+ "serde_json",
+ "sha2",
+ "subtle",
  "uuid",
 ]
 
@@ -3494,13 +3500,17 @@ dependencies = [
  "mydia-db",
  "mydia-events",
  "mydia-http",
+ "mydia-library",
+ "mydia-media",
  "sea-orm",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
  "tower",
  "tracing",
+ "utoipa",
  "uuid",
 ]
 

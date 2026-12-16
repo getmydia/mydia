@@ -68,6 +68,9 @@ pub enum AuthMethod {
     /// A paired device's media token (`Mydia.RemoteAccess.MediaToken`),
     /// accepted only by the media extractors on stream and download routes.
     MediaToken,
+    /// A stream link's signed token (`MydiaWeb.StreamLink`), accepted only
+    /// by `GET /stream/{token}/{filename}`.
+    StreamLink,
 }
 
 /// What a media token may be used for: its `permissions` claim.

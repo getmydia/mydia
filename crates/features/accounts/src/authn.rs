@@ -551,6 +551,15 @@ impl Authenticator for AccountsAuthenticator {
     ) -> Result<Principal, MediaAuthFailure> {
         self.verify_media_token(token, permission).await
     }
+
+    async fn stream_link(&self, user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        self.principal(user_id, AuthMethod::StreamLink)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "could not load a stream link's user");
+                AuthFailure::Internal
+            })
+    }
 }
 
 impl Accounts {

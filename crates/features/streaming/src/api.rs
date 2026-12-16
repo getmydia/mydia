@@ -1,0 +1,386 @@
+//! Stream routes. Thin: files come from [`Library::playable_file`], which
+//! applies the caller's restrictions, so a hidden file is the same 404 as a
+//! missing one.
+//!
+//! - `GET /api/v1/stream/{file,movie,episode}/{id}` and `/api/v1/stream/{id}`
+//!   (`StreamController`, [`StreamUser`]: a session, bearer, API key or a
+//!   media token with `stream`). With no `strategy` or `DIRECT_PLAY` the file
+//!   is served ranged (`x-streaming-mode: direct`) and the viewer's direct
+//!   play session is refreshed. `REMUX`, `HLS_COPY` and `TRANSCODE` answer
+//!   501 until remux and HLS land; any other value, like none, auto-detects,
+//!   which is direct play until candidates land.
+//! - `GET /stream/{token}/{filename}` (`StreamLinkController`, browser
+//!   route): the token is the credential. Every failure is a bare 404.
+//! - `POST /api/v1/streaming/stream-link` (`CurrentUser`): a stream link for
+//!   a file the caller may play, for the web UI.
+#![allow(
+    unused_qualifications,
+    reason = "the `utoipa::path` expansion qualifies the `params` type"
+)]
+
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use mydia_core::auth::Principal;
+use mydia_core::error::ErrorKind;
+use mydia_http::auth::{Authenticator, CurrentUser};
+use mydia_http::media_auth::{MediaUser, StreamUser};
+use mydia_http::{ApiError, AppState};
+use mydia_library::{FileRef, Library, LibraryError};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, OpenApi, ToSchema};
+use uuid::Uuid;
+
+use crate::direct::{self, DirectSessions};
+use crate::stream_link::{self, StreamLink};
+
+/// Routes under `/api/v1/streaming`.
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new().route("/stream-link", post(create_stream_link))
+}
+
+/// The Elixir stream routes, with full paths.
+pub(crate) fn legacy_routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/v1/stream/file/{id}", get(stream_file))
+        .route("/api/v1/stream/movie/{id}", get(stream_movie))
+        .route("/api/v1/stream/episode/{id}", get(stream_episode))
+        .route("/api/v1/stream/{id}", get(stream_any))
+}
+
+/// `GET /stream/{token}/{filename}`.
+pub(crate) fn browser_routes() -> Router<AppState> {
+    Router::new().route("/stream/{token}/{filename}", get(stream_link_file))
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(create_stream_link),
+    components(schemas(StreamLinkRequest, StreamLinkResponse)),
+    tags((name = "streaming", description = "Playback"))
+)]
+pub(crate) struct Doc;
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(stream_file, stream_movie, stream_episode, stream_any),
+    tags((name = "stream", description = "Elixir stream API"))
+)]
+pub(crate) struct LegacyDoc;
+
+/// Query parameters of the stream routes.
+#[derive(Debug, Deserialize, IntoParams)]
+pub(crate) struct StreamParams {
+    /// `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
+    /// candidates; absent (or unknown) auto-detects.
+    strategy: Option<String>,
+}
+
+/// What a legacy stream route names, with its Elixir 404 texts.
+#[derive(Debug, Clone, Copy)]
+enum Target {
+    File,
+    Movie,
+    Episode,
+}
+
+impl Target {
+    fn file_ref(self, id: Uuid) -> FileRef {
+        match self {
+            Target::File => FileRef::File(id),
+            Target::Movie => FileRef::Movie(id),
+            Target::Episode => FileRef::Episode(id),
+        }
+    }
+
+    fn not_found(self) -> &'static str {
+        match self {
+            Target::File => "Media file not found",
+            Target::Movie => "Movie not found",
+            Target::Episode => "Episode not found",
+        }
+    }
+
+    fn no_files(self) -> &'static str {
+        match self {
+            // Unreachable: a file reference never lacks files.
+            Target::File => "Media file not found",
+            Target::Movie => "No media files available for this movie",
+            Target::Episode => "No media files available for this episode",
+        }
+    }
+}
+
+/// Resolves the target, then routes on `strategy`. A malformed id is a 404
+/// like a missing one (as Elixir on SQLite; Postgres fails the cast with a
+/// 400 there).
+async fn stream(
+    state: &AppState,
+    p: &Principal,
+    target: Target,
+    id: &str,
+    params: StreamParams,
+    method: &Method,
+    headers: &HeaderMap,
+) -> Response {
+    let Ok(id) = Uuid::parse_str(id) else {
+        return direct::error(StatusCode::NOT_FOUND, target.not_found());
+    };
+    let file = match Library::from_state(state)
+        .playable_file(p, target.file_ref(id))
+        .await
+    {
+        Ok(file) => file,
+        Err(LibraryError::NotFound) => {
+            return direct::error(StatusCode::NOT_FOUND, target.not_found());
+        }
+        Err(LibraryError::NoFiles) => {
+            return direct::error(StatusCode::NOT_FOUND, target.no_files());
+        }
+        Err(err) => return ApiError::from(err).into_response(),
+    };
+    let path = match direct::local_source(&file) {
+        Ok(path) => path,
+        Err(response) => return response,
+    };
+    if let Some(strategy @ ("REMUX" | "HLS_COPY" | "TRANSCODE")) = params.strategy.as_deref() {
+        return direct::error(
+            StatusCode::NOT_IMPLEMENTED,
+            &format!("Streaming strategy {strategy} is not available yet"),
+        );
+    }
+    // DIRECT_PLAY; none or an unknown one auto-detects
+    // (`route_with_auto_detection/3`), which is direct play until the
+    // candidates port lands.
+    if let Some(sessions) = state.services.get::<DirectSessions>() {
+        if let Err(error) = sessions.touch(file.id, p.user_id).await {
+            tracing::warn!(%error, "failed to start direct play session tracker");
+        }
+    } else {
+        tracing::warn!("no direct play session tracker registered");
+    }
+    direct::send_ranged(&path, method, headers, HeaderMap::new()).await
+}
+
+/// Streams a media file by id.
+#[utoipa::path(
+    get,
+    path = "/api/v1/stream/file/{id}",
+    operation_id = "streaming_stream_file",
+    tag = "stream",
+    params(("id" = String, Path, description = "Media file id"), StreamParams),
+    responses(
+        (status = 200, description = "The whole file", content_type = "application/octet-stream"),
+        (status = 206, description = "The requested byte range", content_type = "application/octet-stream"),
+        (status = 401, description = "Not signed in, or a bad media token"),
+        (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
+        (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
+        (status = 501, description = "A strategy that is not available yet")
+    )
+)]
+pub(crate) async fn stream_file(
+    State(state): State<AppState>,
+    MediaUser(p): StreamUser,
+    Path(id): Path<String>,
+    Query(params): Query<StreamParams>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    stream(&state, &p, Target::File, &id, params, &method, &headers).await
+}
+
+/// Streams the best version file of a movie.
+#[utoipa::path(
+    get,
+    path = "/api/v1/stream/movie/{id}",
+    operation_id = "streaming_stream_movie",
+    tag = "stream",
+    params(("id" = String, Path, description = "Media item id"), StreamParams),
+    responses(
+        (status = 200, description = "The whole file", content_type = "application/octet-stream"),
+        (status = 206, description = "The requested byte range", content_type = "application/octet-stream"),
+        (status = 401, description = "Not signed in, or a bad media token"),
+        (status = 404, description = "`{\"error\": ...}`: no such movie, hidden, or no playable file"),
+        (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
+        (status = 501, description = "A strategy that is not available yet")
+    )
+)]
+pub(crate) async fn stream_movie(
+    State(state): State<AppState>,
+    MediaUser(p): StreamUser,
+    Path(id): Path<String>,
+    Query(params): Query<StreamParams>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    stream(&state, &p, Target::Movie, &id, params, &method, &headers).await
+}
+
+/// Streams the best version file of an episode.
+#[utoipa::path(
+    get,
+    path = "/api/v1/stream/episode/{id}",
+    operation_id = "streaming_stream_episode",
+    tag = "stream",
+    params(("id" = String, Path, description = "Episode id"), StreamParams),
+    responses(
+        (status = 200, description = "The whole file", content_type = "application/octet-stream"),
+        (status = 206, description = "The requested byte range", content_type = "application/octet-stream"),
+        (status = 401, description = "Not signed in, or a bad media token"),
+        (status = 404, description = "`{\"error\": ...}`: no such episode, hidden, or no playable file"),
+        (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
+        (status = 501, description = "A strategy that is not available yet")
+    )
+)]
+pub(crate) async fn stream_episode(
+    State(state): State<AppState>,
+    MediaUser(p): StreamUser,
+    Path(id): Path<String>,
+    Query(params): Query<StreamParams>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    stream(&state, &p, Target::Episode, &id, params, &method, &headers).await
+}
+
+/// Streams a media file by id (the same as `/api/v1/stream/file/{id}`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/stream/{id}",
+    operation_id = "streaming_stream",
+    tag = "stream",
+    params(("id" = String, Path, description = "Media file id"), StreamParams),
+    responses(
+        (status = 200, description = "The whole file", content_type = "application/octet-stream"),
+        (status = 206, description = "The requested byte range", content_type = "application/octet-stream"),
+        (status = 401, description = "Not signed in, or a bad media token"),
+        (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
+        (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
+        (status = 501, description = "A strategy that is not available yet")
+    )
+)]
+pub(crate) async fn stream_any(
+    State(state): State<AppState>,
+    MediaUser(p): StreamUser,
+    Path(id): Path<String>,
+    Query(params): Query<StreamParams>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    stream(&state, &p, Target::File, &id, params, &method, &headers).await
+}
+
+fn bare_not_found() -> Response {
+    let mut response = Response::new(Body::from("Not found"));
+    *response.status_mut() = StatusCode::NOT_FOUND;
+    response
+}
+
+/// `StreamLinkController.show/2`: verify the token (no max age), reload the
+/// user and an untrashed file they may reach on disk, then serve it ranged
+/// with `cache-control: private, no-store` (the URL is a per-user bearer
+/// credential). Anything that fails is the same bare 404, so a link holder
+/// cannot tell a bad token from a revoked permission or a deleted file.
+async fn stream_link_file(
+    State(state): State<AppState>,
+    Path((token, _filename)): Path<(String, String)>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    let Some(link) = StreamLink::from_config(&state.config, state.clock.clone()) else {
+        return bare_not_found();
+    };
+    let Some((user_id, file_id)) = link.verify(&token) else {
+        return bare_not_found();
+    };
+    let Some(auth) = state.services.get::<dyn Authenticator>() else {
+        return bare_not_found();
+    };
+    let principal = match auth.stream_link(user_id).await {
+        Ok(Some(p)) => p,
+        Ok(None) => return bare_not_found(),
+        Err(failure) => return failure.into_response(),
+    };
+    let file = match Library::from_state(&state)
+        .playable_file(&principal, FileRef::File(file_id))
+        .await
+    {
+        Ok(file) => file,
+        Err(LibraryError::NotFound | LibraryError::NoFiles) => return bare_not_found(),
+        Err(err) => return ApiError::from(err).into_response(),
+    };
+    let Ok(path) = direct::local_source(&file) else {
+        tracing::warn!(file_id = %file.id, "stream link for media file: file not found");
+        return bare_not_found();
+    };
+    let mut extra = HeaderMap::new();
+    let no_store = HeaderValue::from_static("private, no-store");
+    extra.insert(header::CACHE_CONTROL, no_store.clone());
+    let mut response = direct::send_ranged(&path, &method, &headers, extra).await;
+    if response.status() == StatusCode::NOT_FOUND {
+        // Gone between the check and the open.
+        return bare_not_found();
+    }
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, no_store);
+    response
+}
+
+/// Body of `POST /api/v1/streaming/stream-link`.
+#[derive(Debug, Deserialize, ToSchema)]
+pub(crate) struct StreamLinkRequest {
+    media_file_id: String,
+}
+
+/// A stream link: a path relative to the server's origin.
+#[derive(Debug, Serialize, ToSchema)]
+pub(crate) struct StreamLinkResponse {
+    /// `/stream/<token>/<filename>`.
+    url: String,
+}
+
+/// A stream link to a file the caller may play, for opening it in an
+/// external player. The link carries the caller's identity and never
+/// expires; it stops working when the caller loses access.
+#[utoipa::path(
+    post,
+    path = "/stream-link",
+    operation_id = "streaming_create_stream_link",
+    tag = "streaming",
+    request_body = StreamLinkRequest,
+    responses(
+        (status = 200, description = "The link", body = StreamLinkResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "No such file, trashed, or hidden from the caller")
+    )
+)]
+pub(crate) async fn create_stream_link(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Json(body): Json<StreamLinkRequest>,
+) -> Result<Json<StreamLinkResponse>, ApiError> {
+    let not_found = || ApiError::not_found("Media file not found");
+    let id = Uuid::parse_str(&body.media_file_id).map_err(|_| not_found())?;
+    let file = match Library::from_state(&state)
+        .playable_file(&p, FileRef::File(id))
+        .await
+    {
+        Ok(file) => file,
+        Err(LibraryError::NotFound | LibraryError::NoFiles) => return Err(not_found()),
+        Err(err) => return Err(err.into()),
+    };
+    let link = StreamLink::from_config(&state.config, state.clock.clone()).ok_or_else(|| {
+        ApiError::new(
+            ErrorKind::Internal,
+            "internal",
+            "`server.secret_key_base` is not set",
+        )
+    })?;
+    Ok(Json(StreamLinkResponse {
+        url: link.url(p.user_id, file.id, &stream_link::display_name(&file)),
+    }))
+}

@@ -203,6 +203,13 @@ pub trait Authenticator: Send + Sync {
         token: &str,
         permission: MediaPermission,
     ) -> Result<Principal, MediaAuthFailure>;
+
+    /// The principal of `user_id` for a stream link whose token named it
+    /// ([`mydia_core::auth::AuthMethod::StreamLink`]): `Ok(None)` when the
+    /// user no longer exists, [`AuthFailure::Internal`] when it could not be
+    /// loaded. The stream link route calls this on every request, so a
+    /// deleted user or a new restriction applies at once.
+    async fn stream_link(&self, user_id: uuid::Uuid) -> Result<Option<Principal>, AuthFailure>;
 }
 
 /// What the browser-facing player page needs to know about a signed-in user.

@@ -100,6 +100,10 @@ impl Authenticator for Fake {
         }
         Ok(user(AuthMethod::MediaToken).with_device(Some(DEVICE)))
     }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
 }
 
 fn describe(p: &Principal) -> String {

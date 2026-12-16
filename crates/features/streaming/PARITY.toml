@@ -510,19 +510,42 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/v1/stream/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::direct::stream_file_range_206",
+    "mydia-streaming::direct::restricted_user_stream_is_404",
+    "mydia-streaming::direct::missing_file_on_disk_is_404",
+    "mydia-streaming::direct::s3_backed_file_is_404_with_message",
+]
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Missing: auto-detection without a strategy (Task 11 candidates; until then it plays directly), `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/episode/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::direct::movie_ref_streams_best_version",
+    "mydia-streaming::direct::restricted_user_stream_is_404",
+]
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Missing: auto-detection without a strategy (Task 11 candidates; until then it plays directly), `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/file/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::direct::stream_file_range_206",
+    "mydia-streaming::direct::restricted_user_stream_is_404",
+]
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Missing: auto-detection without a strategy (Task 11 candidates; until then it plays directly), `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/movie/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::direct::movie_ref_streams_best_version",
+    "mydia-streaming::direct::restricted_user_stream_is_404",
+    "mydia-streaming::direct::missing_file_on_disk_is_404",
+]
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Missing: auto-detection without a strategy (Task 11 candidates; until then it plays directly), `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /player"
@@ -534,7 +557,15 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /stream/:token/:filename"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-core::plug_crypto::verifies_elixir_stream_link_token",
+    "mydia-core::plug_crypto::rust_token_verifies_round_trip_and_rejects_tamper",
+    "mydia-streaming::direct::restricted_user_stream_link_is_404",
+    "mydia-streaming::direct::stream_link_for_trashed_file_is_404",
+    "mydia-streaming::direct::s3_backed_file_is_404_with_message",
+]
+notes = "Phoenix.Token-compatible links (Elixir-issued links keep working). S3-backed files are a bare 404 until storage backends (Phase 3). The web UI gets links from `POST /api/v1/streaming/stream-link` instead of LiveView."
 
 [[entry]]
 id = "route:POST /api/v1/download/:content_type/:id/prepare"
