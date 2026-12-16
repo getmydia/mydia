@@ -99,7 +99,7 @@ pub struct AppState {
 }
 
 // cache/mod.rs
-pub struct CachedResponse { pub status: u16, pub headers: Vec<(Vec<u8>, Vec<u8>)>, pub body: bytes::Bytes }
+pub struct CachedResponse { pub status: u16, pub headers: Vec<(Vec<u8>, Vec<u8>)>, pub body: bytes::Bytes, pub ttl_ms: u64, pub stored_at_ms: i64 }
 #[async_trait] pub trait CacheAdapter: Send + Sync {
     async fn get(&self, key: &str) -> Option<CachedResponse>;
     async fn put(&self, key: &str, value: &CachedResponse, ttl: Duration);
