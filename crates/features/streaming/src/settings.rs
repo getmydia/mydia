@@ -84,3 +84,26 @@ pub fn defs() -> Vec<SettingDef> {
         HWACCEL_DEVICE,
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn defaults_are_elixirs() {
+        let defaults: Vec<_> = defs().iter().map(SettingDef::default_value).collect();
+        assert_eq!(
+            defaults,
+            [
+                None,
+                Some(json!(["original", "en"])),
+                Some(json!(false)),
+                Some(json!([])),
+                Some(json!("auto")),
+                None,
+            ]
+        );
+    }
+}

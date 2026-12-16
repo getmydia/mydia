@@ -31,6 +31,7 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 - `tests/activity.rs` (recorder, feed, visibility, date presets) and `tests/status.rs` (status, `/health`). Tests that need sessions or another slice's records are in `crates/server/tests/system_api.rs`.
 - e2e: `web/e2e/system.spec.ts` (`/activity` after a library edit, `/admin/status`, non-admins redirected from admin pages).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
+- Ledger status: `serverCompatibility` is `verified`; `/admin/dashboard` stays `ported` (generic "Episode" titles in Recent Activity, no chart table view).
 
 ## Player GraphQL
 

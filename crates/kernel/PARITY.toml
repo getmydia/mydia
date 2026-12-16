@@ -115,13 +115,34 @@ notes = "Also sets Secure on the session cookie when https."
 
 [[entry]]
 id = "route:FORWARD /api/graphiql"
-status = "todo"
-notes = "Mounted in debug builds only (crates/server/src/graphql.rs), as Elixir's dev_routes; GraphiQL rather than Absinthe's playground, sending x-mydia-csrf for cookie sessions."
+status = "verified"
+evidence = [
+    "mydia-server::graphql::graphiql_page_is_served_in_debug_builds",
+    "mydia-streaming::player_web::player_paths_match_whole_segments",
+]
+notes = "Mounted in debug builds only (crates/server/src/graphql.rs), as Elixir's dev_routes; GraphiQL rather than Absinthe's playground, sending x-mydia-csrf for cookie sessions. Behind `ENABLE_PLAYER` like `/api/graphql`."
 
 [[entry]]
 id = "route:FORWARD /api/graphql"
-status = "todo"
-notes = "Phase 2 Task 3: schema assembly, auth, CSRF, Absinthe error texts and complexity limit are in place (mydia-server::graphql tests); the slices' fields land in later Phase 2 tasks, then the SDL gate. GET and POST (JSON or application/graphql) as Absinthe.Plug's legacy path (405 for a mutation over GET, 400 without a document); no batching. The ENABLE_PLAYER switch is Task 4."
+status = "verified"
+evidence = [
+    "mydia-server::graphql::unknown_field_uses_absinthe_text",
+    "mydia-server::graphql::unknown_argument_uses_absinthe_text",
+    "mydia-server::graphql::complexity_201_rejected_200_accepted",
+    "mydia-server::graphql::executor_handle_runs_p2p_without_complexity_limit",
+    "mydia-server::graphql::player_schema_roots_are_absinthe_names",
+    "mydia-server::graphql::player_disabled_404s_graphql",
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::every_player_document_validates",
+    "mydia-server::player_contract::every_non_public_root_field_requires_auth",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-server::graphql::bad_bearer_is_http_401",
+    "mydia-server::graphql::anonymous_protected_field_says_authentication_required",
+    "mydia-server::graphql::media_token_does_not_authenticate_graphql",
+    "mydia-server::graphql::cookie_post_needs_csrf_header",
+    "mydia-server::graphql::requests_are_read_as_absinthe_plug_reads_them",
+]
+notes = "Schema assembly from every slice's objects (`mydia_server::graphql`), whose SDL equals Elixir's (`parity/graphql`, mydia 870a9ecb0) and which validates every player document. Auth (cookie with CSRF, bearer, API key; a media token is not a credential), Absinthe's error texts and complexity limit (200; skipped for p2p) and the `ENABLE_PLAYER` switch (404 `PLAYER_DISABLED`). GET and POST (JSON or `application/graphql`) as Absinthe.Plug's legacy path: 405 for a mutation over GET, 400 without a document; no batching. Differential replay of `parity/replay/player.toml` against Elixir: 70 requests, no mismatches, on SQLite and Postgres. Known differences: the validation text for an invalid enum value differs from Absinthe's; a failed non-null field nulls only itself (no propagation to parents, so fallible fields are nullable)."
 
 [[entry]]
 id = "table:oban_jobs"

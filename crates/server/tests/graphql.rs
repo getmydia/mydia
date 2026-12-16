@@ -597,3 +597,20 @@ async fn player_disabled_404s_graphql() {
         .unwrap();
     assert_eq!(app.send(req).await.status, StatusCode::OK);
 }
+
+/// `/api/graphiql` is Elixir's dev-only route: the page is served in debug
+/// builds, pointing at `/api/graphql` and sending the CSRF header.
+#[cfg(debug_assertions)]
+#[tokio::test]
+async fn graphiql_page_is_served_in_debug_builds() {
+    let app = App::new(mydia_db::Backend::Sqlite).await;
+    let req = Request::get("/api/graphiql").body(Body::empty()).unwrap();
+    let resp = app.router.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let html = String::from_utf8(bytes.to_vec()).unwrap();
+    assert!(html.contains("/api/graphql"), "{html}");
+    assert!(html.contains("x-mydia-csrf"), "{html}");
+}

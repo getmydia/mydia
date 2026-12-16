@@ -98,959 +98,2392 @@ status = "todo"
 
 [[entry]]
 id = "gql:Artwork.backdropUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Artwork.posterUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Artwork.thumbnailUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.airDate"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.artwork"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.episodeNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.files"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.kind"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.mediaItemId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.mediaItemTitle"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.seasonNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CalendarEntry.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CastMember.character"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CastMember.name"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:CastMember.profileUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.airDate"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.ancestors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.children"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.episodeNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.files"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.hasFile"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.isPlayable"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.monitored"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.overview"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.parent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.progress"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.runtime"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.seasonNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.show"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.thumbnailUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Episode.watchStatus"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.ancestors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.autoImport"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.autoOrganize"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.autoRename"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.children"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.isPlayable"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.lastScanAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.monitored"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.parent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.path"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.scanInterval"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.tvMetadataSource"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:LibraryPath.writeNfo"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.audioCodec"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.bitrate"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.codec"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.container"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.directPlaySupported"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.directPlayUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.directory"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.dolbyVisionBlCompatId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.dolbyVisionProfile"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.duration"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.externalSubtitles"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.fileName"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.hdrFormat"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.preferredSubtitle"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.resolution"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.segments"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.size"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.streamUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.streams"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaFile.subtitles"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
+notes = "Empty under a field path containing `seasonEpisodes` (as Elixir), detected by response key: an aliased `seasonEpisodes` is not recognised."
 
 [[entry]]
 id = "gql:MediaSegment.endMs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaSegment.startMs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaSegment.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.aspectRatio"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.bitDepth"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.bitrate"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.channelLayout"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.channels"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.codec"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.codecLong"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.colorPrimaries"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.colorSpace"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.colorTransfer"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.dolbyVisionProfile"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.frameRate"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.height"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.index"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.isCommentary"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.isDefault"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.isForced"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.isHearingImpaired"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.language"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.level"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.pixelFormat"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.profile"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.sampleRate"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MediaStream.width"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.addedAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.ancestors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.artwork"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.cast"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.category"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.children"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.contentRating"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.files"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.genres"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.imdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.isFavorite"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.isPlayable"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.monitored"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.originalTitle"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.overview"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.parent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.progress"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.rating"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.runtime"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.similar"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.tmdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.trailerUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.tvdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.watchStatus"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Movie.year"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MovieConnection.edges"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MovieConnection.pageInfo"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MovieConnection.totalCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MovieEdge.cursor"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:MovieEdge.node"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Node.ancestors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Node.children"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Node.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Node.isPlayable"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Node.parent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:NodeConnection.edges"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:NodeConnection.pageInfo"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:NodeConnection.totalCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:NodeEdge.cursor"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:NodeEdge.node"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:PageInfo.endCursor"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:PageInfo.hasNextPage"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:PageInfo.hasPreviousPage"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:PageInfo.startCursor"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.calendar"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
+notes = "Calendar files exclude extras (Elixir includes them)."
 
 [[entry]]
 id = "gql:Query.episode"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.libraries"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.movie"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.movies"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
+notes = "Rows tied on the sort key come back in id order (Elixir: database scan order)."
 
 [[entry]]
 id = "gql:Query.node"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.recentlyAdded"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.seasonEpisodes"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.trendingInLibrary"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (metadata trending). Signed-in users only (as every non-public root field). An EPISODE request answers `[]`; any other type fails with Elixir's `Trending is unavailable right now` because there is no trending source until the `metadata` slice exists. `RecentlyAddedItem` trending fields are shaped as Elixir's but never populated."
 
 [[entry]]
 id = "gql:Query.tvShow"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Query.tvShows"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
+notes = "Rows tied on the sort key come back in id order (Elixir: database scan order)."
 
 [[entry]]
 id = "gql:RecentlyAddedItem.addedAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.artwork"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.imdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.latestEpisodeNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.latestSeasonNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.newEpisodeCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.tmdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.trendingRank"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.tvdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.watchStatus"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:RecentlyAddedItem.year"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.artwork"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.episodeNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.imdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.parentId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.score"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.seasonNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.subtitle"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.tmdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.tvdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResult.year"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResults.sections"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchResults.totalCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchSection.results"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchSection.totalCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SearchSection.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.airedEpisodeCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.ancestors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.children"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.episodeCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.episodes"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.hasFiles"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.isPlayable"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.parent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.seasonNumber"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:Season.watchStatus"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SortInput.direction"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SortInput.field"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:SortInput.seed"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.addedAt"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.ancestors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.artwork"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.cast"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.category"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.children"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.contentRating"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.episodeCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.genres"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.imdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.isFavorite"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.isPlayable"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.metadataSource"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.monitored"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.nextEpisode"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.nextUp"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.originalTitle"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.overview"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.parent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.rating"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.seasonCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.seasons"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.similar"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.status"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.title"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.tmdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.trailerUrl"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.tvdbId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.watchStatus"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShow.year"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShowConnection.edges"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShowConnection.pageInfo"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShowConnection.totalCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShowEdge.cursor"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "gql:TvShowEdge.node"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-library::graphql_browse::sdl_matches_elixir_for_library_item_types",
+    "mydia-library::graphql_discovery::sdl_matches_elixir_for_library_discovery_types",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.ApplyImportCandidates"
@@ -1326,7 +2759,8 @@ notes = "Read by the listing, detail, calendar and home; written only by the Pha
 
 [[entry]]
 id = "table:media_segments"
-status = "todo"
+status = "ported"
+notes = "Read by `MediaSegment` (`Movie.segments`, `Episode.segments`) and replayed against Elixir (`MovieSegments`, `EpisodeSegments`); no test writes rows, and detection that fills the table is Phase 3, so the entry stays `ported`."
 
 [[entry]]
 id = "table:storage_backends"

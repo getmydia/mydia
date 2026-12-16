@@ -30,59 +30,127 @@ status = "todo"
 
 [[entry]]
 id = "gql:Collection.description"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Collection.id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Collection.itemCount"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
+notes = "A smart collection lists with `itemCount` 0 and no `posterPaths` (its rules are Phase 3); manual collections count visible items."
 
 [[entry]]
 id = "gql:Collection.name"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Collection.posterPaths"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
+notes = "A smart collection has none until its rules are ported (Phase 3)."
 
 [[entry]]
 id = "gql:Collection.type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Collection.visibility"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Mutation.toggleFavorite"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Query.collection"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Query.collectionItems"
-status = "todo"
+status = "wip"
+notes = "Phase 3 (smart collections). Items of a manual collection and of the viewer's Favorites work (visible items by position, offset pagination); a smart collection fails with `Smart collections are not available yet` until its rules are ported."
 
 [[entry]]
 id = "gql:Query.collections"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:Query.favorites"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:ToggleFavoriteResult.isFavorite"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "gql:ToggleFavoriteResult.mediaItemId"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.SmartSpaceCleanup"
@@ -102,11 +170,22 @@ status = "todo"
 
 [[entry]]
 id = "table:collection_items"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-collections::entities::entities_load_from_baseline",
+    "mydia-collections::favorites::favorites_ordered_like_elixir",
+    "mydia-collections::favorites::restricted_user_favorites_hide_items",
+]
 
 [[entry]]
 id = "table:collections"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-collections::entities::entities_load_from_baseline",
+    "mydia-collections::favorites::toggle_favorite_creates_collection_lazily_and_flips",
+    "mydia-collections::favorites::private_collection_hidden_from_other_user",
+]
+notes = "Own and shared collections; the first favorite creates the user's system `Favorites` row. Smart collections (rules) are Phase 3."
 
 [[entry]]
 id = "table:smart_space_keeps"

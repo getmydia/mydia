@@ -29,3 +29,4 @@ Feature slice `collections` (package `mydia-collections`), mounted at `/api/v1/c
 - `tests/favorites.rs`: toggling, favorites order, filters, sorts and cursors, visibility, smart collections, restricted viewers, the hooks, and the SDL of the slice's types against `parity/graphql/schema.graphql`, on both backends. Fixtures are raw SQL in Elixir's encodings.
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-collections`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
+- Ledger status: favorites, `toggleFavorite`, `collections`, `collection` and the `collections` and `collection_items` tables are `verified`; `collectionItems` is `wip` (a smart collection fails with `Smart collections are not available yet`) and the smart-space tables and pages are Phase 3.

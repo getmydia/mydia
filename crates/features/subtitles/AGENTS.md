@@ -19,4 +19,6 @@ Feature slice `subtitles` (package `mydia-subtitles`), mounted at `/api/v1/subti
 ## Tests and ledger
 
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-subtitles`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- `tests/api.rs`, `tests/delivery.rs`, `tests/image_track.rs`: the player routes, the `SubtitleTracks` hook and bitmap-track copies over a synthesized file; they need ffmpeg and return early without it unless `MYDIA_REQUIRE_FFMPEG=1`. `tests/format.rs` holds the Elixir-golden format conversions; `tests/graphql.rs` the player fields and SDL.
+- Ledger status: the two serving routes, `subtitleContent`, `subtitleTrackSettings`, `setSubtitleOffset` and the `subtitle_track_settings` and `subtitles` tables are `verified`. Provider search and download (`subtitleSearch`, `downloadSubtitle` and their types), the providers config, jobs, integrations, `media_hashes`, `subtitle_provider_configs` and `/admin/subtitle-providers` are Phase 3. Deliberate deviations: embedded VTT extraction uses `-f webvtt` (Elixir's `vtt` fails), a bitmap embedded track is 415, an unknown embedded index 404.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

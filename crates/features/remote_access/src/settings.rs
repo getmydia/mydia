@@ -111,3 +111,16 @@ fn list_of(value: Option<&Value>) -> Vec<String> {
         _ => Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod defaults_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn defaults_are_elixirs() {
+        let defaults: Vec<_> = defs().iter().map(SettingDef::default_value).collect();
+        assert_eq!(defaults, [Some(json!(true)), Some(json!([]))]);
+    }
+}
