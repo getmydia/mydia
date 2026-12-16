@@ -38,6 +38,7 @@ test("sidebar_shows_admin_group_for_admin", async () => {
     "API Keys": "/admin/api-keys",
     Settings: "/admin/settings",
     "Library Paths": "/admin/library-paths",
+    "Subtitle Providers": "/admin/subtitle-providers",
     Status: "/admin/status",
   };
   for (const [label, href] of Object.entries(links)) {

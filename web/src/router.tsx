@@ -15,6 +15,7 @@ import { libraryRoutes } from "./features/library/routes";
 import { remoteAccessRoutes } from "./features/remote_access/routes";
 import { settingsRoutes } from "./features/settings/routes";
 import { streamingRoutes } from "./features/streaming/routes";
+import { subtitlesRoutes } from "./features/subtitles/routes";
 import { systemRoutes } from "./features/system/routes";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -46,6 +47,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       ...remoteAccessRoutes(authed),
       ...settingsRoutes(authed),
       ...streamingRoutes(authed),
+      ...subtitlesRoutes(authed),
       ...systemRoutes(authed),
     ]),
   ]);
