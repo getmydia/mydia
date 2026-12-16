@@ -1214,6 +1214,94 @@ async fn invalid_utf8_in_query_or_form_is_endpoint_400() {
 }
 
 #[tokio::test]
+async fn a_name_nested_past_32_keys_is_endpoint_400() {
+    // Plug 1.20.4 conn/query.ex:93,244: `@max_nesting 32` counts the name and
+    // each bracket; the pinned endpoint answered 31 brackets 200 and 32
+    // brackets 400, in a query and in a urlencoded body alike.
+    let relay = TestRelay::new().await;
+    let nest = |n: usize| format!("a{}=1", "[x]".repeat(n));
+    let resp = relay.get(&format!("/health?{}", nest(31))).await;
+    assert_eq!(resp.status, StatusCode::OK);
+    let lists = format!("/health?a{}=1", "[]".repeat(31));
+    assert_eq!(relay.get(&lists).await.status, StatusCode::OK);
+    for req in [
+        Request::get(format!("/health?{}", nest(32)))
+            .body(Body::empty())
+            .unwrap(),
+        Request::get(format!("/health?a{}=1", "[]".repeat(32)))
+            .body(Body::empty())
+            .unwrap(),
+        post("/nope", Some("application/x-www-form-urlencoded"), nest(32)),
+    ] {
+        let resp = relay.request(req).await;
+        assert_eq!(resp.status, StatusCode::BAD_REQUEST);
+        assert_eq!(resp.text(), r#"{"error":"Bad Request"}"#);
+        assert_eq!(header_names(&resp), ["cache-control", "content-type"]);
+    }
+    let resp = relay
+        .request(post(
+            "/nope",
+            Some("application/x-www-form-urlencoded"),
+            nest(31),
+        ))
+        .await;
+    assert_eq!(resp.status, StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn urlencoded_keys_split_and_merge_as_plug_1_20_4() {
+    use mydia_relay::ops::body::{InvalidQuery, parse_urlencoded};
+    // Each expectation is Plug.Conn.Query.decode/1 of the pinned Plug.
+    for (query, want) in [
+        ("a[b]c[d]=1", serde_json::json!({"a": {"b]c[d": "1"}})),
+        ("a[b[c]]=1", serde_json::json!({"a": {"b[c]": "1"}})),
+        ("a=1&a[b]=2", serde_json::json!({"a": {"b": "2"}})),
+        ("a[b]=2&a=1", serde_json::json!({"a": "1"})),
+        ("a[]=1&a[b]=2", serde_json::json!({"a": {"b": "2"}})),
+        ("a[b]=2&a[]=1", serde_json::json!({"a": ["1"]})),
+        (
+            "a[][x]=1&a[][y]=2&a[][x]=3",
+            serde_json::json!({"a": [{"x": "3", "y": "2"}]}),
+        ),
+        ("[a]=1", serde_json::json!({"[a]": "1"})),
+        ("a[=1", serde_json::json!({"a[": "1"})),
+        ("a]=1", serde_json::json!({"a]": "1"})),
+        ("a[b]]=1", serde_json::json!({"a": {"b]": "1"}})),
+        ("a[]b=1", serde_json::json!({"a[]b": "1"})),
+        ("=1", serde_json::json!({"": "1"})),
+        ("&&a=1&&", serde_json::json!({"a": "1"})),
+        ("a%5Bb%5D=1", serde_json::json!({"a": {"b": "1"}})),
+        ("a+b=c+d", serde_json::json!({"a b": "c d"})),
+        ("a[][]=1", serde_json::json!({"a": [["1"]]})),
+        (
+            "a[0]=x&a[1]=y",
+            serde_json::json!({"a": {"0": "x", "1": "y"}}),
+        ),
+        ("a[]=1&a=2", serde_json::json!({"a": "2"})),
+        ("a[b][c]=1&a[b]=2", serde_json::json!({"a": {"b": "2"}})),
+        (
+            "a[b]=2&a[b][c]=1",
+            serde_json::json!({"a": {"b": {"c": "1"}}}),
+        ),
+        (
+            "a[][b]=1&a[]=2",
+            serde_json::json!({"a": [{"b": "1"}, "2"]}),
+        ),
+        // A level is linked to its parent once: the later `a=1` wins at the
+        // root even though `a[c]` came after it.
+        ("a[b]=2&a=1&a[c]=3", serde_json::json!({"a": "1"})),
+    ] {
+        assert_eq!(parse_urlencoded(query).unwrap(), want, "{query}");
+    }
+    let deep = format!("a{}=1", "[x]".repeat(32));
+    assert_eq!(parse_urlencoded(&deep), Err(InvalidQuery::Nesting));
+    // Text after the last bracket makes the name plain, however long.
+    let plain = format!("a{}z=1", "[x]".repeat(40));
+    assert!(parse_urlencoded(&plain).is_ok());
+    assert_eq!(parse_urlencoded("a=%FF"), Err(InvalidQuery::Encoding));
+}
+
+#[tokio::test]
 async fn unsupported_media_type_is_router_415_with_endpoint_headers() {
     let relay = TestRelay::new().await;
     for (path, ct) in [

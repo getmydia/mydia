@@ -124,111 +124,167 @@ pub fn decode_www_form(s: &str) -> Vec<u8> {
     out
 }
 
-/// A key or value is not UTF-8 after decoding.
+/// `Plug.Conn.Query.decode/4` refused the string: a key or value is not UTF-8
+/// after decoding, or a key nests deeper than Plug's `@max_nesting`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("invalid UTF-8 in urlencoded params")]
-pub struct InvalidEncoding;
-
-fn decode_utf8(s: &str) -> Result<String, InvalidEncoding> {
-    String::from_utf8(decode_www_form(s)).map_err(|_| InvalidEncoding)
+pub enum InvalidQuery {
+    /// `validate_utf8!` failed (`InvalidQueryError` for a query string,
+    /// `BadEncodingError` for a urlencoded body).
+    #[error("invalid UTF-8 in urlencoded params")]
+    Encoding,
+    /// `check_nesting!/1` (Plug 1.20.4 `conn/query.ex:244`): more than 32 keys
+    /// in one name, always an `InvalidQueryError`.
+    #[error("maximum query nesting is 32")]
+    Nesting,
 }
 
-/// Each `key=value` pair of a query string or urlencoded body, decoded.
-fn pairs(s: &str) -> Result<Vec<(String, String)>, InvalidEncoding> {
-    s.split('&')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let (k, v) = part.split_once('=').unwrap_or((part, ""));
-            Ok((decode_utf8(k)?, decode_utf8(v)?))
-        })
-        .collect()
+/// Plug 1.20.4 `Plug.Conn.Query` `@max_nesting` (`conn/query.ex:93`).
+const MAX_NESTING: usize = 32;
+
+fn decode_utf8(s: &str) -> Result<String, InvalidQuery> {
+    String::from_utf8(decode_www_form(s)).map_err(|_| InvalidQuery::Encoding)
 }
 
-/// `Plug.Conn.Query.decode/4` with UTF-8 validation, as the parsers run it
-/// on query strings (failure: `InvalidQueryError`) and urlencoded bodies
-/// (failure: `BadEncodingError`). `a[b]=1` nests, `a[]=1&a[]=2` is a list, and
-/// a repeated plain key keeps its last value.
-pub fn parse_urlencoded(s: &str) -> Result<Value, InvalidEncoding> {
-    let mut root = Map::new();
-    for (key, value) in pairs(s)? {
-        insert(&mut root, &key, value);
+/// A decoder level: the root, or the key prefix that names one nested map or
+/// list (`a`, `a[b]`, `a[]`), as `decode_each/2` keys them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Level {
+    Root,
+    Prefix(String),
+}
+
+#[derive(Debug, Clone)]
+enum Slot {
+    Value(String),
+    Pointer(Level),
+}
+
+/// `decode_init/0`: each level's entries, newest first. A `None` key is a
+/// list element (`[]`).
+type Decoder = std::collections::HashMap<Level, Vec<(Option<String>, Slot)>>;
+
+/// `decode_each/2`'s key split: `[(level, key)]`, deepest level first, ending
+/// with `(Root, name)`.
+fn split_keys(key: &str) -> Result<Vec<(Level, Option<String>)>, InvalidQuery> {
+    let bytes = key.as_bytes();
+    let root = vec![(Level::Root, Some(key.to_owned()))];
+    if bytes.last() != Some(&b']') {
+        return Ok(root);
     }
-    Ok(Value::Object(root))
-}
-
-/// Only checks a query string (the endpoint never needs its values).
-pub fn validate_query(s: &str) -> Result<(), InvalidEncoding> {
-    pairs(s).map(|_| ())
-}
-
-/// Splits `a[b][]` into `a`, then `["b", ""]`. A key without a well-formed
-/// bracket suffix is used whole.
-fn split_key(key: &str) -> (&str, Vec<&str>) {
-    let Some(open) = key.find('[') else {
-        return (key, Vec::new());
+    let Some(open) = key.find('[').filter(|&p| p > 0) else {
+        return Ok(root);
     };
-    if open == 0 {
-        return (key, Vec::new());
+    let name = &key[..open];
+    let mut acc = vec![(Level::Root, Some(name.to_owned()))];
+    let mut level = Level::Prefix(name.to_owned());
+    let mut count = 1usize;
+    let mut start = open + 1;
+    let mut pos = start;
+    let check = |count: usize| {
+        if count > MAX_NESTING {
+            Err(InvalidQuery::Nesting)
+        } else {
+            Ok(())
+        }
+    };
+    let segment = |from: usize, to: usize| (from != to).then(|| key[from..to].to_owned());
+    loop {
+        let rest = &bytes[pos..];
+        if rest.len() >= 2 && rest[0] == b']' && rest[1] == b'[' {
+            count += 1;
+            check(count)?;
+            acc.push((level, segment(start, pos)));
+            level = Level::Prefix(key[..=pos].to_owned());
+            pos += 2;
+            start = pos;
+        } else if rest == b"]" {
+            count += 1;
+            check(count)?;
+            acc.push((level, segment(start, pos)));
+            break;
+        } else {
+            check(count)?;
+            pos += 1;
+        }
     }
-    let (root, mut rest) = key.split_at(open);
-    let mut segments = Vec::new();
-    while let Some(inner) = rest.strip_prefix('[') {
-        let Some(close) = inner.find(']') else {
-            return (key, Vec::new());
-        };
-        segments.push(&inner[..close]);
-        rest = &inner[close + 1..];
+    acc.reverse();
+    Ok(acc)
+}
+
+/// `insert_keys/3`: stops at the first level that already exists, so a
+/// level is linked to its parent only once.
+fn insert_keys(keys: Vec<(Level, Option<String>)>, value: String, decoder: &mut Decoder) {
+    let mut slot = Slot::Value(value);
+    for (level, key) in keys {
+        if let Some(entries) = decoder.get_mut(&level) {
+            entries.insert(0, (key, slot));
+            return;
+        }
+        decoder.insert(level.clone(), vec![(key, slot)]);
+        slot = Slot::Pointer(level);
     }
-    if rest.is_empty() {
-        (root, segments)
+}
+
+/// `finalize_pointer/2`: a level whose newest entry is a list element is a
+/// list, otherwise a map.
+fn finalize_pointer(level: &Level, decoder: &Decoder) -> Value {
+    let entries = decoder.get(level).map_or(&[][..], Vec::as_slice);
+    if matches!(entries.first(), Some((None, _))) {
+        // `finalize_list/3`: elements in insertion order; named keys are dropped.
+        let mut list: Vec<Value> = entries
+            .iter()
+            .filter(|(key, _)| key.is_none())
+            .map(|(_, slot)| finalize_slot(slot, decoder))
+            .collect();
+        list.reverse();
+        Value::Array(list)
     } else {
-        (key, Vec::new())
+        finalize_map(entries, decoder)
     }
 }
 
-fn insert(map: &mut Map<String, Value>, key: &str, value: String) {
-    let (root, segments) = split_key(key);
-    insert_path(map, root, &segments, value);
+/// `finalize_map/3`: the newest entry of a key wins; list elements are dropped.
+fn finalize_map(entries: &[(Option<String>, Slot)], decoder: &Decoder) -> Value {
+    let mut map = Map::new();
+    for (key, slot) in entries.iter().rev() {
+        if let Some(key) = key {
+            map.insert(key.clone(), finalize_slot(slot, decoder));
+        }
+    }
+    Value::Object(map)
 }
 
-fn insert_path(map: &mut Map<String, Value>, key: &str, segments: &[&str], value: String) {
-    let Some((first, rest)) = segments.split_first() else {
-        map.insert(key.to_owned(), Value::String(value));
-        return;
-    };
-    if first.is_empty() {
-        let slot = map
-            .entry(key.to_owned())
-            .or_insert_with(|| Value::Array(Vec::new()));
-        if !slot.is_array() {
-            *slot = Value::Array(Vec::new());
-        }
-        if let Value::Array(list) = slot {
-            if rest.is_empty() {
-                list.push(Value::String(value));
-            } else {
-                // `a[][x]=1&a[][y]=2` is one map: keys after `[]` go into the
-                // list's last element while it is a map.
-                if !matches!(list.last(), Some(Value::Object(_))) {
-                    list.push(Value::Object(Map::new()));
-                }
-                if let Some(Value::Object(child)) = list.last_mut() {
-                    let (next, tail) = (rest[0], &rest[1..]);
-                    insert_path(child, next, tail, value);
-                }
-            }
-        }
-        return;
+fn finalize_slot(slot: &Slot, decoder: &Decoder) -> Value {
+    match slot {
+        Slot::Value(v) => Value::String(v.clone()),
+        Slot::Pointer(level) => finalize_pointer(level, decoder),
     }
-    let slot = map
-        .entry(key.to_owned())
-        .or_insert_with(|| Value::Object(Map::new()));
-    if !slot.is_object() {
-        *slot = Value::Object(Map::new());
+}
+
+/// `Plug.Conn.Query.decode/4` with UTF-8 validation (Plug 1.20.4), as the
+/// parsers run it on query strings and urlencoded bodies: `a[b]=1` nests,
+/// `a[]=1&a[]=2` is a list, the newest assignment of a name wins, and a name
+/// with more than 32 keys is refused.
+pub fn parse_urlencoded(s: &str) -> Result<Value, InvalidQuery> {
+    let mut decoder = Decoder::new();
+    decoder.insert(Level::Root, Vec::new());
+    for part in s.split('&').filter(|part| !part.is_empty()) {
+        let (k, v) = part.split_once('=').unwrap_or((part, ""));
+        let (key, value) = (decode_utf8(k)?, decode_utf8(v)?);
+        let keys = if key.is_empty() {
+            vec![(Level::Root, Some(String::new()))]
+        } else {
+            split_keys(&key)?
+        };
+        insert_keys(keys, value, &mut decoder);
     }
-    if let Value::Object(child) = slot {
-        insert_path(child, first, rest, value);
-    }
+    let root = decoder.get(&Level::Root).map_or(&[][..], Vec::as_slice);
+    Ok(finalize_map(root, &decoder))
+}
+
+/// Checks a query string as `Plug.Conn.fetch_query_params/2` decodes it.
+pub fn validate_query(s: &str) -> Result<(), InvalidQuery> {
+    parse_urlencoded(s).map(|_| ())
 }
 
 /// `Plug.Parsers.JSON`: an empty body is `{}`, a non-object sits under

@@ -42,8 +42,8 @@ use tower::ServiceBuilder;
 use tracing::Instrument;
 
 use super::body::{
-    self, BodyParams, InvalidEncoding, JSON_LIMIT, MULTIPART_LIMIT, PASS_THROUGH, QUERY_LIMIT,
-    RequestPath, URLENCODED_LIMIT,
+    self, BodyParams, JSON_LIMIT, MULTIPART_LIMIT, PASS_THROUGH, QUERY_LIMIT, RequestPath,
+    URLENCODED_LIMIT,
 };
 use crate::AppState;
 
@@ -255,7 +255,7 @@ async fn parse_body(
         Kind::Json => body::parse_json(&bytes).map_err(|_| ParserError::Parse)?,
         Kind::Urlencoded => {
             let text = std::str::from_utf8(&bytes).map_err(|_| ParserError::BadEncoding)?;
-            body::parse_urlencoded(text).map_err(|InvalidEncoding| ParserError::BadEncoding)?
+            body::parse_urlencoded(text).map_err(|_| ParserError::BadEncoding)?
         }
         // Deviation: multipart parts are not decoded (no relay route takes
         // multipart); the body is bounded and its params are empty.
