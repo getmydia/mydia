@@ -58,8 +58,7 @@ pub(crate) async fn bootstrap(
     Ok(Json(Bootstrap {
         needs_setup: auth.accounts().user_count().await? == 0,
         local_enabled: auth.local_enabled(),
-        // OIDC sign-in is not ported yet.
-        oidc_enabled: false,
+        oidc_enabled: auth.oidc().config().configured(),
         default_locale: default_locale(&state),
         locales: LOCALES.to_vec(),
     }))

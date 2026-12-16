@@ -11,21 +11,29 @@ pub mod graphql;
 pub mod hooks;
 mod keys;
 pub mod media_token;
+pub mod oidc;
+mod passkeys;
 mod prefs;
 mod restrictions;
 mod session_profile;
 pub mod settings;
+mod themes;
 mod users;
+pub mod webauthn;
 
 pub use admin::PasswordChoice;
 pub use error::AccountsError;
 pub use keys::{ApiKeyInfo, ApiKeyState};
+pub use oidc::OidcError;
+pub use passkeys::Passkey;
 pub use prefs::{LOCALES, default_preferences};
 pub use restrictions::{CATEGORIES, CONTENT_AGES, RestrictionsChanged};
+pub use themes::{CustomTheme, ParsedTheme, color_to_hex, export_theme, parse_theme};
 pub use users::{Accounts, AuthType, NewUser, ProfileUpdate, User, UserSummary};
 
 use std::sync::Arc;
 
+use crate::oidc::OidcTransport;
 use axum::Router;
 use mydia_config::SettingDef;
 use mydia_http::auth::{Authenticator, SessionProfiles};
@@ -76,6 +84,7 @@ impl Feature for AccountsFeature {
     fn start(&self, state: &AppState) {
         if let Some(authenticator) = state.services.get::<AccountsAuthenticator>() {
             authenticator.set_devices(state.services.get::<dyn DeviceDirectory>());
+            authenticator.set_oidc_transport(state.services.get::<dyn OidcTransport>());
             authenticator.spawn_sweeper();
         }
     }

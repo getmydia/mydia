@@ -34,39 +34,88 @@ notes = "Read per request (LOCAL_AUTH_ENABLED, database, YAML, default true). Wh
 
 [[entry]]
 id = "config:auth.oidc_client_id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
+    "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
+]
+notes = "OIDC_CLIENT_ID; the provider flow is configured only when OIDC_ENABLED is true and client id, secret and issuer/discovery URI are present."
 
 [[entry]]
 id = "config:auth.oidc_client_secret"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
+]
+notes = "OIDC_CLIENT_SECRET, secret setting. SIMPLIFIED: token exchange authenticates with client_secret_post only (Elixir offers post and basic)."
 
 [[entry]]
 id = "config:auth.oidc_default_role"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::callback_role_claims_default_and_existing_role_preserved",
+    "mydia-accounts::oidc::upsert_link_and_unlink_service_rules_on_every_backend",
+]
+notes = "OIDC_DEFAULT_ROLE select guest/readonly/user, default guest; admin refused."
 
 [[entry]]
 id = "config:auth.oidc_discovery_document_uri"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::discovery_failure_redirects_with_error",
+]
+notes = "Legacy OIDC_DISCOVERY_DOCUMENT_URI alias: issuer is derived by stripping /.well-known/openid-configuration like Elixir's runtime.exs."
 
 [[entry]]
 id = "config:auth.oidc_enabled"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
+]
+notes = "OIDC_ENABLED, default false. Provider routes and bootstrap.oidc_enabled require it together with the client credentials."
 
 [[entry]]
 id = "config:auth.oidc_issuer"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
+]
+notes = "OIDC_ISSUER; the discovery document issuer and ID token iss are validated against it."
 
 [[entry]]
 id = "config:auth.oidc_link_by_email"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::callback_links_by_verified_email_only",
+    "mydia-accounts::oidc::upsert_link_and_unlink_service_rules_on_every_backend",
+]
+notes = "OIDC_LINK_BY_EMAIL, default false. Links only a single unlinked account with the same case-insensitive email when the verified email source claims email_verified is boolean true."
 
 [[entry]]
 id = "config:auth.oidc_redirect_uri"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
+    "mydia-accounts::oidc::callback_email_collision_and_failures_redirect",
+]
+notes = "OIDC_REDIRECT_URI; defaults to the configured public origin plus /auth/oidc/callback. Callback state binds and re-validates it."
 
 [[entry]]
 id = "config:auth.oidc_scopes"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::oidc_settings_are_read_from_the_environment",
+    "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
+]
+notes = "OIDC_SCOPES, default openid profile email; sent as the authorization scope parameter."
 
 [[entry]]
 id = "gql:AccessToken.expiresAt"
@@ -452,8 +501,9 @@ status = "ported"
 evidence = [
     "accounts.spec.ts::profile_updates_display_name_and_theme",
     "mydia-accounts::session::me_updates_profile_password_and_preferences",
+    "mydia-accounts::passkeys::profile_passkey_endpoints_list_add_rename_and_delete",
 ]
-notes = "Not yet: avatar upload, two-factor enrolment and recovery codes, passkeys, the OIDC link (Phase 5), and the add-defaults section (Mydia.Media.AddDefaults, with adding media in Phase 3; its quality profile select needs quality, Phase 4). The server default time zone label is fixed to \"UTC\" (no API reports the instance zone); language options carry no translation percentages; the hide-player toggle is always shown (no player-enabled flag before streaming, Phase 2)."
+notes = "The passkey list/add/rename/delete REST endpoints and the OIDC link/unlink browser routes are ported; the SPA profile controls still need to be wired to them (web slice). Not yet: avatar upload, two-factor enrolment and recovery codes, and the add-defaults section (Mydia.Media.AddDefaults, with adding media in Phase 3; its quality profile select needs quality, Phase 4). The server default time zone label is fixed to \"UTC\" (no API reports the instance zone); language options carry no translation percentages; the hide-player toggle is always shown (no player-enabled flag before streaming, Phase 2)."
 
 [[entry]]
 id = "page:/setup"
@@ -467,19 +517,38 @@ notes = "The OIDC sign-in option on the setup page arrives with OIDC (Phase 5)."
 
 [[entry]]
 id = "route:DELETE /auth/oidc/link"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::link_and_unlink_browser_routes",
+    "mydia-accounts::oidc::unlink_refused_while_local_auth_disabled",
+]
+notes = "Browser session/bearer auth, login-CSRF origin guard; refuses with ?error=oidc_local_auth_disabled when local auth is off and ?error=oidc_no_local_credential when there is no password or passkey. Redirects to /profile on success."
 
 [[entry]]
 id = "route:GET /admin/themes/:slug/export.css"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::themes::theme_export_route_requires_admin_and_serves_css",
+]
+notes = "Admin browser route: 302 /auth/login when signed out, 302 / when not an admin, 404 for an unknown slug, otherwise text/css with Content-Disposition attachment and the daisyUI @plugin block. No cache header, matching Phoenix send_download."
 
 [[entry]]
 id = "route:GET /auth/:provider"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::bootstrap_and_provider_routes_respect_oidc_enabled",
+    "mydia-accounts::oidc::discovery_failure_redirects_with_error",
+]
+notes = "Only provider oidc is configured. Redirects to the authorization endpoint with state, nonce, PKCE S256 and response_mode=query; the OIDC discovery document and JWKS are cached for 300 s. Errors redirect to /auth/login?error=<code> (Elixir flash) or /profile?error=<code> when a link intent is pending. SIMPLIFIED(oidc): an unreachable provider answers ?error=oidc_unavailable instead of Ueberauth's timeout catch with its flash text."
 
 [[entry]]
 id = "route:GET /auth/:provider/callback"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::callback_signs_in_creates_and_promotes_the_first_user",
+    "mydia-accounts::oidc::callback_email_collision_and_failures_redirect",
+]
+notes = "Verifies the signed state cookie and nonce, exchanges the code with PKCE, verifies the ID token with the provider JWKS (issuer, audience, exp/nbf/iat, azp and nonce against the injected clock), fetches userinfo when advertised and runs the Elixir upsert/link rules. Session cookie issuance matches local sign-in. SIMPLIFIED: only oidc is a provider, ID tokens signed with HMAC are rejected, and failures redirect with ?error=<code> instead of Phoenix flash."
 
 [[entry]]
 id = "route:GET /auth/auto-login"
@@ -504,7 +573,7 @@ evidence = [
     "accounts.spec.ts::admin_creates_user_and_user_can_log_in",
     "mydia-server::spa::client_route_refresh_serves_index",
 ]
-notes = "An SPA page. Errors from the form routes arrive as ?error=<code> and show Elixir's flash text. The OIDC and passkey buttons arrive in Phase 5."
+notes = "An SPA page. Errors from the form routes arrive as ?error=<code> and show Elixir's flash text. The OIDC provider route and passkey sign-in routes are served by this slice; wiring the buttons is pending the web slice."
 
 [[entry]]
 id = "route:GET /auth/login/totp"
@@ -514,7 +583,7 @@ evidence = [
     "mydia-accounts::session::login_with_totp_requires_second_step",
     "mydia-server::spa::client_route_refresh_serves_index",
 ]
-notes = "An SPA page posting to POST /api/v1/accounts/session/totp; it also shows ?error=<code> from the form route. The passkey option arrives in Phase 5."
+notes = "An SPA page posting to POST /api/v1/accounts/session/totp; it also shows ?error=<code> from the form route. The passkey second-factor routes (/auth/login/totp/passkey-options and /auth/login/totp/passkey) are served; wiring is pending the web slice."
 
 [[entry]]
 id = "route:GET /auth/logout"
@@ -534,7 +603,11 @@ notes = "302 to /profile (to /auth/login when signed out), where the preferences
 
 [[entry]]
 id = "route:POST /auth/:provider/callback"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::callback_email_collision_and_failures_redirect",
+]
+notes = "form_post callback parses the urlencoded code/state/error fields exactly like GET and uses the signed state cookie; no origin guard because the IdP posts cross-site."
 
 [[entry]]
 id = "route:POST /auth/local/login"
@@ -555,27 +628,50 @@ evidence = [
     "mydia-accounts::session::recovery_code_works_once",
     "mydia-accounts::crypto::decrypts_elixir_totp_secret",
 ]
-notes = "Form field totp[code], a TOTP or recovery code. Answers with redirects (/, /auth/login/totp?error=<code>, /auth/login) instead of re-rendering the page. Success always goes to /: a next or return path is not carried through the form flow. An account whose only second factor is a passkey must use a recovery code until passkeys arrive (Phase 5). Stored secrets are decrypted from Plug.Crypto 2.x \"XCP.\" tokens only; mydia's TOTP was added on plug_crypto 2.2, so no install holds the older AES-GCM format."
+notes = "Form field totp[code], a TOTP or recovery code. Answers with redirects (/, /auth/login/totp?error=<code>, /auth/login) instead of re-rendering the page. Success always goes to /: a next or return path is not carried through the form flow. An account whose only second factor is a passkey uses the passkey routes or a recovery code here. Stored secrets are decrypted from Plug.Crypto 2.x \"XCP.\" tokens only; mydia's TOTP was added on plug_crypto 2.2, so no install holds the older AES-GCM format."
 
 [[entry]]
 id = "route:POST /auth/login/totp/passkey"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::passkeys::second_factor_passkey_routes_complete_a_pending_sign_in",
+]
+notes = "Browser JSON route under the pending-2FA cookie and login-CSRF origin guard. Verifies the challenge cookie (preferred user verification), consumes the pending sign-in, issues the session cookie and clears both short-lived cookies."
 
 [[entry]]
 id = "route:POST /auth/login/totp/passkey-options"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::passkeys::second_factor_passkey_routes_complete_a_pending_sign_in",
+]
+notes = "Browser JSON route under the pending-2FA cookie and login-CSRF origin guard; lists only the pending account's passkeys for the request's rp_id. 404 Sign-in expired, please try again when pending/relying party is unavailable."
 
 [[entry]]
 id = "route:POST /auth/oidc/link"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::oidc::link_and_unlink_browser_routes",
+]
+notes = "Signed-in browser route with login-CSRF origin guard; stores the signed 10-minute link intent cookie and redirects to /auth/oidc. Callback links only the same signed-in session user."
 
 [[entry]]
 id = "route:POST /auth/passkey/login"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::passkeys::passwordless_passkey_routes_sets_session_and_enforce_csrf",
+    "mydia-accounts::passkeys::passwordless_passkey_login_is_rate_limited",
+    "mydia-accounts::passkeys::disabled_local_auth_turns_passkeys_off",
+]
+notes = "Browser JSON route with login-CSRF origin guard, local_auth_enabled and relying-party checks. Verifies assertion, rp_id/origin/challenge, user handle and the sign_count replay rule; rate limited per IP and credential id like PasskeyController."
 
 [[entry]]
 id = "route:POST /auth/passkey/options"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::passkeys::passwordless_passkey_routes_sets_session_and_enforce_csrf",
+    "mydia-accounts::passkeys::disabled_local_auth_turns_passkeys_off",
+]
+notes = "Browser JSON route with login-CSRF origin guard; stores a signed 300 s challenge cookie and returns publicKey options (rpId, ES256/RS256, userVerification required). 404 Passkeys are not available here when local auth is off or the host is an IP/plain-http non-localhost."
 
 [[entry]]
 id = "table:api_keys"
@@ -598,7 +694,13 @@ evidence = [
 
 [[entry]]
 id = "table:custom_themes"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::entities::entities_load_from_baseline",
+    "mydia-accounts::themes::custom_theme_crud_on_every_backend",
+    "mydia-accounts::themes::parses_and_exports_the_generator_block",
+]
+notes = "Entity, daisyUI block import/color conversion, list/get/import(replace)/rename/delete service and export are ported."
 
 [[entry]]
 id = "table:user_access_restrictions"
@@ -612,7 +714,13 @@ evidence = [
 
 [[entry]]
 id = "table:user_passkeys"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::entities::entities_load_from_baseline",
+    "mydia-accounts::passkeys::registration_requires_password_and_stores_credentials",
+    "mydia-accounts::passkeys::assertions_check_challenge_rp_user_handle_and_sign_count",
+]
+notes = "COSE public key is stored as Erlang external-term bytes like Elixir's term_to_binary (decoded subset: int/binary/map), transports are a JSON string, credential_id is base64url without padding. SIMPLIFIED: attestation format none only (no packed/tpm trust roots); ES256 and RS256 verification."
 
 [[entry]]
 id = "table:user_preferences"

@@ -152,7 +152,7 @@ fn present(value: Option<String>) -> Option<String> {
 
 /// Elixir `~r/^[^\s]+@[^\s]+$/`: no whitespace, and an `@` with at least one
 /// character on each side.
-fn valid_email(email: &str) -> bool {
+pub(crate) fn valid_email(email: &str) -> bool {
     !email.chars().any(char::is_whitespace)
         && email
             .char_indices()
@@ -237,7 +237,7 @@ fn auth_type(model: &users::Model) -> AuthType {
     }
 }
 
-fn to_user(model: users::Model) -> User {
+pub(crate) fn to_user(model: users::Model) -> User {
     User {
         id: model.id.0,
         role: role_of(&model),

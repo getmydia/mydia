@@ -27,6 +27,56 @@ pub const OIDC_ENABLED: SettingDef = SettingDef::new(
 .env(&["OIDC_ENABLED"])
 .default("false");
 
+pub const OIDC_ISSUER: SettingDef = SettingDef::new(
+    "auth.oidc_issuer",
+    "auth",
+    "auth.oidc_issuer",
+    SettingKind::String,
+)
+.env(&["OIDC_ISSUER"]);
+
+pub const OIDC_DISCOVERY_DOCUMENT_URI: SettingDef = SettingDef::new(
+    "auth.oidc_discovery_document_uri",
+    "auth",
+    "auth.oidc_discovery_document_uri",
+    SettingKind::String,
+)
+.env(&["OIDC_DISCOVERY_DOCUMENT_URI"]);
+
+pub const OIDC_CLIENT_ID: SettingDef = SettingDef::new(
+    "auth.oidc_client_id",
+    "auth",
+    "auth.oidc_client_id",
+    SettingKind::String,
+)
+.env(&["OIDC_CLIENT_ID"]);
+
+pub const OIDC_CLIENT_SECRET: SettingDef = SettingDef::new(
+    "auth.oidc_client_secret",
+    "auth",
+    "auth.oidc_client_secret",
+    SettingKind::String,
+)
+.env(&["OIDC_CLIENT_SECRET"])
+.secret();
+
+pub const OIDC_REDIRECT_URI: SettingDef = SettingDef::new(
+    "auth.oidc_redirect_uri",
+    "auth",
+    "auth.oidc_redirect_uri",
+    SettingKind::String,
+)
+.env(&["OIDC_REDIRECT_URI"]);
+
+pub const OIDC_SCOPES: SettingDef = SettingDef::new(
+    "auth.oidc_scopes",
+    "auth",
+    "auth.oidc_scopes",
+    SettingKind::String,
+)
+.env(&["OIDC_SCOPES"])
+.default("openid profile email");
+
 pub const OIDC_LINK_BY_EMAIL: SettingDef = SettingDef::new(
     "auth.oidc_link_by_email",
     "auth",
@@ -50,6 +100,12 @@ pub fn defs() -> Vec<SettingDef> {
     vec![
         LOCAL_ENABLED,
         OIDC_ENABLED,
+        OIDC_ISSUER,
+        OIDC_DISCOVERY_DOCUMENT_URI,
+        OIDC_CLIENT_ID,
+        OIDC_CLIENT_SECRET,
+        OIDC_REDIRECT_URI,
+        OIDC_SCOPES,
         OIDC_LINK_BY_EMAIL,
         OIDC_DEFAULT_ROLE,
     ]
@@ -69,6 +125,12 @@ mod tests {
             [
                 Some(json!(true)),
                 Some(json!(false)),
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(json!("openid profile email")),
                 Some(json!(false)),
                 Some(json!("guest"))
             ]

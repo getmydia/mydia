@@ -41,8 +41,10 @@ use crate::crypto::totp::{self, Code};
 use crate::crypto::{api_key, password};
 use crate::entities::{api_keys, user_recovery_codes, users};
 use crate::hooks::DeviceDirectory;
+use crate::oidc::{OidcService, OidcTransport};
 use crate::settings;
 use crate::users::{role_of, verify_password};
+use crate::webauthn::Challenge;
 use crate::{Accounts, AccountsError};
 
 pub(crate) mod player;
@@ -87,6 +89,15 @@ fn ip_bucket(ip: IpAddr) -> String {
     format!("login_ip:{ip}")
 }
 
+/// `PasskeyController.rate_limit_key/1`: the credential the client claims to
+/// hold, capped at 128 characters.
+fn passkey_rate_key(payload: &Value) -> String {
+    match payload.get("id").and_then(Value::as_str) {
+        Some(id) => format!("passkey:{}", id.chars().take(128).collect::<String>()),
+        None => "passkey:unknown".to_owned(),
+    }
+}
+
 /// Why a sign-in step failed. Each maps to one HTTP error in `api`.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LoginError {
@@ -102,6 +113,8 @@ pub(crate) enum LoginError {
     InvalidCode,
     #[error("Sign in with your passkey is not available yet; use a recovery code")]
     PasskeyUnavailable,
+    #[error("Passkey not recognised")]
+    InvalidPasskey,
     #[error(transparent)]
     Accounts(#[from] AccountsError),
 }
@@ -116,6 +129,7 @@ impl LoginError {
             Self::SignInExpired => "sign_in_expired",
             Self::InvalidCode => "invalid_code",
             Self::PasskeyUnavailable => "passkey_unavailable",
+            Self::InvalidPasskey => "invalid_passkey",
             Self::Accounts(_) => "internal",
         }
     }
@@ -131,7 +145,8 @@ impl Classify for LoginError {
             Self::InvalidCredentials
             | Self::SignInExpired
             | Self::InvalidCode
-            | Self::PasskeyUnavailable => ErrorKind::Unauthorized,
+            | Self::PasskeyUnavailable
+            | Self::InvalidPasskey => ErrorKind::Unauthorized,
             Self::Accounts(err) => err.kind(),
         }
     }
@@ -170,6 +185,7 @@ pub(crate) struct AccountsAuthenticator {
     secret_key_base: Option<String>,
     limiter: Arc<RateLimiter>,
     config: ConfigHandle,
+    oidc: OidcService,
     /// The instance zone (`TZ`), read once at boot like Elixir.
     instance_zone: String,
     /// The `DeviceDirectory` hook, looked up once every service is provided
@@ -205,6 +221,7 @@ impl AccountsAuthenticator {
             secret_key_base: server.secret_key_base,
             limiter: Arc::new(RateLimiter::new(ctx.clock.clone())),
             config: ctx.config.clone(),
+            oidc: OidcService::new(ctx.config.clone()),
             instance_zone: ctx.config.current().instance_time_zone(),
             devices: OnceLock::new(),
         })
@@ -213,6 +230,23 @@ impl AccountsAuthenticator {
     /// The service, signing tokens with this authenticator's issuer.
     pub(crate) fn accounts(&self) -> &Accounts {
         &self.accounts
+    }
+
+    /// The current time from the injected clock.
+    pub(crate) fn now(&self) -> DateTime<Utc> {
+        self.accounts.clock.now()
+    }
+
+    /// The OIDC client for this server.
+    pub(crate) fn oidc(&self) -> &OidcService {
+        &self.oidc
+    }
+
+    /// Installs the OIDC HTTP transport hook found in `Services`, if any.
+    pub(crate) fn set_oidc_transport(&self, transport: Option<Arc<dyn OidcTransport>>) {
+        if let Some(transport) = transport {
+            self.oidc.set_transport(transport);
+        }
     }
 
     pub(crate) fn issuer(&self) -> &Issuer {
@@ -237,8 +271,118 @@ impl AccountsAuthenticator {
         self.limiter.spawn_sweeper();
     }
 
-    fn now(&self) -> DateTime<Utc> {
-        self.accounts.clock.now()
+    /// Reserves a profile-page password/second-factor attempt
+    /// (`ProfileLive.SecondFactorThrottle`): the account's own `profile:<id>`
+    /// bucket and its username bucket, under the login limits.
+    pub(crate) fn reserve_profile_attempt(&self, user_id: Uuid, username: Option<&str>) -> bool {
+        let ip_key = format!("login_ip:profile:{user_id}");
+        let id = user_id.to_string();
+        let name = username.unwrap_or(&id);
+        let user_key = username_bucket(name);
+        self.limiter.reserve(&ip_key, LOGIN_IP_MAX, LOGIN_WINDOW)
+            && self
+                .limiter
+                .reserve(&user_key, LOGIN_USERNAME_MAX, LOGIN_WINDOW)
+    }
+
+    /// Clears both profile-attempt buckets after a successful action.
+    pub(crate) fn reset_profile_attempt(&self, user_id: Uuid, username: Option<&str>) {
+        let id = user_id.to_string();
+        let name = username.unwrap_or(&id);
+        self.limiter.reset(&format!("login_ip:profile:{user_id}"));
+        self.limiter.reset(&username_bucket(name));
+    }
+
+    /// `PasskeyController.login/2`: passwordless passkey sign-in. The
+    /// limiter's username slot is keyed on the credential id as claimed.
+    pub(crate) async fn passkey_login(
+        &self,
+        ip: IpAddr,
+        challenge: &Challenge,
+        payload: &Value,
+    ) -> Result<(Uuid, String), LoginError> {
+        let rate_key = passkey_rate_key(payload);
+        let ip_key = ip_bucket(ip);
+        let user_key = username_bucket(&rate_key);
+        if !self.limiter.check(&ip_key, LOGIN_IP_MAX, LOGIN_WINDOW)
+            || !self
+                .limiter
+                .check(&user_key, LOGIN_USERNAME_MAX, LOGIN_WINDOW)
+        {
+            return Err(LoginError::RateLimited);
+        }
+        match self.accounts.authenticate_passkey(challenge, payload).await {
+            Ok(user_id) => {
+                self.limiter.reset(&ip_key);
+                self.limiter.reset(&user_key);
+                self.accounts.record_login(user_id).await?;
+                Ok((user_id, self.issue_session(user_id)))
+            }
+            Err(AccountsError::Invalid { .. }) => {
+                self.limiter.record_failure(&ip_key, LOGIN_WINDOW);
+                self.limiter.record_failure(&user_key, LOGIN_WINDOW);
+                Err(LoginError::InvalidPasskey)
+            }
+            Err(error) => Err(LoginError::Accounts(error)),
+        }
+    }
+
+    /// The account behind a valid pending sign-in cookie
+    /// (`SessionController.pending_totp_user/1`).
+    pub(crate) async fn pending_second_factor_user(
+        &self,
+        pending: Option<&str>,
+    ) -> Result<users::Model, LoginError> {
+        let user_id = pending
+            .and_then(|t| self.issuer.verify_typed(t, PENDING_TOTP, self.now()).ok())
+            .and_then(|c| Uuid::parse_str(&c.sub).ok())
+            .ok_or(LoginError::SignInExpired)?;
+        let user = self
+            .accounts
+            .user_row(user_id)
+            .await?
+            .ok_or(LoginError::SignInExpired)?;
+        if !self.accounts.has_second_factor(&user).await? {
+            return Err(LoginError::SignInExpired);
+        }
+        Ok(user)
+    }
+
+    /// `SessionController.totp_passkey/2`: completes a pending password
+    /// sign-in with one of the user's passkeys, under the same throttle as a
+    /// TOTP code (reserved before the check).
+    pub(crate) async fn passkey_second_factor(
+        &self,
+        ip: IpAddr,
+        pending: Option<&str>,
+        challenge: &Challenge,
+        payload: &Value,
+    ) -> Result<(Uuid, String), LoginError> {
+        let user = self.pending_second_factor_user(pending).await?;
+        let user_id = user.id.0;
+        let ip_key = ip_bucket(ip);
+        let user_key = username_bucket(user.username.as_deref().unwrap_or(&user_id.to_string()));
+        if !self.limiter.reserve(&ip_key, LOGIN_IP_MAX, LOGIN_WINDOW)
+            || !self
+                .limiter
+                .reserve(&user_key, LOGIN_USERNAME_MAX, LOGIN_WINDOW)
+        {
+            return Err(LoginError::RateLimited);
+        }
+        match self
+            .accounts
+            .verify_passkey_second_factor(user_id, challenge, payload)
+            .await
+        {
+            Ok(()) => {
+                self.limiter.reset(&ip_key);
+                self.limiter.reset(&user_key);
+                self.accounts.record_login(user_id).await?;
+                Ok((user_id, self.issue_session(user_id)))
+            }
+            Err(AccountsError::Invalid { .. }) => Err(LoginError::InvalidPasskey),
+            Err(error) => Err(LoginError::Accounts(error)),
+        }
     }
 
     /// `ui.default_locale` (the instance's interface language), else `en`.

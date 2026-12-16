@@ -6,6 +6,7 @@ mod admin;
 mod browser;
 mod keys;
 mod me;
+mod passkeys;
 mod session;
 
 use std::sync::Arc;
@@ -15,13 +16,14 @@ use axum::Router;
 use axum::extract::FromRequestParts;
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use chrono::{DateTime, Utc};
 use mydia_config::ServerConfig;
-use mydia_core::auth::Role;
-use mydia_http::auth::SESSION_COOKIE;
+use mydia_core::auth::{Principal, Role};
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials, SESSION_COOKIE};
 use mydia_http::{ApiError, AppState};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -31,15 +33,29 @@ use uuid::Uuid;
 pub(crate) use browser::routes as browser_routes;
 
 use crate::authn::{AccountsAuthenticator, LoginError};
+use crate::passkeys::{RelyingParty, challenge_claims, challenge_from_claims};
+use crate::webauthn::Challenge;
 use crate::{Accounts, AccountsError, AuthType, UserSummary};
 
 /// The short-lived cookie carrying a password-verified sign-in to its second
 /// factor (an HS512 `pending_totp` token).
 pub(crate) const PENDING_COOKIE: &str = "mydia_pending_2fa";
+/// The `WebAuthn` challenge cookie (`PasskeySession`'s session key).
+pub(crate) const WEBAUTHN_COOKIE: &str = "mydia_webauthn";
+/// The OIDC state cookie.
+pub(crate) const OIDC_STATE_COOKIE: &str = "mydia_oidc_state";
+/// The OIDC link-intent cookie.
+pub(crate) const OIDC_LINK_COOKIE: &str = "mydia_oidc_link";
+/// `typ` of the signed `WebAuthn` challenge token.
+pub(crate) const PASSKEY_CHALLENGE_TYP: &str = "passkey_challenge";
 /// `Max-Age` of the session cookie: the access token's 30 days.
 const SESSION_MAX_AGE: time::Duration = time::Duration::days(30);
 /// `Max-Age` of the pending cookie: the pending token's 300 s.
 const PENDING_MAX_AGE: time::Duration = time::Duration::seconds(300);
+/// `Max-Age` of the `WebAuthn` challenge cookie: the challenge timeout.
+pub(crate) const WEBAUTHN_MAX_AGE: time::Duration = time::Duration::seconds(300);
+/// `Max-Age` of the OIDC state and link-intent cookies: 600 s.
+pub(crate) const OIDC_MAX_AGE: time::Duration = time::Duration::seconds(600);
 
 /// REST routes, relative to `/api/v1/accounts`.
 pub(crate) fn routes() -> Router<AppState> {
@@ -54,6 +70,12 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/me", get(me::show).patch(me::update))
         .route("/me/password", post(me::change_password))
         .route("/me/preferences", patch(me::update_preferences))
+        .route("/me/passkeys", get(passkeys::list).post(passkeys::register))
+        .route("/me/passkeys/options", post(passkeys::options))
+        .route(
+            "/me/passkeys/{id}",
+            patch(passkeys::rename).delete(passkeys::delete),
+        )
         .route(
             "/me/calendar-feed",
             get(me::feed_status)
@@ -86,6 +108,11 @@ pub(crate) fn routes() -> Router<AppState> {
         me::update,
         me::change_password,
         me::update_preferences,
+        passkeys::list,
+        passkeys::options,
+        passkeys::register,
+        passkeys::rename,
+        passkeys::delete,
         me::feed_status,
         me::feed_rotate,
         me::feed_revoke,
@@ -120,6 +147,12 @@ pub(crate) fn routes() -> Router<AppState> {
         me::PasswordRequest,
         me::FeedStatus,
         me::FeedUrl,
+        passkeys::PasskeyBody,
+        passkeys::PasskeyOptionsResponse,
+        passkeys::PasskeyPasswordRequest,
+        passkeys::RegisterPasskeyRequest,
+        passkeys::RenamePasskeyRequest,
+        passkeys::DeletePasskeyRequest,
         admin::RestrictionsBody,
         admin::AdminUserBody,
         admin::PasswordModeBody,
@@ -188,7 +221,8 @@ impl IntoResponse for LoginError {
             Self::InvalidCredentials
             | Self::SignInExpired
             | Self::InvalidCode
-            | Self::PasskeyUnavailable => StatusCode::UNAUTHORIZED,
+            | Self::PasskeyUnavailable
+            | Self::InvalidPasskey => StatusCode::UNAUTHORIZED,
         };
         let body = json!({ "error": { "code": self.code(), "message": self.to_string() } });
         (status, Json(body)).into_response()
@@ -315,6 +349,94 @@ pub(crate) fn expired_cookie(name: &'static str, secure: bool) -> Cookie<'static
     let mut cookie = base_cookie(name, String::new(), secure);
     cookie.set_max_age(time::Duration::ZERO);
     cookie
+}
+
+/// A short-lived cookie holding a signed flow token.
+pub(crate) fn flow_cookie(
+    name: &'static str,
+    value: String,
+    max_age: time::Duration,
+    secure: bool,
+) -> Cookie<'static> {
+    let mut cookie = base_cookie(name, value, secure);
+    cookie.set_max_age(max_age);
+    cookie
+}
+
+/// Issues the signed `WebAuthn` challenge cookie for `purpose`.
+pub(crate) fn passkey_challenge_cookie(
+    auth: &AccountsAuthenticator,
+    challenge: &Challenge,
+    purpose: &str,
+    user_id: Option<Uuid>,
+    secure: bool,
+) -> Cookie<'static> {
+    let claims = challenge_claims(challenge, purpose, user_id);
+    let token = auth
+        .issuer()
+        .issue_typed(
+            PASSKEY_CHALLENGE_TYP,
+            user_id.unwrap_or(Uuid::nil()),
+            claims,
+            chrono::TimeDelta::seconds(300),
+            auth.now(),
+        )
+        .0;
+    flow_cookie(WEBAUTHN_COOKIE, token, WEBAUTHN_MAX_AGE, secure)
+}
+
+/// Verifies the `WebAuthn` challenge cookie for `purpose`.
+pub(crate) fn verify_passkey_challenge(
+    auth: &AccountsAuthenticator,
+    jar: &axum_extra::extract::cookie::CookieJar,
+    purpose: &str,
+) -> Option<(Challenge, Option<Uuid>)> {
+    let token = jar.get(WEBAUTHN_COOKIE)?.value();
+    let claims = auth
+        .issuer()
+        .verify_typed(token, PASSKEY_CHALLENGE_TYP, auth.now())
+        .ok()?;
+    challenge_from_claims(&claims, purpose)
+}
+
+/// The relying party for a request: the request's own origin (`Plug.RewriteOn`
+/// semantics via `request_origin`), falling back to the configured public
+/// origin.
+pub(crate) fn relying_party(
+    uri: &Uri,
+    headers: &HeaderMap,
+    state: &AppState,
+) -> Option<RelyingParty> {
+    let server = state
+        .config
+        .current()
+        .section::<ServerConfig>()
+        .unwrap_or_default();
+    let origin = mydia_http::request_origin(uri, headers).unwrap_or_else(|| public_origin(&server));
+    RelyingParty::from_url(&origin)
+}
+
+/// The caller for browser routes that authenticate but redirect on failure
+/// (no `CurrentUser` 401 JSON). CSRF is checked by the route's login guard.
+pub(crate) struct BrowserAuth(pub(crate) Result<Option<Principal>, AuthFailure>);
+
+impl FromRequestParts<AppState> for BrowserAuth {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let mut credentials = Credentials::from_parts(parts);
+        // The browser pipeline accepts session and bearer tokens only, not
+        // API keys (`AuthPipeline`).
+        credentials.api_key = None;
+        let result = match state.services.get::<dyn Authenticator>() {
+            Some(authenticator) => authenticator.authenticate(&credentials).await,
+            None => Ok(None),
+        };
+        Ok(Self(result))
+    }
 }
 
 pub(crate) use mydia_http::public_origin;
