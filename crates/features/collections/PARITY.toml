@@ -6,27 +6,48 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:smart_space.enabled"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
 
 [[entry]]
 id = "config:smart_space.grace_days"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
 
 [[entry]]
 id = "config:smart_space.selected_users"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
 
 [[entry]]
 id = "config:smart_space.unit"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
 
 [[entry]]
 id = "config:smart_space.watched_by"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Read by Smart Space (`collections::settings`, stored as `general`). Deviation: an enum value from the environment must match exactly (Elixir trims and downcases it first)."
 
 [[entry]]
 id = "cron:30 5 * * * Mydia.Jobs.SmartSpaceCleanup"
 status = "todo"
+notes = "Waits for the jobs kernel (and the library trash for `SmartSpace.run/1`)."
 
 [[entry]]
 id = "gql:Collection.description"
@@ -54,7 +75,6 @@ evidence = [
     "mydia-server::player_contract::player_documents_execute_on_fixture_library",
     "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
 ]
-notes = "A smart collection lists with `itemCount` 0 and no `posterPaths` (its rules are Phase 3); manual collections count visible items."
 
 [[entry]]
 id = "gql:Collection.name"
@@ -73,7 +93,6 @@ evidence = [
     "mydia-server::player_contract::player_documents_execute_on_fixture_library",
     "mydia-collections::favorites::sdl_matches_elixir_for_collections_types",
 ]
-notes = "A smart collection has none until its rules are ported (Phase 3)."
 
 [[entry]]
 id = "gql:Collection.type"
@@ -113,8 +132,14 @@ evidence = [
 
 [[entry]]
 id = "gql:Query.collectionItems"
-status = "wip"
-notes = "Phase 3 (smart collections). Items of a manual collection and of the viewer's Favorites work (visible items by position, offset pagination); a smart collection fails with `Smart collections are not available yet` until its rules are ported."
+status = "verified"
+evidence = [
+    "mydia-server::player_contract::sdl_equals_elixir",
+    "mydia-server::player_contract::player_documents_execute_on_fixture_library",
+    "mydia-collections::favorites::smart_collection_items_follow_rules",
+    "mydia-collections::favorites::favorites_ordered_like_elixir",
+]
+notes = "Smart collections list their rules' matches (`first` replaces the rules' limit); unusable rules list nothing."
 
 [[entry]]
 id = "gql:Query.collections"
@@ -155,6 +180,7 @@ evidence = [
 [[entry]]
 id = "job:Mydia.Jobs.SmartSpaceCleanup"
 status = "todo"
+notes = "Waits for the jobs kernel. `SmartSpace.run/1` (trash files, unmonitor episodes, record events) also waits for the library trash; eligibility (`upcoming`) is ported."
 
 [[entry]]
 id = "page:/admin/smart-space"
@@ -183,14 +209,25 @@ status = "verified"
 evidence = [
     "mydia-collections::entities::entities_load_from_baseline",
     "mydia-collections::favorites::toggle_favorite_creates_collection_lazily_and_flips",
-    "mydia-collections::favorites::private_collection_hidden_from_other_user",
+    "mydia-collections::manage::create_collection_creates_a_smart_collection_with_rules",
+    "mydia-collections::manage::changeset_reports_elixirs_messages",
+    "mydia-collections::sections::pinning_appends_to_the_end_of_the_existing_sections",
 ]
-notes = "Own and shared collections; the first favorite creates the user's system `Favorites` row. Smart collections (rules) are Phase 3."
 
 [[entry]]
 id = "table:smart_space_keeps"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-collections::entities::entities_load_from_baseline",
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Keep, unkeep and list (idempotent keep, target checks). `carry_episode_keeps_to_seasons/1` waits for the metadata provider switch that calls it."
 
 [[entry]]
 id = "table:smart_space_overrides"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-collections::entities::entities_load_from_baseline",
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+
