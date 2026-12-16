@@ -162,23 +162,35 @@ Finishes Phase 1 pages:
 
 Status (2026-12-16, started while Phase 2's manual check is pending): landed
 on `main` are the jobs kernel (`mydia-jobs` on `oban_jobs`), `metadata` (relay
-client, `/discover`, `trendingInLibrary`), `library_api` (the Library GraphQL
-schema with its SDL gate), `collections` (smart rules, sections, Smart Space,
-smart `collectionItems`), subtitle providers (`subtitleSearch`,
-`downloadSubtitle`, `/admin/subtitle-providers`), storage backends (S3 direct
-play), trash, duplicates, library scanning, file analysis, segment detection
-and `ThumbnailGeneration`. Landed early (Phase 4 scope, ledgers updated):
-`quality` (profiles and custom formats: REST CRUD with built-in formats and
-regex validation, release scoring, the `/admin/quality` and
-`/admin/custom-formats` SPA pages), `vpn` (the 14 `vpn.*` settings, the
-Gluetun control client and status API) and `requests`' `RequestsService` (its
-routes stay pending). Next: import and matching (the scanner's
-`CandidateMatcher` seam over `metadata`, `/import`, `/review`), organization
-(move, rename, reorganize), the wave-1 slices' jobs and cron on `mydia-jobs`
-(metadata, collections' Smart Space cleanup, subtitles, trash, the
-library_api revision clock), the `wip` Library API fields, and a re-scan
-route. Simplified ports carry `SIMPLIFIED` markers (root `AGENTS.md`,
-"Simplified code"); `rg SIMPLIFIED` lists them for the sweep.
+client, `/discover`, `trendingInLibrary`, its Oban workers and cron, and the
+scanner's `CandidateMatcher` seam), `library_api` (the Library GraphQL schema
+with its SDL gate, `Query.lookup` and the revision clock), `collections` (smart
+rules, sections, Smart Space, smart `collectionItems` and the
+`SmartSpaceCleanup` cron), subtitle providers (`subtitleSearch`,
+`downloadSubtitle`, `/admin/subtitle-providers`, the `SubtitleSearch` and
+`SubtitleResync` workers), storage backends (S3 direct play), trash (the
+cleanup cron and `TrashAction`), duplicates, library scanning, file analysis,
+segment detection, `ThumbnailGeneration`, organization (`LibraryMove`,
+`LibraryRename`, `LibraryReorganize`, `SidecarCleanup`, `MonitoringRepair`,
+`ShowFileRepair`, `MediaReclassify`) with their REST triggers, catalog export
+and poster candidates, the remaining `media.*` settings, and `system`'s jobs
+admin (with its `/admin/jobs` SPA page), changelog, errors and metrics APIs.
+Landed early (Phase 4 scope, ledgers updated): `quality` (profiles and custom
+formats: REST CRUD with built-in formats and regex validation, release
+scoring, the `/admin/quality` and `/admin/custom-formats` SPA pages), `vpn`
+(the 14 `vpn.*` settings, the Gluetun control client and status API) and
+`requests` (REST CRUD and the `/requests` and `/admin/requests` SPA pages).
+The 2026-12-16 porting session also landed, service-level: import runs and
+candidate review (`library::imports`, with events and the `ImportRun`,
+Apply/Delete/Rematch `WorkerDef`s) and `import_lists`' service, domain and
+TMDB/CustomURL providers; `media_servers` has its dependencies and error
+types. None of their routes, workers, cron entries or `/import`, `/review`,
+`/admin/import-lists`, `/admin/media-servers` pages exist yet. Next: the
+import workers and routes (`Mydia.Jobs.ImportRun`, Apply/Delete/Rematch
+candidates, `/import`, `/review`), import lists' jobs, cron and page, the `wip`
+Library API fields, and a re-scan route. Simplified ports carry `SIMPLIFIED`
+markers (root `AGENTS.md`, "Simplified code"); `rg SIMPLIFIED` lists them for
+the sweep.
 
 ## Phase 4: Automation
 

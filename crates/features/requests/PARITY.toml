@@ -6,11 +6,13 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "page:/admin/requests"
-status = "todo"
+status = "ported"
+notes = "SPA page (web/src/features/requests/AdminRequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; Playwright e2e pending. SIMPLIFIED: the admin approve modal's default library path picks the first default-for-media-type path rather than Elixir's stored preference."
 
 [[entry]]
 id = "page:/requests"
-status = "todo"
+status = "ported"
+notes = "SPA page (web/src/features/requests/RequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; Playwright e2e pending."
 
 [[entry]]
 id = "table:media_requests"

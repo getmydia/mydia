@@ -112,7 +112,7 @@ evidence = [
     "mydia-system::jobs_admin::jobs_routes_require_admin_auth",
     "mydia-system::jobs_admin::jobs_list_filters_counts_and_actions_on_both_backends",
 ]
-notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) is implemented. Missing: the SPA /admin/jobs page (web/) and cross-slice manual trigger list of every feature's cron jobs."
+notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) and the SPA page (web/src/features/system/AdminJobsPage.tsx, registered at /admin/jobs, live over jobs.started/jobs.finished) are implemented. The page has no component test yet and Playwright e2e is pending; a cross-slice manual trigger list of every feature's cron jobs is still missing."
 
 [[entry]]
 id = "page:/admin/status"
