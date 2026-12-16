@@ -24,7 +24,9 @@ ipnet.workspace = true
 mydia-core = { path = "../kernel/core" }
 mydia-db = { path = "../kernel/db" }
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+rand.workspace = true
 regex.workspace = true
+serde.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 sea-orm.workspace = true

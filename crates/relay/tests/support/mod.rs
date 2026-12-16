@@ -25,6 +25,7 @@ use mydia_relay::cache::Cache;
 use mydia_relay::config::Config;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
+use mydia_relay::pairing::Pairing;
 use mydia_relay::proxy::tvdb_auth::TvdbAuth;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app_with_api_routes, db};
@@ -227,6 +228,7 @@ impl TestRelay {
             db,
             cache: Arc::new(Cache::new(None)),
             redis: None,
+            pairing: Arc::new(Pairing::new(None, clock.clone())),
             clock,
             upstreams: Arc::new(upstreams),
             metrics: Arc::new(Metrics::new()),

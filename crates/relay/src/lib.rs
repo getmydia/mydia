@@ -8,6 +8,7 @@ pub mod db;
 pub mod inspect;
 pub mod jobs;
 pub mod ops;
+pub mod pairing;
 pub mod proxy;
 pub mod state;
 pub mod subtitles;
@@ -41,6 +42,7 @@ pub fn api_routes() -> Router<AppState> {
         .merge(routes::routes())
         .merge(proxy::router())
         .merge(subtitles::routes())
+        .merge(pairing::routes())
     // Area routes (Tasks 13-21): `.merge(<area>::routes())`.
 }
 

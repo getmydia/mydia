@@ -45,11 +45,20 @@ status = "todo"
 
 [[entry]]
 id = "route:DELETE /pairing/claim/:code"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__delete_pairing_claim_deletes_existing_claim_and_returns_204",
+    "mydia-relay::pairing::handler_test__delete_pairing_claim_returns_204_even_for_non_existent_claim_idempotent",
+    "mydia-relay::pairing::handler_test__delete_pairing_claim_is_rate_limited_after_30_requests_from_the_same_caller",
+]
 
 [[entry]]
 id = "route:DELETE /pairing/v2/claim/:lookup_key"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_deletes_a_sealed_claim",
+    "mydia-relay::pairing::handler_test__delete_pairing_v2_claim_lookup_key_is_rate_limited_after_30_requests_from_the_same_caller",
+]
 
 [[entry]]
 id = "route:GET /api/v1/subtitles/download-url/:id"
@@ -254,11 +263,26 @@ notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte f
 
 [[entry]]
 id = "route:GET /pairing/claim/:code"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__get_pairing_claim_returns_node_addr_for_valid_code",
+    "mydia-relay::pairing::handler_test__get_pairing_claim_returns_404_for_non_existent_code",
+    "mydia-relay::pairing::handler_test__get_pairing_claim_returns_404_for_expired_code_ets_fallback",
+    "mydia-relay::pairing::handler_test__get_pairing_claim_normalizes_code_case_insensitive",
+    "mydia-relay::pairing::pairing_cors_test__get_pairing_claim_code_sends_an_access_control_allow_origin_header_so_browsers_can_read_it",
+    "mydia-relay::pairing::get_claim_rate_limit_is_30_a_minute_and_the_429_is_readable_by_browsers",
+    "mydia-relay::pairing::redis_value_is_raw_node_addr",
+]
 
 [[entry]]
 id = "route:GET /pairing/v2/claim/:lookup_key"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_fetches_a_stored_sealed_claim",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_returns_not_found_for_an_unknown_lookup_key",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_get_and_delete_validate_the_lookup_key",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_a_sealed_blob_is_encoded_as_jason_does",
+]
 
 [[entry]]
 id = "route:GET /stats"
@@ -580,11 +604,19 @@ notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with 
 
 [[entry]]
 id = "route:OPTIONS /pairing/claim/:code"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::pairing_cors_test__options_pairing_claim_code_answers_the_preflight",
+    "mydia-relay::pairing::pairing_cors_test__a_preflight_with_an_origin_gets_corsicas_answer",
+]
 
 [[entry]]
 id = "route:OPTIONS /pairing/v2/claim/:lookup_key"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::pairing_cors_test__options_pairing_claim_code_answers_the_preflight",
+    "mydia-relay::pairing::pairing_cors_test__a_preflight_with_an_origin_gets_corsicas_answer",
+]
 
 [[entry]]
 id = "route:POST /api/v1/subtitles/search"
@@ -624,11 +656,27 @@ status = "todo"
 
 [[entry]]
 id = "route:POST /pairing/claim"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__post_pairing_claim_creates_a_claim_and_returns_claim_code",
+    "mydia-relay::pairing::handler_test__post_pairing_claim_returns_400_when_node_addr_is_missing",
+    "mydia-relay::pairing::handler_test__post_pairing_claim_returns_400_when_node_addr_is_not_valid_json",
+    "mydia-relay::pairing::handler_test__post_pairing_claim_validates_node_addr_types",
+    "mydia-relay::pairing::handler_test__full_pairing_flow_complete_flow_create_get_delete",
+    "mydia-relay::pairing::claim_rate_limited_per_ip",
+    "mydia-relay::pairing::pairing_survives_redis_outage",
+    "mydia-relay::pairing::redis_value_is_raw_node_addr",
+]
 
 [[entry]]
 id = "route:POST /pairing/v2/claim"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_stores_a_valid_sealed_claim",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_rejects_a_lookup_key_that_is_not_64_hex_characters",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_rejects_a_missing_or_oversized_sealed_blob",
+    "mydia-relay::pairing::redis_sealed_value_is_raw_under_the_v2_key",
+]
 
 [[entry]]
 id = "route:POST /player-logs"

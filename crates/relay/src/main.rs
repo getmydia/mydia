@@ -18,6 +18,7 @@ use mydia_relay::config::Config;
 use mydia_relay::jobs::Jobs;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
+use mydia_relay::pairing::Pairing;
 use mydia_relay::proxy::tvdb_auth::TvdbAuth;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app, db, register_jobs, serve};
@@ -71,6 +72,7 @@ async fn main() {
         config: Arc::new(config),
         db,
         cache: Arc::new(Cache::new(redis.clone())),
+        pairing: Arc::new(Pairing::new(redis.clone(), clock.clone())),
         redis,
         clock,
         upstreams: Arc::new(upstreams),
