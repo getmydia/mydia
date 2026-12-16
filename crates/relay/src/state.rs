@@ -7,6 +7,7 @@ use mydia_db::Db;
 
 use crate::cache::{Cache, RedisHandle};
 use crate::config::Config;
+use crate::feedback::notifier::Notifier;
 use crate::ops::metrics::Metrics;
 use crate::ops::rate_limit::RateLimiter;
 use crate::pairing::Pairing;
@@ -30,4 +31,6 @@ pub struct AppState {
     pub pairing: Arc<Pairing>,
     /// `MetadataRelay.PlayerLogs.ReportBudget`.
     pub report_budget: Arc<ReportBudget>,
+    /// `MetadataRelay.Mailer`: how maintainer mail is sent.
+    pub notifier: Arc<dyn Notifier>,
 }

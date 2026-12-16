@@ -22,6 +22,7 @@ bytes.workspace = true
 chrono.workspace = true
 flate2.workspace = true
 http-body-util = "0.1"
+lettre = { workspace = true, features = ["smtp-transport", "builder", "tokio1", "tokio1-rustls", "ring", "rustls-native-certs"] }
 ipnet.workspace = true
 mydia-core = { path = "../kernel/core" }
 mydia-db = { path = "../kernel/db" }
@@ -40,6 +41,7 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 unicode-segmentation.workspace = true
 url.workspace = true
+uuid.workspace = true
 zip = { workspace = true, features = ["deflate-flate2"] }
 
 [dev-dependencies]

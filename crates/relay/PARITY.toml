@@ -731,7 +731,32 @@ status = "todo"
 
 [[entry]]
 id = "route:POST /feedback"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_stores_valid_feedback",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_includes_submission_details_in_the_notification_email",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_sets_reply_to_to_the_contact_when_it_is_an_email_address",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_omits_reply_to_when_the_contact_is_not_an_email_address",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_omits_reply_to_when_no_contact_was_given",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_type_is_missing",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_message_is_missing",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_type_is_invalid",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_an_optional_field_has_the_wrong_type",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_lists_every_error_in_field_order",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_with_a_distinct_body_when_message_is_too_long",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_accepts_omitted_optional_fields_and_ignores_unknown_fields",
+    "mydia-relay::feedback::feedback_ingest_test__omitting_instance_id_does_not_create_a_shared_bucket_across_different_callers",
+    "mydia-relay::feedback::feedback_ingest_test__still_rate_limits_the_sixth_request_from_one_ip_when_instance_id_is_omitted",
+    "mydia-relay::feedback::feedback_ingest_test__rate_limits_the_sixth_request_from_one_ip",
+    "mydia-relay::feedback::feedback_ingest_test__rate_limits_the_sixth_request_for_one_instance_from_different_ips",
+    "mydia-relay::feedback::feedback_ingest_test__a_caller_supplied_instance_id_cannot_collide_with_another_callers_fallback_bucket",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_a_body_missing_required_fields_is_logged_and_counted",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_an_over_long_message_is_counted_as_message_too_long_without_logging_the_message",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_a_rate_limited_request_is_counted_and_not_logged",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_a_malformed_body_is_not_json",
+    "mydia-relay::feedback::mail_failure_does_not_fail_request",
+    "mydia-relay::feedback::email_subject_and_body_match_notifier",
+]
 
 [[entry]]
 id = "route:POST /pairing/claim"

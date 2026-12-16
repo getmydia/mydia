@@ -15,6 +15,7 @@ use mydia_relay::boot;
 use mydia_relay::cache::{Cache, RedisHandle};
 use mydia_relay::client_config;
 use mydia_relay::config::Config;
+use mydia_relay::feedback::notifier::{Notifier, NullNotifier, SmtpNotifier};
 use mydia_relay::jobs::Jobs;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
@@ -70,6 +71,10 @@ async fn main() {
         clock.clone(),
     ));
     let report_budget = Arc::new(ReportBudget::new(config.player_logs_report_budget_bytes));
+    let notifier: Arc<dyn Notifier> = match config.feedback.as_ref().and_then(|f| f.smtp.clone()) {
+        Some(smtp) => Arc::new(SmtpNotifier::new(smtp)),
+        None => Arc::new(NullNotifier),
+    };
     let state = AppState {
         config: Arc::new(config),
         db,
@@ -82,6 +87,7 @@ async fn main() {
         rate_limiter: Arc::new(RateLimiter::new()),
         tvdb_auth,
         report_budget,
+        notifier,
     };
 
     // `TVDB.Auth` logs in as it starts; a failure stops the application.

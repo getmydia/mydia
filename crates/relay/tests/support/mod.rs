@@ -23,6 +23,7 @@ use http_body_util::BodyExt;
 use mydia_core::clock::SystemClock;
 use mydia_relay::cache::Cache;
 use mydia_relay::config::Config;
+use mydia_relay::feedback::notifier::{Mail, RecordingNotifier};
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
 use mydia_relay::pairing::Pairing;
@@ -174,6 +175,8 @@ pub struct TestRelay {
     pub state: AppState,
     pub dir: tempfile::TempDir,
     pub upstream: UpstreamStub,
+    /// The mailer: what the relay sent (`Swoosh.Adapters.Test`).
+    pub notifier: Arc<RecordingNotifier>,
     app: Router,
 }
 
@@ -225,6 +228,7 @@ impl TestRelay {
             clock.clone(),
         ));
         let report_budget = Arc::new(ReportBudget::new(config.player_logs_report_budget_bytes));
+        let notifier = Arc::new(RecordingNotifier::new());
         let state = AppState {
             config: Arc::new(config),
             db,
@@ -237,14 +241,21 @@ impl TestRelay {
             rate_limiter: Arc::new(RateLimiter::new()),
             tvdb_auth,
             report_budget,
+            notifier: notifier.clone(),
         };
         let app = build_app_with_api_routes(state.clone(), routes);
         TestRelay {
             state,
             dir,
             upstream,
+            notifier,
             app,
         }
+    }
+
+    /// Every mail the relay has sent so far, oldest first.
+    pub fn sent_mails(&self) -> Vec<Mail> {
+        self.notifier.sent()
     }
 
     pub async fn request(&self, req: Request<Body>) -> TestResponse {
