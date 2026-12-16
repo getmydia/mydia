@@ -10,7 +10,7 @@ use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_events::EventBus;
 use mydia_http::AppState;
-use mydia_net::Client;
+use mydia_net::{Client, Egress};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
@@ -170,7 +170,7 @@ impl IndexersService {
     }
 
     fn net(&self) -> Client {
-        Client::new(&self.config.current())
+        Client::for_category(Egress::Indexers, &self.config.current())
     }
 
     // ---- Indexer configs ----

@@ -12,10 +12,10 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::Request;
 use axum::routing::any;
-use mydia_config::{Config, LoadOptions, load};
+use mydia_config::{Config, LoadOptions, SettingKind, load};
 use mydia_db::Backend;
 use mydia_db::harness::TestDb;
-use mydia_net::{Client, NetError, ProxyRule, user_agent};
+use mydia_net::{Client, Egress, NetError, ProxyRule, user_agent};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -132,9 +132,23 @@ async fn proxy_rules_bypass_and_category_switch() {
     .unwrap();
     assert!(rule.direct(&url("https://relay.mydia.dev/")));
 
-    // `proxy.other` off, no proxy at all, or an unusable URL: direct.
+    // `proxy.other` off: the rule exists but sends the other category direct.
+    let rule = ProxyRule::from_config(
+        &config(
+            &db,
+            &[("MYDIA_PROXY_URL", proxied), ("MYDIA_PROXY_OTHER", "off")],
+        )
+        .await,
+    )
+    .unwrap();
+    assert!(!rule.category_enabled(Egress::Other));
+    assert!(rule.category_enabled(Egress::Indexers));
+    let public = url("https://relay.mydia.dev/");
+    assert!(!rule.proxies(Egress::Other, &public));
+    assert!(rule.proxies(Egress::Indexers, &public));
+
+    // No proxy at all, or an unusable URL: no rule (direct).
     for env in [
-        &[("MYDIA_PROXY_URL", proxied), ("MYDIA_PROXY_OTHER", "off")][..],
         &[][..],
         &[("MYDIA_PROXY_URL", "socks5://127.0.0.1:1080")][..],
     ] {
@@ -153,4 +167,86 @@ async fn proxy_rules_bypass_and_category_switch() {
         matches!(refused, Err(NetError::ProxyUnavailable)),
         "{refused:?}"
     );
+}
+
+#[test]
+fn proxy_settings_match_elixir_schema() {
+    let defs = mydia_net::proxy_settings();
+    let find = |key: &str| defs.iter().find(|d| d.key == key).unwrap();
+
+    let url = find("proxy.url");
+    assert_eq!(url.category, "proxy");
+    assert_eq!(url.kind, SettingKind::String);
+    assert_eq!(url.env, &["MYDIA_PROXY_URL"]);
+    assert_eq!(url.default, None);
+
+    let bypass = find("proxy.bypass");
+    assert_eq!(bypass.env, &["MYDIA_PROXY_BYPASS"]);
+    assert_eq!(bypass.default, None);
+
+    let target = find("proxy.target");
+    assert_eq!(target.kind, SettingKind::Select(&["url", "vpn"]));
+    assert_eq!(target.env, &["MYDIA_PROXY_TARGET"]);
+    assert_eq!(target.default, Some("url"));
+
+    for (key, env) in [
+        ("proxy.indexers", "MYDIA_PROXY_INDEXERS"),
+        ("proxy.metadata", "MYDIA_PROXY_METADATA"),
+        ("proxy.other", "MYDIA_PROXY_OTHER"),
+    ] {
+        let def = find(key);
+        assert_eq!(def.category, "proxy");
+        assert_eq!(def.kind, SettingKind::Bool);
+        assert_eq!(def.env, &[env]);
+        assert_eq!(def.default, Some("true"));
+    }
+}
+
+#[tokio::test]
+async fn proxy_categories_route_independently() {
+    let db = TestDb::migrated(Backend::Sqlite).await;
+    let proxy = serve(echo("proxy")).await;
+    let proxy_url = format!("http://127.0.0.1:{proxy}");
+    let cfg = config(
+        &db,
+        &[
+            ("MYDIA_PROXY_URL", proxy_url.as_str()),
+            ("MYDIA_PROXY_INDEXERS", "off"),
+            ("MYDIA_PROXY_METADATA", "no"),
+            ("MYDIA_PROXY_OTHER", "on"),
+        ],
+    )
+    .await;
+    let rule = ProxyRule::from_config(&cfg).unwrap();
+    let public = Url::parse("http://media.example.test/x").unwrap();
+    assert!(!rule.category_enabled(Egress::Indexers));
+    assert!(!rule.category_enabled(Egress::Metadata));
+    assert!(rule.category_enabled(Egress::Other));
+    assert!(!rule.proxies(Egress::Indexers, &public));
+    assert!(!rule.proxies(Egress::Metadata, &public));
+    assert!(rule.proxies(Egress::Other, &public));
+
+    let other = Client::for_category(Egress::Other, &cfg);
+    let seen = other
+        .get_json("http://media.example.test/other", TIMEOUT)
+        .await
+        .unwrap();
+    assert_eq!(seen["via"], "proxy");
+    assert_eq!(seen["uri"], "http://media.example.test/other");
+
+    let metadata_cfg = config(
+        &db,
+        &[
+            ("MYDIA_PROXY_URL", proxy_url.as_str()),
+            ("MYDIA_PROXY_OTHER", "off"),
+        ],
+    )
+    .await;
+    let metadata = Client::for_category(Egress::Metadata, &metadata_cfg);
+    let seen = metadata
+        .get_json("http://media.example.test/metadata", TIMEOUT)
+        .await
+        .unwrap();
+    assert_eq!(seen["via"], "proxy");
+    assert_eq!(seen["uri"], "http://media.example.test/metadata");
 }

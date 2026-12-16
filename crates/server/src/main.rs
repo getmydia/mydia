@@ -68,11 +68,10 @@ async fn main() -> ExitCode {
             }
         },
         Command::Serve { config } => {
+            let env: std::collections::HashMap<_, _> = std::env::vars().collect();
+            let filter = mydia_server::logging::log_filter_for(&env);
             tracing_subscriber::fmt()
-                .with_env_filter(
-                    tracing_subscriber::EnvFilter::try_from_default_env()
-                        .unwrap_or_else(|_| "info".into()),
-                )
+                .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
                 .init();
             let mut opts = LoadOptions::default();
             if let Some(path) = config {

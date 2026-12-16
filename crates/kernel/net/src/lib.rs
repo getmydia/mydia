@@ -9,5 +9,5 @@ mod proxy;
 mod raw;
 
 pub use client::{Client, JsonReply, NetError, user_agent};
-pub use proxy::ProxyRule;
+pub use proxy::{Egress, ProxyRule, settings as proxy_settings};
 pub use raw::{Method, RawReply, RawRequest};

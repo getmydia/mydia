@@ -12,7 +12,7 @@ use mydia_http::AppState;
 use mydia_jobs::Jobs;
 use mydia_library::Library;
 use mydia_library::subtitle_subject::{SubtitleSubject, best_sibling};
-use mydia_net::Client;
+use mydia_net::{Client, Egress};
 use regex::Regex;
 use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use tokio::io::AsyncWriteExt as _;
@@ -221,7 +221,7 @@ impl SubtitleSearch {
     fn ctx(&self) -> ProviderCtx {
         let config = self.config.current();
         ProviderCtx {
-            client: Client::new(&config),
+            client: Client::for_category(Egress::Metadata, &config),
             endpoints: self.endpoints.clone(),
             config,
         }

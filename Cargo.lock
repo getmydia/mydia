@@ -3843,6 +3843,7 @@ dependencies = [
  "mydia-library-api",
  "mydia-media-servers",
  "mydia-metadata",
+ "mydia-net",
  "mydia-plugins",
  "mydia-quality",
  "mydia-remote-access",

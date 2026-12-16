@@ -34,6 +34,7 @@ mydia-library = { path = "../features/library" }
 mydia-library-api = { path = "../features/library_api" }
 mydia-media-servers = { path = "../features/media_servers" }
 mydia-metadata = { path = "../features/metadata" }
+mydia-net = { path = "../kernel/net" }
 mydia-plugins = { path = "../features/plugins" }
 mydia-quality = { path = "../features/quality" }
 mydia-remote-access = { path = "../features/remote_access" }

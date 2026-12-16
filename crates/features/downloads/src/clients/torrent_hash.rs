@@ -192,6 +192,9 @@ fn format_hash(bytes: &[u8; 20], lowercase: bool) -> String {
 
 async fn fetch_torrent(url: &str) -> Result<Vec<u8>, ClientError> {
     let request = RawRequest::get(url, Duration::from_secs(30));
+    // SIMPLIFIED(config:proxy.indexers): adapters do not carry the config
+    // handle, so this fetch uses the direct client instead of the indexers
+    // egress category that Elixir routes it through.
     let reply = Client::direct()
         .raw(request)
         .await

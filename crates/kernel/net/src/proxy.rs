@@ -1,14 +1,14 @@
-//! The effective outbound proxy for the `other` egress category
+//! The effective outbound proxy and its egress categories
 //! (`Mydia.Net.Proxy.effective/2` and `route/3`).
 //!
 //! The URL is the layered `proxy.url` (`MYDIA_PROXY_URL`), else the first
 //! of `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`; the bypass
 //! list is `proxy.bypass` (`MYDIA_PROXY_BYPASS`), else `NO_PROXY` /
-//! `no_proxy`. `proxy.other` (`MYDIA_PROXY_OTHER`, default on) switches the
-//! category off. `proxy.target = vpn` names the built-in VPN, which this
-//! port does not have yet, so such a rule refuses every request it would
-//! proxy rather than sending it direct (Elixir fails closed the same way
-//! while the VPN is not configured).
+//! `no_proxy`. `proxy.indexers`, `proxy.metadata` and `proxy.other` (default
+//! on) switch each egress category off. `proxy.target = vpn` names the
+//! built-in VPN, which this port does not have yet, so such a rule refuses
+//! every request it would proxy rather than sending it direct (Elixir fails
+//! closed the same way while the VPN is not configured).
 
 use mydia_config::{Config, SettingDef, SettingKind};
 use percent_encoding::percent_decode_str;
@@ -22,15 +22,60 @@ const URL: SettingDef = SettingDef::new("proxy.url", "proxy", "proxy.url", Setti
 const BYPASS: SettingDef =
     SettingDef::new("proxy.bypass", "proxy", "proxy.bypass", SettingKind::String)
         .env(&["MYDIA_PROXY_BYPASS"]);
-const TARGET: SettingDef =
-    SettingDef::new("proxy.target", "proxy", "proxy.target", SettingKind::String)
-        .env(&["MYDIA_PROXY_TARGET"]);
+const TARGET: SettingDef = SettingDef::new(
+    "proxy.target",
+    "proxy",
+    "proxy.target",
+    SettingKind::Select(&["url", "vpn"]),
+)
+.env(&["MYDIA_PROXY_TARGET"])
+.default("url");
+const INDEXERS: SettingDef = SettingDef::new(
+    "proxy.indexers",
+    "proxy",
+    "proxy.indexers",
+    SettingKind::Bool,
+)
+.env(&["MYDIA_PROXY_INDEXERS"])
+.default("true");
+const METADATA: SettingDef = SettingDef::new(
+    "proxy.metadata",
+    "proxy",
+    "proxy.metadata",
+    SettingKind::Bool,
+)
+.env(&["MYDIA_PROXY_METADATA"])
+.default("true");
 const OTHER: SettingDef = SettingDef::new("proxy.other", "proxy", "proxy.other", SettingKind::Bool)
     .env(&["MYDIA_PROXY_OTHER"])
     .default("true");
 
 const URL_VARS: &[&str] = &["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
 const BYPASS_VARS: &[&str] = &["NO_PROXY", "no_proxy"];
+
+/// The proxy configuration setting definitions, in the Elixir admin page's order.
+pub fn settings() -> Vec<SettingDef> {
+    vec![URL, BYPASS, TARGET, INDEXERS, METADATA, OTHER]
+}
+
+/// The egress category `Mydia.Net.Egress` tags a request with. `Client::direct`
+/// is the fourth category, never proxied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Egress {
+    Indexers,
+    Metadata,
+    Other,
+}
+
+impl Egress {
+    fn setting(self) -> &'static SettingDef {
+        match self {
+            Self::Indexers => &INDEXERS,
+            Self::Metadata => &METADATA,
+            Self::Other => &OTHER,
+        }
+    }
+}
 
 /// Where proxied requests go.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,11 +89,29 @@ enum Target {
     Unavailable,
 }
 
-/// The proxy rule the `other` category follows.
+/// The effective outbound proxy and the categories it carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProxyRule {
     target: Target,
     bypass: Vec<Entry>,
+    categories: Categories,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Categories {
+    indexers: bool,
+    metadata: bool,
+    other: bool,
+}
+
+impl Categories {
+    fn get(self, category: Egress) -> bool {
+        match category {
+            Egress::Indexers => self.indexers,
+            Egress::Metadata => self.metadata,
+            Egress::Other => self.other,
+        }
+    }
 }
 
 /// A trimmed, non-empty string.
@@ -78,36 +141,42 @@ fn first_env(config: &Config, names: &[&str]) -> Option<String> {
     names.iter().find_map(|name| env_var(config, name))
 }
 
-/// `proxy.other`: on unless set to a false value (`false`, `0`, `no`, `off`).
-fn other_enabled(config: &Config) -> bool {
-    match config.resolve_def(&OTHER).value {
+/// `ProxyEnv.put_boolean`: a boolean layer value, with `no`/`off` accepted as
+/// false on top of the kernel Bool rule (Elixir normalises them before
+/// parsing). An unusable value leaves the setting's default on.
+fn category_enabled(config: &Config, category: Egress) -> bool {
+    let def = category.setting();
+    match config.resolve_def(def).value {
         Some(Value::Bool(on)) => on,
         Some(Value::String(raw)) => !matches!(
             raw.trim().to_ascii_lowercase().as_str(),
-            "no" | "off" | "false" | "0"
+            "false" | "0" | "no" | "off"
         ),
         _ => true,
     }
 }
 
 impl ProxyRule {
-    /// The rule for the `other` category, or `None` when its requests go
-    /// direct: no proxy configured, the category switched off, or an
-    /// unusable proxy URL (logged; Elixir ignores it the same way).
+    /// The rule for outbound traffic, or `None` when no proxy is configured
+    /// or only an unusable proxy URL is (logged; Elixir ignores it the same
+    /// way). The per-category switches are carried by the rule (`Egress`).
     pub fn from_config(config: &Config) -> Option<Self> {
-        if !other_enabled(config) {
-            return None;
-        }
+        let categories = Categories {
+            indexers: category_enabled(config, Egress::Indexers),
+            metadata: category_enabled(config, Egress::Metadata),
+            other: category_enabled(config, Egress::Other),
+        };
         let bypass_list = layered(config, &BYPASS).or_else(|| first_env(config, BYPASS_VARS));
         let bypass = bypass_list
             .as_deref()
             .map(bypass::parse)
             .unwrap_or_default();
-        let target = layered(config, &TARGET).map(|t| t.to_ascii_lowercase());
-        if target.as_deref() == Some("vpn") {
+        let target = layered(config, &TARGET).map(|t| t.trim().to_ascii_lowercase());
+        if Some("vpn") == target.as_deref() {
             return Some(Self {
                 target: Target::Unavailable,
                 bypass,
+                categories,
             });
         }
         let (raw, label) = if let Some(url) = layered(config, &URL) {
@@ -123,13 +192,25 @@ impl ProxyRule {
         Some(Self {
             target: Target::Url { url, auth },
             bypass,
+            categories,
         })
     }
 
+    /// Whether the category uses the proxy (`Mydia.Net.Proxy` `categories`).
+    pub fn category_enabled(&self, category: Egress) -> bool {
+        self.categories.get(category)
+    }
+
+    /// Whether `url` in `category` would go through a proxy rather than direct
+    /// (including a refused VPN target, whose route is not direct).
+    pub fn proxies(&self, category: Egress, url: &Url) -> bool {
+        self.category_enabled(category) && !self.direct(url)
+    }
+
     /// The proxy to send a request for `url` through, or `None` to go
-    /// direct (`Mydia.Net.Proxy.route/3` for the `other` category).
-    pub(crate) fn proxy_for(&self, url: &Url) -> Option<&Url> {
-        if self.direct(url) {
+    /// direct (`Mydia.Net.Proxy.route/3` for `category`).
+    pub(crate) fn proxy_for(&self, category: Egress, url: &Url) -> Option<&Url> {
+        if !self.proxies(category, url) {
             return None;
         }
         match &self.target {
@@ -138,10 +219,10 @@ impl ProxyRule {
         }
     }
 
-    /// Whether a request for `url` must be refused because the proxy it
-    /// needs cannot carry it.
-    pub(crate) fn refuses(&self, url: &Url) -> bool {
-        self.target == Target::Unavailable && !self.direct(url)
+    /// Whether a request for `url` in `category` must be refused because the
+    /// proxy it needs cannot carry it.
+    pub(crate) fn refuses(&self, category: Egress, url: &Url) -> bool {
+        self.target == Target::Unavailable && self.proxies(category, url)
     }
 
     pub(crate) fn auth(&self) -> Option<&(String, String)> {

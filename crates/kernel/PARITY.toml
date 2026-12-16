@@ -24,11 +24,21 @@ notes = "The settings API shows Elixir's default 5 for an unset value, while a P
 
 [[entry]]
 id = "config:logging.format"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-http::settings::tests::logging_settings_match_elixir_schema_and_env",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Schema field default `[$level] $message\n`, stored category logging, no environment variable. Elixir's Logger formatter is configured in config.exs and does not read this schema field; the setting is surfaced by the config API as in Elixir."
 
 [[entry]]
 id = "config:logging.level"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-http::settings::tests::logging_settings_match_elixir_schema_and_env",
+    "mydia-server::logging::tests::log_filter_follows_log_level_and_rust_log",
+]
+notes = "Select debug/info/warning/error, default info, LOG_LEVEL env. The portable binary's tracing filter follows LOG_LEVEL at boot like runtime.exs maps it to Logger (warning becomes tracing warn; RUST_LOG, when set, keeps precedence)."
 
 [[entry]]
 id = "config:oban.max_age_days"
@@ -52,27 +62,68 @@ notes = "Read once when the job engine starts. It paces the stager and each queu
 
 [[entry]]
 id = "config:proxy.bypass"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-net::client::proxy_settings_match_elixir_schema",
+    "mydia-net::client::proxy_rules_bypass_and_category_switch",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "proxy.bypass (MYDIA_PROXY_BYPASS) wins over NO_PROXY/no_proxy; comma-separated domain/IP/CIDR entries use Mydia.Net.Proxy.Bypass and loopback/private/single-label hosts always go direct."
 
 [[entry]]
 id = "config:proxy.indexers"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-net::client::proxy_settings_match_elixir_schema",
+    "mydia-net::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::client::proxy_categories_route_independently",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Boolean proxy.indexers (MYDIA_PROXY_INDEXERS, default true; yes/on/no/off env forms like ProxyEnv). Indexer adapters, definitions and search use the indexers egress category. SIMPLIFIED: TorrentHash URL fetches use the direct client because download adapters do not carry the config handle."
 
 [[entry]]
 id = "config:proxy.metadata"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-net::client::proxy_settings_match_elixir_schema",
+    "mydia-net::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::client::proxy_categories_route_independently",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Boolean proxy.metadata (MYDIA_PROXY_METADATA, default true). The metadata service and subtitle provider clients select the metadata egress category."
 
 [[entry]]
 id = "config:proxy.other"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-net::client::proxy_settings_match_elixir_schema",
+    "mydia-net::client::proxy_url_applies_to_other_category",
+    "mydia-net::client::proxy_rules_bypass_and_category_switch",
+    "mydia-net::client::proxy_categories_route_independently",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Boolean proxy.other (MYDIA_PROXY_OTHER, default true) switches the generic/untagged egress category off. SIMPLIFIED: the plugins net gate uses its own reqwest client and does not consult proxy settings."
 
 [[entry]]
 id = "config:proxy.target"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-net::client::proxy_settings_match_elixir_schema",
+    "mydia-net::client::proxy_rules_bypass_and_category_switch",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "Select url/vpn, default url, MYDIA_PROXY_TARGET (trimmed and lowercased like ProxyEnv). target=vpn without the built-in VPN fails closed with ProxyUnavailable rather than going direct."
 
 [[entry]]
 id = "config:proxy.url"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-net::client::proxy_settings_match_elixir_schema",
+    "mydia-net::client::proxy_url_applies_to_other_category",
+    "mydia-net::client::proxy_rules_bypass_and_category_switch",
+    "mydia-server::features::tests::registers_every_phase_1_setting",
+]
+notes = "proxy.url (MYDIA_PROXY_URL) wins over HTTPS_PROXY/HTTP_PROXY; http/https URL parsing, basic-auth credentials and per-request proxy routing follow Mydia.Net.Proxy. An unusable URL is logged and ignored, leaving requests direct, as Elixir."
 
 [[entry]]
 id = "config:server.guardian_secret_key"
@@ -180,7 +231,13 @@ notes = "Developer diagnostics: hourly metric rollups read only through `bin/myd
 
 [[entry]]
 id = "table:schema_migrations"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-db::entities::schema_migrations_load_from_baseline",
+    "mydia-db::migrate::installs_baseline_on_empty_database",
+    "mydia-db::migrate::adopts_current_elixir_database",
+]
+notes = "Elixir's Ecto ledger: mydia-rs reads and verifies its versions against the baseline on both backends, refuses older/newer/unknown databases, and records adopted retired versions; feature migrations live in mydia_migrations, so the Elixir ledger is never rewritten."
 
 [[entry]]
 id = "table:user_favorites"

@@ -756,6 +756,56 @@ mod tests {
                 None,
                 "plugins",
             ),
+            (
+                "logging.format",
+                &[],
+                "string",
+                Some("[$level] $message\n"),
+                "logging",
+            ),
+            (
+                "logging.level",
+                &["LOG_LEVEL"],
+                "select",
+                Some("info"),
+                "logging",
+            ),
+            ("proxy.url", &["MYDIA_PROXY_URL"], "string", None, "proxy"),
+            (
+                "proxy.bypass",
+                &["MYDIA_PROXY_BYPASS"],
+                "string",
+                None,
+                "proxy",
+            ),
+            (
+                "proxy.target",
+                &["MYDIA_PROXY_TARGET"],
+                "select",
+                Some("url"),
+                "proxy",
+            ),
+            (
+                "proxy.indexers",
+                &["MYDIA_PROXY_INDEXERS"],
+                "bool",
+                Some("true"),
+                "proxy",
+            ),
+            (
+                "proxy.metadata",
+                &["MYDIA_PROXY_METADATA"],
+                "bool",
+                Some("true"),
+                "proxy",
+            ),
+            (
+                "proxy.other",
+                &["MYDIA_PROXY_OTHER"],
+                "bool",
+                Some("true"),
+                "proxy",
+            ),
         ];
         assert_eq!(registry.all().len(), expected.len());
         for (key, env, kind, default, category) in expected {

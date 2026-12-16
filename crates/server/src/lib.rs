@@ -2,6 +2,7 @@
 
 mod features;
 pub mod graphql;
+pub mod logging;
 pub mod spa;
 
 use std::future::Future;
@@ -101,6 +102,7 @@ pub fn settings_registry(features: &[Arc<dyn Feature>]) -> Result<SettingsRegist
         mydia_http::kernel_settings()
             .into_iter()
             .chain(mydia_jobs::settings())
+            .chain(mydia_net::proxy_settings())
             .chain(features.iter().flat_map(|f| f.settings()))
             .collect(),
     )

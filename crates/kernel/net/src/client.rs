@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 use url::Url;
 
-use crate::proxy::ProxyRule;
+use crate::proxy::{Egress, ProxyRule};
 
 /// `BUILD_VERSION` at compile time, `0.0.0-dev` when the build set none.
 const BUILD_VERSION: &str = match option_env!("BUILD_VERSION") {
@@ -54,12 +54,14 @@ pub struct JsonReply {
 pub struct Client {
     pub(crate) inner: reqwest::Client,
     rule: Option<Arc<ProxyRule>>,
+    category: Egress,
 }
 
 impl std::fmt::Debug for Client {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.debug_struct("Client")
             .field("proxied", &self.rule.is_some())
+            .field("category", &self.category)
             .finish_non_exhaustive()
     }
 }
@@ -79,17 +81,25 @@ fn install_crypto_provider() {
 
 impl Client {
     /// A client for the `other` egress category: the configured proxy
-    /// applies, except to hosts the proxy rules send direct.
+    /// applies, except to hosts the proxy rules send direct and when
+    /// `proxy.other` is off.
     pub fn new(config: &Config) -> Self {
-        Self::build(ProxyRule::from_config(config))
+        Self::for_category(Egress::Other, config)
+    }
+
+    /// A client for one egress category (`Mydia.Net.Egress`): the proxy
+    /// applies when configured, the category is on, and the host is not
+    /// bypassed.
+    pub fn for_category(category: Egress, config: &Config) -> Self {
+        Self::build(ProxyRule::from_config(config), category)
     }
 
     /// A client that is never proxied (Elixir's `:direct` category).
     pub fn direct() -> Self {
-        Self::build(None)
+        Self::build(None, Egress::Other)
     }
 
-    fn build(rule: Option<ProxyRule>) -> Self {
+    fn build(rule: Option<ProxyRule>, category: Egress) -> Self {
         install_crypto_provider();
         let rule = rule.map(Arc::new);
         let mut builder = reqwest::Client::builder()
@@ -100,7 +110,8 @@ impl Client {
         if let Some(rule) = &rule {
             let auth = rule.auth().cloned();
             let routing = rule.clone();
-            let mut proxy = reqwest::Proxy::custom(move |url| routing.proxy_for(url).cloned());
+            let mut proxy =
+                reqwest::Proxy::custom(move |url| routing.proxy_for(category, url).cloned());
             if let Some((user, pass)) = auth {
                 proxy = proxy.basic_auth(&user, &pass);
             }
@@ -113,12 +124,20 @@ impl Client {
         let inner = builder
             .build()
             .expect("an HTTP client with the ring TLS provider");
-        Self { inner, rule }
+        Self {
+            inner,
+            rule,
+            category,
+        }
     }
 
     pub(crate) fn url(&self, url: &str) -> Result<Url, NetError> {
         let url = Url::parse(url).map_err(|e| NetError::Url(e.to_string()))?;
-        if self.rule.as_ref().is_some_and(|rule| rule.refuses(&url)) {
+        if self
+            .rule
+            .as_ref()
+            .is_some_and(|rule| rule.refuses(self.category, &url))
+        {
             return Err(NetError::ProxyUnavailable);
         }
         Ok(url)

@@ -9,7 +9,7 @@ use mydia_config::ConfigHandle;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_http::AppState;
-use mydia_net::Client;
+use mydia_net::{Client, Egress};
 
 use crate::cache::{Cache, IdRegistry};
 use crate::error::MetadataError;
@@ -80,7 +80,7 @@ impl Metadata {
     /// A service with its own cache. The server builds one in `provide` and
     /// shares it through `Services`; use [`Metadata::from_state`] there.
     pub fn new(db: Db, clock: Arc<dyn Clock>, config: ConfigHandle) -> Self {
-        let net = Client::new(&config.current());
+        let net = Client::for_category(Egress::Metadata, &config.current());
         Self {
             db,
             cache: Cache::new(clock.clone()),
