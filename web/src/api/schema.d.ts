@@ -433,6 +433,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hls/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts (or reuses) the caller's transcoding session for a media file. */
+        post: operations["streaming_hls_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Ends the caller's session: kills its encoder and removes its files.
+         *     An unknown session is not an error.
+         */
+        delete: operations["streaming_hls_terminate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/index.m3u8": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The session's playlist: the complete VOD playlist of a FULL session, or
+         *     ffmpeg's growing one, waited for up to 30 s.
+         */
+        get: operations["streaming_hls_playlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/{segment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A segment or subtitle file of the session. A FULL session waits up to
+         *     4 s for the encoder (503 with `Retry-After: 1` after that) or moves it
+         *     when the segment is far from where it is.
+         */
+        get: operations["streaming_hls_segment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/{track_id}/index.m3u8": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A per-track playlist (layouts with track directories). */
+        get: operations["streaming_hls_variant_playlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hls/{session_id}/{track_id}/{segment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A segment under a track directory, else at the session's top level. */
+        get: operations["streaming_hls_track_segment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/calendar": {
         parameters: {
             query?: never;
@@ -1144,6 +1256,23 @@ export interface components {
         Health: {
             status: string;
             version: string;
+        };
+        /** @description Body of `POST /api/v1/hls/start`. */
+        HlsStartRequest: {
+            media_file_id: string;
+        };
+        HlsStartResponse: {
+            /** @description Absolute URL of the session's playlist. */
+            master_playlist_url: string;
+            /** Format: uuid */
+            session_id: string;
+            /** @description Always `ready`. */
+            status: string;
+        };
+        HlsTerminateResponse: {
+            session_id: string;
+            /** @description `terminated`, or `not_found` when there was no such session. */
+            status: string;
         };
         InvalidSetting: {
             /** Format: uuid */
@@ -3091,6 +3220,275 @@ export interface operations {
             };
         };
     };
+    streaming_hls_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HlsStartRequest"];
+            };
+        };
+        responses: {
+            /** @description The session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HlsStartResponse"];
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Media file not found"}`: no such file, or hidden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: the encoder did not start */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_terminate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ended, or not found */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HlsTerminateResponse"];
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": unknown;
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "HLS session not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: the encoder has not written a playlist yet */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+                /** @description `segment_NNNNN.ts`, `subs_<track>.vtt` or `subs_<index>.mks` */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Forbidden"}`: the name leaves the session */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such session or file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: an image subtitle asked for as text, or extraction failed */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: not ready yet; retry after `Retry-After` seconds */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_variant_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+                /** @description Track directory */
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": unknown;
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Forbidden"}` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such session or playlist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_hls_track_segment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session_id: string;
+                /** @description Track directory */
+                track_id: string;
+                /** @description Segment file name */
+                segment: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The segment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Forbidden"}` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such session or segment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_list_calendar: {
         parameters: {
             query: {
@@ -3991,6 +4389,11 @@ export interface operations {
                  *     candidates; absent (or unknown) auto-detects.
                  */
                 strategy: string | null;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve: string | null;
             };
             cookie?: never;
         };
@@ -4013,6 +4416,13 @@ export interface operations {
                 content: {
                     "application/octet-stream": unknown;
                 };
+            };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not signed in, or a bad media token */
             401: {
@@ -4035,13 +4445,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     streaming_stream_file: {
@@ -4056,6 +4459,11 @@ export interface operations {
                  *     candidates; absent (or unknown) auto-detects.
                  */
                 strategy: string | null;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve: string | null;
             };
             cookie?: never;
         };
@@ -4078,6 +4486,13 @@ export interface operations {
                 content: {
                     "application/octet-stream": unknown;
                 };
+            };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not signed in, or a bad media token */
             401: {
@@ -4100,13 +4515,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
     streaming_stream_movie: {
@@ -4121,6 +4529,11 @@ export interface operations {
                  *     candidates; absent (or unknown) auto-detects.
                  */
                 strategy: string | null;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve: string | null;
             };
             cookie?: never;
         };
@@ -4144,6 +4557,13 @@ export interface operations {
                     "application/octet-stream": unknown;
                 };
             };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not signed in, or a bad media token */
             401: {
                 headers: {
@@ -4160,13 +4580,6 @@ export interface operations {
             };
             /** @description `{"error": "Invalid range request"}` */
             416: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4232,6 +4645,11 @@ export interface operations {
                  *     candidates; absent (or unknown) auto-detects.
                  */
                 strategy: string | null;
+                /**
+                 * @description `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+                 *     redirect (browsers cannot follow one through `fetch`).
+                 */
+                resolve: string | null;
             };
             cookie?: never;
         };
@@ -4255,6 +4673,13 @@ export interface operations {
                     "application/octet-stream": unknown;
                 };
             };
+            /** @description `HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`) */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not signed in, or a bad media token */
             401: {
                 headers: {
@@ -4271,13 +4696,6 @@ export interface operations {
             };
             /** @description `{"error": "Invalid range request"}` */
             416: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
-            501: {
                 headers: {
                     [name: string]: unknown;
                 };

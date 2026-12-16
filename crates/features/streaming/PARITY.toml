@@ -458,7 +458,12 @@ status = "todo"
 
 [[entry]]
 id = "route:DELETE /api/v1/hls/:session_id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::hls_session::end_kills_ffmpeg_and_deletes_job_row",
+    "mydia-streaming::hls_session::other_users_session_is_404",
+]
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/download/:content_type/:id/options"
@@ -474,19 +479,40 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/v1/hls/:session_id/:segment"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::hls_session::full_mode_playlist_then_first_segment_served",
+    "mydia-streaming::hls_session::relocate_restarts_ffmpeg_once",
+    "mydia-streaming::hls_session::window_mode_waits_for_playlist",
+    "mydia-streaming::hls_session::other_users_session_is_404",
+]
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/hls/:session_id/:track_id/:segment"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::hls_session::other_users_session_is_404",
+]
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/hls/:session_id/:track_id/index.m3u8"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::hls_session::other_users_session_is_404",
+]
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/hls/:session_id/index.m3u8"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::hls_session::full_mode_playlist_then_first_segment_served",
+    "mydia-streaming::hls_session::window_mode_waits_for_playlist",
+    "mydia-streaming::hls_session::other_users_session_is_404",
+]
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/media/:id/thumbnails.jpg"
@@ -522,7 +548,7 @@ evidence = [
     "mydia-streaming::direct::missing_file_on_disk_is_404",
     "mydia-streaming::direct::s3_backed_file_is_404_with_message",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/episode/:id"
@@ -531,16 +557,17 @@ evidence = [
     "mydia-streaming::direct::movie_ref_streams_best_version",
     "mydia-streaming::direct::restricted_user_stream_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/file/:id"
 status = "ported"
 evidence = [
+    "mydia-streaming::hls_session::stream_route_hls_strategy_redirects_to_playlist",
     "mydia-streaming::direct::stream_file_range_206",
     "mydia-streaming::direct::restricted_user_stream_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/movie/:id"
@@ -550,7 +577,7 @@ evidence = [
     "mydia-streaming::direct::restricted_user_stream_is_404",
     "mydia-streaming::direct::missing_file_on_disk_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /player"
@@ -578,7 +605,12 @@ status = "todo"
 
 [[entry]]
 id = "route:POST /api/v1/hls/start"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::hls_session::other_users_session_is_404",
+    "mydia-streaming::hls_session::same_discriminators_reuse_session",
+]
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:POST /api/v1/playback/episode/:id"

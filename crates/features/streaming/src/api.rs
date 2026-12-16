@@ -6,10 +6,12 @@
 //!   (`StreamController`, [`StreamUser`]: a session, bearer, API key or a
 //!   media token with `stream`). With `DIRECT_PLAY` the file is served ranged
 //!   (`x-streaming-mode: direct`) and the viewer's direct play session is
-//!   refreshed. `REMUX` streams fragmented MP4 (chunked, no ranges); `HLS_COPY` and
-//!   `TRANSCODE` answer 501 until HLS lands. No `strategy`, or an unknown one, auto-detects with
-//!   [`compat::decide`] against the `X-Mydia-Device-Profile` header, then
-//!   takes one of the above.
+//!   refreshed. `REMUX` streams fragmented MP4 (chunked, no ranges);
+//!   `HLS_COPY` and `TRANSCODE` start (or reuse) the viewer's HLS session
+//!   and redirect to its playlist (`?resolve=json`: `{hls_url, duration}`).
+//!   No `strategy`, or an unknown one, auto-detects with [`compat::decide`]
+//!   against the `X-Mydia-Device-Profile` header, then takes one of the
+//!   above.
 //! - `GET /api/v1/stream/{content_type}/{id}/candidates` (same auth): the
 //!   prioritized candidates and the file's metadata, for the player to pick
 //!   a strategy from.
@@ -44,7 +46,9 @@ use uuid::Uuid;
 use crate::candidates::{self, Candidate, ResolveError, StreamingMetadata};
 use crate::compat::{self, Decision};
 use crate::direct::{self, DirectSessions};
+use crate::error::StreamingError;
 use crate::hls::audio;
+use crate::hls::manager::{HlsManager, HlsMode, SessionOpts};
 use crate::profile::DeviceProfile;
 use crate::remux;
 use crate::stream_link::{self, StreamLink};
@@ -97,6 +101,9 @@ pub(crate) struct StreamParams {
     /// `DIRECT_PLAY`, `REMUX`, `HLS_COPY` or `TRANSCODE`, as chosen from the
     /// candidates; absent (or unknown) auto-detects.
     strategy: Option<String>,
+    /// `json`: an HLS strategy answers `{hls_url, duration}` instead of a
+    /// redirect (browsers cannot follow one through `fetch`).
+    resolve: Option<String>,
 }
 
 /// What a legacy stream route names, with its Elixir 404 texts.
@@ -166,19 +173,25 @@ async fn stream(
         Ok(path) => path,
         Err(response) => return response,
     };
-    let strategy = match params.strategy.as_deref() {
-        Some(s @ ("DIRECT_PLAY" | "REMUX" | "HLS_COPY" | "TRANSCODE")) => s,
+    let (strategy, reason) = match params.strategy.as_deref() {
+        Some(s @ ("DIRECT_PLAY" | "REMUX")) => (s, String::new()),
+        Some("HLS_COPY") => (
+            "HLS_COPY",
+            "Client selected HLS with stream copy".to_owned(),
+        ),
+        Some("TRANSCODE") => ("TRANSCODE", "Client selected transcoding".to_owned()),
         // None or unknown: `route_with_auto_detection/3`.
         _ => auto_detect(&file, headers),
     };
-    if strategy == "REMUX" {
-        return remux(state, p, &file, method).await;
-    }
-    if strategy != "DIRECT_PLAY" {
-        return direct::error(
-            StatusCode::NOT_IMPLEMENTED,
-            &format!("Streaming strategy {strategy} is not available yet"),
-        );
+    match strategy {
+        "REMUX" => return remux(state, p, &file, method).await,
+        "HLS_COPY" => {
+            return hls_session(state, p, &file, HlsMode::Copy, &reason, &params).await;
+        }
+        "TRANSCODE" => {
+            return hls_session(state, p, &file, HlsMode::Transcode, &reason, &params).await;
+        }
+        _ => {}
     }
     if let Some(sessions) = state.services.get::<DirectSessions>() {
         if let Err(error) = sessions.touch(file.id, p.user_id).await {
@@ -290,27 +303,84 @@ async fn still_allowed(state: &AppState, user_id: Uuid, file_id: Uuid) -> bool {
     }
 }
 
-/// The strategy for a request without one: [`compat::decide`] against the
-/// device profile header (none or malformed answers as a browser would, as
-/// before profiles existed).
-fn auto_detect(file: &PlayableFile, headers: &HeaderMap) -> &'static str {
+/// `HLS_COPY` / `TRANSCODE` (`start_hls_session/4`): starts or reuses the
+/// viewer's windowed session and redirects to its playlist, or answers
+/// `{hls_url, duration}` for `?resolve=json`.
+async fn hls_session(
+    state: &AppState,
+    p: &Principal,
+    file: &PlayableFile,
+    mode: HlsMode,
+    reason: &str,
+    params: &StreamParams,
+) -> Response {
+    let failed = |reason: &str| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({
+                "error": "Transcoding required but failed to start",
+                "reason": reason,
+                "details": "Unable to start transcoding session. Please try again later.",
+            })),
+        )
+            .into_response()
+    };
+    let Some(manager) = state.services.get::<HlsManager>() else {
+        tracing::error!("no HLS session manager registered");
+        return failed(reason);
+    };
+    tracing::info!(file_id = %file.id, user_id = %p.user_id, mode = mode.as_str(), "starting HLS session");
+    let preferred = candidates::preferred_audio(state, p, file).await;
+    let opts = SessionOpts {
+        mode,
+        audio_override: (!preferred.is_empty()).then_some(preferred),
+        ..SessionOpts::default()
+    };
+    let info = match manager.start(p, file, opts).await {
+        Ok(info) => info,
+        Err(StreamingError::MediaFileNotFound) => {
+            return direct::error(StatusCode::NOT_FOUND, "Media file not found");
+        }
+        Err(error) => {
+            tracing::error!(%error, "failed to start HLS session");
+            return failed(reason);
+        }
+    };
+    let playlist = format!("/api/v1/hls/{}/index.m3u8?mode={}", info.id, mode.as_str());
+    if params.resolve.as_deref() == Some("json") {
+        // The duration lets the player show the total time a growing
+        // playlist does not carry.
+        return Json(serde_json::json!({ "hls_url": playlist, "duration": file.duration }))
+            .into_response();
+    }
+    let mut response = Response::new(Body::empty());
+    *response.status_mut() = StatusCode::FOUND;
+    if let Ok(location) = HeaderValue::from_str(&playlist) {
+        response.headers_mut().insert(header::LOCATION, location);
+    }
+    response
+}
+
+/// The strategy for a request without one, and why: [`compat::decide`]
+/// against the device profile header (none or malformed answers as a
+/// browser would, as before profiles existed).
+fn auto_detect(file: &PlayableFile, headers: &HeaderMap) -> (&'static str, String) {
     let profile = DeviceProfile::parse(
         headers
             .get(DEVICE_PROFILE_HEADER)
             .and_then(|v| v.to_str().ok()),
     );
     match compat::decide(file, &profile, compat::server_can_tonemap(file)) {
-        Decision::DirectPlay => "DIRECT_PLAY",
+        Decision::DirectPlay => ("DIRECT_PLAY", String::new()),
         Decision::NeedsRemux => {
-            tracing::info!(reason = %compat::remux_reason(file), "auto-detected remux");
-            "REMUX"
+            let reason = compat::remux_reason(file);
+            tracing::info!(%reason, "auto-detected remux");
+            ("REMUX", reason)
         }
         Decision::NeedsTranscoding => {
-            tracing::info!(
-                reason = %compat::transcoding_reason(file, &profile),
-                "auto-detected transcoding"
-            );
-            "TRANSCODE"
+            let reason = compat::transcoding_reason(file, &profile);
+            tracing::info!(%reason, "auto-detected transcoding");
+            ("TRANSCODE", reason)
         }
     }
 }
@@ -328,7 +398,7 @@ fn auto_detect(file: &PlayableFile, headers: &HeaderMap) -> &'static str {
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
+        (status = 302, description = "`HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`)")
     )
 )]
 pub(crate) async fn stream_file(
@@ -355,7 +425,7 @@ pub(crate) async fn stream_file(
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such movie, hidden, or no playable file"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
+        (status = 302, description = "`HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`)")
     )
 )]
 pub(crate) async fn stream_movie(
@@ -382,7 +452,7 @@ pub(crate) async fn stream_movie(
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such episode, hidden, or no playable file"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
+        (status = 302, description = "`HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`)")
     )
 )]
 pub(crate) async fn stream_episode(
@@ -409,7 +479,7 @@ pub(crate) async fn stream_episode(
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
+        (status = 302, description = "`HLS_COPY` or `TRANSCODE`: the session's playlist (`Location`)")
     )
 )]
 pub(crate) async fn stream_any(

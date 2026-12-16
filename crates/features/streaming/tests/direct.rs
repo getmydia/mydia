@@ -32,6 +32,7 @@ use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::direct::{DirectSessions, SESSION_TIMEOUT};
 use mydia_streaming::entities::transcode_jobs;
+use mydia_streaming::hls::manager::HlsManager;
 use mydia_streaming::stream_link::StreamLink;
 use sea_orm::EntityTrait as _;
 use serde_json::{Value, json};
@@ -483,8 +484,10 @@ async fn stream_file_range_206() {
         assert_eq!(res.status, StatusCode::PARTIAL_CONTENT);
         assert_eq!(res.body, bytes[0..1]);
 
-        // Strategies that need remux or HLS are not there yet.
-        for strategy in ["HLS_COPY", "TRANSCODE"] {
+        // HLS strategies redirect to the viewer's session playlist (one
+        // session for the pair: the mode does not tell sessions apart).
+        let mut playlists = Vec::new();
+        for (strategy, mode) in [("HLS_COPY", "copy"), ("TRANSCODE", "transcode")] {
             let res = env
                 .get(
                     &format!("/api/v1/stream/{file}?strategy={strategy}"),
@@ -492,8 +495,22 @@ async fn stream_file_range_206() {
                     &[],
                 )
                 .await;
-            assert_eq!(res.status, StatusCode::NOT_IMPLEMENTED, "{strategy}");
+            assert_eq!(res.status, StatusCode::FOUND, "{strategy}");
+            let location = res.header("location").unwrap();
+            assert!(location.starts_with("/api/v1/hls/"), "{location}");
+            assert!(
+                location.ends_with(&format!("/index.m3u8?mode={mode}")),
+                "{location}"
+            );
+            playlists.push(location.split('?').next().unwrap().to_owned());
         }
+        assert_eq!(playlists[0], playlists[1]);
+        env.state
+            .services
+            .get::<HlsManager>()
+            .unwrap()
+            .stop_all()
+            .await;
 
         // Anonymous callers are refused before anything is looked up.
         let res = env.anonymous(&format!("/api/v1/stream/{file}"), &[]).await;

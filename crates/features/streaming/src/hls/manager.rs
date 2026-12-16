@@ -1,0 +1,934 @@
+//! The HLS sessions of this server (`Mydia.Streaming.HlsSessionSupervisor`,
+//! the session-facing half of `SessionFiles`, `HlsCleanup`).
+//!
+//! One session per (file, user). A request whose shape matches the running
+//! session reuses it; any other replaces it, so a viewer scrubbing, changing
+//! quality or language never accumulates encoders. Starts for one (file,
+//! user) are serialized by a per-key gate. Every operation that changes a
+//! session runs in a task of its own, so a client hanging up mid-way never
+//! leaves an encoder, a directory or a job row behind.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::{Duration, SystemTime};
+
+use chrono::{DateTime, Utc};
+use mydia_config::ConfigHandle;
+use mydia_core::auth::{Principal, Role};
+use mydia_core::clock::Clock;
+use mydia_db::Db;
+use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
+use mydia_events::{Audience, Event, EventBus};
+use mydia_library::PlayableFile;
+use mydia_media::Tools;
+use mydia_subtitles::image_track::image_dir;
+use mydia_subtitles::{ImageTrackState, Subtitles, SubtitlesError};
+use sea_orm::{
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
+};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::compat::Tonemap;
+use crate::entities::transcode_jobs;
+use crate::error::StreamingError;
+use crate::hls::args::{PlaylistMode, Seek};
+use crate::hls::audio;
+use crate::hls::files::{self, SessionFile};
+use crate::hls::hwaccel::{HwAccel, HwCaps, Priority};
+use crate::hls::plan::{StreamPlan, effective_max_height};
+use crate::hls::segments::{SEGMENT_SECONDS, SegmentPlan, index_from_name};
+use crate::hls::session::{
+    Exit, ExitHook, FFMPEG_PLAYLIST, FULL_PLAYLIST, Fallback, HlsSession, Parts, PlanParams,
+};
+
+/// `config :mydia, :streaming, session_timeout` (`config.exs`: 30 min).
+pub const IDLE_TIMEOUT: Duration = Duration::from_mins(30);
+/// How often idle sessions are looked for (`schedule_timeout_check/1`).
+pub const CHECK_INTERVAL: Duration = Duration::from_secs(30);
+/// How long a segment request waits for the encoder: under mpv's 5 s
+/// network timeout, so the 503 reaches the player before it gives up.
+pub const SEGMENT_WAIT: Duration = Duration::from_secs(4);
+/// How long a windowed session's first playlist is waited for.
+pub const PLAYLIST_WAIT: Duration = Duration::from_secs(30);
+/// The inline ffprobe budget for a file with no recorded duration
+/// (`@inline_probe_budget_ms`).
+pub const PROBE_BUDGET: Duration = Duration::from_secs(3);
+/// Session directories older than this are removed at boot.
+pub const STALE_DIR_AGE: Duration = Duration::from_hours(24);
+/// How often a running encoder's playlist is read for finished segments.
+const POLL: Duration = Duration::from_millis(250);
+/// Only these containers seek where the keyframe lookup predicts.
+const PINNABLE_CONTAINERS: [&str; 2] = ["mkv", "mp4"];
+
+/// `HLS_COPY` or `TRANSCODE`. Informational, as in Elixir: the plan decides
+/// what is copied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HlsMode {
+    Copy,
+    #[default]
+    Transcode,
+}
+
+impl HlsMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Copy => "copy",
+            Self::Transcode => "transcode",
+        }
+    }
+}
+
+/// What a session is asked for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionOpts {
+    pub mode: HlsMode,
+    /// Total bitrate cap, kbps.
+    pub max_bitrate: Option<i64>,
+    /// Requested height ceiling (the configured one applies on top).
+    pub max_height: Option<i64>,
+    /// Seconds.
+    pub start_position: u64,
+    /// Requested; FULL degrades to WINDOW when the duration is unknown.
+    pub playlist_mode: PlaylistMode,
+    /// The viewer's resolved audio language list (`show_audio_language`);
+    /// `None` or empty defers to `streaming.audio_language`.
+    pub audio_override: Option<Vec<String>>,
+}
+
+impl Default for SessionOpts {
+    fn default() -> Self {
+        Self {
+            mode: HlsMode::Transcode,
+            max_bitrate: None,
+            max_height: None,
+            start_position: 0,
+            playlist_mode: PlaylistMode::Window,
+            audio_override: None,
+        }
+    }
+}
+
+/// Idle and polling timings; overridable for tests.
+#[derive(Debug, Clone, Copy)]
+pub struct Timeouts {
+    /// A session with no request for this long ends.
+    pub idle: Duration,
+    /// How often idle sessions are looked for.
+    pub check_interval: Duration,
+    /// How often an encoder's playlist is read.
+    pub poll: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            idle: IDLE_TIMEOUT,
+            check_interval: CHECK_INTERVAL,
+            poll: POLL,
+        }
+    }
+}
+
+/// A session as its owner sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionInfo {
+    pub id: Uuid,
+    pub file_id: Uuid,
+    pub mode: HlsMode,
+    /// Effective.
+    pub playlist_mode: PlaylistMode,
+    pub duration: Option<f64>,
+    /// As requested when the session started.
+    pub start_position: u64,
+    /// Where the stream really begins: the keyframe of a pinned copy, else
+    /// where the first encoder started.
+    pub effective_start_position: u64,
+    /// This call started the session (else it reused a running one).
+    pub started: bool,
+}
+
+/// A session for the dashboard.
+#[derive(Debug, Clone)]
+pub struct SessionSummary {
+    pub id: Uuid,
+    pub file_id: Uuid,
+    pub user_id: Uuid,
+    pub job_id: Uuid,
+    pub mode: HlsMode,
+    pub playlist_mode: PlaylistMode,
+    pub duration: Option<f64>,
+    pub started_at: DateTime<Utc>,
+    pub idle_for: Duration,
+    pub plan: StreamPlan,
+}
+
+/// A session started (dashboard refresh).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SessionStarted {
+    pub id: Uuid,
+}
+
+/// A session's plan changed (software fallback).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SessionUpdated {
+    pub id: Uuid,
+}
+
+/// A session ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SessionEnded {
+    pub id: Uuid,
+}
+
+impl Event for SessionStarted {
+    const TOPIC: &'static str = "streaming.session_started";
+    fn audience(&self) -> Audience {
+        Audience::MinRole(Role::Admin)
+    }
+}
+
+impl Event for SessionUpdated {
+    const TOPIC: &'static str = "streaming.session_updated";
+    fn audience(&self) -> Audience {
+        Audience::MinRole(Role::Admin)
+    }
+}
+
+impl Event for SessionEnded {
+    const TOPIC: &'static str = "streaming.session_ended";
+    fn audience(&self) -> Audience {
+        Audience::MinRole(Role::Admin)
+    }
+}
+
+type Key = (Uuid, Uuid);
+type Gate = tokio::sync::Mutex<()>;
+
+#[derive(Default)]
+struct Registry {
+    by_id: HashMap<Uuid, Arc<HlsSession>>,
+    by_key: HashMap<Key, Uuid>,
+}
+
+/// The HLS sessions of this server, registered in `Services` by the slice.
+/// Its reaper runs from `Feature::start`, boot cleanup from `after_start`,
+/// and `stop_all` from `stop`.
+pub struct HlsManager {
+    db: Db,
+    events: EventBus,
+    config: ConfigHandle,
+    clock: Arc<dyn Clock>,
+    hwaccel: Option<HwAccel>,
+    base_dir: PathBuf,
+    timeouts: Timeouts,
+    registry: Mutex<Registry>,
+    gates: Mutex<HashMap<Key, Weak<Gate>>>,
+}
+
+impl std::fmt::Debug for HlsManager {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HlsManager")
+            .field("base_dir", &self.base_dir)
+            .finish_non_exhaustive()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Runs `fut` to completion in its own task, whatever happens to the caller.
+async fn detached<T: Send + 'static>(
+    fut: impl Future<Output = T> + Send + 'static,
+) -> Result<T, StreamingError> {
+    tokio::spawn(fut)
+        .await
+        .map_err(|e| StreamingError::StartFailed(e.to_string()))
+}
+
+/// `std::env::temp_dir()/mydia-hls`.
+pub fn default_base_dir() -> PathBuf {
+    std::env::temp_dir().join("mydia-hls")
+}
+
+impl HlsManager {
+    pub fn new(db: Db, events: EventBus, config: ConfigHandle, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            db,
+            events,
+            config,
+            clock,
+            hwaccel: None,
+            base_dir: default_base_dir(),
+            timeouts: Timeouts::default(),
+            registry: Mutex::new(Registry::default()),
+            gates: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Leases hardware slots from `hwaccel` (without one, every session
+    /// encodes in software).
+    #[must_use]
+    pub fn with_hwaccel(mut self, hwaccel: HwAccel) -> Self {
+        self.hwaccel = Some(hwaccel);
+        self
+    }
+
+    /// Session directories go under `dir` instead of [`default_base_dir`].
+    #[must_use]
+    pub fn with_base_dir(mut self, dir: PathBuf) -> Self {
+        self.base_dir = dir;
+        self
+    }
+
+    #[must_use]
+    pub fn with_timeouts(mut self, timeouts: Timeouts) -> Self {
+        self.timeouts = timeouts;
+        self
+    }
+
+    pub fn base_dir(&self) -> &Path {
+        &self.base_dir
+    }
+
+    /// Starts a session of `file` (already authorized for `p`), or reuses
+    /// the caller's running one when it can serve the request
+    /// (`HlsSessionSupervisor.start_session/4`).
+    pub async fn start(
+        self: &Arc<Self>,
+        p: &Principal,
+        file: &PlayableFile,
+        opts: SessionOpts,
+    ) -> Result<SessionInfo, StreamingError> {
+        let (this, user_id, file) = (Arc::clone(self), p.user_id, file.clone());
+        detached(async move { this.start_or_reuse(user_id, file, opts).await }).await?
+    }
+
+    async fn start_or_reuse(
+        self: Arc<Self>,
+        user_id: Uuid,
+        file: PlayableFile,
+        opts: SessionOpts,
+    ) -> Result<SessionInfo, StreamingError> {
+        let key = (file.id, user_id);
+        let gate = self.gate(key);
+        let _held = gate.lock().await;
+        let existing = {
+            let registry = lock(&self.registry);
+            registry
+                .by_key
+                .get(&key)
+                .and_then(|id| registry.by_id.get(id))
+                .cloned()
+        };
+        if let Some(existing) = existing {
+            if !existing.closed() && matches(&existing, &opts) {
+                existing.touch();
+                return Ok(info(&existing, false));
+            }
+            tracing::info!(session_id = %existing.id, "replacing an HLS session that cannot serve the request");
+            self.end_session(&existing).await;
+        }
+        let session = self.launch(user_id, file, opts).await?;
+        {
+            let mut registry = lock(&self.registry);
+            registry.by_key.insert(key, session.id);
+            registry.by_id.insert(session.id, Arc::clone(&session));
+        }
+        self.events.publish(SessionStarted { id: session.id });
+        Ok(info(&session, true))
+    }
+
+    /// Builds a session: its directory, plan, job row and first encoder.
+    /// Undoes all of it when the encoder does not start.
+    async fn launch(
+        self: &Arc<Self>,
+        user_id: Uuid,
+        file: PlayableFile,
+        opts: SessionOpts,
+    ) -> Result<Arc<HlsSession>, StreamingError> {
+        let input = file
+            .local_path
+            .clone()
+            .filter(|p| p.is_file())
+            .ok_or(StreamingError::MediaFileNotFound)?;
+        let tools = Tools::from_env()?;
+        let duration = match file.duration {
+            Some(d) => Some(d),
+            None => probe_duration(&tools, &input).await,
+        };
+        let segment_plan = match opts.playlist_mode {
+            PlaylistMode::Full => duration.and_then(SegmentPlan::build),
+            PlaylistMode::Window => None,
+        };
+        let playlist_mode = if segment_plan.is_some() {
+            PlaylistMode::Full
+        } else {
+            PlaylistMode::Window
+        };
+
+        let config = self.config.current();
+        let (configured, prefer_default) = audio::configured(&config);
+        let audio_index = audio::select(
+            &file,
+            opts.audio_override.as_deref(),
+            None,
+            &configured,
+            prefer_default,
+        );
+        let params = PlanParams {
+            max_bitrate_kbps: opts.max_bitrate,
+            max_height: effective_max_height(&config, opts.max_height),
+            audio_index,
+            tonemap: Tonemap::current(),
+        };
+        // Only an encode ever reaches the hardware, so only an encode leases
+        // a slot; it is held for the whole session, across relocations.
+        let software = HwCaps::software("no hardware slot free for playback");
+        let encodes = params.plan(&file, &software).encode_video;
+        let (caps, lease) = match (&self.hwaccel, encodes) {
+            (Some(hw), true) => match hw.lease(Priority::Playback).await {
+                Some(lease) => (hw.capabilities().await, Some(lease)),
+                None => (software, None),
+            },
+            _ => (software, None),
+        };
+        let plan = params.plan(&file, &caps);
+
+        let (start_number, seek, effective_start) =
+            starting_point(segment_plan, &opts, &tools, &file, &input, &plan).await;
+
+        let id = Uuid::new_v4();
+        let dir = self.base_dir.join(id.to_string());
+        tokio::fs::create_dir_all(&dir).await?;
+        if let Some(segments) = segment_plan
+            && let Err(error) = tokio::fs::write(dir.join(FULL_PLAYLIST), segments.playlist()).await
+        {
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+            return Err(error.into());
+        }
+        let job_id = match self.insert_job(&file, user_id).await {
+            Ok(job_id) => job_id,
+            Err(error) => {
+                let _ = tokio::fs::remove_dir_all(&dir).await;
+                return Err(error.into());
+            }
+        };
+        tracing::info!(
+            session_id = %id, file_id = %file.id, %user_id, mode = opts.mode.as_str(),
+            ?playlist_mode, "starting HLS session"
+        );
+        let session = HlsSession::new(Parts {
+            id,
+            user_id,
+            file,
+            opts,
+            playlist_mode,
+            segment_plan,
+            duration,
+            effective_start,
+            dir,
+            job_id,
+            input,
+            tools,
+            params,
+            plan,
+            lease,
+            start_number,
+            seek,
+            poll: self.timeouts.poll,
+            on_exit: self.exit_hook(),
+            db: self.db.clone(),
+            clock: self.clock.clone(),
+        });
+        if let Err(error) = session.launch().await {
+            tracing::error!(session_id = %id, %error, "failed to start the HLS encoder");
+            session.shutdown().await;
+            self.delete_job(job_id).await;
+            return Err(error.into());
+        }
+        Ok(session)
+    }
+
+    fn exit_hook(self: &Arc<Self>) -> ExitHook {
+        let manager = Arc::downgrade(self);
+        Arc::new(move |id, generation, exit| {
+            let manager = manager.clone();
+            tokio::spawn(async move {
+                if let Some(manager) = manager.upgrade() {
+                    manager.encoder_failed(id, generation, exit).await;
+                }
+            });
+        })
+    }
+
+    /// An encoder failed: a hardware failure retries once in software;
+    /// anything else ends the session (its encoder is its life).
+    async fn encoder_failed(&self, id: Uuid, generation: u64, exit: Exit) {
+        let Some(session) = lock(&self.registry).by_id.get(&id).cloned() else {
+            return;
+        };
+        let give_up = match exit {
+            Exit::HardwareFailed => {
+                if let Some(hw) = &self.hwaccel {
+                    hw.report_failure(session.file.video_codec.as_deref());
+                }
+                match session.fallback(generation).await {
+                    Fallback::Restarted => {
+                        self.events.publish(SessionUpdated { id });
+                        false
+                    }
+                    Fallback::Ignored => false,
+                    Fallback::GiveUp => {
+                        tracing::error!(session_id = %id, "hardware fallback already used; giving up");
+                        true
+                    }
+                }
+            }
+            Exit::Failed => session.is_current(generation),
+        };
+        if give_up {
+            self.end_session(&session).await;
+        }
+    }
+
+    /// The caller's session `sid`, as a heartbeat (`get_info/1`).
+    pub fn get(&self, p: &Principal, sid: Uuid) -> Option<SessionInfo> {
+        let session = self.owned(p, sid)?;
+        session.touch();
+        Some(info(&session, false))
+    }
+
+    /// Ends the caller's session `sid`: kills its encoder, removes its
+    /// directory and job row. `false` when there is no such session.
+    pub async fn end(self: &Arc<Self>, p: &Principal, sid: Uuid) -> bool {
+        let Some(session) = self.owned(p, sid) else {
+            return false;
+        };
+        let this = Arc::clone(self);
+        let _ = detached(async move { this.end_session(&session).await }).await;
+        true
+    }
+
+    /// Every session, for the dashboard.
+    pub async fn list(&self) -> Vec<SessionSummary> {
+        let sessions: Vec<Arc<HlsSession>> = lock(&self.registry).by_id.values().cloned().collect();
+        let mut out = Vec::with_capacity(sessions.len());
+        for s in sessions {
+            let plan = s.backend.lock().await.plan.clone();
+            out.push(SessionSummary {
+                id: s.id,
+                file_id: s.file.id,
+                user_id: s.user_id,
+                job_id: s.job_id,
+                mode: s.opts.mode,
+                playlist_mode: s.playlist_mode,
+                duration: s.duration,
+                started_at: s.started_at,
+                idle_for: s.idle_for(),
+                plan,
+            });
+        }
+        out.sort_by_key(|s| s.started_at);
+        out
+    }
+
+    /// What `name` means inside the caller's session `sid`
+    /// (`SessionFiles.resolve/3`), heartbeating it. `index.m3u8` is the
+    /// FULL playlist, or ffmpeg's once it exists (waiting up to `wait`);
+    /// a FULL segment waits up to `wait` for the encoder or moves it;
+    /// `subs_*` files are materialized; anything else is a file in the
+    /// session directory.
+    pub async fn resolve(
+        &self,
+        p: &Principal,
+        sid: Uuid,
+        name: &str,
+        wait: Duration,
+    ) -> Result<SessionFile, StreamingError> {
+        let session = self.owned(p, sid).ok_or(StreamingError::SessionNotFound)?;
+        session.touch();
+        if name == FFMPEG_PLAYLIST {
+            let path = match session.playlist_mode {
+                PlaylistMode::Full => session.dir.join(FULL_PLAYLIST),
+                PlaylistMode::Window => session.wait_playlist(wait).await?,
+            };
+            return Ok(SessionFile::new(path, name));
+        }
+        if session.playlist_mode == PlaylistMode::Full
+            && let Some(index) = index_from_name(name)
+        {
+            let path = session.request_segment(index, wait).await?;
+            return Ok(SessionFile::new(path, name));
+        }
+        self.session_file(&session, name).await
+    }
+
+    /// A file under a track directory of the caller's session (the
+    /// variant routes, kept for layouts with per-track directories):
+    /// `track/name`, else `name` at the top for a segment.
+    pub async fn resolve_track(
+        &self,
+        p: &Principal,
+        sid: Uuid,
+        track: &str,
+        name: &str,
+    ) -> Result<SessionFile, StreamingError> {
+        let session = self.owned(p, sid).ok_or(StreamingError::SessionNotFound)?;
+        session.touch();
+        let nested = files::safe_path(&session.dir, &format!("{track}/{name}"))
+            .ok_or(StreamingError::PathTraversal)?;
+        if name == FFMPEG_PLAYLIST {
+            return if is_file(&nested).await {
+                Ok(SessionFile::new(nested, name))
+            } else {
+                Err(StreamingError::VariantNotFound)
+            };
+        }
+        let flat = files::safe_path(&session.dir, name).ok_or(StreamingError::PathTraversal)?;
+        for path in [nested, flat] {
+            if is_file(&path).await {
+                return Ok(SessionFile::new(path, name));
+            }
+        }
+        Err(StreamingError::NotFound)
+    }
+
+    async fn session_file(
+        &self,
+        session: &HlsSession,
+        name: &str,
+    ) -> Result<SessionFile, StreamingError> {
+        let subtitles = Subtitles::new(self.db.clone()).with_clock(self.clock.clone());
+        if let Some(index) = files::image_subtitle_index(name) {
+            return match subtitles
+                .image_track(&session.file, index, &image_dir(&session.file))
+                .await
+            {
+                ImageTrackState::Ready(path) => Ok(SessionFile::new(path, name)),
+                ImageTrackState::Pending => Err(StreamingError::SubtitlePending),
+                ImageTrackState::Failed => Err(StreamingError::SubtitleFailed),
+            };
+        }
+        if let Some(track) = files::text_subtitle_track(name) {
+            let result = subtitles
+                .session_vtt(&session.file, track, &session.dir)
+                .await;
+            if session.closed() {
+                // The extraction may have recreated the directory of a
+                // session that ended meanwhile.
+                session.remove_dir().await;
+                return Err(StreamingError::SessionNotFound);
+            }
+            return match result {
+                Ok(path) => Ok(SessionFile::new(path, name)),
+                Err(SubtitlesError::ImageSubtitle) => Err(StreamingError::ImageSubtitle),
+                Err(SubtitlesError::Extraction(_)) => Err(StreamingError::SubtitleFailed),
+                Err(error) => {
+                    tracing::warn!(%error, "session subtitle unavailable");
+                    Err(StreamingError::NotFound)
+                }
+            };
+        }
+        let path = files::safe_path(&session.dir, name).ok_or(StreamingError::PathTraversal)?;
+        if is_file(&path).await {
+            Ok(SessionFile::new(path, name))
+        } else {
+            Err(StreamingError::NotFound)
+        }
+    }
+
+    /// Ends every session idle for the idle timeout or longer. Returns how
+    /// many ended.
+    pub async fn reap(&self) -> usize {
+        let idle: Vec<Arc<HlsSession>> = lock(&self.registry)
+            .by_id
+            .values()
+            .filter(|s| s.idle_for() >= self.timeouts.idle)
+            .cloned()
+            .collect();
+        for session in &idle {
+            tracing::info!(session_id = %session.id, "HLS session inactive, terminating");
+            self.end_session(session).await;
+        }
+        idle.len()
+    }
+
+    /// Runs [`reap`](Self::reap) every check interval while the manager lives.
+    pub fn spawn_reaper(self: &Arc<Self>) {
+        let manager = Arc::downgrade(self);
+        let every = self.timeouts.check_interval;
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(every);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let Some(manager) = manager.upgrade() else {
+                    return;
+                };
+                manager.reap().await;
+            }
+        });
+    }
+
+    /// Ends every session (server shutdown).
+    pub async fn stop_all(&self) {
+        let all: Vec<Arc<HlsSession>> = lock(&self.registry).by_id.values().cloned().collect();
+        for session in &all {
+            self.end_session(session).await;
+        }
+    }
+
+    /// Boot cleanup (`Application.cleanup_stale_hls_sessions/0`): removes
+    /// session directories older than a day and every `transcode_jobs` row
+    /// of type `stream` or `direct` (no session survives a restart).
+    pub async fn boot_cleanup(&self) {
+        let removed = remove_stale_dirs(&self.base_dir, SystemTime::now()).await;
+        if removed > 0 {
+            tracing::info!("Cleaned up {removed} stale HLS session directories");
+        }
+        let deleted = transcode_jobs::Entity::delete_many()
+            .filter(transcode_jobs::Column::Type.is_in(["stream", "direct"]))
+            .exec(self.db.conn())
+            .await;
+        if let Err(error) = deleted {
+            tracing::warn!(%error, "could not delete leftover streaming jobs");
+        }
+    }
+
+    /// Unregisters `session`, kills its encoder, removes its directory and
+    /// job row, and announces the end. Safe to call twice.
+    async fn end_session(&self, session: &Arc<HlsSession>) {
+        {
+            let mut registry = lock(&self.registry);
+            registry.by_id.remove(&session.id);
+            let key = (session.file.id, session.user_id);
+            if registry.by_key.get(&key) == Some(&session.id) {
+                registry.by_key.remove(&key);
+            }
+        }
+        if session.shutdown().await {
+            self.delete_job(session.job_id).await;
+            tracing::info!(session_id = %session.id, "terminated HLS session");
+            self.events.publish(SessionEnded { id: session.id });
+        }
+    }
+
+    fn owned(&self, p: &Principal, sid: Uuid) -> Option<Arc<HlsSession>> {
+        lock(&self.registry)
+            .by_id
+            .get(&sid)
+            .filter(|s| s.user_id == p.user_id && !s.closed())
+            .cloned()
+    }
+
+    fn gate(&self, key: Key) -> Arc<Gate> {
+        let mut gates = lock(&self.gates);
+        gates.retain(|_, weak| weak.strong_count() > 0);
+        if let Some(existing) = gates.get(&key).and_then(Weak::upgrade) {
+            return existing;
+        }
+        let fresh = Arc::new(Gate::new(()));
+        gates.insert(key, Arc::downgrade(&fresh));
+        fresh
+    }
+
+    async fn insert_job(&self, file: &PlayableFile, user_id: Uuid) -> Result<Uuid, sea_orm::DbErr> {
+        let job_id = Uuid::new_v4();
+        let at = UtcSeconds::new(self.clock.now());
+        // Informational only.
+        let resolution = file
+            .resolution
+            .as_deref()
+            .filter(|r| matches!(*r, "1080p" | "720p" | "480p"))
+            .unwrap_or("original");
+        transcode_jobs::ActiveModel {
+            id: Set(DbUuid(job_id)),
+            media_file_id: Set(DbUuid(file.id)),
+            user_id: Set(Some(DbUuid(user_id))),
+            r#type: Set("stream".to_owned()),
+            status: Set("transcoding".to_owned()),
+            resolution: Set(resolution.to_owned()),
+            progress: Set(Some(DbFloat(0.0))),
+            output_path: Set(None),
+            file_size: Set(None),
+            error: Set(None),
+            started_at: Set(Some(at)),
+            completed_at: Set(None),
+            last_accessed_at: Set(None),
+            inserted_at: Set(at),
+            updated_at: Set(at),
+        }
+        .insert(self.db.conn())
+        .await?;
+        Ok(job_id)
+    }
+
+    async fn delete_job(&self, job_id: Uuid) {
+        if let Err(error) = transcode_jobs::Entity::delete_by_id(DbUuid(job_id))
+            .exec(self.db.conn())
+            .await
+        {
+            tracing::warn!(%job_id, %error, "could not delete a stream job");
+        }
+    }
+
+    /// The running encoder's arguments (tests).
+    #[doc(hidden)]
+    pub async fn backend_args(&self, sid: Uuid) -> Option<Vec<String>> {
+        let session = lock(&self.registry).by_id.get(&sid).cloned()?;
+        let backend = session.backend.lock().await;
+        Some(
+            backend
+                .args
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect(),
+        )
+    }
+
+    /// How many encoders the session has started (tests).
+    #[doc(hidden)]
+    pub async fn backend_starts(&self, sid: Uuid) -> Option<u32> {
+        let session = lock(&self.registry).by_id.get(&sid).cloned()?;
+        Some(session.backend.lock().await.starts)
+    }
+
+    /// The session's directory (tests).
+    #[doc(hidden)]
+    pub fn session_dir(&self, sid: Uuid) -> Option<PathBuf> {
+        lock(&self.registry).by_id.get(&sid).map(|s| s.dir.clone())
+    }
+}
+
+/// `session_matches?/2`: the same requested shape, and either a FULL
+/// session (it moves its encoder anywhere) or the same offset.
+fn matches(session: &HlsSession, request: &SessionOpts) -> bool {
+    let running = &session.opts;
+    let audio = |a: &Option<Vec<String>>| a.clone().filter(|l| !l.is_empty());
+    running.playlist_mode == request.playlist_mode
+        && running.max_bitrate == request.max_bitrate
+        && running.max_height == request.max_height
+        && audio(&running.audio_override) == audio(&request.audio_override)
+        && (session.playlist_mode == PlaylistMode::Full
+            || running.start_position == request.start_position)
+}
+
+fn info(session: &HlsSession, started: bool) -> SessionInfo {
+    SessionInfo {
+        id: session.id,
+        file_id: session.file.id,
+        mode: session.opts.mode,
+        playlist_mode: session.playlist_mode,
+        duration: session.duration,
+        start_position: session.opts.start_position,
+        effective_start_position: session.effective_start,
+        started,
+    }
+}
+
+async fn is_file(path: &Path) -> bool {
+    tokio::fs::metadata(path).await.is_ok_and(|m| m.is_file())
+}
+
+/// The duration ffprobe finds within [`PROBE_BUDGET`], else none.
+async fn probe_duration(tools: &Tools, input: &Path) -> Option<f64> {
+    match mydia_media::probe(tools, input, PROBE_BUDGET).await {
+        Ok(probe) => probe.duration_seconds,
+        Err(error) => {
+            tracing::info!(%error, "no duration within the inline probe budget");
+            None
+        }
+    }
+}
+
+/// Where the first encoder starts: `(start_number, seek, effective start)`.
+/// A FULL session starts on the segment grid, where every later relocation
+/// starts too (`encoder_start_position/3`); a windowed one where it was
+/// asked to, or on the keyframe a stream copy really begins on.
+async fn starting_point(
+    segment_plan: Option<SegmentPlan>,
+    opts: &SessionOpts,
+    tools: &Tools,
+    file: &PlayableFile,
+    input: &Path,
+    plan: &StreamPlan,
+) -> (u32, Option<Seek>, u64) {
+    let start = opts.start_position;
+    if let Some(segments) = segment_plan {
+        #[allow(clippy::cast_precision_loss, reason = "seconds")]
+        let first = segments.index_for_time(start as f64);
+        let at = u64::from(first) * u64::from(SEGMENT_SECONDS);
+        return (first, (at > 0).then_some(Seek::Position(at)), at);
+    }
+    if let Some(keyframe) = pinned_keyframe(tools, file, input, plan, start).await {
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a non-negative media time in seconds"
+        )]
+        let at = keyframe.max(0.0).trunc() as u64;
+        return (0, Some(Seek::Keyframe(keyframe)), at);
+    }
+    (0, (start > 0).then_some(Seek::Position(start)), start)
+}
+
+/// `HlsSession.seek_opts/3`: a windowed stream copy resumed past zero from
+/// a measured container starts on the keyframe before the offset, so the
+/// reported start is where the picture really begins.
+async fn pinned_keyframe(
+    tools: &Tools,
+    file: &PlayableFile,
+    input: &Path,
+    plan: &StreamPlan,
+    start: u64,
+) -> Option<f64> {
+    let container = file.container.as_deref()?;
+    if start == 0 || plan.encode_video || !PINNABLE_CONTAINERS.contains(&container) {
+        return None;
+    }
+    #[allow(clippy::cast_precision_loss, reason = "seconds")]
+    let target = start as f64;
+    mydia_media::keyframe_before(tools, input, target)
+        .await
+        .ok()
+        .flatten()
+}
+
+/// Removes the directories under `base` last modified more than
+/// [`STALE_DIR_AGE`] before `now` (or that cannot be stat'ed).
+pub async fn remove_stale_dirs(base: &Path, now: SystemTime) -> usize {
+    let Ok(mut entries) = tokio::fs::read_dir(base).await else {
+        return 0;
+    };
+    let mut removed = 0;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let Ok(kind) = entry.file_type().await else {
+            continue;
+        };
+        if !kind.is_dir() {
+            continue;
+        }
+        let stale = match entry.metadata().await.and_then(|m| m.modified()) {
+            Ok(modified) => now
+                .duration_since(modified)
+                .is_ok_and(|age| age > STALE_DIR_AGE),
+            Err(_) => true,
+        };
+        if !stale {
+            continue;
+        }
+        match tokio::fs::remove_dir_all(entry.path()).await {
+            Ok(()) => {
+                tracing::info!(dir = %entry.path().display(), "removed stale HLS directory");
+                removed += 1;
+            }
+            Err(error) => {
+                tracing::warn!(dir = %entry.path().display(), %error, "could not remove stale HLS directory");
+            }
+        }
+    }
+    removed
+}

@@ -38,6 +38,7 @@ use mydia_streaming::StreamingFeature;
 use mydia_streaming::candidates::{self, Candidate, Strategy};
 use mydia_streaming::compat::{self, Decision};
 use mydia_streaming::graphql::StreamingQuery;
+use mydia_streaming::hls::manager::HlsManager;
 use mydia_streaming::profile::DeviceProfile;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
@@ -980,12 +981,8 @@ async fn stream_without_strategy_auto_detects_with_the_profile() {
         let cases: [(String, Option<&str>, StatusCode, &str); 8] = [
             (uri(direct, ""), None, StatusCode::OK, "direct"),
             (uri(mkv, ""), None, StatusCode::OK, "remux"),
-            (
-                uri(hevc, ""),
-                None,
-                StatusCode::NOT_IMPLEMENTED,
-                "TRANSCODE",
-            ),
+            // Transcoding redirects to an HLS session.
+            (uri(hevc, ""), None, StatusCode::FOUND, "transcode"),
             // A profile that opens mkv direct-plays it.
             (uri(mkv, ""), Some(&mkv_ok), StatusCode::OK, "direct"),
             // A malformed one is the browser default.
@@ -1011,11 +1008,19 @@ async fn stream_without_strategy_auto_detects_with_the_profile() {
             assert_eq!(got, status, "{uri}");
             if status == StatusCode::OK {
                 assert_eq!(mode.as_deref(), Some(what), "{uri}");
+            } else if status == StatusCode::FOUND {
+                assert_eq!(mode, None, "{uri}");
             } else {
                 let error = body["error"].as_str().unwrap();
                 assert!(error.contains(what), "{uri}: {error}");
             }
         }
+        env.state
+            .services
+            .get::<HlsManager>()
+            .unwrap()
+            .stop_all()
+            .await;
     }
 }
 

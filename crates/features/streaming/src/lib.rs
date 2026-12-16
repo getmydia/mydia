@@ -6,6 +6,7 @@ pub mod codec_string;
 pub mod compat;
 pub mod direct;
 pub mod entities;
+pub mod error;
 pub mod graphql;
 pub mod hls;
 pub mod player_switch;
@@ -25,13 +26,19 @@ use utoipa::OpenApi as _;
 
 use crate::direct::DirectSessions;
 use crate::hls::hwaccel::{HwAccel, ProbeConfig};
+use crate::hls::manager::HlsManager;
+
+pub use crate::error::StreamingError;
+pub use crate::hls::manager::{SessionEnded, SessionStarted, SessionUpdated};
 
 /// The `streaming` slice, mounted at `/api/v1/streaming` (`POST /stream-link`).
 /// Legacy routes: the Elixir `/api/v1/stream/...` routes. Browser routes: the
 /// Flutter web player at `/player` and stream links at
 /// `/stream/{token}/{filename}`. Provides the [`DirectSessions`] tracker and
-/// runs its reaper, and the [`HwAccel`] service, whose hardware and tonemap
-/// probe `start` spawns; `settings()` registers its setting definitions.
+/// runs its reaper, the [`HwAccel`] service, whose hardware and tonemap
+/// probe `start` spawns, and the [`HlsManager`] (reaper in `start`, boot
+/// cleanup in `after_start`, every session ended in `stop`); `settings()`
+/// registers its setting definitions.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StreamingFeature;
 
@@ -49,11 +56,13 @@ impl Feature for StreamingFeature {
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
-        api::legacy_routes()
+        api::legacy_routes().merge(hls::api::routes())
     }
 
     fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
-        api::LegacyDoc::openapi()
+        let mut doc = api::LegacyDoc::openapi();
+        doc.merge(hls::api::Doc::openapi());
+        doc
     }
 
     fn browser_routes(&self) -> Router<AppState> {
@@ -69,7 +78,17 @@ impl Feature for StreamingFeature {
             ctx.db.clone(),
             ctx.clock.clone(),
         )))?;
-        services.insert(Arc::new(HwAccel::new()))
+        let hwaccel = HwAccel::new();
+        services.insert(Arc::new(hwaccel.clone()))?;
+        services.insert(Arc::new(
+            HlsManager::new(
+                ctx.db.clone(),
+                ctx.events.clone(),
+                ctx.config.clone(),
+                ctx.clock.clone(),
+            )
+            .with_hwaccel(hwaccel),
+        ))
     }
 
     fn start(&self, state: &AppState) {
@@ -79,11 +98,27 @@ impl Feature for StreamingFeature {
         if let Some(hwaccel) = state.services.get::<HwAccel>() {
             hwaccel.spawn_probe(ProbeConfig::from_config(&state.config.current()));
         }
+        if let Some(hls) = state.services.get::<HlsManager>() {
+            hls.spawn_reaper();
+        }
+    }
+
+    fn after_start(&self, state: &AppState) -> BoxedFuture {
+        let hls = state.services.get::<HlsManager>();
+        Box::pin(async move {
+            if let Some(hls) = hls {
+                hls.boot_cleanup().await;
+            }
+        })
     }
 
     fn stop(&self, state: &AppState) -> BoxedFuture {
         let sessions = state.services.get::<DirectSessions>();
+        let hls = state.services.get::<HlsManager>();
         Box::pin(async move {
+            if let Some(hls) = hls {
+                hls.stop_all().await;
+            }
             if let Some(sessions) = sessions {
                 sessions.stop_all().await;
             }
