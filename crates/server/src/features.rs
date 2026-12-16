@@ -248,6 +248,41 @@ mod tests {
                 Some("en"),
                 "ui",
             ),
+            (
+                "smart_space.enabled",
+                &["SMART_SPACE_ENABLED"],
+                "bool",
+                Some("false"),
+                "general",
+            ),
+            (
+                "smart_space.unit",
+                &["SMART_SPACE_UNIT"],
+                "select",
+                Some("season"),
+                "general",
+            ),
+            (
+                "smart_space.grace_days",
+                &["SMART_SPACE_GRACE_DAYS"],
+                "int",
+                Some("7"),
+                "general",
+            ),
+            (
+                "smart_space.watched_by",
+                &["SMART_SPACE_WATCHED_BY"],
+                "select",
+                Some("all_started"),
+                "general",
+            ),
+            (
+                "smart_space.selected_users",
+                &["SMART_SPACE_SELECTED_USERS"],
+                "list",
+                Some(""),
+                "general",
+            ),
         ];
         assert_eq!(registry.all().len(), expected.len());
         for (key, env, kind, default, category) in expected {
