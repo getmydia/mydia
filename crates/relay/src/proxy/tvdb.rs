@@ -8,9 +8,9 @@
 //! `page` (into the path, default 0), and the plain detail routes none.
 //!
 //! The answer is TVDB's status (any 2xx is sent as 200) and body. A 401 from
-//! TVDB makes the client log in again and send the request again, as many
-//! times as TVDB keeps answering 401 to a login that succeeds (Elixir loops
-//! without a bound); a login that fails is a 401 answer from the relay.
+//! TVDB makes the client log in again and send the request again, once (Elixir
+//! loops without a bound; see [`client_get`]); a login that fails is a 401
+//! answer from the relay.
 //!
 //! Bodies are relayed as raw bytes with the same deviation as the TMDB
 //! routes (see `tmdb.rs`). Without a running `TvdbAuth` every route answers
@@ -157,11 +157,18 @@ pub struct Reply {
 }
 
 /// `Client.get/2`: `path` (with its query) against the TVDB base.
+///
+/// Deviation (review R41): Elixir refreshes and retries every 401 without a
+/// bound; here a 401 is refreshed and retried once, and a second 401 is
+/// relayed like any other TVDB error. A client cannot tell the difference
+/// (only the first retry with a fresh token can succeed), and a TVDB that
+/// keeps answering 401 no longer spins logins inside one request.
 pub async fn client_get(
     auth: &TvdbAuth,
     upstream: &Upstream,
     path: &str,
 ) -> Result<Reply, TvdbError> {
+    let mut refreshed = false;
     loop {
         let token = auth.token().await?;
         let mut headers = HeaderMap::new();
@@ -189,9 +196,10 @@ pub async fn client_get(
                     body,
                 });
             }
-            // The token may have expired: log in again and ask again.
-            401 => {
-                if let Err(reason) = auth.refresh_token().await {
+            // The token may have expired: log in again and ask again, once.
+            401 if !refreshed => {
+                refreshed = true;
+                if let Err(reason) = auth.refresh_stale(&token).await {
                     return Err(TvdbError::AuthenticationFailed(Box::new(reason)));
                 }
             }

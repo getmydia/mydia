@@ -10,10 +10,21 @@
 //! scheduled refresh is retried in five minutes. A token without a readable
 //! `exp` is taken to last thirty days.
 //!
-//! Elixir quirks kept on purpose: a refresh does not cancel a refresh already
-//! scheduled, so each successful refresh adds another timer; a failed refresh
-//! (a 401 retry or a scheduled one) leaves the state without a token, and the
-//! next request then sends `Bearer ` with nothing after it.
+//! Elixir quirk kept on purpose: a failed refresh (a 401 retry or a scheduled
+//! one) leaves the state without a token, and the next request then sends
+//! `Bearer ` with nothing after it.
+//!
+//! Deviations (review R41), invisible to clients:
+//! - Elixir's refresh does not cancel a refresh already scheduled, so each
+//!   successful refresh adds another timer and another daily login for good.
+//!   Here at most one refresh is waiting: scheduling keeps the earliest.
+//! - A 401 retry ([`TvdbAuth::refresh_stale`]) logs in only when the token
+//!   that got the 401 is still the current one. Requests that hit a 401
+//!   together share one login instead of one each.
+//!
+//! The state lock is held across a login, as the `GenServer` is: a request
+//! that asks for the token during a login waits for the new one rather than
+//! getting the old token and a 401.
 //!
 //! Deviation: a JWT whose `exp` is not an integer in `DateTime.from_unix!/1`'s
 //! range crashes the `GenServer` in Elixir (the supervisor restarts it and logs
@@ -107,8 +118,9 @@ pub struct TvdbAuth {
     clock: Arc<dyn Clock>,
     /// `None` until the process has started.
     state: Mutex<Option<State>>,
-    /// The `:refresh_token` messages waiting for their time.
-    due: StdMutex<Vec<DateTime<Utc>>>,
+    /// The `:refresh_token` message waiting for its time (only the
+    /// earliest is kept).
+    due: StdMutex<Option<DateTime<Utc>>>,
     changed: Notify,
 }
 
@@ -127,7 +139,7 @@ impl TvdbAuth {
             upstream,
             clock,
             state: Mutex::new(None),
-            due: StdMutex::new(Vec::new()),
+            due: StdMutex::new(None),
             changed: Notify::new(),
         }
     }
@@ -160,10 +172,20 @@ impl TvdbAuth {
 
     /// `refresh_token`: a new login now.
     pub async fn refresh_token(&self) -> Result<String, TvdbError> {
+        self.refresh_token_unless(None).await
+    }
+
+    /// A login, skipped when a fresh token already replaced `rejected`.
+    async fn refresh_token_unless(&self, rejected: Option<&str>) -> Result<String, TvdbError> {
         let mut state = self.state.lock().await;
         let Some(state) = state.as_mut() else {
             return Err(TvdbError::NotRunning);
         };
+        if let (Some(rejected), Some(current)) = (rejected, &state.token)
+            && current != rejected
+        {
+            return Ok(current.clone());
+        }
         match self.authenticate().await {
             Ok((token, expires_at)) => {
                 self.schedule_refresh(expires_at);
@@ -176,6 +198,12 @@ impl TvdbAuth {
                 Err(reason)
             }
         }
+    }
+
+    /// The 401 retry's refresh: a new login, unless another request already
+    /// replaced `stale` with a fresh token, which is then returned as is.
+    pub async fn refresh_stale(&self, stale: &str) -> Result<String, TvdbError> {
+        self.refresh_token_unless(Some(stale)).await
     }
 
     /// Handles every `:refresh_token` message whose time has come, in order.
@@ -212,43 +240,39 @@ impl TvdbAuth {
         }
     }
 
-    /// How long until the earliest refresh message (an hour when none).
+    /// How long until the refresh message (an hour when none).
     pub fn until_next_due(&self) -> Duration {
         let now = self.clock.now();
         let due = self.due.lock().unwrap_or_else(PoisonError::into_inner);
-        due.iter().min().map_or(Duration::from_hours(1), |at| {
-            (*at - now).to_std().unwrap_or(Duration::ZERO)
+        due.map_or(Duration::from_hours(1), |at| {
+            (at - now).to_std().unwrap_or(Duration::ZERO)
         })
     }
 
-    /// The times of the refresh messages waiting, earliest first.
+    /// The times of the refresh messages waiting (at most one).
     pub fn scheduled(&self) -> Vec<DateTime<Utc>> {
-        let mut due = self
-            .due
+        self.due
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        due.sort();
-        due
+            .iter()
+            .copied()
+            .collect()
     }
 
     fn take_due(&self) -> Option<()> {
         let now = self.clock.now();
         let mut due = self.due.lock().unwrap_or_else(PoisonError::into_inner);
-        let (index, _) = due
-            .iter()
-            .enumerate()
-            .filter(|(_, at)| **at <= now)
-            .min_by_key(|(_, at)| **at)?;
-        due.swap_remove(index);
-        Some(())
+        due.take_if(|at| *at <= now).map(|_| ())
     }
 
+    /// Schedules a refresh at `at`, unless an earlier one is already waiting.
     fn push_due(&self, at: DateTime<Utc>) {
-        self.due
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(at);
+        {
+            let mut due = self.due.lock().unwrap_or_else(PoisonError::into_inner);
+            if due.is_none_or(|current| at < current) {
+                *due = Some(at);
+            }
+        }
         self.changed.notify_one();
     }
 

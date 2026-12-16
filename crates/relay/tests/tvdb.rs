@@ -199,8 +199,41 @@ async fn auth_test__refresh_token_successfully_refreshes_the_token() {
     login_ok(&relay, &new);
     assert_eq!(auth.refresh_token().await.unwrap(), new);
     assert_eq!(auth.token().await.unwrap(), new);
-    // The refresh did not cancel the refresh already scheduled.
-    assert_eq!(auth.scheduled().len(), 2);
+    // One refresh waits, the earliest (R41: Elixir adds a timer per refresh).
+    assert_eq!(
+        auth.scheduled(),
+        vec![clock.now() + TimeDelta::days(30) - TimeDelta::hours(1)]
+    );
+}
+
+#[tokio::test]
+async fn refresh_timers_are_deduplicated_keeping_the_earliest() {
+    let relay = TestRelay::new().await;
+    let clock = clock();
+    login_ok(&relay, &token_at(clock.now(), 30 * 24 * 3600));
+    let auth = auth_on(&relay, Some(KEY), &clock);
+    auth.start().await.unwrap();
+    let first = clock.now() + TimeDelta::days(30) - TimeDelta::hours(1);
+    // Later tokens keep the earlier timer; many refreshes add nothing.
+    login_ok(&relay, &token_at(clock.now(), 40 * 24 * 3600));
+    for _ in 0..5 {
+        auth.refresh_token().await.unwrap();
+    }
+    assert_eq!(auth.scheduled(), vec![first]);
+    // An earlier one replaces it.
+    login_ok(&relay, &token_at(clock.now(), 2 * 24 * 3600));
+    auth.refresh_token().await.unwrap();
+    assert_eq!(
+        auth.scheduled(),
+        vec![clock.now() + TimeDelta::days(2) - TimeDelta::hours(1)]
+    );
+    // When it falls due, the refresh runs once and schedules the next one.
+    login_ok(&relay, &token_at(clock.now(), 30 * 24 * 3600));
+    clock.advance(TimeDelta::days(2));
+    let before = seen(&relay, "POST").len();
+    auth.run_due().await;
+    assert_eq!(seen(&relay, "POST").len(), before + 1);
+    assert_eq!(auth.scheduled().len(), 1);
 }
 
 #[tokio::test]
@@ -572,6 +605,90 @@ async fn client_test__get_refreshes_the_token_on_401_and_retries() {
     assert_eq!(reply.body, br#"{"data":[]}"#);
     assert_eq!(logins.load(Ordering::SeqCst), 2);
     assert_eq!(seen(&relay, "GET").len(), 2);
+}
+
+#[tokio::test]
+async fn client_get_refreshes_and_retries_a_401_only_once() {
+    let relay = TestRelay::with_env(&[("TVDB_API_KEY", KEY)]).await;
+    let logins = Arc::new(AtomicUsize::new(0));
+    let l = Arc::clone(&logins);
+    relay.upstream.on_fn("POST", "/login", move |_| {
+        let n = l.fetch_add(1, Ordering::SeqCst);
+        json_answer(
+            200,
+            &json!({"data": {"token": format!("{}{n}", token_at(Utc::now(), 3600 * 24))}}),
+        )
+    });
+    stub(
+        &relay,
+        "GET",
+        "/search?query=test",
+        401,
+        &json!({"error": "Unauthorized"}),
+    );
+    relay.state.tvdb_auth.start().await.unwrap();
+
+    let reply = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        client_get(
+            &relay.state.tvdb_auth,
+            &relay.state.upstreams.tvdb,
+            "/search?query=test",
+        ),
+    )
+    .await
+    .expect("a persistent 401 must not spin")
+    .unwrap();
+    assert!(!reply.ok);
+    assert_eq!(reply.status, 401);
+    assert_eq!(reply.body, br#"{"error":"Unauthorized"}"#);
+    // The boot login, one refresh; the first ask and one retry.
+    assert_eq!(logins.load(Ordering::SeqCst), 2);
+    assert_eq!(seen(&relay, "GET").len(), 2);
+}
+
+#[tokio::test]
+async fn concurrent_401s_share_one_refresh() {
+    let relay = TestRelay::with_env(&[("TVDB_API_KEY", KEY)]).await;
+    let first = token_at(Utc::now(), 30 * 24 * 3600);
+    let second = format!("{}x", token_at(Utc::now(), 31 * 24 * 3600));
+    let logins = Arc::new(AtomicUsize::new(0));
+    let (f, s2, l) = (first.clone(), second.clone(), Arc::clone(&logins));
+    relay.upstream.on_fn("POST", "/login", move |_| {
+        let n = l.fetch_add(1, Ordering::SeqCst);
+        json_answer(
+            200,
+            &json!({"data": {"token": if n == 0 { &f } else { &s2 }}}),
+        )
+    });
+    let expected = format!("Bearer {second}");
+    relay
+        .upstream
+        .on_fn("GET", "/search?query=test", move |req| {
+            if req.headers["authorization"] == expected.as_str() {
+                json_answer(200, &json!({"data": []}))
+            } else {
+                json_answer(401, &json!({"error": "Unauthorized"}))
+            }
+        });
+    relay.state.tvdb_auth.start().await.unwrap();
+
+    let mut calls = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let state = relay.state.clone();
+        calls.spawn(async move {
+            client_get(
+                &state.tvdb_auth,
+                &state.upstreams.tvdb,
+                "/search?query=test",
+            )
+            .await
+        });
+    }
+    while let Some(reply) = calls.join_next().await {
+        assert!(reply.unwrap().unwrap().ok);
+    }
+    assert_eq!(logins.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
