@@ -10,6 +10,7 @@ pub(crate) fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
     let mut all = crate::scan::workers(state);
     all.extend(crate::analysis::workers(state));
     all.extend(crate::segments::workers(state));
+    all.extend(crate::trash::jobs::workers(state));
     all
 }
 
@@ -17,5 +18,6 @@ pub(crate) fn cron() -> Vec<CronEntry> {
     let mut all = crate::scan::cron();
     all.extend(crate::analysis::cron());
     all.extend(crate::segments::cron());
+    all.extend(crate::trash::jobs::cron());
     all
 }

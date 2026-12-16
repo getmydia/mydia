@@ -122,14 +122,14 @@ pub(crate) struct EmptyOutcome {
 }
 
 /// A bulk selection: explicit ids, or every row matching a reason filter.
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum BulkSelection {
     Ids { ids: Vec<Uuid> },
     AllMatching { reason: Option<String> },
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub(crate) struct BulkRequest {
     action: BulkAction,
     selection: BulkSelection,
@@ -307,7 +307,7 @@ pub(crate) async fn bulk(
     _admin: AdminUser,
     Json(req): Json<BulkRequest>,
 ) -> Result<StatusCode, ApiError> {
-    let selection = match req.selection {
+    let selection = match &req.selection {
         BulkSelection::Ids { ids } if ids.is_empty() => {
             return Err(ApiError::new(
                 ErrorKind::Invalid,
@@ -315,17 +315,25 @@ pub(crate) async fn bulk(
                 "no files selected",
             ));
         }
-        BulkSelection::Ids { ids } => Selection::Ids(ids),
+        BulkSelection::Ids { ids } => Selection::Ids(ids.clone()),
         BulkSelection::AllMatching { reason } => Selection::AllMatching(ReasonFilter::parse(
             reason.as_deref().filter(|r| !r.is_empty()),
         )),
     };
+    if let Some(jobs) = state.services.get::<mydia_jobs::Jobs>() {
+        let args = serde_json::to_value(&req)
+            .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?;
+        jobs.insert(super::jobs::TRASH_ACTION.new_job(args))
+            .await
+            .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?;
+        return Ok(StatusCode::ACCEPTED);
+    }
+    // SIMPLIFIED(job:Mydia.Jobs.TrashAction): falls back to an unpersisted
+    // spawned task when the jobs service is absent from AppState (e.g.
+    // lightweight router tests). Full server runs enqueue `TRASH_ACTION`.
     let lib = Library::from_state(&state);
     let events = state.events.clone();
     let action = req.action;
-    // SIMPLIFIED(job:Mydia.Jobs.TrashAction): a spawned task instead of an
-    // Oban job: not persisted, no retries, lost on restart. A full port
-    // enqueues `TrashAction` on the jobs kernel.
     tokio::spawn(async move {
         match lib.bulk_trash_action(action, selection).await {
             Ok(result) => events.publish(TrashActionDone { action, result }),

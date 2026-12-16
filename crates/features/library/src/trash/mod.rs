@@ -10,6 +10,7 @@
 //! the scanner) but still purged by retention.
 
 pub(crate) mod api;
+pub mod jobs;
 pub mod store;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -157,6 +158,21 @@ pub struct TrashActionDone {
 
 impl Event for TrashActionDone {
     const TOPIC: &'static str = "library.trash_action_done";
+
+    fn audience(&self) -> Audience {
+        Audience::MinRole(mydia_core::auth::Role::Admin)
+    }
+}
+
+/// Progress update for a background bulk trash action (`TrashAction`). Admins only.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct TrashActionProgress {
+    pub done: u64,
+    pub total: u64,
+}
+
+impl Event for TrashActionProgress {
+    const TOPIC: &'static str = "library.trash_action_progress";
 
     fn audience(&self) -> Audience {
         Audience::MinRole(mydia_core::auth::Role::Admin)
@@ -673,6 +689,17 @@ impl Library {
         action: BulkAction,
         selection: Selection,
     ) -> Result<BulkResult, LibraryError> {
+        self.bulk_trash_action_with_progress(action, selection, |_, _| {})
+            .await
+    }
+
+    /// Like [`Self::bulk_trash_action`], reporting `(done, total)` after each file.
+    pub async fn bulk_trash_action_with_progress(
+        &self,
+        action: BulkAction,
+        selection: Selection,
+        mut on_progress: impl FnMut(u64, u64),
+    ) -> Result<BulkResult, LibraryError> {
         let ids: Vec<Uuid> = match selection {
             Selection::Ids(ids) => {
                 let mut out = Vec::new();
@@ -697,8 +724,9 @@ impl Library {
                 .map(|i| i.0)
                 .collect(),
         };
+        let total = u64::try_from(ids.len()).unwrap_or(u64::MAX);
         let mut result = BulkResult::default();
-        for id in &ids {
+        for (idx, id) in ids.iter().enumerate() {
             match action {
                 BulkAction::Restore => match self.restore_media_file(*id).await {
                     Ok(Restored::Restored) => result.ok += 1,
@@ -710,6 +738,8 @@ impl Library {
                     Err(_) => result.failed += 1,
                 },
             }
+            let done = u64::try_from(idx + 1).unwrap_or(total);
+            on_progress(done, total);
         }
         tracing::info!(
             ?action,

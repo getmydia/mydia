@@ -16,20 +16,26 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
 use common::{File, Fixture, Item};
-use mydia_config::{LoadOptions, load};
+use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::clock::FixedClock;
 use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::types::DbUuid;
 use mydia_events::EventBus;
-use mydia_library::Library;
+use mydia_http::Feature as _;
+use mydia_jobs::{Engine, Jobs};
 use mydia_library::entities::media_files;
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::test_support::FakeS3;
+use mydia_library::trash::jobs::{
+    TRASH_ACTION, TRASH_CLEANUP, TrashActionWorker, TrashCleanupWorker,
+};
 use mydia_library::trash::store::Restored;
 use mydia_library::trash::{
-    BulkAction, ReasonFilter, Selection, TrashError, TrashReason, TrashedFileRestored,
+    BulkAction, ReasonFilter, Selection, TrashActionDone, TrashActionProgress, TrashError,
+    TrashReason, TrashedFileRestored,
 };
+use mydia_library::{Library, LibraryFeature};
 use sea_orm::EntityTrait as _;
 use uuid::Uuid;
 
@@ -461,5 +467,117 @@ async fn s3_trash_restore_and_purge() {
         assert!(matches!(err, TrashError::MoveFailed(_)), "{err:?}");
         fake.set_status_override(None);
         assert!(row(db.db(), other).await.unwrap().0.is_none());
+    }
+}
+
+#[test]
+fn trash_workers_and_cron_are_registered() {
+    assert_eq!(TRASH_CLEANUP.name, "Mydia.Jobs.TrashCleanup");
+    assert_eq!(TRASH_CLEANUP.queue, "maintenance");
+    assert_eq!(TRASH_CLEANUP.max_attempts, 3);
+    assert_eq!(TRASH_ACTION.name, "Mydia.Jobs.TrashAction");
+    assert_eq!(TRASH_ACTION.queue, "maintenance");
+    assert_eq!(TRASH_ACTION.max_attempts, 1);
+
+    let cron = LibraryFeature.cron();
+    let entry = cron
+        .iter()
+        .find(|c| c.worker.name == "Mydia.Jobs.TrashCleanup")
+        .expect("TrashCleanup cron entry");
+    assert_eq!(entry.expr, "0 5 * * *");
+    assert_eq!(entry.worker.queue, "maintenance");
+}
+
+#[tokio::test]
+async fn trash_cleanup_and_trash_action_jobs_run_on_engine() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let root = tempfile::tempdir().unwrap();
+        let fx = Fixture::new(db.db());
+        let lib_id = fx
+            .insert_library_path(&root.path().display().to_string())
+            .await;
+        let e = env(
+            db.db(),
+            &[(lib_id, root.path().display().to_string())],
+            None,
+            None,
+        );
+
+        let expired = movie_file(db.db(), lib_id, 5).await;
+        let kept = movie_file(db.db(), lib_id, 5).await;
+        let action_restore = movie_file(db.db(), lib_id, 5).await;
+        let action_purge = movie_file(db.db(), lib_id, 5).await;
+        for id in [expired, kept, action_restore, action_purge] {
+            write(root.path(), id, b"hello");
+        }
+
+        e.library
+            .trash_media_file(expired, Some(TrashReason::Manual), true)
+            .await
+            .unwrap();
+        e.clock.advance(TimeDelta::days(35));
+        for id in [kept, action_restore, action_purge] {
+            e.library
+                .trash_media_file(id, Some(TrashReason::Pruned), true)
+                .await
+                .unwrap();
+        }
+
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env: HashMap::new(),
+        };
+        let config = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
+        let jobs = Jobs::new(db.db().clone(), e.clock.clone());
+        let workers: Vec<Arc<dyn mydia_jobs::Worker>> = vec![
+            Arc::new(TrashCleanupWorker::new(e.library.clone(), config)),
+            Arc::new(TrashActionWorker::new(e.library.clone(), e.events.clone())),
+        ];
+        let engine = Engine::builder(jobs.clone())
+            .workers(workers)
+            .node("test-node")
+            .manual()
+            .build()
+            .unwrap();
+
+        jobs.insert(TRASH_CLEANUP.new_job(serde_json::json!({})))
+            .await
+            .unwrap();
+        let drained = engine.drain("maintenance").await.unwrap();
+        assert_eq!(drained.len(), 1);
+        assert!(row(db.db(), expired).await.is_none());
+        assert!(row(db.db(), kept).await.is_some());
+
+        let mut progress_rx = e.events.subscribe::<TrashActionProgress>();
+        let mut done_rx = e.events.subscribe::<TrashActionDone>();
+        jobs.insert(TRASH_ACTION.new_job(serde_json::json!({
+            "action": "restore",
+            "selection": { "type": "ids", "ids": [action_restore] }
+        })))
+        .await
+        .unwrap();
+        jobs.insert(TRASH_ACTION.new_job(serde_json::json!({
+            "action": "purge",
+            "selection": { "type": "all_matching", "reason": "pruned" }
+        })))
+        .await
+        .unwrap();
+        let drained = engine.drain("maintenance").await.unwrap();
+        assert_eq!(drained.len(), 2);
+
+        // First job restored `action_restore`; second purged remaining `pruned` (`kept` and `action_purge`).
+        assert!(row(db.db(), action_restore).await.unwrap().0.is_none());
+        assert!(row(db.db(), kept).await.is_none());
+        assert!(row(db.db(), action_purge).await.is_none());
+
+        let p1 = progress_rx.try_recv().unwrap();
+        assert_eq!((p1.done, p1.total), (1, 1));
+        let d1 = done_rx.try_recv().unwrap();
+        assert_eq!(d1.action, BulkAction::Restore);
+        assert_eq!(d1.result.ok, 1);
+        let d2 = done_rx.try_recv().unwrap();
+        assert_eq!(d2.action, BulkAction::Purge);
+        assert_eq!(d2.result.ok, 2);
     }
 }
