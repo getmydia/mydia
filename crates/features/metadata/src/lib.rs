@@ -1,5 +1,6 @@
 //! The `metadata` feature slice. See `AGENTS.md` for what it owns.
 
+mod api;
 mod cache;
 pub mod entities;
 mod error;
@@ -16,11 +17,14 @@ mod types;
 
 use std::sync::Arc;
 
+use axum::Router;
 use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
-use mydia_http::{Feature, ProvideCtx};
+use mydia_http::{AppState, Feature, ProvideCtx};
 use mydia_library::hooks::CuratedLists;
+use utoipa::OpenApi as _;
 
+pub use api::{DiscoverCategory, DiscoverItem, DiscoverPage, IgnoredTitle};
 pub use error::MetadataError;
 pub use ignores::IgnoreKey;
 pub use options::{
@@ -40,6 +44,14 @@ pub struct MetadataFeature;
 impl Feature for MetadataFeature {
     fn name(&self) -> &'static str {
         "metadata"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        api::Doc::openapi()
     }
 
     fn settings(&self) -> Vec<SettingDef> {

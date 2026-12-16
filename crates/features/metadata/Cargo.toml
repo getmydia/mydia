@@ -26,10 +26,13 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 axum.workspace = true
+mydia-events = { path = "../../kernel/events" }
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+tower.workspace = true
 uuid.workspace = true
 
 [lints]

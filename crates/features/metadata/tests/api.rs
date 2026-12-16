@@ -1,0 +1,508 @@
+//! REST `/api/v1/metadata` against the fake relay: discover categories and
+//! filters, search, library and ignore status, genres, details, the ignore
+//! list, restricted callers and auth.
+#![allow(
+    clippy::unwrap_used,
+    clippy::too_many_lines,
+    clippy::similar_names,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use common::{FakeRelay, config, now};
+use mydia_config::SettingsRegistry;
+use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::media_auth::MediaAuthFailure;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_metadata::MetadataFeature;
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+const TS: &str = "2026-08-18T21:01:36Z";
+
+/// Session cookie = user id.
+#[derive(Default)]
+struct Fake {
+    users: Mutex<HashMap<Uuid, Principal>>,
+}
+
+#[async_trait]
+impl Authenticator for Fake {
+    async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        let Some(cookie) = c.session.as_deref() else {
+            return Ok(None);
+        };
+        let id = Uuid::parse_str(cookie).map_err(|_| AuthFailure::InvalidToken)?;
+        self.users
+            .lock()
+            .unwrap()
+            .get(&id)
+            .cloned()
+            .map(Some)
+            .ok_or(AuthFailure::InvalidToken)
+    }
+
+    async fn calendar_feed(
+        &self,
+        _token: &str,
+        _ip: std::net::IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+
+    async fn media_token(
+        &self,
+        _token: &str,
+        _permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure> {
+        Err(MediaAuthFailure::Invalid)
+    }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+}
+
+struct Env {
+    db: TestDb,
+    relay: FakeRelay,
+    router: Router,
+    fake: Arc<Fake>,
+}
+
+impl Env {
+    async fn new(db: TestDb) -> Env {
+        let relay = FakeRelay::start().await;
+        let config = config(&db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+        let fake = Arc::new(Fake::default());
+        let mut services = ServicesBuilder::default();
+        services.insert::<dyn Authenticator>(fake.clone()).unwrap();
+        MetadataFeature
+            .provide(
+                &ProvideCtx {
+                    db: db.db().clone(),
+                    events: events.clone(),
+                    clock: clock.clone(),
+                    config: config.clone(),
+                },
+                &mut services,
+            )
+            .unwrap();
+        let state = AppState {
+            db: db.db().clone(),
+            events,
+            config,
+            clock,
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::default()),
+        };
+        let router = Router::new()
+            .nest("/api/v1/metadata", MetadataFeature.routes())
+            .with_state(state);
+        Env {
+            db,
+            relay,
+            router,
+            fake,
+        }
+    }
+
+    async fn sql(&self, statements: &[String]) {
+        let refs: Vec<&str> = statements.iter().map(String::as_str).collect();
+        execute_all(self.db.db(), &refs).await;
+    }
+
+    async fn user(&self, restrictions: Restrictions) -> Principal {
+        let p = Principal::new(
+            Uuid::new_v4(),
+            Role::User,
+            restrictions,
+            None,
+            AuthMethod::Session,
+        );
+        self.sql(&[format!(
+            "INSERT INTO users (id, role, inserted_at, updated_at) VALUES ('{}', 'user', '{TS}', '{TS}')",
+            p.user_id
+        )])
+        .await;
+        self.fake.users.lock().unwrap().insert(p.user_id, p.clone());
+        p
+    }
+
+    async fn item(&self, kind: &str, title: &str, tmdb: Option<i64>, tvdb: Option<i64>) -> Uuid {
+        let id = Uuid::new_v4();
+        let num = |v: Option<i64>| v.map_or_else(|| "NULL".to_owned(), |v| v.to_string());
+        self.sql(&[format!(
+            "INSERT INTO media_items (id, type, title, tmdb_id, tvdb_id, monitored, inserted_at, updated_at) \
+             VALUES ('{id}', '{kind}', '{title}', {}, {}, TRUE, '{TS}', '{TS}')",
+            num(tmdb),
+            num(tvdb)
+        )])
+        .await;
+        id
+    }
+
+    async fn call(
+        &self,
+        method: Method,
+        uri: &str,
+        who: Option<&Principal>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut req = Request::builder().method(method).uri(uri);
+        if let Some(p) = who {
+            req = req
+                .header("cookie", format!("mydia_session={}", p.user_id))
+                .header("x-mydia-csrf", "1");
+        }
+        let body = match body {
+            Some(b) => {
+                req = req.header("content-type", "application/json");
+                Body::from(b.to_string())
+            }
+            None => Body::empty(),
+        };
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, json)
+    }
+
+    async fn get(&self, uri: &str, who: &Principal) -> Value {
+        let (status, body) = self.call(Method::GET, uri, Some(who), None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        body
+    }
+}
+
+fn ids(page: &Value) -> Vec<String> {
+    page["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["provider_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn discover_lists_curated_titles_with_library_and_ignore_status() {
+    for backend in backends() {
+        let env = Env::new(TestDb::migrated(backend).await).await;
+        let who = env.user(Restrictions::default()).await;
+        let owned = env.item("movie", "The Matrix", Some(603), None).await;
+        // A show sharing the TMDB id is not the movie.
+        env.item("tv_show", "Other", Some(27205), None).await;
+        let (status, _) = env
+            .call(
+                Method::POST,
+                "/api/v1/metadata/ignores",
+                Some(&who),
+                Some(json!({"media_type": "movie", "ref": "tmdb:27205"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        // Default: movie trending.
+        let page = env.get("/api/v1/metadata/discover", &who).await;
+        assert_eq!(page["category"], "trending");
+        assert_eq!(page["media_type"], "movie");
+        assert_eq!(
+            (page["page"].as_u64(), page["total_pages"].as_u64()),
+            (Some(1), Some(2))
+        );
+        assert_eq!(page["restricted"], false);
+        let results = page["results"].as_array().unwrap();
+        let matrix = results.iter().find(|r| r["provider_id"] == "603").unwrap();
+        assert_eq!(matrix["library_item_id"], owned.to_string());
+        assert_eq!(matrix["ignored"], false);
+        assert_eq!(matrix["title"], "The Matrix");
+        assert_eq!(matrix["provider"], "tmdb");
+        let inception = results
+            .iter()
+            .find(|r| r["provider_id"] == "27205")
+            .unwrap();
+        assert_eq!(inception["library_item_id"], Value::Null);
+        assert_eq!(inception["ignored"], true);
+        assert_eq!(
+            env.relay.seen().last().unwrap().path,
+            "/tmdb/movies/trending"
+        );
+
+        // Page 2, and the TV lists.
+        let page = env.get("/api/v1/metadata/discover?page=2", &who).await;
+        assert_eq!(page["page"], 2);
+        for (category, path) in [
+            ("popular", "/tmdb/tv/popular"),
+            ("on_the_air", "/tmdb/tv/on_the_air"),
+            ("airing_today", "/tmdb/tv/airing_today"),
+            // A movie-only list on TV falls back to trending.
+            ("upcoming", "/tmdb/tv/trending"),
+        ] {
+            let page = env
+                .get(
+                    &format!("/api/v1/metadata/discover?type=tv_show&category={category}"),
+                    &who,
+                )
+                .await;
+            assert_eq!(page["media_type"], "tv_show");
+            assert_eq!(env.relay.seen().last().unwrap().path, path, "{category}");
+        }
+        for (category, path) in [
+            ("upcoming", "/tmdb/movies/upcoming"),
+            ("now_playing", "/tmdb/movies/now_playing"),
+        ] {
+            let page = env
+                .get(
+                    &format!("/api/v1/metadata/discover?category={category}"),
+                    &who,
+                )
+                .await;
+            assert!(!ids(&page).is_empty(), "{category}");
+            assert_eq!(env.relay.seen().last().unwrap().path, path, "{category}");
+        }
+        // An unknown category is trending (answered from the cache).
+        let page = env
+            .get("/api/v1/metadata/discover?category=bogus", &who)
+            .await;
+        assert_eq!(page["category"], "trending");
+    }
+}
+
+#[tokio::test]
+async fn discover_filters_go_to_tmdb_discover() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?genre=28,%2012,&language=en&year_from=2010&year_to=1999&rating=7.5&sort=vote_average.desc",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "discover");
+    assert!(ids(&page).contains(&"603".to_owned()));
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/movies/discover");
+    let q: HashMap<_, _> = seen.query.into_iter().collect();
+    assert_eq!(q["with_genres"], "28,12");
+    assert_eq!(q["with_original_language"], "en");
+    // A reversed range is the range meant.
+    assert_eq!(q["primary_release_date.gte"], "1999-01-01");
+    assert_eq!(q["primary_release_date.lte"], "2010-12-31");
+    assert_eq!(q["vote_average.gte"], "7.5");
+    assert_eq!(q["sort_by"], "vote_average.desc");
+
+    // `category=discover` with no filter; a movie sort on TV and junk values
+    // fall back to defaults.
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&category=discover&sort=primary_release_date.asc&year_from=12&rating=11&page=0",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "discover");
+    assert_eq!(page["page"], 1);
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tmdb/tv/discover");
+    let q: HashMap<_, _> = seen.query.into_iter().collect();
+    assert_eq!(q["sort_by"], "popularity.desc");
+    assert!(!q.contains_key("vote_average.gte"));
+    assert!(!q.keys().any(|k| k.contains("date")));
+}
+
+#[tokio::test]
+async fn discover_search_marks_tvdb_shows_in_the_library() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    let show = env.item("tv_show", "Breaking Bad", None, Some(81189)).await;
+
+    let page = env
+        .get(
+            "/api/v1/metadata/discover?type=tv_show&q=breaking%20bad&category=popular",
+            &who,
+        )
+        .await;
+    assert_eq!(page["category"], "search");
+    assert_eq!(page["total_pages"], 1);
+    let first = &page["results"][0];
+    assert_eq!(first["provider"], "tvdb");
+    assert_eq!(first["provider_id"], "81189");
+    assert_eq!(first["library_item_id"], show.to_string());
+    let seen = env.relay.seen().last().cloned().unwrap();
+    assert_eq!(seen.path, "/tvdb/search");
+
+    let page = env.get("/api/v1/metadata/discover?q=matrix", &who).await;
+    assert_eq!(ids(&page), ["603", "604"]);
+}
+
+#[tokio::test]
+async fn restricted_callers_get_no_remote_titles() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let kid = env
+        .user(Restrictions::new(Some(vec!["kids".to_owned()]), Some(7)))
+        .await;
+    let page = env.get("/api/v1/metadata/discover", &kid).await;
+    assert_eq!(page["restricted"], true);
+    assert_eq!(page["results"], json!([]));
+    assert!(env.relay.seen().is_empty());
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tmdb:603",
+            Some(&kid),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn genres_details_and_relay_errors() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+
+    let genres = env.get("/api/v1/metadata/genres", &who).await;
+    assert!(
+        genres
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["name"] == "Action")
+    );
+    assert_eq!(env.relay.seen().last().unwrap().path, "/tmdb/genre/movie");
+    env.get("/api/v1/metadata/genres?type=tv_show", &who).await;
+    assert_eq!(env.relay.seen().last().unwrap().path, "/tmdb/genre/tv");
+
+    let details = env.get("/api/v1/metadata/details/tmdb:603", &who).await;
+    assert_eq!(details["title"], "The Matrix");
+    assert!(!details["cast"].as_array().unwrap().is_empty());
+    let details = env
+        .get("/api/v1/metadata/details/tvdb:81189?type=tv_show", &who)
+        .await;
+    assert_eq!(details["title"], "Breaking Bad");
+
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/imdb:1",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/details/tmdb:999999",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    env.relay.fail("/tmdb/movies/popular", 500);
+    let (status, body) = env
+        .call(
+            Method::GET,
+            "/api/v1/metadata/discover?category=popular",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+}
+
+#[tokio::test]
+async fn ignore_list_round_trips_over_rest() {
+    let env = Env::new(TestDb::migrated(backends()[0]).await).await;
+    let who = env.user(Restrictions::default()).await;
+    for body in [
+        json!({"media_type": "tv_show", "ref": "tvdb:81189"}),
+        json!({"media_type": "movie", "ref": "tmdb:603"}),
+        json!({"media_type": "movie", "ref": "tmdb:603"}),
+    ] {
+        let (status, _) = env
+            .call(
+                Method::POST,
+                "/api/v1/metadata/ignores",
+                Some(&who),
+                Some(body),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(
+        env.get("/api/v1/metadata/ignores", &who).await,
+        json!([
+            {"media_type": "movie", "ref": "tmdb:603"},
+            {"media_type": "tv_show", "ref": "tvdb:81189"},
+        ])
+    );
+    let (status, _) = env
+        .call(
+            Method::DELETE,
+            "/api/v1/metadata/ignores/movie/tmdb:603",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        env.get("/api/v1/metadata/ignores", &who).await,
+        json!([{"media_type": "tv_show", "ref": "tvdb:81189"}])
+    );
+
+    let (status, _) = env
+        .call(
+            Method::POST,
+            "/api/v1/metadata/ignores",
+            Some(&who),
+            Some(json!({"media_type": "movie", "ref": "603"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = env
+        .call(
+            Method::DELETE,
+            "/api/v1/metadata/ignores/person/tmdb:1",
+            Some(&who),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Every route needs a signed-in user.
+    for (method, uri) in [
+        (Method::GET, "/api/v1/metadata/discover"),
+        (Method::GET, "/api/v1/metadata/genres"),
+        (Method::GET, "/api/v1/metadata/details/tmdb:603"),
+        (Method::GET, "/api/v1/metadata/ignores"),
+        (Method::DELETE, "/api/v1/metadata/ignores/movie/tmdb:603"),
+    ] {
+        let (status, _) = env.call(method, uri, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}");
+    }
+}

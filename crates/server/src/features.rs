@@ -242,6 +242,13 @@ mod tests {
                 "remote_access",
             ),
             (
+                "metadata.language",
+                &["METADATA_LANGUAGE"],
+                "string",
+                Some("en-US"),
+                "metadata",
+            ),
+            (
                 "ui.default_locale",
                 &["DEFAULT_UI_LANGUAGE"],
                 "select",
