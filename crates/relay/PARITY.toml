@@ -70,7 +70,11 @@ evidence = [
 
 [[entry]]
 id = "route:GET /configuration"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /errors"
@@ -177,103 +181,215 @@ evidence = [
 
 [[entry]]
 id = "route:GET /tmdb/collections/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_collections_id_dispatches_to_the_handler_and_returns_the_tmdb_body_verbatim",
+    "mydia-relay::tmdb::handler_test__get_tmdb_collections_id_propagates_a_tmdb_404_with_its_status_and_error_body",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/genre/movie"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/genre/tv"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/list/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/:id/images"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/discover"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/now_playing"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/popular"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::upstream_429_is_relayed_with_its_status_and_body",
+    "mydia-relay::tmdb::a_missing_tmdb_api_key_is_a_500_and_never_reaches_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::static_tmdb_routes_win_over_the_id_routes",
+    "mydia-relay::tmdb::atom_exhaustion_test__an_arbitrary_unrecognized_param_name_is_still_forwarded_verbatim_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/trending"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/movies/upcoming"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/person/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_person_id_forwards_language_and_append_to_response_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/person/popular"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_person_popular_forwards_language_and_page_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/person/search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_person_search_forwards_query_language_page_and_include_adult_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/airing_today"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/discover"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/on_the_air"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/popular"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/shows/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/shows/:id/:season"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/shows/:id/images"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::static_tmdb_routes_win_over_the_id_routes",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/tv/trending"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tmdb/watch/providers/:type"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_watch_providers_type_movie_forwards_watch_region_and_returns_the_body_verbatim",
+    "mydia-relay::tmdb::handler_test__get_tmdb_watch_providers_type_an_unknown_type_is_a_404_and_never_reaches_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
 
 [[entry]]
 id = "route:GET /tvdb/artwork/:id"

@@ -1,0 +1,344 @@
+//! `GET /configuration` and `GET /tmdb/**`: `MetadataRelay.TMDB.Handler`,
+//! `TMDB.Client` and `Router.handle_tmdb_request`.
+//!
+//! Each route forwards its caller's query parameters to one TMDB path with
+//! the relay's `api_key` in front. The answer is TMDB's status (any 2xx is
+//! sent as 200) and body.
+//!
+//! Deviation (spec 5.2): Elixir decodes a JSON body with Req and writes it
+//! again with Jason, which sorts the keys of an object of up to 32 keys and
+//! writes numbers its own way. The relay sends TMDB's bytes as they came, so
+//! its bodies are semantically equal, not byte equal (a map of more than 32
+//! keys has no stable order in Elixir, so there is nothing to copy). A body
+//! that is not JSON, or has no content type, is still written as a JSON
+//! string, as `Jason.encode!/1` of a binary does.
+
+use std::fmt::Write;
+
+use axum::Router;
+use axum::extract::{Path, State};
+use axum::http::{StatusCode, Uri};
+use axum::response::Response;
+use axum::routing::{MethodRouter, get};
+use serde_json::{Value, json};
+
+use crate::AppState;
+use crate::ops::body::parse_urlencoded;
+use crate::ops::json_response;
+use crate::upstream::{UpstreamError, UpstreamReply};
+
+/// Routes that forward the query to a fixed TMDB path: `(route, TMDB path)`.
+const FIXED: &[(&str, &str)] = &[
+    ("/configuration", "/configuration"),
+    ("/tmdb/movies/search", "/search/movie"),
+    ("/tmdb/tv/search", "/search/tv"),
+    ("/tmdb/movies/trending", "/trending/movie/week"),
+    ("/tmdb/tv/trending", "/trending/tv/week"),
+    ("/tmdb/movies/popular", "/movie/popular"),
+    ("/tmdb/tv/popular", "/tv/popular"),
+    ("/tmdb/movies/upcoming", "/movie/upcoming"),
+    ("/tmdb/movies/now_playing", "/movie/now_playing"),
+    ("/tmdb/tv/on_the_air", "/tv/on_the_air"),
+    ("/tmdb/tv/airing_today", "/tv/airing_today"),
+    ("/tmdb/movies/discover", "/discover/movie"),
+    ("/tmdb/tv/discover", "/discover/tv"),
+    ("/tmdb/genre/movie", "/genre/movie/list"),
+    ("/tmdb/genre/tv", "/genre/tv/list"),
+    ("/tmdb/person/search", "/search/person"),
+    ("/tmdb/person/popular", "/person/popular"),
+];
+
+/// Routes with one path parameter: `(route, TMDB path before, after the id)`.
+const BY_ID: &[(&str, &str, &str)] = &[
+    ("/tmdb/list/{id}", "/list/", ""),
+    ("/tmdb/collections/{id}", "/collection/", ""),
+    ("/tmdb/person/{id}", "/person/", ""),
+    ("/tmdb/movies/{id}", "/movie/", ""),
+    ("/tmdb/tv/shows/{id}", "/tv/", ""),
+    ("/tmdb/movies/{id}/images", "/movie/", "/images"),
+    ("/tmdb/tv/shows/{id}/images", "/tv/", "/images"),
+];
+
+/// The TMDB routes. Axum picks the most specific route, which is what the
+/// Elixir order (`/tmdb/movies/search` before `/tmdb/movies/:id`, `.../images`
+/// before `.../:season`) arranges.
+pub fn routes() -> Router<AppState> {
+    let mut router = Router::new();
+    for &(route, path) in FIXED {
+        router = router.route(route, fixed(path));
+    }
+    for &(route, before, after) in BY_ID {
+        router = router.route(route, by_id(before, after));
+    }
+    router
+        .route(
+            "/tmdb/tv/shows/{id}/{season}",
+            get(
+                |State(state): State<AppState>,
+                 Path((id, season)): Path<(String, String)>,
+                 uri: Uri| async move {
+                    let path = format!("/tv/{}/season/{}", segment(&id), segment(&season));
+                    forward(&state, &path, &uri).await
+                },
+            ),
+        )
+        .route("/tmdb/watch/providers/{kind}", get(watch_providers))
+}
+
+fn fixed(path: &'static str) -> MethodRouter<AppState> {
+    get(
+        move |State(state): State<AppState>, uri: Uri| async move { forward(&state, path, &uri).await },
+    )
+}
+
+fn by_id(before: &'static str, after: &'static str) -> MethodRouter<AppState> {
+    get(
+        move |State(state): State<AppState>, Path(id): Path<String>, uri: Uri| async move {
+            let path = format!("{before}{}{after}", segment(&id));
+            forward(&state, &path, &uri).await
+        },
+    )
+}
+
+/// `/tmdb/watch/providers/:type`: only `movie` and `tv` reach TMDB.
+async fn watch_providers(
+    State(state): State<AppState>,
+    Path(kind): Path<String>,
+    uri: Uri,
+) -> Response {
+    match kind.as_str() {
+        "movie" => forward(&state, "/watch/providers/movie", &uri).await,
+        "tv" => forward(&state, "/watch/providers/tv", &uri).await,
+        _ => json_response(StatusCode::NOT_FOUND, r#"{"error":"Not found"}"#),
+    }
+}
+
+/// A decoded path parameter as it is written into the TMDB URL: reserved
+/// characters that would end the path (`?`, `#`) or are not URL safe are
+/// escaped; `/` stays, as in Elixir's string interpolation.
+fn segment(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for b in value.bytes() {
+        match b {
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'.'
+            | b'_'
+            | b'~'
+            | b'/'
+            | b':'
+            | b'@'
+            | b'!'
+            | b'$'
+            | b'&'
+            | b'\''
+            | b'('
+            | b')'
+            | b'*'
+            | b'+'
+            | b','
+            | b';'
+            | b'=' => out.push(b as char),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
+        }
+    }
+    out
+}
+
+/// `URI.encode_www_form/1`.
+fn encode_www_form(value: &str, out: &mut String) {
+    for b in value.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(b as char);
+            }
+            b' ' => out.push('+'),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
+        }
+    }
+}
+
+/// `"?" <> URI.encode_query([{"api_key", key} | params])`, where `params` is
+/// the caller's `conn.query_params` without any `api_key`, in map order (the
+/// key's byte order). A list value is written as `to_string/1` writes a list
+/// of strings (their concatenation); a nested map raises in Elixir (`None`).
+fn query_string(api_key: &str, uri: &Uri) -> Option<String> {
+    let params = match uri.query() {
+        Some(q) if !q.is_empty() => parse_urlencoded(q).ok()?,
+        _ => Value::Object(serde_json::Map::new()),
+    };
+    let mut pairs: Vec<(&String, &Value)> = params
+        .as_object()?
+        .iter()
+        .filter(|(k, _)| k.as_str() != "api_key")
+        .collect();
+    pairs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+    let mut out = String::from("?api_key=");
+    encode_www_form(api_key, &mut out);
+    for (key, value) in pairs {
+        out.push('&');
+        encode_www_form(key, &mut out);
+        out.push('=');
+        match value {
+            Value::String(s) => encode_www_form(s, &mut out),
+            Value::Array(items) => {
+                let mut joined = String::new();
+                for item in items {
+                    joined.push_str(item.as_str()?);
+                }
+                encode_www_form(&joined, &mut out);
+            }
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// `Plug.Exception` rendering of a raised error through `ErrorJSON`.
+fn internal_server_error() -> Response {
+    json_response(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        r#"{"error":"Internal Server Error"}"#,
+    )
+}
+
+/// `Client.get/2` then `handle_tmdb_request/2`.
+async fn forward(state: &AppState, tmdb_path: &str, uri: &Uri) -> Response {
+    // `get_api_key/0` raises when `TMDB_API_KEY` is unset; a blank key is sent.
+    let Some(api_key) = state.config.tmdb_api_key.as_deref() else {
+        return internal_server_error();
+    };
+    let Some(query) = query_string(api_key, uri) else {
+        return internal_server_error();
+    };
+    let target = format!("{tmdb_path}{query}");
+    let result = state
+        .upstreams
+        .tmdb
+        .get(&target, &[], axum::http::HeaderMap::new())
+        .await;
+    let (status, body) = match result {
+        Ok(reply) => match answer(&reply) {
+            Ok(answer) => answer,
+            Err(reason) => (500, error_body(&reason)),
+        },
+        Err(e) => (500, error_body(&transport_reason(&e))),
+    };
+    let ok = (200..300).contains(&status);
+    state.metrics.inc(
+        "metadata_relay_requests_total",
+        &[
+            ("service", "tmdb"),
+            ("status", if ok { "ok" } else { "error" }),
+        ],
+    );
+    match StatusCode::from_u16(status) {
+        Ok(code) => json_response(code, body),
+        Err(_) => internal_server_error(),
+    }
+}
+
+/// The status and JSON body Elixir answers with for an upstream reply, or the
+/// `inspect/1` text of the error Req returns for it.
+fn answer(reply: &UpstreamReply) -> Result<(u16, Vec<u8>), String> {
+    let status = if (200..300).contains(&reply.status) {
+        200
+    } else {
+        reply.status
+    };
+    if reply.body.is_empty() {
+        return Ok((status, b"\"\"".to_vec()));
+    }
+    if is_json(reply) {
+        return match serde_json::from_slice::<Value>(&reply.body) {
+            Ok(_) => Ok((status, reply.body.to_vec())),
+            Err(e) => Err(decode_error(&reply.body, &e)),
+        };
+    }
+    // Req leaves a non-JSON body a binary, which Jason writes as a string.
+    match std::str::from_utf8(&reply.body) {
+        Ok(text) => Ok((status, Value::from(text).to_string().into_bytes())),
+        Err(_) => Err(String::new()),
+    }
+}
+
+fn is_json(reply: &UpstreamReply) -> bool {
+    let Some(value) = reply
+        .headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    else {
+        return false;
+    };
+    let media = value
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    media == "application/json" || media == "application/vnd.api+json"
+}
+
+/// `inspect(%Jason.DecodeError{position:, token: nil, data:})`.
+fn decode_error(body: &[u8], e: &serde_json::Error) -> String {
+    let mut position = 0usize;
+    for (i, line) in body.split_inclusive(|b| *b == b'\n').enumerate() {
+        if i + 1 >= e.line() {
+            position += e.column().saturating_sub(1).min(line.len());
+            break;
+        }
+        position += line.len();
+    }
+    let data = Value::from(String::from_utf8_lossy(body).into_owned());
+    format!("%Jason.DecodeError{{position: {position}, token: nil, data: {data}}}")
+}
+
+/// `inspect(%Req.TransportError{reason: reason})`.
+fn transport_reason(e: &UpstreamError) -> String {
+    let reason = match e {
+        UpstreamError::Timeout => "timeout",
+        UpstreamError::Connection(msg) if msg.to_ascii_lowercase().contains("refused") => {
+            "econnrefused"
+        }
+        UpstreamError::Transport(msg) if msg.to_ascii_lowercase().contains("dns") => "nxdomain",
+        UpstreamError::Connection(_) | UpstreamError::Transport(_) | UpstreamError::Url(_) => {
+            "closed"
+        }
+    };
+    format!("%Req.TransportError{{reason: :{reason}}}")
+}
+
+/// The `{:error, reason}` clause of `handle_tmdb_request/2`. An empty
+/// `reason` stands for an error Elixir raises instead (an encoding error).
+fn error_body(reason: &str) -> Vec<u8> {
+    if reason.is_empty() {
+        return br#"{"error":"Internal Server Error"}"#.to_vec();
+    }
+    json!({"error": "Internal server error", "message": reason})
+        .to_string()
+        .into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transport_errors_are_inspected_as_req_does() {
+        // The 15 s receive timeout cannot be waited out in an integration test.
+        assert_eq!(
+            transport_reason(&UpstreamError::Timeout),
+            "%Req.TransportError{reason: :timeout}"
+        );
+        assert_eq!(
+            transport_reason(&UpstreamError::Connection("connection reset".into())),
+            "%Req.TransportError{reason: :closed}"
+        );
+    }
+}

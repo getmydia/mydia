@@ -281,7 +281,7 @@ fn map_error(e: &reqwest::Error) -> UpstreamError {
                     | std::io::ErrorKind::UnexpectedEof
             )
         {
-            return UpstreamError::Connection(e.to_string());
+            return UpstreamError::Connection(format!("{e}: {io}"));
         }
         source = err.source();
     }
