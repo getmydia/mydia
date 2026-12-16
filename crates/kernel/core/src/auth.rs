@@ -71,6 +71,11 @@ pub enum AuthMethod {
     /// A stream link's signed token (`MydiaWeb.StreamLink`), accepted only
     /// by `GET /stream/{token}/{filename}`.
     StreamLink,
+    /// The `LIBRARY_API_KEY` environment key on `/api/library/graphql`
+    /// (`Mydia.LibraryApi.Principal`, source `:env`): an admin with no user
+    /// behind it, so `user_id` is nil and activity it causes is recorded as
+    /// actor `system`/`library_api_key`.
+    LibraryEnvKey,
 }
 
 /// What a media token may be used for: its `permissions` claim.

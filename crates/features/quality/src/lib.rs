@@ -1,6 +1,7 @@
 //! The `quality` feature slice. See `AGENTS.md` for what it owns.
 
 pub mod entities;
+pub mod profiles;
 
 use mydia_http::Feature;
 

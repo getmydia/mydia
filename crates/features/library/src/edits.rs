@@ -11,7 +11,7 @@
 
 use std::collections::HashSet;
 
-use mydia_core::auth::Principal;
+use mydia_core::auth::{AuthMethod, Principal};
 use mydia_db::DbError;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_events::activity::{ActivityRecord, Severity};
@@ -197,6 +197,25 @@ impl ItemEdit {
     }
 }
 
+/// The activity actor for `p` (`Mydia.LibraryApi.Principal.actor_opts/1`):
+/// the user, or `system`/`library_api_key` for the Library API's environment
+/// key, which has no user.
+fn actor_type(p: &Principal) -> &'static str {
+    if p.method == AuthMethod::LibraryEnvKey {
+        "system"
+    } else {
+        "user"
+    }
+}
+
+fn actor_id(p: &Principal) -> String {
+    if p.method == AuthMethod::LibraryEnvKey {
+        "library_api_key".to_owned()
+    } else {
+        p.user_id.to_string()
+    }
+}
+
 fn require_editor(p: &Principal) -> Result<(), LibraryError> {
     if p.can_edit_media() {
         Ok(())
@@ -257,8 +276,8 @@ impl Library {
         self.publish(ActivityRecord {
             category: "media".into(),
             kind: kind.into(),
-            actor_type: Some("user".into()),
-            actor_id: Some(p.user_id.to_string()),
+            actor_type: Some(actor_type(p).into()),
+            actor_id: Some(actor_id(p)),
             resource_type: Some("media_item".into()),
             resource_id: Some(item.id.0),
             severity: Severity::Info,

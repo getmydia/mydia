@@ -5,6 +5,7 @@ mod api;
 mod browser;
 pub mod compat;
 pub mod entities;
+pub mod event_feed;
 pub mod graphql;
 pub mod hooks;
 pub mod recorder;
