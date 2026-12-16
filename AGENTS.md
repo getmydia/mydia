@@ -6,7 +6,7 @@ mydia-rs is a Rust port of the Elixir [mydia](../mydia) media server: one binary
 
 ```
 crates/
-  kernel/      core, db, jobs, events, http, config, net (shared infrastructure)
+  kernel/      core, db, jobs, events, http, config, media, net (shared infrastructure)
   features/    one crate per feature slice
   shared/      crates copied from mydia/native
   server/      the binary: registers features, embeds the SPA, CLI
@@ -36,6 +36,10 @@ Settings: a slice declares each key it owns as a `const SettingDef` in `src/sett
 Array columns (`TextArray`) need the entity's `before_save` re-encode hook; bulk writes and filters on array columns go through a `mydia-db` dialect helper (to be added with the first consumer).
 
 Every `utoipa::path` sets an explicit, globally unique `operation_id` named `<slice>_<verb>_<noun>` (e.g. `accounts_get_me`, `settings_legacy_show`; kernel routes use `http_`). Generated TS types key operations by this id, so a duplicate silently mixes up slices; `every_operation_has_a_unique_operation_id` (crates/server/tests) enforces it.
+
+## Media (`crates/kernel/media`)
+
+`mydia-media` finds `ffmpeg` and `ffprobe` on `PATH` (`Tools::from_env`) and owns every child process through `ManagedChild`: `kill_on_drop(true)`, stdin null, stderr drained into a 5-line tail, and `Drop` kills it, so no ffmpeg outlives the request or session that started it. Spawn ffmpeg only through `Tools::spawn`. `probe`/`keyframe_before` wrap ffprobe, `range::respond` serves a local file with single-range 200/206/416/404 semantics like Elixir's `RangeHelper`, and `mime::for_path` is its extension map. Tests that need ffmpeg use the `test-support` feature (`synth::video`, `require_ffmpeg()`): they return early when ffmpeg is absent, unless `MYDIA_REQUIRE_FFMPEG=1` (set in CI and expected in the dev shell), which makes absence a panic.
 
 ## Kernel HTTP (`crates/kernel/http`)
 

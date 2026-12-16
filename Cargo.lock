@@ -3015,6 +3015,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-media"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "mydia-core",
+ "mydia-media",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "mydia-media-names"
 version = "0.1.0"
 dependencies = [
