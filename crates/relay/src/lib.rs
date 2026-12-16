@@ -1,5 +1,6 @@
 //! The mydia metadata relay: a Rust port of the Elixir `metadata-relay`.
 
+pub mod backup;
 pub mod boot;
 pub mod cache;
 pub mod client_config;
