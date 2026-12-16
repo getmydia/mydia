@@ -14,4 +14,13 @@ status = "todo"
 
 [[entry]]
 id = "table:media_requests"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-requests::entities::entities_load_from_baseline",
+    "mydia-requests::api::auth_and_csrf_enforced_on_requests_routes",
+    "mydia-requests::api::requests_rest_lifecycle_and_filters_on_all_backends",
+    "mydia-requests::api::fulfillment_hook_duplicate_media_and_restriction_masking_on_all_backends",
+    "mydia-requests::api::openapi_document_exposes_unique_requests_operation_ids",
+    "mydia-requests::api::auto_approve_matching_requests_links_pending_requests_on_all_backends",
+]
+notes = "MediaRequests service (create, list, get, approve, reject, cancel, auto-approve, stats, activity events, restriction masking) and REST API under `/api/v1/requests` verified on SQLite and Postgres. SIMPLIFIED: `create_request` does not yet resolve provider metadata to enforce `Media.writable?` for restricted principals, `approve_request` relies on an optional `RequestFulfillmentHook` (not yet registered by `library`) rather than calling `Add.from_attrs` directly, and duplicate request detection checks both `pending` and `approved` requests (plus `imdb_id` fallback) rather than only `pending`."
