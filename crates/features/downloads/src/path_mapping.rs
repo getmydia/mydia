@@ -354,7 +354,7 @@ pub fn under_prefix(path: &str, prefix: &str) -> bool {
     path == prefix || path.starts_with(&format!("{prefix}/"))
 }
 
-fn normalize_absolute(path: &str) -> Option<PathBuf> {
+pub(crate) fn normalize_absolute(path: &str) -> Option<PathBuf> {
     if !path.starts_with('/') {
         return None;
     }

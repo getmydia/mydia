@@ -11,7 +11,7 @@
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::SecondsFormat;
 use mydia_core::auth::Principal;
@@ -103,15 +103,90 @@ impl Library {
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/media/{id}", get(show))
+        .route("/api/v1/media/{id}/match", post(match_media))
         .route("/api/v1/library/export", get(export_catalog))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(show, export_catalog),
+    paths(show, match_media, export_catalog),
     tags((name = "media", description = "Elixir media API"))
 )]
 pub(crate) struct Doc;
+
+/// Manually matches a media item to a provider id (TMDB/TVDB) and updates it
+/// with the fetched metadata.
+#[utoipa::path(
+    post,
+    path = "/api/v1/media/{id}/match",
+    operation_id = "library_post_media_match",
+    tag = "media",
+    params(("id" = String, Path, description = "Media item id")),
+    request_body = Object,
+    responses(
+        (status = 200, description = "`{\"message\": ..., \"data\": {...}}`", body = Object),
+        (status = 400, description = "Missing or invalid provider_id/provider_type"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not allowed to modify media items, or the title is outside the caller's restrictions"),
+        (status = 404, description = "`{\"error\": \"Media item not found\"}`"),
+        (status = 422, description = "Metadata fetch or update failed")
+    )
+)]
+pub(crate) async fn match_media(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Response, ApiError> {
+    use crate::match_media::{MatchMediaError, MatchMediaInput};
+    let input = MatchMediaInput::from_body(&body);
+    let error = |status: StatusCode, message: String| {
+        Ok((status, Json(json!({"error": message}))).into_response())
+    };
+    match crate::api::library(&state)
+        .match_media(&p, &id, &input)
+        .await
+    {
+        Ok(data) => Ok((
+            StatusCode::OK,
+            Json(json!({
+                "message": "Media item successfully matched and updated",
+                "data": data,
+            })),
+        )
+            .into_response()),
+        Err(MatchMediaError::NotAllowed) => error(
+            StatusCode::FORBIDDEN,
+            "You do not have permission to modify media items".into(),
+        ),
+        Err(MatchMediaError::ProviderIdRequired) => {
+            error(StatusCode::BAD_REQUEST, "provider_id is required".into())
+        }
+        Err(MatchMediaError::InvalidProviderType) => error(
+            StatusCode::BAD_REQUEST,
+            "invalid provider_type, must be 'tmdb' or 'tvdb'".into(),
+        ),
+        Err(MatchMediaError::NotFound) => {
+            error(StatusCode::NOT_FOUND, "Media item not found".into())
+        }
+        Err(MatchMediaError::InvalidProviderId) => error(
+            StatusCode::BAD_REQUEST,
+            "provider_id must be numeric".into(),
+        ),
+        Err(MatchMediaError::Restricted) => error(
+            StatusCode::FORBIDDEN,
+            "This title is outside what your account is allowed to access.".into(),
+        ),
+        Err(MatchMediaError::FetchFailed(reason)) => error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("Failed to fetch metadata from provider: {reason}"),
+        ),
+        Err(MatchMediaError::UpdateFailed(reason)) => error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("Failed to update media item: {reason}"),
+        ),
+    }
+}
 
 /// A media item with its episodes, in Elixir's shape. Items the caller may
 /// not see are not found.

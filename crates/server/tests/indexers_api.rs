@@ -654,9 +654,13 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
             cardigann_server.base
         );
         let ts = "2027-01-01T00:00:00Z";
+        let placeholder = match app.state.db.conn().get_database_backend() {
+            sea_orm::DbBackend::Postgres => "$1",
+            _ => "?",
+        };
         let insert = format!(
             "INSERT INTO cardigann_definitions (id, indexer_id, name, description, language, type, encoding, links, capabilities, definition, schema_version, enabled, config, last_synced_at, inserted_at, updated_at, health_status, last_health_check_at, last_successful_query_at, consecutive_failures, flaresolverr_required, flaresolverr_enabled, active_link, link_status, in_library) \
-             VALUES ('{definition_id}', 'api-fake', 'ApiFake', 'API test', 'en-US', 'public', 'UTF-8', '{{\"default\":\"{}/\"}}', '{{}}', ?, 'v11', false, NULL, '{ts}', '{ts}', '{ts}', 'unknown', NULL, NULL, 0, false, false, NULL, NULL, false)",
+             VALUES ('{definition_id}', 'api-fake', 'ApiFake', 'API test', 'en-US', 'public', 'UTF-8', '{{\"default\":\"{}/\"}}', '{{}}', {placeholder}, 'v11', false, NULL, '{ts}', '{ts}', '{ts}', 'unknown', NULL, NULL, 0, false, false, NULL, NULL, false)",
             cardigann_server.base
         );
         use sea_orm::{ConnectionTrait as _, Statement};

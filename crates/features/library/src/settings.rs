@@ -209,5 +209,35 @@ mod tests {
         assert!(completed_refresh.env.is_empty());
         assert_eq!(completed_refresh.default, Some("168"));
         assert!(!completed_refresh.direct_lookup);
+
+        let movies_path = find("media.movies_path").expect("movies_path");
+        assert_eq!(movies_path.category, "media");
+        assert_eq!(movies_path.label, "Movies Path");
+        assert_eq!(movies_path.kind, SettingKind::String);
+        assert_eq!(movies_path.env, &["MOVIES_PATH"]);
+        assert_eq!(movies_path.default, None);
+        assert!(!movies_path.direct_lookup);
+
+        let tv_path = find("media.tv_path").expect("tv_path");
+        assert_eq!(tv_path.category, "media");
+        assert_eq!(tv_path.label, "TV Path");
+        assert_eq!(tv_path.kind, SettingKind::String);
+        assert_eq!(tv_path.env, &["TV_PATH"]);
+        assert_eq!(tv_path.default, None);
+        assert!(!tv_path.direct_lookup);
+
+        let min_availability = find("media.minimum_availability").expect("minimum_availability");
+        assert_eq!(min_availability.category, "media");
+        assert_eq!(
+            min_availability.label,
+            "Minimum Availability (automatic movie search)"
+        );
+        assert_eq!(
+            min_availability.kind,
+            SettingKind::Select(&["announced", "in_cinemas", "released"])
+        );
+        assert_eq!(min_availability.env, &["MINIMUM_AVAILABILITY"]);
+        assert_eq!(min_availability.default, Some("released"));
+        assert!(!min_availability.direct_lookup);
     }
 }

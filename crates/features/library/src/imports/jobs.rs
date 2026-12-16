@@ -258,10 +258,16 @@ impl Worker for RematchImportCandidatesWorker {
 
 pub(crate) fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
     let lib = Library::from_state(state);
+    let jobs = state.services.get::<mydia_jobs::Jobs>().map_or_else(
+        || mydia_jobs::Jobs::new(state.db.clone(), state.clock.clone()),
+        |jobs| (*jobs).clone(),
+    );
     vec![
         Arc::new(ImportRunWorker::new(lib.clone())),
         Arc::new(ApplyImportCandidatesWorker::new(lib.clone())),
         Arc::new(DeleteImportCandidatesWorker::new(lib.clone())),
-        Arc::new(RematchImportCandidatesWorker::new(lib)),
+        Arc::new(RematchImportCandidatesWorker::new(lib.clone())),
+        Arc::new(super::media_import::MediaImportWorker::new(lib.clone()).with_jobs(jobs)),
+        Arc::new(super::media_rematch::MediaRematchWorker::new(lib)),
     ]
 }

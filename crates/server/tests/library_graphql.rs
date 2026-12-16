@@ -1106,6 +1106,7 @@ async fn library_api_add_movie_creates_items_reports_errors_and_queues_search() 
     })
     .await;
     for backend in backends() {
+        log.lock().unwrap().clear();
         let app = App::with_env(backend, metadata_env(&relay_url)).await;
         let add_movie = "mutation($input: AddMovieInput!) { addMovie(input: $input) { mediaItem { id title tmdbId monitored type } userErrors { field code message } } }";
 

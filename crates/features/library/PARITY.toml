@@ -24,7 +24,13 @@ notes = "SettingDef registered (`DEFAULT_SEASON_MONITORING`, select all/first/fu
 
 [[entry]]
 id = "config:media.minimum_availability"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-server::calendar_api::calendar_missing_uses_configured_minimum_availability",
+    "mydia-server::settings_api::legacy_get_after_put_returns_new_value",
+]
+notes = "Overlay key in the media section (not direct lookup): default `released`, env `MINIMUM_AVAILABILITY`, select of announced/in_cinemas/released; read per request by the config API and by the calendar missing list's movie availability gate. Deviation: Elixir's boot-time console validation for legacy media paths (`Application.validate_library_paths/0`) is not ported."
 
 [[entry]]
 id = "config:media.monitor_by_default"
@@ -40,7 +46,13 @@ notes = "SettingDef registered (`MOVIES_AUTO_ORGANIZE`, bool, default false); co
 
 [[entry]]
 id = "config:media.movies_path"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-settings::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-server::library_paths_api::library_paths_api_gates_and_shapes",
+]
+notes = "Overlay key in the media section (not direct lookup): no default, env `MOVIES_PATH`; consumed by the settings slice as a read-only runtime library path of type movies (behind `LIBRARY_PATH_<N>` entries on the same path). Deviation: Elixir's boot-time console path validation (`Application.validate_library_paths/0`) is not ported."
 
 [[entry]]
 id = "config:media.season_refresh_threshold_hours"
@@ -65,7 +77,13 @@ notes = "SettingDef registered (`TV_AUTO_ORGANIZE`, bool, default false); consum
 
 [[entry]]
 id = "config:media.tv_path"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::settings::tests::defs_match_elixir_schema_and_env",
+    "mydia-settings::library_paths::list_merges_env_paths_and_db_wins_on_path",
+    "mydia-settings::library_paths::options_are_slim_and_disambiguated",
+]
+notes = "Overlay key in the media section (not direct lookup): no default, env `TV_PATH`; consumed by the settings slice as a read-only runtime library path of type series (behind `LIBRARY_PATH_<N>` entries on the same path). Deviation: Elixir's boot-time console path validation (`Application.validate_library_paths/0`) is not ported."
 
 [[entry]]
 id = "config:storage_backends.access_key_id"
@@ -2672,7 +2690,17 @@ notes = "Queue media, max_attempts 3, unique on library_path_id/library_type ove
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaImport"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::media_import::worker_defs_match_elixir",
+    "mydia-library::media_import::movie_import_places_file_and_updates_download",
+    "mydia-library::media_import::tv_episode_resolves_and_unresolved_files_are_flagged",
+    "mydia-library::media_import::failures_classify_terminal_and_record_reason",
+    "mydia-library::media_import::targeted_and_early_imports_use_target_files",
+    "mydia-downloads::importer::lists_files_maps_paths_and_reads_record_fields",
+    "mydia-downloads::importer::records_success_failure_and_metadata_updates",
+]
+notes = "Queue default, max_attempts 1000, unique 600 s on download_id+partial over incomplete states; Args parse (download_id, target_files, save_path, snooze_count, use_hardlinks, rename_files, partial; move_source never read), backoff schedule 60..86400 s, 300 s snooze retries capped at 12, partial-mode waiting, cancellation on terminal failures and error on transient ones, targeted import bypassing the extension filter, early (partial) import recording early_imported_paths/episode_ids/failed_paths, file placement (hardlink/copy, conflict suffixes 1..10, reuse by size), destination confinement, media_files rows with filename quality metadata and download provenance, media_file_episodes links, unresolved-file flagging with match_status, candidate snapshots on failure, placement hardlink/copy summary, source consumption for non-seeding clients, job-folder cleanup, directory creation error handling, path-mapping mismatch suggestion search, client removal after success, and download row updates through the downloads slice's DownloadImporter hook. TESTS cover the worker logic with a fake hook; the real downloads hook is tested in mydia-downloads::importer. SIMPLIFIED: release-name parsing uses duplicates::names instead of the V3 ReleaseParser with a target context; sample/extra detection has folder and filename layers only (no duration/ffprobe layer) and candidate snapshots omit ContentProbe verdicts; upgrades (supersede_media_file_id/blacklist_redundant_upgrade/UpgradeFinalize), NFO writing, media-server notify and the auto_reject search backoff reset are not ported; episode minting/refresh uses MetadataLookup without title recovery; partial executing check treats any executing row as live (no Oban queue introspection)."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaReclassify"
@@ -2682,7 +2710,14 @@ notes = "Queue media, max_attempts 1; classifies TMDB/TVDB items via `CategoryCl
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaRematch"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::media_rematch::movie_rematch_moves_relinks_and_stamps_provenance",
+    "mydia-library::media_rematch::episode_rematch_flips_parent_and_moves_to_season_folder",
+    "mydia-library::media_rematch::rematch_failures_and_deleted_stamp_edge_cases",
+    "mydia-downloads::importer::records_success_failure_and_metadata_updates",
+]
+notes = "Queue default, max_attempts 10, infinite unique on download_id over suspended/available/scheduled/retryable/executing; validates imported_at and match_status, locates the single imported file by metadata.imported_from_download_id, resolves the destination library through TargetResolver, computes the destination folder and auto-rename filename, places without rename (hardlink/copy, conflict detection, S3 object copy), relinks the media_files row in one transaction with parent flip and duplicate adoption, stamps provenance metadata on the download, deletes the source after the relink (recording pending source deletes on failure) and records re-match failures on the row. SIMPLIFIED: provenance metadata is written through the downloads hook outside the relink transaction (a later relink failure does not roll it back); media-server notify_all and download broadcast are not ported."
 
 [[entry]]
 id = "job:Mydia.Jobs.MonitoringRepair"
@@ -2927,8 +2962,15 @@ notes = "Discovers and serves local and S3 poster candidate images with editor a
 
 [[entry]]
 id = "route:POST /api/v1/media/:id/match"
-status = "todo"
-notes = "Phase 3: needs the metadata provider."
+status = "verified"
+evidence = [
+    "mydia-library::media_match::validation_order_permissions_and_not_found",
+    "mydia-library::media_match::movie_match_fetches_updates_and_serializes",
+    "mydia-library::media_match::tv_match_refreshes_episodes_when_requested",
+    "mydia-library::media_match::restricted_writes_and_fetch_failures",
+    "mydia-server::media_match_api::match_route_auth_validation_and_response",
+]
+notes = "POST /api/v1/media/{id}/match: editor permission check (403 with Elixir's message), provider_id presence and numeric validation, provider_type tmdb/tvdb validation, hidden/unknown item 404, metadata fetch and update (title, year, tmdb_id/tvdb_id, metadata blob, content_rating_age derived from metadata.content_rating, activity record `media_item.updated` reason Manually matched, library.item_updated event), restricted-write refusal with the friendly message, episode refresh after commit for TV shows, 422 bodies on fetch/update failures, response `{message, data: serialize_media_item}` and OpenAPI operationId library_post_media_match (web schema regenerated)."
 
 [[entry]]
 id = "table:episodes"

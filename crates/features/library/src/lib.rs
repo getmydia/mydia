@@ -25,6 +25,7 @@ mod legacy;
 mod library_status;
 pub mod listing;
 pub mod maintenance;
+pub mod match_media;
 pub mod posters;
 mod ranking;
 pub mod scan;

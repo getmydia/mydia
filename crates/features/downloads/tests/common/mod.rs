@@ -79,7 +79,8 @@ pub async fn job_rows(db: &TestDb) -> Vec<(String, String, String, Value)> {
         .conn()
         .query_all_raw(Statement::from_string(
             backend,
-            "SELECT worker, queue, state, CAST(args AS TEXT) FROM oban_jobs ORDER BY id".to_owned(),
+            "SELECT worker, queue, CAST(state AS TEXT), CAST(args AS TEXT) FROM oban_jobs ORDER BY id"
+                .to_owned(),
         ))
         .await
         .unwrap();

@@ -430,9 +430,17 @@ impl Env {
                 let mut map = HashMap::new();
                 for (i, col) in row.column_names().iter().enumerate() {
                     let value: Option<String> = row
-                        .try_get_by_index::<Option<String>>(i)
+                        .try_get_by_index::<Option<mydia_db::types::DbUuid>>(i)
                         .ok()
                         .flatten()
+                        .map(|u| u.0.to_string())
+                        .or_else(|| {
+                            row.try_get_by_index::<Option<mydia_db::types::UtcSeconds>>(i)
+                                .ok()
+                                .flatten()
+                                .map(|t| t.get().to_rfc3339())
+                        })
+                        .or_else(|| row.try_get_by_index::<Option<String>>(i).ok().flatten())
                         .or_else(|| {
                             row.try_get_by_index::<Option<i64>>(i)
                                 .ok()

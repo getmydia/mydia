@@ -722,6 +722,29 @@ impl LibraryPaths {
             .map(LibraryPathView::from))
     }
 
+    /// `default_library_for/1`: the enabled library flagged as the default
+    /// target for `movies` or `series`.
+    pub async fn default_for(&self, kind: &str) -> Result<Option<LibraryPathView>, SettingsError> {
+        let picks = |p: &LibraryPathView| match kind {
+            "movies" => p.default_for_movies,
+            "series" => p.default_for_series,
+            _ => false,
+        };
+        Ok(self.list().await?.into_iter().find(|p| picks(p)))
+    }
+
+    /// Whether the stored row `id` is disabled (declared paths are never
+    /// disabled; a malformed or missing id is not).
+    pub async fn is_disabled(&self, id: &str) -> Result<bool, SettingsError> {
+        let Ok(uuid) = Uuid::parse_str(id) else {
+            return Ok(false);
+        };
+        Ok(library_paths::Entity::find_by_id(DbUuid(uuid))
+            .one(self.db.conn())
+            .await?
+            .is_some_and(|row| row.disabled))
+    }
+
     /// The stored path of each row in `ids`, disabled ones included.
     pub async fn roots(&self, ids: &[Uuid]) -> Result<Vec<(Uuid, String)>, SettingsError> {
         if ids.is_empty() {
