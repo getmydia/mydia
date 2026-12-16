@@ -727,6 +727,21 @@ async fn import_api_candidates_groups_and_queue_actions() {
             .await;
         assert_eq!(page["total"], 1);
         assert_eq!(page["groups"][0]["dismissed"], true);
+        // Deleting from the Ignored view counts the dismissed row too.
+        let (status, ignored_count) = app
+            .call(
+                "POST",
+                &format!("{IMPORT}/candidates/delete/count"),
+                Some(json!({
+                    "library_path_id": lp,
+                    "anchor_keys": ["the matrix"],
+                    "status": "ignored"
+                })),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{ignored_count}");
+        assert_eq!(ignored_count["files"], 1);
         let (status, restored) = app
             .call(
                 "POST",

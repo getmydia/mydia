@@ -1922,12 +1922,10 @@ impl Library {
         let rows = self
             .resolve_selection(sel, CandidateStatus::Pending)
             .await?;
-        Ok(u64::try_from(
-            rows.iter()
-                .filter(|r| r.dismissed_at.is_none() && r.queued_op.is_none())
-                .count(),
+        Ok(
+            u64::try_from(rows.iter().filter(|r| r.queued_op.is_none()).count())
+                .unwrap_or(u64::MAX),
         )
-        .unwrap_or(u64::MAX))
     }
 
     /// Pending group counts per importable library path (`refresh_counts/1`).
