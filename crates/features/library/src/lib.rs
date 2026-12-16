@@ -19,6 +19,7 @@ pub mod scope;
 pub mod search;
 mod service;
 pub mod settings;
+pub mod subtitle_subject;
 mod trickplay;
 pub mod watch;
 

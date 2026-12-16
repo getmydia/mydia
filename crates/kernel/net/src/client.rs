@@ -52,7 +52,7 @@ pub struct JsonReply {
 /// One `reqwest` client and the proxy rule it follows. Cheap to clone.
 #[derive(Clone)]
 pub struct Client {
-    inner: reqwest::Client,
+    pub(crate) inner: reqwest::Client,
     rule: Option<Arc<ProxyRule>>,
 }
 
@@ -116,7 +116,7 @@ impl Client {
         Self { inner, rule }
     }
 
-    fn url(&self, url: &str) -> Result<Url, NetError> {
+    pub(crate) fn url(&self, url: &str) -> Result<Url, NetError> {
         let url = Url::parse(url).map_err(|e| NetError::Url(e.to_string()))?;
         if self.rule.as_ref().is_some_and(|rule| rule.refuses(&url)) {
             return Err(NetError::ProxyUnavailable);
@@ -124,7 +124,7 @@ impl Client {
         Ok(url)
     }
 
-    async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, NetError> {
+    pub(crate) async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response, NetError> {
         request
             .send()
             .await
@@ -197,7 +197,7 @@ impl Client {
 }
 
 /// The error with its causes, never the URL (which can carry credentials).
-fn describe(error: reqwest::Error) -> String {
+pub(crate) fn describe(error: reqwest::Error) -> String {
     let error = error.without_url();
     let mut text = error.to_string();
     let mut source = std::error::Error::source(&error);
