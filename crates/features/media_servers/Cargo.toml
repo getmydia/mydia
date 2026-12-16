@@ -34,6 +34,7 @@ chrono.workspace = true
 mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 mydia-library = { path = "../library", features = ["test-support"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 tower.workspace = true
 uuid.workspace = true

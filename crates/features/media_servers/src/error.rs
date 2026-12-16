@@ -68,6 +68,22 @@ pub enum MediaServersError {
     UnsupportedProvider(String),
     #[error("Missing user link credential: {0}")]
     MisconfiguredLink(String),
+    /// A remote account is already linked to another Mydia user on this
+    /// server (`:account_already_mapped`).
+    #[error("Each {0} account can be linked to only one Mydia user.")]
+    AccountAlreadyMapped(String),
+    /// A Mydia user already has a link on this server (`:link_exists`).
+    #[error("A link for this user already exists on this server")]
+    LinkExists,
+    /// Two accounts aimed at one Mydia user (`:duplicate_user`).
+    #[error("Each Mydia user can be linked to only one {0} account.")]
+    DuplicateUser(String),
+    /// Two Mydia users aimed at one remote account (`:duplicate_remote_account`).
+    #[error("Each {0} account can be linked to only one Mydia user.")]
+    DuplicateRemoteAccount(String),
+    /// The link does not exist.
+    #[error("User link not found")]
+    LinkNotFound,
 }
 
 impl From<DbErr> for MediaServersError {
@@ -88,12 +104,18 @@ impl Classify for MediaServersError {
             Self::Client(ClientError::Unreachable(_) | ClientError::Unexpected(_)) => {
                 ErrorKind::Unavailable
             }
-            Self::Client(ClientError::NotFound(_)) | Self::NotFound(_) => ErrorKind::NotFound,
+            Self::Client(ClientError::NotFound(_)) | Self::NotFound(_) | Self::LinkNotFound => {
+                ErrorKind::NotFound
+            }
             Self::ReadOnly(_) => ErrorKind::Forbidden,
             Self::Invalid(_) | Self::UnsupportedProvider(_) | Self::MisconfiguredLink(_) => {
                 ErrorKind::Invalid
             }
-            Self::Conflict(_) => ErrorKind::Conflict,
+            Self::Conflict(_)
+            | Self::AccountAlreadyMapped(_)
+            | Self::LinkExists
+            | Self::DuplicateUser(_)
+            | Self::DuplicateRemoteAccount(_) => ErrorKind::Conflict,
         }
     }
 }
