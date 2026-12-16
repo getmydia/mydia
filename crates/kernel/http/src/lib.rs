@@ -5,6 +5,7 @@ pub mod auth;
 mod csrf;
 mod error;
 mod feature;
+pub mod media_auth;
 mod openapi;
 mod origin;
 mod router;

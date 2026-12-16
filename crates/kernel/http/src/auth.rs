@@ -10,10 +10,11 @@ use axum::extract::{ConnectInfo, FromRef, FromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use mydia_core::auth::{Principal, Role};
+use mydia_core::auth::{MediaPermission, Principal, Role};
 use serde_json::json;
 
 use crate::AppState;
+use crate::media_auth::MediaAuthFailure;
 
 /// Name of the SPA session cookie.
 pub const SESSION_COOKIE: &str = "mydia_session";
@@ -105,7 +106,7 @@ impl Credentials {
     }
 }
 
-fn parse_bearer(value: &str) -> Option<String> {
+pub(crate) fn parse_bearer(value: &str) -> Option<String> {
     let rest = value
         .get(..6)
         .filter(|p| p.eq_ignore_ascii_case("bearer"))?;
@@ -119,7 +120,7 @@ fn parse_bearer(value: &str) -> Option<String> {
     Some(token.to_owned())
 }
 
-fn query_param(query: Option<&str>, name: &str) -> Option<String> {
+pub(crate) fn query_param(query: Option<&str>, name: &str) -> Option<String> {
     query?
         .split('&')
         .filter_map(|kv| kv.split_once('='))
@@ -140,7 +141,7 @@ pub enum AuthFailure {
     Internal,
 }
 
-fn auth_response(status: StatusCode, error: &str, message: &str) -> Response {
+pub(crate) fn auth_response(status: StatusCode, error: &str, message: &str) -> Response {
     (status, Json(json!({ "error": error, "message": message }))).into_response()
 }
 
@@ -191,6 +192,17 @@ pub trait Authenticator: Send + Sync {
         token: &str,
         ip: IpAddr,
     ) -> Result<Option<Principal>, AuthFailure>;
+
+    /// Authenticates a paired device's media token for `permission`
+    /// (`MydiaWeb.Plugs.MediaAuth`). The principal has
+    /// [`mydia_core::auth::AuthMethod::MediaToken`] and the device as
+    /// `device_id`. Only the media extractors
+    /// ([`crate::media_auth::MediaUser`]) call this.
+    async fn media_token(
+        &self,
+        token: &str,
+        permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure>;
 }
 
 /// The outcome of authenticating this request, cached in its extensions.
@@ -199,7 +211,10 @@ struct Resolved(Result<Option<Principal>, AuthFailure>);
 
 /// Authenticates once per request: the first extractor runs the authenticator,
 /// later extractors reuse the cached outcome.
-async fn resolve(parts: &mut Parts, state: &AppState) -> Result<Option<Principal>, AuthFailure> {
+pub(crate) async fn resolve(
+    parts: &mut Parts,
+    state: &AppState,
+) -> Result<Option<Principal>, AuthFailure> {
     if let Some(Resolved(r)) = parts.extensions.get::<Resolved>() {
         return r.clone();
     }

@@ -7,7 +7,9 @@ pub mod crypto;
 pub mod entities;
 mod error;
 mod feed;
+pub mod hooks;
 mod keys;
+pub mod media_token;
 mod prefs;
 mod restrictions;
 pub mod settings;
@@ -29,6 +31,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
 
 use crate::authn::AccountsAuthenticator;
+use crate::hooks::DeviceDirectory;
 
 /// The `accounts` slice, mounted at `/api/v1/accounts`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -56,16 +59,20 @@ impl Feature for AccountsFeature {
     }
 
     /// Registers the authenticator (`Arc<dyn Authenticator>`, and as itself
-    /// for this slice's handlers). Needs `server.guardian_secret_key`.
+    /// for this slice's handlers) and the token-signing [`Accounts`]
+    /// service. Needs `server.guardian_secret_key`.
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let authenticator = Arc::new(AccountsAuthenticator::new(ctx)?);
+        services.insert::<Accounts>(Arc::new(authenticator.accounts().clone()))?;
         services.insert::<dyn Authenticator>(authenticator.clone())?;
         services.insert::<AccountsAuthenticator>(authenticator)
     }
 
-    /// Starts the rate limiter's sweep.
+    /// Picks up the `DeviceDirectory` hook and starts the rate limiter's
+    /// sweep.
     fn start(&self, state: &AppState) {
         if let Some(authenticator) = state.services.get::<AccountsAuthenticator>() {
+            authenticator.set_devices(state.services.get::<dyn DeviceDirectory>());
             authenticator.spawn_sweeper();
         }
     }

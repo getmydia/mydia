@@ -67,6 +67,14 @@ impl Authenticator for Fake {
     ) -> Result<Option<Principal>, AuthFailure> {
         Ok(None)
     }
+
+    async fn media_token(
+        &self,
+        _token: &str,
+        _permission: mydia_core::auth::MediaPermission,
+    ) -> Result<Principal, mydia_http::media_auth::MediaAuthFailure> {
+        Err(mydia_http::media_auth::MediaAuthFailure::Invalid)
+    }
 }
 
 async fn who(MaybeUser(p): MaybeUser) -> String {

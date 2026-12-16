@@ -1,5 +1,5 @@
 //! Authentication: the kernel [`Authenticator`] (session cookie, bearer JWT,
-//! API key, calendar feed token) and the sign-in flow (password, then an
+//! API key, calendar feed token, media token in `media_token.rs`) and the sign-in flow (password, then an
 //! optional second factor). Ports `MydiaWeb.SessionController`'s logic,
 //! `Mydia.Accounts` (login rate limits, `verify_second_factor`,
 //! `verify_api_key`), `MydiaWeb.Plugs.ApiAuth` and Guardian's
@@ -17,18 +17,19 @@
 //! - calendar feed tokens: `calendar_feed_ip:<ip>` 10 per 3600 s.
 
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, TimeDelta, Utc};
 use mydia_config::{ConfigHandle, ServerConfig};
-use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
+use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_core::time_zone;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_http::ProvideCtx;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::media_auth::MediaAuthFailure;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _};
 use serde_json::{Map, Value};
@@ -39,6 +40,7 @@ use crate::crypto::limiter::RateLimiter;
 use crate::crypto::totp::{self, Code};
 use crate::crypto::{api_key, password};
 use crate::entities::{api_keys, user_recovery_codes, users};
+use crate::hooks::DeviceDirectory;
 use crate::settings;
 use crate::users::{role_of, verify_password};
 use crate::{Accounts, AccountsError};
@@ -168,6 +170,9 @@ pub(crate) struct AccountsAuthenticator {
     config: ConfigHandle,
     /// The instance zone (`TZ`), read once at boot like Elixir.
     instance_zone: String,
+    /// The `DeviceDirectory` hook, looked up once every service is provided
+    /// (`Feature::start`); unset means none is registered.
+    devices: OnceLock<Arc<dyn DeviceDirectory>>,
 }
 
 impl std::fmt::Debug for AccountsAuthenticator {
@@ -190,18 +195,39 @@ impl AccountsAuthenticator {
             .guardian_secret_key
             .filter(|s| !s.is_empty())
             .ok_or("`server.guardian_secret_key` is not set")?;
+        let issuer = Issuer::new(secret.as_bytes());
         Ok(Self {
-            accounts: Accounts::new(ctx.db.clone(), ctx.clock.clone(), ctx.events.clone()),
-            issuer: Issuer::new(secret.as_bytes()),
+            accounts: Accounts::new(ctx.db.clone(), ctx.clock.clone(), ctx.events.clone())
+                .with_issuer(issuer.clone()),
+            issuer,
             secret_key_base: server.secret_key_base,
             limiter: Arc::new(RateLimiter::new(ctx.clock.clone())),
             config: ctx.config.clone(),
             instance_zone: ctx.config.current().instance_time_zone(),
+            devices: OnceLock::new(),
         })
     }
 
+    /// The service, signing tokens with this authenticator's issuer.
     pub(crate) fn accounts(&self) -> &Accounts {
         &self.accounts
+    }
+
+    pub(crate) fn issuer(&self) -> &Issuer {
+        &self.issuer
+    }
+
+    /// Installs the `DeviceDirectory` hook found in `Services`, if any.
+    /// Only the first call has an effect.
+    pub(crate) fn set_devices(&self, devices: Option<Arc<dyn DeviceDirectory>>) {
+        if let Some(devices) = devices {
+            let _ = self.devices.set(devices);
+        }
+    }
+
+    /// The `DeviceDirectory` hook; `None` when no slice registered one.
+    pub(crate) fn devices(&self) -> Option<&Arc<dyn DeviceDirectory>> {
+        self.devices.get()
     }
 
     /// Starts the limiter's periodic sweep.
@@ -372,7 +398,7 @@ impl AccountsAuthenticator {
     }
 
     /// Builds the principal for `user_id`; `None` when the user is gone.
-    async fn principal(
+    pub(crate) async fn principal(
         &self,
         user_id: Uuid,
         method: AuthMethod,
@@ -407,10 +433,17 @@ impl AccountsAuthenticator {
             JwtError::Invalid => AuthFailure::InvalidToken,
         })?;
         let user_id = Uuid::parse_str(&claims.sub).map_err(|_| AuthFailure::InvalidToken)?;
-        self.principal(user_id, method).await.map_err(|error| {
+        // A paired device's token names it; a browser sign-in has none, and
+        // a value that is not a UUID names no device.
+        let device_id = claims
+            .device_id
+            .as_deref()
+            .and_then(|id| Uuid::parse_str(id).ok());
+        let principal = self.principal(user_id, method).await.map_err(|error| {
             tracing::error!(%error, "could not load the token's user");
             AuthFailure::Internal
-        })
+        })?;
+        Ok(principal.map(|p| p.with_device(device_id)))
     }
 
     async fn principal_from_api_key(
@@ -498,6 +531,14 @@ impl Authenticator for AccountsAuthenticator {
         }
         self.limiter.record_failure(&bucket, KEY_WINDOW);
         Ok(None)
+    }
+
+    async fn media_token(
+        &self,
+        token: &str,
+        permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure> {
+        self.verify_media_token(token, permission).await
     }
 }
 

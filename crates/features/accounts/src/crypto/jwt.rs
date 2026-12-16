@@ -40,6 +40,10 @@ pub struct Claims {
     pub exp: i64,
     /// Set on device tokens minted by remote-access pairing.
     pub device_id: Option<String>,
+    /// A media token's owner (its `sub` is the device).
+    pub user_id: Option<String>,
+    /// A media token's `permissions`.
+    pub permissions: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +55,8 @@ struct RawClaims {
     typ: String,
     nbf: Option<i64>,
     device_id: Option<String>,
+    user_id: Option<String>,
+    permissions: Option<Vec<String>>,
 }
 
 /// Issues and verifies tokens with one HS512 secret.
@@ -170,6 +176,8 @@ impl Issuer {
             jti: raw.jti,
             exp: raw.exp,
             device_id: raw.device_id,
+            user_id: raw.user_id,
+            permissions: raw.permissions,
         })
     }
 }

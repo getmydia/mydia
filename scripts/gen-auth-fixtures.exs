@@ -11,6 +11,8 @@
 #       writes the fixture JSON (hashes and tokens are random, so commit it once)
 #   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs <token>
 #       prints Guardian's decode_and_verify result for <token>
+#   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs --media <token>
+#       prints Mydia.RemoteAccess.MediaToken's decode_and_verify result for <token>
 
 {:ok, _} = Application.ensure_all_started(:jose)
 {:ok, _} = Application.ensure_all_started(:bcrypt_elixir)
@@ -18,6 +20,8 @@
 
 defmodule GenAuthFixtures do
   @user_id "11111111-1111-4111-8111-111111111111"
+  # A paired device of that user (remote_devices.id).
+  @device_id "22222222-2222-4222-8222-222222222222"
   @password "correct horse"
   # RFC 6238 appendix B's SHA-1 seed: 20 bytes.
   @totp_secret "12345678901234567890"
@@ -27,6 +31,8 @@ defmodule GenAuthFixtures do
   @fixture_out Path.expand("../crates/features/accounts/tests/fixtures/auth.json", __DIR__)
 
   def user, do: %Mydia.Accounts.User{id: @user_id}
+
+  def device, do: %Mydia.RemoteAccess.RemoteDevice{id: @device_id, user_id: @user_id}
 
   # Verbatim copy of the private `generate_api_key/0` in lib/mydia/accounts.ex
   # (tracked commit 870a9ecb0).
@@ -64,10 +70,20 @@ defmodule GenAuthFixtures do
 
   def generate do
     {:ok, token, claims} =
-      Mydia.Auth.Guardian.encode_and_sign(user(), %{"device_id" => "d1"})
+      Mydia.Auth.Guardian.encode_and_sign(user(), %{"device_id" => @device_id})
 
     {:ok, expired, expired_claims} =
       Mydia.Auth.Guardian.encode_and_sign(user(), %{}, ttl: {-1, :hour})
+
+    # Media tokens (Mydia.RemoteAccess.MediaToken): default permissions,
+    # stream only, and one already expired.
+    {:ok, media_token, media_claims} = Mydia.RemoteAccess.MediaToken.create_token(device())
+
+    {:ok, media_token_stream, media_stream_claims} =
+      Mydia.RemoteAccess.MediaToken.create_token(device(), permissions: ["stream"])
+
+    {:ok, media_token_expired, media_expired_claims} =
+      Mydia.RemoteAccess.MediaToken.create_token(device(), ttl: {-1, :hour})
 
     api_key = generate_api_key()
     endpoint = Application.fetch_env!(:mydia, MydiaWeb.Endpoint)
@@ -86,6 +102,13 @@ defmodule GenAuthFixtures do
       "token_exp" => claims["exp"],
       "expired_token" => expired,
       "expired_token_claims" => expired_claims,
+      "device_id" => @device_id,
+      "media_token" => media_token,
+      "media_token_claims" => media_claims,
+      "media_token_stream" => media_token_stream,
+      "media_token_stream_claims" => media_stream_claims,
+      "media_token_expired" => media_token_expired,
+      "media_token_expired_claims" => media_expired_claims,
       "api_key" => api_key,
       "api_key_prefix" => extract_key_prefix(api_key),
       # Test config: t_cost 1, m_cost 8.
@@ -114,9 +137,17 @@ defmodule GenAuthFixtures do
   def verify(token) do
     IO.inspect(Mydia.Auth.Guardian.decode_and_verify(token), label: "decode_and_verify")
   end
+
+  def verify_media(token) do
+    IO.inspect(
+      Mydia.RemoteAccess.MediaToken.decode_and_verify(token, %{"typ" => "media_access"}),
+      label: "media decode_and_verify"
+    )
+  end
 end
 
 case System.argv() do
   [] -> GenAuthFixtures.generate()
   [token] -> GenAuthFixtures.verify(token)
+  ["--media", token] -> GenAuthFixtures.verify_media(token)
 end

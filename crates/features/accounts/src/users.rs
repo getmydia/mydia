@@ -23,6 +23,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::AccountsError;
+use crate::crypto::jwt::Issuer;
 use crate::crypto::password;
 use crate::entities::{user_passkeys, user_recovery_codes, users};
 
@@ -38,11 +39,18 @@ const MIN_PASSWORD_CHARS: usize = 8;
 
 /// The `accounts` service: users, preferences and restrictions. Cheap to
 /// clone. REST handlers and other slices go through this, never the entities.
+///
+/// The instance `AccountsFeature::provide` registers in `Services` also
+/// signs tokens ([`Accounts::issue_access_token`],
+/// [`Accounts::issue_media_token`]); one built with [`Accounts::new`] does
+/// not.
 #[derive(Clone)]
 pub struct Accounts {
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) events: EventBus,
+    /// The Guardian signer (`server.guardian_secret_key`).
+    pub(crate) issuer: Option<Arc<Issuer>>,
 }
 
 impl fmt::Debug for Accounts {
@@ -312,7 +320,20 @@ type TxnFuture<'c, T> = BoxFuture<'c, Result<Result<T, AccountsError>, DbError>>
 
 impl Accounts {
     pub fn new(db: Db, clock: Arc<dyn Clock>, events: EventBus) -> Self {
-        Self { db, clock, events }
+        Self {
+            db,
+            clock,
+            events,
+            issuer: None,
+        }
+    }
+
+    /// The same service, signing tokens with `issuer`.
+    pub(crate) fn with_issuer(self, issuer: Issuer) -> Self {
+        Self {
+            issuer: Some(Arc::new(issuer)),
+            ..self
+        }
     }
 
     pub(crate) fn now(&self) -> UtcSeconds {
