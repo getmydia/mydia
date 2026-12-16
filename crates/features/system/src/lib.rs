@@ -9,6 +9,7 @@ pub mod event_feed;
 pub mod graphql;
 pub mod hooks;
 pub mod jobs;
+pub mod metrics;
 pub mod recorder;
 mod service;
 pub mod settings;

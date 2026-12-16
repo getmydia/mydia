@@ -1,0 +1,220 @@
+//! Browser routes: `/admin/transcodes`, `/admin/errors`, and `/metrics`.
+#![allow(
+    clippy::unwrap_used,
+    reason = "test: a setup failure must fail the test"
+)]
+
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use chrono::{DateTime, Utc};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::{TestDb, backends};
+use mydia_events::EventBus;
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::media_auth::MediaAuthFailure;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _};
+use mydia_jobs::{Jobs, WorkerDef};
+use mydia_system::SystemFeature;
+use serde_json::json;
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+struct StubAuth;
+
+fn principal(role: Role) -> Principal {
+    Principal::new(
+        Uuid::nil(),
+        role,
+        Restrictions::default(),
+        None,
+        AuthMethod::Bearer,
+    )
+}
+
+#[async_trait::async_trait]
+impl Authenticator for StubAuth {
+    async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        match c.bearer.as_deref() {
+            Some("admin-token") => Ok(Some(principal(Role::Admin))),
+            Some("user-token") => Ok(Some(principal(Role::User))),
+            Some(_) => Err(AuthFailure::InvalidToken),
+            None => Ok(None),
+        }
+    }
+
+    async fn calendar_feed(
+        &self,
+        _token: &str,
+        _ip: IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+
+    async fn media_token(
+        &self,
+        _token: &str,
+        _permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure> {
+        Err(MediaAuthFailure::Invalid)
+    }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+}
+
+async fn make_router(test_db: &TestDb, env: &[(&str, &str)]) -> (Router, Arc<Jobs>) {
+    let opts = LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env: env
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect::<HashMap<_, _>>(),
+    };
+    let config = ConfigHandle::new(load(&opts, test_db.db()).await.unwrap(), opts);
+    let now = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let clock = Arc::new(FixedClock::new(now));
+    let jobs = Arc::new(Jobs::new(test_db.db().clone(), clock.clone()));
+    let mut services = ServicesBuilder::default();
+    services
+        .insert::<dyn Authenticator>(Arc::new(StubAuth))
+        .unwrap();
+    services.insert(jobs.clone()).unwrap();
+    let state = AppState {
+        db: test_db.db().clone(),
+        events: EventBus::new(4),
+        config,
+        clock,
+        services: services.build(),
+        settings: Arc::new(SettingsRegistry::new(vec![]).unwrap()),
+    };
+    (SystemFeature.browser_routes().with_state(state), jobs)
+}
+
+#[tokio::test]
+async fn admin_transcodes_and_errors_redirect_by_role() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let (router, _) = make_router(&test_db, &[]).await;
+
+    for (path, expected_admin_status, expected_admin_target) in [
+        ("/admin", StatusCode::MOVED_PERMANENTLY, "/admin/status"),
+        (
+            "/admin/transcodes",
+            StatusCode::MOVED_PERMANENTLY,
+            "/admin/dashboard",
+        ),
+        ("/admin/errors", StatusCode::FOUND, "/admin/status"),
+        ("/admin/errors/123", StatusCode::FOUND, "/admin/status"),
+    ] {
+        // Anonymous -> 302 /auth/login
+        let anon = router
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(anon.status(), StatusCode::FOUND, "{path}");
+        assert_eq!(anon.headers()[header::LOCATION], "/auth/login");
+
+        // Regular user -> 302 /
+        let user = router
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .header(header::AUTHORIZATION, "Bearer user-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(user.status(), StatusCode::FOUND, "{path}");
+        assert_eq!(user.headers()[header::LOCATION], "/");
+
+        // Admin -> target
+        let admin = router
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .header(header::AUTHORIZATION, "Bearer admin-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(admin.status(), expected_admin_status, "{path}");
+        assert_eq!(admin.headers()[header::LOCATION], expected_admin_target);
+    }
+}
+
+#[tokio::test]
+async fn metrics_disabled_returns_404() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    let (router, _) = make_router(&test_db, &[]).await;
+    let res = router
+        .oneshot(Request::get("/metrics").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+
+    // CLI mode disables metrics even when MYDIA_METRICS_ENABLED=true.
+    let (router_cli, _) = make_router(
+        &test_db,
+        &[
+            ("MYDIA_METRICS_ENABLED", "true"),
+            ("MYDIA_CLI_MODE", "true"),
+        ],
+    )
+    .await;
+    let res_cli = router_cli
+        .oneshot(Request::get("/metrics").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res_cli.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn metrics_enabled_exports_prometheus_text_on_both_backends() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let (router, jobs) = make_router(&test_db, &[("MYDIA_METRICS_ENABLED", "true")]).await;
+
+        let def = WorkerDef::new("Mydia.Jobs.EventCleanup").queue("maintenance");
+        jobs.insert(def.new_job(json!({}))).await.unwrap();
+
+        let res = router
+            .oneshot(Request::get("/metrics").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{backend:?}");
+        assert_eq!(
+            res.headers()[header::CONTENT_TYPE],
+            "text/plain; version=0.0.4; charset=utf-8"
+        );
+        let body = String::from_utf8(
+            axum::body::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+
+        assert!(body.contains("# TYPE mydia_uptime_seconds gauge"), "{body}");
+        assert!(body.contains("mydia_build_info{version=\""), "{body}");
+        assert!(
+            body.contains("mydia_oban_jobs{queue=\"maintenance\",state=\"available\"} 1"),
+            "{body}"
+        );
+        assert!(
+            body.contains("mydia_oban_jobs{queue=\"default\",state=\"available\"} 0"),
+            "{body}"
+        );
+    }
+}

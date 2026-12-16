@@ -79,12 +79,12 @@ pub fn mark_started() {
     STARTED.get_or_init(Instant::now);
 }
 
-fn uptime_seconds() -> u64 {
+pub(crate) fn uptime_seconds() -> u64 {
     STARTED.get_or_init(Instant::now).elapsed().as_secs()
 }
 
 /// `VmRSS` from `/proc/self/status`, in bytes.
-fn memory_used_bytes() -> Option<u64> {
+pub(crate) fn memory_used_bytes() -> Option<u64> {
     let status = std::fs::read_to_string("/proc/self/status").ok()?;
     let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
     let kib: u64 = line
