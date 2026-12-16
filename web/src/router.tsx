@@ -18,6 +18,7 @@ import { indexersRoutes } from "./features/indexers/routes";
 import { libraryRoutes } from "./features/library/routes";
 import { mediaServersRoutes } from "./features/media_servers/routes";
 import { metadataRoutes } from "./features/metadata/routes";
+import { pluginsRoutes } from "./features/plugins/routes";
 import { qualityRoutes } from "./features/quality/routes";
 import { remoteAccessRoutes } from "./features/remote_access/routes";
 import { requestsRoutes } from "./features/requests/routes";
@@ -58,6 +59,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       ...libraryRoutes(authed),
       ...mediaServersRoutes(authed),
       ...metadataRoutes(authed),
+      ...pluginsRoutes(authed),
       ...qualityRoutes(authed),
       ...remoteAccessRoutes(authed),
       ...requestsRoutes(authed),
