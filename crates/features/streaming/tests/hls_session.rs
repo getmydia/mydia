@@ -632,8 +632,9 @@ async fn idle_session_is_reaped_and_dir_removed() {
         assert!(env.hls.get(&p, info.id).is_none());
         assert!(env.hls.list().await.is_empty());
         assert!(live_pids(&needle).is_empty());
-        assert!(env.jobs().await.is_empty());
+        // The job row goes after the directory; the end event after both.
         assert_eq!(ended.recv().await.unwrap().id, info.id);
+        assert!(env.jobs().await.is_empty());
     }
 }
 
