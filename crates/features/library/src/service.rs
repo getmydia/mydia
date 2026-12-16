@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::entities::{media_files, storage_backends};
 use crate::files::generated_media_base;
-use crate::hooks::{DownloadActivity, LibraryPathDirectory, WatchState};
+use crate::hooks::{DownloadActivity, LibraryPathDirectory, SectionExclusions, WatchState};
 
 /// Errors from the `library` service API.
 #[derive(Debug, thiserror::Error)]
@@ -33,6 +33,9 @@ pub enum LibraryError {
     /// The watch state hook failed.
     #[error("watch state: {0}")]
     WatchState(String),
+    /// The section exclusions hook failed.
+    #[error("sections: {0}")]
+    Sections(String),
     /// No such item or episode, or the principal may not see it.
     #[error("Media item not found")]
     NotFound,
@@ -59,7 +62,8 @@ impl Classify for LibraryError {
             LibraryError::Db(err) => err.kind(),
             LibraryError::DownloadActivity(_)
             | LibraryError::LibraryPaths(_)
-            | LibraryError::WatchState(_) => ErrorKind::Internal,
+            | LibraryError::WatchState(_)
+            | LibraryError::Sections(_) => ErrorKind::Internal,
             LibraryError::NotFound | LibraryError::NoFiles => ErrorKind::NotFound,
             LibraryError::Forbidden => ErrorKind::Forbidden,
             LibraryError::Invalid(_) => ErrorKind::Invalid,
@@ -81,6 +85,7 @@ pub struct Library {
     pub(crate) activity: Option<Arc<dyn DownloadActivity>>,
     pub(crate) paths: Option<Arc<dyn LibraryPathDirectory>>,
     pub(crate) watch: Option<Arc<dyn WatchState>>,
+    pub(crate) sections: Option<Arc<dyn SectionExclusions>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
 }
@@ -95,6 +100,7 @@ impl Library {
             activity: None,
             paths: None,
             watch: None,
+            sections: None,
             events,
             generated_base: generated_media_base(),
         }
@@ -102,12 +108,13 @@ impl Library {
 
     /// The service over the server's state, with every hook registered in
     /// `state.services` ([`DownloadActivity`], [`LibraryPathDirectory`],
-    /// [`WatchState`]).
+    /// [`WatchState`], [`SectionExclusions`]).
     pub fn from_state(state: &AppState) -> Self {
         let mut lib = Library::new(state.db.clone(), state.clock.clone(), state.events.clone());
         lib.activity = state.services.get::<dyn DownloadActivity>();
         lib.paths = state.services.get::<dyn LibraryPathDirectory>();
         lib.watch = state.services.get::<dyn WatchState>();
+        lib.sections = state.services.get::<dyn SectionExclusions>();
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
             lib.generated_base.clone_from(&base.0);
         }
@@ -135,6 +142,14 @@ impl Library {
     #[must_use]
     pub fn with_watch_state(mut self, watch: Arc<dyn WatchState>) -> Self {
         self.watch = Some(watch);
+        self
+    }
+
+    /// Uses `sections` for what exclusive sections claim away from the
+    /// built-in listings and counts. Without one, nothing is claimed.
+    #[must_use]
+    pub fn with_section_exclusions(mut self, sections: Arc<dyn SectionExclusions>) -> Self {
+        self.sections = Some(sections);
         self
     }
 

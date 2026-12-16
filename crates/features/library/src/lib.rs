@@ -7,6 +7,7 @@ pub mod detail;
 pub mod edits;
 pub mod entities;
 pub mod files;
+pub mod filter;
 pub mod graphql;
 pub mod home;
 pub mod hooks;

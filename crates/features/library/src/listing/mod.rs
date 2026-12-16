@@ -18,6 +18,8 @@ pub use sort::{SortKey, fold, initial, sort_title};
 pub use status::{Availability, Status};
 
 use crate::entities::media_items;
+use crate::filter::ItemPredicate;
+use crate::hooks::SectionClaims;
 use crate::hooks::{ActiveDownloads, ItemKey};
 use crate::{Library, LibraryError};
 use query::{FileFacts, SeriesFacts};
@@ -63,10 +65,17 @@ impl Quality {
     }
 }
 
-/// What to list. Build with [`ListingQuery::new`] and set fields.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What to list. Build with [`ListingQuery::new`] (or
+/// [`ListingQuery::section`]) and set fields.
+#[derive(Debug, Clone, PartialEq)]
 pub struct ListingQuery {
-    pub kind: MediaKind,
+    /// `None` lists movies and shows together (a section page).
+    pub kind: Option<MediaKind>,
+    /// A section's own rules (Elixir's `:base_query` on `/sections/:id`).
+    /// When set, the viewer's exclusive sections claim nothing from this
+    /// listing; when `None`, the `SectionExclusions` hook's claims are
+    /// dropped (the built-in `/movies` and `/tv` pages).
+    pub section: Option<ItemPredicate>,
     /// Search text; empty means no search.
     pub q: String,
     pub library_path_id: Option<Uuid>,
@@ -85,7 +94,8 @@ impl ListingQuery {
 
     pub fn new(kind: MediaKind) -> ListingQuery {
         ListingQuery {
-            kind,
+            kind: Some(kind),
+            section: None,
             q: String::new(),
             library_path_id: None,
             progress: None,
@@ -94,6 +104,15 @@ impl ListingQuery {
             sort: SortKey::TitleAsc,
             offset: 0,
             limit: Self::DEFAULT_LIMIT,
+        }
+    }
+
+    /// A section page: movies and shows matching `rules`.
+    pub fn section(rules: ItemPredicate) -> ListingQuery {
+        ListingQuery {
+            kind: None,
+            section: Some(rules),
+            ..ListingQuery::new(MediaKind::Movie)
         }
     }
 }
@@ -220,7 +239,12 @@ impl Library {
         q: ListingQuery,
     ) -> Result<ListingPage, LibraryError> {
         let today = p.today(self.clock.now());
-        let filter = query::item_filter(p, &q);
+        let claims = if q.section.is_none() {
+            self.section_claims(p).await?
+        } else {
+            SectionClaims::default()
+        };
+        let filter = query::item_filter(self.db.backend(), p, &q, &claims);
         let items = query::items(&self.db, filter.clone()).await?;
         if items.is_empty() {
             return Ok(ListingPage::default());
@@ -304,11 +328,23 @@ impl Library {
 
     /// Movies and shows `p` can see (Elixir `count_movies/2` and
     /// `count_tv_shows/2`), under the same restriction as the listing.
+    /// Items the viewer's exclusive sections claim are left out, as on the
+    /// pages (Elixir's sidebar counts with `exclude_opts/1`).
     pub async fn counts(&self, p: &Principal) -> Result<LibraryCounts, LibraryError> {
+        let claims = self.section_claims(p).await?;
         Ok(LibraryCounts {
-            movies: query::count(&self.db, p, MediaKind::Movie).await?,
-            tv_shows: query::count(&self.db, p, MediaKind::TvShow).await?,
+            movies: query::count(&self.db, p, MediaKind::Movie, &claims).await?,
+            tv_shows: query::count(&self.db, p, MediaKind::TvShow, &claims).await?,
         })
+    }
+
+    /// What `p`'s exclusive sections claim from the built-in listings
+    /// (nothing without the `SectionExclusions` hook).
+    pub async fn section_claims(&self, p: &Principal) -> Result<SectionClaims, LibraryError> {
+        match &self.sections {
+            Some(hook) => hook.claims(p).await.map_err(LibraryError::Sections),
+            None => Ok(SectionClaims::default()),
+        }
     }
 
     /// `put_progress/2`: only for rows about to render, keyed by the item
