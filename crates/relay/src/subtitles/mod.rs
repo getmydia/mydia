@@ -8,8 +8,10 @@
 //! []}`) is kept for an hour. An upstream anomaly is therefore a 500 here,
 //! never an empty 200. `download-url` and `download` are never cached.
 //!
-//! Deviation: an `id` path segment with a malformed percent escape is an
-//! invalid id (400 `Invalid subtitle id`); Plug raises a 400 of its own.
+//! An `id` path segment with a malformed percent escape is an invalid id
+//! (400 `Invalid subtitle id`). Elixir's `URI.decode/1` keeps such an escape
+//! as is (Plug 1.20.4 no longer raises on it), and `%` is never part of a
+//! valid file id, so the pinned relay answers the same 400.
 
 pub mod archive;
 pub mod client;
@@ -17,7 +19,7 @@ pub mod file_id;
 pub mod handler;
 
 use axum::Router;
-use axum::extract::{RawPathParams, Request, State};
+use axum::extract::{Request, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE, HOST, RETRY_AFTER};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::Response;
@@ -48,13 +50,8 @@ async fn search(State(state): State<AppState>, req: Request) -> Response {
     subtitles_response(&state, result)
 }
 
-async fn download_url(
-    State(state): State<AppState>,
-    params: RawPathParams,
-    uri: Uri,
-    headers: HeaderMap,
-) -> Response {
-    let id = path_id(&params);
+async fn download_url(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
+    let id = path_id(&uri);
     let base = relay_base_url(&state, &uri, &headers);
     let result = match id {
         Some(id) => handler::get_download_url(&id, &base),
@@ -63,8 +60,8 @@ async fn download_url(
     subtitles_response(&state, result)
 }
 
-async fn download(State(state): State<AppState>, params: RawPathParams) -> Response {
-    let result = match path_id(&params) {
+async fn download(State(state): State<AppState>, uri: Uri) -> Response {
+    let result = match path_id(&uri) {
         Some(id) => handler::download(&state, &id).await,
         None => Err(SubtitleError::InvalidFileId),
     };
@@ -235,10 +232,12 @@ fn reason_text(reason: &SubtitleError) -> String {
     }
 }
 
-/// The `:id` path parameter, percent-decoded as Plug decodes path segments;
-/// `None` for a malformed escape.
-fn path_id(params: &RawPathParams) -> Option<Vec<u8>> {
-    let (_, raw) = params.iter().next()?;
+/// The `:id` path parameter (the last segment of the normalized path, still
+/// escaped), percent-decoded once as Plug decodes path segments, to bytes
+/// that need not be UTF-8; `None` for a malformed escape. axum's
+/// `RawPathParams` would decode it already and refuse a non-UTF-8 result.
+fn path_id(uri: &Uri) -> Option<Vec<u8>> {
+    let raw = uri.path().rsplit('/').next()?;
     percent_decode(raw)
 }
 

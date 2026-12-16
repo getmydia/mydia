@@ -513,8 +513,9 @@ fn list_of<T>(
     }
 }
 
-/// `URI.decode/1` of a path segment. Deviation: a malformed escape is kept
-/// as is (Elixir's router raises a 400 on it, for every route).
+/// `URI.decode/1` of a path segment: a malformed escape is kept as is, as
+/// Elixir 1.18's `URI.decode/1` keeps it (Plug 1.20.4's
+/// `Plug.Router.Utils.decode_path_info!/1` no longer turns it into a 400).
 fn uri_decode(segment: &str) -> String {
     let bytes = segment.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

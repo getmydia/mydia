@@ -1171,3 +1171,46 @@ async fn search_metrics_count_ok_and_error() {
     assert!(metrics.contains(r#"metadata_relay_requests_total{service="subdl",status="ok"} 1"#));
     assert!(metrics.contains(r#"metadata_relay_requests_total{service="subdl",status="error"} 1"#));
 }
+
+#[tokio::test]
+async fn an_id_with_a_malformed_escape_is_an_invalid_id() {
+    // Pinned relay (Bandit, SUBDL_API_KEY set): `URI.decode/1` keeps the
+    // escape, and the id does not decode, for both routes and `%ff` too.
+    let relay = relay().await;
+    for path in [
+        "/api/v1/subtitles/download/%zz",
+        "/api/v1/subtitles/download/a%2",
+        "/api/v1/subtitles/download/%ff",
+        "/api/v1/subtitles/download-url/%zz",
+    ] {
+        let resp = relay.get(path).await;
+        assert_eq!(resp.status, 400, "{path}");
+        assert_eq!(resp.text(), r#"{"error":"Invalid subtitle id"}"#, "{path}");
+    }
+    assert!(relay.upstream.requests().is_empty());
+}
+
+#[tokio::test]
+async fn an_id_is_percent_decoded_once() {
+    // One `URI.decode/1`: `%2541` is `%41`, not `A`, so a valid id with its
+    // first character written that way is no longer valid.
+    let relay = relay().await;
+    let id = file_id::encode("/subtitle/3602674-8520054.zip");
+    let ok = relay
+        .get(&format!("/api/v1/subtitles/download-url/{id}"))
+        .await;
+    assert_eq!(ok.status, 200, "{}", ok.text());
+    let first = id.as_bytes()[0];
+    let escaped = format!("%25{first:02X}{}", &id[1..]);
+    let resp = relay
+        .get(&format!("/api/v1/subtitles/download-url/{escaped}"))
+        .await;
+    assert_eq!(resp.status, 400);
+    assert_eq!(resp.text(), r#"{"error":"Invalid subtitle id"}"#);
+    // A single escape of the same character decodes to the valid id.
+    let once = format!("%{first:02X}{}", &id[1..]);
+    let resp = relay
+        .get(&format!("/api/v1/subtitles/download-url/{once}"))
+        .await;
+    assert_eq!(resp.status, 200);
+}

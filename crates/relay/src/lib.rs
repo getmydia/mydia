@@ -105,7 +105,8 @@ pub fn register_jobs(state: &AppState, jobs: &mut Jobs) {
     // Area jobs (Tasks 18, 21): `<area>::register_jobs(state, jobs)`.
 }
 
-/// Serves `app` on `listener` until `shutdown` resolves, then stops accepting
+/// Serves `app` on `listener` behind Bandit's request checks
+/// ([`ops::bandit`]) until `shutdown` resolves, then stops accepting
 /// connections and lets in-flight requests finish for at most `drain`.
 pub async fn serve(
     listener: TcpListener,
@@ -115,6 +116,8 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     let signalled = Arc::new(Notify::new());
     let notify = Arc::clone(&signalled);
+    // Bandit's refusals come before anything the endpoint does.
+    let app = app.layer(from_fn(ops::bandit::request_checks));
     let server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

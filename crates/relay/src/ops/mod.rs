@@ -1,7 +1,8 @@
-//! Operational routes and the HTTP middleware every area shares: the endpoint
-//! stack ([`middleware`]), bodies ([`body`]), caller identity
+//! Operational routes and the HTTP middleware every area shares: the HTTP
+//! server's own refusals ([`bandit`]), the endpoint stack ([`middleware`]), bodies ([`body`]), caller identity
 //! ([`client_ip`], [`trusted_proxy`]), [`rate_limit`] and [`metrics`].
 
+pub mod bandit;
 pub mod body;
 pub mod client_ip;
 pub mod metrics;

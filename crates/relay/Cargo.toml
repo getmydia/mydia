@@ -22,6 +22,7 @@ bytes.workspace = true
 chrono.workspace = true
 flate2.workspace = true
 http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["http1"] }
 lettre = { workspace = true, features = ["smtp-transport", "builder", "tokio1", "tokio1-rustls", "ring", "rustls-native-certs"] }
 ipnet.workspace = true
 mydia-core = { path = "../kernel/core" }
