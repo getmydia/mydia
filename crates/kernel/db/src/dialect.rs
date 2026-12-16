@@ -1,7 +1,7 @@
 //! Backend-specific SQL fragments. Slices never write backend-specific SQL;
 //! they call these helpers with the [`Backend`] of their [`crate::Db`].
 
-use sea_orm::sea_query::{Expr, SimpleExpr};
+use sea_orm::sea_query::{Expr, LockBehavior, LockType, SelectStatement, SimpleExpr};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, Value};
 
 use crate::Backend;
@@ -51,6 +51,104 @@ pub async fn lock_table_for_insert<C: ConnectionTrait>(conn: &C, table: &str) ->
         }
         _ => Ok(()),
     }
+}
+
+/// Serializes callers that pass the same `key` for the rest of the current
+/// transaction (the jobs kernel's unique insert: "look for a duplicate, then
+/// insert" must not race). Call it inside [`crate::Db::write_txn`] or a
+/// caller's transaction; outside one it protects nothing on Postgres.
+///
+/// - SQLite: nothing to do. `write_txn` opens with `BEGIN IMMEDIATE`, which
+///   already holds the database write lock until commit.
+/// - Postgres: `SELECT pg_advisory_xact_lock($1)`, which waits for another
+///   holder of the same key to commit or roll back. (Oban's Basic engine
+///   uses `pg_try_advisory_xact_lock` and reports a conflict when the lock is
+///   taken; waiting is stricter and never reports a duplicate that a rolled
+///   back transaction never committed.)
+pub async fn advisory_xact_lock<C: ConnectionTrait>(conn: &C, key: i64) -> Result<(), DbErr> {
+    match conn.get_database_backend() {
+        DbBackend::Postgres => conn
+            .execute_raw(sea_orm::Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                "SELECT pg_advisory_xact_lock($1)",
+                [Value::BigInt(Some(key))],
+            ))
+            .await
+            .map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
+/// Makes a `SELECT` skip rows another transaction has locked and lock the
+/// rows it returns, for a queue fetch (`FOR UPDATE SKIP LOCKED`).
+///
+/// - SQLite: nothing; there is one writer at a time (`BEGIN IMMEDIATE` in
+///   [`crate::Db::write_txn`]), so no other transaction holds row locks.
+/// - Postgres: `FOR UPDATE SKIP LOCKED`.
+pub fn lock_skip_locked(backend: Backend, select: &mut SelectStatement) {
+    if backend == Backend::Postgres {
+        select.lock_with_behavior(LockType::Update, LockBehavior::SkipLocked);
+    }
+}
+
+/// `expr` (a timestamp column or bound timestamp value) in a form that
+/// compares chronologically on `backend`.
+///
+/// - SQLite: `julianday(expr)`. Timestamps are text there, and Elixir
+///   writes both `2026-01-01T00:00:00Z` (column defaults, `utc_datetime`) and
+///   `2026-01-01T00:00:00.123456Z` (`utc_datetime_usec`) into one column, which
+///   do not sort as text (`Z` sorts after `.`). Resolution is about 10 µs.
+/// - Postgres: `expr` unchanged (native `timestamp`).
+pub fn comparable_timestamp(backend: Backend, expr: impl Into<SimpleExpr>) -> SimpleExpr {
+    match backend {
+        Backend::Sqlite => Expr::cust_with_exprs("julianday(?)", [expr.into()]),
+        Backend::Postgres => expr.into(),
+    }
+}
+
+/// Whether the JSON object in `column` contains every top-level key of
+/// `object` with an equal value (`column @> object`), Oban's unique check on
+/// `args` and `meta`. Combine with [`json_contained_by`] for equality.
+///
+/// - SQLite: Oban's Lite engine's `json_contains` fragment: no key of the
+///   object differs in type or value (`json_each`, `json_type`,
+///   `json_extract`). Nested values compare as JSON text.
+/// - Postgres: `column @> $1::jsonb`.
+pub fn json_contains(
+    backend: Backend,
+    column: impl Into<SimpleExpr>,
+    object: &serde_json::Value,
+) -> SimpleExpr {
+    let value = Expr::val(crate::types::JsonMap(object.clone()));
+    match backend {
+        Backend::Sqlite => sqlite_json_contains(column.into(), value),
+        Backend::Postgres => Expr::cust_with_exprs("$1 @> $2", [column.into(), value]),
+    }
+}
+
+/// Whether every top-level key of the JSON object in `column` is in
+/// `object` with an equal value (`column <@ object`). See [`json_contains`].
+pub fn json_contained_by(
+    backend: Backend,
+    column: impl Into<SimpleExpr>,
+    object: &serde_json::Value,
+) -> SimpleExpr {
+    let value = Expr::val(crate::types::JsonMap(object.clone()));
+    match backend {
+        Backend::Sqlite => sqlite_json_contains(value, column.into()),
+        Backend::Postgres => Expr::cust_with_exprs("$1 <@ $2", [column.into(), value]),
+    }
+}
+
+/// `container` holds every top-level key of `object` with the same type and
+/// value (Oban Lite's `json_contains(column, object)`).
+fn sqlite_json_contains(container: SimpleExpr, object: SimpleExpr) -> SimpleExpr {
+    Expr::cust_with_exprs(
+        "NOT EXISTS (SELECT 1 FROM json_each(?) t \
+         WHERE json_type(?, '$.\"' || t.key || '\"') IS NOT t.type \
+         OR json_extract(?, '$.\"' || t.key || '\"') IS NOT t.value)",
+        [object, container.clone(), container],
+    )
 }
 
 /// The size in bytes of the database `db` is connected to.

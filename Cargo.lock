@@ -3244,6 +3244,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "mydia-jobs"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "mydia-config",
+ "mydia-core",
+ "mydia-db",
+ "mydia-events",
+ "rand 0.9.5",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "mydia-library"
 version = "0.1.0"
 dependencies = [

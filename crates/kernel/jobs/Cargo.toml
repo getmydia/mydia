@@ -1,0 +1,29 @@
+[package]
+name = "mydia-jobs"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+mydia-config = { path = "../config" }
+mydia-core = { path = "../core" }
+mydia-db = { path = "../db" }
+mydia-events = { path = "../events" }
+rand.workspace = true
+sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "rt"] }
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+mydia-db = { path = "../db", features = ["harness"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "macros"] }
+
+[lints]
+workspace = true
