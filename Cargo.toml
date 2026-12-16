@@ -53,6 +53,7 @@ async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query", "form"] }
 axum-extra = { version = "0.12", default-features = false, features = ["cookie"] }
 base64 = "0.22"
+blake2 = "0.11"
 bcrypt = "0.19"
 chacha20poly1305 = { version = "0.11", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -64,9 +65,12 @@ jsonwebtoken = { version = "12", default-features = false, features = ["rust_cry
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 p256 = "0.14"
 rand = "0.9"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+ring = "0.17"
 regex = "1"
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 roxmltree = "0.21"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 scraper = "0.29"
 serde_yaml = "0.9"
 sea-orm = { version = "2.0.4", default-features = false, features = [

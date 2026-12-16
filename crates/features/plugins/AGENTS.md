@@ -1,22 +1,46 @@
 # plugins
 
-Feature slice `plugins` (package `mydia-plugins`), mounted at `/api/v1/plugins`. Slice rules: root `AGENTS.md` and spec §3.2.
+Feature slice `plugins` (package `mydia-plugins`), mounted at `/api/v1/plugins` with browser routes at `/plugins/{slug}/app`. Slice rules: root `AGENTS.md` and spec §3.2.
 
 ## What it owns
 
 - Elixir contexts (`[contexts]` in `parity/slices.toml`): `integrations`, `plugins`. Individual modules, jobs, routes and config keys mapped to this slice are listed in `PARITY.toml`.
 - Tables (`table:` entries in `PARITY.toml`), one entity each in `src/entities/`: `plugin_account_links`, `plugin_configs`, `plugin_instances`, `plugin_kv`, `plugin_logs`, `plugin_pending_writes`, `plugin_shelf_dismissals`, `plugin_shelf_items`, `plugin_shelves`, `plugin_sources`, `plugin_write_grants`, `plugin_write_journal`, `user_integrations`.
 
-## Public API
+## Module map
 
-None yet. `PluginsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+- `manifest`, `capabilities`, `event_selection`, `plugin`, `runtime_config`, `settings`: manifest parsing/validation (events catalog, exact-host `net:http`, data namespaces, write surfaces, pages, shelves, settings schema, event field, connection, schedule), effective grants, per-instance event selection, `plugins.*` settings and `PLUGIN_*`/YAML declarations.
+- `service`: lifecycle (`install_entry`/`install_sideload`/`approve`/`revoke`/`remove`/`set_enabled`/`update_settings`/`put_ceilings`), declared-setting/instance/source sync, bundled reconciliation, registry activation/deactivation, artifact resolution, event/schedule/setup/health/fill-shelf invocations, dispatcher subscriber and update detection.
+- `configs`, `instances`, `sources`, `kv`, `logs`, `grants`, `journal`, `account_links`, `connections`, `device_flow`, `endpoints`, `setup`, `page`, `shelves`, `host_functions`: DB-backed services and host-function dispatch.
+- `net_gate`, `signature`, `index`: SSRF gate (exact allowlist/approved endpoints, DNS validation and per-request resolver pinning, redirects disabled, response caps, audit records), minisign verification (legacy + prehashed, real fixture tests), signed catalog/package fetch and integrity.
+- `runtime` + `registry`: `GuestRuntime` engine seam, single-flight locks, host/guest invocation log markers; `UnportedWasmRuntime` is the fail-closed default.
+- `hooks`: `PlatformHooks` seam (`DefaultHooks` uses Accounts/Library/Collections/Requests/Metadata/Streaming/Downloads public APIs; default methods return safe empty/unsupported values for extension and test doubles).
+- `jobs`: `PluginScheduler`, `PluginUpdateCheck`, `PluginLogCleanup`, `ShelfFill`, `Notifier.Delivery` workers and cron entries.
+- `api`, `page_api`, `frame_token`: REST handlers and `/plugins/{slug}/app` transport (`GET`/`POST`/`OPTIONS`, trailing path, frame-token auth, CSP/CORS hardening, raw body pass-through).
 
-## Entities
+## Feature wiring
 
-- Generated with `sea-orm-cli generate entity --entity-format dense` from the baseline schema, then column types replaced by the `mydia_db::types` codecs (UUIDs, timestamps, JSON maps, dates, floats, string arrays) and relations to other slices' tables removed. Keep new columns in the same style.
-- `unique` / `unique_key` attributes appear only where the column set is exactly a plain (not partial, not expression) unique index on both backends; `tests/entities.rs` checks this with `assert_unique_keys_are_indexes`. The generated `find_by_*`/`delete_by_*` helpers are only safe on such keys.
+- `PluginsFeature` implements `mydia_http::Feature`: settings defs, `/api/v1/plugins` routes, OpenAPI, browser routes, `provide` (inserts `Arc<PluginsService>`), `start`/`stop` dispatcher, `after_start` boot sync/activation, workers and cron.
+- `ConfiguredPluginsFeature::new(runtime)` (optionally `.with_hooks`) lets tests/future engine wiring inject a `GuestRuntime`/`PlatformHooks` while keeping the same routes and wiring.
+- Other slices must use `PluginsService`/public helpers or provided hooks, never this slice's entities (spec §3.2 rule 2).
+
+## Settings and declarations
+
+The slice registers `plugins.*` definitions (category `plugins`): `fuel_enabled` (false), `fuel_limit` (10000000000), `memory_limit_bytes` (67108864), `invocation_timeout_ms` (5000), `schedule_timeout_ms` (60000), `setup_timeout_ms` (30000), `pool_size` (4), `store_max_keys` (1000000), `store_max_bytes` (268435456), `page_timeout_ms` (120000), `page_http_timeout_ms` (90000), `index_url` (`https://plugins.mydia.dev/index.json`), `index_public_key` (none), `override_dir` (none, env `PLUGINS_OVERRIDE_DIR`). List-valued declarations read YAML `plugin_instances`, `plugin_settings`, `plugin_sources` and env `PLUGIN_<SLUG>_<N>_*`, `PLUGIN_<N>_SLUG`/`PLUGIN_<N>_SETTINGS`, `PLUGINS_SOURCE_<N>_URL`/`_PUBLIC_KEY`.
+
+## Deliberate approximations
+
+- `SIMPLIFIED(plugins)`: the wasmtime wasip2 component host is not ported yet. `GuestRuntime`/`PluginRuntime` (single-flight, log markers, contract gating, fail-closed startup) and host-function dispatch (`host_functions`) are implemented, and a test double exercises lifecycle/page/fill paths, but the default `UnportedWasmRuntime` returns `CompileFailed`/`InstantiateFailed` for real guest components. No real guest security boundary is claimed.
+- `SIMPLIFIED(plugins)`: a page write and its journal row are not one cross-slice DB transaction (other slices' service APIs do not accept our transaction); journal failure returns an error after the write executed.
+- `SIMPLIFIED(plugins)`: page-session credential fingerprint uses the account's `updated_at`/auth flags (Accounts exposes no password-hash fingerprint); frame tokens are single-host signed and short-lived. `data-list` pagination for `media_item`/`library_item`/`playback_progress`, `watch_history`, `report_sync_run`, and `media:add` are hook seams whose default implementation returns unsupported; `DefaultHooks` implements available public APIs.
+- Bundled plugins scan `MYDIA_BUNDLED_PLUGINS_DIR` or `priv/plugins` when present; no bundled manifests ship in this repo yet.
+- `config:plugin_instances.legacy_source` (deprecated Plex `MEDIA_SERVER_*` translation) is still `todo`.
 
 ## Tests and ledger
 
-- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-plugins`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
-- `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
+- Unit tests in modules (`manifest`, `capabilities`, `event_selection`, `plugin`, `runtime_config`, `settings`, `net_gate`, `signature`, `index`, `logs`, `device_flow`, `jobs`).
+- `tests/entities.rs`: owned tables round-trip on SQLite and Postgres when `MYDIA_TEST_POSTGRES_URL` is set.
+- `tests/platform.rs`: service tests with runtime/hook doubles — sideload lifecycle + grant recomputation, KV quotas/prefix sweeps, logs, grants/pending/journal undo, watch-state undo, shelves fill/verify/rate/stale, account links/credential redaction, declaration sync from YAML+env, update origin detection.
+- `crates/server/tests/plugins_api.rs`: route auth, lifecycle, settings/ceilings, instances, logs, sources CRUD, OpenAPI shape/ids, page-session, frame-token page GET/POST/OPTIONS (root + wildcard), payload identity/query/body/config, CORS/CSP hardening.
+- `PARITY.toml`: ledger. Pages remain `todo` for the SPA wave; jobs that are implemented but not exercised end-to-end stay `ported` with notes.
+- Run scoped checks: `cargo test -p mydia-plugins`, `cargo test -p mydia-server --test plugins_api`, `cargo test -p mydia-server --test library_paths_api every_operation_has_a_unique_operation_id`, `cargo clippy -p mydia-plugins --all-targets -- -D warnings`.

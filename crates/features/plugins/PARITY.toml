@@ -6,216 +6,365 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:plugin_instances.enabled"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
 
 [[entry]]
 id = "config:plugin_instances.legacy_source"
 status = "todo"
+notes = "The PluginInstanceDecl.legacy_source field is carried, but translating deprecated Plex MEDIA_SERVER_<N>_* / media_servers: declarations into plugin instances is not ported."
 
 [[entry]]
 id = "config:plugin_instances.name"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
 
 [[entry]]
 id = "config:plugin_instances.plugin"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+  "mydia-plugins::runtime_config::tests::instance_slug_validation_matches_elixir",
+]
 
 [[entry]]
 id = "config:plugin_instances.settings"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
 
 [[entry]]
 id = "config:plugin_settings.settings"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
 
 [[entry]]
 id = "config:plugin_settings.slug"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
 
 [[entry]]
 id = "config:plugin_sources.public_key"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+  "mydia-plugins::signature::tests::verifies_real_minisign_legacy_and_prehashed_fixtures",
+]
 
 [[entry]]
 id = "config:plugin_sources.url"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::declared_settings_instances_and_sources_sync_from_yaml_and_env",
+]
 
 [[entry]]
 id = "config:plugins.fuel_enabled"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::platform::kv_store_enforces_quotas_and_link_prefix_sweep",
+]
 
 [[entry]]
 id = "config:plugins.fuel_limit"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.index_public_key"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::index::tests::official_source_uses_compiled_key_and_override",
+]
 
 [[entry]]
 id = "config:plugins.index_url"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::index::tests::official_source_uses_compiled_key_and_override",
+]
 
 [[entry]]
 id = "config:plugins.invocation_timeout_ms"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.memory_limit_bytes"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.override_dir"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.page_http_timeout_ms"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.page_timeout_ms"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.pool_size"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.schedule_timeout_ms"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.setup_timeout_ms"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+]
 
 [[entry]]
 id = "config:plugins.store_max_bytes"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::platform::kv_store_enforces_quotas_and_link_prefix_sweep",
+]
 
 [[entry]]
 id = "config:plugins.store_max_keys"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::settings::tests::defs_cover_elixir_plugins_settings_with_defaults_and_category",
+  "mydia-plugins::platform::kv_store_enforces_quotas_and_link_prefix_sweep",
+]
 
 [[entry]]
 id = "cron:* * * * * Mydia.Jobs.PluginScheduler"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir",
+]
 
 [[entry]]
 id = "cron:0 7 * * * Mydia.Jobs.PluginUpdateCheck"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir",
+]
 
 [[entry]]
 id = "cron:30 4 * * * Mydia.Jobs.PluginLogCleanup"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::jobs::tests::worker_defs_and_cron_match_elixir",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.PluginLogCleanup"
-status = "todo"
+status = "ported"
+notes = "Worker and cron implemented; prune logic verified by mydia-plugins::platform::logs_recent_query_and_prune. The Oban worker execution path itself is not exercised by a test, and Postgres was not run (MYDIA_TEST_POSTGRES_URL unset)."
 
 [[entry]]
 id = "job:Mydia.Jobs.PluginScheduler"
-status = "todo"
+status = "ported"
+notes = "Worker, unique options, cron and scheduler_tick/effective_interval implemented; tick against a live guest pool is not tested because the wasmtime engine is not ported (SIMPLIFIED(plugins))."
 
 [[entry]]
 id = "job:Mydia.Jobs.PluginUpdateCheck"
-status = "todo"
+status = "ported"
+notes = "Worker and cron implemented; detect_updates is unit tested, but the networked check_for_updates worker path is not exercised by a test."
 
 [[entry]]
 id = "job:Mydia.Jobs.ShelfFill"
-status = "todo"
+status = "ported"
+notes = "Worker and fill pipeline implemented; service fill/verifier/storage is verified by mydia-plugins::platform::shelves_fill_verify_rate_add_and_stale_refresh. The Oban worker wrapper/enqueue path itself is not exercised."
 
 [[entry]]
 id = "job:Mydia.Plugins.Notifier.Delivery"
-status = "todo"
+status = "ported"
+notes = "Worker implemented (durable delivery payload with config.webhook_url, cancellation for missing instance/config); not exercised by a test. The default build uses UnportedWasmRuntime, so delivery fails closed until a wasmtime backend is wired."
 
 [[entry]]
 id = "page:/admin/plugins"
 status = "todo"
+notes = "SPA page in a later wave; backend admin REST routes under /api/v1/plugins are implemented."
 
 [[entry]]
 id = "page:/integrations"
 status = "todo"
+notes = "SPA page in a later wave; backend Integrations REST routes (connectable/connect/poll/disconnect/grants/account-links) are implemented."
 
 [[entry]]
 id = "page:/plugins/:slug"
 status = "todo"
+notes = "SPA plugin page host in a later wave; page-session token API and /plugins/:slug/app transport routes are implemented."
 
 [[entry]]
 id = "page:/plugins/:slug/activity"
 status = "todo"
+notes = "SPA page in a later wave; journal and logs REST routes are implemented."
 
 [[entry]]
 id = "route:GET /plugins/:slug/app"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
 
 [[entry]]
 id = "route:GET /plugins/:slug/app/*path"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
 
 [[entry]]
 id = "route:OPTIONS /plugins/:slug/app"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
 
 [[entry]]
 id = "route:OPTIONS /plugins/:slug/app/*path"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
 
 [[entry]]
 id = "route:POST /plugins/:slug/app"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
 
 [[entry]]
 id = "route:POST /plugins/:slug/app/*path"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-server::plugins_api::plugin_page_route_frame_token_payload_cors_and_csp",
+]
 
 [[entry]]
 id = "table:plugin_account_links"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_configs"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_instances"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_kv"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_logs"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_pending_writes"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_shelf_dismissals"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_shelf_items"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_shelves"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_sources"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_write_grants"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:plugin_write_journal"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
 
 [[entry]]
 id = "table:user_integrations"
-status = "todo"
+status = "verified"
+evidence = [
+  "mydia-plugins::entities::entities_load_from_baseline",
+]
