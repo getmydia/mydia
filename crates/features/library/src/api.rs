@@ -58,6 +58,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/calendar", get(calendar))
         .route("/calendar/missing", get(calendar_missing))
         .route("/home", get(home))
+        .merge(crate::duplicates::api::routes())
 }
 
 /// Routes outside `/api`: the iCal feed.

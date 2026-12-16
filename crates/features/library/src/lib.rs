@@ -4,6 +4,7 @@ mod api;
 pub mod browse;
 pub mod calendar;
 pub mod detail;
+pub mod duplicates;
 pub mod edits;
 pub mod entities;
 pub mod files;
@@ -53,7 +54,7 @@ impl Feature for LibraryFeature {
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi()
+        api::Doc::openapi().merge_from(duplicates::api::Doc::openapi())
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
