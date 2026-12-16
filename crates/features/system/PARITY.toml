@@ -6,11 +6,19 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "cron:0 2 * * 0 Mydia.Jobs.EventCleanup"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::jobs::event_cleanup_deletes_events_older_than_90_days",
+]
 
 [[entry]]
 id = "cron:0 6 * * 1 Mydia.Jobs.UpdateCheck"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::jobs::update_check_schedules_spread_and_fetches_latest",
+]
 
 [[entry]]
 id = "gql:Query.serverCompatibility"
@@ -59,11 +67,23 @@ evidence = [
 
 [[entry]]
 id = "job:Mydia.Jobs.EventCleanup"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::jobs::event_cleanup_deletes_events_older_than_90_days",
+]
+notes = "Deletes events older than 90 days (queue: maintenance, max_attempts: 3)."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpdateCheck"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-system::jobs::system_registers_workers_and_cron_schedules",
+    "mydia-system::jobs::update_check_schedules_spread_and_fetches_latest",
+    "mydia-system::jobs::update_check_reuses_adopted_install_id_from_config_settings",
+    "mydia-system::jobs::update_check_enqueue_after_boot_schedules_job",
+]
+notes = "SIMPLIFIED: reads update_check.install_id from config_settings via Config::overlay_rows for adopted Elixir databases, but persists newly generated install_id values in error_tracker_meta rather than config_settings (owned by settings); a full port needs a settings write hook or kernel helper. Schedules the boot check (601..3600s) in after_start, weekly cron spreads within 24h, posts {install_id, version, arch, db} to METADATA_RELAY_URL/update-check, enforces https:// release URLs, and caches newer releases in UpdateCheckSlot."
 
 [[entry]]
 id = "page:/activity"
@@ -87,7 +107,12 @@ notes = "Active HLS sessions (title, user, mode, plan, progress), the queued and
 
 [[entry]]
 id = "page:/admin/jobs"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-system::jobs_admin::jobs_routes_require_admin_auth",
+    "mydia-system::jobs_admin::jobs_list_filters_counts_and_actions_on_both_backends",
+]
+notes = "Admin REST API at /api/v1/system/jobs (list with worker/state filters, queue_counts, executing, worker stats, detail, retry, cancel, discard) is implemented. Missing: the SPA /admin/jobs page (web/) and cross-slice manual trigger list of every feature's cron jobs."
 
 [[entry]]
 id = "page:/admin/status"
@@ -100,11 +125,21 @@ notes = "No Elixir version stat, and no admin hub tab strip (#admin-page-tabs / 
 
 [[entry]]
 id = "page:/changelog"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-system::changelog::changelog_lists_bundled_entries_and_unseen_flag",
+]
+notes = "SIMPLIFIED: renders bundled release notes (44 entries from priv/changelog/*.md) via a safe lightweight markdown-to-HTML subset and evaluates unseen against an optional ?since= query parameter on GET /api/v1/system/changelog instead of reading/updating user.last_seen_changelog_version; a full port adds the /changelog SPA page (web/) and user last-seen persistence in accounts."
 
 [[entry]]
 id = "route:FORWARD /admin/errors"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-system::browser::admin_transcodes_and_errors_redirect_by_role",
+    "mydia-system::errors::errors_require_admin_auth",
+    "mydia-system::errors::error_tracker_lifecycle_on_both_backends",
+]
+notes = "SIMPLIFIED: /admin/errors and /admin/errors/* redirect admins to /admin/status (non-admins to /, anonymous to /auth/login) while error-tracker list/detail/resolve/unresolve/mute/unmute/delete are served at /api/v1/system/errors; a full port serves an ErrorTracker dashboard/SPA page at /admin/errors."
 
 [[entry]]
 id = "route:GET /admin"
@@ -115,7 +150,10 @@ evidence = [
 
 [[entry]]
 id = "route:GET /admin/transcodes"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::browser::admin_transcodes_and_errors_redirect_by_role",
+]
 
 [[entry]]
 id = "route:GET /health"
@@ -127,19 +165,36 @@ evidence = [
 
 [[entry]]
 id = "route:GET /metrics"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-system::browser::metrics_disabled_returns_404",
+    "mydia-system::browser::metrics_enabled_exports_prometheus_text_on_both_backends",
+]
+notes = "SIMPLIFIED: serves mydia_uptime_seconds, mydia_build_info, mydia_vm_memory_bytes (VmRSS as kind=total), and mydia_oban_jobs (zero-filled across all 16 queues and 4 pending states) in Prometheus 0.0.4 text format when MYDIA_METRICS_ENABLED is truthy (and not MYDIA_CLI_MODE=true), returning 404 otherwise; HTTP, library, downloads, streaming, and indexer metrics require a shared kernel metrics registry or cross-slice hooks."
 
 [[entry]]
 id = "table:error_tracker_errors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::entities::entities_load_from_baseline",
+    "mydia-system::errors::error_tracker_lifecycle_on_both_backends",
+]
 
 [[entry]]
 id = "table:error_tracker_meta"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::entities::entities_load_from_baseline",
+    "mydia-system::jobs::update_check_schedules_spread_and_fetches_latest",
+]
 
 [[entry]]
 id = "table:error_tracker_occurrences"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::entities::entities_load_from_baseline",
+    "mydia-system::errors::error_tracker_lifecycle_on_both_backends",
+]
 
 [[entry]]
 id = "table:events"
