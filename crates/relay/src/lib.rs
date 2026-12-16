@@ -93,7 +93,8 @@ pub fn register_jobs(state: &AppState, jobs: &mut Jobs) {
         },
     );
     proxy::tvdb::register_jobs(state, jobs);
-    // Area jobs (Tasks 15, 16, 18, 21): `<area>::register_jobs(state, jobs)`.
+    player_logs::sweeper::register_jobs(state, jobs);
+    // Area jobs (Tasks 18, 21): `<area>::register_jobs(state, jobs)`.
 }
 
 /// Serves `app` on `listener` until `shutdown` resolves, then stops accepting

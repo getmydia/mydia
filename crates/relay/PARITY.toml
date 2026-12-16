@@ -18,7 +18,17 @@ evidence = [
 
 [[entry]]
 id = "job:player_logs_sweeper"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::player_logs_query::register_jobs_schedules_the_player_logs_sweeper",
+    "mydia-relay::player_logs_query::sweep_test__deletes_stream_chunks_older_than_14_days_with_their_files",
+    "mydia-relay::player_logs_query::sweep_test__keeps_a_reports_chunks_past_14_days_and_deletes_the_report_after_90",
+    "mydia-relay::player_logs_query::sweep_test__deletes_a_device_idle_for_90_days_once_it_has_no_chunks",
+    "mydia-relay::player_logs_query::sweep_test__removes_files_with_no_index_row_once_they_are_an_hour_old",
+    "mydia-relay::player_logs_query::sweep_removes_a_stale_tmp_file_but_not_a_fresh_one",
+    "mydia-relay::player_logs_query::sweep_test__the_cap_evicts_the_oldest_stream_chunks_before_any_report_chunk",
+    "mydia-relay::player_logs_query::sweep_test__orphan_removal_is_capped_per_sweep_converging_to_zero_across_repeated_sweeps",
+]
 
 [[entry]]
 id = "job:releases_poller"

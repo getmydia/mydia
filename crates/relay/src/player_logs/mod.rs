@@ -8,8 +8,10 @@
 
 pub mod handler;
 pub mod ingest;
+pub mod query;
 pub mod report_budget;
 pub mod store;
+pub mod sweeper;
 
 use std::sync::Arc;
 
