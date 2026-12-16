@@ -8,6 +8,7 @@ import { CalendarPage } from "./CalendarPage";
 import { type CalendarSearch, rawCalendarSearch } from "./calendarParams";
 import { DetailPage } from "./DetailPage";
 import { HomePage } from "./HomePage";
+import { ImportPage } from "./ImportPage";
 import { ListingPage } from "./ListingPage";
 import { type ListingKind, parseParams, restoreSearch, toSearch } from "./listingParams";
 
@@ -36,6 +37,18 @@ function listingRoute(parent: AnyRoute, kind: ListingKind, path: "/movies" | "/t
 /** Library pages; registered under the authenticated shell. */
 export const libraryRoutes = (parent: AnyRoute) => [
   createRoute({ getParentRoute: () => parent, path: "/", component: HomePage }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/import",
+    component: ImportPage,
+  }),
+  createRoute({
+    getParentRoute: () => parent,
+    path: "/review",
+    beforeLoad: () => {
+      throw redirect({ to: "/import" });
+    },
+  }),
   createRoute({
     getParentRoute: () => parent,
     path: "/calendar",
