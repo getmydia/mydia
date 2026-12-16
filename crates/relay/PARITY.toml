@@ -133,43 +133,106 @@ evidence = [
 
 [[entry]]
 id = "route:GET /music/artist/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__artist_asks_for_url_rels_genres_and_release_groups",
+    "mydia-relay::music_openlibrary::music__detail_routes_ignore_caller_params",
+    "mydia-relay::music_openlibrary::music__upstream_error_status_and_body_are_passed_through",
+    "mydia-relay::music_openlibrary::music__upstream_2xx_is_answered_200",
+    "mydia-relay::music_openlibrary::music__non_json_error_body_is_a_json_string_and_empty_is_empty_string",
+    "mydia-relay::music_openlibrary::music__invalid_json_with_json_content_type_is_a_500_with_the_decode_error",
+    "mydia-relay::music_openlibrary::music__unreachable_upstream_is_a_500_with_the_transport_error",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /music/cover/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__cover_serves_the_500px_front_image_as_jpeg",
+    "mydia-relay::music_openlibrary::music__cover_falls_back_to_the_full_size_front_on_404",
+    "mydia-relay::music_openlibrary::music__cover_404_on_both_sizes_is_not_found",
+    "mydia-relay::music_openlibrary::music__cover_other_upstream_status_is_upstream_error_without_fallback",
+    "mydia-relay::music_openlibrary::music__cover_unreachable_upstream_is_a_500_with_the_inspected_reason",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /music/recording/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__recording_asks_for_releases_credits_and_genres",
+    "mydia-relay::music_openlibrary::music__non_json_error_body_is_a_json_string_and_empty_is_empty_string",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /music/release-group/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__release_group_asks_for_releases_credits_and_genres",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /music/release/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__release_asks_for_recordings_credits_labels_groups_and_genres",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /music/search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__search_builds_musicbrainz_query",
+    "mydia-relay::music_openlibrary::music__search_uses_the_type_as_the_path",
+    "mydia-relay::music_openlibrary::music__search_without_query_or_type_is_a_400",
+    "mydia-relay::music_openlibrary::music__search_with_empty_values_still_asks_upstream",
+    "mydia-relay::music_openlibrary::music__search_with_a_nested_param_is_a_500",
+    "mydia-relay::music_openlibrary::music__search_upstream_error_is_passed_through",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /openlibrary/authors/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__authors_asks_the_author_json_without_a_query",
+    "mydia-relay::music_openlibrary::openlibrary__non_json_body_is_a_json_string",
+    "mydia-relay::music_openlibrary::openlibrary__unreachable_upstream_is_a_500_with_the_transport_error",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /openlibrary/isbn/:isbn"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__isbn_asks_the_books_api",
+    "mydia-relay::music_openlibrary::openlibrary__isbn_escapes_the_value_in_the_query",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /openlibrary/search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__search_forwards_every_caller_param_sorted_by_key",
+    "mydia-relay::music_openlibrary::openlibrary__search_without_params_keeps_the_empty_query_mark",
+    "mydia-relay::music_openlibrary::openlibrary__search_with_a_nested_param_is_a_500",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /openlibrary/works/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__works_asks_the_work_json_without_a_query",
+    "mydia-relay::music_openlibrary::openlibrary__upstream_error_status_and_body_are_passed_through",
+    "mydia-relay::music_openlibrary::openlibrary__invalid_json_with_json_content_type_is_a_500",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
 
 [[entry]]
 id = "route:GET /pairing/claim/:code"
