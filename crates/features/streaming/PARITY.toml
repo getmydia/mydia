@@ -522,7 +522,7 @@ evidence = [
     "mydia-streaming::direct::missing_file_on_disk_is_404",
     "mydia-streaming::direct::s3_backed_file_is_404_with_message",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. Missing: `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/episode/:id"
@@ -531,7 +531,7 @@ evidence = [
     "mydia-streaming::direct::movie_ref_streams_best_version",
     "mydia-streaming::direct::restricted_user_stream_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. Missing: `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/file/:id"
@@ -540,7 +540,7 @@ evidence = [
     "mydia-streaming::direct::stream_file_range_206",
     "mydia-streaming::direct::restricted_user_stream_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. Missing: `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/movie/:id"
@@ -550,7 +550,7 @@ evidence = [
     "mydia-streaming::direct::restricted_user_stream_is_404",
     "mydia-streaming::direct::missing_file_on_disk_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. Missing: `REMUX` (Task 12) and `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). Missing: `HLS_COPY`/`TRANSCODE` (Task 16) answer 501, on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /player"

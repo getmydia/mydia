@@ -6,8 +6,8 @@
 //!   (`StreamController`, [`StreamUser`]: a session, bearer, API key or a
 //!   media token with `stream`). With `DIRECT_PLAY` the file is served ranged
 //!   (`x-streaming-mode: direct`) and the viewer's direct play session is
-//!   refreshed. `REMUX`, `HLS_COPY` and `TRANSCODE` answer 501 until remux
-//!   and HLS land. No `strategy`, or an unknown one, auto-detects with
+//!   refreshed. `REMUX` streams fragmented MP4 (chunked, no ranges); `HLS_COPY` and
+//!   `TRANSCODE` answer 501 until HLS lands. No `strategy`, or an unknown one, auto-detects with
 //!   [`compat::decide`] against the `X-Mydia-Device-Profile` header, then
 //!   takes one of the above.
 //! - `GET /api/v1/stream/{content_type}/{id}/candidates` (same auth): the
@@ -22,6 +22,8 @@
     reason = "the `utoipa::path` expansion qualifies the `params` type"
 )]
 
+use std::sync::Arc;
+
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -34,6 +36,7 @@ use mydia_http::auth::{Authenticator, CurrentUser};
 use mydia_http::media_auth::{MediaUser, StreamUser};
 use mydia_http::{ApiError, AppState};
 use mydia_library::{FileRef, Library, LibraryError, PlayableFile};
+use mydia_media::Tools;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
@@ -41,7 +44,9 @@ use uuid::Uuid;
 use crate::candidates::{self, Candidate, ResolveError, StreamingMetadata};
 use crate::compat::{self, Decision};
 use crate::direct::{self, DirectSessions};
+use crate::hls::audio;
 use crate::profile::DeviceProfile;
+use crate::remux;
 use crate::stream_link::{self, StreamLink};
 
 /// Routes under `/api/v1/streaming`.
@@ -166,6 +171,9 @@ async fn stream(
         // None or unknown: `route_with_auto_detection/3`.
         _ => auto_detect(&file, headers),
     };
+    if strategy == "REMUX" {
+        return remux(state, p, &file, method).await;
+    }
     if strategy != "DIRECT_PLAY" {
         return direct::error(
             StatusCode::NOT_IMPLEMENTED,
@@ -180,6 +188,105 @@ async fn stream(
         tracing::warn!("no direct play session tracker registered");
     }
     direct::send_ranged(&path, method, headers, HeaderMap::new()).await
+}
+
+/// `REMUX`: chunked fragmented MP4 from ffmpeg, no ranges
+/// (`StreamController.stream_file_remux/3`). HEAD answers the headers only,
+/// without starting ffmpeg. The viewer's `remux` session row is refreshed
+/// with an access re-check every 30 s; losing access ends the response.
+async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Method) -> Response {
+    let mut response = Response::new(Body::empty());
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    response
+        .headers_mut()
+        .insert("x-streaming-mode", HeaderValue::from_static("remux"));
+    if method == Method::HEAD {
+        return response;
+    }
+    if let Err(response) = direct::local_source(file) {
+        return response;
+    }
+    let Ok(tools) = Tools::from_env() else {
+        tracing::error!("ffmpeg is not installed, cannot remux {}", file.id);
+        return remux_failure(StatusCode::INTERNAL_SERVER_ERROR, "Streaming not available");
+    };
+    let preferred = candidates::preferred_audio(state, p, file).await;
+    let audio_index = audio::select(file, Some(&preferred), None, &[], false);
+    let transcode_audio = audio_index.is_some_and(|index| needs_aac(file, index));
+    let sessions = state.services.get::<DirectSessions>();
+    if let Some(sessions) = &sessions
+        && let Err(error) = sessions.touch_kind(file.id, p.user_id, "remux").await
+    {
+        tracing::warn!(%error, "failed to start remux session tracker");
+    }
+    let heartbeat: remux::Heartbeat = {
+        let (state, user_id, file_id) = (state.clone(), p.user_id, file.id);
+        Arc::new(move || {
+            let (state, sessions) = (state.clone(), sessions.clone());
+            Box::pin(async move {
+                if let Some(sessions) = &sessions
+                    && let Err(error) = sessions.touch_kind(file_id, user_id, "remux").await
+                {
+                    tracing::warn!(%error, "failed to refresh remux session");
+                }
+                still_allowed(&state, user_id, file_id).await
+            })
+        })
+    };
+    let watch = remux::Watch {
+        heartbeat: Some(heartbeat),
+        ..remux::Watch::default()
+    };
+    match remux::stream_watched(&tools, file, audio_index, transcode_audio, watch) {
+        Ok(body) => {
+            *response.body_mut() = body;
+            response
+        }
+        Err(error) => {
+            tracing::error!(%error, file_id = %file.id, "failed to start remux");
+            remux_failure(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to start streaming",
+            )
+        }
+    }
+}
+
+fn remux_failure(status: StatusCode, message: &str) -> Response {
+    direct::error(status, message)
+}
+
+/// Whether the selected audio stream is not AAC, so the remux encodes it.
+fn needs_aac(file: &PlayableFile, index: usize) -> bool {
+    file.streams
+        .iter()
+        .flatten()
+        .find(|s| s.index == i64::try_from(index).ok())
+        .and_then(|s| s.codec.as_deref())
+        .is_some_and(|codec| !codec.eq_ignore_ascii_case("aac"))
+}
+
+/// The remux access re-check (`recheck_remux_access/2`): the user as they
+/// are now (a deleted user is gone) against the file with their current
+/// restrictions. A failed lookup keeps the stream running.
+async fn still_allowed(state: &AppState, user_id: Uuid, file_id: Uuid) -> bool {
+    let Some(auth) = state.services.get::<dyn Authenticator>() else {
+        return true;
+    };
+    let principal = match auth.stream_link(user_id).await {
+        Ok(Some(p)) => p,
+        Ok(None) => return false,
+        Err(_) => return true,
+    };
+    match Library::from_state(state)
+        .playable_file(&principal, FileRef::File(file_id))
+        .await
+    {
+        Err(LibraryError::NotFound | LibraryError::NoFiles) => false,
+        Ok(_) | Err(_) => true,
+    }
 }
 
 /// The strategy for a request without one: [`compat::decide`] against the
@@ -220,7 +327,7 @@ fn auto_detect(file: &PlayableFile, headers: &HeaderMap) -> &'static str {
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "A strategy that is not available yet")
+        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
     )
 )]
 pub(crate) async fn stream_file(
@@ -247,7 +354,7 @@ pub(crate) async fn stream_file(
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such movie, hidden, or no playable file"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "A strategy that is not available yet")
+        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
     )
 )]
 pub(crate) async fn stream_movie(
@@ -274,7 +381,7 @@ pub(crate) async fn stream_movie(
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such episode, hidden, or no playable file"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "A strategy that is not available yet")
+        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
     )
 )]
 pub(crate) async fn stream_episode(
@@ -301,7 +408,7 @@ pub(crate) async fn stream_episode(
         (status = 401, description = "Not signed in, or a bad media token"),
         (status = 404, description = "`{\"error\": ...}`: no such file, hidden, trashed, on a storage backend, or missing on disk"),
         (status = 416, description = "`{\"error\": \"Invalid range request\"}`"),
-        (status = 501, description = "A strategy that is not available yet")
+        (status = 501, description = "`HLS_COPY` or `TRANSCODE`, not available yet")
     )
 )]
 pub(crate) async fn stream_any(

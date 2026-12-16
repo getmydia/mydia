@@ -484,7 +484,7 @@ async fn stream_file_range_206() {
         assert_eq!(res.body, bytes[0..1]);
 
         // Strategies that need remux or HLS are not there yet.
-        for strategy in ["REMUX", "HLS_COPY", "TRANSCODE"] {
+        for strategy in ["HLS_COPY", "TRANSCODE"] {
             let res = env
                 .get(
                     &format!("/api/v1/stream/{file}?strategy={strategy}"),
@@ -909,4 +909,43 @@ async fn s3_backed_file_is_404_with_message() {
         assert_eq!(res.body, b"Not found");
         assert!(env.jobs().await.is_empty());
     }
+}
+
+#[tokio::test]
+async fn remux_strategy_streams_fragmented_mp4() {
+    let Some(_tools) = mydia_media::synth::require_ffmpeg() else {
+        return;
+    };
+    let env = Env::new(Backend::Sqlite).await;
+    let ann = env.user(Restrictions::default()).await;
+    let movie = env.movie("movie").await;
+    let src = tempfile::tempdir().unwrap();
+    let mkv = mydia_media::synth::video(src.path(), "in", &mydia_media::synth::Synth::default());
+    let bytes = std::fs::read(mkv).unwrap();
+    let file = env
+        .file(Owner::Movie(movie), FileSpec::on_disk("Film.mkv", &bytes))
+        .await;
+    let uri = format!("/api/v1/stream/file/{file}?strategy=REMUX");
+    let res = env.get(&uri, &ann, &[("range", "bytes=0-99")]).await;
+    assert_eq!(res.status, StatusCode::OK, "no ranges");
+    assert_eq!(res.header("content-type"), Some("video/mp4"));
+    assert_eq!(res.header("x-streaming-mode"), Some("remux"));
+    assert!(res.headers.get("content-length").is_none());
+    assert!(res.body.windows(4).any(|w| w == b"moof"));
+    let jobs = env.jobs().await;
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(
+        (jobs[0].r#type.as_str(), jobs[0].status.as_str()),
+        ("remux", "playing")
+    );
+
+    let head = env.request(Method::HEAD, &uri, Some(&ann), &[], None).await;
+    assert_eq!(head.status, StatusCode::OK);
+    assert_eq!(head.header("x-streaming-mode"), Some("remux"));
+    assert!(head.body.is_empty());
+    assert_eq!(env.jobs().await.len(), 1, "HEAD starts no session");
+
+    env.restrict(&ann, &["tv"]);
+    let hidden = env.get(&uri, &ann, &[]).await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
 }

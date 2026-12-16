@@ -3860,7 +3860,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A strategy that is not available yet */
+            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
             501: {
                 headers: {
                     [name: string]: unknown;
@@ -3925,7 +3925,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A strategy that is not available yet */
+            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
             501: {
                 headers: {
                     [name: string]: unknown;
@@ -3990,7 +3990,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A strategy that is not available yet */
+            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
             501: {
                 headers: {
                     [name: string]: unknown;
@@ -4101,7 +4101,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A strategy that is not available yet */
+            /** @description `HLS_COPY` or `TRANSCODE`, not available yet */
             501: {
                 headers: {
                     [name: string]: unknown;

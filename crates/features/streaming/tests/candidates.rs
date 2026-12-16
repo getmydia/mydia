@@ -979,7 +979,7 @@ async fn stream_without_strategy_auto_detects_with_the_profile() {
         let uri = |id: Uuid, query: &str| format!("/api/v1/stream/file/{id}{query}");
         let cases: [(String, Option<&str>, StatusCode, &str); 8] = [
             (uri(direct, ""), None, StatusCode::OK, "direct"),
-            (uri(mkv, ""), None, StatusCode::NOT_IMPLEMENTED, "REMUX"),
+            (uri(mkv, ""), None, StatusCode::OK, "remux"),
             (
                 uri(hevc, ""),
                 None,
@@ -989,19 +989,9 @@ async fn stream_without_strategy_auto_detects_with_the_profile() {
             // A profile that opens mkv direct-plays it.
             (uri(mkv, ""), Some(&mkv_ok), StatusCode::OK, "direct"),
             // A malformed one is the browser default.
-            (
-                uri(mkv, ""),
-                Some("%%%"),
-                StatusCode::NOT_IMPLEMENTED,
-                "REMUX",
-            ),
+            (uri(mkv, ""), Some("%%%"), StatusCode::OK, "remux"),
             // An unknown strategy auto-detects too.
-            (
-                uri(mkv, "?strategy=BOGUS"),
-                None,
-                StatusCode::NOT_IMPLEMENTED,
-                "REMUX",
-            ),
+            (uri(mkv, "?strategy=BOGUS"), None, StatusCode::OK, "remux"),
             (
                 uri(direct, "?strategy=BOGUS"),
                 None,
@@ -1020,7 +1010,7 @@ async fn stream_without_strategy_auto_detects_with_the_profile() {
             let (got, mode, body) = env.stream(&uri, &ann, profile).await;
             assert_eq!(got, status, "{uri}");
             if status == StatusCode::OK {
-                assert_eq!(mode.as_deref(), Some("direct"), "{uri}");
+                assert_eq!(mode.as_deref(), Some(what), "{uri}");
             } else {
                 let error = body["error"].as_str().unwrap();
                 assert!(error.contains(what), "{uri}: {error}");

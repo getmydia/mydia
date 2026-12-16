@@ -7,9 +7,11 @@ pub mod compat;
 pub mod direct;
 pub mod entities;
 pub mod graphql;
+pub mod hls;
 pub mod player_switch;
 pub mod player_web;
 pub mod profile;
+pub mod remux;
 pub mod settings;
 pub mod stream_link;
 

@@ -21,7 +21,10 @@ use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_library::files::PlayableFile;
-use sea_orm::{ActiveModelTrait as _, ActiveValue::Set, EntityTrait as _};
+use sea_orm::sea_query::Expr;
+use sea_orm::{
+    ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
+};
 use serde_json::json;
 use tokio::sync::Mutex;
 use uuid::Uuid;
@@ -55,7 +58,7 @@ struct Session {
 pub struct DirectSessions {
     db: Db,
     clock: Arc<dyn Clock>,
-    sessions: Mutex<HashMap<(Uuid, Uuid), Session>>,
+    sessions: Mutex<HashMap<(Uuid, Uuid, &'static str), Session>>,
 }
 
 impl std::fmt::Debug for DirectSessions {
@@ -83,10 +86,32 @@ impl DirectSessions {
         file_id: Uuid,
         user_id: Uuid,
     ) -> Result<SessionStart, sea_orm::DbErr> {
+        self.touch_kind(file_id, user_id, "direct").await
+    }
+
+    /// [`touch`](Self::touch) for a session of another `transcode_jobs` type
+    /// (`remux`: `HlsSessionSupervisor.start_remux_session/3`). Sessions of
+    /// different kinds for one pair are separate. A refreshed non-direct
+    /// session also stamps its row's `last_accessed_at` (the heartbeat).
+    pub async fn touch_kind(
+        &self,
+        file_id: Uuid,
+        user_id: Uuid,
+        kind: &'static str,
+    ) -> Result<SessionStart, sea_orm::DbErr> {
         let now = self.clock.now();
         let mut sessions = self.sessions.lock().await;
-        if let Some(session) = sessions.get_mut(&(file_id, user_id)) {
+        if let Some(session) = sessions.get_mut(&(file_id, user_id, kind)) {
             session.last_activity = now;
+            if kind != "direct" {
+                let at = UtcSeconds::new(now);
+                transcode_jobs::Entity::update_many()
+                    .col_expr(transcode_jobs::Column::LastAccessedAt, Expr::value(at))
+                    .col_expr(transcode_jobs::Column::UpdatedAt, Expr::value(at))
+                    .filter(transcode_jobs::Column::Id.eq(DbUuid(session.job_id)))
+                    .exec(self.db.conn())
+                    .await?;
+            }
             return Ok(SessionStart::Existing);
         }
         let job_id = Uuid::new_v4();
@@ -95,7 +120,7 @@ impl DirectSessions {
             id: Set(DbUuid(job_id)),
             media_file_id: Set(DbUuid(file_id)),
             user_id: Set(Some(DbUuid(user_id))),
-            r#type: Set("direct".to_owned()),
+            r#type: Set(kind.to_owned()),
             status: Set("playing".to_owned()),
             resolution: Set("original".to_owned()),
             progress: Set(Some(DbFloat(0.0))),
@@ -110,9 +135,9 @@ impl DirectSessions {
         }
         .insert(self.db.conn())
         .await?;
-        tracing::info!(%file_id, %user_id, "starting direct playback session");
+        tracing::info!(%file_id, %user_id, kind, "starting playback session");
         sessions.insert(
-            (file_id, user_id),
+            (file_id, user_id, kind),
             Session {
                 job_id,
                 last_activity: now,
@@ -129,7 +154,7 @@ impl DirectSessions {
             chrono::TimeDelta::from_std(SESSION_TIMEOUT).unwrap_or(chrono::TimeDelta::MAX);
         let expired: Vec<Session> = {
             let mut sessions = self.sessions.lock().await;
-            let keys: Vec<(Uuid, Uuid)> = sessions
+            let keys: Vec<(Uuid, Uuid, &'static str)> = sessions
                 .iter()
                 .filter(|(_, s)| now - s.last_activity >= timeout)
                 .map(|(k, _)| *k)
