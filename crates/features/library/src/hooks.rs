@@ -233,6 +233,25 @@ pub trait LibraryPathDirectory: Send + Sync {
     /// The root path of each stored library in `ids` (a local directory or
     /// `s3://<backend>/<prefix>`), disabled ones included.
     async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String>;
+
+    /// Records a library scan's state on a stored row (`last_scan_status`,
+    /// `last_scan_error`, and `last_scan_at` when `record.at` is set), as
+    /// `LibraryScanner` does through `Settings.update_library_path/2`.
+    /// Declared (`runtime::`) ids are never passed. Without an override
+    /// nothing is recorded.
+    async fn record_scan(&self, _id: Uuid, _record: ScanRecord) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// A scan state for [`LibraryPathDirectory::record_scan`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanRecord {
+    /// `in_progress`, `success` or `failed` (Elixir's `last_scan_status`).
+    pub status: &'static str,
+    pub error: Option<String>,
+    /// The new `last_scan_at`; `None` leaves it unchanged.
+    pub at: Option<DateTime<Utc>>,
 }
 
 /// Search sections other slices own, provided by `collections` (the

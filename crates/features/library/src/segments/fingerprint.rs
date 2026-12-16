@@ -46,6 +46,8 @@ const SAMPLE_RATE: &str = "11025";
 const DECODE_TIMEOUT: Duration = Duration::from_mins(10);
 const FPCALC_TIMEOUT: Duration = Duration::from_mins(10);
 
+// SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): `fpcalc` is looked up on `PATH`
+// only; Elixir's `config :mydia, :fpcalc_path` override is not ported.
 fn executable() -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
     let path = std::env::var_os("PATH")?;

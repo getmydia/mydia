@@ -146,6 +146,9 @@ async fn run_ffprobe(tools: &Tools, args: &[&str], path: &Path) -> Result<Value,
             MediaError::Failed { .. } => AnalysisError::FfprobeFailed,
             MediaError::Probe(_) | MediaError::Io(_) => AnalysisError::UnexpectedError,
         })?;
+    // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): non-UTF-8 ffprobe output is
+    // decoded lossily (U+FFFD) where Elixir reinterprets each invalid tag value
+    // as latin1 (`StreamInfo.scrub_utf8/1`); a full port decodes per value.
     // Container tags may carry bytes that are not UTF-8 (Elixir scrubs
     // them per value); a lossy decode keeps the rest of the answer.
     let text = String::from_utf8_lossy(&out);

@@ -88,6 +88,9 @@ const ALL_SOURCES: [&str; 3] = ["chapters", "fingerprint", "edl"];
 pub enum SegError {
     /// An atom reason such as `:path_not_resolved`.
     Atom(&'static str),
+    // SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): `mydia-media` reports no exit
+    // code for ffmpeg, so a stored ffmpeg failure is `{:tag, output}` where Elixir
+    // stores `{:tag, exit_code, output}`; a full port exposes the exit status.
     /// A tool's `{:tag, exit_code, output}` tuple. `mydia-media` reports
     /// no exit code for ffmpeg, so ffmpeg failures are `{:tag, output}`.
     Tool {
@@ -450,6 +453,10 @@ impl SegmentDetector {
         Ok(self.resolve(rows).await)
     }
 
+    // SIMPLIFIED(job:Mydia.Jobs.SegmentDetection): files resolve only to local
+    // paths under their library root; a file on an `s3://` root has no path, so
+    // its chapter read and fingerprint fail as `:path_not_resolved`. Elixir reads
+    // S3 objects through `Mydia.Storage.media_input/1`.
     async fn resolve(&self, rows: Vec<media_files::Model>) -> Vec<SeasonFile> {
         let ids: Vec<Uuid> = rows
             .iter()

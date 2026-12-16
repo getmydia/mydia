@@ -258,6 +258,9 @@ impl Library {
                 report.skipped.push(id);
                 continue;
             };
+            // SIMPLIFIED(job:Mydia.Jobs.HdrBackfill): rows on `s3://` roots are skipped
+            // (left pending) until storage backends are ported; Elixir stats and probes
+            // them through `Mydia.Storage`.
             let hdr = match self.file_location(&row).await? {
                 FileLocation::Remote => {
                     tracing::warn!(file_id = %id, "HDR backfill skipping file, storage unavailable");

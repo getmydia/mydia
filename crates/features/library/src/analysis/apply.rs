@@ -145,6 +145,9 @@ impl Library {
         };
         let roots = self.library_roots(&[lp.0]).await?;
         let root = roots.get(&lp.0).map(String::as_str);
+        // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): files on `s3://` library roots
+        // are not analyzed (no attempt charged) until storage backends are ported;
+        // Elixir probes them through a presigned URL (`Mydia.Storage.input/1`).
         if root.is_some_and(|r| r.starts_with("s3://")) {
             return Ok(FileLocation::Remote);
         }
@@ -152,6 +155,9 @@ impl Library {
             .map_or(FileLocation::Unresolved, FileLocation::Local))
     }
 
+    // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): Elixir enqueues
+    // `Mydia.Jobs.UpgradeFinalize` when a superseding file (`supersedes_media_file_id`)
+    // is first analyzed; not done until upgrades are ported (Phase 4).
     /// `Library.apply_analysis/2`. A success is a guarded write (the row
     /// still un-analyzed and unchanged since read, retried when another
     /// writer touched it); a failure charges an attempt on a row that is

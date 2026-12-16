@@ -694,3 +694,48 @@ async fn get_and_roots_include_disabled_and_declared_paths() {
         assert!(f.service.roots(&[]).await.unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn record_scan_writes_the_scan_columns() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let f = fixture(db, &[], "").await;
+        let id = insert_row(db, "/media/movies", "movies", true, false).await;
+        f.service
+            .record_scan(id, "in_progress", None, None)
+            .await
+            .unwrap();
+        let at = Utc.with_ymd_and_hms(2026, 3, 1, 10, 0, 0).unwrap();
+        f.service
+            .record_scan(
+                id,
+                "failed",
+                Some("Library path does not exist: /x".into()),
+                Some(at),
+            )
+            .await
+            .unwrap();
+        let view = f.service.get(&id.to_string()).await.unwrap().unwrap();
+        assert_eq!(
+            view.last_scan_status.as_deref(),
+            Some("failed"),
+            "{backend:?}"
+        );
+        assert_eq!(view.last_scan_at, Some(at));
+        let errors = count(
+            db,
+            &format!(
+                "SELECT COUNT(*) FROM library_paths WHERE id = '{id}' \
+                 AND last_scan_error = 'Library path does not exist: /x'"
+            ),
+        )
+        .await;
+        assert_eq!(errors, 1);
+        // An unknown id is a no-op.
+        f.service
+            .record_scan(Uuid::new_v4(), "success", None, None)
+            .await
+            .unwrap();
+    }
+}

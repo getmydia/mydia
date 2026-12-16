@@ -24,6 +24,9 @@ impl Library {
     /// gets one from ffprobe, written to `metadata.duration`. Anything that
     /// fails leaves `file` as it was. Files on `s3://` roots are left alone
     /// until storage backends land.
+    // SIMPLIFIED(job:Mydia.Jobs.FileAnalysis): only streaming candidates call this
+    // on-play fallback; Elixir also calls it from the raw stream controller. Files
+    // on `s3://` roots are left alone until storage backends are ported.
     pub async fn ensure_codec_info(&self, file: PlayableFile) -> PlayableFile {
         let Some(path) = file.local_path.clone() else {
             return file;

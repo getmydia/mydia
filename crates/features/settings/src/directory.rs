@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, ScanRecord};
 use uuid::Uuid;
 
 use crate::{LibraryPathView, LibraryPaths};
@@ -46,5 +46,12 @@ impl LibraryPathDirectory for Directory {
             .map_err(|e| e.to_string())?
             .into_iter()
             .collect())
+    }
+
+    async fn record_scan(&self, id: Uuid, record: ScanRecord) -> Result<(), String> {
+        self.0
+            .record_scan(id, record.status, record.error, record.at)
+            .await
+            .map_err(|e| e.to_string())
     }
 }
