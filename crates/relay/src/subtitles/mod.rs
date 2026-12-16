@@ -282,7 +282,7 @@ fn relay_base_url(state: &AppState, uri: &Uri, headers: &HeaderMap) -> String {
 
 /// `Bandit.Headers.parse_hostlike_header!/1`. Bandit refuses a bad port with
 /// a 400 before the router runs; here such a header is all host.
-fn parse_host_header(value: &str) -> (String, Option<u16>) {
+pub(crate) fn parse_host_header(value: &str) -> (String, Option<u16>) {
     let split = if value.starts_with('[') {
         value
             .split_once("]:")

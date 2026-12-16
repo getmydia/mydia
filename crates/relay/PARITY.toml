@@ -727,7 +727,37 @@ evidence = [
 
 [[entry]]
 id = "route:POST /crashes/report"
-status = "todo"
+status = "verified"
+notes = "Rows as error_tracker 0.9.0 writes them (fingerprint, upsert, stacktrace/context/breadcrumbs JSON), with the request context ErrorTracker.Integrations.Phoenix adds. Deviations: where Elixir raises (blank error_message, a non-string file, a line that does not cast, to_string of a map kind) the answer is the same 500, but Elixir's Phoenix integration also stores the raised exception as an error and the relay stores nothing; integers outside 64 bits are read as floats (a line of 2^64 or more is a 500, Elixir stores it); maps of more than 32 keys in the context are written with sorted keys (Elixir: hash order); the context's five atom keys use the order the pinned release wrote; telemetry events are not emitted."
+evidence = [
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_successfully_stores_a_crash_report_with_valid_data",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_returns_400_when_required_fields_are_missing",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_returns_400_when_stacktrace_is_not_a_list",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_handles_malformed_json_gracefully",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_rate_limits_excessive_requests_from_same_ip",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_a_player_report_is_labelled_player_and_its_dart_frames_keep_crash_sites_apart",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_a_report_without_a_source_is_labelled_server",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_a_source_outside_the_closed_set_is_labelled_server",
+    "mydia-relay::crashes::crash_report_test__crash_report_fingerprinting_distinct_crash_sites_are_stored_as_distinct_errors",
+    "mydia-relay::crashes::crash_report_test__crash_report_fingerprinting_client_stacktrace_module_is_folded_into_source_function_so_same_named_functions_in_different_modules_stay_distinct",
+    "mydia-relay::crashes::crash_report_test__crash_report_fingerprinting_the_reported_error_type_is_preserved_as_the_error_kind",
+    "mydia-relay::crashes::rows_match_error_tracker",
+    "mydia-relay::crashes::rows_match_error_tracker_over_http",
+    "mydia-relay::crashes::repeat_report_upserts_one_error",
+    "mydia-relay::crashes::reports_elixir_raises_on_are_a_500",
+    "mydia-relay::crashes::odd_reports_are_stored_as_the_pinned_relay_stored_them",
+    "mydia-relay::crashes::reasons_and_context_values_are_written_as_elixir_writes_them",
+    "mydia-relay::crashes::request_context_follows_the_plug_integration",
+    "mydia-relay::crashes::ingest_rejection_test__a_body_missing_required_fields_is_logged_with_its_reason_and_caller_and_counted",
+    "mydia-relay::crashes::ingest_rejection_test__the_log_line_never_carries_the_report_body",
+    "mydia-relay::crashes::ingest_rejection_test__a_rate_limited_report_is_counted_but_not_logged",
+    "mydia-relay::crashes::ingest_rejection_test__a_caller_chosen_header_cannot_break_the_line_or_forge_a_field",
+    "mydia-relay::crashes::ingest_rejection_test__absent_fields_are_left_out_instead_of_printed_as_nil",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__malformed_json_is_a_400_with_a_json_body_logged_and_counted_as_not_json",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__a_browser_asking_for_html_gets_a_400_page_not_a_500_and_is_counted",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__a_body_over_the_parsers_limit_is_a_413_counted_as_too_large",
+    "mydia-relay::cache_layer::cache_test__other_post_routes_post_crashes_report_is_never_cached_so_every_report_is_stored",
+]
 
 [[entry]]
 id = "route:POST /feedback"

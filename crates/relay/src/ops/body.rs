@@ -207,10 +207,15 @@ fn insert_path(map: &mut Map<String, Value>, key: &str, segments: &[&str], value
             if rest.is_empty() {
                 list.push(Value::String(value));
             } else {
-                let mut child = Map::new();
-                let (next, tail) = (rest[0], &rest[1..]);
-                insert_path(&mut child, next, tail, value);
-                list.push(Value::Object(child));
+                // `a[][x]=1&a[][y]=2` is one map: keys after `[]` go into the
+                // list's last element while it is a map.
+                if !matches!(list.last(), Some(Value::Object(_))) {
+                    list.push(Value::Object(Map::new()));
+                }
+                if let Some(Value::Object(child)) = list.last_mut() {
+                    let (next, tail) = (rest[0], &rest[1..]);
+                    insert_path(child, next, tail, value);
+                }
             }
         }
         return;

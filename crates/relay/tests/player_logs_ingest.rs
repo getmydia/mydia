@@ -939,9 +939,9 @@ async fn player_logs_test__several_uploads_racing_the_same_near_quota_device_nev
     assert!(bytes <= DAILY_QUOTA_BYTES);
 }
 
-// ---- ingest_rejection_test.exs (the parser-error cases; the validation,
-// rate-limit and feedback cases need /crashes/report and /feedback, Tasks 19
-// and 20) ----
+// ---- ingest_rejection_test.exs (the parser-error cases; the other crash
+// report cases are in tests/crashes.rs, the feedback ones in
+// tests/feedback.rs) ----
 
 async fn capture_logs<F: Future>(f: F) -> (F::Output, String) {
     #[derive(Clone, Default)]

@@ -1319,6 +1319,29 @@ async fn body_params_follow_plug_parsers() {
         parse_urlencoded("a[b]=1&a[c][]=2&a[c][]=3&d=%zz&e").unwrap(),
         serde_json::json!({"a": {"b": "1", "c": ["2", "3"]}, "d": "%zz", "e": ""})
     );
+    // Plug.Conn.Query.decode/1 at the pin: keys after `[]` fill the list's
+    // last map.
+    for (query, want) in [
+        (
+            "a[][x]=1&a[][y]=2",
+            serde_json::json!({"a": [{"x": "1", "y": "2"}]}),
+        ),
+        ("a[][x]=1&a[][x]=2", serde_json::json!({"a": [{"x": "2"}]})),
+        (
+            "a[]=1&a[][x]=2",
+            serde_json::json!({"a": ["1", {"x": "2"}]}),
+        ),
+        (
+            "a[][x]=1&a[]=2",
+            serde_json::json!({"a": [{"x": "1"}, "2"]}),
+        ),
+        (
+            "a[][x][]=1&a[][x][]=2",
+            serde_json::json!({"a": [{"x": ["1", "2"]}]}),
+        ),
+    ] {
+        assert_eq!(parse_urlencoded(query).unwrap(), want, "{query}");
+    }
 }
 
 #[tokio::test]

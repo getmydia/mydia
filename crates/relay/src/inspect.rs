@@ -107,10 +107,21 @@ fn write_number(out: &mut String, n: &serde_json::Number) {
     }
 }
 
-/// `Float.to_string/1`: the shortest digits that read back. At or above 1.0 it
-/// is plain up to 15 digits before the point (`1.0e16` after); below 1.0 plain
-/// unless scientific is strictly shorter (`0.0001`, `1.2e-4`, `1.0e-5`).
+/// `inspect/1` of a float: the shortest digits that read back. At or above 1.0
+/// it is plain up to 15 digits before the point (`1.0e16` after); below 1.0
+/// plain unless scientific is strictly shorter (`0.0001`, `1.2e-4`, `1.0e-5`).
 fn float(f: f64) -> String {
+    format_float(f, false)
+}
+
+/// `Float.to_string/1` (`String.Chars`, and Jason's `:io_lib_format.fwrite_g/1`):
+/// the shortest digits that read back, plain unless scientific is strictly
+/// shorter, at any magnitude (`100.0`, `1.0e3`, `99999.0`, `1.0e5`, `1.0e15`).
+pub(crate) fn float_to_string(f: f64) -> String {
+    format_float(f, true)
+}
+
+fn format_float(f: f64, shortest: bool) -> String {
     if f == 0.0 {
         return if f.is_sign_negative() { "-0.0" } else { "0.0" }.to_owned();
     }
@@ -137,7 +148,7 @@ fn float(f: f64) -> String {
     };
     let frac = if digits.len() > 1 { &digits[1..] } else { "0" };
     let scientific = format!("{sign}{}.{frac}e{exp}", &digits[..1]);
-    let plain_wins = if exp >= 0 {
+    let plain_wins = if exp >= 0 && !shortest {
         exp < 16
     } else {
         plain.len() <= scientific.len()
@@ -260,6 +271,35 @@ mod tests {
             (100.0, "100.0"),
         ] {
             assert_eq!(float(f), want, "{f}");
+        }
+    }
+
+    #[test]
+    fn float_to_string_matches_fwrite_g() {
+        // `:io_lib_format.fwrite_g/1` at OTP 28.
+        for (f, want) in [
+            (1.0e15, "1.0e15"),
+            (1.0e16, "1.0e16"),
+            (123_456_789_012_345.0, "123456789012345.0"),
+            (1_234_567_890_123_456.0, "1234567890123456.0"),
+            (100.0, "100.0"),
+            (1000.0, "1.0e3"),
+            (99999.0, "99999.0"),
+            (100_000.0, "1.0e5"),
+            (120_000.0, "1.2e5"),
+            (-1000.0, "-1.0e3"),
+            (1.0e20, "1.0e20"),
+            (1.0e-5, "1.0e-5"),
+            (0.0001, "0.0001"),
+            (0.001_234, "0.001234"),
+            (12_345.678, "12345.678"),
+            (1.5e300, "1.5e300"),
+            (2.0e-10, "2.0e-10"),
+            (-0.0, "-0.0"),
+            (0.0, "0.0"),
+            (12.5, "12.5"),
+        ] {
+            assert_eq!(float_to_string(f), want, "{f}");
         }
     }
 
