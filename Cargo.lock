@@ -3487,6 +3487,7 @@ dependencies = [
  "chrono",
  "ed25519-dalek",
  "flate2",
+ "http-body",
  "http-body-util",
  "ipnet",
  "mydia-core",

@@ -7,7 +7,14 @@ tracked_mydia_commit = "870a9ecb0cb0cb7f12e7ce36cb91b835d1080051"
 
 [[entry]]
 id = "job:backup_sweeper"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::register_jobs_schedules_the_backup_sweeper",
+    "mydia-relay::backup_api::sweep_test__a_vault_idle_for_181_days_goes_with_its_files_179_days_stays",
+    "mydia-relay::backup_api::sweep_test__a_write_landing_after_the_sweep_picked_the_vault_keeps_it_and_its_files",
+    "mydia-relay::backup_api::sweep_test__a_vault_never_written_falls_back_to_inserted_at",
+    "mydia-relay::backup_api::sweep_test__sweep_1_takes_a_clock",
+]
 
 [[entry]]
 id = "job:cache_cleanup"
@@ -57,7 +64,15 @@ notes = "Refreshes one hour before expiry (a minute when that has passed), five 
 
 [[entry]]
 id = "route:DELETE /backup/v1/vaults/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
 
 [[entry]]
 id = "route:DELETE /pairing/claim/:code"
@@ -104,11 +119,31 @@ notes = "Archive expansion stops once the 20 MB cap is reached, so an archive th
 
 [[entry]]
 id = "route:GET /backup/v1/vaults/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__an_unknown_vault_is_404_vault_not_found_other_404s_are_not_found",
+    "mydia-relay::backup_api::handler_test__backup_responses_are_never_cached_by_the_relay",
+    "mydia-relay::backup_api::backup_concurrency_test__a_rotation_committing_while_the_manifest_is_read_does_not_mix_epochs",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
 
 [[entry]]
 id = "route:GET /backup/v1/vaults/:id/slots/:slot"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__an_unknown_vault_is_404_vault_not_found_other_404s_are_not_found",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
 
 [[entry]]
 id = "route:GET /client-config"
@@ -652,15 +687,43 @@ evidence = [
 
 [[entry]]
 id = "route:POST /backup/v1/lookup"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__lookup_takes_the_handle_in_the_body_never_in_the_url",
+    "mydia-relay::backup_api::handler_test__an_unknown_vault_is_404_vault_not_found_other_404s_are_not_found",
+    "mydia-relay::backup_api::handler_test__address_limits_are_off_by_default_behind_cloudflare_every_install_shares_one",
+    "mydia-relay::backup_api::handler_test__post_vaults_is_limited_to_10_per_address_per_hour_lookup_to_30",
+]
 
 [[entry]]
 id = "route:POST /backup/v1/vaults"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__post_vaults_rejects_invalid_bodies_and_a_taken_lookup",
+    "mydia-relay::backup_api::handler_test__post_vaults_keeps_the_clients_vault_id_422_on_a_malformed_one_409_on_a_taken_one",
+    "mydia-relay::backup_api::handler_test__address_limits_are_off_by_default_behind_cloudflare_every_install_shares_one",
+    "mydia-relay::backup_api::handler_test__post_vaults_is_limited_to_10_per_address_per_hour_lookup_to_30",
+    "mydia-relay::backup_api::json_content_type_is_refused",
+]
+notes = "A body the endpoint's parsers consumed (application/json, urlencoded, multipart) reads as empty in the handler, as in Elixir."
 
 [[entry]]
 id = "route:POST /backup/v1/vaults/:id/members"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__members_add_a_device_rotate_to_remove_one",
+    "mydia-relay::backup_api::handler_test__members_replacing_the_recovery_key",
+    "mydia-relay::backup_api::handler_test__member_changes_share_the_600_writes_per_hour_budget",
+    "mydia-relay::backup_api::backup_concurrency_test__two_update_members_with_the_same_expected_epoch_one_wins_one_conflicts",
+    "mydia-relay::backup_api::json_content_type_is_refused",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
 
 [[entry]]
 id = "route:POST /crashes/report"
@@ -748,4 +811,19 @@ status = "todo"
 
 [[entry]]
 id = "route:PUT /backup/v1/vaults/:id/slots/:slot"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__a_member_cannot_write_another_members_slot",
+    "mydia-relay::backup_api::handler_test__an_oversize_slot_is_413_exactly_the_limit_is_accepted",
+    "mydia-relay::backup_api::handler_test__an_oversize_content_length_is_rejected_before_the_body_is_read",
+    "mydia-relay::backup_api::slot_over_limit_is_413_without_reading_all",
+    "mydia-relay::backup_api::json_content_type_is_refused",
+    "mydia-relay::backup_api::backup_concurrency_test__writers_to_different_slots_of_one_vault_all_succeed",
+    "mydia-relay::backup_api::backup_concurrency_test__two_writers_with_the_same_if_match_exactly_one_wins",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]

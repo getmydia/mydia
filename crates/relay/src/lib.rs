@@ -47,6 +47,7 @@ pub fn api_routes() -> Router<AppState> {
         .merge(subtitles::routes())
         .merge(pairing::routes())
         .merge(player_logs::routes())
+        .merge(backup::routes())
     // Area routes (Tasks 13-21): `.merge(<area>::routes())`.
 }
 
@@ -95,6 +96,7 @@ pub fn register_jobs(state: &AppState, jobs: &mut Jobs) {
     );
     proxy::tvdb::register_jobs(state, jobs);
     player_logs::sweeper::register_jobs(state, jobs);
+    backup::sweeper::register_jobs(state, jobs);
     // Area jobs (Tasks 18, 21): `<area>::register_jobs(state, jobs)`.
 }
 

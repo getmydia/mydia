@@ -21,6 +21,7 @@ sha2.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 flate2.workspace = true
+http-body-util = "0.1"
 ipnet.workspace = true
 mydia-core = { path = "../kernel/core" }
 mydia-db = { path = "../kernel/db" }
@@ -42,7 +43,7 @@ url.workspace = true
 zip = { workspace = true, features = ["deflate-flate2"] }
 
 [dev-dependencies]
-http-body-util = "0.1"
+http-body = "1"
 rand.workspace = true
 mydia-db = { path = "../kernel/db", features = ["harness"] }
 tempfile.workspace = true
