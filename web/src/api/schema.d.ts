@@ -535,6 +535,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/collections/smart-space": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Smart Space will move to the trash in the next 30 days, and the
+         *     keeps.
+         */
+        get: operations["collections_get_smart_space"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/keeps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keeps a show, season or episode (`Rules.keep/2`, idempotent). A target
+         *     that is not a TV show, or not its season or episode, is 422 "Could not
+         *     keep that.".
+         */
+        post: operations["collections_add_smart_space_keep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/keeps/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a keep; an unknown id is fine. */
+        delete: operations["collections_delete_smart_space_keep"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/shows/{media_item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A TV show's effective rule, override, cleanups due within 30 days and
+         *     keeps.
+         */
+        get: operations["collections_get_show_smart_space"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/shows/{media_item_id}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets a TV show's override (`Rules.put_override/2`); `inherit` removes it
+         *     and answers null.
+         */
+        put: operations["collections_put_smart_space_override"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/collections/{id}": {
         parameters: {
             query?: never;
@@ -1878,6 +1976,35 @@ export interface components {
             /** @description False: the relay was unreachable, so only the QR code works. */
             relay_registered: boolean;
         };
+        /** @description A cleanup due within the window. */
+        CleanupBody: {
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: date-time
+             * @description When it becomes eligible; at or before now means the next run.
+             */
+            eligible_at: string;
+            /**
+             * Format: uuid
+             * @description The first episode (an episode-unit row's episode).
+             */
+            episode_id?: string | null;
+            episode_ids: string[];
+            /**
+             * Format: int32
+             * @description That episode's number, for an episode-unit row's `SxxEyy`.
+             */
+            episode_number?: number | null;
+            file_count: number;
+            /** Format: uuid */
+            media_item_id: string;
+            /** Format: int32 */
+            season_number: number;
+            title?: string | null;
+            /** @description `season` or `episode`. */
+            unit: string;
+        };
         /** @description `{"deleted": n}`. */
         ClearedDevices: {
             /**
@@ -2216,6 +2343,44 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             user?: null | components["schemas"]["DashboardUser"];
+        };
+        /** @description A keep. */
+        KeepBody: {
+            /**
+             * Format: uuid
+             * @description Set for an episode keep.
+             */
+            episode_id?: string | null;
+            /** Format: int32 */
+            episode_number?: number | null;
+            /**
+             * Format: int32
+             * @description The kept episode's season and number.
+             */
+            episode_season?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            media_item_id: string;
+            /**
+             * Format: int32
+             * @description Set for a season keep.
+             */
+            season_number?: number | null;
+            title?: string | null;
+        };
+        /** @description A keep to add. */
+        KeepRequest: {
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            media_item_id: string;
+            /** Format: int32 */
+            season_number?: number | null;
+            /** @description `show`, `season` or `episode`. */
+            unit: string;
         };
         KeyList: {
             /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
@@ -2789,6 +2954,22 @@ export interface components {
         OptionsBody: {
             options: components["schemas"]["DownloadOption"][];
         };
+        /** @description A show's override row. */
+        OverrideBody: {
+            /** Format: int32 */
+            grace_days?: number | null;
+            /** @description `off` or `custom`. */
+            mode: string;
+            unit?: string | null;
+        };
+        /** @description The override form. */
+        OverrideRequest: {
+            /** Format: int64 */
+            grace_days?: number | null;
+            /** @description `inherit`, `off` or `custom`. */
+            mode: string;
+            unit?: string | null;
+        };
         /** @enum {string} */
         PasswordMode: "custom" | "random";
         /** @enum {string} */
@@ -2954,6 +3135,13 @@ export interface components {
         RoleRequest: {
             role: components["schemas"]["Role"];
         };
+        /** @description An effective rule. */
+        RuleBody: {
+            /** Format: int64 */
+            grace_days: number;
+            /** @description `season` or `episode`. */
+            unit: string;
+        };
         /** @description The rules editor's vocabulary. */
         RuleFields: {
             fields: components["schemas"]["FieldDef"][];
@@ -3116,11 +3304,35 @@ export interface components {
             episode_id: string;
             state: components["schemas"]["NextUpKind"];
         };
+        /** @description A TV show's Smart Space card. */
+        ShowSmartSpace: {
+            /** @description Its cleanups due within 30 days. */
+            due: components["schemas"]["CleanupBody"][];
+            keeps: components["schemas"]["KeepBody"][];
+            override?: null | components["schemas"]["OverrideBody"];
+            rule?: null | components["schemas"]["RuleBody"];
+        };
         /**
          * @description A TV show's normalized airing status (Elixir `Mydia.Media.ShowStatus`).
          * @enum {string}
          */
         ShowStatus: "continuing" | "ended" | "canceled" | "upcoming";
+        /** @description The admin page. */
+        SmartSpaceOverview: {
+            /**
+             * Format: int64
+             * @description Bytes of everything upcoming.
+             */
+            bytes_due: number;
+            /** @description The global rule is on, or a show has a custom override. */
+            enabled: boolean;
+            /** @description Keeps, oldest first. */
+            keeps: components["schemas"]["KeepBody"][];
+            /** Format: date-time */
+            last_run_at?: string | null;
+            /** @description Cleanups due within 30 days, soonest first. */
+            upcoming: components["schemas"]["CleanupBody"][];
+        };
         /** @enum {string} */
         StateBody: "active" | "revoked" | "expired";
         /** @description Remote access status for the devices page. */
@@ -4561,6 +4773,141 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_get_smart_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmartSpaceOverview"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_add_smart_space_keep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeepBody"];
+                };
+            };
+            /** @description Invalid target */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_delete_smart_space_keep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_get_show_smart_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSmartSpace"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_put_smart_space_override: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrideRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["OverrideBody"];
+                };
+            };
+            /** @description Invalid */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

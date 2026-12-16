@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { api } from "../api/client";
+import { AddSectionButton, SidebarSections } from "../features/collections/SidebarSections";
 import { useT } from "../i18n";
 import { RequireRole } from "./RequireRole";
 import { type User, canEditMedia } from "./auth";
@@ -96,11 +97,14 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
       <nav aria-label="Sidebar" className="min-h-0 flex-1 overflow-y-auto">
         <ul className="menu w-full space-y-1 px-2 pt-4 pb-6">
           <Item to="/" label={t("Home")} exact />
-          <li className="menu-title mt-4">
+          <li id="nav-title-library" className="menu-title mt-4 flex flex-row items-center justify-between">
             <span>{t("Library")}</span>
+            <AddSectionButton Link={NavLink} />
           </li>
           <Item to="/movies" label={t("Movies")} count={counts.movies} />
           <Item to="/tv" label={t("TV Shows")} count={counts.tv} />
+          <SidebarSections Link={NavLink} />
+          <Item to="/collections" label={t("Collections")} />
           <Item to="/calendar" label={t("Calendar")} />
           {canEditMedia(me.role) && <Item to="/activity" label={t("Activity")} />}
           <RequireRole min="admin">
@@ -112,6 +116,7 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
             <Item to="/admin/api-keys" label={t("API Keys")} />
             <Item to="/admin/settings" label={t("Settings")} />
             <Item to="/admin/library-paths" label={t("Library Paths")} />
+            <Item to="/admin/smart-space" label={t("Smart Space")} />
             <Item to="/admin/remote-access" label={t("Remote Access")} />
             <Item to="/admin/status" label={t("Status")} />
           </RequireRole>

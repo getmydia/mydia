@@ -6,12 +6,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type User, canEditMedia, meQuery, useMe } from "../../app/auth";
 import { registerEventInvalidations } from "../../app/events";
 import { useT } from "../../i18n";
+import { AddToCollectionDialog } from "../collections/AddToCollectionDialog";
+import { useFlash } from "../collections/flash";
+import { HeroIcon } from "../collections/heroIcons";
 import { Icon } from "./icons";
 import { ListHeader, ListRow } from "./ListRow";
 import {
@@ -66,7 +69,45 @@ type PageParam = { offset: number | null; limit: number };
 
 type Filters = Omit<ListingParams, "shown">;
 
-async function fetchSlice(kind: ListingKind, f: Filters, offset: number, limit: number): Promise<ApiPage> {
+/**
+ * A section page (`/sections/:id`, the section mode of `MediaLive.Index`):
+ * the same listing over the section's rules, with its own heading, header
+ * content and actions. `disabled` (unreadable rules) shows nothing.
+ */
+export type ListingSection = {
+  id: string;
+  name: string;
+  icon?: string | null;
+  disabled: boolean;
+  header?: ReactNode;
+  actions?: ReactNode;
+};
+
+async function fetchSlice(
+  kind: ListingKind,
+  f: Filters,
+  offset: number,
+  limit: number,
+  sectionId?: string,
+): Promise<ApiPage> {
+  if (sectionId) {
+    const { data, error } = await api.GET("/api/v1/collections/sections/{id}/items", {
+      params: {
+        path: { id: sectionId },
+        query: {
+          q: f.q || undefined,
+          progress: f.progress ?? undefined,
+          monitored: f.monitored ?? undefined,
+          quality: f.quality ?? undefined,
+          sort: f.sort,
+          offset,
+          limit,
+        },
+      },
+    });
+    if (error || !data) throw new Error("could not load the section", { cause: error });
+    return data;
+  }
   const { data, error } = await api.GET("/api/v1/library/items", {
     params: {
       query: {
@@ -91,14 +132,14 @@ async function fetchSlice(kind: ListingKind, f: Filters, offset: number, limit: 
  * listing's `letter_offsets` come with the top slice, and when the letter
  * starts further down the window is fetched from there.
  */
-async function fetchPage(kind: ListingKind, f: Filters, param: PageParam): Promise<Page> {
+async function fetchPage(kind: ListingKind, f: Filters, param: PageParam, sectionId?: string): Promise<Page> {
   if (param.offset !== null) {
-    return { ...(await fetchSlice(kind, f, param.offset, param.limit)), offset: param.offset, initial: false };
+    return { ...(await fetchSlice(kind, f, param.offset, param.limit, sectionId)), offset: param.offset, initial: false };
   }
-  const top = await fetchSlice(kind, f, 0, param.limit);
+  const top = await fetchSlice(kind, f, 0, param.limit, sectionId);
   const start = windowStart(top.letter_offsets, f.letter, f.sort);
   if (start === 0) return { ...top, offset: 0, initial: true };
-  return { ...(await fetchSlice(kind, f, start, param.limit)), offset: start, initial: true };
+  return { ...(await fetchSlice(kind, f, start, param.limit, sectionId)), offset: start, initial: true };
 }
 
 const optionsQuery = {
@@ -133,10 +174,8 @@ function setPrefs(queryClient: QueryClient, update: (prefs: Prefs) => Prefs) {
   queryClient.setQueryData<User | null>(meQuery.queryKey, (u) => (u ? { ...u, preferences: update(u.preferences) } : u));
 }
 
-type Flash = { kind: "info" | "error"; text: string };
-
-/** `/movies` and `/tv` (Elixir `MediaLive.Index`). */
-export function ListingPage({ kind }: { kind: ListingKind }) {
+/** `/movies`, `/tv` and `/sections/:id` (Elixir `MediaLive.Index`). */
+export function ListingPage({ kind, section }: { kind: ListingKind; section?: ListingSection }) {
   const t = useT();
   const me = useMe();
   const queryClient = useQueryClient();
@@ -146,19 +185,24 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
   const prefs: Prefs = me.data?.preferences ?? {};
   const canEdit = canEditMedia(me.data?.role);
   const fields = resolvePosterFields(prefs.poster_fields);
-  const [flash, setFlash] = useState<Flash | null>(null);
+  // A flash carried over a navigation (removing a section lands here).
+  const [flash, setFlash] = useFlash(!section);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [addingToCollection, setAddingToCollection] = useState(false);
+  const sectionId = section?.id;
+  const basePath = sectionId ? `/sections/${sectionId}` : BASE_PATH[kind];
+  const heading = section ? section.name : kind === "movies" ? t("Movies") : t("TV Shows");
 
   useEffect(() => {
-    document.title = `${kind === "movies" ? t("Movies") : t("TV Shows")} · Mydia`;
-  }, [kind, t]);
+    document.title = `${heading} · Mydia`;
+  }, [heading]);
 
   // Libraries: the filter is offered only when two or more fit this page, and
   // a URL library that is not one of them is ignored.
-  const options = useQuery(optionsQuery);
-  const libraries = (options.data ?? []).filter((o) => LIBRARY_TYPES[kind].includes(o.type));
+  const options = useQuery({ ...optionsQuery, enabled: !section });
+  const libraries = section ? [] : (options.data ?? []).filter((o) => LIBRARY_TYPES[kind].includes(o.type));
   const offerLibraries = libraries.length >= 2;
   const filters: Filters = useMemo(() => {
     const library = offerLibraries && libraries.some((o) => o.id === params.library) ? params.library : null;
@@ -167,10 +211,10 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
   }, [params, offerLibraries, libraries]);
 
   const items = useInfiniteQuery({
-    queryKey: [...libraryKey, "items", kind, filters],
+    queryKey: sectionId ? [...libraryKey, "section-items", sectionId, filters] : [...libraryKey, "items", kind, filters],
     // Only a fresh listing reads `shown`; pages already fetched keep their own params.
     initialPageParam: { offset: null, limit: params.shown } as PageParam,
-    queryFn: ({ pageParam }) => fetchPage(kind, filters, pageParam),
+    queryFn: ({ pageParam }) => fetchPage(kind, filters, pageParam, sectionId),
     getNextPageParam: (last) => {
       const end = last.offset + last.rows.length;
       return last.rows.length > 0 && end < last.total ? { offset: end, limit: FIRST_PAGE } : undefined;
@@ -180,7 +224,7 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
       const from = Math.max(first.offset - PREVIOUS_BATCH, 0);
       return { offset: from, limit: first.offset - from };
     },
-    enabled: !params.library || options.isFetched,
+    enabled: (!params.library || options.isFetched || !!section) && !section?.disabled,
     placeholderData: (previous) => previous,
   });
 
@@ -218,8 +262,9 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
 
   /** Patches the URL (replacing history, like Elixir's `push_patch(replace: true)`). */
   function go(next: ListingParams, remember: boolean, forget = false) {
-    void navigate({ to: BASE_PATH[kind], search: toSearch(next) as never, replace: true });
-    if (!remember) return;
+    void navigate({ to: basePath as never, search: toSearch(next) as never, replace: true });
+    // Sections keep no remembered listing.
+    if (!remember || section) return;
     // `RememberedListing.remember/3`: write only when the sort or filters on
     // screen change; Clear filters always writes.
     const pairs = toRemembered(next);
@@ -368,7 +413,7 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
     mutationFn: async () => {
       const ids: string[] = [];
       for (let offset = 0; offset < total; offset += MAX_SHOWN) {
-        const slice = await fetchSlice(kind, filters, offset, MAX_SHOWN);
+        const slice = await fetchSlice(kind, filters, offset, MAX_SHOWN, sectionId);
         ids.push(...slice.rows.map((r) => r.id));
         if (slice.rows.length === 0) break;
       }
@@ -398,12 +443,12 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
   const filtersKey = JSON.stringify({ ...filters, letter: null });
   useEffect(() => setSelected(new Set()), [filtersKey]);
 
-  const loading = !items.data;
-  const empty = items.isSuccess && total === 0;
+  const loading = !items.data && !section?.disabled;
+  const empty = (items.isSuccess && total === 0) || !!section?.disabled;
   const offsets = summary?.letter_offsets ?? {};
   const showLetters = Object.keys(offsets).length > 0;
   const matchStart = summary?.description_match_start ?? null;
-  const href = (row: Row) => `${BASE_PATH[kind]}/${row.id}`;
+  const href = (row: Row) => (section ? sectionHref(row) : `${BASE_PATH[kind]}/${row.id}`);
   const cardProps = (row: Row) => ({
     row,
     href: href(row),
@@ -419,7 +464,12 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
     <div className={`flex h-full flex-col ${showLetters ? "sm:max-lg:pr-5" : ""}`}>
       <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:items-center md:justify-between md:gap-4">
         <div>
-          <h1 className="text-3xl font-bold">{kind === "movies" ? t("Movies") : t("TV Shows")}</h1>
+          <div className="flex items-center gap-3">
+            {section?.icon && <HeroIcon name={section.icon} className="h-7 w-7 text-primary" />}
+            <h1 id={section ? "section-heading" : undefined} className="text-3xl font-bold">
+              {heading}
+            </h1>
+          </div>
           {loading ? (
             <div className="skeleton mt-1 h-9 w-48" />
           ) : (
@@ -438,6 +488,7 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
               </div>
             </div>
           )}
+          {section?.header}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canEdit && (
@@ -451,6 +502,7 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
               <span>{selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}</span>
             </button>
           )}
+          {section?.actions}
           <div className="ml-auto flex flex-nowrap items-center gap-2">
             <ViewToggle view={view} onChange={setView} />
             {view === "grid" && (
@@ -689,6 +741,17 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
                 <Icon name="bookmark-slash" className="h-4 w-4" />
               </button>
             </span>
+            <span className="tooltip tooltip-top" data-tip={t("Add to Collection")}>
+              <button
+                type="button"
+                className="btn btn-square btn-ghost btn-sm"
+                aria-label={t("Add to Collection")}
+                disabled={selected.size === 0}
+                onClick={() => setAddingToCollection(true)}
+              >
+                <HeroIcon name="folder-plus" className="h-4 w-4" />
+              </button>
+            </span>
             <div className="mx-1 h-6 w-px bg-base-300" />
             <button type="button" className="btn btn-primary btn-sm" title={t("Done (Esc)")} onClick={endSelection}>
               {t("Done")}
@@ -696,8 +759,32 @@ export function ListingPage({ kind }: { kind: ListingKind }) {
           </div>
         </div>
       )}
+
+      {addingToCollection && (
+        <AddToCollectionDialog
+          ids={[...selected]}
+          onClose={() => setAddingToCollection(false)}
+          onDone={(text) => {
+            setFlash({ kind: "info", text });
+            setAddingToCollection(false);
+            endSelection();
+          }}
+          onError={(text) => {
+            setFlash({ kind: "error", text });
+            setAddingToCollection(false);
+          }}
+        />
+      )}
     </div>
   );
+}
+
+/** A section mixes movies and shows: the category picks the detail path. */
+function sectionHref(row: Row): string {
+  const c = row.category ?? "";
+  if (c.endsWith("_movie") || c === "movie") return `/movies/${row.id}`;
+  if (c.endsWith("_series") || c === "tv_show") return `/tv/${row.id}`;
+  return `/media/${row.id}`;
 }
 
 function sortKeys(o: Record<string, string>): [string, string][] {
