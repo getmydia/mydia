@@ -17,6 +17,9 @@ use chrono::{DateTime, TimeDelta, TimeZone as _, Utc};
 use common::{TestWorker, env};
 use mydia_db::Backend;
 use mydia_db::harness::{backends, execute_all};
+use mydia_jobs::JobState::{
+    Available, Cancelled, Completed, Discarded, Executing, Retryable, Scheduled,
+};
 use mydia_jobs::{Engine, HistoryFilter, Job, JobState, Outcome, Unique, Worker, WorkerDef};
 use sea_orm::{ConnectionTrait as _, Statement};
 use serde_json::json;
@@ -67,7 +70,6 @@ async fn reads_every_elixir_row() {
             v.sort_unstable();
             v
         };
-        use JobState::*;
         assert_eq!(
             states,
             [
@@ -180,11 +182,7 @@ async fn runs_and_updates_elixir_rows_in_oban_encodings() {
         // id 2 has priority 3, so 1 and 6 run first.
         assert_eq!(
             engine.drain("nostart").await.unwrap(),
-            [
-                (1, JobState::Completed),
-                (6, JobState::Completed),
-                (2, JobState::Completed)
-            ],
+            [(1, Completed), (6, Completed), (2, Completed)],
             "{backend:?}"
         );
 
@@ -198,7 +196,7 @@ async fn runs_and_updates_elixir_rows_in_oban_encodings() {
                 .contains(&"default".to_owned())
         );
         let ran = engine.run_once("default").await.unwrap();
-        assert!(ran.contains(&(9, JobState::Retryable)), "{ran:?}");
+        assert!(ran.contains(&(9, Retryable)), "{ran:?}");
         let nine = row(&e, 9).await;
         let entries = nine.error_entries();
         assert_eq!(entries.len(), 2);
@@ -279,7 +277,7 @@ async fn unique_cancel_reset_and_prune_see_elixir_rows() {
         let engine = Engine::builder(e.jobs.clone()).manual().build().unwrap();
         assert_eq!(engine.reset_stale_executing().await.unwrap(), 1);
         let fourteen = row(&e, 14).await;
-        assert_eq!(fourteen.state, JobState::Available);
+        assert_eq!(fourteen.state, Available);
         assert!(fourteen.attempted_by.is_empty());
 
         // Prune after max age: 7, 10, 13 and the cancelled 5, 12 and 3.
@@ -301,30 +299,30 @@ async fn admin_queries_over_elixir_rows() {
 
         let pending = e.jobs.pending_by_queue_and_state().await.unwrap();
         let get = |q: &str, s| pending.get(&(q.to_owned(), s)).copied();
-        assert_eq!(get("nostart", JobState::Available), Some(3), "{backend:?}");
-        assert_eq!(get("default", JobState::Scheduled), Some(3));
-        assert_eq!(get("default", JobState::Retryable), Some(2));
-        assert_eq!(get("default", JobState::Executing), Some(1));
-        assert_eq!(get("default", JobState::Completed), None);
+        assert_eq!(get("nostart", Available), Some(3), "{backend:?}");
+        assert_eq!(get("default", Scheduled), Some(3));
+        assert_eq!(get("default", Retryable), Some(2));
+        assert_eq!(get("default", Executing), Some(1));
+        assert_eq!(get("default", Completed), None);
 
         let by_state = e
             .jobs
             .counts_by_state("Mydia.Jobs.FixtureFail")
             .await
             .unwrap();
-        assert_eq!(by_state.get(&JobState::Retryable), Some(&1));
-        assert_eq!(by_state.get(&JobState::Discarded), Some(&1));
+        assert_eq!(by_state.get(&Retryable), Some(&1));
+        assert_eq!(by_state.get(&Discarded), Some(&1));
         // Only attempted rows count: row 5 (cancelled while available) is out.
         let ok = e
             .jobs
             .counts_by_state("Mydia.Jobs.FixtureOk")
             .await
             .unwrap();
-        assert_eq!(ok, [(JobState::Completed, 1)].into_iter().collect());
+        assert_eq!(ok, [(Completed, 1)].into_iter().collect());
 
         let all = e.jobs.counts_by_worker_and_state().await.unwrap();
         assert_eq!(
-            all.get(&("Mydia.Jobs.FixtureOk".to_owned(), JobState::Available)),
+            all.get(&("Mydia.Jobs.FixtureOk".to_owned(), Available)),
             Some(&3)
         );
         assert_eq!(all.values().sum::<u64>(), 14);
@@ -338,7 +336,7 @@ async fn admin_queries_over_elixir_rows() {
         assert!(latest.id == 8 || latest.id == 10);
         assert_eq!(
             e.jobs
-                .count_history(Some("Mydia.Jobs.FixtureOk"), Some(JobState::Available))
+                .count_history(Some("Mydia.Jobs.FixtureOk"), Some(Available))
                 .await
                 .unwrap(),
             3
@@ -347,7 +345,7 @@ async fn admin_queries_over_elixir_rows() {
             .jobs
             .history(&HistoryFilter {
                 worker: Some("Mydia.Jobs.FixtureOk".into()),
-                state: Some(JobState::Scheduled),
+                state: Some(Scheduled),
                 limit: 1,
                 offset: 1,
             })

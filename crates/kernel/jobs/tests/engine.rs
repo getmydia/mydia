@@ -292,7 +292,7 @@ async fn fetch_respects_concurrency_priority_and_order() {
         let engine = engine(&e, vec![worker.clone()]);
         let mut ids = Vec::new();
         for i in 0..5 {
-            let prio = if i == 4 { 0 } else { 1 };
+            let prio = i32::from(i != 4);
             ids.push(
                 e.jobs
                     .insert(def.new_job(json!({"i": i})).priority(prio))
@@ -604,7 +604,7 @@ async fn running_engine_runs_inserted_jobs_and_cancels_running_ones() {
             }))
             .queues([("default", 2)])
             .config(JobsConfig {
-                poll_interval: Duration::from_secs(3600),
+                poll_interval: Duration::from_hours(1),
                 ..JobsConfig::default()
             })
             .build()

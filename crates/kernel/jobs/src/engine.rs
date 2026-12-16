@@ -453,6 +453,49 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
     };
     let now = inner.jobs.now();
     let backend = inner.jobs.db().backend();
+    let (ack, error) = decide(&job, worker.as_deref(), ran, backend, now)?;
+    if let Some(text) = &error {
+        tracing::error!(
+            job_id = job.id,
+            worker = %job.worker,
+            attempt = job.attempt,
+            max_attempts = job.max_attempts,
+            "Oban job failed: {} (attempt {}/{}): {text}",
+            job.worker,
+            job.attempt,
+            job.max_attempts
+        );
+    }
+    let state = ack.state();
+    match sql::ack(inner.jobs.db().conn(), &job, &ack, now).await {
+        Ok(true) => {}
+        Ok(false) => return None,
+        Err(err) => {
+            tracing::error!(job_id = job.id, error = %err, "cannot record a job's outcome");
+            return None;
+        }
+    }
+    inner.publish(JobFinished {
+        id: job.id,
+        worker: job.worker.clone(),
+        queue: job.queue.clone(),
+        attempt: job.attempt,
+        state,
+        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        error,
+    });
+    Some(state)
+}
+
+/// The row update and recorded error for how an attempt ended; `None` when
+/// the job was cancelled while running (its row is already updated).
+fn decide(
+    job: &Job,
+    worker: Option<&dyn Worker>,
+    ran: Ran,
+    backend: Backend,
+    now: DateTime<Utc>,
+) -> Option<(Ack, Option<String>)> {
     let with_error = |text: &str| {
         let mut errors = job.errors.clone();
         errors.push(error_entry(backend, job.attempt, text, now));
@@ -465,7 +508,7 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
             inspect(reason)
         )
     };
-    let (ack, error) = match ran {
+    Some(match ran {
         Ran::Aborted => return None,
         Ran::Outcome(Outcome::Ok) => (Ack::Complete, None),
         Ran::Outcome(Outcome::Snooze(seconds)) => {
@@ -506,44 +549,13 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
         }
         Ran::Outcome(Outcome::Error(reason)) => {
             let text = perform_error("error", &reason);
-            failure(&job, worker.as_deref(), &with_error(&text), now, text)
+            failure(job, worker, &with_error(&text), now, text)
         }
         Ran::Crashed(message) => {
             let text = format!("** (RuntimeError) {message}");
-            failure(&job, worker.as_deref(), &with_error(&text), now, text)
+            failure(job, worker, &with_error(&text), now, text)
         }
-    };
-    if let Some(text) = &error {
-        tracing::error!(
-            job_id = job.id,
-            worker = %job.worker,
-            attempt = job.attempt,
-            max_attempts = job.max_attempts,
-            "Oban job failed: {} (attempt {}/{}): {text}",
-            job.worker,
-            job.attempt,
-            job.max_attempts
-        );
-    }
-    let state = ack.state();
-    match sql::ack(inner.jobs.db().conn(), &job, &ack, now).await {
-        Ok(true) => {}
-        Ok(false) => return None,
-        Err(err) => {
-            tracing::error!(job_id = job.id, error = %err, "cannot record a job's outcome");
-            return None;
-        }
-    }
-    inner.publish(JobFinished {
-        id: job.id,
-        worker: job.worker.clone(),
-        queue: job.queue.clone(),
-        attempt: job.attempt,
-        state,
-        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        error,
-    });
-    Some(state)
+    })
 }
 
 /// An error attempt: retry after the worker's backoff, or discard when it

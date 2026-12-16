@@ -26,8 +26,10 @@ pub struct ProvideCtx {
 ///
 /// Boot calls the hooks in this order, each across all features in
 /// registration order: `migrations`, `settings`, `provide`, `start`,
-/// `after_start`, then the router is assembled from `routes`, `legacy_routes`
-/// and `browser_routes`. After shutdown, `stop` runs in reverse order.
+/// `after_start`, then `workers` and `cron` (the job engine starts with
+/// them), then the router is assembled from `routes`, `legacy_routes` and
+/// `browser_routes`. After shutdown the job engine stops, then `stop` runs
+/// in reverse order.
 pub trait Feature: Send + Sync {
     /// Slice name; routes are nested under `/api/v1/{name}`.
     fn name(&self) -> &'static str;
@@ -81,6 +83,21 @@ pub trait Feature: Send + Sync {
     /// log; they do not abort boot.
     fn after_start(&self, _state: &AppState) -> BoxedFuture {
         Box::pin(async {})
+    }
+
+    /// Job workers this slice runs (`mydia_jobs::Worker`), built once with
+    /// the finished state, after every `after_start` and before any queue
+    /// runs. Each worker's `def().name` must be the Elixir module name its
+    /// rows carry (`Mydia.Jobs.LibraryScanner`). Enqueue jobs through the
+    /// `mydia_jobs::Jobs` in `Services` (`state.services.get::<Jobs>()`).
+    fn workers(&self, _state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        vec![]
+    }
+
+    /// Crontab entries for this slice's workers (Elixir `config.exs`
+    /// `Oban.Plugins.Cron`). Each must name a worker returned by `workers`.
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        vec![]
     }
 
     /// Shutdown work (Elixir's `terminate/2`), such as storing buffered
