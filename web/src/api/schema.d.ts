@@ -144,6 +144,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/me/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the signed-in user's passkeys, oldest first. */
+        get: operations["accounts_list_passkeys"];
+        put?: never;
+        /**
+         * Verifies a registration response against the challenge cookie and stores
+         *     the passkey.
+         */
+        post: operations["accounts_register_passkey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/me/passkeys/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verifies the current password and returns the registration options with a
+         *     challenge cookie.
+         */
+        post: operations["accounts_passkey_registration_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/me/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Removes one of the signed-in user's passkeys after checking their
+         *     current password.
+         */
+        delete: operations["accounts_delete_passkey"];
+        options?: never;
+        head?: never;
+        /** Renames one of the signed-in user's passkeys. */
+        patch: operations["accounts_rename_passkey"];
+        trace?: never;
+    };
     "/api/v1/accounts/me/password": {
         parameters: {
             query?: never;
@@ -3563,6 +3625,694 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plugins/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_installed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/account-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_account_links"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/connectable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_connectable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_grants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/grants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["plugins_revoke_grant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_install_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/integrations/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["plugins_disconnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/integrations/{slug}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_connect_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/integrations/{slug}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_connect_poll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_pages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_shelves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/shelves/items/{id}/added": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_record_shelf_added"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/shelves/items/{id}/rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_rate_shelf_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/shelves/items/{id}/undo-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_undo_shelf_rating"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/sideload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_install_sideload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_sources"];
+        put?: never;
+        post: operations["plugins_add_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/sources/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_preview_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["plugins_remove_source"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_browse_store"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_get_installed"];
+        put?: never;
+        post?: never;
+        delete: operations["plugins_remove_plugin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_approve_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/ceilings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["plugins_put_ceilings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["plugins_set_enabled"];
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_instances"];
+        put?: never;
+        post: operations["plugins_create_instance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/instances/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["plugins_delete_instance"];
+        options?: never;
+        head?: never;
+        patch: operations["plugins_update_instance"];
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/instances/{id}/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["plugins_update_endpoints"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/instances/{id}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_check_instance_health"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/instances/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_instance_links"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_journal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/journal/batches/{batch_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_undo_journal_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/journal/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_undo_journal_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["plugins_list_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/page-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_page_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_get_pending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/pending/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_confirm_pending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/pending/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_deny_pending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_revoke_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["plugins_update_settings"];
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/setup/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_setup_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/setup/{session_id}/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_setup_advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/setup/{session_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_setup_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/setup/{session_id}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_setup_poll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plugins/{slug}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["plugins_test_invoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quality/custom-formats": {
         parameters: {
             query?: never;
@@ -5341,6 +6091,9 @@ export interface components {
          * @enum {string}
          */
         DefaultKind: "movies" | "series";
+        DeletePasskeyRequest: {
+            password: string;
+        };
         /** @description A paired device. */
         DeviceView: {
             /**
@@ -7389,6 +8142,28 @@ export interface components {
             /** Format: int32 */
             trash_score: number;
         };
+        /** @description One of the signed-in user's passkeys. */
+        Passkey: {
+            aaguid?: string | null;
+            credential_id: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            name: string;
+            rp_id: string;
+            /** Format: int32 */
+            sign_count: number;
+            transports: string[];
+        };
+        PasskeyOptionsResponse: {
+            publicKey: Record<string, never>;
+        };
+        PasskeyPasswordRequest: {
+            password: string;
+        };
         /** @enum {string} */
         PasswordMode: "custom" | "random";
         /** @enum {string} */
@@ -7513,6 +8288,295 @@ export interface components {
             plays_per_day: components["schemas"]["DayPlays"][];
             /** @description Newest first, one per (viewer, title). */
             recent_plays: components["schemas"]["RecentPlay"][];
+        };
+        PluginAccountLink: {
+            external_user_id?: string | null;
+            external_username?: string | null;
+            id: string;
+            instance_id: string;
+            last_error?: string | null;
+            plugin_slug: string;
+            role: string;
+            source: string;
+            status: string;
+            user_id?: string | null;
+        };
+        PluginCeilingsInput: {
+            ceilings: {
+                [key: string]: unknown;
+            };
+        };
+        PluginConfig: {
+            capabilities: unknown;
+            category?: string | null;
+            description?: string | null;
+            enabled: boolean;
+            granted_capabilities: unknown;
+            has_settings: boolean;
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            instances: components["schemas"]["PluginInstance"][];
+            multi_instance: boolean;
+            name: string;
+            needs_reapproval: boolean;
+            network_hosts: string[];
+            origin: string;
+            pending_approval: boolean;
+            plugin_source_id?: string | null;
+            /** Format: int32 */
+            priority: number;
+            removable: boolean;
+            role_ceilings: unknown;
+            settings: unknown;
+            settings_schema: unknown[];
+            setup: boolean;
+            shelf_failures: components["schemas"]["PluginShelfFailures"];
+            slug: string;
+            source_name?: string | null;
+            source_url?: string | null;
+            ungranted_capabilities: unknown;
+            /** Format: date-time */
+            updated_at: string;
+            version?: string | null;
+        };
+        PluginConfirmResult: {
+            error?: string | null;
+            id: string;
+            ok: boolean;
+            result: unknown;
+        };
+        PluginConnectPollInput: {
+            device_code?: string | null;
+            user_code: string;
+        };
+        PluginConnectable: {
+            allowed_hosts: string[];
+            client_id?: string | null;
+            connection?: null | components["schemas"]["PluginAccountLink"];
+            name: string;
+            slug: string;
+        };
+        PluginEnabledInput: {
+            enabled: boolean;
+        };
+        PluginEndpointsInput: {
+            endpoints: unknown[];
+            replace?: boolean;
+        };
+        PluginGrant: {
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            plugin_slug: string;
+            scope: string;
+            surface: string;
+        };
+        PluginInstallInput: {
+            grants?: {
+                [key: string]: unknown;
+            } | null;
+            integrity: string;
+            manifest: unknown;
+            package_url: string;
+            source_id?: string | null;
+            source_name?: string | null;
+            source_url?: string | null;
+        };
+        PluginInstance: {
+            approved_endpoints: unknown[];
+            enabled: boolean;
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: date-time */
+            last_scheduled_at?: string | null;
+            name: string;
+            plugin_slug: string;
+            remote_accounts: components["schemas"]["RemoteAccount"][];
+            runtime_key?: string | null;
+            /** Format: int32 */
+            schedule_failures: number;
+            settings: unknown;
+            source: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PluginInstanceInput: {
+            approved_endpoints?: unknown[] | null;
+            enabled?: boolean | null;
+            name?: string | null;
+            remote_accounts?: components["schemas"]["RemoteAccount"][] | null;
+            settings?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        PluginJournalEntry: {
+            args: unknown;
+            batch_id: string;
+            description: string;
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            inverse?: unknown;
+            op: string;
+            plugin_slug: string;
+            result: unknown;
+            status: string;
+            surface: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PluginLog: {
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            instance_id?: string | null;
+            invocation_id: string;
+            level: string;
+            message?: string | null;
+            metadata: unknown;
+            slug: string;
+            source: string;
+            test_run: boolean;
+        };
+        PluginMessage: {
+            message: string;
+        };
+        PluginPageLink: {
+            icon: string;
+            slug: string;
+            title: string;
+        };
+        PluginPendingConfirmInput: {
+            choice: string;
+            ids: string[];
+            session_id: string;
+        };
+        PluginPendingDenyInput: {
+            ids: string[];
+            session_id: string;
+        };
+        PluginPendingQueryInput: {
+            ids?: string[];
+            session_id: string;
+        };
+        PluginPendingWrite: {
+            args: unknown;
+            description: string;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            op: string;
+            plugin_slug: string;
+            session_id: string;
+            surface: string;
+        };
+        PluginSettingsInput: {
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        PluginSetupStartInput: {
+            instance_id?: string | null;
+            name?: string | null;
+        };
+        PluginShelf: {
+            added: unknown[];
+            /** Format: date-time */
+            filled_at?: string | null;
+            items: components["schemas"]["PluginShelfItem"][];
+            key: string;
+            placement: string;
+            scope: string;
+            slug: string;
+            stale: boolean;
+            /** Format: date-time */
+            stale_at?: string | null;
+            title: string;
+            /** Format: int64 */
+            ttl_seconds: number;
+        };
+        PluginShelfFailures: {
+            /** Format: int64 */
+            failing: number;
+            last_error?: string | null;
+        };
+        PluginShelfItem: {
+            id: string;
+            media_type: string;
+            /** Format: int32 */
+            position: number;
+            poster_path?: string | null;
+            provider: string;
+            /** Format: int32 */
+            provider_id: number;
+            reason?: string | null;
+            title: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        PluginShelfRateInput: {
+            rating: string;
+        };
+        PluginSideloadInput: {
+            approve?: boolean;
+            manifest: unknown;
+            source_url?: string | null;
+            wasm_base64?: string | null;
+        };
+        PluginSource: {
+            declared: boolean;
+            enabled: boolean;
+            id?: string | null;
+            key_id?: string | null;
+            last_error?: string | null;
+            /** Format: date-time */
+            last_fetched_at?: string | null;
+            name?: string | null;
+            official: boolean;
+            /** Format: int32 */
+            plugin_count?: number | null;
+            public_key?: string | null;
+            removable: boolean;
+            url: string;
+        };
+        PluginSourceInput: {
+            enabled?: boolean | null;
+            name?: string | null;
+            public_key?: string | null;
+            url: string;
+        };
+        PluginSourcePreviewInput: {
+            url: string;
+        };
+        PluginStore: {
+            catalog: components["schemas"]["PluginStoreItem"][];
+            error?: string | null;
+            failed_count: number;
+            source_count: number;
+            status: string;
+        };
+        PluginStoreItem: {
+            author?: string | null;
+            description?: string | null;
+            installed_from?: string | null;
+            installed_version?: string | null;
+            integrity: string;
+            manifest: unknown;
+            name: string;
+            package_url: string;
+            slug: string;
+            source_id?: string | null;
+            source_name?: string | null;
+            source_url?: string | null;
+            state: string;
+            version: string;
+        };
+        PluginTestInput: {
+            event: string;
         };
         PrepareBody: {
             job_id: string;
@@ -7755,6 +8819,10 @@ export interface components {
             /** @description `unanalyzed`: files without a duration. */
             unanalyzed_count?: number | null;
         };
+        RegisterPasskeyRequest: {
+            credential: Record<string, never>;
+            name?: string | null;
+        };
         RejectDownloadRequest: {
             failure_reason?: string | null;
             /** Format: int64 */
@@ -7793,6 +8861,11 @@ export interface components {
             inserted_at?: string | null;
             title: string;
         };
+        RemoteAccount: {
+            admin: boolean;
+            id: string;
+            name: string;
+        };
         /** @description A remote account as the mapping picker offers it. */
         RemoteAccountView: {
             admin: boolean;
@@ -7805,6 +8878,9 @@ export interface components {
             delete_files?: boolean | null;
             /** @description `cancel`, `clear` or `reject`; defaults to `cancel`. */
             kind?: string | null;
+        };
+        RenamePasskeyRequest: {
+            name: string;
         };
         /**
          * @description Media types allowed on a media request (`MediaRequest.valid_media_types/0`).
@@ -9105,6 +10181,234 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    accounts_list_passkeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user's passkeys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_register_passkey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPasskeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Passkey registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            /** @description Missing or expired challenge */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description This authenticator is already registered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid passkey or name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_passkey_registration_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Registration options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptionsResponse"];
+                };
+            };
+            /** @description Passkeys are not available on this host */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Wrong password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_delete_passkey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Passkey id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeletePasskeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Passkey removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Passkey not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Wrong password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_rename_passkey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Passkey id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenamePasskeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Renamed passkey */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passkey"];
+                };
+            };
+            /** @description Passkey not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -17753,6 +19057,1160 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    plugins_list_installed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installed plugins */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConfig"][];
+                };
+            };
+        };
+    };
+    plugins_list_account_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User account links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginAccountLink"][];
+                };
+            };
+        };
+    };
+    plugins_list_connectable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connectable plugins */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConnectable"][];
+                };
+            };
+        };
+    };
+    plugins_list_grants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Standing write grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginGrant"][];
+                };
+            };
+        };
+    };
+    plugins_revoke_grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Grant id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_install_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginInstallInput"];
+            };
+        };
+        responses: {
+            /** @description Installed plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_disconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_connect_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_connect_poll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginConnectPollInput"];
+            };
+        };
+        responses: {
+            /** @description Poll result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_list_pages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plugin pages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginPageLink"][];
+                };
+            };
+        };
+    };
+    plugins_list_shelves: {
+        parameters: {
+            query?: {
+                /** @description Placement (home) */
+                placement?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shelves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginShelf"][];
+                };
+            };
+        };
+    };
+    plugins_record_shelf_added: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Shelf item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_rate_shelf_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Shelf item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginShelfRateInput"];
+            };
+        };
+        responses: {
+            /** @description Rated item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginShelfItem"];
+                };
+            };
+        };
+    };
+    plugins_undo_shelf_rating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Shelf item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_install_sideload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginSideloadInput"];
+            };
+        };
+        responses: {
+            /** @description Installed plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_list_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plugin sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginSource"][];
+                };
+            };
+        };
+    };
+    plugins_add_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginSourceInput"];
+            };
+        };
+        responses: {
+            /** @description Added source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginSource"];
+                };
+            };
+        };
+    };
+    plugins_preview_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginSourcePreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Source preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_remove_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_browse_store: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog browse result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginStore"];
+                };
+            };
+        };
+    };
+    plugins_get_installed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Installed plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConfig"];
+                };
+            };
+        };
+    };
+    plugins_remove_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_approve_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Approved plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConfig"];
+                };
+            };
+        };
+    };
+    plugins_put_ceilings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginCeilingsInput"];
+            };
+        };
+        responses: {
+            /** @description Updated plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConfig"];
+                };
+            };
+        };
+    };
+    plugins_set_enabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginEnabledInput"];
+            };
+        };
+        responses: {
+            /** @description Updated plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConfig"];
+                };
+            };
+        };
+    };
+    plugins_list_instances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plugin instances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstance"][];
+                };
+            };
+        };
+    };
+    plugins_create_instance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginInstanceInput"];
+            };
+        };
+        responses: {
+            /** @description Created instance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstance"];
+                };
+            };
+        };
+    };
+    plugins_delete_instance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Instance id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_update_instance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Instance id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginInstanceInput"];
+            };
+        };
+        responses: {
+            /** @description Updated instance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstance"];
+                };
+            };
+        };
+    };
+    plugins_update_endpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Instance id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginEndpointsInput"];
+            };
+        };
+        responses: {
+            /** @description Updated instance */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginInstance"];
+                };
+            };
+        };
+    };
+    plugins_check_instance_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Instance id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_list_instance_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Instance id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginAccountLink"][];
+                };
+            };
+        };
+    };
+    plugins_list_journal: {
+        parameters: {
+            query?: {
+                /** @description Max entries */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Journal entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginJournalEntry"][];
+                };
+            };
+        };
+    };
+    plugins_undo_journal_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Batch id */
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone batch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginJournalEntry"][];
+                };
+            };
+        };
+    };
+    plugins_undo_journal_entry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Journal entry id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginJournalEntry"];
+                };
+            };
+        };
+    };
+    plugins_list_logs: {
+        parameters: {
+            query?: {
+                /** @description Minimum level */
+                level?: string;
+                /** @description Message substring */
+                query?: string;
+                /** @description Max rows */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Log rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginLog"][];
+                };
+            };
+        };
+    };
+    plugins_page_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_get_pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginPendingQueryInput"];
+            };
+        };
+        responses: {
+            /** @description Pending writes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginPendingWrite"][];
+                };
+            };
+        };
+    };
+    plugins_confirm_pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginPendingConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConfirmResult"][];
+                };
+            };
+        };
+    };
+    plugins_deny_pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginPendingDenyInput"];
+            };
+        };
+        responses: {
+            /** @description Denied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_revoke_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Updated plugin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginConfig"];
+                };
+            };
+        };
+    };
+    plugins_setup_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginSetupStartInput"];
+            };
+        };
+        responses: {
+            /** @description Setup session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_setup_advance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Setup session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Setup session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_setup_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Setup session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
+            };
+        };
+    };
+    plugins_setup_poll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+                /** @description Setup session id */
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Setup session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    plugins_test_invoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Plugin slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginTestInput"];
+            };
+        };
+        responses: {
+            /** @description Dispatched */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginMessage"];
+                };
             };
         };
     };
