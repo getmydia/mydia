@@ -150,6 +150,41 @@ mod tests {
             ),
             ("media.tv_path", &["TV_PATH"], "string", None, "media"),
             (
+                "media.movies_auto_organize",
+                &["MOVIES_AUTO_ORGANIZE"],
+                "bool",
+                Some("false"),
+                "media",
+            ),
+            (
+                "media.tv_auto_organize",
+                &["TV_AUTO_ORGANIZE"],
+                "bool",
+                Some("false"),
+                "media",
+            ),
+            (
+                "media.auto_search_on_add",
+                &["AUTO_SEARCH_ON_ADD"],
+                "bool",
+                Some("true"),
+                "media",
+            ),
+            (
+                "media.default_season_monitoring",
+                &["DEFAULT_SEASON_MONITORING"],
+                "select",
+                Some("all"),
+                "media",
+            ),
+            (
+                "media.monitor_by_default",
+                &["MONITOR_BY_DEFAULT"],
+                "bool",
+                Some("true"),
+                "media",
+            ),
+            (
                 "media.trash_retention_days",
                 &["TRASH_RETENTION_DAYS"],
                 "int",
@@ -161,6 +196,20 @@ mod tests {
                 &["MINIMUM_AVAILABILITY"],
                 "select",
                 Some("released"),
+                "media",
+            ),
+            (
+                "media.season_refresh_threshold_hours",
+                &[],
+                "int",
+                Some("24"),
+                "media",
+            ),
+            (
+                "media.completed_show_refresh_threshold_hours",
+                &[],
+                "int",
+                Some("168"),
                 "media",
             ),
             (
@@ -439,6 +488,10 @@ mod tests {
         assert_eq!(
             options("media.minimum_availability"),
             ["announced", "in_cinemas", "released"]
+        );
+        assert_eq!(
+            options("media.default_season_monitoring"),
+            ["all", "first", "future", "none"]
         );
         assert_eq!(
             options("auth.oidc_default_role"),
