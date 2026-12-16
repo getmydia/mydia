@@ -193,7 +193,7 @@ pub(crate) struct ListParams {
 
 /// The caller's own and every shared collection (system ones included), by
 /// position then name.
-#[utoipa::path(get, path = "/", operation_id = "collections_list_collections", tag = "collections",
+#[utoipa::path(get, path = "", operation_id = "collections_list_collections", tag = "collections",
     params(ListParams),
     responses((status = 200, body = Vec<CollectionBody>), (status = 401, description = "Not signed in")))]
 pub(crate) async fn list(
@@ -238,7 +238,7 @@ fn form_json(form: &RulesForm) -> Result<String, CollectionsError> {
 /// Creates a collection (`create_collection`). A smart collection's rules
 /// come from the editor's form; changeset errors are 422 with the message
 /// Elixir flashes, sharing as a non-admin 403.
-#[utoipa::path(post, path = "/", operation_id = "collections_create_collection", tag = "collections",
+#[utoipa::path(post, path = "", operation_id = "collections_create_collection", tag = "collections",
     request_body = CreateBody,
     responses((status = 201, body = CollectionBody), (status = 403, description = "Only admins may share"),
         (status = 422, description = "Invalid")))]
