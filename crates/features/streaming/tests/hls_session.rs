@@ -25,6 +25,7 @@ use mydia_core::clock::FixedClock;
 use mydia_db::Backend;
 use mydia_db::harness::{TestDb, backends, execute_all};
 use mydia_events::EventBus;
+use mydia_events::access::RestrictionsChanged;
 use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
@@ -83,8 +84,9 @@ impl Authenticator for Fake {
         Err(MediaAuthFailure::Invalid)
     }
 
-    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
-        Ok(None)
+    /// Reloads the user as `users` holds them now (`None` once removed).
+    async fn stream_link(&self, user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(self.users.lock().unwrap().get(&user_id).cloned())
     }
 }
 
@@ -724,7 +726,84 @@ async fn boot_cleanup_removes_stale_dirs_and_jobs() {
         assert!(fresh.is_dir());
         let mut kinds: Vec<String> = env.jobs().await.into_iter().map(|j| j.r#type).collect();
         kinds.sort();
-        assert_eq!(kinds, ["download", "remux"]);
+        assert_eq!(kinds, ["download"], "only download jobs outlive a restart");
+    }
+}
+
+/// `Accounts.revoke_stale_access/1`: a restriction change ends the user's
+/// sessions on files the new scope hides and keeps the others; a removed
+/// user loses every session. Other users are untouched.
+#[tokio::test]
+async fn restriction_change_ends_sessions_the_new_scope_hides() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend, Timeouts::default()).await;
+        // `start` runs the reaper and the restriction watcher.
+        StreamingFeature.start(&env.state);
+        let p = env.user().await;
+        let other = env.user().await;
+        let hidden = env.movie_file().await;
+        let kept = env.movie_file().await;
+        env.sql(&[format!(
+            "UPDATE media_items SET category = 'anime_movie' WHERE id = \
+             (SELECT media_item_id FROM media_files WHERE id = '{kept}')"
+        )])
+        .await;
+        let mut sessions = Vec::new();
+        for file_id in [hidden, kept] {
+            let file = env.playable(&p, file_id).await;
+            sessions.push(env.hls.start(&p, &file, full(0)).await.unwrap().id);
+        }
+        let file = env.playable(&other, hidden).await;
+        let others = env.hls.start(&other, &file, full(0)).await.unwrap().id;
+        let (hidden_sid, kept_sid) = (sessions[0], sessions[1]);
+        let hidden_dir = env.hls.session_dir(hidden_sid).unwrap();
+        let mut ended = env.state.events.subscribe::<SessionEnded>();
+
+        let restricted = Principal::new(
+            p.user_id,
+            Role::User,
+            Restrictions::new(Some(vec!["anime_movie".to_owned()]), None),
+            None,
+            AuthMethod::Session,
+        );
+        env.fake
+            .users
+            .lock()
+            .unwrap()
+            .insert(p.user_id, restricted.clone());
+        env.state
+            .events
+            .publish(RestrictionsChanged { user_id: p.user_id });
+
+        let event = tokio::time::timeout(Duration::from_secs(10), ended.recv())
+            .await
+            .expect("the hidden file's session ends")
+            .unwrap();
+        assert_eq!(event.id, hidden_sid, "{backend:?}");
+        assert!(env.hls.get(&restricted, hidden_sid).is_none());
+        assert!(!hidden_dir.exists());
+        assert!(env.hls.get(&restricted, kept_sid).is_some(), "kept");
+        assert!(env.hls.get(&other, others).is_some(), "other user");
+        let res = env
+            .get(&format!("/api/v1/hls/{hidden_sid}/index.m3u8"), &restricted)
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+
+        // A user that is gone loses every session.
+        env.fake.users.lock().unwrap().remove(&p.user_id);
+        env.state
+            .events
+            .publish(RestrictionsChanged { user_id: p.user_id });
+        let event = tokio::time::timeout(Duration::from_secs(10), ended.recv())
+            .await
+            .expect("the remaining session ends")
+            .unwrap();
+        assert_eq!(event.id, kept_sid);
+        assert!(env.hls.get(&other, others).is_some(), "other user");
+        env.hls.stop_all().await;
     }
 }
 

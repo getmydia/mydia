@@ -50,7 +50,8 @@ pub use crate::hls::manager::{SessionEnded, SessionStarted, SessionUpdated};
 /// `/player` and stream links at `/stream/{token}/{filename}`. Registers the library's `WatchState` and `MediaPreferences`
 /// hooks ([`StreamingHooks`]). Provides the [`DirectSessions`] tracker and
 /// runs its reaper, the [`HwAccel`] service, whose hardware and tonemap
-/// probe `start` spawns, and the [`HlsManager`] (reaper in `start`, boot
+/// probe `start` spawns, and the [`HlsManager`] (reaper and the
+/// restriction-change watcher in `start`, boot
 /// cleanup in `after_start`, every session ended in `stop`) and the
 /// [`TranscodeJobs`] manager (interrupted jobs marked failed in
 /// `after_start`, every transcode stopped in `stop`); `settings()`
@@ -140,6 +141,7 @@ impl Feature for StreamingFeature {
         }
         if let Some(hls) = state.services.get::<HlsManager>() {
             hls.spawn_reaper();
+            hls::access::spawn_watcher(state, &hls);
         }
     }
 

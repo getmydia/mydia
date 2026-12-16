@@ -674,6 +674,30 @@ impl HlsManager {
         });
     }
 
+    /// Ends each of `user_id`'s sessions whose file `keep` rejects
+    /// (`HlsSessionSupervisor.stop_user_sessions/2`). Returns how many ended.
+    pub async fn stop_user_sessions<F, Fut>(&self, user_id: Uuid, keep: F) -> usize
+    where
+        F: Fn(Uuid) -> Fut,
+        Fut: Future<Output = bool>,
+    {
+        let sessions: Vec<Arc<HlsSession>> = lock(&self.registry)
+            .by_id
+            .values()
+            .filter(|s| s.user_id == user_id)
+            .cloned()
+            .collect();
+        let mut ended = 0;
+        for session in &sessions {
+            if !keep(session.file.id).await {
+                tracing::info!(session_id = %session.id, "HLS session no longer allowed, terminating");
+                self.end_session(session).await;
+                ended += 1;
+            }
+        }
+        ended
+    }
+
     /// Ends every session (server shutdown).
     pub async fn stop_all(&self) {
         let all: Vec<Arc<HlsSession>> = lock(&self.registry).by_id.values().cloned().collect();
@@ -684,14 +708,15 @@ impl HlsManager {
 
     /// Boot cleanup (`Application.cleanup_stale_hls_sessions/0`): removes
     /// session directories older than a day and every `transcode_jobs` row
-    /// of type `stream` or `direct` (no session survives a restart).
+    /// of type `stream`, `direct` or `remux` (no session survives a restart;
+    /// Elixir leaves `remux` rows behind, a deliberate fix).
     pub async fn boot_cleanup(&self) {
         let removed = remove_stale_dirs(&self.base_dir, SystemTime::now()).await;
         if removed > 0 {
             tracing::info!("Cleaned up {removed} stale HLS session directories");
         }
         let deleted = transcode_jobs::Entity::delete_many()
-            .filter(transcode_jobs::Column::Type.is_in(["stream", "direct"]))
+            .filter(transcode_jobs::Column::Type.is_in(["stream", "direct", "remux"]))
             .exec(self.db.conn())
             .await;
         if let Err(error) = deleted {

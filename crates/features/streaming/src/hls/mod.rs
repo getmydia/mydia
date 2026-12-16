@@ -2,6 +2,7 @@
 //! plan, ffmpeg arguments, hardware acceleration, tonemapping and the
 //! segment grid (Task 15), and sessions with their routes (Task 16).
 
+pub mod access;
 pub(crate) mod api;
 pub mod args;
 pub mod audio;
