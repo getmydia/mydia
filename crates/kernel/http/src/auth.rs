@@ -204,11 +204,7 @@ pub trait Authenticator: Send + Sync {
     /// IP: [`AuthFailure::InvalidApiKey`] for a key that names nothing,
     /// [`AuthFailure::RateLimited`] once the IP is over the limit. The
     /// default refuses every key.
-    async fn library_api_key(
-        &self,
-        _key: &str,
-        _ip: IpAddr,
-    ) -> Result<LibraryKey, AuthFailure> {
+    async fn library_api_key(&self, _key: &str, _ip: IpAddr) -> Result<LibraryKey, AuthFailure> {
         Err(AuthFailure::InvalidApiKey)
     }
 

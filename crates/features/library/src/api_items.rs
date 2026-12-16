@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
 use crate::files::versions;
+use crate::hooks::ActiveDownloads;
 use crate::listing::Status;
 use crate::listing::status::{self, EpisodeCounts};
 use crate::{Library, LibraryError};
@@ -79,6 +80,39 @@ pub enum ExternalId {
     Imdb(String),
 }
 
+/// A show's status from its episodes (`AvailabilityStatus.for_series`).
+fn series_status(
+    eps: &[ApiEpisode],
+    active: &ActiveDownloads,
+    monitored: bool,
+    today: NaiveDate,
+) -> ApiStatus {
+    let counts = |only_monitored: bool| {
+        let mut c = EpisodeCounts::default();
+        for e in eps.iter().filter(|e| !only_monitored || e.monitored) {
+            c.total += 1;
+            if e.has_file || e.air_date.is_some_and(|d| d <= today) {
+                c.expected += 1;
+            }
+            if e.has_file {
+                c.downloaded += 1;
+            }
+            if active.episodes.contains(&e.id) {
+                c.downloading += 1;
+            }
+        }
+        c
+    };
+    let (availability, scope) = status::for_series(counts(false), counts(true), monitored);
+    ApiStatus {
+        state: availability.state,
+        monitored: availability.monitored,
+        file_count: None,
+        downloaded: Some(scope.downloaded),
+        total: Some(scope.expected),
+    }
+}
+
 impl Library {
     /// The items of `ids` that exist, in no particular order, with their
     /// status as of today's UTC date (Elixir's `Date.utc_today/0`) and the
@@ -110,39 +144,8 @@ impl Library {
             .map(|r| r.id.0)
             .collect();
 
-        let mut file_counts: HashMap<Uuid, i64> = HashMap::new();
-        for chunk in movies.chunks(CHUNK) {
-            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
-            let counts: Vec<(Option<DbUuid>, i64)> = versions()
-                .select_only()
-                .column(media_files::Column::MediaItemId)
-                .column_as(media_files::Column::Id.count(), "n")
-                .filter(media_files::Column::MediaItemId.is_in(keys))
-                .group_by(media_files::Column::MediaItemId)
-                .into_tuple()
-                .all(conn)
-                .await?;
-            for (id, n) in counts {
-                if let Some(id) = id {
-                    file_counts.insert(id.0, n);
-                }
-            }
-        }
-
-        let mut episodes_by_show: HashMap<Uuid, Vec<episodes::Model>> = HashMap::new();
-        for chunk in shows.chunks(CHUNK) {
-            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
-            for e in episodes::Entity::find()
-                .filter(episodes::Column::MediaItemId.is_in(keys))
-                .order_by_asc(episodes::Column::SeasonNumber)
-                .order_by_asc(episodes::Column::EpisodeNumber)
-                .order_by_asc(episodes::Column::Id)
-                .all(conn)
-                .await?
-            {
-                episodes_by_show.entry(e.media_item_id.0).or_default().push(e);
-            }
-        }
+        let file_counts = self.version_file_counts(&movies).await?;
+        let mut episodes_by_show = self.episodes_by_show(&shows).await?;
         let episode_ids: Vec<Uuid> = episodes_by_show
             .values()
             .flatten()
@@ -173,31 +176,7 @@ impl Library {
                     })
                     .collect();
                 let status = if m.r#type == "tv_show" {
-                    let counts = |only_monitored: bool| {
-                        let mut c = EpisodeCounts::default();
-                        for e in eps.iter().filter(|e| !only_monitored || e.monitored) {
-                            c.total += 1;
-                            if e.has_file || e.air_date.is_some_and(|d| d <= today) {
-                                c.expected += 1;
-                            }
-                            if e.has_file {
-                                c.downloaded += 1;
-                            }
-                            if active.episodes.contains(&e.id) {
-                                c.downloading += 1;
-                            }
-                        }
-                        c
-                    };
-                    let (availability, scope) =
-                        status::for_series(counts(false), counts(true), monitored);
-                    ApiStatus {
-                        state: availability.state,
-                        monitored: availability.monitored,
-                        file_count: None,
-                        downloaded: Some(scope.downloaded),
-                        total: Some(scope.expected),
-                    }
+                    series_status(&eps, &active, monitored, today)
                 } else {
                     let files = file_counts.get(&id).copied().unwrap_or(0);
                     let availability = status::for_movie(
@@ -231,6 +210,57 @@ impl Library {
                 }
             })
             .collect())
+    }
+
+    /// Version-file counts per movie of `movies`.
+    async fn version_file_counts(
+        &self,
+        movies: &[Uuid],
+    ) -> Result<HashMap<Uuid, i64>, LibraryError> {
+        let mut file_counts = HashMap::new();
+        for chunk in movies.chunks(CHUNK) {
+            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+            let counts: Vec<(Option<DbUuid>, i64)> = versions()
+                .select_only()
+                .column(media_files::Column::MediaItemId)
+                .column_as(media_files::Column::Id.count(), "n")
+                .filter(media_files::Column::MediaItemId.is_in(keys))
+                .group_by(media_files::Column::MediaItemId)
+                .into_tuple()
+                .all(self.db.conn())
+                .await?;
+            for (id, n) in counts {
+                if let Some(id) = id {
+                    file_counts.insert(id.0, n);
+                }
+            }
+        }
+        Ok(file_counts)
+    }
+
+    /// The episodes of each show of `shows`, by season, number and id.
+    async fn episodes_by_show(
+        &self,
+        shows: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<episodes::Model>>, LibraryError> {
+        let mut episodes_by_show: HashMap<Uuid, Vec<episodes::Model>> = HashMap::new();
+        for chunk in shows.chunks(CHUNK) {
+            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+            for e in episodes::Entity::find()
+                .filter(episodes::Column::MediaItemId.is_in(keys))
+                .order_by_asc(episodes::Column::SeasonNumber)
+                .order_by_asc(episodes::Column::EpisodeNumber)
+                .order_by_asc(episodes::Column::Id)
+                .all(self.db.conn())
+                .await?
+            {
+                episodes_by_show
+                    .entry(e.media_item_id.0)
+                    .or_default()
+                    .push(e);
+            }
+        }
+        Ok(episodes_by_show)
     }
 
     /// The item an external id names (Elixir `Media.find_by_external_ids/3`

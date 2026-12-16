@@ -172,7 +172,9 @@ impl LibCtx {
             .await
             .map_err(|e| match e {
                 crate::revisions::LiveError::Db(err) => internal(err),
-                missing @ crate::revisions::LiveError::Missing(_) => Error::new(missing.to_string()),
+                missing @ crate::revisions::LiveError::Missing(_) => {
+                    Error::new(missing.to_string())
+                }
             })?;
         let profiles = self.profiles().await?;
         Ok(items

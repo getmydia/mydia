@@ -16,8 +16,8 @@ use mydia_db::types::{DbDate, DbUuid};
 use mydia_db::{Backend, Db, DbError};
 use mydia_library::Library;
 use sea_orm::{
-    ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
-    QuerySelect as _, Statement, Value,
+    ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
+    Statement, Value,
 };
 use uuid::Uuid;
 

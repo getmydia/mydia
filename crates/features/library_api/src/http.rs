@@ -64,7 +64,12 @@ fn accepts_json(headers: &HeaderMap) -> bool {
         return true;
     }
     accept.split(',').any(|part| {
-        let media = part.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        let media = part
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
         matches!(media.as_str(), "*/*" | "application/*" | "application/json")
     })
 }
@@ -78,7 +83,11 @@ async fn authenticate(
     ip: std::net::IpAddr,
 ) -> Result<Principal, Response> {
     let Some(key) = headers.get(KEY_HEADER) else {
-        return Err(json_error(StatusCode::UNAUTHORIZED, "Unauthorized", "Missing API key"));
+        return Err(json_error(
+            StatusCode::UNAUTHORIZED,
+            "Unauthorized",
+            "Missing API key",
+        ));
     };
     let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
     let env_key = app.services.get::<EnvKey>();
@@ -94,7 +103,11 @@ async fn authenticate(
         ));
     }
     let Some(auth) = app.services.get::<dyn Authenticator>() else {
-        return Err(json_error(StatusCode::UNAUTHORIZED, "Unauthorized", "Invalid API key"));
+        return Err(json_error(
+            StatusCode::UNAUTHORIZED,
+            "Unauthorized",
+            "Invalid API key",
+        ));
     };
     match auth.library_api_key(&key, ip).await {
         Ok(LibraryKey::Admin { principal, .. }) => Ok(principal),
@@ -109,7 +122,11 @@ async fn authenticate(
             "Rate limit exceeded",
         )),
         Err(AuthFailure::Internal) => Err(AuthFailure::Internal.into_response()),
-        Err(_) => Err(json_error(StatusCode::UNAUTHORIZED, "Unauthorized", "Invalid API key")),
+        Err(_) => Err(json_error(
+            StatusCode::UNAUTHORIZED,
+            "Unauthorized",
+            "Invalid API key",
+        )),
     }
 }
 

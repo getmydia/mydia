@@ -36,6 +36,11 @@ pub struct Query;
 
 // Root query fields. (A doc comment would become a description, which
 // Absinthe's root types do not have.)
+#[allow(
+    clippy::unused_async,
+    clippy::similar_names,
+    reason = "async-graphql resolvers are async; tmdbId and tvdbId are the schema's names"
+)]
 #[Object(name = "RootQueryType")]
 impl Query {
     /// Quality profiles available to assign
@@ -43,15 +48,16 @@ impl Query {
         let lib = LibCtx::of(ctx);
         let run = async {
             lib.authorize(Action::ReadLibrary)?;
-            let mut profiles: Vec<QualityProfile> = mydia_quality::profiles::profile_names(&lib.state.db)
-                .await
-                .map_err(internal)?
-                .into_iter()
-                .map(|p| QualityProfile {
-                    id: ID(p.id.to_string()),
-                    name: p.name,
-                })
-                .collect();
+            let mut profiles: Vec<QualityProfile> =
+                mydia_quality::profiles::profile_names(&lib.state.db)
+                    .await
+                    .map_err(internal)?
+                    .into_iter()
+                    .map(|p| QualityProfile {
+                        id: ID(p.id.to_string()),
+                        name: p.name,
+                    })
+                    .collect();
             profiles.shrink_to_fit();
             Ok(profiles)
         };
@@ -121,7 +127,8 @@ impl Query {
             return Err(invalid_input("Provide exactly one identifier"));
         }
         let found = if let Some(id) = id {
-            let id = Uuid::parse_str(&id).map_err(|_| invalid_input("Invalid media item id"))?;
+            let id = super::mutation::cast_uuid(&id)
+                .ok_or_else(|| invalid_input("Invalid media item id"))?;
             Some(id)
         } else {
             let external = match (tmdb_id, tvdb_id, imdb_id) {
@@ -159,7 +166,9 @@ impl Query {
             let first = page_size(first, 50)?;
             let after_revision = match &after {
                 None => None,
-                Some(c) => Some(revisions::decode_cursor(c).ok_or_else(|| invalid_input("Invalid cursor"))?),
+                Some(c) => Some(
+                    revisions::decode_cursor(c).ok_or_else(|| invalid_input("Invalid cursor"))?,
+                ),
             };
             let mut rows = revisions::list(&lib.state.db, after_revision, first + 1)
                 .await
@@ -241,7 +250,9 @@ impl Query {
             let first = page_size(first, 100)?;
             let after_key = match &after {
                 None => None,
-                Some(c) => Some(event_feed::decode_cursor(c).ok_or_else(|| invalid_input("Invalid cursor"))?),
+                Some(c) => Some(
+                    event_feed::decode_cursor(c).ok_or_else(|| invalid_input("Invalid cursor"))?,
+                ),
             };
             let types = event_feed::types(types).map_err(|e| match e {
                 TypesError::Unknown(unknown) => {
@@ -271,24 +282,23 @@ impl Query {
                 });
             };
             let end_cursor = event_feed::encode_cursor(last.inserted_at, last.id);
-            let edges = rows
-                .into_iter()
-                .map(|e| EventEdge {
-                    cursor: event_feed::encode_cursor(e.inserted_at, e.id),
-                    node: Event {
-                        id: ID(e.id.to_string()),
-                        r#type: e.kind,
-                        occurred_at: GqlDateTime::secs(e.inserted_at),
-                        severity: Severity::parse(&e.severity).unwrap_or(Severity::Info),
-                        resource_type: e.resource_type,
-                        resource_id: e.resource_id.map(|id| ID(id.to_string())),
-                        data: Json(
-                            e.metadata
-                                .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new())),
-                        ),
-                    },
-                })
-                .collect();
+            let edges =
+                rows.into_iter()
+                    .map(|e| EventEdge {
+                        cursor: event_feed::encode_cursor(e.inserted_at, e.id),
+                        node: Event {
+                            id: ID(e.id.to_string()),
+                            r#type: e.kind,
+                            occurred_at: GqlDateTime::secs(e.inserted_at),
+                            severity: Severity::parse(&e.severity).unwrap_or(Severity::Info),
+                            resource_type: e.resource_type,
+                            resource_id: e.resource_id.map(|id| ID(id.to_string())),
+                            data: Json(e.metadata.unwrap_or_else(|| {
+                                serde_json::Value::Object(serde_json::Map::new())
+                            })),
+                        },
+                    })
+                    .collect();
             Ok(EventConnection {
                 edges,
                 page_info: PageInfo {

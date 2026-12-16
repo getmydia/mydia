@@ -45,13 +45,11 @@ impl System {
         if let Some((at, id)) = after {
             let at = UtcSeconds::new(at);
             select = select.filter(
-                Condition::any()
-                    .add(events::Column::InsertedAt.gt(at))
-                    .add(
-                        Condition::all()
-                            .add(events::Column::InsertedAt.eq(at))
-                            .add(events::Column::Id.gt(DbUuid(id))),
-                    ),
+                Condition::any().add(events::Column::InsertedAt.gt(at)).add(
+                    Condition::all()
+                        .add(events::Column::InsertedAt.eq(at))
+                        .add(events::Column::Id.gt(DbUuid(id))),
+                ),
             );
         }
         let rows = select

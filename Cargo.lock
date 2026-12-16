@@ -3281,6 +3281,7 @@ dependencies = [
  "mydia-config",
  "mydia-core",
  "mydia-db",
+ "mydia-events",
  "mydia-graphql",
  "mydia-http",
  "mydia-library",

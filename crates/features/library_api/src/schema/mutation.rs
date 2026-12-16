@@ -26,7 +26,11 @@ pub(crate) fn cast_uuid(s: &str) -> Option<Uuid> {
 }
 
 /// An item id argument: malformed, naming nothing, or the item's type.
-async fn load_item(lib: &LibCtx, id: &str, field: &[&str]) -> Result<Result<(Uuid, bool), UserError>> {
+async fn load_item(
+    lib: &LibCtx,
+    id: &str,
+    field: &[&str],
+) -> Result<Result<(Uuid, bool), UserError>> {
     let Some(id) = cast_uuid(id) else {
         return Ok(Err(UserError::invalid_id(field)));
     };
@@ -58,7 +62,9 @@ fn item_failure(error: UserError) -> MediaItemPayload {
 fn edit_failure(err: LibraryError, field: &[&str]) -> Result<UserError> {
     match err {
         LibraryError::NotFound => Ok(UserError::not_found("media item", field)),
-        LibraryError::Invalid(message) => Ok(UserError::new(UserErrorCode::InvalidInput, message, field)),
+        LibraryError::Invalid(message) => {
+            Ok(UserError::new(UserErrorCode::InvalidInput, message, field))
+        }
         other => Err(internal(other)),
     }
 }
@@ -66,6 +72,7 @@ fn edit_failure(err: LibraryError, field: &[&str]) -> Result<UserError> {
 pub struct Mutation;
 
 // Root mutation fields.
+#[allow(clippy::unused_async, reason = "async-graphql resolvers are async")]
 #[Object(name = "RootMutationType")]
 impl Mutation {
     /// Turn monitoring on or off for a movie or show
@@ -82,7 +89,11 @@ impl Mutation {
                 Ok((id, _)) => id,
                 Err(e) => return Ok(item_failure(e)),
             };
-            if let Err(err) = lib.library().set_monitored(&lib.principal, id, monitored).await {
+            if let Err(err) = lib
+                .library()
+                .set_monitored(&lib.principal, id, monitored)
+                .await
+            {
                 return Ok(item_failure(edit_failure(err, &["id"])?));
             }
             item_payload(lib, id).await
@@ -216,7 +227,11 @@ impl Mutation {
     }
 
     /// Add a TV show by its TVDB or TMDB id
-    async fn add_tv_show(&self, ctx: &Context<'_>, input: AddTvShowInput) -> Result<AddMediaPayload> {
+    async fn add_tv_show(
+        &self,
+        ctx: &Context<'_>,
+        input: AddTvShowInput,
+    ) -> Result<AddMediaPayload> {
         let _ = input;
         unavailable(ctx, Action::ManageLibrary, "Adding media")
     }

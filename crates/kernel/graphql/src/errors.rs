@@ -144,7 +144,8 @@ pub struct ComplexityLimit {
 /// arguments (variables resolved; an argument left out is absent, so the
 /// callback applies the schema default) and its children's complexity.
 /// `None` keeps Absinthe's default, `1 + children`.
-pub type RootCosts = Arc<dyn Fn(&str, &IndexMap<Name, Value>, usize) -> Option<usize> + Send + Sync>;
+pub type RootCosts =
+    Arc<dyn Fn(&str, &IndexMap<Name, Value>, usize) -> Option<usize> + Send + Sync>;
 
 impl ComplexityLimit {
     /// The limit `max`, with `costs` for root fields.
@@ -323,14 +324,21 @@ impl<'a> Walk<'a> {
     }
 
     fn selection_set(&mut self, set: &'a SelectionSet, root: bool) -> usize {
-        set.items.iter().map(|s| self.selection(&s.node, root)).sum()
+        set.items
+            .iter()
+            .map(|s| self.selection(&s.node, root))
+            .sum()
     }
 
     fn selection(&mut self, selection: &'a Selection, root: bool) -> usize {
         match selection {
             Selection::Field(field) => {
                 let children = self.selection_set(&field.node.selection_set.node, false);
-                let own = if root { self.root_cost(&field.node, children) } else { None };
+                let own = if root {
+                    self.root_cost(&field.node, children)
+                } else {
+                    None
+                };
                 own.unwrap_or(1 + children)
             }
             Selection::InlineFragment(inline) => {
@@ -343,7 +351,11 @@ impl<'a> Walk<'a> {
     }
 
     /// The root field's own complexity from [`RootCosts`], if any.
-    fn root_cost(&self, field: &async_graphql::parser::types::Field, children: usize) -> Option<usize> {
+    fn root_cost(
+        &self,
+        field: &async_graphql::parser::types::Field,
+        children: usize,
+    ) -> Option<usize> {
         let (costs, variables) = self.costs?;
         let args: IndexMap<Name, Value> = field
             .arguments

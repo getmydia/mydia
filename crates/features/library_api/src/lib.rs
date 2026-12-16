@@ -71,7 +71,7 @@ fn until_next_tick(now: chrono::DateTime<Utc>) -> Duration {
     } else {
         today + TimeDelta::days(1)
     };
-    (next - now).to_std().unwrap_or(Duration::from_secs(60))
+    (next - now).to_std().unwrap_or(Duration::from_mins(1))
 }
 
 impl Feature for LibraryApiFeature {
@@ -123,15 +123,15 @@ mod tests {
         };
         assert_eq!(
             until_next_tick(at("2026-05-01T00:00:00Z")),
-            Duration::from_secs(300)
+            Duration::from_mins(5)
         );
         assert_eq!(
             until_next_tick(at("2026-05-01T00:05:00Z")),
-            Duration::from_secs(86_400)
+            Duration::from_hours(24)
         );
         assert_eq!(
             until_next_tick(at("2026-05-01T23:05:00Z")),
-            Duration::from_secs(3_600)
+            Duration::from_hours(1)
         );
     }
 }

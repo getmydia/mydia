@@ -1,6 +1,6 @@
 # library_api
 
-Feature slice `library_api` (package `mydia-library-api`), mounted at `/api/v1/library-api`. Slice rules: root `AGENTS.md` and spec §3.2.
+Feature slice `library_api` (package `mydia-library-api`), serving Elixir's Library GraphQL API (`MydiaWeb.LibrarySchema`) at `GET`/`POST /api/library/graphql`. Slice rules: root `AGENTS.md` and spec §3.2.
 
 ## What it owns
 
@@ -9,7 +9,21 @@ Feature slice `library_api` (package `mydia-library-api`), mounted at `/api/v1/l
 
 ## Public API
 
-None yet. `LibraryApiFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`LibraryApiFeature` (routes, the `EnvKey` service, the revision clock task); `schema::{schema, sdl, execute, to_json}`; `revisions` (cursor codec, `catch_up`) and `entities` are public for this crate's tests; other slices must not use them (spec §3.2 rule 2).
+
+## Schema (`src/schema/`)
+
+- A second async-graphql schema, separate from the player's. `tests/sdl.rs` compares the whole SDL and every description with `parity/graphql/library.graphql` (copied by `scripts/sync-graphql-contract.sh`).
+- Auth (`src/http.rs`): only the `x-api-key` header counts (no `?api_key=`, cookie or bearer). `LIBRARY_API_KEY` (trimmed; blank is none; under 32 characters aborts boot in `provide`) is compared in constant time and acts as `AuthMethod::LibraryEnvKey` (nil user, activity actor `system`/`library_api_key`). Otherwise `Authenticator::library_api_key` (accounts): the key needs the `admin` permission and an admin owner (403 `This key cannot use the Library API`); failed lookups count in bucket `library_api:<ip>` (10/hour, then 429). Phoenix's `accepts ["json"]` is a 406.
+- Errors: Absinthe texts via `errors::absinthe_compat`; errors keep `extensions: {code}`. A failing non-null root field (`non_null`) nulls the whole `data`, as Absinthe; nullable fields null only themselves.
+- Complexity: `max_complexity: 2000` with `ComplexityLimit::with_root_costs` (lookup/addMovie/addTvShow 20, downloads 50, the paged feeds `clamp(first, 1, 200) * child`, defaults 50/100).
+- Data comes only from other slices' service APIs: `Library::{api_items, find_by_external_id, episode_show, items_crossing}` and the library edits (monitoring), `System::event_feed`, `mydia_quality::profiles::profile_names`, the `LibraryPathDirectory` hook.
+- `mediaItemChanges`: one revision marker per item (database triggers), cursor `base64url("v1:<revision>")`; deleted items are tombstones; an empty page echoes `after`. `MediaItem.updatedAt` is the marker's `changed_at`. `events`: cursor `base64url("<iso8601>|<uuid>")`, events younger than 35 s withheld, the 14-type catalog in `src/event_feed.rs`.
+- Not available yet (explicit error `<what> is not available yet`, ledger `wip`): `lookup`, `downloads`, `addMovie`, `addTvShow`, `removeMediaItem`, `search*`, `cancelDownload`, `rejectRelease`. Wire them to the metadata, downloads, indexers and library trash service APIs when those land.
+
+## Revision clock (`src/revisions.rs`)
+
+`catch_up(db, library, today)` marks items whose episode air date or movie release date fell in `(watermark, today]` and moves the `library_revision_clock` watermark in one transaction. It runs from a tokio task at 00:05 UTC and once at startup (move it to the jobs kernel when that lands). The Rust baseline does not seed the singleton row; the first sweep inserts it with today.
 
 ## Entities
 
@@ -21,4 +35,6 @@ None yet. `LibraryApiFeature` implements `mydia_http::Feature` with no routes. `
 
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-library-api`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `tests/revisions.rs`: trigger-written `changed_at` reads back.
+- `tests/clock.rs`: the revision clock sweep. `tests/sdl.rs`: the SDL gates.
+- `crates/server/tests/library_graphql.rs`: the endpoint through the full app (auth, queries, feeds, mutations, complexity).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

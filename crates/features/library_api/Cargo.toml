@@ -14,6 +14,7 @@ mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-graphql = { path = "../../kernel/graphql" }
+mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
 mydia-library = { path = "../library" }
 mydia-quality = { path = "../quality" }
@@ -29,6 +30,7 @@ uuid.workspace = true
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 mydia-graphql = { path = "../../kernel/graphql" }
+mydia-events = { path = "../../kernel/events" }
 async-graphql-parser.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 uuid.workspace = true

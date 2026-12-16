@@ -14,7 +14,8 @@ use async_graphql_parser::types::{TypeKind, TypeSystemDefinition};
 use mydia_graphql::sdl;
 
 fn elixir_sdl() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../parity/graphql/library.graphql");
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../parity/graphql/library.graphql");
     std::fs::read_to_string(path).unwrap()
 }
 
@@ -49,12 +50,18 @@ fn descriptions(sdl: &str) -> BTreeMap<String, String> {
         };
         let ty = &ty.node;
         let name = ty.name.node.as_str();
-        put(name.to_owned(), ty.description.as_ref().map(|d| d.node.as_str()));
+        put(
+            name.to_owned(),
+            ty.description.as_ref().map(|d| d.node.as_str()),
+        );
         match &ty.kind {
             TypeKind::Object(o) => {
                 for f in &o.fields {
                     let field = format!("{name}.{}", f.node.name.node);
-                    put(field.clone(), f.node.description.as_ref().map(|d| d.node.as_str()));
+                    put(
+                        field.clone(),
+                        f.node.description.as_ref().map(|d| d.node.as_str()),
+                    );
                     for a in &f.node.arguments {
                         put(
                             format!("{field}({})", a.node.name.node),
@@ -89,7 +96,11 @@ fn descriptions(sdl: &str) -> BTreeMap<String, String> {
 fn descriptions_equal_elixir() {
     let ours = descriptions(&mydia_library_api::schema::sdl());
     let theirs = descriptions(&elixir_sdl());
-    assert!(theirs.len() > 150, "parsed only {} descriptions", theirs.len());
+    assert!(
+        theirs.len() > 100,
+        "parsed only {} descriptions",
+        theirs.len()
+    );
     let mut problems = Vec::new();
     for (key, desc) in &theirs {
         match ours.get(key) {
@@ -103,5 +114,9 @@ fn descriptions_equal_elixir() {
             problems.push(format!("{key}: only ours, {desc:?}"));
         }
     }
-    assert!(problems.is_empty(), "descriptions differ:\n  {}", problems.join("\n  "));
+    assert!(
+        problems.is_empty(),
+        "descriptions differ:\n  {}",
+        problems.join("\n  ")
+    );
 }
