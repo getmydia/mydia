@@ -303,21 +303,63 @@ pub(crate) fn decoded_body(reply: &UpstreamReply) -> Result<Value, String> {
     }
 }
 
+/// Whether Req 0.7.5's `decode_body` step decodes the body as JSON
+/// (`req/lib/req/steps.ex:1263-1282,1369-1401`): never when the response has a
+/// `content-encoding` (Req 0.7 no longer decompresses by default, so the
+/// header stays), else when `MIME.extensions/1` of the first content type is
+/// `json` or `json-api`. With no content type (or an
+/// `application/octet-stream` one) the request path's extension decides.
 pub(crate) fn is_json(reply: &UpstreamReply) -> bool {
-    let Some(value) = reply
+    if reply
         .headers
-        .get(axum::http::header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-    else {
+        .contains_key(axum::http::header::CONTENT_ENCODING)
+    {
         return false;
-    };
-    let media = value
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-    media == "application/json" || media == "application/vnd.api+json"
+    }
+    match reply.headers.get(axum::http::header::CONTENT_TYPE) {
+        Some(value) => {
+            let value = value.as_bytes();
+            if value.starts_with(b"application/octet-stream") {
+                path_is_json(&reply.request_path)
+            } else {
+                mime_is_json(value)
+            }
+        }
+        None => path_is_json(&reply.request_path),
+    }
+}
+
+/// `MIME.extensions/1` (mime 2.0.7 `lib/mime.ex:206-220`) starts with `json`
+/// or `json-api`: parameters cut at the first `;` without trimming, ASCII
+/// lowercased, then the type table (only `application/json` and
+/// `application/vnd.api+json` decode; `json-patch+json`, `ld+json` and
+/// `manifest+json` have their own extensions), else a single `+json` suffix.
+fn mime_is_json(value: &[u8]) -> bool {
+    let media = value.split(|b| *b == b';').next().unwrap_or_default();
+    let media = media.to_ascii_lowercase();
+    match media.as_slice() {
+        b"application/json" | b"application/vnd.api+json" => true,
+        b"application/json-patch+json" | b"application/ld+json" | b"application/manifest+json" => {
+            false
+        }
+        other => {
+            let mut parts = other.split(|b| *b == b'+');
+            matches!(
+                (parts.next(), parts.next(), parts.next()),
+                (Some(_), Some(b"json"), None)
+            )
+        }
+    }
+}
+
+/// `MIME.from_path/1` of the request path is `application/json`: the last
+/// segment's extension (`Path.extname/1`) is `.json`, in any case.
+fn path_is_json(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => name[dot + 1..].eq_ignore_ascii_case("json"),
+        _ => false,
+    }
 }
 
 /// `inspect(%Jason.DecodeError{position:, token: nil, data:})`.
@@ -363,6 +405,55 @@ pub(crate) fn error_body(reason: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reply(headers: &[(&str, &str)], path: &str) -> UpstreamReply {
+        let mut map = axum::http::HeaderMap::new();
+        for (k, v) in headers {
+            map.append(
+                axum::http::HeaderName::from_bytes(k.as_bytes()).unwrap_or_else(|_| unreachable!()),
+                axum::http::HeaderValue::from_str(v).unwrap_or_else(|_| unreachable!()),
+            );
+        }
+        UpstreamReply {
+            status: 200,
+            headers: map,
+            body: bytes::Bytes::from_static(b"{}"),
+            request_path: path.to_owned(),
+        }
+    }
+
+    #[test]
+    fn json_bodies_are_detected_as_req_0_7_decode_body_does() {
+        // Each answer is `MIME.extensions/1` / Req 0.7.5's `format/2` at the pin.
+        let ct = |v: &str| is_json(&reply(&[("content-type", v)], "/3/movie/1"));
+        assert!(ct("application/json"));
+        assert!(ct("Application/JSON; charset=utf-8"));
+        assert!(ct("application/vnd.api+json"));
+        assert!(ct("application/problem+json"));
+        assert!(ct("application/geo+json"));
+        assert!(!ct("application/json-patch+json"));
+        assert!(!ct("application/ld+json"));
+        assert!(!ct("text/json"));
+        assert!(!ct("application/json ; charset=utf-8"));
+        assert!(!ct("text/plain"));
+        // A content-encoding leaves the body undecoded (Req 0.7 does not
+        // decompress unless asked).
+        assert!(!is_json(&reply(
+            &[
+                ("content-type", "application/json"),
+                ("content-encoding", "gzip")
+            ],
+            "/3/movie/1"
+        )));
+        // No content type, or an octet-stream one: the path's extension.
+        assert!(is_json(&reply(&[], "/works/OL1W.json")));
+        assert!(is_json(&reply(
+            &[("content-type", "application/octet-stream")],
+            "/search.JSON"
+        )));
+        assert!(!is_json(&reply(&[], "/3/movie/1")));
+        assert!(!is_json(&reply(&[], "/a/.json")));
+    }
 
     #[test]
     fn transport_errors_are_inspected_as_req_does() {

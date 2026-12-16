@@ -1,21 +1,33 @@
 //! HTTP clients for the services the relay proxies. Every value (timeout,
 //! retry policy, User-Agent, default headers) is copied from the matching
-//! Elixir client at the pin, or from Req 0.5.15's defaults where the client
-//! leaves one alone:
+//! Elixir client at the pin, or from the defaults of Req 0.7.5 and Finch
+//! 0.25.0 (the versions in the pin's `mix.lock`) where the client leaves one
+//! alone:
 //!
 //! | client      | receive timeout | retry                          | User-Agent                                        |
 //! |-------------|-----------------|--------------------------------|---------------------------------------------------|
-//! | tmdb, tvdb  | 15 s (Req)      | `:safe_transient`, 3 (Req)     | `req/0.5.15` (Req)                                |
+//! | tmdb, tvdb  | 15 s (Req)      | `:safe_transient`, 3 (Req)     | `req/0.7.5` (Req)                                 |
 //! | musicbrainz | 15 s (Req)      | `:safe_transient`, 3 (Req)     | `MetadataRelay/1.0 ( https://github.com/mydia-org/mydia )` |
 //! | coverart    | 15 s (Req)      | `:safe_transient`, 3 (Req)     | same as musicbrainz                               |
 //! | openlibrary | 15 s (Req)      | `:safe_transient`, 3 (Req)     | `MetadataRelay/1.0 (https://github.com/my-org/metadata-relay)` |
 //! | subdl       | 15 s (Req)      | none (`retry: false`)          | `metadata-relay v<version>`                       |
-//! | github      | 10 s            | none (`retry: false`)          | `req/0.5.15` (Req)                                |
+//! | github      | 10 s            | none (`retry: false`)          | `req/0.7.5` (Req)                                 |
 //!
-//! Req's `:safe_transient` retries GET and HEAD on 408, 429, 500, 502, 503 and
-//! 504 and on transport errors (timeout, connection refused, closed), up to
-//! `max_retries: 3` retries, sleeping `retry-after` (429 and 503) or
-//! `2^n * 1000` ms. Req's connection timeout is Mint's 30 s.
+//! Req's `:safe_transient` (`req/lib/req/steps.ex:1738-1815`) retries GET and
+//! HEAD on 408, 429, 500, 502, 503 and 504 and on transport errors (timeout,
+//! connection refused, closed), up to `max_retries: 3` retries
+//! (`steps.ex:1829`). The delay is a 429/503 response's `retry-after`
+//! (`steps.ex:1844-1857`, `response.ex:241-268`), else
+//! `trunc(2^n * 1000 * (1 - 0.1 * rand))` ms (`steps.ex:1880`). The connect
+//! timeout is Finch's 5 s (`finch/lib/finch.ex:16,555`; Req's default pool
+//! sets none, `req/lib/req/finch.ex:617-669`).
+//!
+//! Req 0.7 neither asks for nor decompresses a compressed body (`compressed`
+//! defaults to `false`, `steps.ex:384-392,1135-1140`), so no
+//! `accept-encoding` is sent and bodies are read as they come; the only
+//! default header is `user-agent` (`steps.ex:298,316`). reqwest adds
+//! `accept: */*` to a client without its own `accept` (coverart, subdl),
+//! which Req does not send.
 
 use std::sync::Once;
 use std::time::Duration;
@@ -27,14 +39,18 @@ use url::Url;
 
 use crate::config::UpstreamUrls;
 
-const REQ_USER_AGENT: &str = "req/0.5.15";
+/// `@user_agent "req/#{version}"` (`req/lib/req/steps.ex:298`).
+pub const REQ_USER_AGENT: &str = "req/0.7.5";
 const MUSIC_USER_AGENT: &str = "MetadataRelay/1.0 ( https://github.com/mydia-org/mydia )";
 const OPENLIBRARY_USER_AGENT: &str = "MetadataRelay/1.0 (https://github.com/my-org/metadata-relay)";
-const REQ_RECEIVE_TIMEOUT: Duration = Duration::from_secs(15);
+/// Req's `receive_timeout` default (`req/lib/req.ex:445`).
+pub const REQ_RECEIVE_TIMEOUT: Duration = Duration::from_secs(15);
 const GITHUB_RECEIVE_TIMEOUT: Duration = Duration::from_secs(10);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_RETRIES: u32 = 3;
-/// Req's backoff is `2^n * 1000` ms.
+/// Finch `@default_connect_timeout` (`finch/lib/finch.ex:16`).
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Req's `max_retries` default (`req/lib/req/steps.ex:1829`).
+pub const MAX_RETRIES: u32 = 3;
+/// Req's one second: backoff is `2^n * 1000` ms less jitter.
 const BACKOFF_UNIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, thiserror::Error)]
@@ -66,6 +82,9 @@ pub struct UpstreamReply {
     pub status: u16,
     pub headers: HeaderMap,
     pub body: Bytes,
+    /// The path of the URL requested (`request.url.path`), which Req's
+    /// `decode_body` consults when the response has no useful content type.
+    pub request_path: String,
 }
 
 /// One upstream service: base URL, default headers, timeout and retry policy.
@@ -206,7 +225,7 @@ impl Upstream {
             if let Some(body) = &body {
                 req = req.body(body.clone());
             }
-            let outcome = Self::exchange(req).await;
+            let outcome = Self::exchange(req, url.path()).await;
             let retry_after = match &outcome {
                 Ok(reply) if is_transient_status(reply.status) => {
                     Some(if matches!(reply.status, 429 | 503) {
@@ -226,7 +245,9 @@ impl Upstream {
             }
             let delay = match retry_after {
                 Some(secs) => self.retry_unit.mul_f64(secs),
-                None => self.retry_unit * 2u32.pow(attempt),
+                None => self
+                    .retry_unit
+                    .mul_f64(backoff_ms(attempt, rand::random::<f64>()) / 1000.0),
             };
             tracing::warn!(
                 "retry: upstream {} failed, will retry in {delay:?}",
@@ -237,7 +258,10 @@ impl Upstream {
         }
     }
 
-    async fn exchange(req: reqwest::RequestBuilder) -> Result<UpstreamReply, UpstreamError> {
+    async fn exchange(
+        req: reqwest::RequestBuilder,
+        request_path: &str,
+    ) -> Result<UpstreamReply, UpstreamError> {
         let resp = req.send().await.map_err(|e| map_error(&e))?;
         let status = resp.status().as_u16();
         let headers = resp.headers().clone();
@@ -246,6 +270,7 @@ impl Upstream {
             status,
             headers,
             body,
+            request_path: request_path.to_owned(),
         })
     }
 }
@@ -254,15 +279,30 @@ fn is_transient_status(status: u16) -> bool {
     matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
 }
 
-/// `retry-after` as seconds: an integer, or an HTTP date relative to now.
-fn parse_retry_after(headers: &HeaderMap) -> Option<f64> {
-    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?.trim();
+/// `exp_backoff_with_jitter/1` (`req/lib/req/steps.ex:1880`):
+/// `trunc(2^n * 1000 * (1 - 0.1 * u))` ms for `u` in `[0, 1)`.
+pub fn backoff_ms(retry_count: u32, u: f64) -> f64 {
+    (f64::from(2u32.pow(retry_count)) * 1000.0 * (1.0 - 0.1 * u)).trunc()
+}
+
+/// `Req.Response.get_retry_after/1` (`req/lib/req/response.ex:241-268`) as
+/// seconds: the one `retry-after` value as a non-negative integer, or an HTTP
+/// date still in the future. A negative value or a past date is `nil` there,
+/// so the backoff applies. Deviation: Req raises on several `retry-after`
+/// headers or a value that is neither (a `CaseClauseError` or a date parse
+/// error, so the request is a 500); here those fall back to the backoff.
+pub fn parse_retry_after(headers: &HeaderMap) -> Option<f64> {
+    let mut values = headers.get_all(header::RETRY_AFTER).iter();
+    let (Some(value), None) = (values.next(), values.next()) else {
+        return None;
+    };
+    let value = value.to_str().ok()?.trim();
     if let Ok(secs) = value.parse::<i64>() {
-        return Some(Duration::from_secs(secs.max(0).unsigned_abs()).as_secs_f64());
+        return (secs >= 0).then(|| Duration::from_secs(secs.unsigned_abs()).as_secs_f64());
     }
     let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
     let ms = (date.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_milliseconds();
-    Some(Duration::from_millis(ms.max(0).unsigned_abs()).as_secs_f64())
+    (ms >= 0).then(|| Duration::from_millis(ms.unsigned_abs()).as_secs_f64())
 }
 
 fn map_error(e: &reqwest::Error) -> UpstreamError {

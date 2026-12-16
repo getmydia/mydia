@@ -1,7 +1,8 @@
 //! Upstream clients: URLs, headers, timeouts and retries as the Elixir
-//! clients and Req 0.5.15 configure them.
+//! clients, Req 0.7.5 and Finch 0.25.0 configure them.
 
 #![allow(
+    clippy::float_cmp,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -15,7 +16,10 @@ use std::time::{Duration, Instant};
 
 use axum::http::HeaderMap;
 use mydia_relay::config::Config;
-use mydia_relay::upstream::{UpstreamError, Upstreams};
+use mydia_relay::upstream::{
+    CONNECT_TIMEOUT, MAX_RETRIES, REQ_RECEIVE_TIMEOUT, REQ_USER_AGENT, UpstreamError, Upstreams,
+    backoff_ms, parse_retry_after,
+};
 use support::{TestRelay, UpstreamStub};
 
 fn q(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -221,7 +225,7 @@ async fn user_agent_and_headers_per_client() {
     }
     let reqs = relay.upstream.requests();
     let ua = |i: usize| reqs[i].headers["user-agent"].to_str().unwrap().to_owned();
-    assert_eq!(ua(0), "req/0.5.15");
+    assert_eq!(ua(0), "req/0.7.5");
     assert_eq!(reqs[0].headers["accept"], "application/json");
     assert_eq!(reqs[0].headers["content-type"], "application/json");
     assert_eq!(
@@ -238,7 +242,7 @@ async fn user_agent_and_headers_per_client() {
         "MetadataRelay/1.0 (https://github.com/my-org/metadata-relay)"
     );
     assert!(ua(4).starts_with("metadata-relay v"));
-    assert_eq!(ua(5), "req/0.5.15");
+    assert_eq!(ua(5), "req/0.7.5");
     assert_eq!(reqs[5].headers["accept"], "application/vnd.github+json");
 }
 
@@ -280,4 +284,98 @@ async fn test_relay_serves_404_fallback() {
     let r = relay.get("/anything").await;
     assert_eq!(r.status, 404);
     assert!(relay.dir.path().join("relay.db").exists());
+}
+
+#[test]
+fn req_and_finch_defaults_at_the_pin() {
+    // req 0.7.5 steps.ex:298 and req.ex:445, steps.ex:1829; finch 0.25.0
+    // finch.ex:16 (Req's default pool sets no connect timeout of its own).
+    assert_eq!(REQ_USER_AGENT, "req/0.7.5");
+    assert_eq!(REQ_RECEIVE_TIMEOUT, Duration::from_secs(15));
+    assert_eq!(MAX_RETRIES, 3);
+    assert_eq!(CONNECT_TIMEOUT, Duration::from_secs(5));
+}
+
+#[test]
+fn backoff_is_exponential_with_up_to_ten_percent_jitter() {
+    // steps.ex:1880: trunc(2^n * 1000 * (1 - 0.1 * :rand.uniform())).
+    assert_eq!(backoff_ms(0, 0.0), 1000.0);
+    assert_eq!(backoff_ms(0, 0.5), 950.0);
+    assert_eq!(backoff_ms(1, 0.25), 1950.0);
+    assert_eq!(backoff_ms(2, 0.999_9), 3600.0);
+    assert_eq!(backoff_ms(3, 0.333), 7733.0);
+}
+
+#[test]
+fn retry_after_is_read_as_req_reads_it() {
+    // response.ex:241-268: one header, a non-negative integer or a future
+    // HTTP date; anything else leaves the backoff in charge.
+    let h = |values: &[&str]| {
+        let mut map = HeaderMap::new();
+        for v in values {
+            map.append("retry-after", v.parse().unwrap());
+        }
+        map
+    };
+    assert_eq!(parse_retry_after(&h(&["5"])), Some(5.0));
+    assert_eq!(parse_retry_after(&h(&["0"])), Some(0.0));
+    assert_eq!(parse_retry_after(&h(&["+2"])), Some(2.0));
+    assert_eq!(parse_retry_after(&h(&["-1"])), None);
+    assert_eq!(
+        parse_retry_after(&h(&["Wed, 21 Oct 2015 07:28:00 GMT"])),
+        None
+    );
+    let soon = (chrono::Utc::now() + chrono::Duration::seconds(30)).to_rfc2822();
+    let secs = parse_retry_after(&h(&[&soon])).unwrap();
+    assert!((28.0..=30.0).contains(&secs), "{secs}");
+    assert_eq!(parse_retry_after(&h(&[])), None);
+    assert_eq!(parse_retry_after(&h(&["1", "2"])), None);
+    assert_eq!(parse_retry_after(&h(&["soon"])), None);
+}
+
+#[tokio::test]
+async fn a_negative_retry_after_falls_back_to_the_backoff() {
+    let stub = UpstreamStub::start().await;
+    stub.on_fn("GET", "/r", |_| {
+        (503, vec![("retry-after".into(), "-1".into())], "".into())
+    });
+    let c = config(&[
+        ("MYDIA_RELAY_ENV", "test"),
+        ("RELAY_UPSTREAM_TMDB_URL", &stub.url()),
+    ]);
+    // Unit of 10 ms: the backoff sleeps at least 9 + 18 + 36 ms.
+    let up = Upstreams::new(&c.upstream).with_retry_unit(Duration::from_millis(10));
+    let start = Instant::now();
+    let r = up.tmdb.get("/r", &[], HeaderMap::new()).await.unwrap();
+    assert_eq!(r.status, 503);
+    assert!(
+        start.elapsed() >= Duration::from_millis(63),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(stub.requests().len(), 4);
+}
+
+#[tokio::test]
+async fn no_accept_encoding_is_sent() {
+    // Req 0.7 only asks for compression with `compressed: true`
+    // (steps.ex:384-392), which no relay client sets.
+    let relay = TestRelay::new().await;
+    let u = &relay.state.upstreams;
+    for up in [
+        &u.tmdb,
+        &u.musicbrainz,
+        &u.openlibrary,
+        &u.subdl_api,
+        &u.github,
+    ] {
+        up.get("/h", &[], HeaderMap::new()).await.ok();
+    }
+    for r in relay.upstream.requests() {
+        assert!(
+            r.headers.get("accept-encoding").is_none(),
+            "{:?}",
+            r.headers
+        );
+    }
 }
