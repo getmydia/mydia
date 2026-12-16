@@ -24,6 +24,7 @@ pub mod assets;
 pub mod auth;
 pub mod browser;
 pub mod csrf;
+pub mod errors;
 pub mod feedback;
 pub mod installs;
 pub mod logs;
@@ -63,13 +64,9 @@ pub fn routes(state: &AppState) -> Router<AppState> {
     pages.merge(plain)
 }
 
-/// The HTML pages (`live` routes and `ErrorTracker`'s dashboard). Task 24
-/// replaces the `/errors` placeholders.
+/// The HTML pages (`live` routes and `ErrorTracker`'s dashboard).
 fn pages() -> Router<AppState> {
-    Router::new()
-        .route("/errors", get(placeholder("Errors")))
-        .route("/errors/{id}", get(placeholder("Errors")))
-        .route("/errors/{id}/{occurrence_id}", get(placeholder("Errors")))
+    errors::pages()
         .route("/feedback", get(feedback::index))
         .route("/feedback/{id}/read", post(feedback::mark_read))
         .route("/feedback/{id}/archive", post(feedback::archive))
@@ -82,25 +79,6 @@ fn pages() -> Router<AppState> {
 /// Routes behind the dashboard auth only.
 fn plain() -> Router<AppState> {
     Router::new().route("/logs/raw", get(logs_raw::show))
-}
-
-#[derive(Template)]
-#[template(path = "placeholder.html")]
-struct Placeholder {
-    page_title: Option<String>,
-    flash: Flash,
-}
-
-fn placeholder(title: &'static str) -> impl Fn() -> std::future::Ready<Response> + Clone {
-    move || {
-        std::future::ready(render(
-            StatusCode::OK,
-            &Placeholder {
-                page_title: Some(title.to_owned()),
-                flash: Flash::default(),
-            },
-        ))
-    }
 }
 
 /// A rendered page as an HTML response; a template that fails to render is

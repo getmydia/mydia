@@ -153,7 +153,8 @@ fn replay(out: &mut impl Write, args: ReplayArgs) -> Result<()> {
     Ok(())
 }
 
-/// The relay ledger's checks that need `parity/relay/{routes.txt,COMMIT}`.
+/// The relay ledger's checks that need `parity/relay/{routes.txt,
+/// routes-rust-only.txt,COMMIT}`.
 fn relay_problems(root: &Path, ledgers: &ledger::Ledgers) -> Result<Vec<String>> {
     let Some(relay) = ledgers.get(ledger::RELAY) else {
         return Ok(vec![
@@ -164,7 +165,12 @@ fn relay_problems(root: &Path, ledgers: &ledger::Ledgers) -> Result<Vec<String>>
         let path = root.join("parity/relay").join(name);
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
     };
-    Ok(check_relay(relay, &read("routes.txt")?, &read("COMMIT")?))
+    Ok(check_relay(
+        relay,
+        &read("routes.txt")?,
+        &read("routes-rust-only.txt")?,
+        &read("COMMIT")?,
+    ))
 }
 
 fn read_inventory(path: &Path) -> Result<Vec<Surface>> {

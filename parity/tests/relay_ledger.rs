@@ -12,6 +12,7 @@ use mydia_parity::ledger::{Ledger, RELAY, Status};
 const JUNIT: &str = include_str!("fixtures/nextest_junit.xml");
 const PIN: &str = "870a9ecb0cb0cb7f12e7ce36cb91b835d1080051\n";
 const ROUTES: &str = "GET /health\nPOST /feedback\n";
+const RUST_ONLY: &str = "";
 
 fn ledger(commit: &str) -> Ledger {
     Ledger::parse(&format!(
@@ -41,7 +42,10 @@ fn pinned() -> Ledger {
 
 #[test]
 fn relay_ledger_covering_every_route_passes() {
-    assert_eq!(check_relay(&pinned(), ROUTES, PIN), Vec::<String>::new());
+    assert_eq!(
+        check_relay(&pinned(), ROUTES, RUST_ONLY, PIN),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
@@ -49,6 +53,7 @@ fn relay_ledger_must_cover_every_route() {
     let problems = check_relay(
         &pinned(),
         "GET /health\nPOST /feedback\nGET /tmdb/tv/popular\n",
+        RUST_ONLY,
         PIN,
     );
     assert_eq!(problems.len(), 1, "{problems:#?}");
@@ -60,14 +65,37 @@ fn relay_ledger_must_cover_every_route() {
 
 #[test]
 fn relay_ledger_rejects_a_route_not_in_routes_txt() {
-    let problems = check_relay(&pinned(), "GET /health\n", PIN);
+    let problems = check_relay(&pinned(), "GET /health\n", RUST_ONLY, PIN);
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(problems[0].contains("POST /feedback"), "{problems:#?}");
 }
 
 #[test]
+fn relay_ledger_covers_the_rust_only_routes_too() {
+    // A route only the Rust relay has needs an entry like any other ...
+    let problems = check_relay(
+        &pinned(),
+        "GET /health\n",
+        "POST /feedback\nPOST /errors/:id/mute\n",
+        PIN,
+    );
+    assert_eq!(problems.len(), 1, "{problems:#?}");
+    assert!(
+        problems[0].contains("POST /errors/:id/mute"),
+        "{problems:#?}"
+    );
+    // ... and an entry for one of them is not a stray route.
+    let mut ledger = pinned();
+    ledger.entries.truncate(2);
+    assert_eq!(
+        check_relay(&ledger, "GET /health\n", "POST /feedback\n", PIN),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn relay_ledger_commit_must_match_pin() {
-    let problems = check_relay(&ledger("abc1234"), ROUTES, PIN);
+    let problems = check_relay(&ledger("abc1234"), ROUTES, RUST_ONLY, PIN);
     assert_eq!(problems.len(), 1, "{problems:#?}");
     assert!(problems[0].contains("abc1234"), "{problems:#?}");
     assert!(problems[0].contains("COMMIT"), "{problems:#?}");

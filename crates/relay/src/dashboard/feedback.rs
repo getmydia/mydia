@@ -59,7 +59,7 @@ impl Filters {
 }
 
 /// The last value of `name` in a urlencoded string, as Plug decodes it.
-fn param(pairs: &[(String, String)], name: &str) -> Option<String> {
+pub(super) fn param(pairs: &[(String, String)], name: &str) -> Option<String> {
     pairs
         .iter()
         .rev()
@@ -67,7 +67,7 @@ fn param(pairs: &[(String, String)], name: &str) -> Option<String> {
         .map(|(_, v)| v.clone())
 }
 
-fn pairs(input: &[u8]) -> Vec<(String, String)> {
+pub(super) fn pairs(input: &[u8]) -> Vec<(String, String)> {
     url::form_urlencoded::parse(input)
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect()

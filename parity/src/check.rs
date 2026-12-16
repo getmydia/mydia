@@ -208,10 +208,13 @@ fn sample(ids: &[&str]) -> String {
 ///
 /// - it tracks a commit other than the one in `parity/relay/COMMIT` (`pin`);
 /// - a `route:<METHOD> <path>` entry is missing for a line of
-///   `parity/relay/routes.txt` (`routes`), or names a route not in it.
+///   `parity/relay/routes.txt` (`routes`, the Elixir relay's routes) or of
+///   `parity/relay/routes-rust-only.txt` (`rust_only`, the routes only the
+///   Rust relay has, such as the dashboards' POST actions), or names a route
+///   in neither.
 ///
 /// Entries other than `route:` ones (`job:<name>`) are free-form.
-pub fn check_relay(ledger: &Ledger, routes: &str, pin: &str) -> Vec<String> {
+pub fn check_relay(ledger: &Ledger, routes: &str, rust_only: &str, pin: &str) -> Vec<String> {
     let mut problems = Vec::new();
     if ledger.tracked_mydia_commit != pin.trim() {
         problems.push(format!(
@@ -222,6 +225,7 @@ pub fn check_relay(ledger: &Ledger, routes: &str, pin: &str) -> Vec<String> {
     }
     let wanted: Vec<&str> = routes
         .lines()
+        .chain(rust_only.lines())
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
         .collect();
@@ -236,7 +240,7 @@ pub fn check_relay(ledger: &Ledger, routes: &str, pin: &str) -> Vec<String> {
             && !wanted.contains(&route)
         {
             problems.push(format!(
-                "{RELAY}: {} is not in parity/relay/routes.txt",
+                "{RELAY}: {} is not in parity/relay/routes.txt or routes-rust-only.txt",
                 e.id
             ));
         }

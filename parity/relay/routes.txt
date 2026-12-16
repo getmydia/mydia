@@ -8,6 +8,8 @@ GET /backup/v1/vaults/:id/slots/:slot
 GET /client-config
 GET /configuration
 GET /errors
+GET /errors/:id
+GET /errors/:id/:occurrence_id
 GET /feedback
 GET /health
 GET /installs
@@ -71,9 +73,6 @@ POST /backup/v1/vaults
 POST /backup/v1/vaults/:id/members
 POST /crashes/report
 POST /feedback
-POST /feedback/:id/archive
-POST /feedback/:id/github-ref
-POST /feedback/:id/read
 POST /pairing/claim
 POST /pairing/v2/claim
 POST /player-logs

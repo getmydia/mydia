@@ -177,7 +177,74 @@ notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with 
 
 [[entry]]
 id = "route:GET /errors"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::the_list_shows_every_error_newest_first_in_error_trackers_own_layout",
+    "mydia-relay::errors_dashboard::an_empty_list_says_there_is_nothing_to_show",
+    "mydia-relay::errors_dashboard::the_status_filter_selects_resolved_or_unresolved_errors",
+    "mydia-relay::errors_dashboard::the_search_filters_on_reason_source_line_and_source_function",
+    "mydia-relay::errors_dashboard::the_list_is_paginated_ten_errors_to_a_page",
+    "mydia-relay::errors_dashboard::elixir_db_lists_the_fixture_error",
+]
+notes = "ErrorTracker.Web.Live.Dashboard. ErrorTracker 0.9.0's own layout and Tailwind CSS (assets/error_tracker.css, inlined as it does), its LiveView client replaced by small inline scripts. Search is a GET form (query parameters), Previous/Next page are links with a page parameter, and there is no live update. No status is selected by default, as in ErrorTracker (all errors)."
+
+[[entry]]
+id = "route:GET /errors/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::the_detail_page_shows_the_latest_occurrence",
+    "mydia-relay::errors_dashboard::the_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+    "mydia-relay::errors_dashboard::unknown_and_malformed_ids_are_a_404_or_a_400",
+    "mydia-relay::errors_dashboard::elixir_db_lists_the_fixture_error",
+]
+notes = "ErrorTracker.Web.Live.Show (latest occurrence). ErrorTracker 0.9.0's own layout and Tailwind CSS (assets/error_tracker.css, inlined as it does), its LiveView client replaced by small inline scripts. The context JSON is pretty printed by a script, as ErrorTracker's JsonPrettyPrint hook does."
+
+[[entry]]
+id = "route:GET /errors/:id/:occurrence_id"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::an_occurrence_page_navigates_to_its_neighbours",
+    "mydia-relay::errors_dashboard::unknown_and_malformed_ids_are_a_404_or_a_400",
+]
+notes = "ErrorTracker.Web.Live.Show for one occurrence; the occurrence picker is a script navigating to this path (Prev and Next are links)."
+
+[[entry]]
+id = "route:POST /errors/:id/resolve"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::resolve_and_unresolve_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+    "mydia-relay::errors_dashboard::an_action_on_an_unknown_error_is_a_404_and_a_bad_id_a_400",
+    "mydia-relay::errors_dashboard::the_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event resolve as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. A resolved error (stale page) is left as is where ErrorTracker's LiveView crashes."
+
+[[entry]]
+id = "route:POST /errors/:id/unresolve"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::resolve_and_unresolve_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+]
+notes = "Rust-only: the LiveView event unresolve as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. An unresolved error (stale page) is left as is."
+
+[[entry]]
+id = "route:POST /errors/:id/mute"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::mute_and_unmute_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+]
+notes = "Rust-only: the LiveView event mute as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. Muting a muted error writes nothing, as ErrorTracker."
+
+[[entry]]
+id = "route:POST /errors/:id/unmute"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::mute_and_unmute_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+]
+notes = "Rust-only: the LiveView event unmute as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. "
 
 [[entry]]
 id = "route:GET /feedback"
