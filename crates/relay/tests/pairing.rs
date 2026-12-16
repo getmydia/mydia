@@ -13,6 +13,8 @@
     reason = "ported tests are named <elixir file stem>__<test name>"
 )]
 
+#[path = "support/own_redis.rs"]
+mod own_redis;
 mod support;
 
 use std::net::SocketAddr;
@@ -26,6 +28,7 @@ use mydia_core::clock::{FixedClock, SystemClock};
 use mydia_relay::cache::redis::{RedisHandle, RedisOpts};
 use mydia_relay::pairing::{ClaimOpts, Pairing, generate_code};
 use mydia_relay::{AppState, build_app};
+use own_redis::OwnRedis;
 use serde_json::{Value, json};
 use support::{TestRelay, TestResponse};
 use tower::ServiceExt;
@@ -934,4 +937,132 @@ async fn pairing_survives_redis_outage() {
     )
     .await;
     assert_eq!(status, 404);
+}
+
+// ── Redis lost mid-run (final review I2, M1) ─────────────────────────────────
+
+const OUTAGE_BOUND: std::time::Duration = std::time::Duration::from_millis(1500);
+
+async fn timed<T>(what: &str, fut: impl Future<Output = T>) -> T {
+    let started = std::time::Instant::now();
+    let out = fut.await;
+    let took = started.elapsed();
+    assert!(
+        took < OUTAGE_BOUND,
+        "{what} took {took:?} during the outage"
+    );
+    out
+}
+
+fn sealed_key(n: u32) -> String {
+    format!("{n:0>64}")
+}
+
+/// Store, fetch and delete against a Redis that stopped answering, for longer
+/// than the breaker stays open.
+async fn pairing_answers_from_memory(pairing: &Pairing) {
+    let started = std::time::Instant::now();
+    let mut n = 1000;
+    while started.elapsed() < mydia_relay::cache::redis::BREAKER_OPEN_FOR * 2 {
+        let claim = timed("create", pairing.create_claim("addr", ClaimOpts::default())).await;
+        assert_eq!(
+            timed("get", pairing.get_claim(&claim.code))
+                .await
+                .as_deref(),
+            Some(&b"addr"[..])
+        );
+        timed("delete", pairing.delete_claim(&claim.code)).await;
+        assert_eq!(
+            timed("get deleted", pairing.get_claim(&claim.code)).await,
+            None
+        );
+        let key = sealed_key(n);
+        timed("store sealed", pairing.store_sealed(&key, "c2VhbGVk")).await;
+        assert_eq!(
+            timed("fetch sealed", pairing.fetch_sealed(&key))
+                .await
+                .as_deref(),
+            Some(&b"c2VhbGVk"[..])
+        );
+        n += 1;
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+}
+
+#[tokio::test]
+async fn redis_killed_after_warm_up_pairing_falls_back_fast_and_recovers_cleanly() {
+    let Some(mut server) = OwnRedis::start().await else {
+        return;
+    };
+    let handle = RedisHandle::from_url(&server.url()).unwrap();
+    let pairing = Pairing::new(Some(handle.clone()), Arc::new(SystemClock));
+    // Warm: two sealed claims in Redis, saved so they survive the restart.
+    pairing.store_sealed(&sealed_key(1), "consumed").await;
+    pairing.store_sealed(&sealed_key(2), "kept").await;
+    assert!(
+        handle
+            .get_raw(&format!("pairing:v2:{}", sealed_key(1)))
+            .await
+            .unwrap()
+            .is_some()
+    );
+    server.save().await;
+
+    server.kill();
+    pairing_answers_from_memory(&pairing).await;
+    // During the outage: one claim consumed (its DEL fails), one created.
+    timed(
+        "delete during outage",
+        pairing.delete_sealed(&sealed_key(1)),
+    )
+    .await;
+    timed(
+        "store during outage",
+        pairing.store_sealed(&sealed_key(3), "outage"),
+    )
+    .await;
+
+    server.restart().await;
+    // Redis holds sealed 1 and 2 again; wait until the handle reads it.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while pairing.fetch_sealed(&sealed_key(2)).await.as_deref() != Some(&b"kept"[..]) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "pairing never went back to Redis"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    // The consumed claim stays gone, and its Redis copy is deleted at last.
+    assert_eq!(pairing.fetch_sealed(&sealed_key(1)).await, None);
+    assert_eq!(
+        handle
+            .get_raw(&format!("pairing:v2:{}", sealed_key(1)))
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(pairing.fetch_sealed(&sealed_key(1)).await, None);
+    // The claim stored in memory during the outage is still found.
+    assert_eq!(
+        pairing.fetch_sealed(&sealed_key(3)).await.as_deref(),
+        Some(&b"outage"[..])
+    );
+    // A new claim under a tombstoned key is visible again.
+    pairing.store_sealed(&sealed_key(1), "fresh").await;
+    assert_eq!(
+        pairing.fetch_sealed(&sealed_key(1)).await.as_deref(),
+        Some(&b"fresh"[..])
+    );
+}
+
+#[tokio::test]
+async fn redis_hung_after_warm_up_pairing_falls_back_fast() {
+    let Some(server) = OwnRedis::start().await else {
+        return;
+    };
+    let handle = RedisHandle::from_url(&server.url()).unwrap();
+    let pairing = Pairing::new(Some(handle), Arc::new(SystemClock));
+    pairing.store_sealed(&sealed_key(1), "warm").await;
+    server.cmd(&["CLIENT", "PAUSE", "6000", "ALL"]).await;
+    pairing_answers_from_memory(&pairing).await;
 }

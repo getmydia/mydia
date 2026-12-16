@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use redis::aio::{ConnectionManager, ConnectionManagerConfig};
 use redis::{AsyncCommands, ConnectionAddr, IntoConnectionInfo, RedisConnectionInfo};
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
+use std::sync::Mutex;
 
 use super::{CacheAdapter, CachedResponse, etf, hit_rate_pct};
 
@@ -21,10 +21,18 @@ pub type RedisResult<T> = Result<T, RedisError>;
 
 const KEY_PREFIX: &str = "metadata_relay:";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
-const RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
-/// After a failed connect, later calls fail at once for this long, so a dead
-/// host costs one timeout a second instead of one per request.
-const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(1);
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(1);
+/// How long a caller waits for a new connection. The attempt itself goes on
+/// in the background (up to [`CONNECT_TIMEOUT`]) and is kept if it succeeds.
+const CONNECT_WAIT: Duration = Duration::from_millis(500);
+/// Each command's own bound: a hung or vanished server costs a request this
+/// much once, then the breaker below skips Redis altogether.
+pub const COMMAND_TIMEOUT: Duration = Duration::from_millis(250);
+/// After a failed connect or a command that failed for a connection reason
+/// (I/O error, timeout), every call fails at once for this long, so callers
+/// fall back to memory without waiting. Elixir's Redix fails fast too while
+/// disconnected.
+pub const BREAKER_OPEN_FOR: Duration = Duration::from_secs(2);
 
 /// Host, port and password of `REDIS_URL` (`Application.parse_redis_url`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,13 +71,39 @@ pub fn parse_url(url: &str) -> Result<RedisOpts, ()> {
 
 struct Inner {
     client: redis::Client,
+    /// Never held across an `.await`: a connect runs in its own task and
+    /// other callers see `connecting` and fail fast.
     conn: Mutex<Conn>,
 }
 
 #[derive(Default)]
 struct Conn {
     manager: Option<ConnectionManager>,
-    failed_at: Option<Instant>,
+    connecting: bool,
+    /// The breaker: Redis is skipped until this instant.
+    open_until: Option<Instant>,
+}
+
+impl Inner {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Conn> {
+        self.conn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn trip(&self) {
+        self.lock().open_until = Some(Instant::now() + BREAKER_OPEN_FOR);
+    }
+}
+
+fn unavailable(msg: &'static str) -> RedisError {
+    (redis::ErrorKind::Io, msg).into()
+}
+
+/// An error that says nothing about the connection (a server error reply
+/// such as `WRONGTYPE`) leaves the breaker closed; anything else trips it.
+fn is_connection_error(e: &RedisError) -> bool {
+    !matches!(e.kind(), redis::ErrorKind::Server(_))
 }
 
 /// A cloneable, lazily connected Redis connection. It exists even when the
@@ -104,65 +138,101 @@ impl RedisHandle {
         Self::new(&parse_url(url)?).map_err(|_| ())
     }
 
+    /// The shared connection, or an immediate error while the breaker is
+    /// open or another caller is connecting.
     async fn conn(&self) -> RedisResult<ConnectionManager> {
-        let mut c = self.inner.conn.lock().await;
-        if let Some(m) = &c.manager {
-            return Ok(m.clone());
-        }
-        if c.failed_at
-            .is_some_and(|t| t.elapsed() < RETRY_AFTER_FAILURE)
         {
-            return Err((redis::ErrorKind::Io, "redis is unavailable").into());
-        }
-        let config = ConnectionManagerConfig::new()
-            .set_connection_timeout(Some(CONNECT_TIMEOUT))
-            .set_response_timeout(Some(RESPONSE_TIMEOUT))
-            .set_number_of_retries(0);
-        let attempt = tokio::time::timeout(
-            CONNECT_TIMEOUT * 2,
-            ConnectionManager::new_with_config(self.inner.client.clone(), config),
-        )
-        .await;
-        match attempt {
-            Ok(Ok(m)) => {
-                c.failed_at = None;
-                c.manager = Some(m.clone());
-                Ok(m)
+            let mut c = self.inner.lock();
+            if c.open_until.is_some_and(|t| Instant::now() < t) {
+                return Err(unavailable("redis is unavailable"));
             }
+            if let Some(m) = &c.manager {
+                return Ok(m.clone());
+            }
+            if c.connecting {
+                return Err(unavailable("redis is connecting"));
+            }
+            c.connecting = true;
+        }
+        // The attempt runs in its own task, so a caller that gives up (or is
+        // cancelled) never leaves `connecting` set.
+        let inner = self.inner.clone();
+        let attempt = tokio::spawn(async move {
+            let config = ConnectionManagerConfig::new()
+                .set_connection_timeout(Some(CONNECT_TIMEOUT))
+                .set_response_timeout(Some(RESPONSE_TIMEOUT))
+                .set_number_of_retries(0);
+            let result = tokio::time::timeout(
+                CONNECT_TIMEOUT * 2,
+                ConnectionManager::new_with_config(inner.client.clone(), config),
+            )
+            .await
+            .unwrap_or_else(|_| Err(unavailable("redis connect timed out")));
+            let mut c = inner.lock();
+            c.connecting = false;
+            match &result {
+                Ok(m) => {
+                    c.open_until = None;
+                    c.manager = Some(m.clone());
+                }
+                Err(_) => c.open_until = Some(Instant::now() + BREAKER_OPEN_FOR),
+            }
+            result
+        });
+        match tokio::time::timeout(CONNECT_WAIT, attempt).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(unavailable("redis connect failed")),
+            Err(_) => Err(unavailable("redis connect is slow")),
+        }
+    }
+
+    /// Runs one command under [`COMMAND_TIMEOUT`], tripping the breaker when
+    /// it fails for a connection reason.
+    async fn run<T, F, Fut>(&self, f: F) -> RedisResult<T>
+    where
+        F: FnOnce(ConnectionManager) -> Fut,
+        Fut: Future<Output = RedisResult<T>>,
+    {
+        let conn = self.conn().await?;
+        self.bounded(f(conn)).await
+    }
+
+    async fn bounded<T>(&self, fut: impl Future<Output = RedisResult<T>>) -> RedisResult<T> {
+        match tokio::time::timeout(COMMAND_TIMEOUT, fut).await {
+            Ok(Ok(v)) => Ok(v),
             Ok(Err(e)) => {
-                c.failed_at = Some(Instant::now());
+                if is_connection_error(&e) {
+                    self.inner.trip();
+                }
                 Err(e)
             }
             Err(_) => {
-                c.failed_at = Some(Instant::now());
-                Err((redis::ErrorKind::Io, "redis connect timed out").into())
+                self.inner.trip();
+                Err(unavailable("redis command timed out"))
             }
         }
     }
 
     /// `GET key` as raw bytes; `None` when the key does not exist.
     pub async fn get_raw(&self, key: &str) -> RedisResult<Option<Vec<u8>>> {
-        self.conn().await?.get(key).await
+        self.run(|mut c| async move { c.get(key).await }).await
     }
 
     /// `SETEX key seconds value`.
     pub async fn setex_raw(&self, key: &str, seconds: u64, value: &[u8]) -> RedisResult<()> {
-        self.conn().await?.set_ex(key, value, seconds).await
+        self.run(|mut c| async move { c.set_ex(key, value, seconds).await })
+            .await
     }
 
     /// `DEL key`.
     pub async fn del(&self, key: &str) -> RedisResult<()> {
-        self.conn().await?.del(key).await
+        self.run(|mut c| async move { c.del(key).await }).await
     }
 
     pub async fn ping(&self) -> bool {
-        match self.conn().await {
-            Ok(mut c) => redis::cmd("PING")
-                .query_async::<String>(&mut c)
-                .await
-                .is_ok(),
-            Err(_) => false,
-        }
+        self.run(|mut c| async move { redis::cmd("PING").query_async::<String>(&mut c).await })
+            .await
+            .is_ok()
     }
 }
 
@@ -229,17 +299,21 @@ impl RedisCache {
         let pattern = prefixed("*");
         let mut cursor = "0".to_owned();
         loop {
-            let (next, keys): (String, Vec<String>) = redis::cmd("SCAN")
-                .arg(&cursor)
-                .arg("MATCH")
-                .arg(&pattern)
-                .arg("COUNT")
-                .arg(100)
-                .query_async(&mut conn)
+            let (next, keys): (String, Vec<String>) = self
+                .handle
+                .bounded(
+                    redis::cmd("SCAN")
+                        .arg(&cursor)
+                        .arg("MATCH")
+                        .arg(&pattern)
+                        .arg("COUNT")
+                        .arg(100)
+                        .query_async(&mut conn),
+                )
                 .await?;
             if !keys.is_empty() {
                 // A failed DEL counts as nothing deleted, as in Elixir.
-                let _ = conn.del::<_, u64>(keys).await;
+                let _ = self.handle.bounded(conn.del::<_, u64>(keys)).await;
             }
             if next == "0" {
                 return Ok(());
@@ -261,9 +335,13 @@ impl RedisCache {
         });
         if let Ok(mut conn) = self.handle.conn().await {
             stats["connected"] = Value::Bool(true);
-            if let Ok(info) = redis::cmd("INFO")
-                .arg("stats")
-                .query_async::<String>(&mut conn)
+            if let Ok(info) = self
+                .handle
+                .bounded(
+                    redis::cmd("INFO")
+                        .arg("stats")
+                        .query_async::<String>(&mut conn),
+                )
                 .await
                 && let Some(bytes) = parse_used_memory(&info)
             {

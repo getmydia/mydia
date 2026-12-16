@@ -940,6 +940,8 @@ evidence = [
     "mydia-relay::pairing::handler_test__v2_sealed_claims_rejects_a_lookup_key_that_is_not_64_hex_characters",
     "mydia-relay::pairing::handler_test__v2_sealed_claims_rejects_a_missing_or_oversized_sealed_blob",
     "mydia-relay::pairing::redis_sealed_value_is_raw_under_the_v2_key",
+    "mydia-relay::pairing::redis_killed_after_warm_up_pairing_falls_back_fast_and_recovers_cleanly",
+    "mydia-relay::pairing::redis_hung_after_warm_up_pairing_falls_back_fast",
 ]
 
 [[entry]]

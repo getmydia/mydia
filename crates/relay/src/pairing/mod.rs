@@ -16,7 +16,11 @@
 //!
 //! Deviation: Elixir answers a failed `SETEX` with a 500 and a failed `GET`
 //! with a 404; here a failing Redis falls back to the memory map for all three
-//! operations, so pairing survives a Redis outage.
+//! operations, so pairing survives a Redis outage. So that the outage leaves
+//! no trace once Redis is back, a Redis miss also looks in memory (a claim
+//! stored during the outage stays visible), and a key whose `DEL` failed is
+//! remembered as a tombstone for the longest claim TTL, which hides any copy
+//! Redis still holds (a consumed claim never reappears).
 
 pub mod handler;
 
@@ -103,6 +107,10 @@ impl MemoryClaims {
 pub struct Pairing {
     redis: Option<RedisHandle>,
     memory: MemoryClaims,
+    /// Keys whose Redis `DEL` failed, with their expiry (unix seconds).
+    tombstones: Mutex<HashMap<String, i64>>,
+    /// The longest TTL stored so far, the tombstones' lifetime.
+    max_ttl: std::sync::atomic::AtomicU64,
     clock: Arc<dyn Clock>,
 }
 
@@ -111,6 +119,8 @@ impl Pairing {
         Pairing {
             redis,
             memory: MemoryClaims::default(),
+            tombstones: Mutex::default(),
+            max_ttl: std::sync::atomic::AtomicU64::new(DEFAULT_TTL_SECONDS),
             clock,
         }
     }
@@ -184,7 +194,25 @@ impl Pairing {
             .await;
     }
 
+    fn tombstones(&self) -> std::sync::MutexGuard<'_, HashMap<String, i64>> {
+        self.tombstones
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Whether `key` was deleted while Redis could not take the `DEL`.
+    fn tombstoned(&self, key: &str) -> bool {
+        let now = self.now_secs();
+        let mut tombstones = self.tombstones();
+        tombstones.retain(|_, expires_at| now < *expires_at);
+        tombstones.contains_key(key)
+    }
+
     async fn store(&self, key: &str, value: &[u8], ttl: u64) {
+        self.max_ttl
+            .fetch_max(ttl, std::sync::atomic::Ordering::Relaxed);
+        // A new value under the key replaces whatever a failed DEL left.
+        self.tombstones().remove(key);
         if let Some(redis) = &self.redis {
             match redis.setex_raw(key, ttl, value).await {
                 Ok(()) => return,
@@ -199,8 +227,17 @@ impl Pairing {
 
     async fn fetch(&self, key: &str) -> Option<Vec<u8>> {
         if let Some(redis) = &self.redis {
+            if self.tombstoned(key) {
+                // Retry the DEL; once it lands the tombstone is not needed.
+                if redis.del(key).await.is_ok() {
+                    self.tombstones().remove(key);
+                }
+                return None;
+            }
             match redis.get_raw(key).await {
-                Ok(found) => return found,
+                Ok(Some(found)) => return Some(found),
+                // A claim stored in memory during an outage is still valid.
+                Ok(None) => {}
                 Err(error) => {
                     tracing::warn!("Redis unavailable for pairing, using memory: {error}");
                 }
@@ -214,6 +251,9 @@ impl Pairing {
             && let Err(error) = redis.del(key).await
         {
             tracing::warn!("Redis unavailable for pairing, using memory: {error}");
+            let ttl = self.max_ttl.load(std::sync::atomic::Ordering::Relaxed);
+            self.tombstones()
+                .insert(key.to_owned(), self.now_secs() + ttl_i64(ttl));
         }
         self.memory.delete(key);
     }

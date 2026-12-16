@@ -19,6 +19,10 @@ use chrono::NaiveDate;
 use mydia_relay::cache::redis::{RedisCache, RedisHandle, RedisOpts, parse_url};
 use mydia_relay::cache::{Cache, CacheAdapter, CachedResponse, InMemory, etf, settling, ttl};
 
+#[path = "support/own_redis.rs"]
+mod own_redis;
+use own_redis::OwnRedis;
+
 const MIN: Duration = Duration::from_mins(1);
 
 fn hours(h: u64) -> Duration {
@@ -987,6 +991,103 @@ async fn redis_failure_falls_back_to_memory() {
         "a down Redis must not slow the cache: {:?}",
         started.elapsed()
     );
+}
+
+// ── Redis lost mid-run (final review I2) ─────────────────────────────────────
+
+/// The bound a cache call may take while Redis is gone or hung.
+const OUTAGE_BOUND: Duration = Duration::from_millis(1500);
+
+async fn timed<T>(what: &str, fut: impl Future<Output = T>) -> T {
+    let started = std::time::Instant::now();
+    let out = fut.await;
+    let took = started.elapsed();
+    assert!(
+        took < OUTAGE_BOUND,
+        "{what} took {took:?} during the outage"
+    );
+    out
+}
+
+/// Exercises get and put against a Redis that stopped answering, for longer
+/// than the breaker stays open, so a retry against the dead server is timed
+/// too.
+async fn cache_answers_from_memory(cache: &Cache, round: &str) {
+    let started = std::time::Instant::now();
+    let mut n = 0;
+    while started.elapsed() < mydia_relay::cache::redis::BREAKER_OPEN_FOR * 2 {
+        let key = format!("GET:/{round}/{n}:");
+        let value = resp(&format!("{round} {n}"));
+        timed("put", cache.put(&key, &value, None)).await;
+        assert_eq!(timed("get", cache.get(&key)).await, Some(value));
+        assert_eq!(
+            timed("get miss", cache.get("GET:/never-stored:")).await,
+            None
+        );
+        n += 1;
+        sleep(150).await;
+    }
+}
+
+#[tokio::test]
+async fn redis_killed_after_warm_up_cache_falls_back_fast_and_recovers() {
+    let Some(mut server) = OwnRedis::start().await else {
+        return;
+    };
+    let handle = RedisHandle::from_url(&server.url()).unwrap();
+    let cache = Cache::new(Some(handle.clone()));
+    // Warm: the connection exists and values go to Redis.
+    let warm = resp("warm");
+    cache.put("GET:/warm:", &warm, None).await;
+    assert!(
+        raw_get(&handle, "metadata_relay:GET:/warm:")
+            .await
+            .is_some()
+    );
+    assert_eq!(cache.get("GET:/warm:").await, Some(warm));
+
+    server.kill();
+    cache_answers_from_memory(&cache, "killed").await;
+
+    // Back again: once the breaker closes, values go to Redis again.
+    server.restart().await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        cache.put("GET:/after:", &resp("after"), None).await;
+        if handle
+            .get_raw("metadata_relay:GET:/after:")
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the cache never went back to Redis"
+        );
+        sleep(200).await;
+    }
+}
+
+#[tokio::test]
+async fn redis_hung_after_warm_up_cache_falls_back_fast() {
+    let Some(server) = OwnRedis::start().await else {
+        return;
+    };
+    let handle = RedisHandle::from_url(&server.url()).unwrap();
+    let cache = Cache::new(Some(handle.clone()));
+    cache.put("GET:/warm:", &resp("warm"), None).await;
+    assert!(
+        raw_get(&handle, "metadata_relay:GET:/warm:")
+            .await
+            .is_some()
+    );
+
+    // The server holds every command for 6 s: connected, but silent.
+    server.cmd(&["CLIENT", "PAUSE", "6000", "ALL"]).await;
+    cache_answers_from_memory(&cache, "hung").await;
 }
 
 #[test]
