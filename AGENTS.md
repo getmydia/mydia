@@ -10,8 +10,10 @@ crates/
   features/    one crate per feature slice
   shared/      crates copied from mydia/native
   server/      the binary: registers features, embeds the SPA, CLI
+  relay/       mydia-relay, the Rust metadata relay (its own binary and image; see crates/relay/AGENTS.md)
 web/           TypeScript SPA (src/features/<feature> mirrors crates/features)
 parity/        inventory generator, reports
+Dockerfile.relay  the relay image (released by relay-v* tags, docs/relay/cutover.md)
 docs/          roadmap (docs/plan) and design specs (docs/superpowers/specs)
 ```
 
@@ -77,6 +79,7 @@ cargo fmt --check
 Test and run switches for the player (Phase 2):
 
 - `MYDIA_REQUIRE_FFMPEG=1` makes missing ffmpeg a failure instead of a skip (CI and the dev shell set it); run the full suite with it.
+- `MYDIA_TEST_REDIS_URL` (set by the dev shell) lets the relay's Redis tests run; `MYDIA_REQUIRE_REDIS=1` (CI) makes its absence a failure.
 - `MYDIA_TEST_P2P=1` enables `tests/p2p.rs::two_hosts_end_to_end_graphql` in `mydia-remote-access` (two real iroh hosts on loopback, no relay). Otherwise no test starts an iroh host or touches the network, and server tests set `ENABLE_REMOTE_ACCESS=false`.
 - `ENABLE_PLAYER` (default on; `false` or `0` turns off `/player`, `/api/graphql`, the stream, HLS, playback and download routes, thumbnails and `/api/player/v1`, answering 404) and `ENABLE_REMOTE_ACCESS` (default on, and only while the player is on). `MYDIA_PLAYER_WEB_DIR` is the Flutter web build `/player` serves (none: 404; the server ships no build). `P2P_KEYPAIR_PATH` (else `$MYDIA_DATA_DIR/p2p_keypair.bin`) is the p2p identity: reuse an Elixir install's file to keep its node id.
 - `scripts/replay.sh --requests parity/replay/player.toml` replays the player GraphQL and routes against Elixir (see "Differential replay").
