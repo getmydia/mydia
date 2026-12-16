@@ -15,20 +15,31 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+axum.workspace = true
+base64.workspace = true
+ed25519-dalek.workspace = true
+flate2.workspace = true
+regex.workspace = true
+sea-orm.workspace = true
+sha2.workspace = true
+url.workspace = true
 async-graphql-parser = "7"
 clap = { version = "4", features = ["derive"] }
 serde.workspace = true
 serde_json.workspace = true
-reqwest = { version = "0.13", default-features = false }
+# TLS for `relay-upstream --record` (real upstreams).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 roxmltree = "0.21"
-# Only to install a crypto provider: other workspace crates turn on reqwest's
-# `rustls-no-provider`, and the client refuses to build without one.
+# Only to install the crypto provider `rustls-no-provider` leaves out: the
+# client refuses to build without one.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "net", "signal", "macros"] }
 toml = "0.8"
 
 [dev-dependencies]
-axum.workspace = true
+# Only for `tests/relay_replay.rs`: the relay's own verifier checks `sign`.
+mydia-relay = { path = "../crates/relay" }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "net"] }
 
 [lints]

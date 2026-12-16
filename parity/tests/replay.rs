@@ -37,6 +37,8 @@ async fn replay(left: &str, right: &str, toml: &str) -> Vec<Outcome> {
         api_key: Some("mydia_ak_test".to_owned()),
         vars: BTreeMap::new(),
         documents_root: ".".into(),
+        basic_auth: None,
+        keys_dir: "no-keys".into(),
     };
     run(&cfg, &file).await.unwrap().outcomes
 }
@@ -190,6 +192,8 @@ auth = false
             ("val".to_owned(), "v1".to_owned()),
         ]),
         documents_root: ".".into(),
+        basic_auth: None,
+        keys_dir: "no-keys".into(),
     };
     let outcomes = run(&cfg, &file).await.unwrap().outcomes;
     assert!(mismatches(&outcomes).is_empty(), "{outcomes:#?}");
@@ -214,6 +218,8 @@ fn config(left: String, right: String, vars: &[(&str, &str)]) -> Replay {
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect(),
         documents_root: ".".into(),
+        basic_auth: None,
+        keys_dir: "no-keys".into(),
     }
 }
 

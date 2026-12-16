@@ -6,9 +6,17 @@
 //! assigns each surface to a slice ([`slices`]) and writes the `PARITY.toml`
 //! ledgers ([`ledger`]); `parity check` ([`check`]) is the CI gate over them and
 //! `parity report` ([`report`]) summarizes them.
+//!
+//! `parity replay` ([`replay`]) diffs two running servers; for the metadata
+//! relay, `parity relay-upstream` ([`relay_upstream`]) is the fake upstream
+//! both relays use and `parity relay-state` ([`relay_state`]) compares what
+//! they stored.
 
 pub mod check;
+pub mod keys;
 pub mod ledger;
+pub mod relay_state;
+pub mod relay_upstream;
 pub mod replay;
 pub mod report;
 pub mod slices;

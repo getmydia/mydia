@@ -7,6 +7,8 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 use mydia_parity::check::{Junit, check, check_relay};
 use mydia_parity::ledger::{self, load_all, sync, write_all};
+use mydia_parity::relay_state::{StateConfig, compare, fetch_counts};
+use mydia_parity::relay_upstream::{Options, serve_until_signal};
 use mydia_parity::replay::{Replay, RequestFile};
 use mydia_parity::slices::SliceMap;
 use mydia_parity::{BASELINE_SQL, Source, Surface, build_inventory, report};
@@ -57,6 +59,48 @@ struct ReplayArgs {
     /// `name=value` for `{name}` placeholders; repeatable.
     #[arg(long = "var", value_parser = parse_var)]
     vars: Vec<(String, String)>,
+    /// `user:pass` sent as `Authorization: Basic` on `basic_auth` requests.
+    #[arg(long)]
+    basic_auth: Option<String>,
+    /// Directory of the Ed25519 keys `sign` names (`<name>.key`, 64 hex digits).
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/relay/keys"))]
+    keys_dir: PathBuf,
+}
+
+/// `parity relay-upstream` arguments.
+#[derive(clap::Args)]
+struct RelayUpstreamArgs {
+    /// Recorded responses.
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/relay/upstream"))]
+    dir: PathBuf,
+    /// The left side's port; the right side's is the next one.
+    #[arg(long)]
+    port: u16,
+    /// `<upstream>=<real base URL>`: record that upstream's misses; repeatable.
+    #[arg(long = "record", value_parser = parse_var)]
+    record: Vec<(String, String)>,
+    /// Query parameter left out of file names and counts; repeatable.
+    /// Defaults to `api_key` and `apikey`.
+    #[arg(long = "redact-param")]
+    redact: Vec<String>,
+    /// Write the request counts here (JSON) on shutdown.
+    #[arg(long)]
+    counts_file: Option<PathBuf>,
+}
+
+/// `parity relay-state` arguments.
+#[derive(clap::Args)]
+struct RelayStateArgs {
+    /// The Elixir relay's data directory.
+    left: PathBuf,
+    /// `mydia-relay`'s data directory.
+    right: PathBuf,
+    /// The fake upstream's URL (either port), for its request counts.
+    #[arg(long)]
+    upstream: Option<String>,
+    /// What is compared and what is not, with reasons.
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/relay/state.toml"))]
+    config: PathBuf,
 }
 
 #[derive(Subcommand)]
@@ -96,6 +140,12 @@ enum Command {
     /// Send the same requests to two servers and diff status and normalized JSON.
     /// Exits non-zero on any mismatch.
     Replay(ReplayArgs),
+    /// Fake upstream for the relay replay: serves recorded responses on two
+    /// ports (left, right) and counts each side's requests.
+    RelayUpstream(RelayUpstreamArgs),
+    /// Compare two relays' tables, file trees and upstream request counts
+    /// after a replay. Exits non-zero on any difference.
+    RelayState(RelayStateArgs),
     /// Write the per-slice and per-kind summary to `docs/plan/parity.md`.
     Report {
         /// mydia-rs root holding `crates/` and `docs/`.
@@ -120,15 +170,14 @@ fn replay(out: &mut impl Write, args: ReplayArgs) -> Result<()> {
             .filter(|k| !k.is_empty()),
         vars: args.vars.into_iter().collect(),
         documents_root: args.documents_root,
+        basic_auth: args.basic_auth,
+        keys_dir: args.keys_dir,
     };
     let text = std::fs::read_to_string(requests)
         .with_context(|| format!("reading {}", requests.display()))?;
     let file =
         RequestFile::parse(&text).with_context(|| format!("parsing {}", requests.display()))?;
-    let report = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?
-        .block_on(mydia_parity::replay::run(cfg, &file))?;
+    let report = runtime()?.block_on(mydia_parity::replay::run(cfg, &file))?;
     for w in &report.warnings {
         writeln!(out, "warning: {w}")?;
     }
@@ -150,6 +199,59 @@ fn replay(out: &mut impl Write, args: ReplayArgs) -> Result<()> {
         bail!("{failed} of {} requests differ", outcomes.len());
     }
     writeln!(out, "replay: {} requests, all match", outcomes.len())?;
+    Ok(())
+}
+
+fn runtime() -> Result<tokio::runtime::Runtime> {
+    Ok(tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?)
+}
+
+fn relay_upstream(args: RelayUpstreamArgs) -> Result<()> {
+    let mut opts = Options::new(args.dir);
+    opts.record = args.record.into_iter().collect();
+    if !args.redact.is_empty() {
+        opts.redact = args.redact;
+    }
+    runtime()?.block_on(serve_until_signal(
+        opts,
+        args.port,
+        args.counts_file.as_deref(),
+    ))
+}
+
+fn relay_state(out: &mut impl Write, args: &RelayStateArgs) -> Result<()> {
+    let text = std::fs::read_to_string(&args.config)
+        .with_context(|| format!("reading {}", args.config.display()))?;
+    let cfg =
+        StateConfig::parse(&text).with_context(|| format!("parsing {}", args.config.display()))?;
+    let report = runtime()?.block_on(async {
+        let counts = match &args.upstream {
+            Some(url) => Some(fetch_counts(url).await?),
+            None => None,
+        };
+        compare(&args.left, &args.right, &cfg, counts.as_ref()).await
+    })?;
+    for w in &report.warnings {
+        writeln!(out, "warning: {w}")?;
+    }
+    for s in &report.sections {
+        let verdict = if s.diff.is_some() { "MISMATCH" } else { "ok" };
+        writeln!(out, "{verdict:>8}  {} ({})", s.name, s.summary)?;
+        if let Some(diff) = &s.diff {
+            write!(out, "{diff}")?;
+        }
+    }
+    let differ = report.differences().len();
+    if differ > 0 {
+        bail!("{differ} of {} parts differ", report.sections.len());
+    }
+    writeln!(
+        out,
+        "relay-state: {} parts, all match",
+        report.sections.len()
+    )?;
     Ok(())
 }
 
@@ -267,6 +369,8 @@ fn main() -> Result<()> {
             )?;
         }
         Command::Replay(args) => replay(&mut stdout, args)?,
+        Command::RelayUpstream(args) => relay_upstream(args)?,
+        Command::RelayState(args) => relay_state(&mut stdout, &args)?,
         Command::Report { root } => {
             let ledgers = load_all(&root)?;
             let out = root.join("docs/plan/parity.md");

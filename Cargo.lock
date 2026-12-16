@@ -3616,14 +3616,23 @@ dependencies = [
  "anyhow",
  "async-graphql-parser",
  "axum",
+ "base64 0.22.1",
  "clap",
+ "ed25519-dalek",
+ "flate2",
+ "mydia-relay",
+ "regex",
  "reqwest",
  "roxmltree",
  "rustls",
+ "sea-orm",
  "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
  "toml",
+ "url",
 ]
 
 [[package]]
