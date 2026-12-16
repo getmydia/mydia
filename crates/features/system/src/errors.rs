@@ -87,7 +87,7 @@ pub struct ErrorPage {
 
 /// An error group with its occurrences.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
-pub struct ErrorDetail {
+pub struct ErrorDetailView {
     pub error: ErrorSummary,
     pub occurrences: Vec<ErrorOccurrenceView>,
     pub occurrences_total: u64,
@@ -272,7 +272,7 @@ impl System {
         id: i64,
         occ_limit: u64,
         occ_offset: u64,
-    ) -> Result<ErrorDetail, SystemError> {
+    ) -> Result<ErrorDetailView, SystemError> {
         let error = error_tracker_errors::Entity::find_by_id(id)
             .one(self.db.conn())
             .await?
@@ -295,7 +295,7 @@ impl System {
             occ_rows.into_iter().map(to_occurrence).collect();
         let has_more_occurrences =
             occ_offset.saturating_add(occurrences.len() as u64) < occurrences_total;
-        Ok(ErrorDetail {
+        Ok(ErrorDetailView {
             error: to_summary(error, occurrences_total),
             occurrences,
             occurrences_total,

@@ -20,10 +20,10 @@ use utoipa::{IntoParams, OpenApi};
 use crate::activity::{ActivityCategory, ActivityPage, ActivityQuery, ActivityView, DatePreset};
 use crate::changelog::{self, ChangelogEntry, ChangelogResponse};
 use crate::errors::{
-    ErrorDetail, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
+    ErrorDetailView, ErrorFilter, ErrorOccurrenceView, ErrorPage, ErrorStatus, ErrorSummary,
 };
 use crate::jobs_admin::{
-    ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, JobView, QueueStateCount,
+    AdminJobView, ExecutingJobView, JobErrorView, JobListFilter, JobListResponse, QueueStateCount,
     WorkerCountsView,
 };
 use crate::stats::{DayPlays, PlaybackStats, RecentPlay};
@@ -86,9 +86,9 @@ pub(crate) fn routes() -> Router<AppState> {
         ErrorSummary,
         ErrorOccurrenceView,
         ErrorPage,
-        ErrorDetail,
+        ErrorDetailView,
         JobErrorView,
-        JobView,
+        AdminJobView,
         QueueStateCount,
         ExecutingJobView,
         WorkerCountsView,
@@ -276,7 +276,7 @@ pub(crate) struct ErrorDetailParams {
         ErrorDetailParams
     ),
     responses(
-        (status = 200, description = "Error details", body = ErrorDetail),
+        (status = 200, description = "Error details", body = ErrorDetailView),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin"),
         (status = 404, description = "Error not found")
@@ -287,7 +287,7 @@ pub(crate) async fn get_error(
     AtLeast(_): AdminUser,
     Path(id): Path<i64>,
     Query(params): Query<ErrorDetailParams>,
-) -> Result<Json<ErrorDetail>, ApiError> {
+) -> Result<Json<ErrorDetailView>, ApiError> {
     let system = System::new(state.db.clone(), state.clock.clone());
     Ok(Json(
         system
@@ -479,7 +479,7 @@ pub(crate) async fn list_jobs(
     tag = "system",
     params(("id" = i64, Path, description = "Oban job ID")),
     responses(
-        (status = 200, description = "Job details", body = JobView),
+        (status = 200, description = "Job details", body = AdminJobView),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin"),
         (status = 404, description = "Job not found")
@@ -489,7 +489,7 @@ pub(crate) async fn get_job(
     State(state): State<AppState>,
     AtLeast(_): AdminUser,
     Path(id): Path<i64>,
-) -> Result<Json<JobView>, ApiError> {
+) -> Result<Json<AdminJobView>, ApiError> {
     let system = System::new(state.db.clone(), state.clock.clone());
     let jobs = state.services.get::<Jobs>();
     Ok(Json(system.get_job(jobs.as_deref(), id).await?))
@@ -503,7 +503,7 @@ pub(crate) async fn get_job(
     tag = "system",
     params(("id" = i64, Path, description = "Oban job ID")),
     responses(
-        (status = 200, description = "Job queued for retry", body = JobView),
+        (status = 200, description = "Job queued for retry", body = AdminJobView),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin"),
         (status = 404, description = "Job not found"),
@@ -514,7 +514,7 @@ pub(crate) async fn retry_job(
     State(state): State<AppState>,
     AtLeast(_): AdminUser,
     Path(id): Path<i64>,
-) -> Result<Json<JobView>, ApiError> {
+) -> Result<Json<AdminJobView>, ApiError> {
     let system = System::new(state.db.clone(), state.clock.clone());
     let jobs = state.services.get::<Jobs>();
     Ok(Json(system.retry_job(jobs.as_deref(), id).await?))
@@ -528,7 +528,7 @@ pub(crate) async fn retry_job(
     tag = "system",
     params(("id" = i64, Path, description = "Oban job ID")),
     responses(
-        (status = 200, description = "Job cancelled", body = JobView),
+        (status = 200, description = "Job cancelled", body = AdminJobView),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin"),
         (status = 404, description = "Job not found"),
@@ -539,7 +539,7 @@ pub(crate) async fn cancel_job(
     State(state): State<AppState>,
     AtLeast(_): AdminUser,
     Path(id): Path<i64>,
-) -> Result<Json<JobView>, ApiError> {
+) -> Result<Json<AdminJobView>, ApiError> {
     let system = System::new(state.db.clone(), state.clock.clone());
     let jobs = state.services.get::<Jobs>();
     Ok(Json(system.cancel_job(jobs.as_deref(), id).await?))
@@ -553,7 +553,7 @@ pub(crate) async fn cancel_job(
     tag = "system",
     params(("id" = i64, Path, description = "Oban job ID")),
     responses(
-        (status = 200, description = "Job discarded", body = JobView),
+        (status = 200, description = "Job discarded", body = AdminJobView),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "Not an admin"),
         (status = 404, description = "Job not found"),
@@ -564,7 +564,7 @@ pub(crate) async fn discard_job(
     State(state): State<AppState>,
     AtLeast(_): AdminUser,
     Path(id): Path<i64>,
-) -> Result<Json<JobView>, ApiError> {
+) -> Result<Json<AdminJobView>, ApiError> {
     let system = System::new(state.db.clone(), state.clock.clone());
     let jobs = state.services.get::<Jobs>();
     Ok(Json(system.discard_job(jobs.as_deref(), id).await?))

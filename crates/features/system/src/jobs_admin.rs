@@ -46,7 +46,7 @@ impl From<ErrorEntry> for JobErrorView {
 
 /// API representation of an `oban_jobs` row.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
-pub struct JobView {
+pub struct AdminJobView {
     pub id: i64,
     pub state: String,
     pub queue: String,
@@ -67,7 +67,7 @@ pub struct JobView {
     pub discarded_at: Option<DateTime<Utc>>,
 }
 
-impl From<Job> for JobView {
+impl From<Job> for AdminJobView {
     fn from(job: Job) -> Self {
         let errors = job
             .error_entries()
@@ -141,7 +141,7 @@ pub struct WorkerCountsView {
 /// Paginated jobs listing plus queue/worker summaries.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct JobListResponse {
-    pub items: Vec<JobView>,
+    pub items: Vec<AdminJobView>,
     pub total: u64,
     pub has_more: bool,
     pub queue_counts: Vec<QueueStateCount>,
@@ -213,7 +213,7 @@ impl System {
             .await
             .map_err(map_jobs_err)?;
 
-        let items: Vec<JobView> = rows.into_iter().map(JobView::from).collect();
+        let items: Vec<AdminJobView> = rows.into_iter().map(AdminJobView::from).collect();
         let has_more = filter.offset.saturating_add(items.len() as u64) < total;
 
         let queue_counts = pending
@@ -271,14 +271,14 @@ impl System {
         &self,
         provided_jobs: Option<&Jobs>,
         id: i64,
-    ) -> Result<JobView, SystemError> {
+    ) -> Result<AdminJobView, SystemError> {
         let jobs = self.jobs_handle(provided_jobs);
         let job = jobs
             .get(id)
             .await
             .map_err(map_jobs_err)?
             .ok_or(SystemError::NotFound("job"))?;
-        Ok(JobView::from(job))
+        Ok(AdminJobView::from(job))
     }
 
     /// Retries a `scheduled`, `retryable`, `discarded`, `cancelled` or
@@ -287,7 +287,7 @@ impl System {
         &self,
         provided_jobs: Option<&Jobs>,
         id: i64,
-    ) -> Result<JobView, SystemError> {
+    ) -> Result<AdminJobView, SystemError> {
         let jobs = self.jobs_handle(provided_jobs);
         let job = jobs
             .get(id)
@@ -335,7 +335,7 @@ impl System {
             .await
             .map_err(map_jobs_err)?
             .ok_or(SystemError::NotFound("job"))?;
-        Ok(JobView::from(updated))
+        Ok(AdminJobView::from(updated))
     }
 
     /// Cancels a non-final job via [`Jobs::cancel`].
@@ -343,7 +343,7 @@ impl System {
         &self,
         provided_jobs: Option<&Jobs>,
         id: i64,
-    ) -> Result<JobView, SystemError> {
+    ) -> Result<AdminJobView, SystemError> {
         let jobs = self.jobs_handle(provided_jobs);
         let job = jobs
             .get(id)
@@ -367,7 +367,7 @@ impl System {
             .await
             .map_err(map_jobs_err)?
             .ok_or(SystemError::NotFound("job"))?;
-        Ok(JobView::from(updated))
+        Ok(AdminJobView::from(updated))
     }
 
     /// Discards an `available`, `scheduled`, `retryable` or `suspended` job.
@@ -375,7 +375,7 @@ impl System {
         &self,
         provided_jobs: Option<&Jobs>,
         id: i64,
-    ) -> Result<JobView, SystemError> {
+    ) -> Result<AdminJobView, SystemError> {
         let jobs = self.jobs_handle(provided_jobs);
         let job = jobs
             .get(id)
@@ -416,6 +416,6 @@ impl System {
             .await
             .map_err(map_jobs_err)?
             .ok_or(SystemError::NotFound("job"))?;
-        Ok(JobView::from(updated))
+        Ok(AdminJobView::from(updated))
     }
 }

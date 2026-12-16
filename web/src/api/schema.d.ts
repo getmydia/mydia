@@ -2941,6 +2941,37 @@ export interface components {
             /** Format: int64 */
             added: number;
         };
+        /** @description API representation of an `oban_jobs` row. */
+        AdminJobView: {
+            args: unknown;
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            attempted_at?: string | null;
+            attempted_by: string[];
+            /** Format: date-time */
+            cancelled_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            discarded_at?: string | null;
+            errors: components["schemas"]["JobErrorView"][];
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: int32 */
+            max_attempts: number;
+            meta: unknown;
+            /** Format: int32 */
+            priority: number;
+            queue: string;
+            /** Format: date-time */
+            scheduled_at: string;
+            state: string;
+            tags: string[];
+            worker: string;
+        };
         /** @description One row of the admin user list. */
         AdminUser: {
             auth_type: components["schemas"]["AuthType"];
@@ -3574,6 +3605,14 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @description An error group with its occurrences. */
+        ErrorDetailView: {
+            error: components["schemas"]["ErrorSummary"];
+            has_more_occurrences: boolean;
+            occurrences: components["schemas"]["ErrorOccurrenceView"][];
+            /** Format: int64 */
+            occurrences_total: number;
+        };
         /** @description A single error occurrence (`error_tracker_occurrences`). */
         ErrorOccurrenceView: {
             breadcrumbs: string[];
@@ -3788,7 +3827,7 @@ export interface components {
         JobListResponse: {
             executing: components["schemas"]["ExecutingJobView"][];
             has_more: boolean;
-            items: components["schemas"]["JobView"][];
+            items: components["schemas"]["AdminJobView"][];
             queue_counts: components["schemas"]["QueueStateCount"][];
             /** Format: int64 */
             total: number;
@@ -3803,36 +3842,30 @@ export interface components {
             progress: number;
             status: string;
         };
-        /** @description API representation of an `oban_jobs` row. */
+        /** @description A download transcode job. */
         JobView: {
-            args: unknown;
-            /** Format: int32 */
-            attempt: number;
-            /** Format: date-time */
-            attempted_at?: string | null;
-            attempted_by: string[];
-            /** Format: date-time */
-            cancelled_at?: string | null;
-            /** Format: date-time */
-            completed_at?: string | null;
-            /** Format: date-time */
-            discarded_at?: string | null;
-            errors: components["schemas"]["JobErrorView"][];
+            episode?: string | null;
+            error?: string | null;
             /** Format: int64 */
-            id: number;
+            file_size?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            media_file_id: string;
+            /**
+             * Format: double
+             * @description 0.0 to 1.0.
+             */
+            progress: number;
+            resolution: string;
             /** Format: date-time */
-            inserted_at: string;
-            /** Format: int32 */
-            max_attempts: number;
-            meta: unknown;
-            /** Format: int32 */
-            priority: number;
-            queue: string;
+            started_at?: string | null;
+            /** @description `pending`, `transcoding`, `ready` or `failed`. */
+            status: string;
+            title?: string | null;
             /** Format: date-time */
-            scheduled_at: string;
-            state: string;
-            tags: string[];
-            worker: string;
+            updated_at: string;
+            user?: null | components["schemas"]["DashboardUser"];
         };
         /** @description A keep. */
         KeepBody: {
@@ -12583,7 +12616,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorDetail"];
+                    "application/json": components["schemas"]["ErrorDetailView"];
                 };
             };
             /** @description Not signed in */
@@ -12895,7 +12928,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobView"];
+                    "application/json": components["schemas"]["AdminJobView"];
                 };
             };
             /** @description Not signed in */
@@ -12939,7 +12972,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobView"];
+                    "application/json": components["schemas"]["AdminJobView"];
                 };
             };
             /** @description Not signed in */
@@ -12990,7 +13023,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobView"];
+                    "application/json": components["schemas"]["AdminJobView"];
                 };
             };
             /** @description Not signed in */
@@ -13041,7 +13074,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["JobView"];
+                    "application/json": components["schemas"]["AdminJobView"];
                 };
             };
             /** @description Not signed in */

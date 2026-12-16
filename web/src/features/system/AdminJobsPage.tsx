@@ -8,7 +8,7 @@ import { ApiFailure, type Flash, FlashBanner, Modal, check } from "../accounts/a
 import { Icon } from "./icons";
 
 type JobListResponse = components["schemas"]["JobListResponse"];
-type JobView = components["schemas"]["JobView"];
+type JobView = components["schemas"]["AdminJobView"];
 type QueueStateCount = components["schemas"]["QueueStateCount"];
 type T = ReturnType<typeof useT>;
 
