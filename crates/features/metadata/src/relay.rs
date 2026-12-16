@@ -21,12 +21,12 @@ use crate::cache::{Cache, IdRegistry};
 use crate::error::MetadataError;
 use crate::language;
 use crate::options::{
-    DiscoverOptions, FetchOptions, ImageOptions, SeasonOptions, SeasonOrder, SearchOptions,
+    DiscoverOptions, FetchOptions, ImageOptions, SearchOptions, SeasonOptions, SeasonOrder,
 };
 use crate::tvdb;
 use crate::types::{
-    Collection, CuratedList, Genre, ImagesResponse, MediaKind, MediaMetadata, Provider, Ref,
-    RecommendationPools, ResultsPage, SearchResult, SeasonData, Video, WatchProvider, int,
+    Collection, CuratedList, Genre, ImagesResponse, MediaKind, MediaMetadata, Provider,
+    RecommendationPools, Ref, ResultsPage, SearchResult, SeasonData, Video, WatchProvider, int,
     list, str_at, string,
 };
 
@@ -99,9 +99,9 @@ impl Relay {
             NetError::Status(status) => Fail::Status(status),
             NetError::Decode(msg) => Fail::Err(MetadataError::Parse(msg)),
             NetError::Url(msg) => Fail::Err(MetadataError::InvalidConfig(msg)),
-            NetError::ProxyUnavailable => {
-                Fail::Err(MetadataError::Network("the outbound proxy is unavailable".into()))
-            }
+            NetError::ProxyUnavailable => Fail::Err(MetadataError::Network(
+                "the outbound proxy is unavailable".into(),
+            )),
             NetError::Request(msg) => Fail::Err(MetadataError::Network(msg)),
         })
     }
@@ -186,7 +186,7 @@ impl Relay {
         let results: Vec<SearchResult> = list(body.get("data"))
             .into_iter()
             .filter(|d| d.is_object())
-            .map(|d| tvdb::search_result(d))
+            .map(tvdb::search_result)
             .collect();
         for r in &results {
             if let Ok(id) = r.provider_id.parse() {
@@ -221,21 +221,21 @@ impl Relay {
         match r.provider {
             Provider::Tvdb => self.fetch_tvdb(r.id, opts).await,
             Provider::Tmdb => {
-                let kind = match opts.media_type {
-                    Some(kind) => kind,
-                    None => {
-                        // A guessed type is vetted against the registry.
-                        if let Some(actual) =
-                            self.registry.mismatch(Provider::Tmdb, r.id, MediaKind::Movie)
-                        {
-                            return Err(MetadataError::InvalidRequest(format!(
-                                "Provider ID {} is a {}, not a movie",
-                                r.id,
-                                actual.as_str()
-                            )));
-                        }
-                        MediaKind::Movie
+                let kind = if let Some(kind) = opts.media_type {
+                    kind
+                } else {
+                    // A guessed type is vetted against the registry.
+                    if let Some(actual) =
+                        self.registry
+                            .mismatch(Provider::Tmdb, r.id, MediaKind::Movie)
+                    {
+                        return Err(MetadataError::InvalidRequest(format!(
+                            "Provider ID {} is a {}, not a movie",
+                            r.id,
+                            actual.as_str()
+                        )));
                     }
+                    MediaKind::Movie
                 };
                 let append = opts.append_to_response.clone().unwrap_or_else(|| {
                     ["credits", "alternative_titles", "videos", "external_ids"]
@@ -280,7 +280,11 @@ impl Relay {
         Ok(MediaMetadata::from_api(&body, kind, &id.to_string()))
     }
 
-    async fn fetch_tvdb(&self, id: i64, opts: &FetchOptions) -> Result<MediaMetadata, MetadataError> {
+    async fn fetch_tvdb(
+        &self,
+        id: i64,
+        opts: &FetchOptions,
+    ) -> Result<MediaMetadata, MetadataError> {
         let kind = opts.media_type.unwrap_or(MediaKind::TvShow);
         if let Some(actual) = self.registry.mismatch(Provider::Tvdb, id, kind) {
             return Err(MetadataError::InvalidRequest(format!(
@@ -334,7 +338,11 @@ impl Relay {
         match people {
             Ok(ids) => {
                 for member in &mut meta.cast {
-                    if let Some(id) = member.name.as_deref().and_then(|n| ids.get(&normalize_name(n))) {
+                    if let Some(id) = member
+                        .name
+                        .as_deref()
+                        .and_then(|n| ids.get(&normalize_name(n)))
+                    {
                         member.tmdb_person_id = Some(*id);
                     }
                 }
@@ -508,7 +516,9 @@ impl Relay {
                 let body = self
                     .get(&format!("{}/images", details_endpoint(kind, &id)), &params)
                     .await
-                    .map_err(|f| f.into_error(|| format!("Media not found: {id}"), "Fetch images"))?;
+                    .map_err(|f| {
+                        f.into_error(|| format!("Media not found: {id}"), "Fetch images")
+                    })?;
                 Ok(ImagesResponse::from_api(&body))
             }
         }
@@ -537,7 +547,11 @@ impl Relay {
                         "TVDB fetch season",
                     )
                 })?;
-            let mut data = body.get("data").filter(|d| !d.is_null()).unwrap_or(&body).clone();
+            let mut data = body
+                .get("data")
+                .filter(|d| !d.is_null())
+                .unwrap_or(&body)
+                .clone();
             self.enrich_episode_translations(&mut data).await;
             return Ok(SeasonData::from_tvdb(&data, &preferred));
         }
@@ -582,18 +596,18 @@ impl Relay {
                         ),
                     )
                     .await;
-                    match fetched {
-                        Ok(Ok(body)) => {
-                            let ep = body.get("data").filter(|d| !d.is_null()).unwrap_or(&body);
-                            Some((index, ep.get("translations").cloned().unwrap_or(Value::Null)))
-                        }
-                        _ => {
-                            tracing::warn!(
-                                episode_id = %id,
-                                "TVDB episode translation fetch failed; keeping untranslated episode"
-                            );
-                            None
-                        }
+                    if let Ok(Ok(body)) = fetched {
+                        let ep = body.get("data").filter(|d| !d.is_null()).unwrap_or(&body);
+                        Some((
+                            index,
+                            ep.get("translations").cloned().unwrap_or(Value::Null),
+                        ))
+                    } else {
+                        tracing::warn!(
+                            episode_id = %id,
+                            "TVDB episode translation fetch failed; keeping untranslated episode"
+                        );
+                        None
                     }
                 });
             }
@@ -616,7 +630,10 @@ impl Relay {
         kind: MediaKind,
         page: u32,
     ) -> Result<Vec<SearchResult>, MetadataError> {
-        let params = [("language", self.language.clone()), ("page", page.to_string())];
+        let params = [
+            ("language", self.language.clone()),
+            ("page", page.to_string()),
+        ];
         let body = self
             .get(CuratedList::Trending.endpoint(kind), &params)
             .await
@@ -631,7 +648,10 @@ impl Relay {
         kind: MediaKind,
         page: u32,
     ) -> Result<ResultsPage, MetadataError> {
-        let params = [("language", self.language.clone()), ("page", page.to_string())];
+        let params = [
+            ("language", self.language.clone()),
+            ("page", page.to_string()),
+        ];
         let body = self
             .get(list_type.endpoint(kind), &params)
             .await
@@ -673,9 +693,11 @@ impl Relay {
                 "primary_release_date.gte",
                 "primary_release_date.lte",
             ),
-            (MediaKind::Movie, Some(_)) => {
-                ("primary_release_year", "release_date.gte", "release_date.lte")
-            }
+            (MediaKind::Movie, Some(_)) => (
+                "primary_release_year",
+                "release_date.gte",
+                "release_date.lte",
+            ),
         };
         let mut params = vec![
             ("language", self.language.clone()),
@@ -707,11 +729,7 @@ impl Relay {
             (gte_key, opts.release_date_gte.clone()),
             (lte_key, opts.release_date_lte.clone()),
         ];
-        params.extend(
-            optional
-                .into_iter()
-                .filter_map(|(k, v)| v.map(|v| (k, v))),
-        );
+        params.extend(optional.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))));
         let body = self
             .get(endpoint, &params)
             .await
@@ -760,13 +778,13 @@ impl Relay {
         let body = self
             .get(&details_endpoint(kind, &id), &params)
             .await
-            .map_err(|f| f.into_error(|| format!("Media not found: {id}"), "Fetch recommendations"))?;
+            .map_err(|f| {
+                f.into_error(|| format!("Media not found: {id}"), "Fetch recommendations")
+            })?;
         let empty = Value::Null;
         Ok(RecommendationPools {
-            recommendations: self.parse_results(
-                body.get("recommendations").unwrap_or(&empty),
-                Some(kind),
-            ),
+            recommendations: self
+                .parse_results(body.get("recommendations").unwrap_or(&empty), Some(kind)),
             similar: self.parse_results(body.get("similar").unwrap_or(&empty), Some(kind)),
         })
     }

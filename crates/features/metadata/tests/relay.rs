@@ -5,6 +5,7 @@
     clippy::panic,
     clippy::too_many_lines,
     clippy::float_cmp,
+    clippy::similar_names,
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
@@ -14,9 +15,8 @@ use common::{FakeRelay, service};
 use mydia_db::Backend;
 use mydia_db::harness::TestDb;
 use mydia_metadata::{
-    CuratedList, DiscoverOptions, FetchOptions, ImageOptions, MediaKind, Metadata,
-    MetadataError, Provider, Ref, SearchOptions, SeasonOptions, SeasonOrder,
-    default_append_to_response,
+    CuratedList, DiscoverOptions, FetchOptions, ImageOptions, MediaKind, Metadata, MetadataError,
+    Provider, Ref, SearchOptions, SeasonOptions, SeasonOrder, default_append_to_response,
 };
 
 async fn setup(env: &[(&str, &str)]) -> (TestDb, FakeRelay, Metadata) {
@@ -127,7 +127,10 @@ async fn searches_shows_on_tvdb_unless_tmdb_is_asked() {
     assert_eq!(tmdb[0].title.as_deref(), Some("Breaking Bad"));
     assert_eq!(tmdb[0].year, Some(2008));
 
-    let err = metadata.search("", &SearchOptions::default()).await.unwrap_err();
+    let err = metadata
+        .search("", &SearchOptions::default())
+        .await
+        .unwrap_err();
     assert!(matches!(err, MetadataError::InvalidRequest(_)), "{err:?}");
 }
 
@@ -189,7 +192,9 @@ async fn fetches_a_movie_with_every_field() {
     assert_eq!(hits.len(), 2, "a different append list is another entry");
     assert_eq!(
         hits[1].param("append_to_response"),
-        Some("credits,images,videos,keywords,recommendations,external_ids,alternative_titles,release_dates")
+        Some(
+            "credits,images,videos,keywords,recommendations,external_ids,alternative_titles,release_dates"
+        )
     );
 }
 
@@ -231,14 +236,21 @@ async fn caches_answers_but_not_failures() {
     let err = metadata.fetch(Ref::tmdb(550), &movie()).await.unwrap_err();
     assert!(matches!(err, MetadataError::Api(ref m) if m == "Fetch failed with status 500"));
     metadata.fetch(Ref::tmdb(550), &movie()).await.unwrap_err();
-    assert_eq!(relay.hits("/tmdb/movies/550").len(), 2, "failures are retried");
+    assert_eq!(
+        relay.hits("/tmdb/movies/550").len(),
+        2,
+        "failures are retried"
+    );
 }
 
 #[tokio::test]
 async fn a_guessed_type_is_vetted_against_known_ids() {
     let (_db, relay, metadata) = setup(&[]).await;
     // Listing 1396 as a show records its type.
-    metadata.curated(CuratedList::Trending, MediaKind::TvShow, 1).await.unwrap();
+    metadata
+        .curated(CuratedList::Trending, MediaKind::TvShow, 1)
+        .await
+        .unwrap();
     let err = metadata
         .fetch(Ref::tmdb(1396), &FetchOptions::default())
         .await
@@ -256,8 +268,15 @@ async fn fetches_a_tvdb_show_in_tmdb_shape() {
     let m = metadata.fetch(Ref::tvdb(81189), &show()).await.unwrap();
     assert_eq!(m.provider, Provider::Tvdb);
     assert_eq!(m.provider_id, "81189");
-    assert_eq!(m.title.as_deref(), Some("Breaking Bad"), "English translation");
-    assert_eq!(m.overview.as_deref(), Some("A high school chemistry teacher..."));
+    assert_eq!(
+        m.title.as_deref(),
+        Some("Breaking Bad"),
+        "English translation"
+    );
+    assert_eq!(
+        m.overview.as_deref(),
+        Some("A high school chemistry teacher...")
+    );
     assert_eq!(m.year, Some(2008));
     assert_eq!(m.status.as_deref(), Some("Ended"));
     assert_eq!(m.in_production, Some(false));
@@ -333,7 +352,10 @@ async fn tvdb_titles_follow_the_configured_language() {
     let m = metadata.fetch(Ref::tvdb(81189), &show()).await.unwrap();
     assert_eq!(m.title.as_deref(), Some("Breaking Bad DE"));
     // No German overview: English, the next choice.
-    assert_eq!(m.overview.as_deref(), Some("A high school chemistry teacher..."));
+    assert_eq!(
+        m.overview.as_deref(),
+        Some("A high school chemistry teacher...")
+    );
 }
 
 #[tokio::test]
@@ -381,7 +403,10 @@ async fn fetches_seasons_from_both_providers() {
     assert_eq!(pilot.absolute_number, Some(1));
     assert_eq!(pilot.provider_episode_id.as_deref(), Some("349232"));
     // Its translation fetch 404s: the native name stays.
-    assert_eq!(tvdb.episodes[1].name.as_deref(), Some("Cat's in the Bag..."));
+    assert_eq!(
+        tvdb.episodes[1].name.as_deref(),
+        Some("Cat's in the Bag...")
+    );
     assert_eq!(relay.hits("/tvdb/episodes/349233/extended").len(), 1);
 
     // Cached for a day.
@@ -423,21 +448,52 @@ async fn fetches_images_from_both_providers() {
 async fn curated_lists_discover_and_genres() {
     let (_db, relay, metadata) = setup(&[]).await;
     for (list, kind, path) in [
-        (CuratedList::Trending, MediaKind::Movie, "/tmdb/movies/trending"),
-        (CuratedList::Popular, MediaKind::Movie, "/tmdb/movies/popular"),
-        (CuratedList::Upcoming, MediaKind::Movie, "/tmdb/movies/upcoming"),
-        (CuratedList::NowPlaying, MediaKind::Movie, "/tmdb/movies/now_playing"),
-        (CuratedList::Trending, MediaKind::TvShow, "/tmdb/tv/trending"),
+        (
+            CuratedList::Trending,
+            MediaKind::Movie,
+            "/tmdb/movies/trending",
+        ),
+        (
+            CuratedList::Popular,
+            MediaKind::Movie,
+            "/tmdb/movies/popular",
+        ),
+        (
+            CuratedList::Upcoming,
+            MediaKind::Movie,
+            "/tmdb/movies/upcoming",
+        ),
+        (
+            CuratedList::NowPlaying,
+            MediaKind::Movie,
+            "/tmdb/movies/now_playing",
+        ),
+        (
+            CuratedList::Trending,
+            MediaKind::TvShow,
+            "/tmdb/tv/trending",
+        ),
         (CuratedList::Popular, MediaKind::TvShow, "/tmdb/tv/popular"),
-        (CuratedList::OnTheAir, MediaKind::TvShow, "/tmdb/tv/on_the_air"),
-        (CuratedList::AiringToday, MediaKind::TvShow, "/tmdb/tv/airing_today"),
+        (
+            CuratedList::OnTheAir,
+            MediaKind::TvShow,
+            "/tmdb/tv/on_the_air",
+        ),
+        (
+            CuratedList::AiringToday,
+            MediaKind::TvShow,
+            "/tmdb/tv/airing_today",
+        ),
     ] {
         let page = metadata.curated(list, kind, 1).await.unwrap();
         assert!(!page.results.is_empty(), "{path}");
         assert!(page.results.iter().all(|r| r.media_type == kind));
         assert_eq!(relay.hits(path).len(), 1, "{path}");
     }
-    let trending = metadata.curated(CuratedList::Trending, MediaKind::Movie, 1).await.unwrap();
+    let trending = metadata
+        .curated(CuratedList::Trending, MediaKind::Movie, 1)
+        .await
+        .unwrap();
     assert_eq!(trending.total_pages, 2);
     assert_eq!(relay.hits("/tmdb/movies/trending").len(), 1, "cached");
 
@@ -570,5 +626,44 @@ async fn language_and_relay_defaults() {
     assert_eq!(metadata.language(), "en-US");
     assert_eq!(metadata.relay_url(), "https://relay.mydia.dev");
     let too_long = common::config(&db, None, &[("METADATA_LANGUAGE", "x")]).await;
-    assert_eq!(mydia_metadata::settings::language(&too_long.current()), "en-US");
+    assert_eq!(
+        mydia_metadata::settings::language(&too_long.current()),
+        "en-US"
+    );
+}
+
+#[tokio::test]
+async fn curated_hook_reads_trending_pages() {
+    use mydia_library::hooks::{CuratedListKind, CuratedLists as _};
+
+    let (_db, relay, metadata) = setup(&[]).await;
+    let page = metadata
+        .page(CuratedListKind::Trending, "movie", 1)
+        .await
+        .unwrap();
+    assert_eq!(page.tmdb_ids.first(), Some(&603));
+    assert!(page.tmdb_ids.contains(&27205));
+    assert_eq!(page.total_pages, Some(2));
+    assert_eq!(relay.seen().last().unwrap().path, "/tmdb/movies/trending");
+
+    let page = metadata
+        .page(CuratedListKind::Popular, "tv_show", 1)
+        .await
+        .unwrap();
+    assert!(!page.tmdb_ids.is_empty());
+    assert_eq!(relay.seen().last().unwrap().path, "/tmdb/tv/popular");
+
+    assert!(
+        metadata
+            .page(CuratedListKind::Trending, "episode", 1)
+            .await
+            .is_err()
+    );
+    relay.fail("/tmdb/movies/trending", 503);
+    assert!(
+        metadata
+            .page(CuratedListKind::Trending, "movie", 2)
+            .await
+            .is_err()
+    );
 }

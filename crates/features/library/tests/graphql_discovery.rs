@@ -30,7 +30,7 @@ use mydia_http::AppState;
 use mydia_http::services::ServicesBuilder;
 use mydia_library::Library;
 use mydia_library::graphql::LibraryQuery;
-use mydia_library::hooks::SearchExtras;
+use mydia_library::hooks::{CuratedListKind, CuratedLists, CuratedPage, SearchExtras};
 use mydia_library::search::{Normalized, SearchKind, SearchResult, SearchSection};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -642,5 +642,144 @@ fn sdl_matches_elixir_for_library_discovery_types() {
     assert_eq!(
         sdl::definitions(&ours, &names),
         sdl::definitions(&theirs, &names)
+    );
+}
+
+/// A curated lists hook answering from fixed pages, recording each fetch.
+struct Lists {
+    pages: HashMap<(CuratedListKind, u32), Result<CuratedPage, String>>,
+    seen: std::sync::Mutex<Vec<(CuratedListKind, String, u32)>>,
+}
+
+#[async_trait]
+impl CuratedLists for Lists {
+    async fn page(
+        &self,
+        list: CuratedListKind,
+        kind: &str,
+        page: u32,
+    ) -> Result<CuratedPage, String> {
+        self.seen
+            .lock()
+            .unwrap()
+            .push((list, kind.to_owned(), page));
+        self.pages
+            .get(&(list, page))
+            .cloned()
+            .unwrap_or_else(|| Err("unexpected page".into()))
+    }
+}
+
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "a page answer, as the hook returns it"
+)]
+fn curated(ids: &[i64], total_pages: u32) -> Result<CuratedPage, String> {
+    Ok(CuratedPage {
+        tmdb_ids: ids.to_vec(),
+        total_pages: Some(total_pages),
+    })
+}
+
+async fn set_tmdb(db: &TestDb, id: Uuid, tmdb: i64) {
+    mydia_db::harness::execute_all(
+        db.db(),
+        &[&format!(
+            "UPDATE media_items SET tmdb_id = {tmdb} WHERE id = '{id}'"
+        )],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn trending_ranks_owned_titles_from_the_curated_lists() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let fx = Fixture::new(db.db());
+        // Owned movies at TMDB 30 (trending rank 3) and 50 (popular, rank 5).
+        let a = movie_with_file(&fx, Item::new("Third"), &recent(1)).await;
+        set_tmdb(&db, a, 30).await;
+        let b = movie_with_file(&fx, Item::new("Fifth"), &recent(2)).await;
+        set_tmdb(&db, b, 50).await;
+        // Trending, but no file: skipped.
+        let c = fx.insert_movie(Item::new("Wanted")).await;
+        set_tmdb(&db, c, 10).await;
+        // A show with the same TMDB id is another type: skipped.
+        let s = fx.insert_show(Item::new("Show")).await;
+        set_tmdb(&db, s, 20).await;
+        let ep = fx.insert_episode(s, 1, None, true).await;
+        fx.insert_episode_file(&[ep], File::new()).await;
+
+        let lists = Arc::new(Lists {
+            pages: HashMap::from([
+                ((CuratedListKind::Trending, 1), curated(&[10, 20, 30], 1)),
+                // 30 again keeps its trending rank; 40 and 50 rank 4 and 5.
+                ((CuratedListKind::Popular, 1), curated(&[30, 40, 50], 2)),
+                ((CuratedListKind::Popular, 2), Err("relay down".into())),
+            ]),
+            seen: std::sync::Mutex::new(Vec::new()),
+        });
+        let mut services = ServicesBuilder::default();
+        services.insert::<dyn CuratedLists>(lists.clone()).unwrap();
+        let state = state(&db, services).await;
+        let who = user();
+
+        let body = run(
+            &state,
+            Some(&who),
+            "{ trendingInLibrary(type: MOVIE, first: 5) { id title trendingRank } }",
+        )
+        .await;
+        assert_eq!(
+            ok(&body)["trendingInLibrary"],
+            json!([
+                {"id": a.to_string(), "title": "Third", "trendingRank": 3},
+                {"id": b.to_string(), "title": "Fifth", "trendingRank": 5},
+            ]),
+            "{body}"
+        );
+        // Trending stops at its total_pages; the failing popular page 2
+        // ends the walk instead of failing the field.
+        assert_eq!(
+            *lists.seen.lock().unwrap(),
+            vec![
+                (CuratedListKind::Trending, "movie".to_owned(), 1),
+                (CuratedListKind::Popular, "movie".to_owned(), 1),
+                (CuratedListKind::Popular, "movie".to_owned(), 2),
+            ]
+        );
+
+        // The walk halts once `first` titles are found.
+        lists.seen.lock().unwrap().clear();
+        let body = run(
+            &state,
+            Some(&who),
+            "{ trendingInLibrary(type: MOVIE, first: 1) { title } }",
+        )
+        .await;
+        assert_eq!(ok(&body)["trendingInLibrary"], json!([{"title": "Third"}]));
+        assert_eq!(lists.seen.lock().unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn trending_fails_when_the_first_page_fails() {
+    let db = TestDb::migrated(backends()[0]).await;
+    let lists = Arc::new(Lists {
+        pages: HashMap::from([((CuratedListKind::Trending, 1), Err("timeout".into()))]),
+        seen: std::sync::Mutex::new(Vec::new()),
+    });
+    let mut services = ServicesBuilder::default();
+    services.insert::<dyn CuratedLists>(lists).unwrap();
+    let state = state(&db, services).await;
+    let body = run(
+        &state,
+        Some(&user()),
+        "{ trendingInLibrary(type: TV_SHOW) { id } }",
+    )
+    .await;
+    assert_eq!(
+        body["errors"][0]["message"], "Trending is unavailable right now",
+        "{body}"
     );
 }

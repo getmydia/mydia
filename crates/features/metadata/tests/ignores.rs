@@ -52,6 +52,9 @@ async fn ignore_list_round_trips() {
         metadata.unignore(user, movie).await.unwrap();
         metadata.unignore(user, movie).await.unwrap();
         assert_eq!(metadata.ignored(user).await.unwrap(), HashSet::from([show]));
-        assert_eq!(metadata.ignored(other).await.unwrap(), HashSet::from([movie]));
+        assert_eq!(
+            metadata.ignored(other).await.unwrap(),
+            HashSet::from([movie])
+        );
     }
 }

@@ -126,7 +126,11 @@ impl DiscoverOptions {
             self.year.map(|y| y.to_string()),
             self.min_rating.clone(),
             self.min_votes.clone(),
-            Some(self.sort_by.clone().unwrap_or_else(|| "popularity.desc".into())),
+            Some(
+                self.sort_by
+                    .clone()
+                    .unwrap_or_else(|| "popularity.desc".into()),
+            ),
             Some(self.page.unwrap_or(1).to_string()),
             self.certification_country.clone(),
             self.certification_lte.clone(),

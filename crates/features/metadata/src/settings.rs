@@ -35,9 +35,7 @@ pub fn defs() -> Vec<SettingDef> {
 /// refuses to store) counts as unset.
 pub fn language(config: &Config) -> String {
     match config.typed(&LANGUAGE) {
-        Some(Value::String(lang))
-            if (2..=16).contains(&lang.trim().chars().count()) =>
-        {
+        Some(Value::String(lang)) if (2..=16).contains(&lang.trim().chars().count()) => {
             lang.trim().to_owned()
         }
         _ => DEFAULT_LANGUAGE.to_owned(),

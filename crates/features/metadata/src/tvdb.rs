@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use crate::language;
 use crate::options::SeasonOrder;
 use crate::types::{
-    MediaKind, Provider, SearchResult, int, list, object, season_label, select_translation,
-    str_at, string, tvdb_artwork_type, wrap,
+    MediaKind, Provider, SearchResult, int, list, object, season_label, select_translation, str_at,
+    string, tvdb_artwork_type, wrap,
 };
 
 /// TVDB's lowercase ISO 3166-1 alpha-3 country to alpha-2, for the
@@ -117,9 +117,7 @@ fn series_year(data: &Value) -> Option<i32> {
 pub fn seasons(raw: Option<&Value>, order: SeasonOrder) -> Vec<Value> {
     let mut picked: Vec<&Value> = list(raw)
         .into_iter()
-        .filter(|s| {
-            s.get("type").and_then(|t| str_at(t, "type")) == Some(order.tvdb_type())
-        })
+        .filter(|s| s.get("type").and_then(|t| str_at(t, "type")) == Some(order.tvdb_type()))
         .collect();
     picked.sort_by_key(|s| int(s, "number"));
     picked
@@ -161,9 +159,12 @@ pub(crate) fn transform_series(data: &Value, language: &str, order: SeasonOrder)
     let preferred = language::tvdb_preferred(language, str_at(data, "originalLanguage"));
     let name = select_translation(translations.get("nameTranslations"), "name", &preferred)
         .or_else(|| string(data, "name"));
-    let overview =
-        select_translation(translations.get("overviewTranslations"), "overview", &preferred)
-            .or_else(|| string(data, "overview"));
+    let overview = select_translation(
+        translations.get("overviewTranslations"),
+        "overview",
+        &preferred,
+    )
+    .or_else(|| string(data, "overview"));
     let status = data.get("status").and_then(|s| string(s, "name"));
     object(vec![
         ("id", data.get("id").cloned().unwrap_or(Value::Null)),
@@ -173,15 +174,30 @@ pub(crate) fn transform_series(data: &Value, language: &str, order: SeasonOrder)
             json!(string(data, "originalName").or_else(|| string(data, "name"))),
         ),
         ("overview", json!(overview)),
-        ("first_air_date", data.get("firstAired").cloned().unwrap_or(Value::Null)),
-        ("last_air_date", data.get("lastAired").cloned().unwrap_or(Value::Null)),
+        (
+            "first_air_date",
+            data.get("firstAired").cloned().unwrap_or(Value::Null),
+        ),
+        (
+            "last_air_date",
+            data.get("lastAired").cloned().unwrap_or(Value::Null),
+        ),
         ("status", json!(status)),
-        ("content_ratings", content_ratings(data.get("contentRatings"))),
+        (
+            "content_ratings",
+            content_ratings(data.get("contentRatings")),
+        ),
         (
             "poster_path",
-            data.get("image").filter(|v| v.is_string()).cloned().unwrap_or(Value::Null),
+            data.get("image")
+                .filter(|v| v.is_string())
+                .cloned()
+                .unwrap_or(Value::Null),
         ),
-        ("backdrop_path", json!(artwork(data.get("artworks"), "background"))),
+        (
+            "backdrop_path",
+            json!(artwork(data.get("artworks"), "background")),
+        ),
         (
             "genres",
             Value::Array(
@@ -192,14 +208,26 @@ pub(crate) fn transform_series(data: &Value, language: &str, order: SeasonOrder)
             ),
         ),
         ("credits", json!({"cast": cast(data.get("characters"))})),
-        ("popularity", data.get("score").cloned().unwrap_or(Value::Null)),
+        (
+            "popularity",
+            data.get("score").cloned().unwrap_or(Value::Null),
+        ),
         ("vote_average", Value::Null),
         ("number_of_seasons", json!(seasons.len())),
-        ("number_of_episodes", json!(wrap(data.get("episodes")).len())),
-        ("in_production", json!(status.as_deref() == Some("Continuing"))),
+        (
+            "number_of_episodes",
+            json!(wrap(data.get("episodes")).len()),
+        ),
+        (
+            "in_production",
+            json!(status.as_deref() == Some("Continuing")),
+        ),
         ("seasons", Value::Array(seasons)),
         ("year", json!(series_year(data))),
-        ("origin_country", origin_country(data.get("originalCountry"))),
+        (
+            "origin_country",
+            origin_country(data.get("originalCountry")),
+        ),
         (
             "original_language",
             data.get("originalLanguage").cloned().unwrap_or(Value::Null),

@@ -97,7 +97,11 @@ impl Ref {
     /// `Ref.from_search_result/1`; `None` when the result's id is not a
     /// positive integer.
     pub fn from_search_result(result: &SearchResult) -> Option<Self> {
-        let id = result.provider_id.parse::<i64>().ok().filter(|id| *id > 0)?;
+        let id = result
+            .provider_id
+            .parse::<i64>()
+            .ok()
+            .filter(|id| *id > 0)?;
         Some(Self {
             provider: result.provider,
             id,
@@ -254,7 +258,7 @@ impl Video {
         }
     }
 
-    /// `Video.from_tvdb_trailers/2`: YouTube trailers only, those in a
+    /// `Video.from_tvdb_trailers/2`: `YouTube` trailers only, those in a
     /// preferred language first, at most five.
     pub(crate) fn from_tvdb_trailers(trailers: Option<&Value>, preferred: &[String]) -> Vec<Self> {
         let mut found: Vec<(usize, Self)> = wrap(trailers)
@@ -285,7 +289,7 @@ impl Video {
 
 const MAX_VIDEOS: usize = 5;
 
-/// The YouTube key of a watch, embed, shorts or `youtu.be` URL.
+/// The `YouTube` key of a watch, embed, shorts or `youtu.be` URL.
 fn youtube_key(raw: &str) -> Option<String> {
     let url = url::Url::parse(raw).ok()?;
     let host = url.host_str()?.to_ascii_lowercase();
@@ -401,6 +405,10 @@ pub const SCHEMA_VERSION: u32 = 3;
 impl MediaMetadata {
     /// `MediaMetadata.from_api_response/3` on a TMDB details response (or a
     /// TVDB one already transformed into TMDB's shape).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one field per line, as Elixir's struct"
+    )]
     pub fn from_api(data: &Value, media_type: MediaKind, provider_id: &str) -> Self {
         let (title, date_key) = match media_type {
             MediaKind::Movie => (
@@ -527,7 +535,12 @@ impl MediaMetadata {
                 meta.first_air_date = str_at(data, "first_air_date").and_then(date);
                 meta.last_air_date = str_at(data, "last_air_date").and_then(date);
                 meta.in_production = data.get("in_production").and_then(Value::as_bool);
-                meta.seasons = Some(list(data.get("seasons")).into_iter().map(SeasonInfo::from_api).collect());
+                meta.seasons = Some(
+                    list(data.get("seasons"))
+                        .into_iter()
+                        .map(SeasonInfo::from_api)
+                        .collect(),
+                );
             }
             MediaKind::Movie => {
                 meta.digital_release_date = earliest_release_of_type(data, 4);
@@ -603,7 +616,7 @@ fn alternative_titles(value: Option<&Value>) -> Vec<String> {
     out
 }
 
-/// YouTube trailers then teasers; within a type official first, newest
+/// `YouTube` trailers then teasers; within a type official first, newest
 /// first (Elixir sorts `{official, published_at}` descending, where
 /// `true > nil > false` and any date beats none).
 fn videos(value: Option<&Value>) -> Vec<Video> {
@@ -627,7 +640,11 @@ fn videos(value: Option<&Value>) -> Vec<Video> {
         (official(b), str_at(b, "published_at")).cmp(&(official(a), str_at(a, "published_at")))
     });
     found.sort_by_key(|v| rank(v));
-    found.into_iter().take(MAX_VIDEOS).map(Video::from_api).collect()
+    found
+        .into_iter()
+        .take(MAX_VIDEOS)
+        .map(Video::from_api)
+        .collect()
 }
 
 /// One episode (`EpisodeData`).
@@ -672,8 +689,7 @@ impl EpisodeData {
             season_number: int(data, "seasonNumber"),
             episode_number: int(data, "number"),
             name: pick("nameTranslations", "name").or_else(|| string(data, "name")),
-            overview: pick("overviewTranslations", "overview")
-                .or_else(|| string(data, "overview")),
+            overview: pick("overviewTranslations", "overview").or_else(|| string(data, "overview")),
             air_date: str_at(data, "aired").and_then(date),
             runtime: int(data, "runtime"),
             still_path: string(data, "image"),
@@ -725,8 +741,7 @@ impl SeasonData {
             name: pick("nameTranslations", "name")
                 .or_else(|| string(data, "name"))
                 .or_else(|| Some(season_label(number))),
-            overview: pick("overviewTranslations", "overview")
-                .or_else(|| string(data, "overview")),
+            overview: pick("overviewTranslations", "overview").or_else(|| string(data, "overview")),
             air_date: None,
             poster_path: string(data, "image"),
             episode_count: episodes.len(),
@@ -783,8 +798,11 @@ pub struct ImagesResponse {
 impl ImagesResponse {
     /// `ImagesResponse.from_api_response/1`: all three keys or nothing.
     pub fn from_api(data: &Value) -> Self {
-        let (Some(p), Some(b), Some(l)) = (data.get("posters"), data.get("backdrops"), data.get("logos"))
-        else {
+        let (Some(p), Some(b), Some(l)) = (
+            data.get("posters"),
+            data.get("backdrops"),
+            data.get("logos"),
+        ) else {
             return Self::default();
         };
         let parse = |v: &Value| list(Some(v)).into_iter().map(ImageData::from_api).collect();

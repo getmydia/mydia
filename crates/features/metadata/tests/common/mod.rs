@@ -56,7 +56,11 @@ async fn serve(State(shared): State<Shared>, request: Request) -> Response {
     let query: Vec<(String, String)> = request
         .uri()
         .query()
-        .map(|q| url::form_urlencoded::parse(q.as_bytes()).into_owned().collect())
+        .map(|q| {
+            url::form_urlencoded::parse(q.as_bytes())
+                .into_owned()
+                .collect()
+        })
         .unwrap_or_default();
     let page = query
         .iter()
@@ -80,7 +84,10 @@ async fn serve(State(shared): State<Shared>, request: Request) -> Response {
             let body: Value = serde_json::from_slice(&bytes).unwrap();
             axum::Json(body).into_response()
         }
-        Err(_) => (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({"status_message": "not found"})))
+        Err(_) => (
+            StatusCode::NOT_FOUND,
+            axum::Json(serde_json::json!({"status_message": "not found"})),
+        )
             .into_response(),
     }
 }

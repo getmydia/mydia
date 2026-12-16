@@ -10,8 +10,9 @@ use mydia_graphql::{CtxExt as _, GqlDate, RequireAuth, cursor};
 use super::files::MediaFile;
 use super::loaders::{FileOwner, library};
 use super::types::{Artwork, MediaType, RecentlyAddedItem, gql_err, media_files};
+use crate::TrendingError;
 use crate::calendar::{CalendarEntry, CalendarKind, EntryType};
-use crate::hooks::SearchExtras;
+use crate::hooks::{CuratedLists, SearchExtras};
 use crate::legacy::image_url_opt;
 use crate::search::{self, SearchKind, SearchResult as Hit, SearchSection as Section};
 use mydia_graphql::GqlDateTime;
@@ -274,23 +275,47 @@ impl DiscoveryQuery {
 
     /// Owned, unwatched titles ranked by TMDB trending, then popular. Episodes answer an empty list.
     #[graphql(guard = "RequireAuth")]
-    #[allow(
-        clippy::unused_async,
-        reason = "an `#[Object]` field; Elixir's `first` only ranks a list this server cannot build"
-    )]
     async fn trending_in_library(
         &self,
+        ctx: &Context<'_>,
         #[graphql(name = "type")] kind: MediaType,
         #[graphql(default = 20)] first: Option<i32>,
     ) -> Result<Option<Vec<Option<RecentlyAddedItem>>>> {
-        let _ = first;
-        // Elixir ranks from TMDB's trending lists; this server has no
-        // metadata provider, where its `TrendingInLibrary.list/4` fails.
-        if kind == MediaType::Episode {
-            return Ok(Some(Vec::new()));
-        }
-        Err(async_graphql::Error::new(
-            "Trending is unavailable right now",
+        let kind = match kind {
+            MediaType::Episode => return Ok(Some(Vec::new())),
+            MediaType::TvShow => "tv_show",
+            MediaType::Movie => "movie",
+        };
+        let first = usize::try_from(first.unwrap_or(RAIL_DEFAULT).clamp(1, 50)).unwrap_or(1);
+        let user = ctx.user()?;
+        let lists = ctx.gql().state.services.get::<dyn CuratedLists>();
+        let lib = library(ctx);
+        let ranked = match lib
+            .trending_in_library(user, kind, first, lists.as_deref())
+            .await
+        {
+            Ok(ranked) => ranked,
+            Err(TrendingError::Unavailable(_)) => {
+                return Err(async_graphql::Error::new(
+                    "Trending is unavailable right now",
+                ));
+            }
+            Err(TrendingError::Library(e)) => return Err(gql_err(e)),
+        };
+        let ids: Vec<_> = ranked.iter().map(|(m, _)| m.id.0).collect();
+        let added = lib.added_at(&ids).await.map_err(gql_err)?;
+        Ok(Some(
+            ranked
+                .into_iter()
+                .map(|(m, rank)| {
+                    let at = added.get(&m.id.0).copied();
+                    let item = RecentlyAddedItem::from_model(m).with_trending_rank(Some(rank));
+                    Some(match at {
+                        Some(at) => item.with_added_at(GqlDateTime::secs(at)),
+                        None => item,
+                    })
+                })
+                .collect(),
         ))
     }
 

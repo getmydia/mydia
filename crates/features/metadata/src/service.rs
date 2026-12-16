@@ -19,8 +19,8 @@ use crate::options::{
 use crate::relay::Relay;
 use crate::settings;
 use crate::types::{
-    Collection, CuratedList, Genre, ImagesResponse, MediaKind, MediaMetadata, Provider, Ref,
-    RecommendationPools, ResultsPage, SearchResult, SeasonData, WatchProvider,
+    Collection, CuratedList, Genre, ImagesResponse, MediaKind, MediaMetadata, Provider,
+    RecommendationPools, Ref, ResultsPage, SearchResult, SeasonData, WatchProvider,
 };
 
 /// Resources shared by every full-detail fetch.
@@ -174,11 +174,7 @@ impl Metadata {
     }
 
     /// `fetch_by_ref_cached/3` (one hour): full metadata of a movie or show.
-    pub async fn fetch(
-        &self,
-        r: Ref,
-        opts: &FetchOptions,
-    ) -> Result<MediaMetadata, MetadataError> {
+    pub async fn fetch(&self, r: Ref, opts: &FetchOptions) -> Result<MediaMetadata, MetadataError> {
         let relay = self.relay();
         let mut append = opts.append_to_response.clone().unwrap_or_default();
         append.sort();
@@ -212,7 +208,9 @@ impl Metadata {
             "season:{}:{season_number}:{}:{}",
             series.id,
             opts.language.as_deref().unwrap_or(&relay.language),
-            opts.tvdb_season_id.map(|id| id.to_string()).unwrap_or_default(),
+            opts.tvdb_season_id
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
         );
         self.cache
             .fetch(
