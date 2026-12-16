@@ -5,6 +5,7 @@ pub mod cache;
 pub mod client_config;
 pub mod config;
 pub mod db;
+pub mod inspect;
 pub mod jobs;
 pub mod ops;
 pub mod proxy;
@@ -82,7 +83,8 @@ pub fn register_jobs(state: &AppState, jobs: &mut Jobs) {
             Box::pin(async move { cache.cleanup_expired() })
         },
     );
-    // Area jobs (Tasks 11, 15, 16, 18, 21): `<area>::register_jobs(state, jobs)`.
+    proxy::tvdb::register_jobs(state, jobs);
+    // Area jobs (Tasks 15, 16, 18, 21): `<area>::register_jobs(state, jobs)`.
 }
 
 /// Serves `app` on `listener` until `shutdown` resolves, then stops accepting

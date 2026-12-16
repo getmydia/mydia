@@ -9,6 +9,7 @@ use crate::cache::{Cache, RedisHandle};
 use crate::config::Config;
 use crate::ops::metrics::Metrics;
 use crate::ops::rate_limit::RateLimiter;
+use crate::proxy::tvdb_auth::TvdbAuth;
 use crate::upstream::Upstreams;
 
 #[derive(Clone)]
@@ -21,4 +22,6 @@ pub struct AppState {
     pub upstreams: Arc<Upstreams>,
     pub metrics: Arc<Metrics>,
     pub rate_limiter: Arc<RateLimiter>,
+    /// `MetadataRelay.TVDB.Auth`.
+    pub tvdb_auth: Arc<TvdbAuth>,
 }

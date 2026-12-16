@@ -3,6 +3,8 @@
 
 pub mod proxy_rate_limit;
 pub mod tmdb;
+pub mod tvdb;
+pub mod tvdb_auth;
 
 use axum::Router;
 
@@ -10,7 +12,7 @@ pub use proxy_rate_limit::proxy_rate_limit;
 
 use crate::AppState;
 
-/// The proxy routes (Tasks 11-12 add TVDB, music and `OpenLibrary`).
+/// The proxy routes (Task 12 adds music and `OpenLibrary`).
 pub fn router() -> Router<AppState> {
-    Router::new().merge(tmdb::routes())
+    Router::new().merge(tmdb::routes()).merge(tvdb::routes())
 }

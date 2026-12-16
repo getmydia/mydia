@@ -30,7 +30,14 @@ status = "todo"
 
 [[entry]]
 id = "job:tvdb_token_refresh"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::the_refresh_job_is_registered_only_when_the_key_is_usable",
+    "mydia-relay::tvdb::the_refresh_job_logs_in_again_when_a_refresh_falls_due",
+    "mydia-relay::tvdb::auth_test__automatic_token_refresh_runs_when_it_falls_due_and_retries_after_a_failure",
+    "mydia-relay::tvdb::auth_test__automatic_token_refresh_schedules_refresh_before_token_expiration",
+]
+notes = "Refreshes one hour before expiry (a minute when that has passed), five minutes after a failed refresh; timings come from the injected Clock."
 
 [[entry]]
 id = "route:DELETE /backup/v1/vaults/:id"
@@ -393,39 +400,102 @@ notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with 
 
 [[entry]]
 id = "route:GET /tvdb/artwork/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/episodes/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/episodes/:id/extended"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__search_searches_by_query_with_type_and_year_filters",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/seasons/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/seasons/:id/extended"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/series/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__get_series_retrieves_a_series_by_id_and_handles_not_found",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/series/:id/episodes"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__get_series_episodes_puts_the_page_in_the_path",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:GET /tvdb/series/:id/extended"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__get_series_extended_forwards_the_meta_option",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries without a bound, as Elixir does."
 
 [[entry]]
 id = "route:OPTIONS /pairing/claim/:code"

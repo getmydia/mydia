@@ -25,6 +25,7 @@ use mydia_relay::cache::Cache;
 use mydia_relay::config::Config;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
+use mydia_relay::proxy::tvdb_auth::TvdbAuth;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app_with_api_routes, db};
 use tower::ServiceExt;
@@ -206,15 +207,22 @@ impl TestRelay {
         let config = Config::from_env(|name| env.get(name).cloned()).expect("test config");
         let db = db::open(&config).await.expect("relay database");
         let upstreams = Upstreams::new(&config.upstream).with_retry_unit(Duration::ZERO);
+        let clock: Arc<SystemClock> = Arc::new(SystemClock);
+        let tvdb_auth = Arc::new(TvdbAuth::new(
+            config.tvdb_api_key.clone(),
+            upstreams.tvdb.clone(),
+            clock.clone(),
+        ));
         let state = AppState {
             config: Arc::new(config),
             db,
             cache: Arc::new(Cache::new(None)),
             redis: None,
-            clock: Arc::new(SystemClock),
+            clock,
             upstreams: Arc::new(upstreams),
             metrics: Arc::new(Metrics::new()),
             rate_limiter: Arc::new(RateLimiter::new()),
+            tvdb_auth,
         };
         let app = build_app_with_api_routes(state.clone(), routes);
         TestRelay {

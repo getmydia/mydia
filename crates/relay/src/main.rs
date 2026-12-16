@@ -18,6 +18,7 @@ use mydia_relay::config::Config;
 use mydia_relay::jobs::Jobs;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
+use mydia_relay::proxy::tvdb_auth::TvdbAuth;
 use mydia_relay::upstream::Upstreams;
 use mydia_relay::{AppState, build_app, db, register_jobs, serve};
 use tracing_subscriber::EnvFilter;
@@ -60,16 +61,31 @@ async fn main() {
 
     let port = config.port;
     let upstreams = Upstreams::new(&config.upstream);
+    let clock: Arc<SystemClock> = Arc::new(SystemClock);
+    let tvdb_auth = Arc::new(TvdbAuth::new(
+        config.tvdb_api_key.clone(),
+        upstreams.tvdb.clone(),
+        clock.clone(),
+    ));
     let state = AppState {
         config: Arc::new(config),
         db,
         cache: Arc::new(Cache::new(redis.clone())),
         redis,
-        clock: Arc::new(SystemClock),
+        clock,
         upstreams: Arc::new(upstreams),
         metrics: Arc::new(Metrics::new()),
         rate_limiter: Arc::new(RateLimiter::new()),
+        tvdb_auth,
     };
+
+    // `TVDB.Auth` logs in as it starts; a failure stops the application.
+    if boot::tvdb_enabled(&state.config)
+        && let Err(error) = state.tvdb_auth.start().await
+    {
+        eprintln!("TVDB authentication failed: {}", error.inspect());
+        std::process::exit(1);
+    }
 
     let mut jobs = Jobs::new();
     register_jobs(&state, &mut jobs);

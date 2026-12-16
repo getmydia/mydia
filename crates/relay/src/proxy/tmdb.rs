@@ -116,7 +116,7 @@ async fn watch_providers(
 /// A decoded path parameter as it is written into the TMDB URL: reserved
 /// characters that would end the path (`?`, `#`) or are not URL safe are
 /// escaped; `/` stays, as in Elixir's string interpolation.
-fn segment(value: &str) -> String {
+pub(crate) fn segment(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for b in value.bytes() {
         match b {
@@ -164,11 +164,11 @@ fn encode_www_form(value: &str, out: &mut String) {
     }
 }
 
-/// `"?" <> URI.encode_query([{"api_key", key} | params])`, where `params` is
-/// the caller's `conn.query_params` without any `api_key`, in map order (the
-/// key's byte order). A list value is written as `to_string/1` writes a list
-/// of strings (their concatenation); a nested map raises in Elixir (`None`).
-fn query_string(api_key: &str, uri: &Uri) -> Option<String> {
+/// `URI.encode_query(params)` of the caller's `conn.query_params`, in map
+/// order (the key's byte order), without `api_key` when `drop_api_key` (TMDB
+/// sets its own). A list value is written as `to_string/1` writes a list of
+/// strings (their concatenation); a nested map raises in Elixir (`None`).
+pub(crate) fn caller_params(uri: &Uri, drop_api_key: bool) -> Option<String> {
     let params = match uri.query() {
         Some(q) if !q.is_empty() => parse_urlencoded(q).ok()?,
         _ => Value::Object(serde_json::Map::new()),
@@ -176,32 +176,50 @@ fn query_string(api_key: &str, uri: &Uri) -> Option<String> {
     let mut pairs: Vec<(&String, &Value)> = params
         .as_object()?
         .iter()
-        .filter(|(k, _)| k.as_str() != "api_key")
+        .filter(|(k, _)| !(drop_api_key && k.as_str() == "api_key"))
         .collect();
     pairs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
-    let mut out = String::from("?api_key=");
-    encode_www_form(api_key, &mut out);
-    for (key, value) in pairs {
-        out.push('&');
+    let mut out = String::new();
+    for (i, (key, value)) in pairs.into_iter().enumerate() {
+        if i > 0 {
+            out.push('&');
+        }
         encode_www_form(key, &mut out);
         out.push('=');
-        match value {
-            Value::String(s) => encode_www_form(s, &mut out),
-            Value::Array(items) => {
-                let mut joined = String::new();
-                for item in items {
-                    joined.push_str(item.as_str()?);
-                }
-                encode_www_form(&joined, &mut out);
+        encode_www_form(&param_text(value)?, &mut out);
+    }
+    Some(out)
+}
+
+/// A query parameter value as `to_string/1` writes it (`None`: it raises).
+pub(crate) fn param_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(items) => {
+            let mut joined = String::new();
+            for item in items {
+                joined.push_str(item.as_str()?);
             }
-            _ => return None,
+            Some(joined)
         }
+        _ => None,
+    }
+}
+
+/// `"?" <> URI.encode_query([{"api_key", key} | params])`.
+fn query_string(api_key: &str, uri: &Uri) -> Option<String> {
+    let rest = caller_params(uri, true)?;
+    let mut out = String::from("?api_key=");
+    encode_www_form(api_key, &mut out);
+    if !rest.is_empty() {
+        out.push('&');
+        out.push_str(&rest);
     }
     Some(out)
 }
 
 /// `Plug.Exception` rendering of a raised error through `ErrorJSON`.
-fn internal_server_error() -> Response {
+pub(crate) fn internal_server_error() -> Response {
     json_response(
         StatusCode::INTERNAL_SERVER_ERROR,
         r#"{"error":"Internal Server Error"}"#,
@@ -246,7 +264,7 @@ async fn forward(state: &AppState, tmdb_path: &str, uri: &Uri) -> Response {
 
 /// The status and JSON body Elixir answers with for an upstream reply, or the
 /// `inspect/1` text of the error Req returns for it.
-fn answer(reply: &UpstreamReply) -> Result<(u16, Vec<u8>), String> {
+pub(crate) fn answer(reply: &UpstreamReply) -> Result<(u16, Vec<u8>), String> {
     let status = if (200..300).contains(&reply.status) {
         200
     } else {
@@ -268,7 +286,24 @@ fn answer(reply: &UpstreamReply) -> Result<(u16, Vec<u8>), String> {
     }
 }
 
-fn is_json(reply: &UpstreamReply) -> bool {
+/// The body as Req decodes it, for the callers that inspect it: `""` for an
+/// empty body, the JSON value for a JSON one, else the text. `Err` is as in
+/// [`answer`].
+pub(crate) fn decoded_body(reply: &UpstreamReply) -> Result<Value, String> {
+    if reply.body.is_empty() {
+        return Ok(Value::from(""));
+    }
+    if is_json(reply) {
+        return serde_json::from_slice::<Value>(&reply.body)
+            .map_err(|e| decode_error(&reply.body, &e));
+    }
+    match std::str::from_utf8(&reply.body) {
+        Ok(text) => Ok(Value::from(text)),
+        Err(_) => Err(String::new()),
+    }
+}
+
+pub(crate) fn is_json(reply: &UpstreamReply) -> bool {
     let Some(value) = reply
         .headers
         .get(axum::http::header::CONTENT_TYPE)
@@ -286,7 +321,7 @@ fn is_json(reply: &UpstreamReply) -> bool {
 }
 
 /// `inspect(%Jason.DecodeError{position:, token: nil, data:})`.
-fn decode_error(body: &[u8], e: &serde_json::Error) -> String {
+pub(crate) fn decode_error(body: &[u8], e: &serde_json::Error) -> String {
     let mut position = 0usize;
     for (i, line) in body.split_inclusive(|b| *b == b'\n').enumerate() {
         if i + 1 >= e.line() {
@@ -300,7 +335,7 @@ fn decode_error(body: &[u8], e: &serde_json::Error) -> String {
 }
 
 /// `inspect(%Req.TransportError{reason: reason})`.
-fn transport_reason(e: &UpstreamError) -> String {
+pub(crate) fn transport_reason(e: &UpstreamError) -> String {
     let reason = match e {
         UpstreamError::Timeout => "timeout",
         UpstreamError::Connection(msg) if msg.to_ascii_lowercase().contains("refused") => {
@@ -316,7 +351,7 @@ fn transport_reason(e: &UpstreamError) -> String {
 
 /// The `{:error, reason}` clause of `handle_tmdb_request/2`. An empty
 /// `reason` stands for an error Elixir raises instead (an encoding error).
-fn error_body(reason: &str) -> Vec<u8> {
+pub(crate) fn error_body(reason: &str) -> Vec<u8> {
     if reason.is_empty() {
         return br#"{"error":"Internal Server Error"}"#.to_vec();
     }
