@@ -882,6 +882,394 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists downloads enriched with live client status. */
+        get: operations["downloads_list_downloads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/clear-completed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clears all imported downloads (removing them from their clients first). */
+        post: operations["downloads_clear_completed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists all configured download clients with health status. */
+        get: operations["downloads_list_clients"];
+        put?: never;
+        /** Creates a download client configuration. */
+        post: operations["downloads_create_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/clients/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forces a refresh of all download client health checks. */
+        post: operations["downloads_refresh_clients"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/clients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shows one download client with health status. */
+        get: operations["downloads_show_client"];
+        put?: never;
+        post?: never;
+        /** Deletes a download client configuration. */
+        delete: operations["downloads_delete_client"];
+        options?: never;
+        head?: never;
+        /** Updates a download client configuration. */
+        patch: operations["downloads_update_client"];
+        trace?: never;
+    };
+    "/api/v1/downloads/clients/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tests connection to a download client (forces a fresh check). */
+        post: operations["downloads_test_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists download history (the same rows, filter defaults to all). */
+        get: operations["downloads_list_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/path-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists path mappings, longest remote prefix first. */
+        get: operations["downloads_list_path_mappings"];
+        put?: never;
+        /** Creates a path mapping. */
+        post: operations["downloads_create_path_mapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/path-mappings/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists distinct remote paths from failed path-mapping mismatches. */
+        get: operations["downloads_list_path_mapping_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/path-mappings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shows one path mapping. */
+        get: operations["downloads_show_path_mapping"];
+        put?: never;
+        post?: never;
+        /** Deletes a path mapping. */
+        delete: operations["downloads_delete_path_mapping"];
+        options?: never;
+        head?: never;
+        /** Updates a path mapping. */
+        patch: operations["downloads_update_path_mapping"];
+        trace?: never;
+    };
+    "/api/v1/downloads/release-blacklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists release-blacklist rows newest first, with the total and filter options. */
+        get: operations["downloads_list_blacklist"];
+        put?: never;
+        /** Adds a release-blacklist row. */
+        post: operations["downloads_create_blacklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/release-blacklist/cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deletes all expired blacklist rows. */
+        post: operations["downloads_cleanup_blacklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/release-blacklist/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a blacklist row. */
+        delete: operations["downloads_delete_blacklist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/release-blacklist/{id}/block-forever": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Blocks a blacklist row forever (clears `expires_at`). */
+        post: operations["downloads_block_forever_blacklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shows one download with live status. */
+        get: operations["downloads_show_download"];
+        put?: never;
+        post?: never;
+        /** Dismisses a download row without contacting its client. */
+        delete: operations["downloads_dismiss_download"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancels a download, removes it from its client and deletes its row. */
+        post: operations["downloads_cancel_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pauses a download in its client. */
+        post: operations["downloads_pause_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rejects a release: blacklists it, removes it from its client, deletes the
+         *     row and queues a replacement search.
+         */
+        post: operations["downloads_reject_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Records a removal request for a download (executed asynchronously by
+         *     `Mydia.Jobs.RemoveDownload`).
+         */
+        post: operations["downloads_remove_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resumes a paused download in its client. */
+        post: operations["downloads_resume_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retries an import or re-grabs the release. */
+        post: operations["downloads_retry_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/retry-removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retries a removal that gave up. */
+        post: operations["downloads_retry_removal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -1022,6 +1410,695 @@ export interface paths {
         get: operations["streaming_hls_track_segment"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists import lists, ordered by enabled then name. */
+        get: operations["import_lists_list_lists"];
+        put?: never;
+        /** Creates an import list and enqueues its initial sync. */
+        post: operations["import_lists_create_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the built-in preset lists and whether each is configured. */
+        get: operations["import_lists_list_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/presets/{preset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Creates an import list from a preset and enqueues its initial sync. */
+        post: operations["import_lists_create_from_preset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues a sync for every enabled import list. */
+        post: operations["import_lists_sync_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tests an ad-hoc list configuration without saving it. */
+        post: operations["import_lists_test_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shows one import list. */
+        get: operations["import_lists_get_list"];
+        put?: never;
+        post?: never;
+        /** Deletes an import list and its items. */
+        delete: operations["import_lists_delete_list"];
+        options?: never;
+        head?: never;
+        /** Updates an import list. */
+        patch: operations["import_lists_update_list"];
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists items for an import list. */
+        get: operations["import_lists_list_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/items/add-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds every pending item of an import list to the library. */
+        post: operations["import_lists_add_pending_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/items/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts items for an import list, optionally by effective status. */
+        get: operations["import_lists_count_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shows one import list item. */
+        get: operations["import_lists_get_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/items/{item_id}/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds one import list item to the library. */
+        post: operations["import_lists_add_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/items/{item_id}/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ignores an import list item (marks it failed with `Ignored by admin`). */
+        post: operations["import_lists_ignore_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/items/{item_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resets an import list item to pending. */
+        post: operations["import_lists_reset_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues a sync for one import list. */
+        post: operations["import_lists_sync_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tests fetching a saved import list. */
+        post: operations["import_lists_test_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-lists/{id}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Toggles an import list's enabled flag. */
+        post: operations["import_lists_toggle_list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists all indexer configurations with health and rate limit status. */
+        get: operations["indexers_list_indexers"];
+        put?: never;
+        /** Creates an indexer configuration. */
+        post: operations["indexers_create_indexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists Cardigann definitions. */
+        get: operations["indexers_list_definitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets one Cardigann definition. */
+        get: operations["indexers_get_definition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds a Cardigann definition to the library and enables it. */
+        post: operations["indexers_add_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves a Cardigann definition's user config. */
+        put: operations["indexers_configure_definition"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disables a Cardigann definition. */
+        post: operations["indexers_disable_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enables a library Cardigann definition. */
+        post: operations["indexers_enable_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/flaresolverr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Updates a Cardigann definition's FlareSolverr flags. */
+        put: operations["indexers_definition_flaresolverr"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes a Cardigann definition from the library. */
+        post: operations["indexers_remove_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/definitions/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tests a Cardigann definition connection. */
+        post: operations["indexers_test_definition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cardigann definition counts. */
+        get: operations["indexers_definitions_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/cardigann/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Synchronizes Cardigann definitions from GitHub. */
+        post: operations["indexers_sync_definitions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists Torznab categories. */
+        get: operations["indexers_list_categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/prowlarr/{id}/indexers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists indexers in a Prowlarr instance. */
+        get: operations["indexers_list_prowlarr_indexers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forces a refresh of all indexer health checks. */
+        post: operations["indexers_refresh_indexers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searches configured indexers (`/search` page and manual search). */
+        get: operations["indexers_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/search/failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent failed search events for one indexer. */
+        get: operations["indexers_search_failures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/search/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Per-indexer search stats summary. */
+        get: operations["indexers_search_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/tracker-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists tracker rule overrides. */
+        get: operations["indexers_list_tracker_rules"];
+        put?: never;
+        /** Creates a tracker rule override. */
+        post: operations["indexers_create_tracker_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/tracker-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets one tracker rule override. */
+        get: operations["indexers_get_tracker_rule"];
+        put?: never;
+        post?: never;
+        /** Deletes a tracker rule override. */
+        delete: operations["indexers_delete_tracker_rule"];
+        options?: never;
+        head?: never;
+        /** Updates a tracker rule override. */
+        patch: operations["indexers_update_tracker_rule"];
+        trace?: never;
+    };
+    "/api/v1/indexers/trackers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists trackers with reported/effective terms and overrides. */
+        get: operations["indexers_list_trackers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gets a specific indexer configuration with health status. */
+        get: operations["indexers_get_indexer"];
+        put?: never;
+        post?: never;
+        /** Deletes an indexer configuration. */
+        delete: operations["indexers_delete_indexer"];
+        options?: never;
+        head?: never;
+        /** Updates an indexer configuration. */
+        patch: operations["indexers_update_indexer"];
+        trace?: never;
+    };
+    "/api/v1/indexers/{id}/reset-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resets the failure counter for a specific indexer. */
+        post: operations["indexers_reset_indexer_failures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tests connection to a specific indexer (forces a fresh check). */
+        post: operations["indexers_test_indexer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1213,6 +2290,417 @@ export interface paths {
         get: operations["library_get_home"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists candidates and group rollups with band counts. */
+        get: operations["library_list_import_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queues a selection of eligible groups for import. */
+        post: operations["library_queue_apply_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/accept-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queues every pending provider-matched group (skipping returned files). */
+        post: operations["library_queue_apply_all_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/bands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending band counts plus queued and ignored group counts. */
+        get: operations["library_get_import_band_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancels accept-queued candidates back to pending review. */
+        post: operations["library_cancel_queued_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queues a selection of files for permanent deletion from disk. */
+        post: operations["library_queue_delete_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/delete/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Counts the files a queued delete of a selection would mark right now. */
+        post: operations["library_count_delete_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismisses a selection of pending candidates. */
+        post: operations["library_dismiss_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/rematch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queues a selection for metadata re-matching. */
+        post: operations["library_queue_rematch_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restores dismissed candidates to pending review. */
+        post: operations["library_restore_import_candidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One import candidate. */
+        get: operations["library_get_import_candidate"];
+        put?: never;
+        post?: never;
+        /** Queues one candidate for deletion from disk (admin/delete-media permission). */
+        delete: operations["library_delete_import_candidate"];
+        options?: never;
+        head?: never;
+        /** Patches a candidate's assignment (provider, season/episode, title, dismissal). */
+        patch: operations["library_update_import_candidate"];
+        trace?: never;
+    };
+    "/api/v1/library/import/candidates/{id}/episode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Updates one candidate's season and episode numbers. */
+        patch: operations["library_update_import_candidate_episode"];
+        trace?: never;
+    };
+    "/api/v1/library/import/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clears a library path's undismissed candidates and run history. */
+        post: operations["library_clear_import_state"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/groups/{anchor_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One group's current aggregate row. */
+        get: operations["library_get_import_group"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/groups/{anchor_key}/local-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Creates a synthetic local TV show from an anchor folder's candidates. */
+        post: operations["library_create_import_local_show"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/groups/{anchor_key}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Applies a human-picked match to every undismissed candidate in a group. */
+        post: operations["library_change_import_group_match"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/groups/{anchor_key}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A group's member candidates (up to 200) and undismissed total. */
+        get: operations["library_list_import_group_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/libraries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Per-library pending group counts for the import picker. */
+        get: operations["library_list_import_library_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Total pending groups across importable library paths (the nav badge). */
+        get: operations["library_count_pending_import_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists import runs, newest first. */
+        get: operations["library_list_import_runs"];
+        put?: never;
+        /** Starts an import run for a library path and enqueues `Mydia.Jobs.ImportRun`. */
+        post: operations["library_start_import_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/runs/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active (`running` or `stopping`) import runs. */
+        get: operations["library_list_active_import_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/runs/last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Most recent run for one library path, or `null`. */
+        get: operations["library_get_last_import_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One import run. */
+        get: operations["library_get_import_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/runs/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Requests cooperative stop for a running import run. */
+        post: operations["library_stop_import_run"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1610,6 +3098,246 @@ export interface paths {
          *     occupied, so the trashed copy stays (the audit finds it).
          */
         post: operations["library_restore_trash_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every media server config (database rows, then runtime entries). */
+        get: operations["media_servers_list_configs"];
+        put?: never;
+        /** Creates a media server config. */
+        post: operations["media_servers_create_config"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["media_servers_test_new_config"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One media server config. */
+        get: operations["media_servers_get_config"];
+        put?: never;
+        post?: never;
+        /** Deletes a stored media server config. */
+        delete: operations["media_servers_delete_config"];
+        options?: never;
+        head?: never;
+        /** Changes a stored media server config. */
+        patch: operations["media_servers_update_config"];
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the server's remote accounts for the mapping picker. */
+        get: operations["media_servers_list_accounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user links on one server. */
+        get: operations["media_servers_list_links"];
+        put?: never;
+        /** Creates or replaces a user link on a server. */
+        post: operations["media_servers_create_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/links/{link_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes one user link. */
+        delete: operations["media_servers_delete_link"];
+        options?: never;
+        head?: never;
+        /** Changes one user link. */
+        patch: operations["media_servers_update_link"];
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/mapping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["media_servers_apply_mapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queues a server-mode watched sync for one server ("Sync Now"). */
+        post: operations["media_servers_sync_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/sync-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sync runs for one server, newest first. */
+        get: operations["media_servers_config_sync_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forces a connection check of a saved config, bypassing the cache. */
+        post: operations["media_servers_test_config"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/watch-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["media_servers_watch_sync_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/configs/{id}/watch-sync/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Triggers watched sync for one server (the watch-sync trigger). */
+        post: operations["media_servers_trigger_watch_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Config id -> cached health result (no I/O). */
+        get: operations["media_servers_health_map"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media-servers/sync-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All sync runs, newest first, optionally filtered. */
+        get: operations["media_servers_list_sync_runs"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2936,6 +4664,11 @@ export interface components {
             severity: string;
             type: string;
         };
+        /** @description Result of adding all pending items of an import list. */
+        AddPendingStats: {
+            added: number;
+            failed: number;
+        };
         /** @description How many items were added. */
         Added: {
             /** Format: int64 */
@@ -3006,6 +4739,13 @@ export interface components {
             scope: components["schemas"]["ScopeBody"];
             state: components["schemas"]["StateBody"];
         };
+        /** @description Replaces the account-to-user mapping for one server. */
+        ApplyMappingInput: {
+            /** @description Remote account id -> Mydia user id, or `null` to unlink. */
+            mapping?: {
+                [key: string]: string | null;
+            };
+        };
         /** @description Input for [`RequestsService::approve_request`]. */
         ApproveRequestInput: {
             admin_notes?: string | null;
@@ -3071,6 +4811,20 @@ export interface components {
             region: string;
             /** @description Declared by YAML or the environment (read-only). */
             runtime: boolean;
+        };
+        BlacklistListResponse: {
+            data: components["schemas"]["ReleaseBlacklistView"][];
+            failure_reasons: string[];
+            /** Format: int64 */
+            total: number;
+        };
+        BlacklistParams: {
+            failure_reason?: string | null;
+            limit?: string | null;
+            offset?: string | null;
+        };
+        BlacklistResponse: {
+            data: components["schemas"]["ReleaseBlacklistView"];
         };
         /** @description What the SPA needs before anyone signs in. */
         Bootstrap: {
@@ -3217,6 +4971,20 @@ export interface components {
             /** @description `season` or `episode`. */
             unit: string;
         };
+        CleanupResponse: {
+            /** Format: int64 */
+            deleted: number;
+        };
+        ClearCompletedParams: {
+            delete_files?: boolean | null;
+        };
+        ClearCompletedRequest: {
+            delete_files?: boolean | null;
+        };
+        ClearCompletedResponse: {
+            /** Format: int64 */
+            cleared: number;
+        };
         /** @description `{"deleted": n}`. */
         ClearedDevices: {
             /**
@@ -3224,6 +4992,95 @@ export interface components {
              * @description How many devices were removed.
              */
             deleted: number;
+        };
+        /** @description Request body for creating/updating a download client configuration. */
+        ClientConfigInput: {
+            api_key?: string | null;
+            categories?: unknown;
+            category?: string | null;
+            connection_settings?: unknown;
+            download_directory?: string | null;
+            enabled?: boolean | null;
+            external_torrents?: string | null;
+            host?: string | null;
+            /** Format: int32 */
+            incomplete_grace_minutes?: number | null;
+            name?: string | null;
+            password?: string | null;
+            /** Format: int32 */
+            port?: number | null;
+            /** Format: int32 */
+            priority?: number | null;
+            priority_profile?: unknown;
+            remove_completed?: boolean | null;
+            type?: string | null;
+            url_base?: string | null;
+            use_ssl?: boolean | null;
+            username?: string | null;
+            web_ui_url?: string | null;
+        };
+        ClientListResponse: {
+            data: components["schemas"]["ClientSummary"][];
+        };
+        ClientResponse: {
+            data: components["schemas"]["ClientView"];
+        };
+        /**
+         * @description A client as the list endpoint reports it (matching Elixir's
+         *     `DownloadClientController.index/2` shape plus the full admin fields in
+         *     `ClientView` for editing).
+         */
+        ClientSummary: {
+            enabled: boolean;
+            health: components["schemas"]["HealthResult"];
+            host?: string | null;
+            id: string;
+            name: string;
+            /** Format: int32 */
+            port?: number | null;
+            /** Format: int32 */
+            priority: number;
+            type: components["schemas"]["ClientType"];
+            use_ssl: boolean;
+        };
+        /**
+         * @description The download client types Elixir supports (`DownloadClientConfig.@client_types`).
+         * @enum {string}
+         */
+        ClientType: "qbittorrent" | "transmission" | "rqbit" | "rtorrent" | "blackhole" | "sabnzbd" | "nzbget" | "debrid";
+        /**
+         * @description A full client configuration view (admin only; secrets are never returned
+         *     raw, only whether one is set).
+         */
+        ClientView: {
+            categories: unknown;
+            category?: string | null;
+            connection_settings: unknown;
+            download_directory?: string | null;
+            enabled: boolean;
+            external_torrents: string;
+            has_api_key: boolean;
+            has_password: boolean;
+            health: components["schemas"]["HealthResult"];
+            host?: string | null;
+            id: string;
+            /** Format: int32 */
+            incomplete_grace_minutes: number;
+            name: string;
+            /** Format: int32 */
+            port?: number | null;
+            /** Format: int32 */
+            priority: number;
+            priority_profile: unknown;
+            remove_completed: boolean;
+            runtime: boolean;
+            type: components["schemas"]["ClientType"];
+            /** Format: date-time */
+            updated_at?: string | null;
+            url_base?: string | null;
+            use_ssl: boolean;
+            username?: string | null;
+            web_ui_url?: string | null;
         };
         CodeRequest: {
             /** @description A six-digit TOTP code or a recovery code (`xxxxx-xxxxx`). */
@@ -3323,6 +5180,38 @@ export interface components {
             type?: string | null;
             /** @description `private` (default) or `shared` (admins only). */
             visibility?: string | null;
+        };
+        /** @description Input for [`ImportListsService::create_from_preset`]. */
+        CreateFromPresetInput: {
+            auto_add?: boolean | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            monitored?: boolean | null;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            /** Format: int32 */
+            sync_interval?: number | null;
+            /** Format: uuid */
+            target_collection_id?: string | null;
+        };
+        /** @description Input for [`ImportListsService::create_import_list`]. */
+        CreateImportListInput: {
+            auto_add?: boolean | null;
+            config?: unknown;
+            enabled?: boolean | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            list_url?: string | null;
+            media_type: components["schemas"]["ImportListMediaType"];
+            monitored?: boolean | null;
+            name: string;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            /** Format: int32 */
+            sync_interval?: number | null;
+            /** Format: uuid */
+            target_collection_id?: string | null;
+            type: string;
         };
         CreateKeyRequest: {
             /**
@@ -3509,6 +5398,20 @@ export interface components {
              */
             total_pages: number;
         };
+        DownloadListParams: {
+            episode_id?: string | null;
+            /**
+             * @description `all` (default), `active`, `completed`, `imported`, `failed`,
+             *     `unresolved_files`.
+             */
+            filter?: string | null;
+            media_item_id?: string | null;
+            /** @description Alias for `filter`. */
+            status?: string | null;
+        };
+        DownloadListResponse: {
+            data: components["schemas"]["DownloadView"][];
+        };
         /**
          * @description One quality a client can download, with the state of its job if there is
          *     one.
@@ -3535,6 +5438,103 @@ export interface components {
             transcode_progress?: number | null;
             /** @description `pending`, `transcoding`, `ready`, `failed`, or null without a job. */
             transcode_status?: string | null;
+        };
+        DownloadResponse: {
+            data: components["schemas"]["DownloadView"];
+        };
+        /** @description A tracked download enriched with live client status (`Structs.EnrichedDownload`). */
+        DownloadView: {
+            adoptable_client?: string | null;
+            /** Format: date-time */
+            client_completed_at?: string | null;
+            client_config_state?: string | null;
+            client_error_detail?: string | null;
+            client_failure_category?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            content_checked_at?: string | null;
+            /** Format: date-time */
+            db_completed_at?: string | null;
+            download_client?: string | null;
+            download_client_id?: string | null;
+            /** Format: int64 */
+            download_speed: number;
+            download_url?: string | null;
+            /** Format: int64 */
+            downloaded: number;
+            /** Format: uuid */
+            episode_id?: string | null;
+            error_message?: string | null;
+            /** Format: int64 */
+            eta?: number | null;
+            file_progress?: components["schemas"]["FileProgress"][] | null;
+            files?: string[] | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            import_failed_at?: string | null;
+            import_failure_reason?: string | null;
+            import_last_error?: string | null;
+            /** Format: date-time */
+            import_next_retry_at?: string | null;
+            import_reported_path?: string | null;
+            /** Format: int32 */
+            import_retry_count?: number | null;
+            /** Format: date-time */
+            imported_at?: string | null;
+            in_client?: boolean | null;
+            indexer?: string | null;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: int64 */
+            last_known_bytes?: number | null;
+            /** Format: date-time */
+            last_observed_at?: string | null;
+            /** Format: date-time */
+            last_progress_at?: string | null;
+            /** Format: int64 */
+            leechers?: number | null;
+            /** Format: int64 */
+            live_uploaded?: number | null;
+            /** Format: date-time */
+            live_uploaded_at?: string | null;
+            match_status?: string | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            metadata: unknown;
+            /** Format: int64 */
+            path_mapping_affected_count?: number | null;
+            path_mapping_suggestion?: null | components["schemas"]["PathMappingSuggestion"];
+            /** Format: double */
+            progress: number;
+            /** Format: double */
+            ratio: number;
+            removal_delete_files: boolean;
+            removal_error?: string | null;
+            removal_kind?: string | null;
+            /** Format: date-time */
+            removal_requested_at?: string | null;
+            save_path?: string | null;
+            /** Format: int64 */
+            seeders?: number | null;
+            /** Format: int64 */
+            seeding_time?: number | null;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            stalled_since?: string | null;
+            status: string;
+            /** Format: date-time */
+            status_as_of?: string | null;
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            upload_speed: number;
+            /** Format: int64 */
+            uploaded: number;
+            uploaded_session_only: boolean;
         };
         /** @description An eligible group: the proposed keeper and the losers, best first. */
         DuplicateDecision: {
@@ -3593,6 +5593,11 @@ export interface components {
              */
             retention_days: number;
         };
+        /**
+         * @description Effective status shown to an operator (`ImportListItem.effective_status/1`).
+         * @enum {string}
+         */
+        EffectiveItemStatus: "pending" | "in_library" | "failed";
         EmptyOutcome: {
             /** Format: int64 */
             count: number;
@@ -3718,6 +5723,16 @@ export interface components {
             id: string;
             reason: string;
         };
+        /** @description Per-file progress reported by rqbit. */
+        FileProgress: {
+            /** Format: int64 */
+            have: number;
+            /** Format: int32 */
+            index: number;
+            /** Format: int64 */
+            length: number;
+            path: string;
+        };
         /** @description One condition row of the editor. */
         FormCondition: {
             field: string;
@@ -3751,6 +5766,36 @@ export interface components {
             status: string;
             version: string;
         };
+        HealthResponse: {
+            data: components["schemas"]["HealthResult"];
+        };
+        /** @description Cached/on-demand health result of one integration. */
+        HealthResult: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            details: unknown;
+            error?: string | null;
+            status: components["schemas"]["HealthStatus"];
+        };
+        /**
+         * @description Health status values (Elixir `Health.health_status`).
+         * @enum {string}
+         */
+        HealthStatus: "healthy" | "unhealthy" | "unknown" | "disabled";
+        /** @description A health check result as the admin page shows it (`Mydia.Health.health_result`). */
+        HealthView: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            details: Record<string, never>;
+            error?: string | null;
+            /** @description `healthy`, `unhealthy`, `unknown` or `disabled`. */
+            status: string;
+        };
+        HistoryParams: {
+            episode_id?: string | null;
+            filter?: string | null;
+            media_item_id?: string | null;
+        };
         /** @description Body of `POST /api/v1/hls/start`. */
         HlsStartRequest: {
             media_file_id: string;
@@ -3778,6 +5823,366 @@ export interface components {
             media_type: components["schemas"]["MediaKind"];
             /** @description `tmdb:<id>` or `tvdb:<id>`. */
             ref: string;
+        };
+        /** @description Number of items matching an effective-status filter. */
+        ImportListItemCount: {
+            /** Format: int64 */
+            count: number;
+        };
+        /** @description Counts of items in an import list grouped by effective status. */
+        ImportListItemCounts: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            in_library: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            total: number;
+        };
+        /**
+         * @description Stored status of an `import_list_items` row (`pending`, `added`, `failed`).
+         * @enum {string}
+         */
+        ImportListItemStatus: "pending" | "added" | "failed";
+        /** @description API / service view of an `import_list_items` row. */
+        ImportListItemView: {
+            /** Format: date-time */
+            discovered_at: string;
+            effective_status: components["schemas"]["EffectiveItemStatus"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            import_list_id: string;
+            in_library: boolean;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            poster_path?: string | null;
+            poster_url?: string | null;
+            skip_reason?: string | null;
+            status: components["schemas"]["ImportListItemStatus"];
+            title: string;
+            /** Format: int32 */
+            tmdb_id: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description What a sync request enqueued. */
+        ImportListJobEnqueued: {
+            conflict: boolean;
+            /** Format: int64 */
+            job_id: number;
+        };
+        /**
+         * @description Media types allowed for an import list.
+         * @enum {string}
+         */
+        ImportListMediaType: "movie" | "tv_show";
+        /** @description Count of every enabled list sync request enqueued. */
+        ImportListSyncAllResult: {
+            count: number;
+        };
+        /** @description API / service view of an `import_lists` row. */
+        ImportListView: {
+            auto_add: boolean;
+            config: unknown;
+            enabled: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            item_counts: components["schemas"]["ImportListItemCounts"];
+            /** Format: date-time */
+            last_synced_at?: string | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            list_url?: string | null;
+            media_type: components["schemas"]["ImportListMediaType"];
+            monitored: boolean;
+            name: string;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            sync_error?: string | null;
+            /** Format: int32 */
+            sync_interval: number;
+            /** Format: uuid */
+            target_collection_id?: string | null;
+            type: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description API view of a Cardigann definition. */
+        IndexerCardigannDefinition: {
+            active_link?: string | null;
+            capabilities: unknown;
+            config: unknown;
+            /** Format: int32 */
+            consecutive_failures: number;
+            description?: string | null;
+            enabled: boolean;
+            encoding?: string | null;
+            flaresolverr_enabled: boolean;
+            flaresolverr_required: boolean;
+            health_status: string;
+            id: string;
+            in_library: boolean;
+            indexer_id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            language?: string | null;
+            /** Format: date-time */
+            last_health_check_at?: string | null;
+            /** Format: date-time */
+            last_successful_query_at?: string | null;
+            /** Format: date-time */
+            last_synced_at?: string | null;
+            link_status: unknown;
+            links: unknown;
+            name: string;
+            schema_version: string;
+            type: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Result of a Cardigann health check (`CardigannHealthCheck.test_result`). */
+        IndexerCardigannTestResult: {
+            error?: string | null;
+            message: string;
+            /** Format: int64 */
+            network_ms?: number | null;
+            rate_limited?: boolean | null;
+            /** Format: int64 */
+            response_time_ms?: number | null;
+            status: string;
+            success: boolean;
+        };
+        /**
+         * @description API-visible indexer configuration, without the API key unless explicitly
+         *     masked (Elixir's `show` returns `"***"` when an API key is set).
+         */
+        IndexerConfig: {
+            api_key?: string | null;
+            base_url?: string | null;
+            categories?: string[] | null;
+            connection_settings?: unknown;
+            enabled: boolean;
+            env_name?: string | null;
+            id: string;
+            indexer_ids?: string[] | null;
+            /** Format: date-time */
+            inserted_at?: string | null;
+            /** Format: int32 */
+            min_post_age_minutes?: number | null;
+            name: string;
+            /** Format: int32 */
+            priority: number;
+            /** Format: int32 */
+            rate_limit?: number | null;
+            runtime: boolean;
+            type: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        /** @description Create/update body for an indexer configuration. */
+        IndexerConfigInput: {
+            api_key?: string | null;
+            base_url?: string | null;
+            categories?: string[] | null;
+            connection_settings?: unknown;
+            enabled?: boolean | null;
+            env_name?: string | null;
+            indexer_ids?: string[] | null;
+            /** Format: int32 */
+            min_post_age_minutes?: number | null;
+            name?: string | null;
+            /** Format: int32 */
+            priority?: number | null;
+            /** Format: int32 */
+            rate_limit?: number | null;
+            type?: string | null;
+        };
+        IndexerConfigureRequest: {
+            config: unknown;
+        };
+        IndexerDefinitionFlaresolverrRequest: {
+            enabled?: boolean | null;
+            required?: boolean | null;
+        };
+        /** @description Stats returned by `DefinitionSync.sync_from_github/1`. */
+        IndexerDefinitionSyncStats: {
+            /** Format: int64 */
+            created: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            fetched: number;
+            /** Format: int64 */
+            skipped: number;
+            /** Format: int64 */
+            updated: number;
+        };
+        IndexerDetail: {
+            api_key?: string | null;
+            base_url?: string | null;
+            categories: string[];
+            connection_settings: unknown;
+            /** Format: int32 */
+            consecutive_failures: number;
+            enabled: boolean;
+            health: components["schemas"]["IndexerHealth"];
+            id: string;
+            indexer_ids: string[];
+            name: string;
+            /** Format: int32 */
+            priority: number;
+            /** Format: int32 */
+            rate_limit?: number | null;
+            rate_limit_stats: components["schemas"]["IndexerRateLimitStats"];
+            type: string;
+        };
+        IndexerDetailResponse: {
+            data: components["schemas"]["IndexerDetail"];
+        };
+        IndexerErrorBody: {
+            error: string;
+        };
+        /** @description Health result shape (`Health.health_result/0`). */
+        IndexerHealth: {
+            /** Format: date-time */
+            checked_at?: string | null;
+            details: unknown;
+            error?: string | null;
+            /**
+             * @description `healthy`, `unhealthy`, `unknown`, `disabled`, `degraded` or
+             *     `needs_login`.
+             */
+            status: string;
+        };
+        IndexerListItem: {
+            base_url?: string | null;
+            /** Format: int32 */
+            consecutive_failures: number;
+            enabled: boolean;
+            health: components["schemas"]["IndexerHealth"];
+            id: string;
+            name: string;
+            /** Format: int32 */
+            priority: number;
+            /** Format: int32 */
+            rate_limit?: number | null;
+            rate_limit_stats: components["schemas"]["IndexerRateLimitStats"];
+            type: string;
+        };
+        IndexerListResponse: {
+            data: components["schemas"]["IndexerListItem"][];
+        };
+        IndexerMessageResponse: {
+            message: string;
+        };
+        /** @description A Prowlarr indexer listing entry (`Adapter.Prowlarr.list_indexers/1`). */
+        IndexerProwlarrIndexer: {
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            protocol: string;
+        };
+        /** @description Rate limiter stats (`RateLimiter.get_stats/1`). */
+        IndexerRateLimitStats: {
+            /** Format: int64 */
+            current_time: number;
+            /** Format: int64 */
+            requests_last_minute: number;
+            /** Format: int64 */
+            window_start: number;
+        };
+        IndexerSearchAllResponse: {
+            indexer_errors: components["schemas"]["IndexerSearchError"][];
+            indexers_searched: number;
+            results: components["schemas"]["IndexerSearchResult"][];
+        };
+        /** @description Per-indexer error in a fan-out search. */
+        IndexerSearchError: {
+            error: string;
+            error_type: string;
+            indexer: string;
+        };
+        /** @description Normalized release from any indexer adapter. */
+        IndexerSearchResult: {
+            /** Format: int32 */
+            category?: number | null;
+            download_protocol?: string | null;
+            download_url: string;
+            guid?: string | null;
+            imdb_id?: string | null;
+            indexer: string;
+            info_url?: string | null;
+            /** Format: int64 */
+            leechers?: number | null;
+            metadata?: null | components["schemas"]["SearchResultMetadata"];
+            /** Format: double */
+            nzb_completion?: number | null;
+            /** Format: int64 */
+            nzb_grabs?: number | null;
+            /** Format: date-time */
+            published_at?: string | null;
+            quality?: null | components["schemas"]["ParsedQuality"];
+            /** Format: int64 */
+            seeders?: number | null;
+            /** Format: int64 */
+            size: number;
+            sources?: components["schemas"]["SearchResultSource"][];
+            terms?: null | components["schemas"]["TrackerTerms"];
+            title: string;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            /** Format: date-time */
+            usenet_date?: string | null;
+        };
+        /**
+         * @description One indexer's calls under one engine over a window
+         *     (`SearchStats.Summary`).
+         */
+        IndexerSearchStatsSummary: {
+            /** Format: int64 */
+            attempts: number;
+            /** Format: double */
+            avg_results?: number | null;
+            engine?: string | null;
+            indexer_id: string;
+            /** Format: int64 */
+            p50_ms?: number | null;
+            /** Format: int64 */
+            p90_ms?: number | null;
+            /** Format: int64 */
+            peak_per_minute: number;
+            /** Format: int64 */
+            rate_limited: number;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            skipped: number;
+            /** Format: int64 */
+            successes: number;
+            /** Format: int64 */
+            timeouts: number;
+        };
+        /** @description Reported and effective tracker terms with the matching override. */
+        IndexerTrackerRow: {
+            effective?: null | components["schemas"]["TrackerTerms"];
+            key: string;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+            reported?: null | components["schemas"]["TrackerTerms"];
+            rule?: null | components["schemas"]["TrackerRuleConfig"];
+            stale: boolean;
+            tracker: string;
         };
         /** @description A number input's bounds. */
         InputOpts: {
@@ -3923,6 +6328,20 @@ export interface components {
             monitored: boolean;
             state: components["schemas"]["LibraryStatus"];
         };
+        LibraryBandCounts: {
+            /** Format: int64 */
+            ignored: number;
+            /** Format: int64 */
+            needs_attention: number;
+            /** Format: int64 */
+            no_match: number;
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            ready: number;
+            /** Format: int64 */
+            total: number;
+        };
         LibraryBatchMonitoredBody: {
             ids: string[];
             monitored: boolean;
@@ -3997,6 +6416,49 @@ export interface components {
          * @enum {string}
          */
         LibraryCalendarStatus: "downloaded" | "upcoming" | "downloading" | "missing";
+        LibraryCandidateBulkSelection: {
+            all_matching?: boolean;
+            anchor_keys?: string[];
+            band?: null | components["schemas"]["LibraryReviewBand"];
+            candidate_ids?: string[];
+            exclude_returned?: boolean;
+            excluded_anchor_keys?: string[];
+            /** Format: int64 */
+            expected_files?: number | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            q?: string | null;
+            status?: null | components["schemas"]["LibraryCandidateStatus"];
+        };
+        LibraryCandidatePage: {
+            band_counts: components["schemas"]["LibraryBandCounts"];
+            candidates: components["schemas"]["LibraryImportCandidate"][];
+            groups: components["schemas"]["LibraryImportCandidateGroup"][];
+            /** Format: int64 */
+            total: number;
+        };
+        LibraryCandidatePatch: {
+            /** Format: double */
+            confidence?: number | null;
+            dismissed?: boolean | null;
+            /** Format: int32 */
+            episode_number?: number | null;
+            episodes?: number[] | null;
+            media_type?: string | null;
+            provider_id?: string | null;
+            provider_type?: string | null;
+            /** Format: int32 */
+            season_number?: number | null;
+            title?: string | null;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @enum {string} */
+        LibraryCandidateStatus: "pending" | "queued" | "ignored" | "all";
         LibraryCastMember: {
             character?: string | null;
             name: string;
@@ -4042,6 +6504,14 @@ export interface components {
             /** Format: int64 */
             expected: number;
         };
+        LibraryGroupMatchInput: {
+            media_type: string;
+            provider_id: string;
+            provider_type: string;
+            title?: string | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
         /** @description The home page's library widgets. */
         LibraryHome: {
             /**
@@ -4084,6 +6554,182 @@ export interface components {
             /** Format: int64 */
             tv_shows_added_7d: number;
         };
+        LibraryImportCandidate: {
+            anchor_key: string;
+            /** Format: int32 */
+            attempts: number;
+            /** Format: double */
+            confidence?: number | null;
+            /** Format: date-time */
+            discovered_at: string;
+            /** Format: date-time */
+            dismissed_at?: string | null;
+            /** Format: int32 */
+            episode_number?: number | null;
+            episodes: number[];
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            last_error?: string | null;
+            /** Format: uuid */
+            library_path_id: string;
+            media_type?: string | null;
+            /** Format: date-time */
+            mtime?: string | null;
+            /** Format: date-time */
+            next_retry_at?: string | null;
+            parsed_info: unknown;
+            provider_id?: string | null;
+            provider_type?: string | null;
+            queue_error?: string | null;
+            /** Format: date-time */
+            queued_at?: string | null;
+            queued_op?: string | null;
+            relative_path: string;
+            /** Format: date-time */
+            returned_at?: string | null;
+            /** Format: int32 */
+            season_number?: number | null;
+            /** Format: int64 */
+            size?: number | null;
+            title?: string | null;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        LibraryImportCandidateGroup: {
+            anchor_key: string;
+            band: components["schemas"]["LibraryReviewBand"];
+            dismissed: boolean;
+            display_title: string;
+            /** Format: int64 */
+            distinct_error_count: number;
+            /** Format: int64 */
+            error_count: number;
+            /** Format: int64 */
+            file_count: number;
+            /** Format: uuid */
+            library_path_id: string;
+            media_type?: string | null;
+            /** Format: double */
+            min_confidence?: number | null;
+            /** Format: int64 */
+            provider_count: number;
+            provider_id?: string | null;
+            provider_type?: string | null;
+            queue_error?: string | null;
+            queued: boolean;
+            /** Format: int64 */
+            returned_count: number;
+            suggested_title?: string | null;
+            /** Format: int32 */
+            suggested_year?: number | null;
+        };
+        LibraryImportClearRequest: {
+            /** Format: uuid */
+            library_path_id: string;
+        };
+        LibraryImportClearResult: {
+            /**
+             * Format: int64
+             * @description Undismissed candidates removed (plus run history rows).
+             */
+            candidates: number;
+        };
+        LibraryImportEpisodeUpdate: {
+            episode?: unknown;
+            season?: unknown;
+        };
+        /** @description Pending group counts for one importable library path. */
+        LibraryImportLibraryCount: {
+            /** Format: int64 */
+            ignored: number;
+            /** Format: uuid */
+            library_path_id: string;
+            library_type: string;
+            /** Format: int64 */
+            needs_attention: number;
+            /** Format: int64 */
+            no_match: number;
+            path: string;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            ready: number;
+        };
+        /** @description The import picker's per-library counts and total pending groups. */
+        LibraryImportLibraryCounts: {
+            libraries: components["schemas"]["LibraryImportLibraryCount"][];
+            /** Format: int64 */
+            pending: number;
+        };
+        LibraryImportLibraryPathBody: {
+            /** Format: uuid */
+            library_path_id: string;
+        };
+        /** @description One group's member candidates plus the undismissed member total. */
+        LibraryImportMembers: {
+            candidates: components["schemas"]["LibraryImportCandidate"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @enum {string} */
+        LibraryImportMode: "review" | "unattended";
+        LibraryImportPendingCount: {
+            /** Format: int64 */
+            pending: number;
+        };
+        /** @enum {string} */
+        LibraryImportPhase: "scanning" | "matching" | "finished";
+        /** @description Serialized `import_runs` row. */
+        LibraryImportRun: {
+            current_file?: string | null;
+            error?: string | null;
+            /** Format: int32 */
+            files_discovered: number;
+            /** Format: int32 */
+            files_linked: number;
+            /** Format: int32 */
+            files_matched: number;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            library_path_id: string;
+            mode: string;
+            phase: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            user_id?: string | null;
+        };
+        LibraryImportStartRequest: {
+            /** @description Elixir's start form parameter: true selects unattended mode. */
+            auto_import?: boolean | null;
+            /** Format: uuid */
+            library_path_id: string;
+            mode?: null | components["schemas"]["LibraryImportMode"];
+        };
+        /** @enum {string} */
+        LibraryImportStatus: "running" | "stopping" | "stopped" | "done" | "failed";
+        LibraryImportUpdated: {
+            /** Format: int64 */
+            updated: number;
+        };
         /** @description Item fields to change; absent ones stay. */
         LibraryItemPatch: {
             /**
@@ -4109,6 +6755,10 @@ export interface components {
             /** Format: int32 */
             season_number: number;
             title?: string | null;
+        };
+        LibraryLocalShowResult: {
+            /** Format: uuid */
+            media_item_id: string;
         };
         /**
          * @description A media item with what its detail page shows. Image fields are paths
@@ -4330,6 +6980,24 @@ export interface components {
          * @enum {string}
          */
         LibraryQuality: "720p" | "1080p" | "2160p";
+        LibraryQueueApplyResult: {
+            /** Format: int64 */
+            queued: number;
+            /** Format: int64 */
+            skipped: number;
+        };
+        LibraryQueueCancelResult: {
+            /** Format: int64 */
+            returned: number;
+        };
+        LibraryQueueDeleteResult: {
+            /** Format: int64 */
+            files: number;
+        };
+        LibraryQueueRematchResult: {
+            /** Format: int64 */
+            queued: number;
+        };
         /** @description One recently added movie or show (`RecentlyAdded.Entry`). */
         LibraryRecentlyAdded: {
             backdrop_path?: string | null;
@@ -4354,6 +7022,8 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @enum {string} */
+        LibraryReviewBand: "all" | "ready" | "needs_attention" | "no_match";
         /** @description One listing card. */
         LibraryRow: {
             /**
@@ -4420,6 +7090,10 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        LibrarySelectionFileCount: {
+            /** Format: int64 */
+            files: number;
+        };
         LibrarySidecarCleanupRequest: {
             /** @description Optional explicit orphan paths; when omitted, scans the library for orphans. */
             paths?: string[] | null;
@@ -4446,6 +7120,22 @@ export interface components {
             name?: string | null;
             official?: boolean | null;
             type?: string | null;
+        };
+        /** @description A create/upsert body for a user link. */
+        LinkInput: {
+            access_token?: string | null;
+            enabled?: boolean | null;
+            remote_user_id?: string | null;
+            remote_username?: string | null;
+            /** Format: uuid */
+            user_id?: string | null;
+        };
+        /** @description A PATCH body for a user link: absent fields stay, `null` clears. */
+        LinkUpdateInput: {
+            access_token?: string | null;
+            enabled?: boolean | null;
+            remote_user_id?: string | null;
+            remote_username?: string | null;
         };
         /** @description One page of the listing, with figures over every match. */
         ListingPage: {
@@ -4585,6 +7275,42 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        /** @description A create or PATCH body for a media server config. Absent fields stay. */
+        MediaServerConfigInput: {
+            connection_settings?: Record<string, never> | null;
+            enabled?: boolean | null;
+            name?: string | null;
+            token?: string | null;
+            type?: string | null;
+            url?: string | null;
+        };
+        /** @description A media server config as the admin API shows it. */
+        MediaServerConfigView: {
+            connection_settings: unknown;
+            connections: unknown[];
+            /** Format: date-time */
+            connections_refreshed_at?: string | null;
+            enabled: boolean;
+            /** @description A UUID, or `runtime::media_server::<name>` for a declared server. */
+            id: string;
+            /** Format: date-time */
+            inserted_at?: string | null;
+            last_auth_error?: string | null;
+            /** Format: date-time */
+            last_auth_error_at?: string | null;
+            machine_identifier?: string | null;
+            name: string;
+            /** @description Declared in the environment or YAML (or synced from it): read-only. */
+            read_only: boolean;
+            server_access_token?: string | null;
+            token?: string | null;
+            type: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /** Format: uuid */
+            updated_by_id?: string | null;
+            url?: string | null;
+        };
         /**
          * @description Whether the scored media item is a movie or an episode.
          * @enum {string}
@@ -4664,6 +7390,38 @@ export interface components {
             current_password: string;
             password: string;
             password_confirmation: string;
+        };
+        /** @description Path-mapping CRUD request. */
+        PathMappingInput: {
+            local_prefix?: string | null;
+            remote_prefix?: string | null;
+        };
+        PathMappingListResponse: {
+            data: components["schemas"]["PathMappingView"][];
+        };
+        PathMappingResponse: {
+            data: components["schemas"]["PathMappingView"];
+        };
+        /** @description Stored path-mapping suggestion on a failed download. */
+        PathMappingSuggestion: {
+            local_prefix: string;
+            remote_prefix: string;
+        };
+        PathMappingSuggestionsResponse: {
+            data: string[];
+        };
+        /** @description A configured remote→local path rewrite. */
+        PathMappingView: {
+            id: string;
+            /** Format: date-time */
+            inserted_at?: string | null;
+            local_prefix: string;
+            remote_prefix: string;
+            runtime: boolean;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /** Format: uuid */
+            updated_by_id?: string | null;
         };
         /** @description Status of testing one regex pattern against a sample release title. */
         PatternMatchStatus: {
@@ -4789,6 +7547,18 @@ export interface components {
             groups: string[];
             presets: components["schemas"]["PresetCard"][];
         };
+        /** @description Preset import list definition (`Mydia.ImportLists.@presets`). */
+        PresetDefinition: {
+            description: string;
+            id: string;
+            media_type: components["schemas"]["ImportListMediaType"];
+            name: string;
+            type: string;
+        };
+        /** @description Preset definition paired with whether it is already configured. */
+        PresetView: components["schemas"]["PresetDefinition"] & {
+            configured: boolean;
+        };
         /** @description What a rule set would hold. */
         Preview: {
             /** Format: int64 */
@@ -4817,6 +7587,16 @@ export interface components {
          * @enum {string}
          */
         Provider: "tmdb" | "tvdb";
+        /** @description One media item returned by an import list provider. */
+        ProviderItem: {
+            media_type: string;
+            poster_path?: string | null;
+            title: string;
+            /** Format: int32 */
+            tmdb_id: number;
+            /** Format: int32 */
+            year?: number | null;
+        };
         PurgeOutcome: {
             label: string;
         };
@@ -4936,6 +7716,9 @@ export interface components {
             /** @description The viewer's id as recorded (not necessarily a user id). */
             user_id?: string | null;
         };
+        RefreshResponse: {
+            message: string;
+        };
         /** @description What a refusal's explanation needs; only the reason's own fields are set. */
         RefusalDetail: {
             /** @description `nothing_to_prune`: files left. */
@@ -4965,10 +7748,56 @@ export interface components {
             /** @description `unanalyzed`: files without a duration. */
             unanalyzed_count?: number | null;
         };
+        RejectDownloadRequest: {
+            failure_reason?: string | null;
+            /** Format: int64 */
+            ttl_days?: number | null;
+        };
         /** @description Input for [`RequestsService::reject_request`]. */
         RejectRequestInput: {
             admin_notes?: string | null;
             rejection_reason: string;
+        };
+        /** @description Request body for adding a blacklist row manually. */
+        ReleaseBlacklistInput: {
+            /** Format: date-time */
+            expires_at?: string | null;
+            failure_reason: string;
+            fallback_guid?: string | null;
+            guid: string;
+            indexer: string;
+            info_hash?: string | null;
+            title: string;
+            /** Format: int64 */
+            ttl_days?: number | null;
+        };
+        /** @description A release-blacklist row. */
+        ReleaseBlacklistView: {
+            /** Format: date-time */
+            expires_at?: string | null;
+            failure_reason: string;
+            fallback_guid?: string | null;
+            guid: string;
+            /** Format: uuid */
+            id: string;
+            indexer: string;
+            info_hash?: string | null;
+            /** Format: date-time */
+            inserted_at?: string | null;
+            title: string;
+        };
+        /** @description A remote account as the mapping picker offers it. */
+        RemoteAccountView: {
+            admin: boolean;
+            id: string;
+            /** @description `RemoteAccount.label/1`: the name, falling back to the id. */
+            label: string;
+            name?: string | null;
+        };
+        RemoveDownloadRequest: {
+            delete_files?: boolean | null;
+            /** @description `cancel`, `clear` or `reject`; defaults to `cancel`. */
+            kind?: string | null;
         };
         /**
          * @description Media types allowed on a media request (`MediaRequest.valid_media_types/0`).
@@ -5032,6 +7861,10 @@ export interface components {
              * @description Highest content age in years; `null` means no age limit.
              */
             max_content_age?: number | null;
+        };
+        RetryDownloadRequest: {
+            /** @description `import` or `regrab`; inferred when omitted. */
+            kind?: string | null;
         };
         /**
          * @description A user's role.
@@ -5127,6 +7960,15 @@ export interface components {
             vote_count?: number | null;
             /** Format: int32 */
             year?: number | null;
+        };
+        /** @description Extra release metadata. */
+        SearchResultMetadata: {
+            source_download_url?: string | null;
+        };
+        /** @description One tracker's copy of a merged release (`SearchResult.Source`). */
+        SearchResultSource: {
+            indexer: string;
+            info_url?: string | null;
         };
         /** @description One season in a show's season list (`SeasonInfo`). */
         SeasonInfo: {
@@ -5443,6 +8285,35 @@ export interface components {
             /** Format: int64 */
             swept: number;
         };
+        /** @description What an enqueued sync returned. */
+        SyncQueuedView: {
+            /** Format: int64 */
+            job_id: number;
+            queued: boolean;
+        };
+        /** @description A sync run as the admin API shows it. */
+        SyncRunView: {
+            /** @description Counters, e.g. `{"imported": 3, "exported": 1}`. */
+            counts: unknown;
+            direction?: string | null;
+            error?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            provider: string;
+            provider_instance_id: string;
+            skip_reason?: string | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            user_id?: string | null;
+        };
         /** @description Configured download clients and indexers; null until their slices exist. */
         SystemCounts: {
             /** Format: int64 */
@@ -5505,6 +8376,20 @@ export interface components {
             database: components["schemas"]["SystemDatabaseStatus"];
             system: components["schemas"]["SystemInfo"];
         };
+        /** @description Input for [`ImportListsService::test_connection`]. */
+        TestConnectionInput: {
+            config?: unknown;
+            list_url?: string | null;
+            media_type: components["schemas"]["ImportListMediaType"];
+            type: string;
+        };
+        /** @description Outcome of testing an import list connection. */
+        TestConnectionResult: {
+            error?: string | null;
+            item_count: number;
+            ok: boolean;
+            sample_items: components["schemas"]["ProviderItem"][];
+        };
         /** @description One subtitle track of a media file. */
         Track: {
             /** @description False for bitmap tracks. */
@@ -5528,6 +8413,48 @@ export interface components {
         /** @description `{"data": [...]}`. */
         TrackList: {
             data: components["schemas"]["Track"][];
+        };
+        TrackerRuleConfig: {
+            /** Format: int32 */
+            grab_limit?: number | null;
+            id: string;
+            /** Format: date-time */
+            inserted_at?: string | null;
+            private?: boolean | null;
+            /** Format: int32 */
+            query_limit?: number | null;
+            runtime: boolean;
+            /** Format: double */
+            seed_ratio?: number | null;
+            /** Format: int32 */
+            seed_time?: number | null;
+            tracker: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        TrackerRuleInput: {
+            /** Format: int32 */
+            grab_limit?: number | null;
+            private?: boolean | null;
+            /** Format: int32 */
+            query_limit?: number | null;
+            /** Format: double */
+            seed_ratio?: number | null;
+            /** Format: int32 */
+            seed_time?: number | null;
+            tracker?: string | null;
+        };
+        /** @description One tracker's terms for a release. */
+        TrackerTerms: {
+            /** Format: double */
+            download_volume_factor?: number | null;
+            /** Format: double */
+            minimum_ratio?: number | null;
+            /** Format: int64 */
+            minimum_seed_time?: number | null;
+            private?: boolean | null;
+            /** Format: double */
+            upload_volume_factor?: number | null;
         };
         /** @description One page of the trash. */
         TrashPage: {
@@ -5596,6 +8523,29 @@ export interface components {
             rules?: null | components["schemas"]["RulesForm"];
             visibility?: string | null;
         };
+        /** @description Input for [`ImportListsService::update_import_list`]. */
+        UpdateImportListInput: {
+            auto_add?: boolean | null;
+            config?: unknown;
+            enabled?: boolean | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /**
+             * @description When present (even empty), replaces `config["list_url"]` and triggers format validation.
+             *     When omitted, preserves the existing persisted `config["list_url"]`.
+             */
+            list_url?: string | null;
+            media_type?: null | components["schemas"]["ImportListMediaType"];
+            monitored?: boolean | null;
+            name?: string | null;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            /** Format: int32 */
+            sync_interval?: number | null;
+            /** Format: uuid */
+            target_collection_id?: string | null;
+            type?: string | null;
+        };
         UpdateSettingRequest: {
             /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
             value: string;
@@ -5621,6 +8571,23 @@ export interface components {
             };
             role: components["schemas"]["Role"];
             username?: string | null;
+        };
+        /** @description One user link as the admin API shows it. */
+        UserLinkView: {
+            access_token?: string | null;
+            enabled: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            media_server_config_id: string;
+            remote_user_id?: string | null;
+            remote_username?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: uuid */
+            user_id: string;
         };
         /** @description Request counts for a single user (`pending`, `approved`, `rejected`, `total`). */
         UserRequestStats: {
@@ -5715,6 +8682,23 @@ export interface components {
             tunnel_status: string;
             /** @description Normalized VPN protocol (`"openvpn"` or `"wireguard"`), if configured. */
             vpn_type?: string | null;
+        };
+        /** @description Watched-sync status for one server. */
+        WatchSyncStatusView: {
+            config_id: string;
+            /** @description `import`, `export` or `bidirectional`. */
+            direction: string;
+            enabled: boolean;
+            health: components["schemas"]["HealthView"];
+            /** Format: date-time */
+            last_mapping_refresh_at?: string | null;
+            last_run?: null | components["schemas"]["SyncRunView"];
+            /** Format: date-time */
+            last_synced_at?: string | null;
+            link_count: number;
+            provider: string;
+            seeded: boolean;
+            sync_watched: boolean;
         };
         /** @description Aggregate job counts for one worker. */
         WorkerCountsView: {
@@ -7874,6 +10858,1023 @@ export interface operations {
             };
         };
     };
+    downloads_list_downloads: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `all` (default), `active`, `completed`, `imported`, `failed`,
+                 *     `unresolved_files`.
+                 */
+                filter?: string;
+                /** @description Alias for `filter`. */
+                status?: string;
+                media_item_id?: string;
+                episode_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Downloads with live status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadListResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid filter or id */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_clear_completed: {
+        parameters: {
+            query?: {
+                delete_files?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearCompletedRequest"];
+            };
+        };
+        responses: {
+            /** @description Cleared count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearCompletedResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_clients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Download clients with health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientListResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_create_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid configuration */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_refresh_clients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refresh initiated */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_show_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Download client */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Download client not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_delete_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download client not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Runtime-configured client is read-only */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_update_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download client not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Name already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid configuration */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_test_client: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download client id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Health result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Download client not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_history: {
+        parameters: {
+            query?: {
+                filter?: string;
+                media_item_id?: string;
+                episode_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Download history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadListResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_path_mappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Path mappings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMappingListResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_create_path_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathMappingInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMappingResponse"];
+                };
+            };
+            /** @description Remote prefix already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid mapping */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_path_mapping_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggested remote prefixes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMappingSuggestionsResponse"];
+                };
+            };
+        };
+    };
+    downloads_show_path_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Path mapping id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Path mapping */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMappingResponse"];
+                };
+            };
+            /** @description Path mapping not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_delete_path_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Path mapping id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Path mapping not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Runtime-configured mapping is read-only */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_update_path_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Path mapping id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PathMappingInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PathMappingResponse"];
+                };
+            };
+            /** @description Path mapping not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Remote prefix already taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid or runtime-configured mapping */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_list_blacklist: {
+        parameters: {
+            query?: {
+                failure_reason?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blacklist rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlacklistListResponse"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_create_blacklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseBlacklistInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlacklistResponse"];
+                };
+            };
+            /** @description Invalid row */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_cleanup_blacklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rows deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleanupResponse"];
+                };
+            };
+        };
+    };
+    downloads_delete_blacklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Blacklist row id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Blacklist row not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_block_forever_blacklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Blacklist row id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Blocked forever */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlacklistResponse"];
+                };
+            };
+            /** @description Blacklist row not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_show_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Download */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_dismiss_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_cancel_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download client unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_pause_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download client unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_reject_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectDownloadRequest"];
+            };
+        };
+        responses: {
+            /** @description Rejected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_remove_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveDownloadRequest"];
+            };
+        };
+        responses: {
+            /** @description Removal requested */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Removal already in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_resume_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Download client unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_retry_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryDownloadRequest"];
+            };
+        };
+        responses: {
+            /** @description Retried */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already imported */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid retry kind */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloads_retry_removal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removal requested */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadResponse"];
+                };
+            };
+            /** @description Download not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     http_events: {
         parameters: {
             query?: {
@@ -8190,6 +12191,1765 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    import_lists_list_lists: {
+        parameters: {
+            query?: {
+                /** @description `true` or `false`. */
+                enabled?: boolean;
+                /** @description `movie` or `tv_show`. */
+                media_type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import lists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_create_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateImportListInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A preset list already exists for this media type */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_list_presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetView"][];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_create_from_preset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Preset id */
+                preset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["CreateFromPresetInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such preset */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The preset is already configured */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_sync_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sync requests enqueued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListSyncAllResult"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_test_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description The outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestConnectionResult"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_get_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_delete_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_update_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateImportListInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A preset list already exists for this media type */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_list_items: {
+        parameters: {
+            query?: {
+                /** @description `all` (default), `to_add`, `pending`, `in_library` or `failed`. */
+                status?: string;
+                /** @description Rows to return. */
+                limit?: number;
+                /** @description Rows to skip (default 0). */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListItemView"][];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_add_pending_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Add results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddPendingStats"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_count_items: {
+        parameters: {
+            query?: {
+                /** @description `all` (default), `to_add`, `pending`, `in_library` or `failed`. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListItemCount"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_get_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+                /** @description Import list item id */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListItemView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such list item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_add_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+                /** @description Import list item id */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Added (or linked) item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListItemView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such list item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Metadata fetch or library creation failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_ignore_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+                /** @description Import list item id */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ignored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListItemView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such list item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_reset_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+                /** @description Import list item id */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListItemView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such list item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_sync_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sync enqueued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListJobEnqueued"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_test_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestConnectionResult"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    import_lists_toggle_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import list id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Toggled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportListView"];
+                };
+            };
+            /** @description Not an admin, or import lists disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such import list */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_list_indexers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Indexers with health and rate limit status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerListResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_create_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Created indexer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerConfig"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_list_definitions: {
+        parameters: {
+            query?: {
+                type?: string;
+                language?: string;
+                enabled?: boolean;
+                in_library?: boolean;
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Definitions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_get_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_add_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Added definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_configure_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerConfigureRequest"];
+            };
+        };
+        responses: {
+            /** @description Configured definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_disable_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disabled definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_enable_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Not in library */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_definition_flaresolverr: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerDefinitionFlaresolverrRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_remove_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed definition */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannDefinition"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_test_definition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerCardigannTestResult"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_definitions_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Definition counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_sync_definitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sync stats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerDefinitionSyncStats"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_list_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Torznab categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_list_prowlarr_indexers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer config id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prowlarr indexers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerProwlarrIndexer"][];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_refresh_indexers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refresh initiated */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerMessageResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_search: {
+        parameters: {
+            query?: {
+                q?: string;
+                min_seeders?: number;
+                max_results?: number;
+                categories?: string;
+                library_type?: string;
+                indexer_ids?: string;
+                deduplicate?: boolean;
+                deadline_ms?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerSearchAllResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_search_failures: {
+        parameters: {
+            query: {
+                indexer_id: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent failure rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_search_stats: {
+        parameters: {
+            query?: {
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search stats per indexer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_list_tracker_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tracker rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerRuleConfig"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_create_tracker_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Created tracker rule */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerRuleConfig"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_get_tracker_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tracker rule id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tracker rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerRuleConfig"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_delete_tracker_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tracker rule id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_update_tracker_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Tracker rule id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Updated tracker rule */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackerRuleConfig"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_list_trackers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tracker rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerTrackerRow"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    indexers_get_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id or runtime id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Indexer with health and rate limit status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerDetailResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Indexer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_delete_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Indexer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_update_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Updated indexer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerConfig"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Indexer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_reset_indexer_failures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Failure counter reset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerMessageResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Indexer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_test_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test result with health status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Indexer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
             };
         };
     };
@@ -8542,6 +14302,1163 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_import_candidates: {
+        parameters: {
+            query?: {
+                library_path_id?: string;
+                /** @description `pending` (default), `queued`, `ignored`/`dismissed` or `all`. */
+                status?: string;
+                /**
+                 * @description `all` (default), `ready`, `needs_attention`, `no_match`, or the status
+                 *     shorthands `queued` / `ignored`.
+                 */
+                band?: string;
+                q?: string;
+                anchor_key?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of review candidates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCandidatePage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_queue_apply_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidateBulkSelection"];
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryQueueApplyResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_queue_apply_all_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryImportLibraryPathBody"];
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryQueueApplyResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_import_band_counts: {
+        parameters: {
+            query?: {
+                library_path_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Band counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBandCounts"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_cancel_queued_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidateBulkSelection"];
+            };
+        };
+        responses: {
+            /** @description Returned to review */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryQueueCancelResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_queue_delete_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidateBulkSelection"];
+            };
+        };
+        responses: {
+            /** @description Deletion queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryQueueDeleteResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not delete media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Selection file count changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_count_delete_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidateBulkSelection"];
+            };
+        };
+        responses: {
+            /** @description File count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySelectionFileCount"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not delete media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_dismiss_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidateBulkSelection"];
+            };
+        };
+        responses: {
+            /** @description Dismissed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportUpdated"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_queue_rematch_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidateBulkSelection"];
+            };
+        };
+        responses: {
+            /** @description Re-match queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryQueueRematchResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_restore_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidateBulkSelection"];
+            };
+        };
+        responses: {
+            /** @description Restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportUpdated"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_import_candidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import candidate id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The candidate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportCandidate"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such candidate */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_delete_import_candidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import candidate id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued for deletion */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportCandidate"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not delete media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such pending candidate */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_update_import_candidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import candidate id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCandidatePatch"];
+            };
+        };
+        responses: {
+            /** @description The candidate, changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportCandidate"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such candidate */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_update_import_candidate_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import candidate id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryImportEpisodeUpdate"];
+            };
+        };
+        responses: {
+            /** @description The candidate, changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportCandidate"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such candidate */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_clear_import_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryImportClearRequest"];
+            };
+        };
+        responses: {
+            /** @description Cleared */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportClearResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path has an active import run */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_import_group: {
+        parameters: {
+            query: {
+                library_path_id: string;
+                status?: string;
+                band?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Group anchor key */
+                anchor_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportCandidateGroup"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That group is no longer available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_create_import_local_show: {
+        parameters: {
+            query: {
+                library_path_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Group anchor key */
+                anchor_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLocalShowResult"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That group is no longer available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That show was already created from this folder. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_change_import_group_match: {
+        parameters: {
+            query: {
+                library_path_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Group anchor key */
+                anchor_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryGroupMatchInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportUpdated"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That group is no longer available. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid match */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_import_group_members: {
+        parameters: {
+            query: {
+                library_path_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Group anchor key */
+                anchor_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportMembers"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_import_library_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts by library */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportLibraryCounts"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_count_pending_import_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportPendingCount"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_import_runs: {
+        parameters: {
+            query?: {
+                library_path_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportRun"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_start_import_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryImportStartRequest"];
+            };
+        };
+        responses: {
+            /** @description Started */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportRun"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library path */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description That library already has an active import run */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library type cannot be imported */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_active_import_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportRun"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_last_import_run: {
+        parameters: {
+            query: {
+                library_path_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last run, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["LibraryImportRun"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_import_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import run id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportRun"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_stop_import_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import run id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stop requested */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryImportRun"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not import media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The run is not running */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9500,6 +16417,741 @@ export interface operations {
             };
             /** @description The bytes could not be moved back */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_list_configs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media server configs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaServerConfigView"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_create_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaServerConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaServerConfigView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid config */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_test_new_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description Connection test result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid or unsupported config */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_get_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The config */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaServerConfigView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_delete_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin or runtime-configured */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_update_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaServerConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaServerConfigView"];
+                };
+            };
+            /** @description Not an admin or runtime-configured */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid config */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_list_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remote accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteAccountView"][];
+                };
+            };
+            /** @description Not an admin or runtime-configured */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported provider */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_list_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserLinkView"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_create_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkInput"];
+            };
+        };
+        responses: {
+            /** @description Saved link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserLinkView"];
+                };
+            };
+            /** @description Not an admin or runtime-configured */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account already mapped */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid link */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_delete_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+                /** @description User link id */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_update_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+                /** @description User link id */
+                link_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Updated link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserLinkView"];
+                };
+            };
+            /** @description Not an admin or runtime-configured */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Account already mapped */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_apply_mapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyMappingInput"];
+            };
+        };
+        responses: {
+            /** @description Saved links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserLinkView"][];
+                };
+            };
+            /** @description Not an admin or runtime-configured */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate user or account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unsupported provider */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_sync_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncQueuedView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_config_sync_runs: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sync runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncRunView"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_test_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection test result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_watch_sync_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Watch sync status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchSyncStatusView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_trigger_watch_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media server id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncQueuedView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such media server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_health_map: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Health by config id */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["HealthView"];
+                    };
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_servers_list_sync_runs: {
+        parameters: {
+            query?: {
+                provider?: string;
+                provider_instance_id?: string;
+                user_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sync runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncRunView"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
