@@ -11,16 +11,20 @@ use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_jobs::{JobState, Jobs, JobsError, Unique, UniqueStates, WorkerDef};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, IntoActiveModel as _,
-    QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
+    ActiveModelTrait as _, ColumnTrait as _, Condition, ConnectionTrait as _, EntityTrait as _,
+    IntoActiveModel as _, PaginatorTrait as _, QueryFilter as _, QueryOrder as _, QuerySelect as _,
+    Set,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::ingest::{IngestOutcome, IngestPolicy, PromotionError, candidate_match_result};
 use super::runs::{ImportCandidatesChanged, importable_type, require_editor};
 use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
+use crate::hooks::CandidateMatchOutcome;
+use crate::scan::walk;
 use crate::search::escape_like;
 use crate::{Library, LibraryError};
 
@@ -1732,5 +1736,865 @@ impl Library {
                 Ok(id)
             }
         }
+    }
+}
+
+/// One group's member candidates plus the undismissed member total.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(as = LibraryImportMembers)]
+pub struct ImportMembers {
+    pub candidates: Vec<ImportCandidateView>,
+    pub total: u64,
+}
+
+/// Pending group counts for one importable library path.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(as = LibraryImportLibraryCount)]
+pub struct LibraryImportCount {
+    pub library_path_id: Uuid,
+    pub path: String,
+    pub library_type: String,
+    pub pending: u64,
+    pub ready: u64,
+    pub needs_attention: u64,
+    pub no_match: u64,
+    pub queued: u64,
+    pub ignored: u64,
+}
+
+/// The import picker's per-library counts and total pending groups.
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+#[schema(as = LibraryImportLibraryCounts)]
+pub struct LibraryImportCounts {
+    pub pending: u64,
+    pub libraries: Vec<LibraryImportCount>,
+}
+
+/// Stats from `drain_accepted/1`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryDrainAcceptedStats)]
+pub struct DrainAcceptedStats {
+    pub promoted: u64,
+    pub failed: u64,
+    pub remaining: u64,
+}
+
+/// Stats from `drain_delete/1`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryDrainDeleteStats)]
+pub struct DrainDeleteStats {
+    pub deleted: u64,
+    pub failed: u64,
+    pub skipped: u64,
+}
+
+/// Stats from `drain_rematch/1`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryDrainRematchStats)]
+pub struct DrainRematchStats {
+    pub files: u64,
+    pub failures: u64,
+    pub remaining: u64,
+}
+
+const AGENT_PAGE_SIZE: usize = 25;
+const DELETE_PAGE_SIZE: usize = 250;
+const REMATCH_PAGE_SIZE: usize = 250;
+const MEMBER_DISPLAY_LIMIT: usize = 200;
+
+fn parse_episode_int(value: Option<&Value>) -> Option<i32> {
+    match value {
+        Some(Value::Number(n)) => n.as_i64().and_then(|v| i32::try_from(v).ok()),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                trimmed.parse::<i32>().ok()
+            }
+        }
+        _ => None,
+    }
+}
+
+impl Library {
+    /// `ImportCandidates.get_group/3`: one group's aggregate row.
+    pub async fn get_import_group(
+        &self,
+        p: &Principal,
+        library_path_id: Uuid,
+        anchor_key: &str,
+        status: CandidateStatus,
+        band: ReviewBand,
+        q: Option<&str>,
+    ) -> Result<Option<ImportCandidateGroupView>, LibraryError> {
+        require_editor(p)?;
+        let mut query = import_candidates::Entity::find()
+            .filter(filter_status_cond(status))
+            .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+            .filter(import_candidates::Column::AnchorKey.eq(anchor_key));
+        query = apply_q_filter(query, q);
+        let rows = query
+            .order_by_asc(import_candidates::Column::RelativePath)
+            .order_by_asc(import_candidates::Column::Id)
+            .all(self.db.conn())
+            .await?;
+        Ok(build_groups(&rows, status)
+            .into_iter()
+            .find(|g| g.anchor_key == anchor_key && (band == ReviewBand::All || g.band == band)))
+    }
+
+    /// `ImportCandidates.members/2` (display-limited) plus `member_count/2`.
+    pub async fn list_import_members(
+        &self,
+        p: &Principal,
+        library_path_id: Uuid,
+        anchor_key: &str,
+    ) -> Result<ImportMembers, LibraryError> {
+        require_editor(p)?;
+        let rows = import_candidates::Entity::find()
+            .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+            .filter(import_candidates::Column::AnchorKey.eq(anchor_key))
+            .filter(import_candidates::Column::DismissedAt.is_null())
+            .order_by_asc(import_candidates::Column::RelativePath)
+            .all(self.db.conn())
+            .await?;
+        let total = u64::try_from(rows.len()).unwrap_or(u64::MAX);
+        let candidates = rows
+            .into_iter()
+            .take(MEMBER_DISPLAY_LIMIT)
+            .map(ImportCandidateView::from)
+            .collect();
+        Ok(ImportMembers { candidates, total })
+    }
+
+    /// `ImportCandidates.update_member_episode/3`: sets one candidate's
+    /// season and episode numbers from loose input (strings or numbers).
+    pub async fn update_candidate_episode(
+        &self,
+        p: &Principal,
+        candidate_id: Uuid,
+        season: Option<&Value>,
+        episode: Option<&Value>,
+    ) -> Result<ImportCandidateView, LibraryError> {
+        require_editor(p)?;
+        let parsed_season = parse_episode_int(season);
+        let parsed_episode = parse_episode_int(episode);
+        let episodes: Vec<i32> = parsed_episode.into_iter().collect();
+        let now = UtcSeconds::new(self.clock.now());
+        let updated = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let Some(row) = import_candidates::Entity::find_by_id(DbUuid(candidate_id))
+                        .one(txn)
+                        .await?
+                    else {
+                        return Ok(None);
+                    };
+                    let mut parsed = parse_parsed_info(row.parsed_info.as_deref());
+                    parsed.insert("season".into(), json!(parsed_season));
+                    parsed.insert("episodes".into(), json!(episodes));
+                    let serialized = serde_json::to_string(&Value::Object(parsed))
+                        .unwrap_or_else(|_| "{}".to_owned());
+                    let mut am = row.into_active_model();
+                    am.parsed_info = Set(Some(serialized));
+                    am.updated_at = Set(now);
+                    Ok(Some(am.update(txn).await?))
+                })
+            })
+            .await?
+            .ok_or(LibraryError::NotFound)?;
+        self.events.publish(ImportCandidatesChanged {
+            library_path_id: updated.library_path_id.0,
+        });
+        Ok(ImportCandidateView::from(updated))
+    }
+
+    /// `ImportCandidates.Deletion.count_files/1`: how many files a queued
+    /// delete of `sel` would mark right now.
+    pub async fn count_selected_candidate_files(
+        &self,
+        p: &Principal,
+        sel: &BulkSelection,
+    ) -> Result<u64, LibraryError> {
+        require_editor(p)?;
+        let rows = self
+            .resolve_selection(sel, CandidateStatus::Pending)
+            .await?;
+        Ok(u64::try_from(
+            rows.iter()
+                .filter(|r| r.dismissed_at.is_none() && r.queued_op.is_none())
+                .count(),
+        )
+        .unwrap_or(u64::MAX))
+    }
+
+    /// Pending group counts per importable library path (`refresh_counts/1`).
+    pub async fn import_library_counts(
+        &self,
+        p: &Principal,
+    ) -> Result<LibraryImportCounts, LibraryError> {
+        require_editor(p)?;
+        let mut libraries = Vec::new();
+        let mut pending = 0u64;
+        if let Some(paths) = &self.paths {
+            let all = paths.list().await.map_err(LibraryError::LibraryPaths)?;
+            for lp in all {
+                if !importable_type(&lp.r#type) {
+                    continue;
+                }
+                let Ok(id) = Uuid::parse_str(&lp.id) else {
+                    continue;
+                };
+                let counts = self.band_counts(Some(id)).await?;
+                pending += counts.total;
+                libraries.push(LibraryImportCount {
+                    library_path_id: id,
+                    path: lp.path,
+                    library_type: lp.r#type,
+                    pending: counts.total,
+                    ready: counts.ready,
+                    needs_attention: counts.needs_attention,
+                    no_match: counts.no_match,
+                    queued: counts.queued,
+                    ignored: counts.ignored,
+                });
+            }
+        }
+        Ok(LibraryImportCounts { pending, libraries })
+    }
+
+    async fn queued_anchor_members(
+        &self,
+        library_path_id: Uuid,
+        anchor_key: &str,
+        op: &str,
+    ) -> Result<Vec<import_candidates::Model>, LibraryError> {
+        Ok(import_candidates::Entity::find()
+            .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+            .filter(import_candidates::Column::AnchorKey.eq(anchor_key))
+            .filter(import_candidates::Column::DismissedAt.is_null())
+            .filter(import_candidates::Column::QueuedOp.eq(op))
+            .order_by_asc(import_candidates::Column::RelativePath)
+            .all(self.db.conn())
+            .await?)
+    }
+
+    async fn queued_anchor_keys(
+        &self,
+        library_path_id: Uuid,
+        op: &str,
+        limit: usize,
+        after: Option<&str>,
+    ) -> Result<Vec<String>, LibraryError> {
+        let mut q = import_candidates::Entity::find()
+            .select_only()
+            .column(import_candidates::Column::AnchorKey)
+            .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+            .filter(import_candidates::Column::DismissedAt.is_null())
+            .filter(import_candidates::Column::QueuedOp.eq(op));
+        if let Some(after) = after {
+            q = q.filter(import_candidates::Column::AnchorKey.gt(after));
+        }
+        let rows: Vec<(String,)> = q
+            .distinct()
+            .order_by_asc(import_candidates::Column::AnchorKey)
+            .limit(u64::try_from(limit).unwrap_or(u64::MAX))
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        Ok(rows.into_iter().map(|(k,)| k).collect())
+    }
+
+    async fn queued_row_count(&self, library_path_id: Uuid, op: &str) -> Result<u64, LibraryError> {
+        Ok(import_candidates::Entity::find()
+            .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+            .filter(import_candidates::Column::QueuedOp.eq(op))
+            .filter(import_candidates::Column::DismissedAt.is_null())
+            .count(self.db.conn())
+            .await?)
+    }
+
+    async fn clear_queue_marker(
+        &self,
+        library_path_id: Uuid,
+        anchor_key: &str,
+        op: &str,
+        error: &str,
+        queued_at_max: Option<UtcSeconds>,
+    ) -> Result<u64, LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let error = error.to_owned();
+        let anchor_owned = anchor_key.to_owned();
+        let op_owned = op.to_owned();
+        let updated = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut q = import_candidates::Entity::update_many()
+                        .col_expr(
+                            import_candidates::Column::QueuedOp,
+                            Expr::value(Option::<String>::None),
+                        )
+                        .col_expr(
+                            import_candidates::Column::QueuedAt,
+                            Expr::value(Option::<UtcSeconds>::None),
+                        )
+                        .col_expr(
+                            import_candidates::Column::QueueError,
+                            Expr::value(Some(error)),
+                        )
+                        .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                        .filter(
+                            import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)),
+                        )
+                        .filter(import_candidates::Column::DismissedAt.is_null())
+                        .filter(import_candidates::Column::QueuedOp.eq(op_owned))
+                        .filter(import_candidates::Column::AnchorKey.eq(anchor_owned));
+                    if let Some(max) = queued_at_max {
+                        q = q.filter(import_candidates::Column::QueuedAt.lte(max));
+                    }
+                    Ok(q.exec(txn).await?.rows_affected)
+                })
+            })
+            .await?;
+        Ok(updated)
+    }
+
+    async fn record_queue_failure_reason(
+        &self,
+        library_path_id: Uuid,
+        anchor_key: &str,
+        reason: &PromotionError,
+    ) -> Result<Option<UtcSeconds>, LibraryError> {
+        let rows: Vec<Option<UtcSeconds>> = import_candidates::Entity::find()
+            .select_only()
+            .column(import_candidates::Column::QueuedAt)
+            .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+            .filter(import_candidates::Column::AnchorKey.eq(anchor_key))
+            .filter(import_candidates::Column::DismissedAt.is_null())
+            .filter(import_candidates::Column::QueuedOp.eq("accept"))
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        let max = rows.into_iter().flatten().max();
+        let _ = reason;
+        Ok(max)
+    }
+
+    async fn record_file_queue_errors(
+        &self,
+        entries: &[(Uuid, PromotionError)],
+        members: &[import_candidates::Model],
+    ) -> Result<(), LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        for (id, reason) in entries {
+            let Some(candidate) = members.iter().find(|c| c.id.0 == *id) else {
+                continue;
+            };
+            let message = reason.queue_file_message(candidate);
+            import_candidates::Entity::update_many()
+                .col_expr(
+                    import_candidates::Column::QueueError,
+                    Expr::value(Some(message)),
+                )
+                .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                .filter(import_candidates::Column::Id.eq(DbUuid(*id)))
+                .filter(import_candidates::Column::QueuedOp.is_null())
+                .exec(self.db.conn())
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// `ImportCandidates.AcceptQueue.drain_accepted/2`.
+    #[allow(clippy::too_many_lines, reason = "one drain loop port")]
+    pub async fn drain_accepted_candidates(
+        &self,
+        library_path_id: Uuid,
+        allow_episode_creation: bool,
+        final_attempt: bool,
+    ) -> Result<DrainAcceptedStats, LibraryError> {
+        let mut promoted = 0u64;
+        let mut failed = 0u64;
+        let mut reasons: BTreeMap<String, (PromotionError, Option<UtcSeconds>)> = BTreeMap::new();
+        let mut remaining_before = self.queued_row_count(library_path_id, "accept").await?;
+
+        loop {
+            let mut after: Option<String> = None;
+            loop {
+                let keys = self
+                    .queued_anchor_keys(
+                        library_path_id,
+                        "accept",
+                        AGENT_PAGE_SIZE,
+                        after.as_deref(),
+                    )
+                    .await?;
+                let Some(last) = keys.last().cloned() else {
+                    break;
+                };
+                after = Some(last);
+                for anchor_key in keys {
+                    let members = self
+                        .queued_anchor_members(library_path_id, &anchor_key, "accept")
+                        .await?;
+                    if members.is_empty() {
+                        failed += 1;
+                        continue;
+                    }
+                    let provider_ids: HashSet<&str> = members
+                        .iter()
+                        .filter_map(|c| c.provider_id.as_deref())
+                        .collect();
+                    let max_provider_type = members
+                        .iter()
+                        .filter_map(|c| c.provider_type.as_deref())
+                        .max();
+                    let outcome = if provider_ids.is_empty() {
+                        Err(PromotionError::NoMatch)
+                    } else if provider_ids.len() != 1 {
+                        Err(PromotionError::ConflictingProviders)
+                    } else if max_provider_type == Some("local") {
+                        Err(PromotionError::LocalShow)
+                    } else {
+                        let match_result = candidate_match_result(&members[0]);
+                        let result = self
+                            .promote_group(&members, Some(match_result), allow_episode_creation)
+                            .await;
+                        match result {
+                            Ok(_) => Ok(()),
+                            Err(error) => Err(error),
+                        }
+                    };
+                    match outcome {
+                        Ok(()) => {
+                            promoted += 1;
+                        }
+                        Err(reason) => {
+                            failed += 1;
+                            if reason.is_terminal_accept_error() {
+                                self.clear_queue_marker(
+                                    library_path_id,
+                                    &anchor_key,
+                                    "accept",
+                                    &reason.queue_message(),
+                                    None,
+                                )
+                                .await?;
+                                if let PromotionError::NoFileImported(entries) = &reason {
+                                    self.record_file_queue_errors(entries, &members).await?;
+                                }
+                            } else {
+                                tracing::warn!(
+                                    library_path_id = %library_path_id,
+                                    anchor_key = %anchor_key,
+                                    reason = %reason,
+                                    "A queued import group did not promote, leaving it queued for retry"
+                                );
+                                let attempted_at = self
+                                    .record_queue_failure_reason(
+                                        library_path_id,
+                                        &anchor_key,
+                                        &reason,
+                                    )
+                                    .await?;
+                                reasons.insert(anchor_key, (reason, attempted_at));
+                            }
+                        }
+                    }
+                }
+                self.events
+                    .publish(ImportCandidatesChanged { library_path_id });
+            }
+            let remaining = self.queued_row_count(library_path_id, "accept").await?;
+            if remaining == 0 {
+                self.events
+                    .publish(ImportCandidatesChanged { library_path_id });
+                return Ok(DrainAcceptedStats {
+                    promoted,
+                    failed,
+                    remaining: 0,
+                });
+            }
+            if remaining < remaining_before {
+                remaining_before = remaining;
+                continue;
+            }
+            if final_attempt {
+                tracing::warn!(
+                    library_path_id = %library_path_id,
+                    anchor_count = reasons.len(),
+                    "Import retries exhausted, returning queued groups to review"
+                );
+                for (anchor_key, (reason, attempted_at)) in &reasons {
+                    let message = reason.retry_exhausted_message();
+                    self.clear_queue_marker(
+                        library_path_id,
+                        anchor_key,
+                        "accept",
+                        &message,
+                        *attempted_at,
+                    )
+                    .await?;
+                }
+                let remaining = self.queued_row_count(library_path_id, "accept").await?;
+                self.events
+                    .publish(ImportCandidatesChanged { library_path_id });
+                return Ok(DrainAcceptedStats {
+                    promoted,
+                    failed,
+                    remaining,
+                });
+            }
+            self.events
+                .publish(ImportCandidatesChanged { library_path_id });
+            return Ok(DrainAcceptedStats {
+                promoted,
+                failed,
+                remaining,
+            });
+        }
+    }
+
+    fn delete_error_message(reason: DeleteFailure) -> String {
+        match reason {
+            DeleteFailure::PathNotResolved => {
+                "Could not delete from disk: the library path could not be resolved.".to_owned()
+            }
+            DeleteFailure::Storage(message) => format!("Could not delete: {message}."),
+            DeleteFailure::Io(error) => {
+                let detail = match error.kind() {
+                    std::io::ErrorKind::NotFound => "no such file or directory".to_owned(),
+                    std::io::ErrorKind::PermissionDenied => "permission denied".to_owned(),
+                    _ => error.to_string(),
+                };
+                format!("Could not delete from disk: {detail}.")
+            }
+        }
+    }
+
+    async fn restore_failed_delete_candidate(
+        &self,
+        candidate: &import_candidates::Model,
+        message: &str,
+    ) -> Result<(), LibraryError> {
+        let now = UtcSeconds::new(self.clock.now());
+        let existing = import_candidates::Entity::find()
+            .filter(import_candidates::Column::LibraryPathId.eq(candidate.library_path_id))
+            .filter(import_candidates::Column::RelativePath.eq(&candidate.relative_path))
+            .one(self.db.conn())
+            .await?;
+        if let Some(row) = existing {
+            let mut am = row.into_active_model();
+            am.queued_op = Set(None);
+            am.queued_at = Set(None);
+            am.queue_error = Set(Some(message.to_owned()));
+            am.updated_at = Set(now);
+            if let Err(error) = am.update(self.db.conn()).await {
+                tracing::error!(candidate_id = %candidate.id.0, %error, "Could not restore an import candidate whose file failed to delete");
+            }
+            return Ok(());
+        }
+        let mut row = candidate.clone();
+        row.queued_op = None;
+        row.queued_at = None;
+        row.queue_error = Some(message.to_owned());
+        row.updated_at = now;
+        let am: import_candidates::ActiveModel = row.into();
+        if let Err(error) = am.insert(self.db.conn()).await {
+            tracing::error!(candidate_id = %candidate.id.0, %error, "Could not restore an import candidate whose file failed to delete");
+        }
+        Ok(())
+    }
+
+    async fn library_owns_path(
+        &self,
+        path: &str,
+        roots: &[(Uuid, String)],
+    ) -> Result<bool, LibraryError> {
+        let path_norm = normalize_fs_path(path);
+        for (lp_id, root) in roots {
+            let root_norm = normalize_fs_path(root);
+            let prefix = if root_norm.ends_with('/') {
+                root_norm.clone()
+            } else {
+                format!("{root_norm}/")
+            };
+            let Some(rel) = path_norm.strip_prefix(&prefix) else {
+                continue;
+            };
+            if media_files::Entity::find()
+                .filter(media_files::Column::LibraryPathId.eq(DbUuid(*lp_id)))
+                .filter(media_files::Column::RelativePath.eq(rel))
+                .limit(1)
+                .one(self.db.conn())
+                .await?
+                .is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// `ImportCandidates.Deletion.drain_delete/2`.
+    #[allow(clippy::too_many_lines, reason = "one drain loop port")]
+    pub async fn drain_delete_candidates(
+        &self,
+        library_path_id: Uuid,
+    ) -> Result<DrainDeleteStats, LibraryError> {
+        let mut stats = DrainDeleteStats::default();
+        let roots: Vec<(Uuid, String)> = match &self.paths {
+            Some(paths) => paths
+                .all_roots()
+                .await
+                .map_err(LibraryError::LibraryPaths)?,
+            None => Vec::new(),
+        };
+        loop {
+            let rows = import_candidates::Entity::find()
+                .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+                .filter(import_candidates::Column::DismissedAt.is_null())
+                .filter(import_candidates::Column::QueuedOp.eq("delete"))
+                .order_by_asc(import_candidates::Column::Id)
+                .limit(DELETE_PAGE_SIZE as u64)
+                .all(self.db.conn())
+                .await?;
+            if rows.is_empty() {
+                break;
+            }
+            for candidate in rows {
+                let Some(root) = roots
+                    .iter()
+                    .find(|(id, _)| *id == candidate.library_path_id.0)
+                    .map(|(_, r)| r.clone())
+                else {
+                    let message = Self::delete_error_message(DeleteFailure::PathNotResolved);
+                    self.restore_failed_delete_candidate_for_failure(&candidate, &message)
+                        .await?;
+                    stats.failed += 1;
+                    continue;
+                };
+                let is_s3 = root.starts_with("s3://");
+                let path = if is_s3 {
+                    format!(
+                        "{}/{}",
+                        root.trim_end_matches('/'),
+                        candidate.relative_path.trim_start_matches('/')
+                    )
+                } else {
+                    normalize_fs_path(&walk::absolute(&root, &candidate.relative_path))
+                };
+                // Claim the row and check whether another library owns the path.
+                let lp = candidate.library_path_id;
+                let id = candidate.id;
+                let owned_hint = if is_s3 {
+                    false
+                } else {
+                    self.library_owns_path(&path, &roots).await?
+                };
+                let claimed = self
+                    .db
+                    .write_txn(move |txn| {
+                        Box::pin(async move {
+                            if txn.get_database_backend() == sea_orm::DbBackend::Postgres {
+                                txn.execute_unprepared(&format!(
+                                    "SELECT id FROM library_paths WHERE id = '{}' FOR UPDATE",
+                                    lp.0
+                                ))
+                                .await?;
+                            }
+                            let deleted = import_candidates::Entity::delete_many()
+                                .filter(import_candidates::Column::Id.eq(id))
+                                .filter(import_candidates::Column::QueuedOp.eq("delete"))
+                                .exec(txn)
+                                .await?
+                                .rows_affected;
+                            if deleted == 0 {
+                                return Ok::<u8, DbError>(0);
+                            }
+                            if owned_hint {
+                                return Ok(1);
+                            }
+                            Ok(2)
+                        })
+                    })
+                    .await?;
+                match claimed {
+                    0 | 1 => {
+                        stats.skipped += 1;
+                        continue;
+                    }
+                    _ => {}
+                }
+                let failure = if is_s3 {
+                    match self.storage().source(&root, &candidate.relative_path).await {
+                        Ok(source) => source
+                            .delete()
+                            .await
+                            .err()
+                            .map(|e| DeleteFailure::Storage(e.message)),
+                        Err(e) => Some(DeleteFailure::Storage(e.message)),
+                    }
+                } else {
+                    match tokio::fs::remove_file(&path).await {
+                        Ok(()) => None,
+                        Err(error) => Some(DeleteFailure::Io(error)),
+                    }
+                };
+                match failure {
+                    None => stats.deleted += 1,
+                    Some(failure) => {
+                        let message = Self::delete_error_message(failure);
+                        self.restore_failed_delete_candidate_for_failure(&candidate, &message)
+                            .await?;
+                        stats.failed += 1;
+                    }
+                }
+            }
+            self.events
+                .publish(ImportCandidatesChanged { library_path_id });
+        }
+        self.events
+            .publish(ImportCandidatesChanged { library_path_id });
+        Ok(stats)
+    }
+
+    async fn restore_failed_delete_candidate_for_failure(
+        &self,
+        candidate: &import_candidates::Model,
+        message: &str,
+    ) -> Result<(), LibraryError> {
+        // If the row is still queued for delete (path unresolved branch), clear
+        // the marker and record the failure on the row; otherwise re-insert.
+        if let Some(row) = import_candidates::Entity::find_by_id(candidate.id)
+            .one(self.db.conn())
+            .await?
+        {
+            let now = UtcSeconds::new(self.clock.now());
+            let mut am = row.into_active_model();
+            am.queued_op = Set(None);
+            am.queued_at = Set(None);
+            am.queue_error = Set(Some(message.to_owned()));
+            am.updated_at = Set(now);
+            am.update(self.db.conn()).await?;
+            return Ok(());
+        }
+        self.restore_failed_delete_candidate(candidate, message)
+            .await
+    }
+
+    /// `ImportCandidates.Rematch.drain_rematch/2`.
+    pub async fn drain_rematch_candidates(
+        &self,
+        library_path_id: Uuid,
+    ) -> Result<DrainRematchStats, LibraryError> {
+        let lp = self.resolve_stored_library_path(library_path_id).await?;
+        let lookup = self
+            .metadata
+            .clone()
+            .ok_or_else(|| LibraryError::Unavailable("metadata lookup unavailable".into()))?;
+        let mut stats = DrainRematchStats::default();
+        loop {
+            let rows = import_candidates::Entity::find()
+                .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)))
+                .filter(import_candidates::Column::DismissedAt.is_null())
+                .filter(import_candidates::Column::QueuedOp.eq("rematch"))
+                .order_by_asc(import_candidates::Column::Id)
+                .limit(REMATCH_PAGE_SIZE as u64)
+                .all(self.db.conn())
+                .await?;
+            if rows.is_empty() {
+                break;
+            }
+            let chunk: Vec<crate::scan::OutstandingCandidate> = rows
+                .iter()
+                .map(|c| crate::scan::OutstandingCandidate {
+                    id: c.id.0,
+                    relative_path: c.relative_path.clone(),
+                    absolute_path: walk::absolute(&lp.path, &c.relative_path),
+                    media_type: c.media_type.clone(),
+                })
+                .collect();
+            let outcomes = lookup
+                .match_candidates(&lp, &chunk)
+                .await
+                .map_err(LibraryError::Unavailable)?;
+            for row in &rows {
+                let outcome = outcomes.get(&row.id.0);
+                match outcome {
+                    Some(CandidateMatchOutcome::Error(_)) | None => {
+                        stats.failures += 1;
+                    }
+                    Some(outcome) => {
+                        match self
+                            .ingest_candidate_outcome(row.id.0, outcome, IngestPolicy::Review)
+                            .await
+                        {
+                            Ok(IngestOutcome::Failed { .. }) | Err(_) => {
+                                stats.failures += 1;
+                            }
+                            Ok(_) => stats.files += 1,
+                        }
+                    }
+                }
+            }
+            let ids: Vec<DbUuid> = rows.iter().map(|r| r.id).collect();
+            let now = UtcSeconds::new(self.clock.now());
+            import_candidates::Entity::update_many()
+                .col_expr(
+                    import_candidates::Column::QueuedOp,
+                    Expr::value(Option::<String>::None),
+                )
+                .col_expr(
+                    import_candidates::Column::QueuedAt,
+                    Expr::value(Option::<UtcSeconds>::None),
+                )
+                .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                .filter(import_candidates::Column::Id.is_in(ids))
+                .filter(import_candidates::Column::QueuedOp.eq("rematch"))
+                .exec(self.db.conn())
+                .await?;
+            self.events
+                .publish(ImportCandidatesChanged { library_path_id });
+        }
+        self.events
+            .publish(ImportCandidatesChanged { library_path_id });
+        Ok(stats)
+    }
+}
+
+enum DeleteFailure {
+    PathNotResolved,
+    Storage(String),
+    Io(std::io::Error),
+}
+
+fn normalize_fs_path(path: &str) -> String {
+    let mut out = String::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                if let Some(pos) = out.rfind('/') {
+                    out.truncate(pos);
+                } else {
+                    out.clear();
+                }
+            }
+            other => {
+                if !out.is_empty() {
+                    out.push('/');
+                }
+                out.push_str(other);
+            }
+        }
+    }
+    if path.starts_with('/') {
+        format!("/{out}")
+    } else {
+        out
     }
 }

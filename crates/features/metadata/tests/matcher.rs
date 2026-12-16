@@ -24,12 +24,15 @@ use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
 use mydia_library::Library;
+use mydia_library::hooks::MetadataLookup;
 use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, ScanRecord};
 use mydia_library::scan::{CandidateMatcher, OutstandingCandidate, Scanner};
+use mydia_metadata::lookup::MetadataLookupImpl;
 use mydia_metadata::{
     AUTO_ACCEPT_THRESHOLD, BatchMatcher, IngestDecision, MatchError, MatchType, Metadata,
     MetadataFeature, MetadataMatcher, Provider, decide_ingest, parse_candidate_path,
 };
+use sea_orm::ConnectionTrait as _;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -393,8 +396,107 @@ async fn candidate_matcher_seam_invoked_by_library_scanner() {
         let scanner = Scanner::from_state(&state);
         let summary = scanner.scan_library_path(&path_data).await.unwrap();
         assert_eq!(summary.candidates, 1);
-        assert_eq!(summary.auto_linked, 0);
+        // The candidate matched the fixture movie and was promoted through the
+        // library's FileIngest path as an unattended match.
+        assert_eq!(summary.auto_linked, 1);
         // Confirm Scanner invoked MetadataCandidateMatcher which queried the relay.
         assert_eq!(relay.hits("/tmdb/movies/search").len(), 1);
+        assert_eq!(relay.hits("/tmdb/movies/603").len(), 1);
+        let row = test_db
+            .db()
+            .conn()
+            .query_one_raw(sea_orm::Statement::from_string(
+                test_db.db().conn().get_database_backend(),
+                "SELECT COUNT(*) AS n FROM media_files",
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.try_get::<i64>("", "n").unwrap(), 1);
+    }
+}
+
+#[tokio::test]
+async fn metadata_lookup_fetches_provider_metadata_and_matches_candidates() {
+    use mydia_library::hooks::CandidateMatchOutcome;
+
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let relay = FakeRelay::start().await;
+        let cfg = config(&test_db, Some(&relay), &[]).await;
+        let clock = Arc::new(FixedClock::new(now()));
+        let events = EventBus::new(16);
+        let metadata = Metadata::new(test_db.db().clone(), clock.clone(), cfg);
+        let library = Library::new(test_db.db().clone(), clock.clone(), events);
+        let lookup = MetadataLookupImpl::new(metadata, library);
+
+        let movie = lookup
+            .fetch_by_ref("tmdb", 603, "movie", false, None)
+            .await
+            .unwrap();
+        assert_eq!(movie.title, "The Matrix");
+        assert_eq!(movie.year, Some(1999));
+        assert_eq!(movie.tmdb_id, Some(603));
+        assert_eq!(movie.imdb_id.as_deref(), Some("tt0133093"));
+        assert!(
+            movie
+                .metadata_json
+                .as_deref()
+                .unwrap()
+                .contains("1999-03-30")
+        );
+        assert!(movie.episodes.is_empty());
+
+        let show = lookup
+            .fetch_by_ref("tvdb", 81189, "tv_show", true, None)
+            .await
+            .unwrap();
+        assert_eq!(show.media_type, "tv_show");
+        assert_eq!(show.tvdb_id, Some(81189));
+        assert_eq!(show.year, Some(2008));
+        assert!(show.episodes.len() >= 2, "{:?}", show.episodes);
+        assert_eq!(show.episodes[0].season_number, 1);
+        assert_eq!(show.episodes[0].episode_number, 1);
+        assert_eq!(
+            show.episodes[0].provider_episode_id.as_deref(),
+            Some("349232")
+        );
+
+        let unknown = lookup
+            .fetch_by_ref("tmdb", 999_999, "movie", false, None)
+            .await
+            .unwrap_err();
+        assert_eq!(unknown, mydia_library::hooks::MetadataFetchError::NotFound);
+
+        let lp = lp(Uuid::new_v4(), "/movies", "movies", None);
+        let candidate = OutstandingCandidate {
+            id: Uuid::new_v4(),
+            relative_path: "The Matrix (1999)/The.Matrix.1999.1080p.mkv".into(),
+            absolute_path: "/movies/The Matrix (1999)/The.Matrix.1999.1080p.mkv".into(),
+            media_type: Some("movie".into()),
+        };
+        let unknown_candidate = OutstandingCandidate {
+            id: Uuid::new_v4(),
+            relative_path: "No.Such.Film.1901.mkv".into(),
+            absolute_path: "/movies/No.Such.Film.1901.mkv".into(),
+            media_type: Some("movie".into()),
+        };
+        let outcomes = lookup
+            .match_candidates(&lp, &[candidate.clone(), unknown_candidate.clone()])
+            .await
+            .unwrap();
+        match outcomes.get(&candidate.id) {
+            Some(CandidateMatchOutcome::Matched(m)) => {
+                assert_eq!(m.provider_id, "603");
+                assert_eq!(m.provider_type, "tmdb");
+                assert_eq!(m.title, "The Matrix");
+                assert!(m.confidence >= 0.85);
+            }
+            other => panic!("expected a movie match, got {other:?}"),
+        }
+        assert!(matches!(
+            outcomes.get(&unknown_candidate.id),
+            Some(CandidateMatchOutcome::NoMatch | CandidateMatchOutcome::Error(_))
+        ));
     }
 }

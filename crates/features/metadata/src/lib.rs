@@ -10,6 +10,7 @@ mod ignores;
 pub mod image_url;
 pub mod jobs;
 mod language;
+pub mod lookup;
 pub mod matcher;
 mod options;
 mod relay;
@@ -26,7 +27,7 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_jobs::{CronEntry, Worker};
 use mydia_library::Library;
-use mydia_library::hooks::CuratedLists;
+use mydia_library::hooks::{CuratedLists, MetadataLookup};
 use mydia_library::scan::CandidateMatcher;
 use utoipa::OpenApi as _;
 
@@ -71,10 +72,16 @@ impl Feature for MetadataFeature {
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let metadata = Metadata::new(ctx.db.clone(), ctx.clock.clone(), ctx.config.clone());
         let library = Library::new(ctx.db.clone(), ctx.clock.clone(), ctx.events.clone());
+        let lookup: Arc<dyn MetadataLookup> = Arc::new(lookup::MetadataLookupImpl::new(
+            metadata.clone(),
+            library.clone(),
+        ));
+        let library = library.with_metadata_lookup(lookup.clone());
         let lists: Arc<dyn CuratedLists> = Arc::new(metadata.clone());
         let matcher: Arc<dyn CandidateMatcher> =
             Arc::new(MetadataCandidateMatcher::new(metadata.clone(), library));
         services.insert(lists)?;
+        services.insert(lookup)?;
         services.insert(matcher)?;
         services.insert(Arc::new(metadata))
     }

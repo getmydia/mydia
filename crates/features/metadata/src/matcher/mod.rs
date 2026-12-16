@@ -5,7 +5,7 @@
 
 pub mod text;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
@@ -790,6 +790,61 @@ fn provider_id_for_item(
     }
 }
 
+/// Classify a matcher result into the library hook's candidate outcome.
+pub(crate) fn match_result_outcome(
+    candidate_media_type: Option<&str>,
+    result: Result<MatchResult, MatchError>,
+) -> mydia_library::hooks::CandidateMatchOutcome {
+    match result {
+        Ok(m) => {
+            let media_type = m
+                .parsed
+                .media_type
+                .map(MediaKind::as_str)
+                .or(candidate_media_type)
+                .unwrap_or("movie");
+            mydia_library::hooks::CandidateMatchOutcome::Matched(
+                mydia_library::hooks::CandidateMatchResult {
+                    candidate_id: Uuid::nil(),
+                    provider_type: m.provider_type.as_str().to_owned(),
+                    provider_id: m.provider_id,
+                    title: m.title,
+                    year: m.year,
+                    media_type: media_type.to_owned(),
+                    confidence: m.match_confidence,
+                    from_local_db: m.from_local_db,
+                    season: m.parsed.season,
+                    episodes: m.parsed.episodes,
+                    is_sample: m.parsed.is_sample,
+                    is_trailer: m.parsed.is_trailer,
+                    is_extra: m.parsed.is_extra,
+                },
+            )
+        }
+        Err(err) => match err {
+            MatchError::NoMatchesFound
+            | MatchError::UnknownMediaType
+            | MatchError::NoTitleExtracted => mydia_library::hooks::CandidateMatchOutcome::NoMatch,
+            other => mydia_library::hooks::CandidateMatchOutcome::Error(other.to_string()),
+        },
+    }
+}
+
+/// Outcome for one candidate id, fixing the id onto the result.
+pub(crate) fn outcome_for_candidate(
+    candidate_id: Uuid,
+    candidate_media_type: Option<&str>,
+    result: Result<MatchResult, MatchError>,
+) -> mydia_library::hooks::CandidateMatchOutcome {
+    match match_result_outcome(candidate_media_type, result) {
+        mydia_library::hooks::CandidateMatchOutcome::Matched(mut m) => {
+            m.candidate_id = candidate_id;
+            mydia_library::hooks::CandidateMatchOutcome::Matched(m)
+        }
+        other => other,
+    }
+}
+
 /// Groups a batch of paths by [`anchor_for`], resolves one head file per anchor group,
 /// and reuses that match verdict across tail files while re-parsing each tail's own
 /// season/episode metadata (`Mydia.Library.BatchMatcher`).
@@ -897,20 +952,51 @@ impl BatchMatcher {
 }
 
 /// The `mydia_library::scan::CandidateMatcher` implementation provided by the
-/// `metadata` slice and registered in `Services`.
+/// `metadata` slice and registered in `Services`. Matching runs through the
+/// same `BatchMatcher` and the library's `FileIngest`/promotion path as an
+/// unattended import run.
 pub struct MetadataCandidateMatcher {
     batch: BatchMatcher,
+    library: Library,
 }
 
 impl MetadataCandidateMatcher {
     pub fn new(metadata: Metadata, library: Library) -> Self {
-        Self {
-            batch: BatchMatcher::new(MetadataMatcher::new(metadata, library)),
-        }
+        let batch = BatchMatcher::new(MetadataMatcher::new(metadata, library.clone()));
+        Self { batch, library }
     }
 
     pub fn batch_matcher(&self) -> &BatchMatcher {
         &self.batch
+    }
+}
+
+/// A `LibraryPathDirectory` view of the one library path a scan is matching,
+/// so the library's unattended ingest rules (cross-provider TV guard, provider
+/// pin) can see its `tv_metadata_source`.
+struct SinglePath(LibraryPathData);
+
+#[async_trait]
+impl mydia_library::hooks::LibraryPathDirectory for SinglePath {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(vec![self.0.clone()])
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok((self.0.id == id).then(|| self.0.clone()))
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(ids
+            .iter()
+            .filter_map(|id| {
+                if self.0.id == id.to_string() {
+                    Some((*id, self.0.path.clone()))
+                } else {
+                    None
+                }
+            })
+            .collect())
     }
 }
 
@@ -926,33 +1012,20 @@ impl CandidateMatcher for MetadataCandidateMatcher {
             .batch
             .match_candidates(library_path, &candidates, tv_provider)
             .await;
-
-        // SIMPLIFIED(job:Mydia.Jobs.LibraryScanner): Elixir's `FileIngest.ingest/3`
-        // updates `import_candidates` with suggested matches/backoff and calls
-        // `CandidatePromotion.promote_group/3` to write `media_items`, `episodes`,
-        // `media_files`, and `media_file_episodes` and delete promoted candidates.
-        // `mydia-library` does not yet expose candidate update/promotion methods on
-        // `Library` (and `metadata` must not write `library` tables directly), so we
-        // execute the full `BatchMatcher` + `MetadataMatcher` + `decide_ingest`
-        // pipeline and return `Ok(0)` without mutating `import_candidates`.
-        let mut would_promote = 0usize;
-        for (candidate, res) in candidates.iter().zip(results.iter()) {
-            if let Ok(matched) = res
-                && decide_ingest(&matched.parsed, matched, tv_provider, AUTO_ACCEPT_THRESHOLD)
-                    == IngestDecision::Promote
-            {
-                would_promote += 1;
-                tracing::debug!(
-                    candidate_id = %candidate.id,
-                    path = %candidate.relative_path,
-                    provider = matched.provider_type.as_str(),
-                    provider_id = %matched.provider_id,
-                    confidence = matched.match_confidence,
-                    "Candidate matched above threshold; awaiting Library FileIngest API"
-                );
-            }
+        let mut outcomes = HashMap::with_capacity(candidates.len());
+        for (candidate, result) in candidates.iter().zip(results) {
+            outcomes.insert(
+                candidate.id,
+                outcome_for_candidate(candidate.id, candidate.media_type.as_deref(), result),
+            );
         }
-        let _ = would_promote;
-        Ok(0)
+        let library = self
+            .library
+            .clone()
+            .with_library_paths(Arc::new(SinglePath(library_path.clone())));
+        library
+            .ingest_candidate_matches(&outcomes, mydia_library::imports::IngestPolicy::Unattended)
+            .await
+            .map_err(|e| e.to_string())
     }
 }

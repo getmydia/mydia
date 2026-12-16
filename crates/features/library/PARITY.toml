@@ -2571,14 +2571,21 @@ evidence = [
 
 [[entry]]
 id = "job:Mydia.Jobs.ApplyImportCandidates"
-status = "todo"
-notes = "Enqueue side only (`library::imports::review`): `queue_apply_candidates` marks eligible pending groups `queued_op = \"accept\"` and enqueues per library path with Elixir's options (queue `default`, max_attempts 3, unique 300 s on `library_path_id` over available/scheduled/retryable). The worker `perform` and the `/review` routes are pending."
-
+status = "ported"
+evidence = [
+    "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
+    "mydia-library::imports::apply_drain_clears_terminal_errors_and_retries_nonterminal_ones_until_final",
+    "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
+]
+notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain sweeps queued accept anchors in pages of 25, promotes each group through CandidatePromotion, clears terminal refusals with queue_error (per-file reasons for no_file_imported), retries nonterminal failures, and on the final attempt returns stuck groups to review with the retry-exhausted message. SIMPLIFIED: promotion NFO finalize and subtitle sidecar reconciliation are not ported (see job:Mydia.Jobs.ImportRun)."
 [[entry]]
 id = "job:Mydia.Jobs.DeleteImportCandidates"
-status = "todo"
-notes = "Enqueue side only (`library::imports::review`): `queue_delete_candidates` marks candidates `queued_op = \"delete\"` and enqueues per library path with Elixir's options. The worker `perform` and the `/review` routes are pending."
-
+status = "ported"
+evidence = [
+    "mydia-library::imports::delete_drain_removes_files_and_records_failures_and_owned_paths",
+    "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
+]
+notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain claims each queued delete row, skips paths any library owns, unlinks the rest (local and S3 roots), and records/restores failures with queue_error. SIMPLIFIED: delete failures report the OS error text rather than Elixir's :file.format_error/1 wording."
 [[entry]]
 id = "job:Mydia.Jobs.ExtraClassification"
 status = "verified"
@@ -2609,9 +2616,17 @@ notes = "Batch re-probe, stamping and the 5 s self-reschedule (unique across sus
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportRun"
-status = "todo"
-notes = "Service lifecycle only (`library::imports::runs`): `start/list/get/active/last/stop_import_run`, `reconcile_interrupted_runs` on boot, `clear_library_import_state`, `library.import_run_updated`/`library.import_candidates_changed` events, and the `WorkerDef` (queue `imports`, max_attempts 3, unique forever on `import_run_id`). The worker `perform` (scan, match, link) and the `/import` routes are pending."
-
+status = "ported"
+evidence = [
+    "mydia-library::imports::unattended_import_promotes_a_confident_movie_end_to_end",
+    "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
+    "mydia-library::imports::match_failures_record_backoff_and_clear_outstanding",
+    "mydia-library::imports::unattended_guards_keep_returned_extra_low_confidence_and_cross_provider_in_review",
+    "mydia-library::imports::stop_and_boot_reconciliation_release_runs_and_requeue_stranded_drains",
+    "mydia-server::import_api::import_api_runs_lifecycle_and_auth",
+    "mydia-metadata::matcher::metadata_lookup_fetches_provider_metadata_and_matches_candidates",
+]
+notes = "Queue imports, max_attempts 3, unique forever on import_run_id; scan phase walks local roots with the scanner video extensions, skips owned paths and incompatible parsed types, upserts candidates in batches of 100 with stop checks and files_discovered; match phase matches outstanding candidates through MetadataLookup in keyset chunks of 50, ingests results through FileIngest review/unattended policy, updates files_matched/files_linked, stops at chunk boundaries, and fails when candidates remain outstanding; terminal/retry failures follow Elixir (failed only on the last attempt); boot reconcile releases orphaned active runs and requeues stranded drains from after_start. SIMPLIFIED: S3 roots are refused by the import scan until storage scanning lands; NFO finalize and subtitle sidecar reconciliation after promotion are skipped; minted episodes take the filename stem as title instead of ReleaseParser.EpisodeTitle; media item creation publishes ItemUpdated rather than media_item.added/classification."
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
 status = "ported"
@@ -2677,9 +2692,12 @@ notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) rest
 
 [[entry]]
 id = "job:Mydia.Jobs.RematchImportCandidates"
-status = "todo"
-notes = "Enqueue side only (`library::imports::review`): `queue_rematch_candidates` marks candidates `queued_op = \"rematch\"` and enqueues per library path with Elixir's options. The worker `perform` and the `/review` routes are pending."
-
+status = "ported"
+evidence = [
+    "mydia-library::imports::rematch_drain_ingests_matches_and_counts_matcher_errors",
+    "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
+]
+notes = "Queue default, max_attempts 3, unique 300 s on library_path_id over available/scheduled/retryable; drain pages queued rematch candidates in pages of 250, re-matches through MetadataLookup, ingests Matched/NoMatch under the review policy, counts retryable matcher errors as failures, and clears the rematch marker for every processed row. SIMPLIFIED: relies on MetadataLookup's matcher (shared BatchMatcher) and has no separate release parser."
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetection"
 status = "ported"
@@ -2791,7 +2809,10 @@ notes = "The missing panel has no Search and Search all buttons (and so no queue
 [[entry]]
 id = "page:/import"
 status = "todo"
+evidence = [
 
+]
+notes = "REST routes under /api/v1/library/import/* are ported and tested (runs, picker counts, candidates, groups, queue actions, local show, member episode update); the SPA page itself is not built yet."
 [[entry]]
 id = "page:/media/:id"
 status = "ported"
@@ -2828,7 +2849,10 @@ notes = "The detail page under its movie alias; same gaps as page:/media/:id."
 [[entry]]
 id = "page:/review"
 status = "todo"
+evidence = [
 
+]
+notes = "REST routes under /api/v1/library/import/* cover the review page's actions; /review is a legacy redirect to /import in Elixir and the SPA page is not built yet."
 [[entry]]
 id = "page:/sections/:id"
 status = "verified"
@@ -2918,41 +2942,55 @@ notes = "Read, and written only by monitoring edits in Phase 1; scanning and met
 [[entry]]
 id = "table:import_candidates"
 status = "ported"
-evidence = ["mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones"]
-notes = "Written by the library scan's discovery (upsert by library path and relative path, reaping of vanished paths). SIMPLIFIED: parsed_info and media_type come from the shared `mydia_media_names` parser (see job:Mydia.Jobs.LibraryScanner). The review flows that read and edit candidates are ported at the service level (`library::imports::review`: list/filter/search, band counts, patch, dismiss/restore, queue accept/delete/rematch, `LocalShows.create_local_show`), but the `/import` and `/review` routes and the queued-op workers are pending, so nothing mounted reaches them yet."
-
+evidence = [
+    "mydia-library::imports::unattended_import_promotes_a_confident_movie_end_to_end",
+    "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
+    "mydia-library::imports::match_failures_record_backoff_and_clear_outstanding",
+    "mydia-library::imports::rematch_drain_ingests_matches_and_counts_matcher_errors",
+    "mydia-server::import_api::import_api_candidates_groups_and_queue_actions",
+    "mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones",
+]
+notes = "Written by scan discovery and import-run phase 1 (upsert by library path/relative path, reaping vanished paths), updated by FileIngest matching (provider identity/title/year/media type/confidence, parsed_info, attempts/last_error/next_retry_at backoff) and review edits/queues, and deleted on promotion/local-show. SIMPLIFIED: parsed_info and media_type come from the shared mydia_media_names parser (see job:Mydia.Jobs.LibraryScanner)."
 [[entry]]
 id = "table:import_runs"
-status = "todo"
-notes = "Read and written by the service lifecycle (`library::imports::runs`): start/stop rows, counters, `library.import_run_updated` and `reconcile_interrupted_runs` on boot. The `Mydia.Jobs.ImportRun` worker that advances phases and file counters is pending."
-
+status = "ported"
+evidence = [
+    "mydia-library::imports::unattended_import_promotes_a_confident_movie_end_to_end",
+    "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
+    "mydia-library::imports::stop_and_boot_reconciliation_release_runs_and_requeue_stranded_drains",
+    "mydia-server::import_api::import_api_runs_lifecycle_and_auth",
+]
+notes = "Service lifecycle and the ImportRun worker read/write runs (start/stop, phases, counters, current_file, error, finished_at, one active run per library path); boot reconciliation releases interrupted active runs and cancels their jobs. Phase counters are persisted per batch/chunk; per-file current_file progress is not broadcast as a separate PubSub topic (the run row update event carries the run)."
 [[entry]]
 id = "table:media_file_episodes"
 status = "ported"
 evidence = [
+    "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
     "mydia-library::entities::entities_load_from_baseline",
     "mydia-library::calendar::calendar_includes_multi_episode_file_coverage",
 ]
-notes = "Read only in Phase 1 (multi-episode file coverage); written by import in Phase 3."
-
+notes = "Links every episode a file covers (primary episode_id plus multi-episode extras from import promotion and local-show creation, scan relinks, and metadata episode upserts), and is read for coverage/calendar/listings."
 [[entry]]
 id = "table:media_files"
 status = "ported"
 evidence = [
+    "mydia-library::imports::unattended_import_promotes_a_confident_movie_end_to_end",
+    "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
+    "mydia-library::imports::delete_drain_removes_files_and_records_failures_and_owned_paths",
     "mydia-library::entities::entities_load_from_baseline",
     "mydia-library::listing::size_sort_puts_fileless_last_both_directions",
 ]
-notes = "Read by the listing, detail and player; written by the library scan (modified, relinked, trashed as missing, restored), FileAnalysis/HdrBackfill/ExtraClassification and segment detection state. Import (MediaImport, FileIngest) does not write it yet."
-
+notes = "Read by listing/detail/player; written by scan maintenance, import promotion/local-show (media_item_id for movies or episode_id plus media_file_episodes links for shows, size/relative_path/library_path_id), delete drains, analysis and segment detection state."
 [[entry]]
 id = "table:media_items"
 status = "ported"
 evidence = [
-    "mydia-library::entities::entities_load_from_baseline",
+    "mydia-library::imports::unattended_import_promotes_a_confident_movie_end_to_end",
+    "mydia-library::imports::review_import_records_matches_then_accept_queue_promotes_episodes",
     "mydia-library::detail::monitor_edit_publishes_activity_record_with_changes",
+    "mydia-library::entities::entities_load_from_baseline",
 ]
-notes = "Read by the listing, detail, calendar and home; written only by the Phase 1 edits (monitoring, category). Scanning, import and metadata refresh write it in Phase 3."
-
+notes = "Read by listing/detail/calendar/home/import matching; written by edits and import promotion (provider metadata create/update/stamp-source, provider ids with free-id collision guard, metadata_source for shows, provider pin, monitored true on create)."
 [[entry]]
 id = "table:media_segments"
 status = "ported"

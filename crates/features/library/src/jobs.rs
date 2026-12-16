@@ -12,6 +12,7 @@ pub(crate) fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
     all.extend(crate::segments::workers(state));
     all.extend(crate::trash::jobs::workers(state));
     all.extend(crate::maintenance::workers(state));
+    all.extend(crate::imports::jobs::workers(state));
     all
 }
 

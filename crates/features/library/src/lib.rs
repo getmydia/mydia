@@ -70,6 +70,7 @@ impl Feature for LibraryFeature {
         api::routes()
             .merge(storage::api::routes())
             .merge(trash::api::routes())
+            .merge(imports::api::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
@@ -77,6 +78,7 @@ impl Feature for LibraryFeature {
         doc.merge(storage::api::Doc::openapi());
         doc.merge(trash::api::Doc::openapi());
         doc.merge(duplicates::api::Doc::openapi());
+        doc.merge(imports::api::Doc::openapi());
         doc
     }
 
@@ -105,6 +107,13 @@ impl Feature for LibraryFeature {
             analysis::enqueue_hdr_backfill(&state).await;
             maintenance::enqueue_monitoring_repair(&state).await;
             maintenance::enqueue_show_file_repair(&state).await;
+            let lib = Library::from_state(&state);
+            if let Err(error) = lib.reconcile_interrupted_runs().await {
+                tracing::error!(%error, "Could not reconcile interrupted import runs");
+            }
+            if let Err(error) = lib.requeue_stranded_drains().await {
+                tracing::error!(%error, "Could not requeue stranded import drains");
+            }
         })
     }
 
