@@ -13,12 +13,7 @@ export type RemoteAccountView = components["schemas"]["RemoteAccountView"];
 export type ApplyMappingInput = components["schemas"]["ApplyMappingInput"];
 export type SyncRunView = components["schemas"]["SyncRunView"];
 export type WatchSyncStatusView = components["schemas"]["WatchSyncStatusView"];
-export type TestConnectionInput = {
-  name?: string | null;
-  type?: string | null;
-  url?: string | null;
-  token?: string | null;
-};
+export type TestConnectionInput = components["schemas"]["MediaServerTestConnectionInput"];
 export type AdminUser = components["schemas"]["AdminUser"];
 
 const BASE = "/api/v1/media-servers";
@@ -66,11 +61,7 @@ export function deleteConfig(id: string) {
 }
 
 export function testNewConfig(input: TestConnectionInput) {
-  // The generated `TestConnectionInput` component is the import-lists one
-  // (same schema name in two slices); the media-servers route accepts
-  // `{name?, type?, url?, token?}` per its Rust handler.
-  const body = input as unknown as components["schemas"]["TestConnectionInput"];
-  return unwrap(api.POST(`${BASE}/configs/test`, { body }));
+  return unwrap(api.POST(`${BASE}/configs/test`, { body: input }));
 }
 
 export function testConfig(id: string) {

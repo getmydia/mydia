@@ -7311,6 +7311,13 @@ export interface components {
             updated_by_id?: string | null;
             url?: string | null;
         };
+        /** @description Tests an unsaved config's connection. */
+        MediaServerTestConnectionInput: {
+            name?: string | null;
+            token?: string | null;
+            type?: string | null;
+            url?: string | null;
+        };
         /**
          * @description Whether the scored media item is a movie or an episode.
          * @enum {string}
@@ -16498,7 +16505,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TestConnectionInput"];
+                "application/json": components["schemas"]["MediaServerTestConnectionInput"];
             };
         };
         responses: {

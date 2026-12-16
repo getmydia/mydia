@@ -160,6 +160,7 @@ pub(crate) async fn create_config(
 
 /// Tests an unsaved config's connection.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
+#[schema(as = MediaServerTestConnectionInput)]
 pub(crate) struct TestConnectionInput {
     pub name: Option<String>,
     #[serde(rename = "type")]
