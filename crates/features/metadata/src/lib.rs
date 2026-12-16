@@ -1,15 +1,52 @@
 //! The `metadata` feature slice. See `AGENTS.md` for what it owns.
 
+mod cache;
 pub mod entities;
+mod error;
+mod ignores;
+pub mod image_url;
+mod language;
+mod options;
+mod relay;
+mod service;
+pub mod settings;
+mod tvdb;
+mod types;
 
-use mydia_http::Feature;
+use std::sync::Arc;
 
-/// The `metadata` slice, mounted at `/api/v1/metadata`. No routes yet.
+use mydia_config::SettingDef;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{Feature, ProvideCtx};
+
+pub use error::MetadataError;
+pub use ignores::IgnoreKey;
+pub use options::{
+    DiscoverOptions, FetchOptions, ImageOptions, SearchOptions, SeasonOptions, SeasonOrder,
+};
+pub use service::{Metadata, OrderingEpisode, default_append_to_response};
+pub use types::{
+    CastMember, Collection, CollectionPart, CrewMember, CuratedList, EpisodeData, ExternalIds,
+    Genre, ImageData, ImagesResponse, MediaKind, MediaMetadata, Provider, RecommendationPools,
+    Ref, ResultsPage, SCHEMA_VERSION, SearchResult, SeasonData, SeasonInfo, Video,
+    WatchProvider,
+};
+
+/// The `metadata` slice, mounted at `/api/v1/metadata`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MetadataFeature;
 
 impl Feature for MetadataFeature {
     fn name(&self) -> &'static str {
         "metadata"
+    }
+
+    fn settings(&self) -> Vec<SettingDef> {
+        settings::defs()
+    }
+
+    fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        let metadata = Metadata::new(ctx.db.clone(), ctx.clock.clone(), ctx.config.clone());
+        services.insert(Arc::new(metadata))
     }
 }
