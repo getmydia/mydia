@@ -67,6 +67,12 @@ impl Classify for LibraryError {
     }
 }
 
+/// A generated-media base registered in `Services`, which
+/// [`Library::from_state`] uses instead of [`generated_media_base`] (tests
+/// point it at a temporary directory).
+#[derive(Debug, Clone)]
+pub struct GeneratedMediaBase(pub PathBuf);
+
 /// The library service. Cheap to clone; handlers build it per request.
 #[derive(Clone)]
 pub struct Library {
@@ -102,6 +108,9 @@ impl Library {
         lib.activity = state.services.get::<dyn DownloadActivity>();
         lib.paths = state.services.get::<dyn LibraryPathDirectory>();
         lib.watch = state.services.get::<dyn WatchState>();
+        if let Some(base) = state.services.get::<GeneratedMediaBase>() {
+            lib.generated_base.clone_from(&base.0);
+        }
         lib
     }
 

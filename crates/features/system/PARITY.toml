@@ -53,7 +53,7 @@ notes = "Expandable details are ported for media_item.updated only; the search a
 [[entry]]
 id = "page:/admin/dashboard"
 status = "todo"
-notes = "Phase 2 (streaming): Elixir's dashboard shows HLS sessions, plays and transcodes."
+notes = "Phase 2: the data is served (`GET /api/v1/streaming/dashboard` for sessions and transcode jobs, `GET /api/v1/system/playback-stats` for plays per UTC day and recent plays, `DELETE /api/v1/streaming/jobs/{id}`); the SPA page is Task 24. Recent plays carry ids, not titles."
 
 [[entry]]
 id = "page:/admin/jobs"

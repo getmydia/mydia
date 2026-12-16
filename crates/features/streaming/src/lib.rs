@@ -4,6 +4,7 @@ mod api;
 pub mod candidates;
 pub mod codec_string;
 pub mod compat;
+mod dashboard;
 pub mod direct;
 pub mod downloads;
 pub mod entities;
@@ -19,6 +20,7 @@ pub mod profile;
 pub mod remux;
 pub mod settings;
 pub mod stream_link;
+mod thumbnails;
 
 use std::sync::Arc;
 
@@ -62,11 +64,13 @@ impl Feature for StreamingFeature {
     }
 
     fn routes(&self) -> Router<AppState> {
-        api::routes()
+        api::routes().merge(dashboard::routes())
     }
 
     fn openapi(&self) -> utoipa::openapi::OpenApi {
-        api::Doc::openapi()
+        let mut doc = api::Doc::openapi();
+        doc.merge(dashboard::Doc::openapi());
+        doc
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
@@ -74,6 +78,7 @@ impl Feature for StreamingFeature {
             .merge(hls::api::routes())
             .merge(playback::api::routes())
             .merge(downloads::api::routes())
+            .merge(thumbnails::routes())
     }
 
     fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
@@ -81,6 +86,7 @@ impl Feature for StreamingFeature {
         doc.merge(hls::api::Doc::openapi());
         doc.merge(playback::api::Doc::openapi());
         doc.merge(downloads::api::Doc::openapi());
+        doc.merge(thumbnails::Doc::openapi());
         doc
     }
 

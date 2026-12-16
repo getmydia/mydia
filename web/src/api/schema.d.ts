@@ -863,6 +863,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/{id}/thumbnails.jpg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sprite sheet the VTT's cues point into. */
+        get: operations["streaming_get_thumbnails_sprite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}/thumbnails.vtt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The `WebVTT` file mapping timestamps to sprite coordinates. */
+        get: operations["streaming_get_thumbnails_vtt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -1151,6 +1185,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streaming/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is streaming and transcoding for download right now. */
+        get: operations["streaming_get_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancels a download job: stops its ffmpeg (or takes it off the queue) and
+         *     deletes the job and the file it made.
+         */
+        delete: operations["streaming_cancel_job"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streaming/stream-link": {
         parameters: {
             query?: never;
@@ -1181,6 +1252,26 @@ export interface paths {
         };
         /** One page (50) of the activity feed the caller may read, newest first. */
         get: operations["system_list_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/playback-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plays per UTC day and the most recent plays, from `playback.started`
+         *     events.
+         */
+        get: operations["system_get_playback_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1311,6 +1402,11 @@ export interface components {
             /** @description Always `cancelled`. */
             status: string;
         };
+        /** @description `{"status": "cancelled"}`. */
+        CancelledJob: {
+            /** @description Always `cancelled`. */
+            status: string;
+        };
         /** @description One way to play a file, in the Elixir JSON shape. */
         Candidate: {
             audio_codec?: string | null;
@@ -1360,6 +1456,39 @@ export interface components {
             key: components["schemas"]["ApiKey"];
             /** @description The secret, shown once. */
             plain_key: string;
+        };
+        /** @description The dashboard's live state. */
+        Dashboard: {
+            /** @description Download jobs queued or transcoding. */
+            jobs: components["schemas"]["JobView"][];
+            /** @description The 15 most recently updated finished (ready or failed) jobs. */
+            recent: components["schemas"]["JobView"][];
+            /** @description Running HLS sessions, newest first. */
+            sessions: components["schemas"]["SessionView"][];
+        };
+        /** @description Who is watching, or who started a job. */
+        DashboardUser: {
+            /** Format: uuid */
+            id: string;
+            /** @description None for an account without a username (an OIDC user). */
+            username?: string | null;
+        };
+        /** @description Plays on one UTC day. */
+        DayPlays: {
+            /**
+             * Format: int32
+             * @description `movies` plus `episodes`.
+             */
+            count: number;
+            /**
+             * Format: date
+             * @description `YYYY-MM-DD`.
+             */
+            date: string;
+            /** Format: int32 */
+            episodes: number;
+            /** Format: int32 */
+            movies: number;
         };
         /**
          * @description The media kind a library is the default download target for.
@@ -1450,6 +1579,31 @@ export interface components {
             /** Format: double */
             progress: number;
             status: string;
+        };
+        /** @description A download transcode job. */
+        JobView: {
+            episode?: string | null;
+            error?: string | null;
+            /** Format: int64 */
+            file_size?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            media_file_id: string;
+            /**
+             * Format: double
+             * @description 0.0 to 1.0.
+             */
+            progress: number;
+            resolution: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            /** @description `pending`, `transcoding`, `ready` or `failed`. */
+            status: string;
+            title?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            user?: null | components["schemas"]["DashboardUser"];
         };
         KeyList: {
             /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
@@ -2022,6 +2176,26 @@ export interface components {
             password: string;
             password_confirmation: string;
         };
+        /** @description What the session's ffmpeg does (`StreamPlan`). */
+        PlanView: {
+            audio_codec?: string | null;
+            /**
+             * Format: int64
+             * @description Video kbps.
+             */
+            bitrate?: number | null;
+            encode_audio: boolean;
+            encode_video: boolean;
+            /** @description `software`, `hybrid` or `full_hardware`; absent for a video copy. */
+            hardware?: string | null;
+            /** Format: int64 */
+            scale_height?: number | null;
+            /** Format: int64 */
+            scale_width?: number | null;
+            /** @description `zscale`, `libplacebo` or `vaapi`. */
+            tonemap?: string | null;
+            video_codec?: string | null;
+        };
         /**
          * @description Progress as the Elixir controller serializes it. Without a row:
          *     `{position_seconds: 0, duration_seconds: null, completion_percentage:
@@ -2048,6 +2222,13 @@ export interface components {
             /** Format: int64 */
             position_seconds: number;
         };
+        /** @description The dashboard's playback figures. */
+        PlaybackStats: {
+            /** @description One entry per day of the window, oldest first, zero days included. */
+            plays_per_day: components["schemas"]["DayPlays"][];
+            /** @description Newest first, one per (viewer, title). */
+            recent_plays: components["schemas"]["RecentPlay"][];
+        };
         PrepareBody: {
             job_id: string;
             /**
@@ -2067,6 +2248,20 @@ export interface components {
         ProfileRequest: {
             avatar_url?: string | null;
             display_name?: string | null;
+        };
+        /** @description One play. */
+        RecentPlay: {
+            /**
+             * Format: date-time
+             * @description When playback started.
+             */
+            played_at: string;
+            /** Format: uuid */
+            resource_id: string;
+            /** @description `media_item` (a movie) or `episode`. */
+            resource_type: string;
+            /** @description The viewer's id as recorded (not necessarily a user id). */
+            user_id?: string | null;
         };
         ResetPasswordRequest: {
             password?: string | null;
@@ -2100,10 +2295,35 @@ export interface components {
         SecondFactorResponse: {
             user: components["schemas"]["User"];
         };
+        /** @description Where the viewer is in the title (their saved progress). */
+        SessionProgress: {
+            /** Format: int32 */
+            duration_seconds?: number | null;
+            /** Format: int32 */
+            position_seconds: number;
+        };
         SessionResponse: {
             /** @description When true, post a code to `/session/totp` next. */
             totp_required: boolean;
             user?: null | components["schemas"]["User"];
+        };
+        /** @description A running HLS session. */
+        SessionView: {
+            /** @description `SxxEyy` and the episode title, for an episode. */
+            episode?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            media_file_id: string;
+            /** @description `copy` or `transcode`. */
+            mode: string;
+            plan: components["schemas"]["PlanView"];
+            progress?: null | components["schemas"]["SessionProgress"];
+            /** Format: date-time */
+            started_at: string;
+            /** @description The movie's title, or the show's. */
+            title: string;
+            user: components["schemas"]["DashboardUser"];
         };
         SetDefaultLibraryRequest: {
             kind: components["schemas"]["DefaultKind"];
@@ -4459,6 +4679,80 @@ export interface operations {
             };
         };
     };
+    streaming_get_thumbnails_sprite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JPEG, cached for a year */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such or hidden file, no thumbnails, or the file is gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_get_thumbnails_vtt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WebVTT, cached for a year */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vtt": unknown;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such or hidden file, no thumbnails, or the file is gone */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     http_openapi_doc: {
         parameters: {
             query?: never;
@@ -5333,6 +5627,84 @@ export interface operations {
             };
         };
     };
+    streaming_get_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sessions, queued or running download jobs, recent finished jobs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledJob"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     streaming_create_stream_link: {
         parameters: {
             query?: never;
@@ -5401,6 +5773,43 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_playback_stats: {
+        parameters: {
+            query?: {
+                /** @description Days in the window, today included (default 30, 1 to 365). */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playback figures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackStats"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

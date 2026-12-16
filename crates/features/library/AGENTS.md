@@ -80,3 +80,7 @@ Feature slice `library` (package `mydia-library`), mounted at `/api/v1/library`,
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-library`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - e2e: `web/e2e/library.spec.ts` (listing, detail and aliases, monitoring edits, restrictions, calendar, home) over `web/e2e/fixtures/library.sql`, hand-written in Elixir's SQLite encodings (same as `tests/common/mod.rs`) and loaded by `web/e2e/seed.ts`. Edit it by hand when a test needs rows; `seed_library` checks the row count.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
+
+## Trickplay files and file titles (`src/trickplay.rs`)
+
+`Library::trickplay_file(p, file_id, Trickplay::{Vtt, Sprite})` gives the generated file's path under the generated-media base for a file `p` may see (`Ok(None)`: NULL or unsafe blob; the path may not exist). `Library::file_titles(&[Uuid])` (unrestricted, for admin views) gives `FileTitle{title, episode, kind}` per file. `GeneratedMediaBase(PathBuf)` in `Services` overrides the base `Library::from_state` uses (tests).

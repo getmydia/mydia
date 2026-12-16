@@ -19,12 +19,14 @@ pub mod scope;
 pub mod search;
 mod service;
 pub mod settings;
+mod trickplay;
 pub mod watch;
 
 pub use edits::ItemUpdated;
 pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
 pub use items::poster_url;
-pub use service::{Library, LibraryError};
+pub use service::{GeneratedMediaBase, Library, LibraryError};
+pub use trickplay::{FileTitle, Trickplay};
 
 use axum::Router;
 use mydia_config::SettingDef;

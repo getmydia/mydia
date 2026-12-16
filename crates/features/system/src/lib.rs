@@ -10,6 +10,7 @@ pub mod hooks;
 pub mod recorder;
 mod service;
 pub mod settings;
+pub mod stats;
 pub mod status;
 pub mod visibility;
 
