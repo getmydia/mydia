@@ -1,6 +1,7 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
 mod api;
+pub mod api_items;
 pub mod browse;
 pub mod calendar;
 pub mod detail;

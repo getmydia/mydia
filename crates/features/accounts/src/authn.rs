@@ -28,7 +28,7 @@ use mydia_core::error::{Classify, ErrorKind};
 use mydia_core::time_zone;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_http::ProvideCtx;
-use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials, LibraryKey};
 use mydia_http::media_auth::MediaAuthFailure;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _};
@@ -475,7 +475,7 @@ impl AccountsAuthenticator {
             return Err(AuthFailure::InvalidApiKey);
         }
         let user_id = match self.accounts.verify_api_key(key).await {
-            Ok(user_id) => user_id,
+            Ok(verified) => verified.map(|v| v.user_id),
             Err(error) => {
                 tracing::error!(%error, "could not verify an API key");
                 return Err(AuthFailure::Internal);
@@ -495,8 +495,62 @@ impl AccountsAuthenticator {
     }
 }
 
+/// A usable API key's owner, id and `permissions`.
+pub(crate) struct VerifiedKey {
+    pub(crate) user_id: Uuid,
+    pub(crate) key_id: Uuid,
+    pub(crate) permissions: Vec<String>,
+}
+
+impl AccountsAuthenticator {
+    /// `MydiaWeb.Plugs.LibraryApiAuth.verify_database_key/3`: the limiter
+    /// bucket is `library_api:<ip>`, separate from the player's, and only a
+    /// failed lookup is charged.
+    async fn library_key(&self, key: &str, ip: IpAddr) -> Result<LibraryKey, AuthFailure> {
+        let bucket = format!("library_api:{ip}");
+        if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
+            return Err(AuthFailure::RateLimited);
+        }
+        let verified = match self.accounts.verify_api_key(key).await {
+            Ok(verified) => verified,
+            Err(error) => {
+                tracing::error!(%error, "could not verify a Library API key");
+                return Err(AuthFailure::Internal);
+            }
+        };
+        let Some(verified) = verified else {
+            self.limiter.record_failure(&bucket, KEY_WINDOW);
+            return Err(AuthFailure::InvalidApiKey);
+        };
+        let principal = self
+            .principal(verified.user_id, AuthMethod::ApiKey)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "could not load the API key's user");
+                AuthFailure::Internal
+            })?;
+        let Some(principal) = principal else {
+            self.limiter.record_failure(&bucket, KEY_WINDOW);
+            return Err(AuthFailure::InvalidApiKey);
+        };
+        // A real key that lacks the scope is not a failed guess.
+        if !verified.permissions.iter().any(|p| p == "admin") || !principal.is_admin() {
+            return Ok(LibraryKey::NotPermitted);
+        }
+        self.limiter.reset(&bucket);
+        Ok(LibraryKey::Admin {
+            principal,
+            key_id: verified.key_id,
+        })
+    }
+}
+
 #[async_trait]
 impl Authenticator for AccountsAuthenticator {
+    async fn library_api_key(&self, key: &str, ip: IpAddr) -> Result<LibraryKey, AuthFailure> {
+        self.library_key(key, ip).await
+    }
+
     async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
         if let Some(token) = &c.bearer {
             return self.principal_from_jwt(token, AuthMethod::Bearer).await;
@@ -653,7 +707,10 @@ impl Accounts {
     /// Candidates are the unrevoked, unexpired keys whose `key_prefix` is the
     /// key's first 17 characters, then those with no prefix (keys stored
     /// before prefixes existed). Argon2 runs off the async runtime.
-    pub(crate) async fn verify_api_key(&self, key: &str) -> Result<Option<Uuid>, AccountsError> {
+    pub(crate) async fn verify_api_key(
+        &self,
+        key: &str,
+    ) -> Result<Option<VerifiedKey>, AccountsError> {
         if !api_key::is_well_formed(key) {
             return Ok(None);
         }
@@ -713,7 +770,14 @@ impl Accounts {
             .filter(api_keys::Column::Id.eq(row.id))
             .exec(conn)
             .await?;
-        Ok(Some(row.user_id.0))
+        Ok(Some(VerifiedKey {
+            user_id: row.user_id.0,
+            key_id: row.id.0,
+            permissions: row
+                .permissions
+                .map(mydia_db::types::TextArray::into_items)
+                .unwrap_or_default(),
+        }))
     }
 }
 

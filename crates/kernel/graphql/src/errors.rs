@@ -130,15 +130,47 @@ pub fn to_json(resp: &Response) -> serde_json::Value {
 /// `<Operation name|Field name|Spread name> is too complex: complexity is
 /// <n> and maximum is <max>` (`complexity/result.ex:64`), in Absinthe's
 /// order.
-#[derive(Debug, Clone, Copy)]
+///
+/// [`ComplexityLimit::with_root_costs`] gives root fields their own
+/// `complexity` (Absinthe's `complexity(20)` or `complexity(fn args, child
+/// -> ... end)`), as the Library API declares them.
+#[derive(Clone)]
 pub struct ComplexityLimit {
     pub max: usize,
+    root_costs: Option<RootCosts>,
+}
+
+/// A root field's own complexity: called with the field's name, its
+/// arguments (variables resolved; an argument left out is absent, so the
+/// callback applies the schema default) and its children's complexity.
+/// `None` keeps Absinthe's default, `1 + children`.
+pub type RootCosts =
+    Arc<dyn Fn(&str, &IndexMap<Name, Value>, usize) -> Option<usize> + Send + Sync>;
+
+impl ComplexityLimit {
+    /// The limit `max`, with `costs` for root fields.
+    pub fn with_root_costs(max: usize, costs: RootCosts) -> Self {
+        Self {
+            max,
+            root_costs: Some(costs),
+        }
+    }
+}
+
+impl std::fmt::Debug for ComplexityLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ComplexityLimit")
+            .field("max", &self.max)
+            .field("root_costs", &self.root_costs.is_some())
+            .finish()
+    }
 }
 
 impl Default for ComplexityLimit {
     fn default() -> Self {
         Self {
             max: MAX_COMPLEXITY,
+            root_costs: None,
         }
     }
 }
@@ -147,6 +179,7 @@ impl ExtensionFactory for ComplexityLimit {
     fn create(&self) -> Arc<dyn Extension> {
         Arc::new(ComplexityCheck {
             max: self.max,
+            root_costs: self.root_costs.clone(),
             state: Mutex::default(),
         })
     }
@@ -156,10 +189,12 @@ impl ExtensionFactory for ComplexityLimit {
 struct Parsed {
     operation_name: Option<String>,
     document: Option<ExecutableDocument>,
+    variables: Variables,
 }
 
 struct ComplexityCheck {
     max: usize,
+    root_costs: Option<RootCosts>,
     state: Mutex<Parsed>,
 }
 
@@ -190,7 +225,10 @@ impl Extension for ComplexityCheck {
         next: NextParseQuery<'_>,
     ) -> ServerResult<ExecutableDocument> {
         let document = next.run(ctx, query, variables).await?;
-        self.with_state(|s| s.document = Some(document.clone()));
+        self.with_state(|s| {
+            s.document = Some(document.clone());
+            s.variables = variables.clone();
+        });
         Ok(document)
     }
 
@@ -209,7 +247,8 @@ impl Extension for ComplexityCheck {
         let errors = self.with_state(|s| {
             let document = s.document.as_ref()?;
             let (name, op) = selected_operation(document, s.operation_name.as_deref())?;
-            Some(too_complex(document, name, op, self.max))
+            let costs = self.root_costs.as_ref().map(|c| (c, &s.variables));
+            Some(too_complex(document, name, op, self.max, costs))
         });
         match errors {
             Some(errors) if !errors.is_empty() => Err(errors),
@@ -248,18 +287,20 @@ fn too_complex(
     name: Option<&str>,
     op: &Positioned<OperationDefinition>,
     max: usize,
+    costs: Option<(&RootCosts, &Variables)>,
 ) -> Vec<ServerError> {
     let mut walk = Walk {
         fragments: &document.fragments,
         memo: HashMap::new(),
         max,
         errors: Vec::new(),
+        costs,
     };
-    let complexity = walk.selection_set(&op.node.selection_set.node);
+    let complexity = walk.selection_set(&op.node.selection_set.node, true);
     if complexity > max {
         let node = name.map_or_else(|| "Operation".to_owned(), |n| format!("Operation {n}"));
         walk.error(&node, complexity, op.pos);
-        walk.descend(&op.node.selection_set.node);
+        walk.descend(&op.node.selection_set.node, true);
     }
     walk.errors.reverse();
     walk.errors
@@ -267,9 +308,11 @@ fn too_complex(
 
 struct Walk<'a> {
     fragments: &'a HashMap<Name, Positioned<FragmentDefinition>>,
-    memo: HashMap<&'a str, usize>,
+    /// Keyed by fragment name and whether it is spread at the root.
+    memo: HashMap<(&'a str, bool), usize>,
     max: usize,
     errors: Vec<ServerError>,
+    costs: Option<(&'a RootCosts, &'a Variables)>,
 }
 
 impl<'a> Walk<'a> {
@@ -280,44 +323,77 @@ impl<'a> Walk<'a> {
         ));
     }
 
-    fn selection_set(&mut self, set: &'a SelectionSet) -> usize {
-        set.items.iter().map(|s| self.selection(&s.node)).sum()
+    fn selection_set(&mut self, set: &'a SelectionSet, root: bool) -> usize {
+        set.items
+            .iter()
+            .map(|s| self.selection(&s.node, root))
+            .sum()
     }
 
-    fn selection(&mut self, selection: &'a Selection) -> usize {
+    fn selection(&mut self, selection: &'a Selection, root: bool) -> usize {
         match selection {
-            Selection::Field(field) => 1 + self.selection_set(&field.node.selection_set.node),
+            Selection::Field(field) => {
+                let children = self.selection_set(&field.node.selection_set.node, false);
+                let own = if root {
+                    self.root_cost(&field.node, children)
+                } else {
+                    None
+                };
+                own.unwrap_or(1 + children)
+            }
             Selection::InlineFragment(inline) => {
-                self.selection_set(&inline.node.selection_set.node)
+                self.selection_set(&inline.node.selection_set.node, root)
             }
             Selection::FragmentSpread(spread) => {
-                self.fragment(spread.node.fragment_name.node.as_str())
+                self.fragment(spread.node.fragment_name.node.as_str(), root)
             }
         }
+    }
+
+    /// The root field's own complexity from [`RootCosts`], if any.
+    fn root_cost(
+        &self,
+        field: &async_graphql::parser::types::Field,
+        children: usize,
+    ) -> Option<usize> {
+        let (costs, variables) = self.costs?;
+        let args: IndexMap<Name, Value> = field
+            .arguments
+            .iter()
+            .filter_map(|(name, value)| {
+                let value = value
+                    .node
+                    .clone()
+                    .into_const_with(|var| variables.get(&var).cloned().ok_or(()))
+                    .ok()?;
+                Some((name.node.clone(), value))
+            })
+            .collect();
+        costs(field.name.node.as_str(), &args, children)
     }
 
     /// Validation has already refused unknown and cyclic fragments.
-    fn fragment(&mut self, name: &'a str) -> usize {
-        if let Some(&n) = self.memo.get(name) {
+    fn fragment(&mut self, name: &'a str, root: bool) -> usize {
+        if let Some(&n) = self.memo.get(&(name, root)) {
             return n;
         }
         let n = match self.fragments.get(name) {
-            Some(def) => self.selection_set(&def.node.selection_set.node),
+            Some(def) => self.selection_set(&def.node.selection_set.node, root),
             None => 0,
         };
-        self.memo.insert(name, n);
+        self.memo.insert((name, root), n);
         n
     }
 
     /// Visits the children of a node that was over the limit.
-    fn descend(&mut self, set: &'a SelectionSet) {
+    fn descend(&mut self, set: &'a SelectionSet, root: bool) {
         for item in &set.items {
-            let complexity = self.selection(&item.node);
+            let complexity = self.selection(&item.node, root);
             match &item.node {
                 Selection::Field(field) if complexity > self.max => {
                     let node = format!("Field {}", field.node.name.node);
                     self.error(&node, complexity, field.pos);
-                    self.descend(&field.node.selection_set.node);
+                    self.descend(&field.node.selection_set.node, false);
                 }
                 Selection::FragmentSpread(spread) if complexity > self.max => {
                     let node = format!("Spread {}", spread.node.fragment_name.node);
@@ -326,7 +402,7 @@ impl<'a> Walk<'a> {
                 // Absinthe has no text for an inline fragment over the
                 // limit; its fields are still checked.
                 Selection::InlineFragment(inline) if complexity > self.max => {
-                    self.descend(&inline.node.selection_set.node);
+                    self.descend(&inline.node.selection_set.node, root);
                 }
                 _ => {}
             }

@@ -181,10 +181,33 @@ impl IntoResponse for AuthFailure {
     }
 }
 
+/// What a database API key may do on the Library API
+/// ([`Authenticator::library_api_key`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LibraryKey {
+    /// An `admin`-permission key of an admin user.
+    Admin {
+        principal: Principal,
+        key_id: uuid::Uuid,
+    },
+    /// A valid key without the `admin` permission, or whose owner is not an
+    /// admin (403 `This key cannot use the Library API`).
+    NotPermitted,
+}
+
 /// Resolves credentials to a principal. Implemented by the `accounts` slice
 /// and registered in `Services` as `Arc<dyn Authenticator>`.
 #[async_trait]
 pub trait Authenticator: Send + Sync {
+    /// Checks a database API key for `/api/library/graphql`
+    /// (`MydiaWeb.Plugs.LibraryApiAuth`), with its own failure bucket per
+    /// IP: [`AuthFailure::InvalidApiKey`] for a key that names nothing,
+    /// [`AuthFailure::RateLimited`] once the IP is over the limit. The
+    /// default refuses every key.
+    async fn library_api_key(&self, _key: &str, _ip: IpAddr) -> Result<LibraryKey, AuthFailure> {
+        Err(AuthFailure::InvalidApiKey)
+    }
+
     /// `Ok(None)` means no credentials were presented; presented but invalid
     /// credentials are an `Err`.
     async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure>;

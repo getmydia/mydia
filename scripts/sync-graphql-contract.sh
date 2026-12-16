@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Snapshot of the player GraphQL contract from Elixir mydia.
+# Snapshot of the GraphQL contracts from Elixir mydia: the player schema and
+# the Library API schema.
 #
 #   scripts/sync-graphql-contract.sh <mydia-repo> <commit>
 #
@@ -7,6 +8,7 @@
 # working tree is never touched):
 #
 #   priv/graphql/schema.graphql      -> parity/graphql/schema.graphql
+#   priv/graphql/library.graphql     -> parity/graphql/library.graphql
 #   player/lib/graphql/**/*.graphql  -> parity/graphql/player/** (same subpaths)
 #
 # parity/graphql/player is replaced wholesale, so documents deleted upstream
@@ -27,6 +29,7 @@ resolved=$(git -C "$repo" rev-parse --verify "$commit^{commit}")
 
 mkdir -p "$dest"
 git -C "$repo" show "$resolved:priv/graphql/schema.graphql" >"$dest/schema.graphql"
+git -C "$repo" show "$resolved:priv/graphql/library.graphql" >"$dest/library.graphql"
 
 rm -rf "$dest/player"
 git -C "$repo" ls-tree -r --name-only "$resolved" -- player/lib/graphql |

@@ -3295,11 +3295,25 @@ dependencies = [
 name = "mydia-library-api"
 version = "0.1.0"
 dependencies = [
+ "async-graphql",
+ "async-graphql-parser",
+ "axum",
+ "base64 0.22.1",
  "chrono",
+ "mydia-config",
+ "mydia-core",
  "mydia-db",
+ "mydia-events",
+ "mydia-graphql",
  "mydia-http",
+ "mydia-library",
+ "mydia-quality",
+ "mydia-system",
  "sea-orm",
+ "serde_json",
+ "subtle",
  "tokio",
+ "tracing",
  "uuid",
 ]
 
