@@ -119,6 +119,19 @@ struct State {
     queue: VecDeque<Work>,
 }
 
+/// Calls [`TranscodeJobs::finished`] when a job's task ends, so a task
+/// that panics still gives its slot to the next queued job.
+struct Finished {
+    jobs: Arc<TranscodeJobs>,
+    id: Uuid,
+}
+
+impl Drop for Finished {
+    fn drop(&mut self) {
+        self.jobs.finished(self.id);
+    }
+}
+
 /// How one encode ended.
 enum Outcome {
     Done(PathBuf),
@@ -560,6 +573,11 @@ impl TranscodeJobs {
 
     async fn run(self: Arc<Self>, work: Work, mut stop: oneshot::Receiver<()>) {
         let id = work.id;
+        // Frees the slot however the task ends, a panic included.
+        let _finished = Finished {
+            jobs: Arc::clone(&self),
+            id,
+        };
         self.mark_transcoding(id).await;
         match self.encode(&work, &mut stop).await {
             Outcome::Done(output) => {
@@ -577,7 +595,6 @@ impl TranscodeJobs {
             }
             Outcome::Stopped => self.remove_partial(id).await,
         }
-        self.finished(id);
     }
 
     /// The encode, once on the hardware tier a background lease allows and,
@@ -774,6 +791,34 @@ fn exit_message(status: &Result<std::process::ExitStatus, MediaError>, tail: &[S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_panicking_job_task_frees_its_slot() {
+        let db = mydia_db::harness::TestDb::migrated(mydia_db::Backend::Sqlite).await;
+        let jobs = Arc::new(TranscodeJobs::new(
+            db.db().clone(),
+            EventBus::new(4),
+            Arc::new(mydia_core::clock::SystemClock),
+        ));
+        let id = Uuid::new_v4();
+        lock(&jobs.state).active.insert(
+            id,
+            Running {
+                stop: None,
+                task: None,
+            },
+        );
+        let guard = Finished {
+            jobs: Arc::clone(&jobs),
+            id,
+        };
+        let task = tokio::spawn(async move {
+            let _guard = guard;
+            panic!("a job task panicked");
+        });
+        assert!(task.await.unwrap_err().is_panic());
+        assert!(!lock(&jobs.state).active.contains_key(&id));
+    }
 
     #[test]
     fn progress_is_a_fraction_below_one() {
