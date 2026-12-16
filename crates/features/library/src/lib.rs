@@ -19,6 +19,9 @@ pub mod scope;
 pub mod search;
 mod service;
 pub mod settings;
+pub mod storage;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 mod trickplay;
 pub mod watch;
 
