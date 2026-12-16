@@ -10,6 +10,7 @@ pub mod jobs;
 pub mod ops;
 pub mod proxy;
 pub mod state;
+pub mod subtitles;
 pub mod upstream;
 
 use std::future::Future;
@@ -36,7 +37,10 @@ pub fn build_app(state: AppState) -> Router {
 
 /// `MetadataRelay.Router`'s routes: ops, then each area's.
 pub fn api_routes() -> Router<AppState> {
-    Router::new().merge(routes::routes()).merge(proxy::router())
+    Router::new()
+        .merge(routes::routes())
+        .merge(proxy::router())
+        .merge(subtitles::routes())
     // Area routes (Tasks 13-21): `.merge(<area>::routes())`.
 }
 

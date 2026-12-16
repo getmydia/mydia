@@ -91,6 +91,9 @@ pub struct Config {
     pub tmdb_api_key: Option<String>,
     pub tvdb_api_key: Option<String>,
     pub subdl_api_key: Option<String>,
+    /// `PHX_HOST`: the public host subtitle download URLs point at (Elixir
+    /// reads it per request and ignores only the empty string).
+    pub phx_host: Option<String>,
     pub rendezvous_master_pepper: Option<String>,
     /// The raw (trimmed) `CLIENT_CONFIG_RELAYS`; validated when served.
     pub client_config_relays: Option<String>,
@@ -255,6 +258,7 @@ impl Config {
             tmdb_api_key: raw(&get, "TMDB_API_KEY"),
             tvdb_api_key: raw(&get, "TVDB_API_KEY"),
             subdl_api_key: get_non_blank(&get, "SUBDL_API_KEY"),
+            phx_host: raw(&get, "PHX_HOST").filter(|host| !host.is_empty()),
             rendezvous_master_pepper,
             client_config_relays: get_non_blank(&get, "CLIENT_CONFIG_RELAYS"),
             proxy_rate_limit_enabled: flag(&get, "RELAY_PROXY_RATE_LIMIT"),

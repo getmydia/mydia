@@ -53,11 +53,29 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/v1/subtitles/download-url/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::subtitles::router_test__download_url_advertises_the_relay_s_own_host",
+    "mydia-relay::subtitles::handler_test__get_download_url_2_points_back_at_the_relay_rather_than_at_subdl",
+    "mydia-relay::subtitles::handler_test__get_download_url_2_refuses_an_id_that_is_not_a_subdl_archive",
+    "mydia-relay::subtitles::download_url_without_phx_host_uses_the_request_host",
+]
+notes = "Without PHX_HOST the base is http://<Host header host>:<port or 80>, as Bandit derives conn.host/port; a Host header with a bad port, which Bandit refuses with its own 400, is taken whole as the host. An id with a malformed percent escape is 400 Invalid subtitle id (Plug raises its own 400)."
 
 [[entry]]
 id = "route:GET /api/v1/subtitles/download/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::subtitles::router_test__download_returns_plain_subtitle_bytes_not_the_archive",
+    "mydia-relay::subtitles::router_test__download_rejects_an_id_that_is_not_a_subdl_archive",
+    "mydia-relay::subtitles::router_test__download_reports_an_archive_holding_no_subtitle",
+    "mydia-relay::subtitles::router_test__download_surfaces_a_subdl_rate_limit_as_429_with_retry_after",
+    "mydia-relay::subtitles::router_test__download_is_never_cached_so_content_disposition_survives_every_request",
+    "mydia-relay::subtitles::router_test__download_of_a_subtitle_removed_upstream_is_a_404_not_a_502",
+    "mydia-relay::subtitles::download_never_sends_key_to_dl_host",
+    "mydia-relay::subtitles::archive_test__rejects_an_archive_where_declared_size_lies_but_actual_expands_past_cap",
+]
+notes = "Archive expansion stops once the 20 MB cap is reached, so an archive that is both oversized and corrupt further on is archive_too_large where Elixir reports invalid_archive; of two entries with the same name only one is seen (the zip crate keys entries by name)."
 
 [[entry]]
 id = "route:GET /backup/v1/vaults/:id"
@@ -570,7 +588,19 @@ status = "todo"
 
 [[entry]]
 id = "route:POST /api/v1/subtitles/search"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-relay::subtitles::router_test__search_returns_subdl_results_in_the_existing_wire_shape",
+    "mydia-relay::subtitles::router_test__search_never_forwards_an_upstream_error_body",
+    "mydia-relay::subtitles::router_test__search_survives_an_upstream_body_that_is_not_valid_utf_8",
+    "mydia-relay::subtitles::router_test__a_subdl_key_rejection_is_not_reported_to_the_client_as_its_own_auth_failure",
+    "mydia-relay::subtitles::router_test__search_answers_a_non_2xx_when_the_upstream_body_is_anomalous",
+    "mydia-relay::subtitles::router_test__search_answers_a_non_2xx_when_the_upstream_shape_is_unexpected",
+    "mydia-relay::subtitles::router_test__search_reports_not_configured_when_the_key_is_absent",
+    "mydia-relay::subtitles::atom_exhaustion_test__the_allowlisted_identity_field_is_still_honored_alongside_unknown_extra_fields",
+    "mydia-relay::subtitles::subdl_anomaly_is_error_not_empty",
+    "mydia-relay::subtitles::an_empty_search_result_is_cached_for_an_hour",
+]
 
 [[entry]]
 id = "route:POST /backup/v1/lookup"

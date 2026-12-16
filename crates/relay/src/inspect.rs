@@ -25,6 +25,13 @@ pub fn value(value: &Value) -> String {
     out
 }
 
+/// `inspect(value, limit: limit)`.
+pub fn value_with_limit(value: &Value, limit: usize) -> String {
+    let mut out = String::new();
+    write_value(&mut out, value, limit);
+    out
+}
+
 /// `inspect({:http_error, status, body})` with `limit` as the tuple's budget
 /// (`LIMIT` at the top; a tuple nested as the second element of another gets
 /// `LIMIT - 2`): its three elements spend three before the body gets its share.

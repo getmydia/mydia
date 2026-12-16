@@ -72,7 +72,8 @@ impl UpstreamStub {
         format!("http://{}", self.addr)
     }
 
-    /// Exact method + path-and-query match; later registrations win.
+    /// Exact method + path-and-query match (a path ending in `?*` ignores
+    /// the query); later registrations win.
     pub fn on(&self, method: &str, path: &str, status: u16, body: impl Into<Bytes>) {
         let body: Bytes = body.into();
         self.on_fn(method, path, move |_| (status, Vec::new(), body.clone()));
@@ -125,7 +126,7 @@ async fn stub_handler(State(inner): State<Arc<Mutex<StubInner>>>, req: Request<B
             .routes
             .iter()
             .rev()
-            .find(|(m, p, _)| *m == recorded.method && *p == recorded.path_and_query)
+            .find(|(m, p, _)| *m == recorded.method && path_matches(p, &recorded.path_and_query))
             .map(|(_, _, h)| Arc::clone(h))
     };
     let (status, headers, body) = match handler {
@@ -141,6 +142,14 @@ async fn stub_handler(State(inner): State<Arc<Mutex<StubInner>>>, req: Request<B
         );
     }
     resp
+}
+
+/// A registered path ending in `?*` matches any query on that path.
+fn path_matches(registered: &str, path_and_query: &str) -> bool {
+    match registered.strip_suffix("?*") {
+        Some(path) => path_and_query.split('?').next() == Some(path),
+        None => registered == path_and_query,
+    }
 }
 
 pub struct TestResponse {

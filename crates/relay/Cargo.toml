@@ -19,6 +19,7 @@ base64.workspace = true
 sha2.workspace = true
 bytes.workspace = true
 chrono.workspace = true
+flate2.workspace = true
 ipnet.workspace = true
 mydia-core = { path = "../kernel/core" }
 mydia-db = { path = "../kernel/db" }
@@ -34,6 +35,7 @@ tower.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 url.workspace = true
+zip = { workspace = true, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 http-body-util = "0.1"
