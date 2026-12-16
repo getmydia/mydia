@@ -45,6 +45,8 @@ use crate::settings;
 use crate::users::{role_of, verify_password};
 use crate::{Accounts, AccountsError};
 
+pub(crate) mod player;
+
 /// `typ` of the short token that carries a password-verified sign-in to its
 /// second factor.
 pub(crate) const PENDING_TOTP: &str = "pending_totp";

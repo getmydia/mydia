@@ -44,6 +44,8 @@ pub struct Claims {
     pub user_id: Option<String>,
     /// A media token's `permissions`.
     pub permissions: Option<Vec<String>>,
+    /// Every other claim (a sign-in challenge's device fields, say).
+    pub extra: Map<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -57,6 +59,8 @@ struct RawClaims {
     device_id: Option<String>,
     user_id: Option<String>,
     permissions: Option<Vec<String>>,
+    #[serde(flatten)]
+    extra: Map<String, Value>,
 }
 
 /// Issues and verifies tokens with one HS512 secret.
@@ -178,6 +182,7 @@ impl Issuer {
             device_id: raw.device_id,
             user_id: raw.user_id,
             permissions: raw.permissions,
+            extra: raw.extra,
         })
     }
 }

@@ -95,3 +95,8 @@ The fixture also holds Elixir media tokens for device `22222222-...` (all permis
 - `tests/admin_api.rs`: the admin user and API key endpoints through the real router on both backends (403 for non-admins, generated and manual passwords, last-admin guard, restrictions, key lifecycle authenticating with the returned key, ownership).
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-accounts`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
+
+## Player GraphQL (`src/graphql.rs`, `authn/player.rs`)
+
+`AccountsQuery.apiKeys` and `AccountsMutation.{login, verifyTotp, refreshMediaToken, refreshAccessToken, createApiKey, revokeApiKey, deleteApiKey}`. Sign-in uses `POST /session`'s buckets (`login_ip`, `login_username`; p2p callers share `login_ip:unknown`) and `auth.local_enabled`; the token is an access token with the `device_id` that `DeviceDirectory::login_device` returns (none without the hook). A TOTP account gets a `totp_challenge` JWT (HS512, 300 s; claims `login_name`, `device_id`, `device_name`, `platform`; format is ours). `refreshAccessToken` is limited to 10 failures per hour per `refresh_access_token:<ip>` (`:p2p` over p2p). `Accounts::create_api_key_with` takes the permissions and expiry the player sends (the REST route still makes `admin` keys). `tests/graphql.rs`.
+

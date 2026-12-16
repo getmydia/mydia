@@ -30,3 +30,8 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 - `tests/activity.rs` (recorder, feed, visibility, date presets) and `tests/status.rs` (status, `/health`). Tests that need sessions or another slice's records are in `crates/server/tests/system_api.rs`.
 - e2e: `web/e2e/system.spec.ts` (`/activity` after a library edit, `/admin/status`, non-admins redirected from admin pages).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
+
+## Player GraphQL
+
+`SystemQuery.serverCompatibility` (`src/graphql.rs`, public). `compat::server_version()` is compile-time `BUILD_VERSION` (`0.0.0-dev` when unset) plus `*<first 7 of BUILD_COMMIT>`; the player versions are `0.9.0`. `hooks::InstanceIdentity` (`instance_id() -> Option<String>`, implemented by `remote_access`) supplies `instanceId`; null without it. `tests/graphql.rs`.
+
