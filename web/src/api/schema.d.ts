@@ -785,6 +785,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/episode/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An episode's playback progress (zeros when there is none). */
+        get: operations["streaming_playback_show_episode"];
+        put?: never;
+        /** Saves an episode's playback progress; watched at 90 % or more. */
+        post: operations["streaming_playback_update_episode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/movie/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A movie's playback progress (zeros when there is none). */
+        get: operations["streaming_playback_show_movie"];
+        put?: never;
+        /** Saves a movie's playback progress; watched at 90 % or more. */
+        post: operations["streaming_playback_update_movie"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/general": {
         parameters: {
             query?: never;
@@ -1680,6 +1716,22 @@ export interface components {
             preset: components["schemas"]["LibraryMonitoringPreset"];
         };
         /**
+         * @description A listing row's playback progress (the poster's progress bar and its
+         *     Continue/Watched badge).
+         */
+        LibraryProgress: {
+            /**
+             * Format: double
+             * @description 0-100.
+             */
+            completion_percentage?: number | null;
+            /** Format: int32 */
+            duration_seconds?: number | null;
+            /** Format: int32 */
+            position_seconds: number;
+            watched: boolean;
+        };
+        /**
          * @description The quality filter values Elixir's listing offers, matched by height.
          * @enum {string}
          */
@@ -1735,6 +1787,7 @@ export interface components {
             original_title?: string | null;
             /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
             poster_path?: string | null;
+            progress?: null | components["schemas"]["LibraryProgress"];
             /** @description Distinct resolutions of the item's version files and its episodes'. */
             resolutions: string[];
             show_status?: null | components["schemas"]["ShowStatus"];
@@ -1829,6 +1882,32 @@ export interface components {
             current_password: string;
             password: string;
             password_confirmation: string;
+        };
+        /**
+         * @description Progress as the Elixir controller serializes it. Without a row:
+         *     `{position_seconds: 0, duration_seconds: null, completion_percentage:
+         *     0, watched: false}` and no `last_watched_at`.
+         */
+        PlaybackProgressBody: {
+            /** Format: double */
+            completion_percentage: number;
+            /** Format: int32 */
+            duration_seconds?: number | null;
+            /** @description ISO 8601, whole seconds. */
+            last_watched_at?: string | null;
+            /** Format: int32 */
+            position_seconds: number;
+            watched?: boolean | null;
+        };
+        /**
+         * @description A progress write. Integers or integer strings, as Ecto casts them; also
+         *     read from the query string.
+         */
+        PlaybackProgressUpdate: {
+            /** Format: int64 */
+            duration_seconds: number;
+            /** Format: int64 */
+            position_seconds: number;
         };
         /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
         ProfileRequest: {
@@ -4016,6 +4095,176 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    streaming_playback_show_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Episode not found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_update_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackProgressUpdate"];
+            };
+        };
+        responses: {
+            /** @description The saved progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Episode not found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid data", "details": {field: [message]}}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_show_movie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Media item not found`, or `Media item is not a movie` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_playback_update_movie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackProgressUpdate"];
+            };
+        };
+        responses: {
+            /** @description The saved progress */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackProgressBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Media item not found`, or `Media item is not a movie` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Invalid data", "details": {field: [message]}}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

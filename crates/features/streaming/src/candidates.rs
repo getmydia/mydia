@@ -7,7 +7,6 @@
 
 use mydia_core::auth::Principal;
 use mydia_http::AppState;
-use mydia_library::hooks::MediaPreferences;
 use mydia_library::{FileRef, Library, LibraryError, PlayableFile};
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -17,6 +16,7 @@ use crate::codec_string::{
     audio_codec_string, build_mime_type, video_codec_string, video_codec_variants,
 };
 use crate::compat::{self, Decision};
+use crate::prefs::Preferences;
 use crate::profile::DeviceProfile;
 
 /// The fixed transcode target (`candidates.ex`), not derived from the source.
@@ -220,22 +220,16 @@ pub(crate) async fn resolve_file(
         })
 }
 
-/// The viewer's audio language list for the file, from the `streaming`
-/// hook when one is registered (it holds the per-show choice and the
-/// operator's list). Empty without a hook or an item to hang it on.
+/// The viewer's resolved audio language list for the file
+/// (`AudioTrackSelector.resolved_languages/2` with their per-show choice;
+/// an episode file uses its show's). Empty when it cannot be read.
 pub(crate) async fn preferred_audio(
     state: &AppState,
     p: &Principal,
     file: &PlayableFile,
 ) -> Vec<String> {
-    let (Some(hook), Some(item)) = (
-        state.services.get::<dyn MediaPreferences>(),
-        file.media_item_id,
-    ) else {
-        return Vec::new();
-    };
-    match hook.audio(p, &[item]).await {
-        Ok(mut by_item) => by_item.remove(&item).unwrap_or_default(),
+    match Preferences::from_state(state).audio_for_file(p, file).await {
+        Ok(list) => list,
         Err(error) => {
             tracing::warn!(%error, "could not resolve preferred audio languages");
             Vec::new()

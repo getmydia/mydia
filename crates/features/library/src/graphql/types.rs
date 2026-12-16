@@ -48,7 +48,7 @@ impl ItemRow {
     }
 
     /// `ItemBuilder.artwork/1` / `MediaResolver.resolve_artwork/3`.
-    fn artwork(&self) -> Artwork {
+    pub(crate) fn artwork(&self) -> Artwork {
         Artwork {
             poster_url: image_url_opt(effective_poster(&self.model, &self.meta).as_deref(), "w500"),
             backdrop_url: image_url_opt(self.meta.str("backdrop_path").as_deref(), "w1280"),

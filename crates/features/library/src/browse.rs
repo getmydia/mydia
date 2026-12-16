@@ -219,6 +219,33 @@ impl Library {
         Ok(out)
     }
 
+    /// Episodes by id, unrestricted (the caller decides visibility through
+    /// their shows): for slices that hold episode ids from their own rows.
+    pub async fn episodes_by_id(
+        &self,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, episodes::Model>, LibraryError> {
+        let mut out = HashMap::new();
+        for chunk in ids.chunks(500) {
+            let keys: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+            let rows = episodes::Entity::find()
+                .filter(episodes::Column::Id.is_in(keys))
+                .all(self.db.conn())
+                .await?;
+            out.extend(rows.into_iter().map(|e| (e.id.0, e)));
+        }
+        Ok(out)
+    }
+
+    /// Of `items`, those with a version file named by
+    /// `media_files.media_item_id` (extras do not count).
+    pub async fn items_with_files(&self, items: &[Uuid]) -> Result<HashSet<Uuid>, LibraryError> {
+        if items.is_empty() {
+            return Ok(HashSet::new());
+        }
+        Ok(self.item_files(items).await?.into_keys().collect())
+    }
+
     /// Version files by `media_files.media_item_id` (a movie's files,
     /// `get_media_files_for_item/1`), ordered by id.
     pub(crate) async fn item_files(

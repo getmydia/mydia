@@ -30,15 +30,24 @@ status = "todo"
 
 [[entry]]
 id = "gql:AudioLanguagePreferenceResult.language"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:AudioLanguagePreferenceResult.mediaItemId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:AudioLanguagePreferenceResult.preferredAudioLanguages"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:CancelDownloadResult.success"
@@ -46,63 +55,153 @@ status = "todo"
 
 [[entry]]
 id = "gql:ContinueWatchingItem.artwork"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.episodeNumber"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.files"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.imdbId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.lastActivityAt"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.progress"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.seasonNumber"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.showId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.showTitle"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.state"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.title"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.tmdbId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.tvdbId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ContinueWatchingItem.type"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:DownloadJobStatus.error"
@@ -162,35 +261,89 @@ status = "todo"
 
 [[entry]]
 id = "gql:Mutation.endStreamingSession"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:Mutation.markEpisodeUnwatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.markEpisodeWatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.markEpisodesUpToWatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.markMovieUnwatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.markMovieWatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.markSeasonUnwatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.markSeasonWatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.prepareDownload"
@@ -198,27 +351,58 @@ status = "todo"
 
 [[entry]]
 id = "gql:Mutation.removeFromContinueWatching"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:Mutation.setAudioLanguagePreference"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.setSubtitlePreference"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.startStreamingSession"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:Mutation.updateEpisodeProgress"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Mutation.updateMovieProgress"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:PrepareDownloadResult.fileSize"
@@ -238,27 +422,68 @@ status = "todo"
 
 [[entry]]
 id = "gql:Progress.durationSeconds"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Progress.lastWatchedAt"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Progress.percentage"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Progress.positionSeconds"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Progress.watched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::mark_up_to_marks_same_season_only",
+    "mydia-streaming::playback::progressed_activity_throttled_to_5_percent_buckets",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Query.continueWatching"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:Query.streamingCandidates"
@@ -266,19 +491,40 @@ status = "todo"
 
 [[entry]]
 id = "gql:Query.unwatched"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:Query.upNext"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:RemoveFromContinueWatchingResult.mediaItemId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:RemoveFromContinueWatchingResult.removed"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:ShowNextUp.episode"
@@ -370,27 +616,57 @@ status = "todo"
 
 [[entry]]
 id = "gql:StreamingSessionResult.duration"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:StreamingSessionResult.maxBitrate"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:StreamingSessionResult.maxHeight"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:StreamingSessionResult.playlistMode"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:StreamingSessionResult.sessionId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:StreamingSessionResult.startPosition"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::start_streaming_session_relay_clamped",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "Relay peers capped at 2000 kbps / 720p; `playback.started` on every start, also for a reused session (as Elixir). Missing: lazy ffprobe of a file with no known duration (`ensure_duration_known`)."
 
 [[entry]]
 id = "gql:SubtitlePreference.forced"
@@ -414,23 +690,47 @@ status = "todo"
 
 [[entry]]
 id = "gql:SubtitlePreferenceResult.mediaItemId"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:SubtitlePreferenceResult.preference"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
 
 [[entry]]
 id = "gql:UpNextItem.episode"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:UpNextItem.progressState"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:UpNextItem.show"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::continue_watching_one_card_per_show_next_episode",
+    "mydia-streaming::playback::dismissal_hides_until_newer_progress",
+    "mydia-streaming::graphql_playback::sdl_matches_elixir_for_playback_types",
+]
+notes = "`OnDeck`: one card per show (`watch::determine` over playable episodes), movies with `watched = false` (a NULL row Elixir wrote on SQLite is not on the rail, as in Elixir), dismissals until newer progress. Episode files are read through the library's `show_bundles` (`media_files.episode_id`)."
 
 [[entry]]
 id = "gql:WatchStatus.percentage"
@@ -463,7 +763,7 @@ evidence = [
     "mydia-streaming::hls_session::end_kills_ffmpeg_and_deletes_job_row",
     "mydia-streaming::hls_session::other_users_session_is_404",
 ]
-notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/download/:content_type/:id/options"
@@ -486,7 +786,7 @@ evidence = [
     "mydia-streaming::hls_session::window_mode_waits_for_playlist",
     "mydia-streaming::hls_session::other_users_session_is_404",
 ]
-notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/hls/:session_id/:track_id/:segment"
@@ -494,7 +794,7 @@ status = "ported"
 evidence = [
     "mydia-streaming::hls_session::other_users_session_is_404",
 ]
-notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/hls/:session_id/:track_id/index.m3u8"
@@ -502,7 +802,7 @@ status = "ported"
 evidence = [
     "mydia-streaming::hls_session::other_users_session_is_404",
 ]
-notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/hls/:session_id/index.m3u8"
@@ -512,7 +812,7 @@ evidence = [
     "mydia-streaming::hls_session::window_mode_waits_for_playlist",
     "mydia-streaming::hls_session::other_users_session_is_404",
 ]
-notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:GET /api/v1/media/:id/thumbnails.jpg"
@@ -524,11 +824,21 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/v1/playback/episode/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::rest_playback_shapes_match_elixir",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+]
+notes = "Elixir's JSON shapes, 404 texts and `{error: \"Invalid data\", details}` 422s; params from the query string and the JSON body. A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/playback/movie/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::rest_playback_shapes_match_elixir",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+]
+notes = "Elixir's JSON shapes, 404 texts and `{error: \"Invalid data\", details}` 422s; params from the query string and the JSON body. A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/:content_type/:id/candidates"
@@ -537,7 +847,7 @@ evidence = [
     "mydia-streaming::candidates::rest_candidates_have_the_elixir_shape",
     "mydia-streaming::candidates::rest_candidates_errors",
 ]
-notes = "Candidates and metadata in the Elixir JSON shape, ordered as `candidates.ex` (the player takes the first). Missing: on-the-fly codec probing (`ensure_codec_info`) for a file never analyzed, and `preferred_audio_languages` is `[]` until the Task 17 `MediaPreferences` hook (for episode files too: the hook is asked by media item id)."
+notes = "Candidates and metadata in the Elixir JSON shape, ordered as `candidates.ex` (the player takes the first). `preferred_audio_languages` is the viewer's resolved list (stored choice, else the operator's, `original` resolved, codes expanded). Missing: on-the-fly codec probing (`ensure_codec_info`) for a file never analyzed."
 
 [[entry]]
 id = "route:GET /api/v1/stream/:id"
@@ -548,7 +858,7 @@ evidence = [
     "mydia-streaming::direct::missing_file_on_disk_is_404",
     "mydia-streaming::direct::s3_backed_file_is_404_with_message",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/episode/:id"
@@ -557,7 +867,7 @@ evidence = [
     "mydia-streaming::direct::movie_ref_streams_best_version",
     "mydia-streaming::direct::restricted_user_stream_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/file/:id"
@@ -567,7 +877,7 @@ evidence = [
     "mydia-streaming::direct::stream_file_range_206",
     "mydia-streaming::direct::restricted_user_stream_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/movie/:id"
@@ -577,7 +887,7 @@ evidence = [
     "mydia-streaming::direct::restricted_user_stream_is_404",
     "mydia-streaming::direct::missing_file_on_disk_is_404",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`), and the `playback.started` activity (Task 17). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). Missing: on-the-fly codec probing (`ensure_codec_info`). S3-backed files are 404 `Media file not available` until storage backends (Phase 3). A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:GET /player"
@@ -610,31 +920,57 @@ evidence = [
     "mydia-streaming::hls_session::other_users_session_is_404",
     "mydia-streaming::hls_session::same_discriminators_reuse_session",
 ]
-notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: the `playback.started` activity (Task 17) and stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
+notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct` row. FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Missing: stopping a user's sessions when their restrictions change (`stop_user_sessions/2`). Segments are served whole (no ranges), as Elixir's `send_file`."
 
 [[entry]]
 id = "route:POST /api/v1/playback/episode/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::rest_playback_shapes_match_elixir",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+]
+notes = "Elixir's JSON shapes, 404 texts and `{error: \"Invalid data\", details}` 422s; params from the query string and the JSON body. A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "route:POST /api/v1/playback/movie/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::rest_playback_shapes_match_elixir",
+    "mydia-streaming::graphql_playback::restricted_user_cannot_record_progress_for_hidden_item",
+]
+notes = "Elixir's JSON shapes, 404 texts and `{error: \"Invalid data\", details}` 422s; params from the query string and the JSON body. A malformed id is 404 on both backends (Elixir on Postgres: 400)."
 
 [[entry]]
 id = "table:audio_language_preferences"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::elixir_written_row_with_null_watched_on_sqlite_reads_as_unwatched",
+]
 
 [[entry]]
 id = "table:continue_watching_dismissals"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::elixir_written_row_with_null_watched_on_sqlite_reads_as_unwatched",
+]
 
 [[entry]]
 id = "table:playback_progress"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::elixir_written_row_with_null_watched_on_sqlite_reads_as_unwatched",
+]
 
 [[entry]]
 id = "table:subtitle_language_preferences"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-streaming::playback::ninety_percent_marks_watched_and_rewind_keeps_it",
+    "mydia-streaming::playback::elixir_written_row_with_null_watched_on_sqlite_reads_as_unwatched",
+]
 
 [[entry]]
 id = "table:transcode_jobs"

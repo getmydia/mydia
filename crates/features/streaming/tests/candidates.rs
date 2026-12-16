@@ -31,8 +31,7 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature as _, ProvideCtx};
-use mydia_library::hooks::SubtitlePrefData;
-use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory, MediaPreferences};
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
 use mydia_library::{PlayableFile, StreamInfo, StreamKind};
 use mydia_streaming::StreamingFeature;
 use mydia_streaming::candidates::{self, Candidate, Strategy};
@@ -543,35 +542,6 @@ impl LibraryPathDirectory for Roots {
     }
 }
 
-/// Audio languages "eng, fra" for every item.
-struct Prefs;
-
-#[async_trait]
-impl MediaPreferences for Prefs {
-    async fn audio(
-        &self,
-        _u: &Principal,
-        ids: &[Uuid],
-    ) -> Result<HashMap<Uuid, Vec<String>>, String> {
-        Ok(ids
-            .iter()
-            .map(|id| (*id, vec!["eng".to_owned(), "fra".to_owned()]))
-            .collect())
-    }
-
-    async fn subtitle(
-        &self,
-        _u: &Principal,
-        _f: &[PlayableFile],
-    ) -> Result<HashMap<Uuid, SubtitlePrefData>, String> {
-        Ok(HashMap::new())
-    }
-
-    fn direct_play_supported(&self, _profile: &str, _file: &PlayableFile) -> bool {
-        true
-    }
-}
-
 struct Env {
     db: TestDb,
     state: AppState,
@@ -590,7 +560,7 @@ struct Codecs<'a> {
 }
 
 impl Env {
-    async fn new(backend: Backend, prefs: bool) -> Env {
+    async fn new(backend: Backend) -> Env {
         let db = TestDb::migrated(backend).await;
         let opts = LoadOptions {
             config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
@@ -608,11 +578,6 @@ impl Env {
                 dir.path().to_str().unwrap().to_owned(),
             )))
             .unwrap();
-        if prefs {
-            services
-                .insert::<dyn MediaPreferences>(Arc::new(Prefs))
-                .unwrap();
-        }
         StreamingFeature
             .provide(
                 &ProvideCtx {
@@ -672,6 +637,17 @@ impl Env {
         .await;
         self.fake.0.lock().unwrap().insert(p.user_id, p.clone());
         p
+    }
+
+    /// A stored per-item audio language choice for `user`.
+    async fn audio_pref(&self, user: &Principal, item: Uuid, language: &str) {
+        self.sql(&[format!(
+            "INSERT INTO audio_language_preferences (id, user_id, media_item_id, language, \
+             inserted_at, updated_at) VALUES ('{}', '{}', '{item}', '{language}', '{TS}', '{TS}')",
+            Uuid::new_v4(),
+            user.user_id
+        )])
+        .await;
     }
 
     /// A movie with one file; returns (movie, file).
@@ -801,9 +777,10 @@ fn h264_mkv() -> Codecs<'static> {
 #[tokio::test]
 async fn rest_candidates_have_the_elixir_shape() {
     for backend in backends() {
-        let env = Env::new(backend, true).await;
+        let env = Env::new(backend).await;
         let ann = env.user(Restrictions::default()).await;
         let (movie, file) = env.movie("movie", &h264_mkv()).await;
+        env.audio_pref(&ann, movie, "fra").await;
         for (kind, id) in [("movie", movie), ("file", file)] {
             let (status, body) = env
                 .get(
@@ -832,7 +809,7 @@ async fn rest_candidates_have_the_elixir_shape() {
                     "resolution": "1080p", "hdr_format": null, "dolby_vision_profile": null,
                     "dolby_vision_bl_compat_id": null, "original_codec": "H.264 (High)",
                     "original_audio_codec": "AAC", "container": "mkv",
-                    "preferred_audio_languages": ["eng", "fra"],
+                    "preferred_audio_languages": ["fr", "fra", "fre"],
                 }),
                 "{kind}"
             );
@@ -869,7 +846,7 @@ async fn rest_candidates_have_the_elixir_shape() {
 #[tokio::test]
 async fn rest_candidates_errors() {
     for backend in backends() {
-        let env = Env::new(backend, false).await;
+        let env = Env::new(backend).await;
         let ann = env.user(Restrictions::default()).await;
         let (movie, _) = env.movie("movie", &h264_mkv()).await;
         let (status, body) = env
@@ -927,7 +904,8 @@ async fn rest_candidates_errors() {
                 json!({"error": "No media files available"})
             )
         );
-        // Without audio preferences the list is empty; hidden is not found.
+        // Without a stored choice the operator's list applies (`original,en`,
+        // no original language known), expanded; hidden is not found.
         let (status, body) = env
             .get(
                 &format!("/api/v1/stream/movie/{movie}/candidates"),
@@ -936,7 +914,10 @@ async fn rest_candidates_errors() {
             )
             .await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body["metadata"]["preferred_audio_languages"], json!([]));
+        assert_eq!(
+            body["metadata"]["preferred_audio_languages"],
+            json!(["en", "eng"])
+        );
         let kid = env
             .user(Restrictions::new(Some(vec!["anime".to_owned()]), None))
             .await;
@@ -965,7 +946,7 @@ async fn rest_candidates_errors() {
 #[tokio::test]
 async fn stream_without_strategy_auto_detects_with_the_profile() {
     for backend in backends() {
-        let env = Env::new(backend, false).await;
+        let env = Env::new(backend).await;
         let ann = env.user(Restrictions::default()).await;
         let mp4 = Codecs {
             metadata: json!({"container": "mp4"}),
@@ -1027,9 +1008,10 @@ async fn stream_without_strategy_auto_detects_with_the_profile() {
 #[tokio::test]
 async fn relay_peer_gets_transcode_only() {
     for backend in backends() {
-        let env = Env::new(backend, true).await;
+        let env = Env::new(backend).await;
         let ann = env.user(Restrictions::default()).await;
         let (movie, file) = env.movie("movie", &h264_mkv()).await;
+        env.audio_pref(&ann, movie, "fra").await;
         let query = format!(
             r#"{{ streamingCandidates(contentType: "movie", id: "{movie}") {{
                 fileId candidates {{ strategy mime container videoCodec audioCodec }}
@@ -1061,7 +1043,7 @@ async fn relay_peer_gets_transcode_only() {
                 "resolution": "1080p", "hdrFormat": null, "dolbyVisionProfile": null,
                 "dolbyVisionBlCompatId": null, "originalCodec": "H.264 (High)",
                 "originalAudioCodec": "AAC", "container": "mkv",
-                "preferredAudioLanguages": ["eng", "fra"],
+                "preferredAudioLanguages": ["fr", "fra", "fre"],
             })
         );
         for (connection, want) in [

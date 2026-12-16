@@ -4,6 +4,7 @@ import {
   type CardProps,
   CategoryBadge,
   DetailLink,
+  ListProgressBadge,
   MonitorButton,
   StatusBadge,
   episodeCountText,
@@ -79,6 +80,7 @@ export function ListRow({ row, href, canEdit, selecting, selected, onToggleSelec
             )}
           </div>
           {row.category && <CategoryBadge category={row.category} />}
+          <ListProgressBadge progress={row.progress} />
         </div>
       </td>
       <td className="hidden text-center text-base-content/70 md:table-cell">{formatYear(t, row.year)}</td>

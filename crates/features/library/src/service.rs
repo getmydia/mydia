@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::entities::{media_files, storage_backends};
 use crate::files::generated_media_base;
-use crate::hooks::{DownloadActivity, LibraryPathDirectory};
+use crate::hooks::{DownloadActivity, LibraryPathDirectory, WatchState};
 
 /// Errors from the `library` service API.
 #[derive(Debug, thiserror::Error)]
@@ -30,6 +30,9 @@ pub enum LibraryError {
     /// The library paths hook failed.
     #[error("library paths: {0}")]
     LibraryPaths(String),
+    /// The watch state hook failed.
+    #[error("watch state: {0}")]
+    WatchState(String),
     /// No such item or episode, or the principal may not see it.
     #[error("Media item not found")]
     NotFound,
@@ -54,9 +57,9 @@ impl Classify for LibraryError {
     fn kind(&self) -> ErrorKind {
         match self {
             LibraryError::Db(err) => err.kind(),
-            LibraryError::DownloadActivity(_) | LibraryError::LibraryPaths(_) => {
-                ErrorKind::Internal
-            }
+            LibraryError::DownloadActivity(_)
+            | LibraryError::LibraryPaths(_)
+            | LibraryError::WatchState(_) => ErrorKind::Internal,
             LibraryError::NotFound | LibraryError::NoFiles => ErrorKind::NotFound,
             LibraryError::Forbidden => ErrorKind::Forbidden,
             LibraryError::Invalid(_) => ErrorKind::Invalid,
@@ -71,6 +74,7 @@ pub struct Library {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) activity: Option<Arc<dyn DownloadActivity>>,
     pub(crate) paths: Option<Arc<dyn LibraryPathDirectory>>,
+    pub(crate) watch: Option<Arc<dyn WatchState>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
 }
@@ -84,17 +88,20 @@ impl Library {
             clock,
             activity: None,
             paths: None,
+            watch: None,
             events,
             generated_base: generated_media_base(),
         }
     }
 
     /// The service over the server's state, with every hook registered in
-    /// `state.services` ([`DownloadActivity`], [`LibraryPathDirectory`]).
+    /// `state.services` ([`DownloadActivity`], [`LibraryPathDirectory`],
+    /// [`WatchState`]).
     pub fn from_state(state: &AppState) -> Self {
         let mut lib = Library::new(state.db.clone(), state.clock.clone(), state.events.clone());
         lib.activity = state.services.get::<dyn DownloadActivity>();
         lib.paths = state.services.get::<dyn LibraryPathDirectory>();
+        lib.watch = state.services.get::<dyn WatchState>();
         lib
     }
 
@@ -111,6 +118,14 @@ impl Library {
     #[must_use]
     pub fn with_generated_media_base(mut self, base: PathBuf) -> Self {
         self.generated_base = base;
+        self
+    }
+
+    /// Uses `watch` for the listing rows' playback progress. Without one,
+    /// no row has progress.
+    #[must_use]
+    pub fn with_watch_state(mut self, watch: Arc<dyn WatchState>) -> Self {
+        self.watch = Some(watch);
         self
     }
 

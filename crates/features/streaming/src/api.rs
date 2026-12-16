@@ -45,10 +45,11 @@ use uuid::Uuid;
 
 use crate::candidates::{self, Candidate, ResolveError, StreamingMetadata};
 use crate::compat::{self, Decision};
-use crate::direct::{self, DirectSessions};
+use crate::direct::{self, DirectSessions, SessionStart};
 use crate::error::StreamingError;
 use crate::hls::audio;
 use crate::hls::manager::{HlsManager, HlsMode, SessionOpts};
+use crate::playback;
 use crate::profile::DeviceProfile;
 use crate::remux;
 use crate::stream_link::{self, StreamLink};
@@ -194,8 +195,10 @@ async fn stream(
         _ => {}
     }
     if let Some(sessions) = state.services.get::<DirectSessions>() {
-        if let Err(error) = sessions.touch(file.id, p.user_id).await {
-            tracing::warn!(%error, "failed to start direct play session tracker");
+        match sessions.touch(file.id, p.user_id).await {
+            Ok(SessionStart::Started) => playback::publish_started(&state.events, p.user_id, &file),
+            Ok(SessionStart::Existing) => {}
+            Err(error) => tracing::warn!(%error, "failed to start direct play session tracker"),
         }
     } else {
         tracing::warn!("no direct play session tracker registered");
@@ -230,10 +233,12 @@ async fn remux(state: &AppState, p: &Principal, file: &PlayableFile, method: &Me
     let audio_index = audio::select(file, Some(&preferred), None, &configured, prefer_default);
     let transcode_audio = audio_index.is_some_and(|index| needs_aac(file, index));
     let sessions = state.services.get::<DirectSessions>();
-    if let Some(sessions) = &sessions
-        && let Err(error) = sessions.touch_kind(file.id, p.user_id, "remux").await
-    {
-        tracing::warn!(%error, "failed to start remux session tracker");
+    if let Some(sessions) = &sessions {
+        match sessions.touch_kind(file.id, p.user_id, "remux").await {
+            Ok(SessionStart::Started) => playback::publish_started(&state.events, p.user_id, file),
+            Ok(SessionStart::Existing) => {}
+            Err(error) => tracing::warn!(%error, "failed to start remux session tracker"),
+        }
     }
     let heartbeat: remux::Heartbeat = {
         let (state, user_id, file_id) = (state.clone(), p.user_id, file.id);

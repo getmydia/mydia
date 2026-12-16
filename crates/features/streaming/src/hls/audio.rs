@@ -107,7 +107,7 @@ const EQUIVALENTS: &[(&str, &[&str])] = &[
 /// Every code naming the same language as `code`, itself included,
 /// lowercased and without a region suffix (`LanguageCode.equivalents/1`).
 /// Blank and `und` name no language.
-fn equivalents(code: &str) -> Vec<String> {
+pub(crate) fn equivalents(code: &str) -> Vec<String> {
     let lower = code.trim().to_lowercase();
     let primary = lower.split(['-', '_']).next().unwrap_or_default();
     if primary.is_empty() || primary == "und" {
@@ -126,7 +126,7 @@ fn equivalents(code: &str) -> Vec<String> {
 }
 
 /// `LanguageCode.matches?/2`: blank or missing never matches.
-fn matches(wanted: &str, tag: Option<&str>) -> bool {
+pub(crate) fn matches(wanted: &str, tag: Option<&str>) -> bool {
     let Some(tag) = tag else { return false };
     let left = equivalents(wanted);
     let right = equivalents(tag);

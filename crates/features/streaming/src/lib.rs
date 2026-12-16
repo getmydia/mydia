@@ -9,8 +9,11 @@ pub mod entities;
 pub mod error;
 pub mod graphql;
 pub mod hls;
+pub mod hooks_impl;
+pub mod playback;
 pub mod player_switch;
 pub mod player_web;
+pub mod prefs;
 pub mod profile;
 pub mod remux;
 pub mod settings;
@@ -24,17 +27,23 @@ use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use utoipa::OpenApi as _;
 
+use mydia_library::hooks::{MediaPreferences, WatchState};
+
 use crate::direct::DirectSessions;
 use crate::hls::hwaccel::{HwAccel, ProbeConfig};
 use crate::hls::manager::HlsManager;
+use crate::hooks_impl::StreamingHooks;
+use crate::playback::Playback;
+use crate::prefs::Preferences;
 
 pub use crate::error::StreamingError;
 pub use crate::hls::manager::{SessionEnded, SessionStarted, SessionUpdated};
 
 /// The `streaming` slice, mounted at `/api/v1/streaming` (`POST /stream-link`).
-/// Legacy routes: the Elixir `/api/v1/stream/...` routes. Browser routes: the
-/// Flutter web player at `/player` and stream links at
-/// `/stream/{token}/{filename}`. Provides the [`DirectSessions`] tracker and
+/// Legacy routes: the Elixir `/api/v1/stream/...`, `/api/v1/hls/...` and
+/// `/api/v1/playback/...` routes. Browser routes: the Flutter web player at
+/// `/player` and stream links at `/stream/{token}/{filename}`. Registers the library's `WatchState` and `MediaPreferences`
+/// hooks ([`StreamingHooks`]). Provides the [`DirectSessions`] tracker and
 /// runs its reaper, the [`HwAccel`] service, whose hardware and tonemap
 /// probe `start` spawns, and the [`HlsManager`] (reaper in `start`, boot
 /// cleanup in `after_start`, every session ended in `stop`); `settings()`
@@ -56,12 +65,15 @@ impl Feature for StreamingFeature {
     }
 
     fn legacy_routes(&self) -> Router<AppState> {
-        api::legacy_routes().merge(hls::api::routes())
+        api::legacy_routes()
+            .merge(hls::api::routes())
+            .merge(playback::api::routes())
     }
 
     fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
         let mut doc = api::LegacyDoc::openapi();
         doc.merge(hls::api::Doc::openapi());
+        doc.merge(playback::api::Doc::openapi());
         doc
     }
 
@@ -74,6 +86,17 @@ impl Feature for StreamingFeature {
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        let hooks = Arc::new(StreamingHooks {
+            playback: Playback::new(ctx.db.clone(), ctx.events.clone(), ctx.clock.clone()),
+            prefs: Preferences::new(
+                ctx.db.clone(),
+                ctx.config.clone(),
+                ctx.clock.clone(),
+                ctx.events.clone(),
+            ),
+        });
+        services.insert::<dyn WatchState>(hooks.clone())?;
+        services.insert::<dyn MediaPreferences>(hooks)?;
         services.insert(Arc::new(DirectSessions::new(
             ctx.db.clone(),
             ctx.clock.clone(),

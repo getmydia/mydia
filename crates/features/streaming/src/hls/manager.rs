@@ -338,6 +338,7 @@ impl HlsManager {
             registry.by_id.insert(session.id, Arc::clone(&session));
         }
         self.events.publish(SessionStarted { id: session.id });
+        crate::playback::publish_started(&self.events, user_id, &session.file);
         Ok(info(&session, true))
     }
 

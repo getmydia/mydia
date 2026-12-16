@@ -202,6 +202,46 @@ export function episodeCountText(t: T, row: Row): string | null {
   return c ? t("%{downloaded}/%{total} episodes", { downloaded: c.downloaded, total: c.expected }) : null;
 }
 
+type Progress = NonNullable<Row["progress"]>;
+const percent = (p: Progress) => p.completion_percentage ?? 0;
+
+/** `progress_bar/1`: only between 0 and 90 %. Not gated by the playback field, as in Elixir. */
+export function ProgressBar({ progress }: { progress: Progress | null | undefined }) {
+  if (!progress || percent(progress) <= 0 || percent(progress) >= 90) return null;
+  return (
+    <div className="absolute right-0 bottom-0 left-0 z-10 h-1 bg-base-300" data-testid="progress-bar">
+      <div className="h-full bg-primary transition-all duration-300" style={{ width: `${Math.min(percent(progress), 100)}%` }} />
+    </div>
+  );
+}
+
+/** `poster_badges/1`'s playback badge: Continue for a started, unwatched title; Watched once watched. */
+export function PlaybackBadge({ progress }: { progress: Progress | null | undefined }) {
+  const t = useT();
+  if (!progress) return null;
+  if (progress.watched)
+    return (
+      <span className="badge badge-success badge-sm gap-1 shadow-md">
+        <Icon name="check" className="h-3 w-3" /> {t("Watched")}
+      </span>
+    );
+  if (percent(progress) > 0) return <span className="badge badge-primary badge-sm shadow-md">{t("Continue")}</span>;
+  return null;
+}
+
+/** The list view's progress badge: Watched, else the rounded percentage. */
+export function ListProgressBadge({ progress }: { progress: Progress | null | undefined }) {
+  const t = useT();
+  if (!progress) return null;
+  if (progress.watched)
+    return (
+      <span className="badge badge-success badge-sm shrink-0 gap-1">
+        <Icon name="check" className="h-3 w-3" /> {t("Watched")}
+      </span>
+    );
+  return <span className="badge badge-primary badge-sm shrink-0">{Math.round(percent(progress))}%</span>;
+}
+
 export const formatYear = (t: T, year: number | null | undefined) => (year == null ? t("N/A") : String(year));
 
 /** A client-side link to the detail page; modified clicks keep the browser's behaviour. */
@@ -273,6 +313,8 @@ export function PosterCard({ row, href, fields, canEdit, selecting, selected, on
   const t = useT();
   const show = (key: PosterField) => fields.includes(key);
   const quality = show("quality") ? qualityBadge(row.resolutions) : null;
+  const p = row.progress;
+  const playback = show("playback") && !!p && (p.watched || (p.completion_percentage ?? 0) > 0);
   const episodes = show("episodes") ? episodeCountText(t, row) : null;
   const showStatus = show("show_status") ? row.show_status : null;
   const meta = (["status", "category", "year", "episodes", "content_rating", "show_status"] as const).some(show);
@@ -295,9 +337,11 @@ export function PosterCard({ row, href, fields, canEdit, selecting, selected, on
           <DetailLink href={href} label={row.title} onActivate={selecting ? onToggleSelect : undefined}>
             <figure className="relative aspect-[2/3] overflow-hidden rounded-t-box bg-base-300">
               <img src={posterUrl(row.poster_path)} alt="" loading="lazy" className="h-full w-full object-cover" />
-              {quality && (
-                <div className="absolute top-2 right-2 flex flex-col items-end gap-1">
-                  <span className="badge badge-primary badge-sm">{quality}</span>
+              <ProgressBar progress={row.progress} />
+              {(playback || quality) && (
+                <div className="absolute top-2 right-2 z-10 flex flex-col items-end gap-1">
+                  {playback && <PlaybackBadge progress={row.progress} />}
+                  {quality && <span className="badge badge-primary badge-sm">{quality}</span>}
                 </div>
               )}
             </figure>

@@ -9,7 +9,8 @@
 //! - `lists`: the `movies` and `tvShows` connections, their sorts and the
 //!   seeded random order.
 //! - `rail`: `arrange` and `rail_items`, for rails other slices build from
-//!   item rows (favorites, a collection's items).
+//!   item rows (favorites, a collection's items), and the browse objects,
+//!   artwork and files for rows other slices loaded (continue watching).
 //! - `search`: `search`, `recentlyAdded`, `trendingInLibrary` and `calendar`.
 //! - `loaders`: the request's `DataLoader`s over library reads and the
 //!   cross-slice hooks (`crate::hooks`).
@@ -38,7 +39,9 @@ pub use lists::{
     ListsQuery, MovieConnection, MovieEdge, SortDirection, SortField, SortInput, TvShowConnection,
     TvShowEdge,
 };
-pub use rail::{arrange, rail_items};
+pub use rail::{
+    arrange, episode, episode_artwork, item_artwork, movie, rail_items, tv_show, version_files,
+};
 pub use search::{
     CalendarEntryKind, CalendarItem, DiscoveryQuery, SearchResult, SearchResultType, SearchResults,
     SearchSection,

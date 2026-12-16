@@ -219,3 +219,33 @@ test("select_all_failure_is_flashed", async () => {
   expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
   expect(screen.getByText("Select All")).toBeInTheDocument();
 });
+
+test("poster_shows_playback_progress_and_badges", async () => {
+  const progress = (completion_percentage: number, watched: boolean) => ({
+    position_seconds: 10,
+    duration_seconds: 100,
+    completion_percentage,
+    watched,
+  });
+  const rows = [
+    row({ id: AKIRA, title: "Akira", progress: progress(40, false) }),
+    row({ progress: progress(95, true) }),
+  ];
+  stubApi(base({}, "admin", { "GET /api/v1/library/items": { body: page(rows) } }));
+  renderApp("/movies");
+  const cards = await findCards();
+  expect(within(cards[0]!).getByText("Continue")).toBeInTheDocument();
+  expect(within(cards[0]!).getByTestId("progress-bar").firstElementChild).toHaveStyle({ width: "40%" });
+  expect(within(cards[1]!).getByText("Watched")).toBeInTheDocument();
+  expect(within(cards[1]!).queryByTestId("progress-bar")).toBeNull();
+});
+
+test("playback_badges_follow_the_poster_field", async () => {
+  const rows = [row({ progress: { position_seconds: 10, duration_seconds: 100, completion_percentage: 40, watched: false } })];
+  stubApi(base({ poster_fields: ["quality"] }, "admin", { "GET /api/v1/library/items": { body: page(rows) } }));
+  renderApp("/movies");
+  const cards = await findCards();
+  expect(within(cards[0]!).queryByText("Continue")).toBeNull();
+  // The bar is not part of the field, as in Elixir.
+  expect(within(cards[0]!).getByTestId("progress-bar")).toBeInTheDocument();
+});
