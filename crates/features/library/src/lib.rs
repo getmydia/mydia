@@ -1,5 +1,6 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
+pub mod analysis;
 mod api;
 pub mod browse;
 pub mod calendar;
@@ -12,11 +13,14 @@ pub mod home;
 pub mod hooks;
 pub mod ics;
 mod items;
+mod jobs;
 mod legacy;
 pub mod listing;
 mod ranking;
+pub mod scan;
 pub mod scope;
 pub mod search;
+pub mod segments;
 mod service;
 pub mod settings;
 mod trickplay;
@@ -31,6 +35,7 @@ pub use trickplay::{FileTitle, Trickplay};
 use axum::Router;
 use mydia_config::SettingDef;
 use mydia_http::{AppState, Feature};
+use std::sync::Arc;
 use utoipa::OpenApi as _;
 
 /// The `library` slice, mounted at `/api/v1/library`: the listing, counts,
@@ -67,5 +72,13 @@ impl Feature for LibraryFeature {
 
     fn settings(&self) -> Vec<SettingDef> {
         settings::defs()
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        jobs::workers(state)
+    }
+
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        jobs::cron()
     }
 }

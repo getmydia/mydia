@@ -15,6 +15,10 @@ mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-media = { path = "../../kernel/media" }
+mydia-media-names = { path = "../../shared/mydia_media_names" }
+rand.workspace = true
 regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
@@ -26,6 +30,7 @@ utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
+mydia-media = { path = "../../kernel/media", features = ["test-support"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
