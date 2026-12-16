@@ -16,6 +16,7 @@ import { libraryRoutes } from "./features/library/routes";
 import { metadataRoutes } from "./features/metadata/routes";
 import { qualityRoutes } from "./features/quality/routes";
 import { remoteAccessRoutes } from "./features/remote_access/routes";
+import { requestsRoutes } from "./features/requests/routes";
 import { settingsRoutes } from "./features/settings/routes";
 import { streamingRoutes } from "./features/streaming/routes";
 import { subtitlesRoutes } from "./features/subtitles/routes";
@@ -51,6 +52,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       ...metadataRoutes(authed),
       ...qualityRoutes(authed),
       ...remoteAccessRoutes(authed),
+      ...requestsRoutes(authed),
       ...settingsRoutes(authed),
       ...streamingRoutes(authed),
       ...subtitlesRoutes(authed),
