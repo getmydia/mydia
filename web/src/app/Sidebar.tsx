@@ -96,6 +96,7 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
       <nav aria-label="Sidebar" className="min-h-0 flex-1 overflow-y-auto">
         <ul className="menu w-full space-y-1 px-2 pt-4 pb-6">
           <Item to="/" label={t("Home")} exact />
+          <Item to="/discover" label={t("Discover")} />
           <li className="menu-title mt-4">
             <span>{t("Library")}</span>
           </li>
