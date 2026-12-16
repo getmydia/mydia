@@ -245,12 +245,36 @@ impl P2pHost {
         let node_id = node_id(&config);
         let bind_port = config.bind_port;
         let (host, _) = Host::new(config);
-        let host = Arc::new(host);
         tracing::info!(
             "P2P Host started with NodeID: {} ({})",
             node_id.as_deref().unwrap_or("?"),
             bind_port.map_or_else(|| "random UDP port".to_owned(), |p| format!("UDP port {p}"))
         );
+        self.run(&mut running, host, node_id, direct);
+    }
+
+    /// Runs an already built core host (and its pump) unless one is
+    /// running. For tests that need a host without relays
+    /// (`Host::new_offline`); the server always goes through
+    /// [`start`](Self::start).
+    #[doc(hidden)]
+    pub async fn start_host(&self, host: Host, direct: DirectUrlSettings) {
+        let mut running = self.running.lock().await;
+        if running.is_some() {
+            return;
+        }
+        let node_id = Some(host.node_id().to_owned());
+        self.run(&mut running, host, node_id, direct);
+    }
+
+    fn run(
+        &self,
+        running: &mut Option<Running>,
+        host: Host,
+        node_id: Option<String>,
+        direct: DirectUrlSettings,
+    ) {
+        let host = Arc::new(host);
         *lock(&self.status) = Status {
             running: true,
             node_id,

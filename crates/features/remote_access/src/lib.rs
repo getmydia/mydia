@@ -10,6 +10,7 @@ pub mod entities;
 pub mod graphql;
 pub mod hooks_impl;
 pub mod host;
+pub mod p2p;
 pub mod pairing;
 pub mod relays;
 pub mod settings;
@@ -28,6 +29,7 @@ pub use crate::claims::{ClaimCode, ClaimError, Claims};
 pub use crate::config::{InstanceConfig, RemoteAccess, RemoteAccessError, RemoteAccessStatus};
 pub use crate::devices::{DeviceError, DeviceInfo, Devices};
 pub use crate::host::{P2pHandler, P2pHost, Peer};
+pub use crate::p2p::RequestHandler;
 pub use crate::pairing::{ClaimConsumed, Paired, Pairing, PairingError};
 
 use crate::hooks_impl::{Directory, Identity};
@@ -37,7 +39,8 @@ use crate::hooks_impl::{Directory, Identity};
 /// redirect. Provides the [`RemoteAccess`] service and registers `accounts`'
 /// [`DeviceDirectory`] and `system`'s [`InstanceIdentity`]; `start` runs the
 /// p2p host while remote access is on (restarting it when a
-/// `remote_access.*` setting changes) and sweeps expired claims after 5 s,
+/// `remote_access.*` setting changes), with [`RequestHandler`] answering
+/// peer requests, and sweeps expired claims after 5 s,
 /// and `stop` shuts the host down.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RemoteAccessFeature;
@@ -80,6 +83,9 @@ impl Feature for RemoteAccessFeature {
 
     fn start(&self, state: &AppState) {
         if let Some(remote) = state.services.get::<RemoteAccess>() {
+            remote
+                .host()
+                .set_handler(Arc::new(RequestHandler::new(state.clone())));
             remote.spawn_supervisor(&state.events);
         }
         claims::spawn_startup_sweep(state.db.clone(), state.clock.clone());

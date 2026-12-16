@@ -3426,6 +3426,7 @@ dependencies = [
  "mydia-events",
  "mydia-graphql",
  "mydia-http",
+ "mydia-library",
  "mydia-net",
  "mydia-settings",
  "mydia-streaming",

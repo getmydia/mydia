@@ -20,6 +20,7 @@ mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-library = { path = "../library" }
 mydia-net = { path = "../../kernel/net" }
 mydia_p2p_core = { path = "../../shared/mydia_p2p_core" }
 mydia-settings = { path = "../settings" }
@@ -39,10 +40,13 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+async-graphql.workspace = true
 axum.workspace = true
 chrono.workspace = true
 mydia-accounts = { path = "../accounts", features = ["fast-hash"] }
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
+# `Host::new_offline` for the loopback test (no relays).
+mydia_p2p_core = { path = "../../shared/mydia_p2p_core", features = ["test-introspection"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 uuid.workspace = true
