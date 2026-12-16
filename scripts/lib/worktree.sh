@@ -6,7 +6,8 @@ MYDIA_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export MYDIA_SCRIPTS
 
 # Sets and exports WT_ROOT, WT_ID, MYDIA_DEV_STATE, MYDIA_PG_SOCKET_DIR,
-# WT_MAIN_ROOT, WT_IS_MAIN and the ports PORT, VITE_PORT and MYDIA_PG_PORT,
+# WT_MAIN_ROOT, WT_IS_MAIN and the ports PORT, VITE_PORT, MYDIA_PG_PORT and
+# MYDIA_REDIS_PORT,
 # then sources .dev/env.local, which may override any of them. Returns 1
 # outside a git checkout.
 wt_identity() {
@@ -24,8 +25,9 @@ wt_identity() {
   PORT=$((20000 + (0x$WT_ID % 400) * 10))
   VITE_PORT=$((PORT + 1))
   MYDIA_PG_PORT=$((PORT + 2))
+  MYDIA_REDIS_PORT=$((PORT + 3))
   export WT_ROOT WT_ID MYDIA_DEV_STATE MYDIA_PG_SOCKET_DIR WT_MAIN_ROOT WT_IS_MAIN \
-    PORT VITE_PORT MYDIA_PG_PORT
+    PORT VITE_PORT MYDIA_PG_PORT MYDIA_REDIS_PORT
   if [ -f "$MYDIA_DEV_STATE/env.local" ]; then
     # shellcheck source=/dev/null
     source "$MYDIA_DEV_STATE/env.local"

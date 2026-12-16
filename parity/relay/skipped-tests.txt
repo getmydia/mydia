@@ -1,0 +1,1 @@
+in_memory_test.exs:order-table race safety a stale order-table row from a concurrent put does not let eviction delete the current cache record instead of the true oldest: builds a state out of the Elixir adapter's two ETS tables (main table plus insertion-order table) by writing them directly; the Rust adapter keeps both structures under one lock, so no stale order row can exist

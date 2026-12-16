@@ -13,20 +13,27 @@ name = "mydia-relay"
 path = "src/main.rs"
 
 [dependencies]
+async-trait.workspace = true
 bytes.workspace = true
+chrono.workspace = true
 ipnet.workspace = true
 mydia-core = { path = "../kernel/core" }
 mydia-db = { path = "../kernel/db" }
+redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+regex.workspace = true
 sea-orm.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "sync"] }
+tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
 rand.workspace = true
-serde_json.workspace = true
 mydia-db = { path = "../kernel/db", features = ["harness"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "macros"] }
 
 [lints]
 workspace = true

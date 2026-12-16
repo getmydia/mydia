@@ -150,6 +150,79 @@ test_playwright_guard() {
   assert_eq "$err" "" "no output when versions match"
 }
 
+# ── dev-redis ─────────────────────────────────────────────────────────────────
+
+redis_in() { # dir dev-redis-args...
+  local dir="$1"
+  shift
+  (cd "$dir" && "$SCRIPTS/dev-redis" "$@")
+}
+
+redis_cmd() { # port command...
+  local port="$1"
+  shift
+  redis-cli -h 127.0.0.1 -p "$port" "$@"
+}
+
+test_redis_url_and_isolation() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  make_worktree "$T/main" "$T/wt-b"
+  local out port rport
+  out="$(MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-a" PORT MYDIA_REDIS_PORT MYDIA_TEST_REDIS_URL 2>&1)"
+  port="$(var PORT <<<"$out")"
+  rport="$(var MYDIA_REDIS_PORT <<<"$out")"
+  assert_eq "$rport" "$((port + 3))" MYDIA_REDIS_PORT
+  assert_eq "$(var MYDIA_TEST_REDIS_URL <<<"$out")" "redis://127.0.0.1:$rport" MYDIA_TEST_REDIS_URL
+  assert_eq "$(redis_cmd "$rport" ping)" PONG "wt-a answers"
+  assert_eq "$(ss -Hltn "sport = :$rport" | awk '{print $4}')" "127.0.0.1:$rport" "TCP listener is loopback only"
+  redis_in "$T/wt-b" ensure
+  redis_cmd "$rport" set only-in-a 1 >/dev/null
+  local out_b rport_b
+  out_b="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-b" MYDIA_REDIS_PORT 2>/dev/null)"
+  rport_b="$(var MYDIA_REDIS_PORT <<<"$out_b")"
+  assert_eq "$(redis_cmd "$rport_b" exists only-in-a)" 0 "wt-b does not see wt-a's keys"
+  redis_in "$T/wt-a" ensure
+  redis_in "$T/wt-a" status >/dev/null || fail "status says stopped"
+  redis_in "$T/wt-a" stop
+  sleep 0.5
+  redis_in "$T/wt-a" status >/dev/null && fail "status says running after stop"
+  redis_in "$T/wt-b" stop
+}
+
+test_redis_gc_stops_deleted_worktree() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  make_worktree "$T/main" "$T/wt-b"
+  redis_in "$T/wt-a" ensure
+  redis_in "$T/wt-b" ensure
+  local pid_b reg_b
+  reg_b="$(grep -l "$(cd "$T/wt-b" && pwd)" "$XDG_RUNTIME_DIR"/mydia-redis/*/root | xargs dirname)"
+  pid_b="$(cat "$reg_b/pid")"
+  git -C "$T/main" worktree remove --force "$T/wt-b"
+  pg_in "$T/wt-a" gc
+  gone "$pid_b" || fail "gc left the removed worktree's redis running"
+  [ ! -e "$reg_b" ] || fail "gc left $reg_b"
+  redis_in "$T/wt-a" status >/dev/null || fail "gc stopped the live worktree's redis"
+  redis_in "$T/wt-a" stop
+}
+
+test_redis_port_collision_withholds_url() {
+  make_repo "$T/main"
+  make_worktree "$T/main" "$T/wt-a"
+  make_worktree "$T/main" "$T/wt-b"
+  redis_in "$T/wt-a" ensure
+  local port_a
+  port_a="$(MYDIA_DEV_NO_PG=1 dev_env_vars "$T/wt-a" MYDIA_REDIS_PORT 2>/dev/null | var MYDIA_REDIS_PORT)"
+  mkdir -p "$T/wt-b/.dev"
+  echo "export MYDIA_REDIS_PORT=$port_a" >"$T/wt-b/.dev/env.local"
+  local out
+  out="$(MYDIA_DEV_NO_SEED=1 dev_env_vars "$T/wt-b" MYDIA_TEST_REDIS_URL 2>&1)"
+  assert_eq "$(var MYDIA_TEST_REDIS_URL <<<"$out")" "" "URL must not point at wt-a's server"
+  assert_contains "$out" "$port_a" "message names the port"
+  redis_in "$T/wt-a" stop
+}
+
 # ── dev-pg ────────────────────────────────────────────────────────────────────
 
 pg_in() { # dir dev-pg-args...
@@ -509,9 +582,14 @@ test_agent_env_follows_worktree_change() {
 
 # ── runner ────────────────────────────────────────────────────────────────────
 
-cleanup_case() { # stop any postgres a case left behind, then remove its dirs
+cleanup_case() { # stop any postgres and redis a case left behind, then remove its dirs
   local pidf pid
   local pids=()
+  for pidf in "$XDG_RUNTIME_DIR"/mydia-redis/*/pid; do
+    [ -f "$pidf" ] || continue
+    pid="$(cat "$pidf")"
+    case "$(ps -p "$pid" -o comm= 2>/dev/null)" in redis-server*) kill -TERM "$pid" 2>/dev/null && pids+=("$pid") ;; esac
+  done
   for pidf in "$XDG_RUNTIME_DIR"/mydia-pg/*/pid; do
     [ -f "$pidf" ] || continue
     pid="$(cat "$pidf")"
@@ -524,7 +602,7 @@ cleanup_case() { # stop any postgres a case left behind, then remove its dirs
 
 main() {
   # The calling shell has already sourced dev-env for the real checkout.
-  unset PORT VITE_PORT MYDIA_PG_PORT MYDIA_TEST_POSTGRES_URL WT_ROOT WT_ID WT_MAIN_ROOT WT_IS_MAIN \
+  unset PORT VITE_PORT MYDIA_PG_PORT MYDIA_REDIS_PORT MYDIA_TEST_POSTGRES_URL MYDIA_TEST_REDIS_URL WT_ROOT WT_ID WT_MAIN_ROOT WT_IS_MAIN \
     MYDIA_DEV_STATE MYDIA_PG_SOCKET_DIR DATABASE_URL
   local cases=("$@")
   if [ ${#cases[@]} -eq 0 ]; then
