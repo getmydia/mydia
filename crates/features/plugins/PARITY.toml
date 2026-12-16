@@ -13,8 +13,11 @@ evidence = [
 
 [[entry]]
 id = "config:plugin_instances.legacy_source"
-status = "todo"
-notes = "The PluginInstanceDecl.legacy_source field is carried, but translating deprecated Plex MEDIA_SERVER_<N>_* / media_servers: declarations into plugin instances is not ported."
+status = "verified"
+evidence = [
+  "mydia-plugins::platform::legacy_plex_media_servers_translate_to_plex_plugin_instances",
+]
+notes = "Deprecated Plex `MEDIA_SERVER_<N>_*` and `media_servers:` declarations translate to `plex` plugin instances with `legacy_source = \"media_servers\"`, name from the declaration, `enabled != false`, and url/token settings present when non-blank; non-plex entries stay media servers. The deprecation warning is logged once per boot. Translated entries sync as declared runtime instances (`runtime_key = name`) and repeated declarations dedupe by `(plugin, name)` with the first winning."
 
 [[entry]]
 id = "config:plugin_instances.name"

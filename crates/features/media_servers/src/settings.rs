@@ -33,36 +33,45 @@ pub fn runtime_name(id: &str) -> Option<&str> {
     id.strip_prefix(RUNTIME_ID_PREFIX)
 }
 
-#[derive(Default)]
-struct RawEntry {
-    name: Option<String>,
-    r#type: Option<String>,
-    enabled: Option<bool>,
-    url: Option<String>,
-    token: Option<String>,
+/// One raw media server declared in the environment or YAML, before the
+/// schema casts (`DeclaredMediaServer` is the shared parse of
+/// `media_servers:` and `MEDIA_SERVER_<N>_*`; `plugins` reads it to translate
+/// deprecated `type: plex` entries into Plex plugin instances).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeclaredMediaServer {
+    pub name: Option<String>,
+    pub server_type: Option<String>,
+    pub enabled: Option<bool>,
+    pub url: Option<String>,
+    pub token: Option<String>,
+    /// Where the entry came from, for warnings: `"YAML"` or `"the environment"`.
+    pub origin: &'static str,
 }
 
-impl RawEntry {
+impl DeclaredMediaServer {
     /// `Schema.media_server_changeset/2`: name, type and url required, and
     /// type must be `jellyfin` (Elixir's only native provider).
-    fn cast(self, origin: &str) -> Option<ServerConfig> {
+    fn cast(self) -> Option<ServerConfig> {
         let name = self.name.filter(|v| !v.trim().is_empty());
-        let r#type = self.r#type.filter(|v| !v.trim().is_empty());
+        let r#type = self.server_type.filter(|v| !v.trim().is_empty());
         let url = self.url.filter(|v| !v.trim().is_empty());
         let (Some(name), Some(r#type), Some(url)) = (name, r#type, url) else {
             // SIMPLIFIED(config:media_servers.name): Elixir refuses to boot on
             // an invalid declared media server; this skips the entry with a
             // warning. A full port fails config loading with the changeset
             // errors.
-            tracing::warn!("Ignoring an invalid media server declared in {origin}");
+            tracing::warn!(
+                "Ignoring an invalid media server declared in {}",
+                self.origin
+            );
             return None;
         };
         if r#type != "jellyfin" {
             // SIMPLIFIED(config:media_servers.type): Elixir refuses to boot on
             // a type outside `[:jellyfin]`; this skips the entry.
-            let server_type = r#type;
             tracing::warn!(
-                "Ignoring media server {name:?} from {origin}: unsupported type {server_type:?}"
+                "Ignoring media server {name:?} from {}: unsupported type {type:?}",
+                self.origin
             );
             return None;
         }
@@ -103,23 +112,32 @@ pub fn valid_url(url: &str) -> bool {
     Url::parse(url).is_ok()
 }
 
-/// The media servers declared by the YAML file and the environment, in that
-/// order (Elixir appends env entries to the YAML list), after the schema
-/// casts.
-pub fn runtime_servers(config: &Config) -> Vec<ServerConfig> {
+/// Every declared media server entry before schema casts, YAML entries in
+/// file order followed by env entries, as Elixir merges the two layers
+/// (`load_media_servers_env/0`, `deep_merge/2`). Exposed for the `plugins`
+/// slice, which translates deprecated `type: plex` entries into Plex
+/// plugin instances.
+pub fn declared_servers(config: &Config) -> Vec<DeclaredMediaServer> {
     yaml_entries(config)
         .into_iter()
-        .map(|e| ("YAML", e))
-        .chain(
-            env_entries(config)
-                .into_iter()
-                .map(|e| ("the environment", e)),
-        )
-        .filter_map(|(origin, entry)| entry.cast(origin))
+        .chain(env_entries(config))
         .collect()
 }
 
-fn yaml_entries(config: &Config) -> Vec<RawEntry> {
+/// The media servers declared by the YAML file and the environment, in that
+/// order (Elixir appends env entries to the YAML list), after the schema
+/// casts. Deprecated Plex entries are omitted: Elixir translates them into
+/// Plex plugin instances and removes them from the media servers list before
+/// validating the schema.
+pub fn runtime_servers(config: &Config) -> Vec<ServerConfig> {
+    declared_servers(config)
+        .into_iter()
+        .filter(|entry| entry.server_type.as_deref() != Some("plex"))
+        .filter_map(DeclaredMediaServer::cast)
+        .collect()
+}
+
+fn yaml_entries(config: &Config) -> Vec<DeclaredMediaServer> {
     let Some(Value::Array(items)) = config.yaml_raw("media_servers") else {
         return Vec::new();
     };
@@ -139,9 +157,9 @@ fn yaml_entries(config: &Config) -> Vec<RawEntry> {
                 Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
                 _ => None,
             };
-            RawEntry {
+            DeclaredMediaServer {
                 name: string("name"),
-                r#type: string("type"),
+                server_type: string("type"),
                 enabled: match get("enabled") {
                     Some(Value::Bool(b)) => Some(*b),
                     Some(Value::String(s)) => parse_bool(s),
@@ -149,6 +167,7 @@ fn yaml_entries(config: &Config) -> Vec<RawEntry> {
                 },
                 url: string("url"),
                 token: string("token"),
+                origin: "YAML",
             }
         })
         .collect()
@@ -157,7 +176,7 @@ fn yaml_entries(config: &Config) -> Vec<RawEntry> {
 /// `MEDIA_SERVER_<N>_NAME`, `_TYPE`, `_ENABLED`, `_URL`, `_TOKEN`. Only
 /// indices carrying a `_NAME` variable are read, as
 /// `Loader.load_media_servers_env/0`.
-fn env_entries(config: &Config) -> Vec<RawEntry> {
+fn env_entries(config: &Config) -> Vec<DeclaredMediaServer> {
     let env = config.env_with_prefix("MEDIA_SERVER_");
     let mut indices: Vec<&str> = env
         .keys()
@@ -173,12 +192,13 @@ fn env_entries(config: &Config) -> Vec<RawEntry> {
                 env.get(&format!("MEDIA_SERVER_{index}_{suffix}"))
                     .filter(|v| !v.is_empty())
             };
-            RawEntry {
+            DeclaredMediaServer {
                 name: var("NAME").cloned(),
-                r#type: var("TYPE").cloned(),
+                server_type: var("TYPE").cloned(),
                 enabled: var("ENABLED").and_then(|v| parse_bool(v)),
                 url: var("URL").cloned(),
                 token: var("TOKEN").cloned(),
+                origin: "the environment",
             }
         })
         .collect()

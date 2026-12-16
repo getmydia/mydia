@@ -900,6 +900,16 @@ impl PluginsService {
         keys
     }
 
+    /// Declarations translated from the deprecated `MEDIA_SERVER_<N>_*` /
+    /// `media_servers:` Plex form (`RuntimeInstances.legacy_declarations/0`).
+    pub fn legacy_declarations(&self) -> Vec<runtime_config::PluginInstanceDecl> {
+        self.declared()
+            .plugin_instances
+            .into_iter()
+            .filter(|decl| decl.legacy_source.is_some())
+            .collect()
+    }
+
     pub async fn sync_runtime_instances(&self) -> Result<(), PluginError> {
         let declarations = self.declared();
         let mut seen = HashSet::new();

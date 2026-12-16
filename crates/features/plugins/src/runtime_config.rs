@@ -5,8 +5,10 @@
 //! `PluginSourceDecl`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mydia_config::Config;
+use mydia_media_servers::settings::{DeclaredMediaServer, declared_servers};
 use regex::Regex;
 use serde_json::{Map, Value};
 
@@ -140,6 +142,14 @@ const SOURCE_ENV_RE: &str = r"^PLUGINS_SOURCE_(\d+)_(URL|PUBLIC_KEY)$";
 const REMOVED_INSTALL_ENV_RE: &str =
     r"^PLUGIN_\d+_(NAME|VERSION|ENABLED|PRIORITY|SOURCE_URL|INTEGRITY_HASH|GRANTED_CAPABILITIES)$";
 
+/// `legacy_source` of plugin instances translated from deprecated Plex
+/// `MEDIA_SERVER_<N>_*` / `media_servers:` declarations.
+pub const LEGACY_SOURCE_MEDIA_SERVERS: &str = "media_servers";
+
+/// The legacy-Plex deprecation is logged once per boot (Elixir keeps the
+/// `{Loader, :warned, :legacy_plex}` tag in `:persistent_term`).
+static LEGACY_PLEX_WARNED: AtomicBool = AtomicBool::new(false);
+
 fn parse_bool(raw: &str) -> Option<bool> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "true" | "1" | "yes" | "on" => Some(true),
@@ -221,7 +231,10 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
                 name: name.to_owned(),
                 enabled,
                 settings,
-                legacy_source: None,
+                legacy_source: entry
+                    .get("legacy_source")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
             });
         }
     }
@@ -321,6 +334,11 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
         });
     }
 
+    // Deprecated MEDIA_SERVER_<N>_* / media_servers: Plex entries become plex
+    // plugin instances, appended after the declared instances, as
+    // `Loader.translate_legacy_plex_media_servers/1`.
+    translate_legacy_plex_media_servers(config, &mut out)?;
+
     // Env plugin_settings: PLUGIN_<N>_SLUG + PLUGIN_<N>_SETTINGS
     let slug_re = Regex::new(SETTINGS_SLUG_RE).map_err(|e| PluginError::internal(e.to_string()))?;
     let removed_re =
@@ -392,6 +410,65 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
     // The config schema's own media_servers section is owned by `media_servers`;
     // the loader's translation is applied by the caller when it has them.
     Ok(out)
+}
+
+/// `Loader.translate_legacy_plex_media_servers/1`: deprecated
+/// `MEDIA_SERVER_<N>_*` / `media_servers:` entries of `type: plex` become
+/// `plex` plugin instances with `legacy_source: "media_servers"`, appended
+/// after the declared `plugin_instances`.
+fn translate_legacy_plex_media_servers(
+    config: &Config,
+    out: &mut PluginsRuntime,
+) -> Result<(), PluginError> {
+    let plex: Vec<DeclaredMediaServer> = declared_servers(config)
+        .into_iter()
+        .filter(|server| server.server_type.as_deref() == Some("plex"))
+        .collect();
+    if plex.is_empty() {
+        return Ok(());
+    }
+    warn_legacy_plex_once(&plex);
+    for server in plex {
+        let name = server
+            .name
+            .filter(|name| !name.trim().is_empty())
+            .ok_or_else(|| PluginError::invalid_config("plex media server requires a name"))?;
+        let mut settings = Map::new();
+        if let Some(url) = server.url.filter(|url| !url.is_empty()) {
+            settings.insert("url".to_owned(), Value::String(url));
+        }
+        if let Some(token) = server.token.filter(|token| !token.is_empty()) {
+            settings.insert("token".to_owned(), Value::String(token));
+        }
+        validate_instance_slug("plex")?;
+        out.plugin_instances.push(PluginInstanceDecl {
+            plugin: "plex".to_owned(),
+            name,
+            enabled: server.enabled != Some(false),
+            settings,
+            legacy_source: Some(LEGACY_SOURCE_MEDIA_SERVERS.to_owned()),
+        });
+    }
+    Ok(())
+}
+
+/// Elixir's `warn_legacy_plex_once/1` message, logged on the first load of a
+/// boot only.
+fn legacy_plex_deprecation(servers: &[DeclaredMediaServer]) -> String {
+    let names: Vec<String> = servers
+        .iter()
+        .map(|server| server.name.clone().unwrap_or_default())
+        .collect();
+    format!(
+        "Plex media servers configured through MEDIA_SERVER_<N>_* or `media_servers:` ({}) now run as the Plex plugin. Rename them to PLUGIN_PLEX_<N>_NAME, PLUGIN_PLEX_<N>_URL and PLUGIN_PLEX_<N>_TOKEN, or a `plugin_instances:` entry with `plugin: plex`. The old form will be removed in a later release.",
+        names.join(", ")
+    )
+}
+
+fn warn_legacy_plex_once(servers: &[DeclaredMediaServer]) {
+    if !LEGACY_PLEX_WARNED.swap(true, Ordering::Relaxed) {
+        tracing::warn!("{}", legacy_plex_deprecation(servers));
+    }
 }
 
 /// `PluginInstanceDecl` validation: slug `^[a-z][a-z0-9_]*$` and a name.
