@@ -5,6 +5,7 @@ pub mod candidates;
 pub mod codec_string;
 pub mod compat;
 pub mod direct;
+pub mod downloads;
 pub mod entities;
 pub mod error;
 pub mod graphql;
@@ -30,23 +31,27 @@ use utoipa::OpenApi as _;
 use mydia_library::hooks::{MediaPreferences, WatchState};
 
 use crate::direct::DirectSessions;
+use crate::downloads::TranscodeJobs;
 use crate::hls::hwaccel::{HwAccel, ProbeConfig};
 use crate::hls::manager::HlsManager;
 use crate::hooks_impl::StreamingHooks;
 use crate::playback::Playback;
 use crate::prefs::Preferences;
 
+pub use crate::downloads::DownloadJobUpdated;
 pub use crate::error::StreamingError;
 pub use crate::hls::manager::{SessionEnded, SessionStarted, SessionUpdated};
 
 /// The `streaming` slice, mounted at `/api/v1/streaming` (`POST /stream-link`).
-/// Legacy routes: the Elixir `/api/v1/stream/...`, `/api/v1/hls/...` and
-/// `/api/v1/playback/...` routes. Browser routes: the Flutter web player at
+/// Legacy routes: the Elixir `/api/v1/stream/...`, `/api/v1/hls/...`,
+/// `/api/v1/playback/...` and `/api/v1/download/...` routes. Browser routes: the Flutter web player at
 /// `/player` and stream links at `/stream/{token}/{filename}`. Registers the library's `WatchState` and `MediaPreferences`
 /// hooks ([`StreamingHooks`]). Provides the [`DirectSessions`] tracker and
 /// runs its reaper, the [`HwAccel`] service, whose hardware and tonemap
 /// probe `start` spawns, and the [`HlsManager`] (reaper in `start`, boot
-/// cleanup in `after_start`, every session ended in `stop`); `settings()`
+/// cleanup in `after_start`, every session ended in `stop`) and the
+/// [`TranscodeJobs`] manager (interrupted jobs marked failed in
+/// `after_start`, every transcode stopped in `stop`); `settings()`
 /// registers its setting definitions.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StreamingFeature;
@@ -68,12 +73,14 @@ impl Feature for StreamingFeature {
         api::legacy_routes()
             .merge(hls::api::routes())
             .merge(playback::api::routes())
+            .merge(downloads::api::routes())
     }
 
     fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
         let mut doc = api::LegacyDoc::openapi();
         doc.merge(hls::api::Doc::openapi());
         doc.merge(playback::api::Doc::openapi());
+        doc.merge(downloads::api::Doc::openapi());
         doc
     }
 
@@ -104,6 +111,10 @@ impl Feature for StreamingFeature {
         let hwaccel = HwAccel::new();
         services.insert(Arc::new(hwaccel.clone()))?;
         services.insert(Arc::new(
+            TranscodeJobs::new(ctx.db.clone(), ctx.events.clone(), ctx.clock.clone())
+                .with_hwaccel(hwaccel.clone()),
+        ))?;
+        services.insert(Arc::new(
             HlsManager::new(
                 ctx.db.clone(),
                 ctx.events.clone(),
@@ -128,9 +139,13 @@ impl Feature for StreamingFeature {
 
     fn after_start(&self, state: &AppState) -> BoxedFuture {
         let hls = state.services.get::<HlsManager>();
+        let downloads = state.services.get::<TranscodeJobs>();
         Box::pin(async move {
             if let Some(hls) = hls {
                 hls.boot_cleanup().await;
+            }
+            if let Some(downloads) = downloads {
+                downloads.boot().await;
             }
         })
     }
@@ -138,7 +153,11 @@ impl Feature for StreamingFeature {
     fn stop(&self, state: &AppState) -> BoxedFuture {
         let sessions = state.services.get::<DirectSessions>();
         let hls = state.services.get::<HlsManager>();
+        let downloads = state.services.get::<TranscodeJobs>();
         Box::pin(async move {
+            if let Some(downloads) = downloads {
+                downloads.stop_all().await;
+            }
             if let Some(hls) = hls {
                 hls.stop_all().await;
             }

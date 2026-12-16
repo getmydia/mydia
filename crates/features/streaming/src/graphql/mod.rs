@@ -4,6 +4,8 @@
 //! - `candidates`: `streamingCandidates`.
 //! - `playback`: progress, watched marks, Continue Watching and the
 //!   `upNext`/`unwatched` rails.
+//! - `downloads`: `downloadOptions`, `prepareDownload`, `downloadJobStatus`
+//!   and `cancelDownloadJob`.
 //! - `session`: `startStreamingSession`, `endStreamingSession` and the
 //!   audio/subtitle preference mutations.
 
@@ -13,6 +15,7 @@
 )]
 
 mod candidates;
+mod downloads;
 mod playback;
 mod session;
 
@@ -21,6 +24,10 @@ use async_graphql::MergedObject;
 pub use candidates::{
     CandidatesQuery, StreamingCandidate, StreamingCandidateStrategy, StreamingCandidatesResult,
     StreamingMetadataObject,
+};
+pub use downloads::{
+    CancelDownloadResult, DownloadJobStatus, DownloadMutation, DownloadOption,
+    PrepareDownloadResult,
 };
 pub use playback::{
     ContinueWatchingItem, PlaybackMutation, PlaybackQuery, RemoveFromContinueWatchingResult,
@@ -38,4 +45,4 @@ pub struct StreamingQuery(CandidatesQuery, PlaybackQuery);
 
 /// Root mutation fields owned by `streaming`.
 #[derive(Default, MergedObject)]
-pub struct StreamingMutation(PlaybackMutation, SessionMutation);
+pub struct StreamingMutation(PlaybackMutation, SessionMutation, DownloadMutation);

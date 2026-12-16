@@ -37,6 +37,11 @@ pub struct Tools {
 }
 
 impl Tools {
+    /// Tools at known paths (tests point these at stand-in scripts).
+    pub fn new(ffmpeg: PathBuf, ffprobe: PathBuf) -> Self {
+        Self { ffmpeg, ffprobe }
+    }
+
     /// Finds `ffmpeg` and `ffprobe` on `PATH`.
     pub fn from_env() -> Result<Self, MediaError> {
         Ok(Self {

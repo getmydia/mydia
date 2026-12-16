@@ -399,6 +399,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/download/job/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancels a transcode job: stops its ffmpeg and deletes the job and the
+         *     file it made (never the library file an `original` job points at).
+         */
+        delete: operations["streaming_download_cancel_job"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/job/{job_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The finished file of a job, ranged (`Range` it cannot satisfy is the
+         *     whole file). 202 while the job is pending or transcoding, 500 when it
+         *     failed. A media token with `download` is accepted.
+         */
+        get: operations["streaming_download_job_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/job/{job_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A transcode job's status and progress. */
+        get: operations["streaming_download_job_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/{content_type}/{id}/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists the qualities a movie or episode can be downloaded in. */
+        get: operations["streaming_download_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/{content_type}/{id}/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts (or returns) the shared transcode job for a movie or episode at a
+         *     resolution (default 720p). `original` is ready at once.
+         */
+        post: operations["streaming_download_prepare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -1212,6 +1307,10 @@ export interface components {
             needs_setup: boolean;
             oidc_enabled: boolean;
         };
+        CancelBody: {
+            /** @description Always `cancelled`. */
+            status: string;
+        };
         /** @description One way to play a file, in the Elixir JSON shape. */
         Candidate: {
             audio_codec?: string | null;
@@ -1267,6 +1366,33 @@ export interface components {
          * @enum {string}
          */
         DefaultKind: "movies" | "series";
+        /**
+         * @description One quality a client can download, with the state of its job if there is
+         *     one.
+         */
+        DownloadOption: {
+            /**
+             * Format: int64
+             * @description Actual file size in bytes once transcoded.
+             */
+            actual_size?: number | null;
+            /**
+             * Format: int64
+             * @description Estimated file size in bytes.
+             */
+            estimated_size: number;
+            /** @description Human-readable label. */
+            label: string;
+            /** @description `original`, `1080p`, `720p` or `480p`. */
+            resolution: string;
+            /**
+             * Format: double
+             * @description Transcode progress, 0.0 to 1.0.
+             */
+            transcode_progress?: number | null;
+            /** @description `pending`, `transcoding`, `ready`, `failed`, or null without a job. */
+            transcode_status?: string | null;
+        };
         /** @description The kernel error shape, `{"error": {"code", "message"}}`. */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -1315,6 +1441,15 @@ export interface components {
             id: string;
             key: string;
             reason: string;
+        };
+        JobStatusBody: {
+            error?: string | null;
+            /** Format: int64 */
+            file_size?: number | null;
+            job_id: string;
+            /** Format: double */
+            progress: number;
+            status: string;
         };
         KeyList: {
             /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
@@ -1874,6 +2009,10 @@ export interface components {
             /** @description Username or email. */
             username: string;
         };
+        /** @description `{"options": [...]}`. */
+        OptionsBody: {
+            options: components["schemas"]["DownloadOption"][];
+        };
         /** @enum {string} */
         PasswordMode: "custom" | "random";
         /** @enum {string} */
@@ -1908,6 +2047,21 @@ export interface components {
             duration_seconds: number;
             /** Format: int64 */
             position_seconds: number;
+        };
+        PrepareBody: {
+            job_id: string;
+            /**
+             * Format: double
+             * @description 0.0 to 1.0.
+             */
+            progress: number;
+            /** @description `pending`, `transcoding`, `ready` or `failed`. */
+            status: string;
+        };
+        /** @description Body (or query) of the prepare route. */
+        PrepareRequest: {
+            /** @description `original`, `1080p`, `720p` (default) or `480p`. */
+            resolution?: string | null;
         };
         /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
         ProfileRequest: {
@@ -3246,6 +3400,233 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    streaming_download_cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Job not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_job_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            /** @description `{"error": ..., "status": ...}`: not ready yet */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The requested byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            /** @description Not signed in, or a bad media token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Job not found"}` or `File not found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Transcode failed: ..."}` */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_job_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Transcode job id */
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatusBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Job not found"}`: unknown, or its file is hidden */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `movie` or `episode` */
+                content_type: string;
+                /** @description Media item id (movie) or episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `Original`, then each of 1080p, 720p and 480p not above the source */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptionsBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, hidden, or no file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    streaming_download_prepare: {
+        parameters: {
+            query?: {
+                /** @description Default 720p; the body's value wins */
+                resolution?: string;
+            };
+            header?: never;
+            path: {
+                /** @description `movie` or `episode` */
+                content_type: string;
+                /** @description Media item id (movie) or episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Optional; the resolution may also be a query parameter */
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["PrepareRequest"];
+            };
+        };
+        responses: {
+            /** @description The job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareBody"];
+                };
+            };
+            /** @description `{"error": "Invalid resolution. ..."}` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": ...}`: no such media, hidden, no file, or no source on disk */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

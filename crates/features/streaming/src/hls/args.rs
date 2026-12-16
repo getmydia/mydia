@@ -73,6 +73,12 @@ const PRESET: &str = "veryfast";
 /// `Args.build/2`. HDR is tonemapped whenever a method exists; zscale and
 /// libplacebo run on the CPU or Vulkan, so they force the software tier.
 pub fn accel(caps: &HwCaps, input: &AccelInput<'_>) -> Accel {
+    accel_with_preset(caps, input, PRESET)
+}
+
+/// [`accel`] with an x264 `preset` (software tier only): offline download
+/// transcodes pass `medium` where a live HLS encode uses `veryfast`.
+pub fn accel_with_preset(caps: &HwCaps, input: &AccelInput<'_>, preset: &str) -> Accel {
     let hw_tier = tier(caps, input.source_codec);
     let method = tonemap::method(&input.tonemap, &input.hdr, hw_tier);
     let tier = if matches!(
@@ -83,7 +89,7 @@ pub fn accel(caps: &HwCaps, input: &AccelInput<'_>) -> Accel {
     } else {
         hw_tier
     };
-    let mut video = codec_args(tier);
+    let mut video = codec_args(tier, preset);
     video.extend(filter_args(tier, method, input.max_height, &input.hdr));
     video.extend(rate_control_args(tier, input.video_bitrate_kbps));
     Accel {
@@ -130,13 +136,13 @@ fn input_args(tier: Tier, device: &str, method: Option<TonemapMethod>) -> Vec<St
     }
 }
 
-fn codec_args(tier: Tier) -> Vec<String> {
+fn codec_args(tier: Tier, preset: &str) -> Vec<String> {
     match tier {
         Tier::Software => strings(&[
             "-c:v",
             "libx264",
             "-preset",
-            PRESET,
+            preset,
             "-pix_fmt",
             "yuv420p",
             "-profile:v",
