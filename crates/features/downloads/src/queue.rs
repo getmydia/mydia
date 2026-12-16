@@ -17,7 +17,8 @@ impl Downloads {
     pub(crate) async fn client_for_name(
         &self,
         name: &str,
-    ) -> Result<Option<(ClientConfig, &'static dyn crate::clients::DownloadClient)>, DownloadsError> {
+    ) -> Result<Option<(ClientConfig, &'static dyn crate::clients::DownloadClient)>, DownloadsError>
+    {
         match self.enabled_client_by_name(name).await? {
             Some(config) => {
                 let adapter = adapter_for(config.client_type);
@@ -45,10 +46,9 @@ impl Downloads {
             .download_client
             .as_deref()
             .ok_or_else(|| DownloadsError::unavailable("no_client"))?;
-        let (config, adapter) = self
-            .client_for_name(client_name)
-            .await?
-            .ok_or_else(|| DownloadsError::unavailable(format!("client_not_found: {client_name}")))?;
+        let (config, adapter) = self.client_for_name(client_name).await?.ok_or_else(|| {
+            DownloadsError::unavailable(format!("client_not_found: {client_name}"))
+        })?;
         let client_id = download.download_client_id.clone().unwrap_or_default();
         adapter
             .remove_torrent(
@@ -118,9 +118,7 @@ impl Downloads {
     }
 
     pub(crate) fn replacement_search_job(download: &downloads::Model) -> Option<NewJob> {
-        let unique = Unique::new()
-            .period(60)
-            .fields(&[UniqueField::Args]);
+        let unique = Unique::new().period(60).fields(&[UniqueField::Args]);
         if let Some(episode_id) = download.episode_id.as_ref() {
             return Some(
                 NewJob::new(
@@ -173,10 +171,9 @@ impl Downloads {
             .download_client
             .as_deref()
             .ok_or_else(|| DownloadsError::unavailable("no_client"))?;
-        let (config, adapter) = self
-            .client_for_name(client_name)
-            .await?
-            .ok_or_else(|| DownloadsError::unavailable(format!("client_not_found: {client_name}")))?;
+        let (config, adapter) = self.client_for_name(client_name).await?.ok_or_else(|| {
+            DownloadsError::unavailable(format!("client_not_found: {client_name}"))
+        })?;
         adapter
             .pause_torrent(
                 &config.adapter_config(),
@@ -204,10 +201,9 @@ impl Downloads {
             .download_client
             .as_deref()
             .ok_or_else(|| DownloadsError::unavailable("no_client"))?;
-        let (config, adapter) = self
-            .client_for_name(client_name)
-            .await?
-            .ok_or_else(|| DownloadsError::unavailable(format!("client_not_found: {client_name}")))?;
+        let (config, adapter) = self.client_for_name(client_name).await?.ok_or_else(|| {
+            DownloadsError::unavailable(format!("client_not_found: {client_name}"))
+        })?;
         adapter
             .resume_torrent(
                 &config.adapter_config(),
@@ -236,16 +232,16 @@ impl Downloads {
         if let (Some(name), Some(client_id)) = (
             download.download_client.as_deref(),
             download.download_client_id.as_deref(),
-        )
-            && let Some((config, adapter)) = self.client_for_name(name).await? {
-                let _ = adapter
-                    .remove_torrent(
-                        &config.adapter_config(),
-                        client_id,
-                        crate::model::RemoveOptions { delete_files },
-                    )
-                    .await;
-            }
+        ) && let Some((config, adapter)) = self.client_for_name(name).await?
+        {
+            let _ = adapter
+                .remove_torrent(
+                    &config.adapter_config(),
+                    client_id,
+                    crate::model::RemoveOptions { delete_files },
+                )
+                .await;
+        }
         self.delete_download(download.id.0).await?;
         self.emit_download_event(
             "download.cleared",
@@ -338,8 +334,7 @@ impl Downloads {
             .clone()
             .ok_or_else(|| DownloadsError::invalid("download has no download_url"))?;
         let metadata = crate::blacklist::download_metadata(&download);
-        let protocol = if metadata.get("download_protocol").and_then(Value::as_str)
-            == Some("nzb")
+        let protocol = if metadata.get("download_protocol").and_then(Value::as_str) == Some("nzb")
             || url.to_ascii_lowercase().ends_with(".nzb")
         {
             Protocol::Nzb
@@ -473,4 +468,3 @@ impl Downloads {
             .is_some_and(|config| config.client_type.job_folder()))
     }
 }
-

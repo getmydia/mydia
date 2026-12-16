@@ -52,9 +52,10 @@ impl Downloads {
     /// Use the shared service registered by `provide`, with the server's
     /// waking `Jobs` handle when one is present.
     pub fn from_state(state: &AppState) -> Self {
-        let jobs = state
-            .services
-            .get::<Jobs>().map_or_else(|| Jobs::new(state.db.clone(), state.clock.clone()), |jobs| (*jobs).clone());
+        let jobs = state.services.get::<Jobs>().map_or_else(
+            || Jobs::new(state.db.clone(), state.clock.clone()),
+            |jobs| (*jobs).clone(),
+        );
         match state.services.get::<Downloads>() {
             Some(service) => {
                 let mut service = (*service).clone();

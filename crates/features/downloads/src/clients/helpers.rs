@@ -24,10 +24,7 @@ pub fn parse_size_bytes(value: Option<&Value>) -> i64 {
             .as_i64()
             .or_else(|| n.as_f64().map(|f| f.round() as i64))
             .unwrap_or(0),
-        Value::String(s) => s
-            .trim()
-            .parse::<f64>()
-            .map_or(0, |f| f.round() as i64),
+        Value::String(s) => s.trim().parse::<f64>().map_or(0, |f| f.round() as i64),
         _ => 0,
     }
 }
@@ -63,20 +60,24 @@ pub fn value_i64(value: &Value, key: &str) -> Option<i64> {
 pub fn value_f64(value: &Value, key: &str) -> f64 {
     value
         .get(key)
-        .and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        .and_then(|v| {
+            v.as_f64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        })
         .unwrap_or(0.0)
 }
 
 /// `Priority.resolve/3`: a `priority_profile` override, else `default`.
-pub fn resolve_priority(atom: Option<&str>, profile: &Value, default: Option<Value>) -> Option<Value> {
+pub fn resolve_priority(
+    atom: Option<&str>,
+    profile: &Value,
+    default: Option<Value>,
+) -> Option<Value> {
     let atom = atom?;
     if !matches!(atom, "verylow" | "low" | "normal" | "high" | "veryhigh") {
         return default;
     }
-    profile
-        .get(atom)
-        .cloned()
-        .or(default)
+    profile.get(atom).cloned().or(default)
 }
 
 pub fn priority_atom_from_opts(opts: &AddOptions) -> Option<&str> {
@@ -106,7 +107,11 @@ pub fn failure_category_label(category: &str) -> &'static str {
 }
 
 /// `FailureCategory.message/3`.
-pub fn failure_message(client: Option<&str>, category: Option<&str>, detail: Option<&str>) -> String {
+pub fn failure_message(
+    client: Option<&str>,
+    category: Option<&str>,
+    detail: Option<&str>,
+) -> String {
     let subject = client
         .filter(|v| !v.trim().is_empty())
         .unwrap_or("Download client");
@@ -186,7 +191,9 @@ pub fn filter_statuses(
             "downloading" => status.state == crate::model::DownloadState::Downloading,
             "seeding" => status.state == crate::model::DownloadState::Seeding,
             "paused" => status.state == crate::model::DownloadState::Paused,
-            "completed" => status.progress >= 100.0 || status.state == crate::model::DownloadState::Completed,
+            "completed" => {
+                status.progress >= 100.0 || status.state == crate::model::DownloadState::Completed
+            }
             "active" => status.download_speed > 0 || status.upload_speed > 0,
             "inactive" => status.download_speed == 0 && status.upload_speed == 0,
             _ => true,

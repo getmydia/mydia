@@ -18,18 +18,16 @@ use mydia_core::clock::Clock as _;
 use std::sync::{Arc, Mutex};
 
 use axum::Json;
+use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::Router;
 use chrono::Duration;
 use common::{ctx, job_rows, make_job, spawn_router};
 use mydia_db::harness::backends;
 use mydia_db::types::UtcSeconds;
-use mydia_downloads::jobs::{
-    DownloadMonitor, RemoveClientTorrent, RemoveDownload,
-};
+use mydia_downloads::jobs::{DownloadMonitor, RemoveClientTorrent, RemoveDownload};
 use mydia_downloads::model::{ClientConfigInput, RemovalKind};
 use mydia_jobs::{Outcome, Worker as _};
 use sea_orm::Set;
@@ -69,7 +67,9 @@ async fn mock_rpc(
                 .as_str()
                 .unwrap_or("")
                 .to_owned();
-            let delete = body["arguments"]["delete-local-data"].as_bool().unwrap_or(false);
+            let delete = body["arguments"]["delete-local-data"]
+                .as_bool()
+                .unwrap_or(false);
             state.removed.lock().unwrap().push((id, delete));
             json!({"result": "success"})
         }
@@ -94,11 +94,7 @@ async fn spawn_mock(torrents: Value) -> (String, MockState) {
     (url, state)
 }
 
-async fn add_transmission_config(
-    ctx: &common::Ctx,
-    url: &str,
-    remove_completed: bool,
-) -> String {
+async fn add_transmission_config(ctx: &common::Ctx, url: &str, remove_completed: bool) -> String {
     let parsed = url::Url::parse(url).unwrap();
     ctx.service
         .create_client_config(ClientConfigInput {
@@ -193,7 +189,9 @@ async fn download_monitor_handles_completion_failure_missing_and_stale_grabs() {
             .await
             .unwrap();
 
-        let mut events = ctx.events.subscribe::<mydia_events::activity::ActivityRecord>();
+        let mut events = ctx
+            .events
+            .subscribe::<mydia_events::activity::ActivityRecord>();
         let worker = DownloadMonitor::new(service.clone());
         let job = make_job("Mydia.Jobs.DownloadMonitor", json!({}), 1, 5);
         assert_eq!(worker.perform(&job).await, Outcome::Ok);
@@ -216,18 +214,20 @@ async fn download_monitor_handles_completion_failure_missing_and_stale_grabs() {
         assert_eq!(blacklist[0].guid, "g1");
         assert_eq!(blacklist[0].failure_reason, "client_reported_failure");
 
-        let missing_row = service
-            .get_download(missing.id.0)
+        let missing_row = service.get_download(missing.id.0).await.unwrap().unwrap();
+        assert!(
+            missing_row
+                .error_message
+                .as_deref()
+                .unwrap_or("")
+                .starts_with("Removed from download client 'mock-transmission'")
+        );
+
+        let stale_row = service
+            .get_download(stale_grab.id.0)
             .await
             .unwrap()
             .unwrap();
-        assert!(missing_row
-            .error_message
-            .as_deref()
-            .unwrap_or("")
-            .starts_with("Removed from download client 'mock-transmission'"));
-
-        let stale_row = service.get_download(stale_grab.id.0).await.unwrap().unwrap();
         assert_eq!(stale_row.error_message.as_deref(), Some("Grab timed out"));
 
         let mut kinds = Vec::new();
@@ -298,16 +298,19 @@ async fn download_monitor_flags_stuck_download_and_enqueues_retry() {
         assert_eq!(worker.perform(&job).await, Outcome::Ok);
         let updated = service.get_download(row.id.0).await.unwrap().unwrap();
         assert!(updated.import_failed_at.is_some());
-        assert!(updated
-            .import_last_error
-            .as_deref()
-            .unwrap_or("")
-            .contains("Import stalled"));
+        assert!(
+            updated
+                .import_last_error
+                .as_deref()
+                .unwrap_or("")
+                .contains("Import stalled")
+        );
         let jobs = job_rows(&ctx.db).await;
-        assert!(jobs
-            .iter()
-            .any(|(worker, _, _, args)| worker == "Mydia.Jobs.MediaImport"
-                && args["download_id"] == json!(row.id.0)));
+        assert!(
+            jobs.iter()
+                .any(|(worker, _, _, args)| worker == "Mydia.Jobs.MediaImport"
+                    && args["download_id"] == json!(row.id.0))
+        );
     }
 }
 
@@ -364,16 +367,14 @@ async fn download_monitor_soft_stalls_then_rejects_escalated_download() {
         assert_eq!(blacklist.len(), 1);
         assert_eq!(blacklist[0].failure_reason, "stalled");
         assert_eq!(blacklist[0].guid, "g-stall");
-        assert_eq!(
-            blacklist[0].expires_at,
-            Some(now + Duration::days(1))
+        assert_eq!(blacklist[0].expires_at, Some(now + Duration::days(1)));
+        assert!(
+            mock.removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(id, delete)| id == "stall" && *delete)
         );
-        assert!(mock
-            .removed
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(id, delete)| id == "stall" && *delete));
     }
 }
 
@@ -406,12 +407,13 @@ async fn download_monitor_removes_imported_download_when_remove_completed() {
         assert_eq!(worker.perform(&job).await, Outcome::Ok);
         let updated = service.get_download(row.id.0).await.unwrap().unwrap();
         assert!(updated.client_removed_at.is_some());
-        assert!(mock
-            .removed
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(id, delete)| id == "done" && *delete));
+        assert!(
+            mock.removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(id, delete)| id == "done" && *delete)
+        );
     }
 }
 
@@ -450,12 +452,13 @@ async fn remove_download_and_remove_client_torrent_jobs() {
             Outcome::Ok
         );
         assert!(service.get_download(row.id.0).await.unwrap().is_none());
-        assert!(mock
-            .removed
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(id, delete)| id == "rm1" && *delete));
+        assert!(
+            mock.removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(id, delete)| id == "rm1" && *delete)
+        );
 
         // RemoveClientTorrent removes and is a no-op while the pair is tracked.
         let client_worker = RemoveClientTorrent::new(service.clone());
@@ -475,20 +478,23 @@ async fn remove_download_and_remove_client_torrent_jobs() {
             5,
         );
         assert_eq!(client_worker.perform(&job).await, Outcome::Ok);
-        assert!(!mock
-            .removed
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(id, _)| id == "tracked"));
+        assert!(
+            !mock
+                .removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(id, _)| id == "tracked")
+        );
 
         service.delete_download(tracked.id.0).await.unwrap();
         assert_eq!(client_worker.perform(&job).await, Outcome::Ok);
-        assert!(mock
-            .removed
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(id, delete)| id == "tracked" && *delete));
+        assert!(
+            mock.removed
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(id, delete)| id == "tracked" && *delete)
+        );
     }
 }

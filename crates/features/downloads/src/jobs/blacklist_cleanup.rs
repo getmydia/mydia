@@ -24,7 +24,10 @@ impl Worker for BlacklistCleanup {
     async fn perform(&self, _job: &Job) -> Outcome {
         match self.downloads.cleanup_expired_blacklist().await {
             Ok(deleted) => {
-                tracing::info!(deleted_count = deleted, "Release blacklist cleanup completed");
+                tracing::info!(
+                    deleted_count = deleted,
+                    "Release blacklist cleanup completed"
+                );
                 Outcome::Ok
             }
             Err(error) => Outcome::Error(error.to_string()),

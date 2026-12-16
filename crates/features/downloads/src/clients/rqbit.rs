@@ -124,7 +124,10 @@ fn speed_bytes(stats: &Value, key: &str) -> i64 {
 
 fn build_status(details: &Value, transfer_stats: &Value) -> DownloadStatus {
     let finished = transfer_stats.get("finished").and_then(Value::as_bool) == Some(true);
-    let total_bytes = transfer_stats.get("total_bytes").and_then(Value::as_i64).unwrap_or(0);
+    let total_bytes = transfer_stats
+        .get("total_bytes")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let progress_bytes = transfer_stats
         .get("progress_bytes")
         .and_then(Value::as_i64)
@@ -140,7 +143,10 @@ fn build_status(details: &Value, transfer_stats: &Value) -> DownloadStatus {
     } else {
         0.0
     };
-    let uploaded = transfer_stats.get("uploaded_bytes").and_then(Value::as_i64).unwrap_or(0);
+    let uploaded = transfer_stats
+        .get("uploaded_bytes")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let files = details.get("files").and_then(Value::as_array).map(|files| {
         let paths: Vec<String> = files
             .iter()
@@ -153,7 +159,11 @@ fn build_status(details: &Value, transfer_stats: &Value) -> DownloadStatus {
     let file_progress = details
         .get("files")
         .and_then(Value::as_array)
-        .zip(transfer_stats.get("file_progress").and_then(Value::as_array))
+        .zip(
+            transfer_stats
+                .get("file_progress")
+                .and_then(Value::as_array),
+        )
         .map(|(files, have)| {
             files
                 .iter()
@@ -182,7 +192,11 @@ fn build_status(details: &Value, transfer_stats: &Value) -> DownloadStatus {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        details.get("name").and_then(Value::as_str).unwrap_or("").to_owned(),
+        details
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
         parse_state(transfer_stats),
     );
     status.progress = progress;
@@ -237,11 +251,7 @@ fn extract_info_hash(body: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-async fn control(
-    config: &AdapterConfig,
-    client_id: &str,
-    action: &str,
-) -> Result<(), ClientError> {
+async fn control(config: &AdapterConfig, client_id: &str, action: &str) -> Result<(), ClientError> {
     let request = http::request(
         Method::Post,
         endpoint(config, &format!("/torrents/{client_id}/{action}")),
@@ -278,15 +288,14 @@ impl DownloadClient for Rqbit {
             }
             TorrentInput::File(bytes) => (bytes.clone(), false),
         };
-        let mut request = http::request(Method::Post, endpoint(config, "/torrents"))
-            .raw_body(
-                body,
-                Some(if is_url {
-                    "text/plain"
-                } else {
-                    "application/x-bittorrent"
-                }),
-            );
+        let mut request = http::request(Method::Post, endpoint(config, "/torrents")).raw_body(
+            body,
+            Some(if is_url {
+                "text/plain"
+            } else {
+                "application/x-bittorrent"
+            }),
+        );
         for (key, value) in add_query(opts, is_url) {
             request = request.query(key, value);
         }
@@ -299,9 +308,7 @@ impl DownloadClient for Rqbit {
             .ok_or_else(|| ClientError::parse_error("rqbit add response missing info_hash"))?;
         if let Some(only_files) = &opts.only_files
             && !only_files.is_empty()
-            && let Some(files) = response
-                .pointer("/details/files")
-                .and_then(Value::as_array)
+            && let Some(files) = response.pointer("/details/files").and_then(Value::as_array)
         {
             let reported: Vec<u32> = files
                 .iter()
@@ -362,12 +369,7 @@ impl DownloadClient for Rqbit {
             .unwrap_or_default();
         let statuses: Vec<_> = torrents
             .iter()
-            .map(|torrent| {
-                build_status(
-                    torrent,
-                    torrent.get("stats").unwrap_or(&Value::Null),
-                )
-            })
+            .map(|torrent| build_status(torrent, torrent.get("stats").unwrap_or(&Value::Null)))
             .collect();
         Ok(super::helpers::filter_statuses(
             statuses,
@@ -381,7 +383,11 @@ impl DownloadClient for Rqbit {
         client_id: &str,
         opts: RemoveOptions,
     ) -> Result<(), ClientError> {
-        let action = if opts.delete_files { "delete" } else { "forget" };
+        let action = if opts.delete_files {
+            "delete"
+        } else {
+            "forget"
+        };
         control(config, client_id, action).await
     }
 

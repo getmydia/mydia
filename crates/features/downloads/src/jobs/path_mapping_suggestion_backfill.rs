@@ -10,8 +10,8 @@ use sea_orm::{
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::entities::downloads;
 use super::{PATH_MAPPING_SUGGESTION_BACKFILL, RESCHEDULE_UNIQUE_STATES};
+use crate::entities::downloads;
 use crate::path_mapping::suggestion_attrs;
 use crate::service::Downloads;
 
@@ -28,7 +28,10 @@ impl PathMappingSuggestionBackfill {
 }
 
 /// `PathMappingSuggestionBackfill.pending_ids/1`.
-pub async fn pending_ids(downloads: &Downloads, limit: u64) -> Result<Vec<Uuid>, crate::DownloadsError> {
+pub async fn pending_ids(
+    downloads: &Downloads,
+    limit: u64,
+) -> Result<Vec<Uuid>, crate::DownloadsError> {
     let rows = downloads::Entity::find()
         .filter(downloads::Column::ImportFailureReason.eq("path_mapping_mismatch"))
         .filter(downloads::Column::ImportFailedAt.is_not_null())
@@ -100,14 +103,10 @@ impl Worker for PathMappingSuggestionBackfill {
         let followup = PATH_MAPPING_SUGGESTION_BACKFILL
             .new_job(json!({}))
             .schedule_in(5)
-            .unique(
-                Unique::new()
-                    .states(UniqueStates::List(RESCHEDULE_UNIQUE_STATES)),
-            );
+            .unique(Unique::new().states(UniqueStates::List(RESCHEDULE_UNIQUE_STATES)));
         if let Err(error) = self.downloads.jobs.insert(followup).await {
             return Outcome::Error(error.to_string());
         }
         Outcome::Ok
     }
 }
-

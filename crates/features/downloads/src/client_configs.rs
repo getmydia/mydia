@@ -13,12 +13,10 @@ use sea_orm::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::error::DownloadsError;
-use crate::model::{
-    ClientConfig, ClientConfigInput, ClientType, valid_web_ui_url,
-};
-use crate::service::Downloads;
 use crate::entities::download_client_configs;
+use crate::error::DownloadsError;
+use crate::model::{ClientConfig, ClientConfigInput, ClientType, valid_web_ui_url};
+use crate::service::Downloads;
 
 pub const RUNTIME_CLIENT_PREFIX: &str = "runtime::download_client::";
 const DEBRID_PROVIDERS: &[&str] = &["real_debrid", "all_debrid", "premiumize", "tor_box"];
@@ -58,9 +56,13 @@ impl TryFrom<download_client_configs::Model> for ClientConfig {
             category: model.category,
             categories: model.categories.map_or_else(|| json!({}), |v| v.0),
             priority_profile: model.priority_profile.map_or_else(|| json!({}), |v| v.0),
-            incomplete_grace_minutes: model
-                .incomplete_grace_minutes
-                .unwrap_or_else(|| if client_type == ClientType::Debrid { 1440 } else { 60 }),
+            incomplete_grace_minutes: model.incomplete_grace_minutes.unwrap_or_else(|| {
+                if client_type == ClientType::Debrid {
+                    1440
+                } else {
+                    60
+                }
+            }),
             download_directory: model.download_directory,
             connection_settings,
             remove_completed: model.remove_completed.unwrap_or(false),
@@ -90,9 +92,7 @@ fn nonempty(value: Option<&str>) -> Option<String> {
 
 fn validate_connection_settings(value: &Value) -> Result<(), DownloadsError> {
     if !value.is_object() {
-        return Err(DownloadsError::invalid(
-            "connection_settings must be a map",
-        ));
+        return Err(DownloadsError::invalid("connection_settings must be a map"));
     }
     Ok(())
 }
@@ -142,9 +142,7 @@ fn validate_config(config: &ClientConfig) -> Result<(), DownloadsError> {
         ));
     }
     if config.priority <= 0 {
-        return Err(DownloadsError::invalid(
-            "priority must be greater than 0",
-        ));
+        return Err(DownloadsError::invalid("priority must be greater than 0"));
     }
     if config.incomplete_grace_minutes <= 0 {
         return Err(DownloadsError::invalid(
@@ -216,11 +214,7 @@ fn validate_config(config: &ClientConfig) -> Result<(), DownloadsError> {
             }
         }
         _network => {
-            if config
-                .host
-                .as_deref()
-                .is_none_or(|v| v.trim().is_empty())
-            {
+            if config.host.as_deref().is_none_or(|v| v.trim().is_empty()) {
                 return Err(DownloadsError::invalid("host can't be blank"));
             }
             match config.port {
@@ -350,7 +344,9 @@ fn runtime_clients(downloads: &Downloads) -> Vec<ClientConfig> {
             })
         };
         let parse_int = |key: &str| -> Option<i32> {
-            fields.get(key).and_then(|raw| raw.trim().parse::<i32>().ok())
+            fields
+                .get(key)
+                .and_then(|raw| raw.trim().parse::<i32>().ok())
         };
         let mut connection_settings = serde_json::Map::new();
         for (env_key, setting_key) in [
@@ -394,10 +390,7 @@ fn runtime_clients(downloads: &Downloads) -> Vec<ClientConfig> {
             username: fields.get("USERNAME").cloned().filter(|v| !v.is_empty()),
             password: fields.get("PASSWORD").cloned().filter(|v| !v.is_empty()),
             api_key: fields.get("API_KEY").cloned().filter(|v| !v.is_empty()),
-            category: fields
-                .get("CATEGORY")
-                .cloned()
-                .filter(|v| !v.is_empty()),
+            category: fields.get("CATEGORY").cloned().filter(|v| !v.is_empty()),
             categories: json!({}),
             priority_profile: json!({}),
             incomplete_grace_minutes: if client_type == ClientType::Debrid {

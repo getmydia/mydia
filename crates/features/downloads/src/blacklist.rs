@@ -131,9 +131,7 @@ pub fn download_info_hash(download: &downloads::Model) -> Option<String> {
 }
 
 /// `Blacklists.extract_key/1`.
-pub fn extract_download_key(
-    download: &downloads::Model,
-) -> Result<(String, String), &'static str> {
+pub fn extract_download_key(download: &downloads::Model) -> Result<(String, String), &'static str> {
     let metadata = download_metadata(download);
     let indexer = download
         .indexer
@@ -162,9 +160,10 @@ pub fn extract_download_key(
 /// `Blacklists.download_ban_opts/1`.
 pub fn download_ban_opts(download: &downloads::Model) -> BanOptions {
     let metadata = download_metadata(download);
-    let indexer = download.indexer.as_deref().or_else(|| {
-        metadata_value(&metadata, "indexer").and_then(Value::as_str)
-    });
+    let indexer = download
+        .indexer
+        .as_deref()
+        .or_else(|| metadata_value(&metadata, "indexer").and_then(Value::as_str));
     let size = metadata_value(&metadata, "size").and_then(Value::as_i64);
     BanOptions {
         info_hash: download_info_hash(download),
@@ -175,7 +174,9 @@ pub fn download_ban_opts(download: &downloads::Model) -> BanOptions {
 
 impl Downloads {
     fn resolve_expiry(&self, opts: &BanOptions) -> Option<DateTime<Utc>> {
-        if let Some(explicit) = &opts.expires_at { *explicit } else {
+        if let Some(explicit) = &opts.expires_at {
+            *explicit
+        } else {
             let days = opts
                 .ttl_days
                 .unwrap_or_else(|| release_blacklist_default_ttl_days(&self.config.current()));
@@ -184,7 +185,10 @@ impl Downloads {
     }
 
     /// `Blacklists.add/5`: insert or upsert on `(indexer, guid)`.
-    #[allow(clippy::too_many_arguments, reason = "mirrors Elixir Blacklists.add/5 options")]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors Elixir Blacklists.add/5 options"
+    )]
     pub async fn add_blacklist(
         &self,
         indexer: &str,
@@ -286,12 +290,14 @@ impl Downloads {
             .into_iter()
             .filter(|row| row.expires_at.as_ref().is_none_or(|at| at.get() > now))
             .collect();
-        let best = active.into_iter().max_by(|a, b| match (&a.expires_at, &b.expires_at) {
-            (None, None) => std::cmp::Ordering::Equal,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (Some(a), Some(b)) => a.get().cmp(&b.get()),
-        });
+        let best = active
+            .into_iter()
+            .max_by(|a, b| match (&a.expires_at, &b.expires_at) {
+                (None, None) => std::cmp::Ordering::Equal,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (Some(a), Some(b)) => a.get().cmp(&b.get()),
+            });
         best.map(ReleaseBlacklistView::try_from).transpose()
     }
 
@@ -302,8 +308,8 @@ impl Downloads {
         limit: u64,
         offset: u64,
     ) -> Result<Vec<ReleaseBlacklistView>, DownloadsError> {
-        let mut query = release_blacklist::Entity::find()
-            .order_by_desc(release_blacklist::Column::InsertedAt);
+        let mut query =
+            release_blacklist::Entity::find().order_by_desc(release_blacklist::Column::InsertedAt);
         if let Some(reason) = failure_reason.filter(|r| !r.is_empty()) {
             query = query.filter(release_blacklist::Column::FailureReason.eq(reason));
         }
@@ -312,7 +318,9 @@ impl Downloads {
             .offset(offset)
             .all(self.db.conn())
             .await?;
-        rows.into_iter().map(ReleaseBlacklistView::try_from).collect()
+        rows.into_iter()
+            .map(ReleaseBlacklistView::try_from)
+            .collect()
     }
 
     /// `Blacklists.count/1`.
@@ -381,11 +389,7 @@ impl Downloads {
             .await?;
         let mut deleted = 0u64;
         for row in rows {
-            if row
-                .expires_at
-                .as_ref()
-                .is_some_and(|at| at.get() <= now)
-            {
+            if row.expires_at.as_ref().is_some_and(|at| at.get() <= now) {
                 let result = release_blacklist::Entity::delete_by_id(row.id)
                     .exec(self.db.conn())
                     .await?;
@@ -398,7 +402,10 @@ impl Downloads {
     /// Rejects blacklisted results (`Blacklists.reject_blacklisted/2`),
     /// matching `(indexer, guid)`/fallback and magnet infohash. Results are
     /// expected to carry `indexer`, `guid`/`title`/`size`, `download_url`.
-    pub async fn reject_blacklisted(&self, results: Vec<Value>) -> Result<Vec<Value>, DownloadsError> {
+    pub async fn reject_blacklisted(
+        &self,
+        results: Vec<Value>,
+    ) -> Result<Vec<Value>, DownloadsError> {
         let mut out = Vec::with_capacity(results.len());
         for result in results {
             let indexer = result.get("indexer").and_then(Value::as_str);
@@ -415,7 +422,8 @@ impl Downloads {
                 }
             }
             if !banned
-                && let Some(hash) = info_hash_from_url(result.get("download_url").and_then(Value::as_str))
+                && let Some(hash) =
+                    info_hash_from_url(result.get("download_url").and_then(Value::as_str))
                 && self.active_blacklist_by_info_hash(&hash).await?.is_some()
             {
                 banned = true;
@@ -441,13 +449,7 @@ impl Downloads {
         let mut opts = download_ban_opts(download);
         opts.ttl_days = ttl_days;
         if let Err(error) = self
-            .add_blacklist(
-                &indexer,
-                &guid,
-                &download.title,
-                failure_reason,
-                &opts,
-            )
+            .add_blacklist(&indexer, &guid, &download.title, failure_reason, &opts)
             .await
         {
             tracing::warn!(

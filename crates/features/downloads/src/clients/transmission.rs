@@ -67,8 +67,7 @@ async fn rpc_call(
     });
     let mut session_id: Option<String> = None;
     for _ in 0..2 {
-        let mut request =
-            RawRequest::post_json(rpc_url(config), body.clone(), http::TIMEOUT);
+        let mut request = RawRequest::post_json(rpc_url(config), body.clone(), http::TIMEOUT);
         if let Some(auth) = auth_header(config) {
             request = request.header("authorization", auth);
         }
@@ -78,9 +77,7 @@ async fn rpc_call(
         let reply = http::send(request).await?;
         match reply.status {
             409 => {
-                session_id = reply
-                    .header("x-transmission-session-id")
-                    .map(str::to_owned);
+                session_id = reply.header("x-transmission-session-id").map(str::to_owned);
                 if session_id.is_none() {
                     return Err(ClientError::api_error(
                         "Failed to extract session ID from 409 response",
@@ -148,21 +145,24 @@ fn parse_torrent(torrent: &Value) -> DownloadStatus {
     } else {
         download_dir.to_owned()
     };
-    let files = torrent.get("files").and_then(Value::as_array).and_then(|files| {
-        let paths: Vec<String> = files
-            .iter()
-            .filter_map(|file| file.get("name").and_then(Value::as_str))
-            .filter(|p| !p.is_empty())
-            .map(|path| {
-                format!(
-                    "{}/{}",
-                    download_dir.trim_end_matches('/'),
-                    path.trim_start_matches('/')
-                )
-            })
-            .collect();
-        (!paths.is_empty()).then_some(paths)
-    });
+    let files = torrent
+        .get("files")
+        .and_then(Value::as_array)
+        .and_then(|files| {
+            let paths: Vec<String> = files
+                .iter()
+                .filter_map(|file| file.get("name").and_then(Value::as_str))
+                .filter(|p| !p.is_empty())
+                .map(|path| {
+                    format!(
+                        "{}/{}",
+                        download_dir.trim_end_matches('/'),
+                        path.trim_start_matches('/')
+                    )
+                })
+                .collect();
+            (!paths.is_empty()).then_some(paths)
+        });
     let mut status = DownloadStatus::new(
         torrent
             .get("hashString")
@@ -173,8 +173,14 @@ fn parse_torrent(torrent: &Value) -> DownloadStatus {
         parse_state(torrent.get("status").and_then(Value::as_i64)),
     );
     status.progress = helpers::value_f64(torrent, "percentDone") * 100.0;
-    status.download_speed = torrent.get("rateDownload").and_then(Value::as_i64).unwrap_or(0);
-    status.upload_speed = torrent.get("rateUpload").and_then(Value::as_i64).unwrap_or(0);
+    status.download_speed = torrent
+        .get("rateDownload")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    status.upload_speed = torrent
+        .get("rateUpload")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     status.downloaded = torrent
         .get("downloadedEver")
         .and_then(Value::as_i64)
@@ -183,8 +189,14 @@ fn parse_torrent(torrent: &Value) -> DownloadStatus {
         .get("uploadedEver")
         .and_then(Value::as_i64)
         .unwrap_or(0);
-    status.size = torrent.get("totalSize").and_then(Value::as_i64).unwrap_or(0);
-    status.eta = torrent.get("eta").and_then(Value::as_i64).filter(|v| *v >= 0);
+    status.size = torrent
+        .get("totalSize")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    status.eta = torrent
+        .get("eta")
+        .and_then(Value::as_i64)
+        .filter(|v| *v >= 0);
     status.ratio = helpers::value_f64(torrent, "uploadRatio");
     status.save_path = save_path;
     status.files = files;
@@ -246,11 +258,13 @@ impl DownloadClient for Transmission {
             .pointer("/arguments/version")
             .and_then(Value::as_str)
             .unwrap_or("unknown");
-        let rpc_version = reply
-            .pointer("/arguments/rpc-version").map_or_else(|| "unknown".to_owned(), |v| match v {
+        let rpc_version = reply.pointer("/arguments/rpc-version").map_or_else(
+            || "unknown".to_owned(),
+            |v| match v {
                 Value::String(s) => s.clone(),
                 other => other.to_string(),
-            });
+            },
+        );
         let mut info = ClientInfo::new(version);
         info.rpc_version = Some(rpc_version);
         Ok(info)
@@ -314,12 +328,7 @@ impl DownloadClient for Transmission {
         config: &AdapterConfig,
         opts: &ListOptions,
     ) -> Result<Vec<DownloadStatus>, ClientError> {
-        let reply = rpc_call(
-            config,
-            "torrent-get",
-            json!({ "fields": FIELDS }),
-        )
-        .await?;
+        let reply = rpc_call(config, "torrent-get", json!({ "fields": FIELDS })).await?;
         let result = reply
             .get("result")
             .and_then(Value::as_str)

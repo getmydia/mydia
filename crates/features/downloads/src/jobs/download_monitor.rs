@@ -106,7 +106,8 @@ impl DownloadMonitor {
             Severity::Info,
             json!({}),
         );
-        self.enqueue_media_import(&updated, save_path.as_deref()).await;
+        self.enqueue_media_import(&updated, save_path.as_deref())
+            .await;
     }
 
     async fn handle_failure(
@@ -199,13 +200,16 @@ impl DownloadMonitor {
             .unwrap_or_default();
         let client_name = row.download_client.clone();
         let config_state = client_name.as_deref().and_then(|name| {
-            configs.iter().find(|config| config.name == name).map(|config| {
-                if config.enabled {
-                    "present"
-                } else {
-                    "disabled"
-                }
-            })
+            configs
+                .iter()
+                .find(|config| config.name == name)
+                .map(|config| {
+                    if config.enabled {
+                        "present"
+                    } else {
+                        "disabled"
+                    }
+                })
         });
         let state = if configs.is_empty() {
             "removed"
@@ -391,10 +395,7 @@ impl DownloadMonitor {
             }
             if let Some(since) = stalled_since {
                 if (now - since).num_seconds() > escalation * 60 {
-                    let message = format!(
-                        "no progress for {}",
-                        format_window(grace + escalation)
-                    );
+                    let message = format!("no progress for {}", format_window(grace + escalation));
                     match self
                         .downloads
                         .reject_release(
@@ -646,7 +647,12 @@ impl Worker for DownloadMonitor {
             .unwrap_or_default();
         let grace_map: HashMap<String, i64> = configs
             .into_iter()
-            .map(|config| (config.name, i64::from(config.incomplete_grace_minutes.max(1))))
+            .map(|config| {
+                (
+                    config.name,
+                    i64::from(config.incomplete_grace_minutes.max(1)),
+                )
+            })
             .collect();
         let has_active = !active.is_empty();
         let (stalled, failures) = self.check_progress(active, &grace_map, now).await;

@@ -41,10 +41,7 @@ fn map_net_error(err: NetError) -> ClientError {
 
 /// Send a request through the shared direct client.
 pub(crate) async fn send(request: RawRequest) -> Result<RawReply, ClientError> {
-    client()
-        .raw(request)
-        .await
-        .map_err(map_net_error)
+    client().raw(request).await.map_err(map_net_error)
 }
 
 /// A request with the adapter timeout.
@@ -87,13 +84,7 @@ impl Multipart {
         self
     }
 
-    pub fn file(
-        mut self,
-        name: &str,
-        filename: &str,
-        content_type: &str,
-        bytes: &[u8],
-    ) -> Self {
+    pub fn file(mut self, name: &str, filename: &str, content_type: &str, bytes: &[u8]) -> Self {
         self.line(&format!(
             "--{}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n",
             self.boundary
@@ -144,6 +135,7 @@ pub(crate) fn json_body(reply: &RawReply) -> Result<Value, ClientError> {
 pub(crate) fn basic_auth(username: Option<&str>, password: Option<&str>) -> Option<String> {
     let username = username.filter(|v| !v.is_empty())?;
     let password = password.unwrap_or("");
-    let encoded = base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
+    let encoded =
+        base64::engine::general_purpose::STANDARD.encode(format!("{username}:{password}"));
     Some(format!("Basic {encoded}"))
 }

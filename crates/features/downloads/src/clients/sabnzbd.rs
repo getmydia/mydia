@@ -4,9 +4,7 @@ use async_trait::async_trait;
 use mydia_net::{Method, RawRequest};
 use serde_json::{Value, json};
 
-use super::helpers::{
-    self, BYTES_PER_MIB, parse_timestamp_unix,
-};
+use super::helpers::{self, BYTES_PER_MIB, parse_timestamp_unix};
 use super::{AdapterConfig, ClientError, DownloadClient, http};
 use crate::model::{
     AddOptions, ClientInfo, DownloadState, DownloadStatus, ListOptions, Protocol, RemoveOptions,
@@ -16,7 +14,11 @@ use crate::model::{
 pub struct Sabnzbd;
 
 fn api_url(config: &AdapterConfig) -> String {
-    let base = config.url_base.as_deref().unwrap_or("").trim_end_matches('/');
+    let base = config
+        .url_base
+        .as_deref()
+        .unwrap_or("")
+        .trim_end_matches('/');
     format!("{}{base}/api", config.base_url())
 }
 
@@ -148,14 +150,8 @@ fn parse_item_status(item: &Value) -> DownloadStatus {
         .get("status")
         .and_then(Value::as_str)
         .unwrap_or("Unknown");
-    let size_mb = parse_size_mb(
-        item.get("mb")
-            .or_else(|| item.get("size")),
-    );
-    let mb_left = parse_size_mb(
-        item.get("mbleft")
-            .or_else(|| item.get("mb_left")),
-    );
+    let size_mb = parse_size_mb(item.get("mb").or_else(|| item.get("size")));
+    let mb_left = parse_size_mb(item.get("mbleft").or_else(|| item.get("mb_left")));
     let downloaded_mb = size_mb - mb_left;
     let size_bytes = (size_mb * BYTES_PER_MIB as f64).round() as i64;
     let downloaded_bytes = (downloaded_mb * BYTES_PER_MIB as f64).round() as i64;
@@ -248,9 +244,7 @@ impl DownloadClient for Sabnzbd {
         required_key(config)?;
         let body = get_json(config, base_params(config, "version")?).await?;
         if !body.is_object() {
-            return Err(ClientError::parse_error(
-                "Unexpected response status",
-            ));
+            return Err(ClientError::parse_error("Unexpected response status"));
         }
         let version = body
             .get("version")
@@ -317,9 +311,8 @@ impl DownloadClient for Sabnzbd {
                 let (multipart, content_type) = http::Multipart::new()
                     .file("nzbfile", &filename, "application/x-nzb", &bytes)
                     .finish();
-                let mut request =
-                    RawRequest::method(Method::Post, api_url(config), http::TIMEOUT)
-                        .raw_body(multipart, Some(content_type.as_str()));
+                let mut request = RawRequest::method(Method::Post, api_url(config), http::TIMEOUT)
+                    .raw_body(multipart, Some(content_type.as_str()));
                 for (key, value) in params {
                     request = request.query(key, value);
                 }

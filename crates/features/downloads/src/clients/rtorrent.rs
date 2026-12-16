@@ -83,7 +83,9 @@ fn encode_param(value: &XmlValue) -> String {
             let values: String = items
                 .iter()
                 .map(|item| match item {
-                    XmlValue::String(s) => format!("<value><string>{}</string></value>", escape_xml(s)),
+                    XmlValue::String(s) => {
+                        format!("<value><string>{}</string></value>", escape_xml(s))
+                    }
                     XmlValue::Int(i) => format!("<value><i8>{i}</i8></value>"),
                     XmlValue::Base64(s) => format!("<value><base64>{s}</base64></value>"),
                     other => {
@@ -148,7 +150,9 @@ fn parse_value(xml: &str, from: usize) -> Result<(XmlValue, usize), String> {
         find_tag(xml, "value", from).ok_or_else(|| "No value found in response".to_owned())?;
     let _ = start;
     let content = &xml[content_start..content_end];
-    let trimmed_start = content.find(|c: char| !c.is_whitespace()).unwrap_or(content.len());
+    let trimmed_start = content
+        .find(|c: char| !c.is_whitespace())
+        .unwrap_or(content.len());
     let rest = &content[trimmed_start..];
     let end = content_end + "</value>".len();
     if rest.starts_with("<string>") {
@@ -227,8 +231,9 @@ fn parse_value(xml: &str, from: usize) -> Result<(XmlValue, usize), String> {
 fn parse_response(xml: &str) -> Result<XmlValue, ClientError> {
     if let Some((start, _, _)) = find_tag(xml, "fault", 0) {
         let fault = &xml[start..];
-        let (value, _) = parse_value(fault, 0)
-            .map_err(|err| ClientError::parse_error(format!("Failed to parse XML-RPC response: {err}")))?;
+        let (value, _) = parse_value(fault, 0).map_err(|err| {
+            ClientError::parse_error(format!("Failed to parse XML-RPC response: {err}"))
+        })?;
         let mut string = None;
         if let XmlValue::Struct(members) = value {
             for (name, value) in members {
@@ -248,12 +253,12 @@ fn parse_response(xml: &str) -> Result<XmlValue, ClientError> {
             string.unwrap_or_else(|| "unknown".to_owned())
         )));
     }
-    let params = find_tag_range(xml, "params", 0).ok_or_else(|| {
-        ClientError::parse_error("Failed to parse XML-RPC response: no params")
-    })?;
+    let params = find_tag_range(xml, "params", 0)
+        .ok_or_else(|| ClientError::parse_error("Failed to parse XML-RPC response: no params"))?;
     let body = &xml[params.0..params.1];
-    let (value, _) = parse_value(body, 0)
-        .map_err(|err| ClientError::parse_error(format!("Failed to parse XML-RPC response: {err}")))?;
+    let (value, _) = parse_value(body, 0).map_err(|err| {
+        ClientError::parse_error(format!("Failed to parse XML-RPC response: {err}"))
+    })?;
     Ok(value)
 }
 
@@ -313,7 +318,10 @@ fn parse_torrent(row: &XmlValue, fields: &[&str]) -> DownloadStatus {
     let mut values = std::collections::HashMap::new();
     if let XmlValue::Array(items) = row {
         for (field, value) in fields.iter().zip(items.iter()) {
-            let key = field.trim_end_matches('=').trim_start_matches("d.").to_owned();
+            let key = field
+                .trim_end_matches('=')
+                .trim_start_matches("d.")
+                .to_owned();
             values.insert(key, value.clone());
         }
     }
@@ -356,11 +364,7 @@ fn parse_torrent(row: &XmlValue, fields: &[&str]) -> DownloadStatus {
         };
         parse_timestamp_unix(Some(&value))
     };
-    let mut status = DownloadStatus::new(
-        string("hash"),
-        string("name"),
-        parse_state(&values),
-    );
+    let mut status = DownloadStatus::new(string("hash"), string("name"), parse_state(&values));
     status.progress = progress;
     status.download_speed = rate;
     status.upload_speed = number("up.rate");
@@ -499,10 +503,9 @@ impl DownloadClient for Rtorrent {
         ];
         params.extend(FIELDS.iter().map(|f| XmlValue::String((*f).to_owned())));
         match xmlrpc_call(config, "d.multicall2", &params).await? {
-            XmlValue::Array(rows) => Ok(rows
-                .iter()
-                .map(|row| parse_torrent(row, FIELDS))
-                .collect()),
+            XmlValue::Array(rows) => {
+                Ok(rows.iter().map(|row| parse_torrent(row, FIELDS)).collect())
+            }
             _ => Err(ClientError::api_error("Unexpected response format")),
         }
     }
@@ -513,13 +516,7 @@ impl DownloadClient for Rtorrent {
         client_id: &str,
         _opts: RemoveOptions,
     ) -> Result<(), ClientError> {
-        match xmlrpc_call(
-            config,
-            "d.erase",
-            &[XmlValue::String(client_id.to_owned())],
-        )
-        .await
-        {
+        match xmlrpc_call(config, "d.erase", &[XmlValue::String(client_id.to_owned())]).await {
             Ok(result) => int_result(&result, "Failed to remove torrent"),
             Err(ClientError::ApiError(message)) if message.contains("Could not find") => {
                 Err(ClientError::not_found("Torrent not found"))
@@ -533,12 +530,8 @@ impl DownloadClient for Rtorrent {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<(), ClientError> {
-        let result = xmlrpc_call(
-            config,
-            "d.stop",
-            &[XmlValue::String(client_id.to_owned())],
-        )
-        .await?;
+        let result =
+            xmlrpc_call(config, "d.stop", &[XmlValue::String(client_id.to_owned())]).await?;
         int_result(&result, "Failed to pause torrent")
     }
 
@@ -547,12 +540,8 @@ impl DownloadClient for Rtorrent {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<(), ClientError> {
-        let result = xmlrpc_call(
-            config,
-            "d.start",
-            &[XmlValue::String(client_id.to_owned())],
-        )
-        .await?;
+        let result =
+            xmlrpc_call(config, "d.start", &[XmlValue::String(client_id.to_owned())]).await?;
         int_result(&result, "Failed to resume torrent")
     }
 }

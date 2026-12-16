@@ -7,9 +7,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
-use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set,
-};
+use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set};
 use uuid::Uuid;
 
 use crate::entities::path_mapping_configs;
@@ -18,13 +16,30 @@ use crate::model::{PathMappingInput, PathMappingView};
 use crate::service::Downloads;
 
 const VIRTUAL_FILESYSTEMS: &[&str] = &[
-    "proc", "sysfs", "tmpfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "mqueue",
-    "securityfs", "pstore", "bpf", "debugfs", "tracefs", "configfs", "fusectl",
-    "hugetlbfs", "autofs", "binfmt_misc", "ramfs", "rpc_pipefs", "nsfs",
+    "proc",
+    "sysfs",
+    "tmpfs",
+    "devtmpfs",
+    "devpts",
+    "cgroup",
+    "cgroup2",
+    "mqueue",
+    "securityfs",
+    "pstore",
+    "bpf",
+    "debugfs",
+    "tracefs",
+    "configfs",
+    "fusectl",
+    "hugetlbfs",
+    "autofs",
+    "binfmt_misc",
+    "ramfs",
+    "rpc_pipefs",
+    "nsfs",
 ];
 const SYSTEM_PREFIXES: &[&str] = &[
-    "/proc", "/sys", "/dev", "/run", "/etc", "/boot", "/usr", "/bin", "/sbin", "/lib",
-    "/var",
+    "/proc", "/sys", "/dev", "/run", "/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/var",
 ];
 
 pub const RUNTIME_PATH_MAPPING_PREFIX: &str = "runtime::path_mapping::";
@@ -97,10 +112,7 @@ fn view_from_model(model: path_mapping_configs::Model) -> PathMappingView {
 }
 
 fn runtime_mappings(downloads: &Downloads) -> Vec<PathMappingView> {
-    let env = downloads
-        .config
-        .current()
-        .env_with_prefix("PATH_MAPPING_");
+    let env = downloads.config.current().env_with_prefix("PATH_MAPPING_");
     let mut indices: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (key, value) in env {
         let Some(rest) = key.strip_prefix("PATH_MAPPING_") else {
@@ -170,8 +182,8 @@ impl Downloads {
                 .find(|mapping| mapping.runtime && mapping.remote_prefix == remote)
                 .ok_or_else(|| DownloadsError::not_found("Path mapping"));
         }
-        let uuid = Uuid::parse_str(id)
-            .map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
+        let uuid =
+            Uuid::parse_str(id).map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
         let row = path_mapping_configs::Entity::find_by_id(DbUuid(uuid))
             .one(self.db.conn())
             .await?
@@ -192,7 +204,9 @@ impl Downloads {
             .iter()
             .any(|row| except_id.is_none_or(|id| row.id.0 != id))
         {
-            return Err(DownloadsError::conflict("remote_prefix has already been taken"));
+            return Err(DownloadsError::conflict(
+                "remote_prefix has already been taken",
+            ));
         }
         Ok(())
     }
@@ -243,8 +257,8 @@ impl Downloads {
                 "This mapping is configured via environment variables and is read-only in the UI.",
             ));
         }
-        let uuid = Uuid::parse_str(id)
-            .map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
+        let uuid =
+            Uuid::parse_str(id).map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
         let row = path_mapping_configs::Entity::find_by_id(DbUuid(uuid))
             .one(self.db.conn())
             .await?
@@ -258,7 +272,8 @@ impl Downloads {
             .as_deref()
             .map_or_else(|| row.local_prefix.clone(), normalize_prefix);
         validate_prefixes(&remote, &local)?;
-        self.ensure_unique_remote_prefix(&remote, Some(uuid)).await?;
+        self.ensure_unique_remote_prefix(&remote, Some(uuid))
+            .await?;
         let mut active = sea_orm::IntoActiveModel::into_active_model(row);
         active.remote_prefix = Set(remote);
         active.local_prefix = Set(local);
@@ -273,8 +288,8 @@ impl Downloads {
                 "This mapping is configured via environment variables and is read-only in the UI.",
             ));
         }
-        let uuid = Uuid::parse_str(id)
-            .map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
+        let uuid =
+            Uuid::parse_str(id).map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
         let result = path_mapping_configs::Entity::delete_by_id(DbUuid(uuid))
             .exec(self.db.conn())
             .await?;
@@ -292,9 +307,7 @@ impl Downloads {
             .config
             .current()
             .env_with_prefix("MYDIA_PATH_MAPPING_ROOTS");
-        let raw = env
-            .get("MYDIA_PATH_MAPPING_ROOTS")
-            .map(String::as_str);
+        let raw = env.get("MYDIA_PATH_MAPPING_ROOTS").map(String::as_str);
         search_roots(raw)
     }
 
@@ -304,7 +317,11 @@ impl Downloads {
         let mappings = self.list_path_mappings().await?;
         for mapping in &mappings {
             if under_prefix(path, &mapping.remote_prefix) {
-                return Ok(apply_mapping(path, &mapping.remote_prefix, &mapping.local_prefix));
+                return Ok(apply_mapping(
+                    path,
+                    &mapping.remote_prefix,
+                    &mapping.local_prefix,
+                ));
             }
         }
         Ok(path.to_owned())
@@ -428,9 +445,7 @@ fn unescape_octal(value: &str) -> String {
     while index < bytes.len() {
         if bytes[index] == b'\\'
             && index + 3 < bytes.len()
-            && bytes[index + 1..=index + 3]
-                .iter()
-                .all(u8::is_ascii_digit)
+            && bytes[index + 1..=index + 3].iter().all(u8::is_ascii_digit)
         {
             let octal = std::str::from_utf8(&bytes[index + 1..=index + 3]).ok();
             if let Some(octal) = octal
@@ -549,7 +564,9 @@ fn walk_match(
             started,
             max_time,
             &mut found,
-        ) { return None }
+        ) {
+            return None;
+        }
     }
     found.sort();
     found.dedup();
@@ -559,7 +576,10 @@ fn walk_match(
     }
 }
 
-#[allow(clippy::too_many_arguments, reason = "recursive walk state is passed explicitly")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "recursive walk state is passed explicitly"
+)]
 fn find_dirs_named(
     dir: &Path,
     name: &str,
@@ -602,7 +622,10 @@ mod tests {
 
     #[test]
     fn normalize_and_validate_prefixes() {
-        assert_eq!(normalize_prefix(" /downloads/complete/ "), "/downloads/complete");
+        assert_eq!(
+            normalize_prefix(" /downloads/complete/ "),
+            "/downloads/complete"
+        );
         assert!(validate_prefixes("/downloads/complete", "/data").is_ok());
         assert!(validate_prefixes("/downloads", "/data").is_err());
         assert!(validate_prefixes("/downloads/complete", "/downloads/complete").is_err());
@@ -613,11 +636,19 @@ mod tests {
     #[test]
     fn rewrite_respects_longest_prefix_and_traversal() {
         assert_eq!(
-            apply_mapping("/downloads/complete/Movie.mkv", "/downloads/complete", "/data/torrents"),
+            apply_mapping(
+                "/downloads/complete/Movie.mkv",
+                "/downloads/complete",
+                "/data/torrents"
+            ),
             "/data/torrents/Movie.mkv"
         );
         assert_eq!(
-            apply_mapping("/downloads/complete/../../etc/passwd", "/downloads/complete", "/data/torrents"),
+            apply_mapping(
+                "/downloads/complete/../../etc/passwd",
+                "/downloads/complete",
+                "/data/torrents"
+            ),
             "/downloads/complete/../../etc/passwd"
         );
     }

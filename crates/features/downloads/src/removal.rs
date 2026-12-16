@@ -4,15 +4,15 @@
 use mydia_db::Backend;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::{
-    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
-    Set, SqliteTransactionMode, TransactionOptions, TransactionTrait as _,
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set,
+    SqliteTransactionMode, TransactionOptions, TransactionTrait as _,
 };
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::model::{RemovalKind};
+use crate::model::RemovalKind;
 use crate::service::Downloads;
 
 /// Result of asking to remove a download.
@@ -73,8 +73,7 @@ impl Downloads {
             active.removal_error = Set(None);
             active.updated_at = Set(now);
             let updated = active.update(&txn).await?;
-            let job = crate::jobs::REMOVE_DOWNLOAD
-                .new_job(json!({ "download_id": updated.id.0 }));
+            let job = crate::jobs::REMOVE_DOWNLOAD.new_job(json!({ "download_id": updated.id.0 }));
             let inserted = self.jobs.insert_in(&txn, job).await?;
             if inserted.conflict {
                 return Err(DownloadsError::conflict("removal_in_progress"));
@@ -147,7 +146,10 @@ impl Downloads {
         }
         match self.remove_download_from_client(&download).await {
             Ok(()) => self.finish_removal(download).await,
-            Err(RemoveError::NoClient) => self.give_up_removal(&download, &RemoveError::NoClient).await,
+            Err(RemoveError::NoClient) => {
+                self.give_up_removal(&download, &RemoveError::NoClient)
+                    .await
+            }
             Err(error) if last_attempt => self.give_up_removal(&download, &error).await,
             Err(error) => Err(error.into_downloads_error()),
         }
@@ -263,9 +265,7 @@ enum RemoveError {
 impl RemoveError {
     fn describe(&self) -> String {
         match self {
-            Self::NoClient => {
-                "the client is disabled or no longer configured in Mydia".to_owned()
-            }
+            Self::NoClient => "the client is disabled or no longer configured in Mydia".to_owned(),
             Self::Client(error) => error.message(),
             Self::Downloads(error) => error.to_string(),
         }

@@ -254,9 +254,7 @@ pub trait DownloadClient: Send + Sync {
         _client_id: &str,
         _indexes: &[u32],
     ) -> Result<(), ClientError> {
-        Err(ClientError::unsupported(
-            "file selection is not supported",
-        ))
+        Err(ClientError::unsupported("file selection is not supported"))
     }
 }
 

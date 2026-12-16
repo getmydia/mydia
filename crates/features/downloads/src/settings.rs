@@ -271,27 +271,49 @@ mod tests {
         let all = defs();
         assert_eq!(all.len(), 19);
         let find = |key: &str| all.iter().find(|d| d.key == key).expect(key);
-        assert_eq!(find("downloads.monitor_interval_minutes").env, &["DOWNLOAD_MONITOR_INTERVAL_MINUTES"]);
+        assert_eq!(
+            find("downloads.monitor_interval_minutes").env,
+            &["DOWNLOAD_MONITOR_INTERVAL_MINUTES"]
+        );
         assert_eq!(find("downloads.min_seeders").default, Some("0"));
-        assert_eq!(find("downloads.release_blacklist_default_ttl_days").default, Some("30"));
+        assert_eq!(
+            find("downloads.release_blacklist_default_ttl_days").default,
+            Some("30")
+        );
         assert_eq!(find("downloads.auto_reject_limit").default, Some("3"));
         assert_eq!(find("downloads.audio_language").default, Some("original"));
         assert_eq!(
             find("downloads.subtitle_language").env,
             &["DOWNLOAD_SUBTITLE_LANGUAGE", "SUBTITLE_LANGUAGE"]
         );
-        assert_eq!(find("built_in_torrent.download_path").default, Some("/data/downloads"));
-        assert_eq!(find("built_in_torrent.state_path").default, Some("/config/rqbit"));
+        assert_eq!(
+            find("built_in_torrent.download_path").default,
+            Some("/data/downloads")
+        );
+        assert_eq!(
+            find("built_in_torrent.state_path").default,
+            Some("/config/rqbit")
+        );
         assert_eq!(find("built_in_torrent.listen_port").default, Some("51413"));
         assert_eq!(find("built_in_torrent.api_port").default, Some("3030"));
-        assert_eq!(find("built_in_torrent.min_free_space_gb").default, Some("5"));
+        assert_eq!(
+            find("built_in_torrent.min_free_space_gb").default,
+            Some("5")
+        );
         assert_eq!(find("built_in_torrent.priority").default, Some("10"));
         assert_eq!(find("built_in_torrent.through_vpn").default, Some("true"));
-        assert_eq!(find("built_in_torrent.seed_goal_action").default, Some("pause"));
+        assert_eq!(
+            find("built_in_torrent.seed_goal_action").default,
+            Some("pause")
+        );
         assert_eq!(find("built_in_torrent.enabled").default, None);
         for def in &all {
             if let Some(raw) = def.default {
-                assert!(def.default_value().is_some(), "{}: default {raw} parses", def.key);
+                assert!(
+                    def.default_value().is_some(),
+                    "{}: default {raw} parses",
+                    def.key
+                );
             }
         }
     }

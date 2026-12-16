@@ -15,7 +15,11 @@ use crate::model::{
 pub struct Nzbget;
 
 fn rpc_url(config: &AdapterConfig) -> String {
-    let base = config.url_base.as_deref().unwrap_or("").trim_end_matches('/');
+    let base = config
+        .url_base
+        .as_deref()
+        .unwrap_or("")
+        .trim_end_matches('/');
     format!("{}{base}/jsonrpc", config.base_url())
 }
 
@@ -49,8 +53,8 @@ async fn rpc_call(
         "params": params,
         "id": 1,
     });
-    let request = RawRequest::post_json(rpc_url(config), body, http::TIMEOUT)
-        .header("authorization", auth);
+    let request =
+        RawRequest::post_json(rpc_url(config), body, http::TIMEOUT).header("authorization", auth);
     let reply = http::send(request).await?;
     if reply.status == 401 {
         return Err(ClientError::authentication_failed(
@@ -117,7 +121,10 @@ fn parse_item_status(item: &Value) -> DownloadStatus {
         .or_else(|| item.get("Name"))
         .and_then(Value::as_str)
         .unwrap_or("");
-    let status = item.get("Status").and_then(Value::as_str).unwrap_or("UNKNOWN");
+    let status = item
+        .get("Status")
+        .and_then(Value::as_str)
+        .unwrap_or("UNKNOWN");
     let file_size_bytes = helpers::parse_size_mb_to_bytes(item.get("FileSizeMB"));
     let remaining_bytes = helpers::parse_size_mb_to_bytes(item.get("RemainingSizeMB"));
     let downloaded = file_size_bytes - remaining_bytes;
@@ -126,7 +133,10 @@ fn parse_item_status(item: &Value) -> DownloadStatus {
     } else {
         0.0
     };
-    let speed = item.get("DownloadRate").and_then(Value::as_i64).unwrap_or(0);
+    let speed = item
+        .get("DownloadRate")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let eta = if speed > 0 {
         Some(remaining_bytes / speed)
     } else {
@@ -180,13 +190,7 @@ async fn edit_queue(
     command: &str,
     nzb_id: i64,
 ) -> Result<bool, ClientError> {
-    match rpc_call(
-        config,
-        "editqueue",
-        json!([command, 0, "", [nzb_id]]),
-    )
-    .await?
-    {
+    match rpc_call(config, "editqueue", json!([command, 0, "", [nzb_id]])).await? {
         Value::Bool(value) => Ok(value),
         _ => Err(ClientError::api_error("Invalid editqueue response")),
     }
@@ -233,7 +237,8 @@ impl DownloadClient for Nzbget {
         };
         let filename = opts
             .title
-            .as_deref().map_or_else(|| "upload.nzb".to_owned(), |t| format!("{t}.nzb"));
+            .as_deref()
+            .map_or_else(|| "upload.nzb".to_owned(), |t| format!("{t}.nzb"));
         let content = base64::engine::general_purpose::STANDARD.encode(&bytes);
         let category = opts.category.clone().unwrap_or_default();
         let priority = map_priority(
@@ -322,12 +327,8 @@ impl DownloadClient for Nzbget {
         match rpc_call(config, "history", json!(["delete", 0, "", [nzb_id]])).await? {
             Value::Bool(true) => {
                 if opts.delete_files {
-                    let _ = rpc_call(
-                        config,
-                        "history",
-                        json!(["finaldelete", 0, "", [nzb_id]]),
-                    )
-                    .await?;
+                    let _ = rpc_call(config, "history", json!(["finaldelete", 0, "", [nzb_id]]))
+                        .await?;
                 }
                 Ok(())
             }

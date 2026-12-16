@@ -9,9 +9,7 @@ use serde_json::Value;
 
 use super::helpers::{self, parse_non_negative_i64, parse_timestamp_unix};
 use super::torrent_hash;
-use super::{
-    AdapterConfig, ClientError, DownloadClient, http,
-};
+use super::{AdapterConfig, ClientError, DownloadClient, http};
 use crate::model::{
     AddOptions, ClientInfo, DownloadState, DownloadStatus, ListOptions, Protocol, RemoveOptions,
     TorrentInput,
@@ -126,7 +124,10 @@ async fn cached_or_login(config: &AdapterConfig) -> Result<String, ClientError> 
     Ok(cookie)
 }
 
-async fn send_authed(config: &AdapterConfig, request: RawRequest) -> Result<mydia_net::RawReply, ClientError> {
+async fn send_authed(
+    config: &AdapterConfig,
+    request: RawRequest,
+) -> Result<mydia_net::RawReply, ClientError> {
     if let Some(key) = api_key(config) {
         let request = request.header("authorization", format!("Bearer {key}"));
         let reply = http::send(request).await?;
@@ -214,10 +215,16 @@ fn parse_torrent_status(torrent: &Value) -> DownloadStatus {
     status.progress = helpers::value_f64(torrent, "progress") * 100.0;
     status.download_speed = torrent.get("dlspeed").and_then(Value::as_i64).unwrap_or(0);
     status.upload_speed = torrent.get("upspeed").and_then(Value::as_i64).unwrap_or(0);
-    status.downloaded = torrent.get("downloaded").and_then(Value::as_i64).unwrap_or(0);
+    status.downloaded = torrent
+        .get("downloaded")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     status.uploaded = torrent.get("uploaded").and_then(Value::as_i64).unwrap_or(0);
     status.size = torrent.get("size").and_then(Value::as_i64).unwrap_or(0);
-    status.eta = torrent.get("eta").and_then(Value::as_i64).filter(|v| *v > 0);
+    status.eta = torrent
+        .get("eta")
+        .and_then(Value::as_i64)
+        .filter(|v| *v > 0);
     status.ratio = helpers::value_f64(torrent, "ratio");
     status.save_path = save_path;
     status.files = content_path;
@@ -251,11 +258,7 @@ fn list_query(opts: &ListOptions) -> Vec<(String, String)> {
     query
 }
 
-fn add_request(
-    config: &AdapterConfig,
-    input: &TorrentInput,
-    opts: &AddOptions,
-) -> RawRequest {
+fn add_request(config: &AdapterConfig, input: &TorrentInput, opts: &AddOptions) -> RawRequest {
     let url = endpoint(config, "/api/v2/torrents/add");
     let mut form_fields: Vec<(String, String)> = Vec::new();
     let mut add_field = |key: &str, value: Option<&str>| {
@@ -275,18 +278,26 @@ fn add_request(
         TorrentInput::Magnet(magnet) => {
             let mut fields = vec![("urls".to_owned(), magnet.clone())];
             fields.extend(form_fields);
-            let pairs: Vec<(&str, String)> =
-                fields.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-            RawRequest::method(Method::Post, url, http::TIMEOUT)
-                .raw_body(http::form_body(&pairs), Some("application/x-www-form-urlencoded"))
+            let pairs: Vec<(&str, String)> = fields
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.clone()))
+                .collect();
+            RawRequest::method(Method::Post, url, http::TIMEOUT).raw_body(
+                http::form_body(&pairs),
+                Some("application/x-www-form-urlencoded"),
+            )
         }
         TorrentInput::Url(link) => {
             let mut fields = vec![("urls".to_owned(), link.clone())];
             fields.extend(form_fields);
-            let pairs: Vec<(&str, String)> =
-                fields.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-            RawRequest::method(Method::Post, url, http::TIMEOUT)
-                .raw_body(http::form_body(&pairs), Some("application/x-www-form-urlencoded"))
+            let pairs: Vec<(&str, String)> = fields
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.clone()))
+                .collect();
+            RawRequest::method(Method::Post, url, http::TIMEOUT).raw_body(
+                http::form_body(&pairs),
+                Some("application/x-www-form-urlencoded"),
+            )
         }
         TorrentInput::File(bytes) => {
             let filename = sanitize_filename(opts.title.as_deref());
@@ -383,8 +394,10 @@ impl DownloadClient for QBittorrent {
         if reply.status != 200 {
             return Err(http::status_error(&reply, "Unexpected response status"));
         }
-        Ok(ClientInfo::new(String::from_utf8_lossy(&reply.body).trim().to_owned())
-            .with_api_version("2.x"))
+        Ok(
+            ClientInfo::new(String::from_utf8_lossy(&reply.body).trim().to_owned())
+                .with_api_version("2.x"),
+        )
     }
 
     async fn add_torrent(
@@ -414,11 +427,7 @@ impl DownloadClient for QBittorrent {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<DownloadStatus, ClientError> {
-        let body = get_info(
-            config,
-            vec![("hashes".to_owned(), client_id.to_owned())],
-        )
-        .await?;
+        let body = get_info(config, vec![("hashes".to_owned(), client_id.to_owned())]).await?;
         match body.as_array().and_then(|items| items.first()) {
             Some(torrent) => Ok(parse_torrent_status(torrent)),
             None => Err(ClientError::not_found("Torrent not found")),
@@ -495,11 +504,7 @@ impl DownloadClient for QBittorrent {
         config: &AdapterConfig,
         client_id: &str,
     ) -> Result<Vec<String>, ClientError> {
-        let info = get_info(
-            config,
-            vec![("hashes".to_owned(), client_id.to_owned())],
-        )
-        .await?;
+        let info = get_info(config, vec![("hashes".to_owned(), client_id.to_owned())]).await?;
         let first = info
             .as_array()
             .and_then(|items| items.first())
@@ -509,11 +514,8 @@ impl DownloadClient for QBittorrent {
             .and_then(Value::as_str)
             .filter(|v| !v.is_empty())
             .ok_or_else(|| ClientError::parse_error("Torrent reported no save_path"))?;
-        let request = http::request(
-            Method::Get,
-            endpoint(config, "/api/v2/torrents/files"),
-        )
-        .query("hash", client_id);
+        let request = http::request(Method::Get, endpoint(config, "/api/v2/torrents/files"))
+            .query("hash", client_id);
         let reply = send_authed(config, request).await?;
         if !(200..300).contains(&reply.status) {
             return Err(http::status_error(&reply, "Failed to list torrent files"));
@@ -526,7 +528,13 @@ impl DownloadClient for QBittorrent {
             .iter()
             .filter_map(|entry| entry.get("name").and_then(Value::as_str))
             .filter(|name| !name.is_empty())
-            .map(|name| format!("{}/{}", save_path.trim_end_matches('/'), name.trim_start_matches('/')))
+            .map(|name| {
+                format!(
+                    "{}/{}",
+                    save_path.trim_end_matches('/'),
+                    name.trim_start_matches('/')
+                )
+            })
             .collect())
     }
 

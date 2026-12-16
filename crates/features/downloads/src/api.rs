@@ -47,7 +47,10 @@ pub(crate) fn routes() -> Router<AppState> {
                 .delete(delete_client),
         )
         .route("/clients/{id}/test", post(test_client))
-        .route("/path-mappings", get(list_path_mappings).post(create_path_mapping))
+        .route(
+            "/path-mappings",
+            get(list_path_mappings).post(create_path_mapping),
+        )
         .route("/path-mappings/suggestions", get(path_mapping_suggestions))
         .route(
             "/path-mappings/{id}",
@@ -563,7 +566,10 @@ pub(crate) async fn show_download(
     }))
 }
 
-async fn load_row(state: &AppState, id: Uuid) -> Result<crate::entities::downloads::Model, ApiError> {
+async fn load_row(
+    state: &AppState,
+    id: Uuid,
+) -> Result<crate::entities::downloads::Model, ApiError> {
     service(state)
         .get_download(id)
         .await?
@@ -590,7 +596,9 @@ pub(crate) async fn pause_download(
 ) -> Result<Json<DownloadResponse>, ApiError> {
     let downloads = service(&state);
     let row = load_row(&state, id).await?;
-    downloads.pause_download(row, &p.user_id.to_string()).await?;
+    downloads
+        .pause_download(row, &p.user_id.to_string())
+        .await?;
     Ok(Json(DownloadResponse {
         data: downloads.download_view(id).await?,
     }))
@@ -616,7 +624,9 @@ pub(crate) async fn resume_download(
 ) -> Result<Json<DownloadResponse>, ApiError> {
     let downloads = service(&state);
     let row = load_row(&state, id).await?;
-    downloads.resume_download(row, &p.user_id.to_string()).await?;
+    downloads
+        .resume_download(row, &p.user_id.to_string())
+        .await?;
     Ok(Json(DownloadResponse {
         data: downloads.download_view(id).await?,
     }))
@@ -643,11 +653,16 @@ pub(crate) async fn cancel_download(
 ) -> Result<Json<DownloadResponse>, ApiError> {
     let downloads = service(&state);
     let row = load_row(&state, id).await?;
-    let view = downloads.download_view(id).await.unwrap_or_else(|_| {
-        crate::history::basic_view(&row)
-    });
+    let view = downloads
+        .download_view(id)
+        .await
+        .unwrap_or_else(|_| crate::history::basic_view(&row));
     downloads
-        .cancel_download(row, query.delete_files.unwrap_or(false), &p.user_id.to_string())
+        .cancel_download(
+            row,
+            query.delete_files.unwrap_or(false),
+            &p.user_id.to_string(),
+        )
         .await?;
     Ok(Json(DownloadResponse { data: view }))
 }
@@ -1135,4 +1150,3 @@ pub(crate) async fn cleanup_blacklist(
         deleted: service(&state).cleanup_expired_blacklist().await?,
     }))
 }
-

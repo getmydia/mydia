@@ -23,9 +23,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use common::spawn_router;
-use mydia_downloads::clients::{
-    AdapterConfig, ClientError, adapter_for,
-};
+use mydia_downloads::clients::{AdapterConfig, ClientError, adapter_for};
 use mydia_downloads::model::{
     AddOptions, ClientType, DownloadState, ListOptions, Protocol, RemoveOptions, TorrentInput,
 };
@@ -189,20 +187,10 @@ async fn transmission_adapter_handles_session_and_rpc() {
         .unwrap();
     assert_eq!(hash, "ABCDEF0123456789ABCDEF0123456789ABCDEF01");
 
+    adapter.pause_torrent(&cfg, "abc").await.unwrap();
+    adapter.resume_torrent(&cfg, "abc").await.unwrap();
     adapter
-        .pause_torrent(&cfg, "abc")
-        .await
-        .unwrap();
-    adapter
-        .resume_torrent(&cfg, "abc")
-        .await
-        .unwrap();
-    adapter
-        .remove_torrent(
-            &cfg,
-            "abc",
-            RemoveOptions { delete_files: true },
-        )
+        .remove_torrent(&cfg, "abc", RemoveOptions { delete_files: true })
         .await
         .unwrap();
 
@@ -211,7 +199,10 @@ async fn transmission_adapter_handles_session_and_rpc() {
         .iter()
         .find(|entry| entry["method"] == "torrent-add")
         .unwrap();
-    assert_eq!(add["arguments"]["filename"], json!("magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01"));
+    assert_eq!(
+        add["arguments"]["filename"],
+        json!("magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01")
+    );
     assert_eq!(add["arguments"]["download-dir"], json!("/downloads"));
     assert_eq!(add["arguments"]["paused"], json!(true));
     assert_eq!(add["arguments"]["labels"], json!(["movies"]));
@@ -229,10 +220,7 @@ struct QbitState {
     log: Arc<Mutex<Vec<(String, String, String)>>>,
 }
 
-async fn qbit_login(
-    State(state): State<QbitState>,
-    body: Bytes,
-) -> impl IntoResponse {
+async fn qbit_login(State(state): State<QbitState>, body: Bytes) -> impl IntoResponse {
     state.log.lock().unwrap().push((
         "login".to_owned(),
         String::new(),
@@ -354,7 +342,10 @@ async fn qbittorrent_adapter_logs_in_and_parses_torrents() {
     assert_eq!(statuses.len(), 1);
     assert_eq!(statuses[0].state, DownloadState::Downloading);
     assert!((statuses[0].progress - 50.0).abs() < 0.01);
-    assert_eq!(statuses[0].files, Some(vec!["/downloads/Movie.mkv".to_owned()]));
+    assert_eq!(
+        statuses[0].files,
+        Some(vec!["/downloads/Movie.mkv".to_owned()])
+    );
     assert_eq!(statuses[0].categories, vec!["movies".to_owned()]);
 
     let status = adapter
@@ -391,7 +382,10 @@ async fn qbittorrent_adapter_logs_in_and_parses_torrents() {
     );
 
     let log = state.log.lock().unwrap();
-    assert!(log.iter().any(|(kind, cookie, _)| kind == "version" && cookie.contains("SID=session-cookie")));
+    assert!(
+        log.iter()
+            .any(|(kind, cookie, _)| kind == "version" && cookie.contains("SID=session-cookie"))
+    );
     let login = log.iter().find(|(kind, _, _)| kind == "login").unwrap();
     assert!(login.2.contains("username=admin"));
     assert!(login.2.contains("password=pass"));
@@ -489,16 +483,20 @@ async fn sabnzbd_adapter_reads_queue_and_controls_jobs() {
     adapter.pause_torrent(&cfg, "SABnzbd_nzo_1").await.unwrap();
     adapter.resume_torrent(&cfg, "SABnzbd_nzo_1").await.unwrap();
     adapter
-        .remove_torrent(
-            &cfg,
-            "SABnzbd_nzo_1",
-            RemoveOptions { delete_files: true },
-        )
+        .remove_torrent(&cfg, "SABnzbd_nzo_1", RemoveOptions { delete_files: true })
         .await
         .unwrap();
     let log = log.0.lock().unwrap();
-    assert!(log.iter().any(|entry| entry.contains("\"mode\": \"addurl\"") && entry.contains("\"name\": \"https://indexer/file.nzb\"")));
-    assert!(log.iter().any(|entry| entry.contains("\"name\": \"delete\"") && entry.contains("\"del_files\": \"1\"")));
+    assert!(
+        log.iter()
+            .any(|entry| entry.contains("\"mode\": \"addurl\"")
+                && entry.contains("\"name\": \"https://indexer/file.nzb\""))
+    );
+    assert!(
+        log.iter()
+            .any(|entry| entry.contains("\"name\": \"delete\"")
+                && entry.contains("\"del_files\": \"1\""))
+    );
 }
 
 // ── NZBGet ─────────────────────────────────────────────────────────────────
@@ -506,10 +504,7 @@ async fn sabnzbd_adapter_reads_queue_and_controls_jobs() {
 #[derive(Clone, Default)]
 struct NzbgetState(Arc<Mutex<Vec<String>>>);
 
-async fn nzbget_rpc(
-    State(state): State<NzbgetState>,
-    Json(body): Json<Value>,
-) -> Json<Value> {
+async fn nzbget_rpc(State(state): State<NzbgetState>, Json(body): Json<Value>) -> Json<Value> {
     let method = body["method"].as_str().unwrap_or("");
     state.0.lock().unwrap().push(method.to_owned());
     let result = match method {
@@ -603,10 +598,7 @@ fn rtorrent_xml(inner: &str) -> Response {
         .into_response()
 }
 
-async fn rtorrent_rpc(
-    State(state): State<RtorrentState>,
-    body: Bytes,
-) -> Response {
+async fn rtorrent_rpc(State(state): State<RtorrentState>, body: Bytes) -> Response {
     let text = String::from_utf8_lossy(&body).into_owned();
     let method = text
         .split("<methodName>")
@@ -614,14 +606,28 @@ async fn rtorrent_rpc(
         .and_then(|rest| rest.split("</methodName>").next())
         .unwrap_or("");
     state.0.lock().unwrap().push(method.to_owned());
-    
+
     match method {
         "system.client_version" => rtorrent_xml("<string>0.9.8</string>"),
         "system.library_version" => rtorrent_xml("<string>0.13.5</string>"),
         "d.multicall2" => {
             let fields = [
-                "abc123", "Movie", "1", "1", "0", "0", "500", "1000", "1024", "512", "10",
-                "1500", "/downloads", "/downloads/Movie.mkv", "1700000000", "0",
+                "abc123",
+                "Movie",
+                "1",
+                "1",
+                "0",
+                "0",
+                "500",
+                "1000",
+                "1024",
+                "512",
+                "10",
+                "1500",
+                "/downloads",
+                "/downloads/Movie.mkv",
+                "1700000000",
+                "0",
             ];
             let values: String = fields
                 .iter()
@@ -633,7 +639,9 @@ async fn rtorrent_rpc(
                     }
                 })
                 .collect();
-            rtorrent_xml(&format!("<array><data><value><array><data>{values}</data></array></value></data></array>"))
+            rtorrent_xml(&format!(
+                "<array><data><value><array><data>{values}</data></array></value></data></array>"
+            ))
         }
         "load.start" | "load.raw_start" => rtorrent_xml("<i8>0</i8>"),
         "d.erase" | "d.stop" | "d.start" => rtorrent_xml("<i8>0</i8>"),
@@ -681,7 +689,10 @@ async fn rtorrent_adapter_speaks_xml_rpc() {
     assert_eq!(statuses[0].state, DownloadState::Downloading);
     assert!((statuses[0].progress - 50.0).abs() < 0.01);
     assert_eq!(statuses[0].ratio, 1.5);
-    assert_eq!(statuses[0].files, Some(vec!["/downloads/Movie.mkv".to_owned()]));
+    assert_eq!(
+        statuses[0].files,
+        Some(vec!["/downloads/Movie.mkv".to_owned()])
+    );
     adapter.get_status(&cfg, "abc123").await.unwrap();
     adapter.pause_torrent(&cfg, "abc123").await.unwrap();
     adapter.resume_torrent(&cfg, "abc123").await.unwrap();
@@ -702,7 +713,10 @@ async fn rqbit_add(
     Query(query): Query<HashMap<String, String>>,
     body: Bytes,
 ) -> Json<Value> {
-    log.0.lock().unwrap().push(format!("{query:?}|{}", String::from_utf8_lossy(&body)));
+    log.0
+        .lock()
+        .unwrap()
+        .push(format!("{query:?}|{}", String::from_utf8_lossy(&body)));
     Json(json!({"details": {"info_hash": "abcdef0123456789abcdef0123456789abcdef01"}}))
 }
 
@@ -778,7 +792,10 @@ async fn rqbit_adapter_uses_info_hash_and_mbps_stats() {
     let cfg = config(ClientType::Rqbit, &url);
     let adapter = adapter_for(ClientType::Rqbit);
 
-    assert_eq!(adapter.test_connection(&cfg).await.unwrap().version, "rqbit");
+    assert_eq!(
+        adapter.test_connection(&cfg).await.unwrap().version,
+        "rqbit"
+    );
     let hash = adapter
         .add_torrent(
             &cfg,
@@ -810,16 +827,17 @@ async fn rqbit_adapter_uses_info_hash_and_mbps_stats() {
     adapter.get_status(&cfg, &hash).await.unwrap();
     adapter.pause_torrent(&cfg, &hash).await.unwrap();
     adapter.resume_torrent(&cfg, &hash).await.unwrap();
-    adapter
-        .set_file_selection(&cfg, &hash, &[0])
-        .await
-        .unwrap();
+    adapter.set_file_selection(&cfg, &hash, &[0]).await.unwrap();
     adapter
         .remove_torrent(&cfg, &hash, RemoveOptions { delete_files: true })
         .await
         .unwrap();
     let log = log.0.lock().unwrap();
-    assert!(log.iter().any(|entry| entry.contains("\"is_url\": \"true\"") && entry.contains("\"output_folder\": \"/dl\"")));
+    assert!(
+        log.iter()
+            .any(|entry| entry.contains("\"is_url\": \"true\"")
+                && entry.contains("\"output_folder\": \"/dl\""))
+    );
 }
 
 // ── Blackhole ──────────────────────────────────────────────────────────────
@@ -838,7 +856,10 @@ async fn blackhole_adapter_writes_and_lists_files() {
         "use_category_subfolders": "true"
     });
     let adapter = adapter_for(ClientType::Blackhole);
-    assert_eq!(adapter.test_connection(&cfg).await.unwrap().version, "1.0.0");
+    assert_eq!(
+        adapter.test_connection(&cfg).await.unwrap().version,
+        "1.0.0"
+    );
 
     let hash = adapter
         .add_torrent(
@@ -854,9 +875,7 @@ async fn blackhole_adapter_writes_and_lists_files() {
         .await
         .unwrap();
     assert_eq!(hash, "ABCDEF0123456789ABCDEF0123456789ABCDEF01");
-    let magnet_path = watch
-        .join("movies")
-        .join(format!("{hash}.magnet"));
+    let magnet_path = watch.join("movies").join(format!("{hash}.magnet"));
     assert!(magnet_path.is_file());
 
     let pending = adapter

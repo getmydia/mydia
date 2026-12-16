@@ -60,7 +60,9 @@ fn terms_met(download: &downloads::Model, status: Option<&DownloadStatus>) -> bo
         return true;
     }
     let ratio = status.map(|s| s.ratio);
-    let minimum_ratio = terms.get("minimum_ratio").and_then(serde_json::Value::as_f64);
+    let minimum_ratio = terms
+        .get("minimum_ratio")
+        .and_then(serde_json::Value::as_f64);
     let minimum_seed_time = terms
         .get("minimum_seed_time")
         .and_then(serde_json::Value::as_f64);
@@ -69,9 +71,10 @@ fn terms_met(download: &downloads::Model, status: Option<&DownloadStatus>) -> bo
         .and_then(|s| s.seeding_time.map(|v| v as f64))
         .or_else(|| {
             if status.is_some_and(|s| s.state == DownloadState::Seeding) {
-                download.completed_at.as_ref().map(|completed| {
-                    (now - completed.get()).num_seconds().max(0) as f64
-                })
+                download
+                    .completed_at
+                    .as_ref()
+                    .map(|completed| (now - completed.get()).num_seconds().max(0) as f64)
             } else {
                 None
             }
@@ -103,7 +106,10 @@ async fn stamp_removed(
 }
 
 impl Downloads {
-    fn config_for<'a>(configs: &'a [ClientConfig], download: &downloads::Model) -> Option<&'a ClientConfig> {
+    fn config_for<'a>(
+        configs: &'a [ClientConfig],
+        download: &downloads::Model,
+    ) -> Option<&'a ClientConfig> {
         let name = download.download_client.as_deref()?;
         configs.iter().find(|config| config.name == name)
     }
@@ -229,7 +235,10 @@ impl Downloads {
         let guarded = config.client_type.seeding_guard() && goal_applies(download);
         let read_status = guarded || config.client_type.seed_aware();
         let status = if read_status {
-            match adapter.get_status(&config.adapter_config(), client_id).await {
+            match adapter
+                .get_status(&config.adapter_config(), client_id)
+                .await
+            {
                 Ok(status) => Some(status),
                 Err(error) if error.is_not_found() => {
                     stamp_removed(self, download).await?;
@@ -255,7 +264,10 @@ impl Downloads {
         }
         if config.client_type.seed_aware()
             && let Some(status) = status.as_ref()
-            && !matches!(status.state, DownloadState::Paused | DownloadState::Completed)
+            && !matches!(
+                status.state,
+                DownloadState::Paused | DownloadState::Completed
+            )
         {
             return Ok(if after_import {
                 RemovalResult::Deferred

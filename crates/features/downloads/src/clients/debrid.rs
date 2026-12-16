@@ -71,7 +71,10 @@ fn api_key(config: &AdapterConfig) -> Result<&str, ClientError> {
         .ok_or_else(|| ClientError::invalid_config("API key is required for debrid clients"))
 }
 
-fn auth_headers(config: &AdapterConfig, mut request: RawRequest) -> Result<RawRequest, ClientError> {
+fn auth_headers(
+    config: &AdapterConfig,
+    mut request: RawRequest,
+) -> Result<RawRequest, ClientError> {
     let key = api_key(config)?;
     request = request.header("authorization", format!("Bearer {key}"));
     Ok(request)
@@ -79,20 +82,16 @@ fn auth_headers(config: &AdapterConfig, mut request: RawRequest) -> Result<RawRe
 
 fn status_from_reply(reply: &mydia_net::RawReply, provider: Provider) -> ClientError {
     match reply.status {
-        401 | 403 => ClientError::authentication_failed(format!(
-            "{} rejected the API key",
-            provider.label()
-        )),
+        401 | 403 => {
+            ClientError::authentication_failed(format!("{} rejected the API key", provider.label()))
+        }
         404 => ClientError::not_found("Resource not found"),
         429 => ClientError::api_error(format!("{} rate-limited", provider.label())),
         503 => ClientError::network_error(format!("{} upstream unavailable", provider.label())),
         status if status >= 500 => {
             ClientError::network_error(format!("{} upstream error {status}", provider.label()))
         }
-        status => ClientError::api_error(format!(
-            "{} HTTP {status}",
-            provider.label()
-        )),
+        status => ClientError::api_error(format!("{} HTTP {status}", provider.label())),
     }
 }
 
@@ -194,16 +193,17 @@ async fn rd_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> 
     }
 }
 
-async fn rd_submit(
-    config: &AdapterConfig,
-    input: &TorrentInput,
-) -> Result<String, ClientError> {
+async fn rd_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<String, ClientError> {
     let base = Provider::RealDebrid.base_url(config);
     match input {
         TorrentInput::Magnet(magnet) | TorrentInput::Url(magnet) => {
             let body = http::form_body(&[("magnet", magnet.clone())]);
-            let request = RawRequest::method(Method::Post, format!("{base}/torrents/addMagnet"), http::TIMEOUT)
-                .raw_body(body, Some("application/x-www-form-urlencoded"));
+            let request = RawRequest::method(
+                Method::Post,
+                format!("{base}/torrents/addMagnet"),
+                http::TIMEOUT,
+            )
+            .raw_body(body, Some("application/x-www-form-urlencoded"));
             let reply = http::send(auth_headers(config, request)?).await?;
             if !matches!(reply.status, 200 | 201) {
                 return Err(status_from_reply(&reply, Provider::RealDebrid));
@@ -211,7 +211,11 @@ async fn rd_submit(
             let body = http::json_body(&reply)?;
             let id = body
                 .get("id")
-                .and_then(|v| v.as_str().map(str::to_owned).or_else(|| v.as_i64().map(|n| n.to_string())))
+                .and_then(|v| {
+                    v.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| v.as_i64().map(|n| n.to_string()))
+                })
                 .ok_or_else(|| ClientError::not_found("RD resource not found"))?;
             let select_body = http::form_body(&[("files", "all".to_owned())]);
             let select = RawRequest::method(
@@ -227,8 +231,12 @@ async fn rd_submit(
             Ok(id)
         }
         TorrentInput::File(bytes) => {
-            let request = RawRequest::method(Method::Put, format!("{base}/torrents/addTorrent"), http::TIMEOUT)
-                .raw_body(bytes.clone(), Some("application/x-bittorrent"));
+            let request = RawRequest::method(
+                Method::Put,
+                format!("{base}/torrents/addTorrent"),
+                http::TIMEOUT,
+            )
+            .raw_body(bytes.clone(), Some("application/x-bittorrent"));
             let reply = http::send(auth_headers(config, request)?).await?;
             if !(200..300).contains(&reply.status) {
                 return Err(status_from_reply(&reply, Provider::RealDebrid));
@@ -236,7 +244,11 @@ async fn rd_submit(
             let body = http::json_body(&reply)?;
             let id = body
                 .get("id")
-                .and_then(|v| v.as_str().map(str::to_owned).or_else(|| v.as_i64().map(|n| n.to_string())))
+                .and_then(|v| {
+                    v.as_str()
+                        .map(str::to_owned)
+                        .or_else(|| v.as_i64().map(|n| n.to_string()))
+                })
                 .ok_or_else(|| ClientError::parse_error("Unexpected RD addTorrent response"))?;
             let select_body = http::form_body(&[("files", "all".to_owned())]);
             let select = RawRequest::method(
@@ -333,9 +345,9 @@ fn wrap_ad(body: &Value) -> Result<Value, ClientError> {
                         "AD bad/blocked API key ({code})"
                     )))
                 }
-                "MUST_BE_PREMIUM" | "MAGNET_MUST_BE_PREMIUM" => Err(
-                    ClientError::authentication_failed("AD premium required"),
-                ),
+                "MUST_BE_PREMIUM" | "MAGNET_MUST_BE_PREMIUM" => {
+                    Err(ClientError::authentication_failed("AD premium required"))
+                }
                 "MAGNET_INVALID_URI" | "MAGNET_INVALID_FILE" => {
                     Err(ClientError::invalid_torrent("AD invalid magnet/file"))
                 }
@@ -360,7 +372,11 @@ async fn ad_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> 
     let data = wrap_ad(&http::json_body(&reply)?)?;
     let user = data.get("user").cloned().unwrap_or(Value::Null);
     if user.get("isPremium").and_then(Value::as_bool) == Some(true)
-        && user.get("premiumUntil").and_then(Value::as_i64).unwrap_or(0) > 0
+        && user
+            .get("premiumUntil")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            > 0
     {
         Ok(ClientInfo::new("AllDebrid (premium)").with_api_version("v4"))
     } else {
@@ -370,16 +386,17 @@ async fn ad_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> 
     }
 }
 
-async fn ad_submit(
-    config: &AdapterConfig,
-    input: &TorrentInput,
-) -> Result<String, ClientError> {
+async fn ad_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<String, ClientError> {
     let base = Provider::AllDebrid.base_url(config);
     match input {
         TorrentInput::Magnet(magnet) | TorrentInput::Url(magnet) => {
             let body = http::form_body(&[("magnets[]", magnet.clone())]);
-            let request = RawRequest::method(Method::Post, format!("{base}/v4/magnet/upload"), http::TIMEOUT)
-                .raw_body(body, Some("application/x-www-form-urlencoded"));
+            let request = RawRequest::method(
+                Method::Post,
+                format!("{base}/v4/magnet/upload"),
+                http::TIMEOUT,
+            )
+            .raw_body(body, Some("application/x-www-form-urlencoded"));
             let reply = http::send(auth_headers(config, request)?).await?;
             if reply.status != 200 {
                 return Err(status_from_reply(&reply, Provider::AllDebrid));
@@ -394,11 +411,19 @@ async fn ad_submit(
         }
         TorrentInput::File(bytes) => {
             let (body, content_type) = http::Multipart::new()
-                .file("files[]", "release.torrent", "application/x-bittorrent", bytes)
+                .file(
+                    "files[]",
+                    "release.torrent",
+                    "application/x-bittorrent",
+                    bytes,
+                )
                 .finish();
-            let request =
-                RawRequest::method(Method::Post, format!("{base}/v4/magnet/upload/file"), http::TIMEOUT)
-                    .raw_body(body, Some(content_type.as_str()));
+            let request = RawRequest::method(
+                Method::Post,
+                format!("{base}/v4/magnet/upload/file"),
+                http::TIMEOUT,
+            )
+            .raw_body(body, Some(content_type.as_str()));
             let reply = http::send(auth_headers(config, request)?).await?;
             if reply.status != 200 {
                 return Err(status_from_reply(&reply, Provider::AllDebrid));
@@ -423,7 +448,10 @@ fn ad_parse_job(magnet: &Value) -> ProviderJob {
             other => other.to_string(),
         })
         .unwrap_or_default();
-    let code = magnet.get("statusCode").and_then(Value::as_i64).unwrap_or(0);
+    let code = magnet
+        .get("statusCode")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let state = match code {
         0 => JobState::Queued,
         1 => JobState::Downloading,
@@ -451,7 +479,10 @@ fn ad_parse_job(magnet: &Value) -> ProviderJob {
         (None, None)
     };
     let size = magnet.get("size").and_then(Value::as_i64).unwrap_or(0);
-    let downloaded = magnet.get("downloaded").and_then(Value::as_i64).unwrap_or(0);
+    let downloaded = magnet
+        .get("downloaded")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     ProviderJob {
         provider_id: id,
         state,
@@ -473,7 +504,10 @@ fn ad_parse_job(magnet: &Value) -> ProviderJob {
 }
 
 async fn ad_job(config: &AdapterConfig, id: &str) -> Result<ProviderJob, ClientError> {
-    let url = format!("{}/v4.1/magnet/status", Provider::AllDebrid.base_url(config));
+    let url = format!(
+        "{}/v4.1/magnet/status",
+        Provider::AllDebrid.base_url(config)
+    );
     let body = http::form_body(&[("id", id.to_owned())]);
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(body, Some("application/x-www-form-urlencoded"));
@@ -497,7 +531,10 @@ async fn ad_list_jobs(
     config: &AdapterConfig,
     ids: &[String],
 ) -> Result<Vec<ProviderJob>, ClientError> {
-    let url = format!("{}/v4.1/magnet/status", Provider::AllDebrid.base_url(config));
+    let url = format!(
+        "{}/v4.1/magnet/status",
+        Provider::AllDebrid.base_url(config)
+    );
     let request = RawRequest::method(Method::Post, url, http::TIMEOUT)
         .raw_body(Vec::new(), Some("application/x-www-form-urlencoded"));
     let reply = http::send(auth_headers(config, request)?).await?;
@@ -558,7 +595,9 @@ fn wrap_pm(body: &Value) -> Result<Value, ClientError> {
                     ClientError::authentication_failed("PM authentication failed"),
                 ),
                 "not_found" => Err(ClientError::not_found("PM resource not found")),
-                "service_unsupported" => Err(ClientError::invalid_torrent("PM service unsupported")),
+                "service_unsupported" => {
+                    Err(ClientError::invalid_torrent("PM service unsupported"))
+                }
                 "account_limit_reached" => Err(ClientError::api_error("PM account limit")),
                 "service_limit_reached" | "service_down" => {
                     Err(ClientError::api_error("PM provider unavailable"))
@@ -579,7 +618,12 @@ async fn pm_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> 
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
     let data = wrap_pm(&http::json_body(&reply)?)?;
-    if data.get("premium_until").and_then(Value::as_i64).unwrap_or(0) > 0 {
+    if data
+        .get("premium_until")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        > 0
+    {
         Ok(ClientInfo::new("Premiumize (premium)").with_api_version("v1"))
     } else {
         Err(ClientError::authentication_failed(
@@ -588,10 +632,7 @@ async fn pm_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> 
     }
 }
 
-async fn pm_submit(
-    config: &AdapterConfig,
-    input: &TorrentInput,
-) -> Result<String, ClientError> {
+async fn pm_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<String, ClientError> {
     let base = Provider::Premiumize.base_url(config);
     let url = format!("{base}/transfer/create");
     let request = match input {
@@ -613,11 +654,12 @@ async fn pm_submit(
         return Err(status_from_reply(&reply, Provider::Premiumize));
     }
     let data = wrap_pm(&http::json_body(&reply)?)?;
-    data.get("id").map(|v| match v {
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    })
-    .ok_or_else(|| ClientError::parse_error("Unexpected PM transfer/create shape"))
+    data.get("id")
+        .map(|v| match v {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        })
+        .ok_or_else(|| ClientError::parse_error("Unexpected PM transfer/create shape"))
 }
 
 fn pm_parse_job(transfer: &Value) -> ProviderJob {
@@ -641,7 +683,10 @@ fn pm_parse_job(transfer: &Value) -> ProviderJob {
             .or_else(|| transfer.get("status"))
             .and_then(Value::as_str)
             .map(str::to_owned);
-        (Some("provider_error"), clean_detail(detail.map(Value::String)))
+        (
+            Some("provider_error"),
+            clean_detail(detail.map(Value::String)),
+        )
     } else {
         (None, None)
     };
@@ -756,17 +801,15 @@ async fn tb_validate(config: &AdapterConfig) -> Result<ClientInfo, ClientError> 
     if plan > 0 && expiry.is_some() {
         Ok(ClientInfo::new(format!("TorBox (plan {plan})")).with_api_version("v1"))
     } else {
-        Err(ClientError::authentication_failed(
-            "TorBox plan not active",
-        ))
+        Err(ClientError::authentication_failed("TorBox plan not active"))
     }
 }
 
-async fn tb_submit(
-    config: &AdapterConfig,
-    input: &TorrentInput,
-) -> Result<String, ClientError> {
-    let url = format!("{}/torrents/createtorrent", Provider::TorBox.base_url(config));
+async fn tb_submit(config: &AdapterConfig, input: &TorrentInput) -> Result<String, ClientError> {
+    let url = format!(
+        "{}/torrents/createtorrent",
+        Provider::TorBox.base_url(config)
+    );
     let (body, content_type) = match input {
         TorrentInput::Magnet(magnet) | TorrentInput::Url(magnet) => {
             http::Multipart::new().text("magnet", magnet).finish()
@@ -1033,8 +1076,7 @@ impl DownloadClient for Debrid {
             other => other,
         };
         if let TorrentInput::File(bytes) = &input
-            && (bytes.starts_with(b"<?xml")
-                || bytes.windows(4).any(|w| w == b"<nzb"))
+            && (bytes.starts_with(b"<?xml") || bytes.windows(4).any(|w| w == b"<nzb"))
         {
             return Err(ClientError::invalid_torrent(
                 "NZB content cannot be submitted to a debrid client",
@@ -1095,4 +1137,3 @@ impl DownloadClient for Debrid {
         Ok(())
     }
 }
-

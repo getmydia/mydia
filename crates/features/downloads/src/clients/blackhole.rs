@@ -74,8 +74,7 @@ fn find_torrent_file(dirs: &[PathBuf], hash: &str) -> Option<PathBuf> {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_ascii_uppercase();
             let path = entry.path();
-            if name.starts_with(&upper)
-                && (name.ends_with(".TORRENT") || name.ends_with(".MAGNET"))
+            if name.starts_with(&upper) && (name.ends_with(".TORRENT") || name.ends_with(".MAGNET"))
             {
                 return Some(path);
             }
@@ -129,8 +128,10 @@ fn build_pending_status(hash: &str, file_path: &Path) -> DownloadStatus {
         .and_then(|metadata| metadata.created().or_else(|_| metadata.modified()))
         .ok()
         .map(system_time_to_utc);
-    let name = file_path
-        .file_stem().map_or_else(|| hash.to_owned(), |stem| stem.to_string_lossy().into_owned());
+    let name = file_path.file_stem().map_or_else(
+        || hash.to_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    );
     let mut status = DownloadStatus::new(hash.to_owned(), name, DownloadState::Downloading);
     status.save_path = file_path.to_string_lossy().into_owned();
     status.added_at = added_at;
@@ -139,15 +140,16 @@ fn build_pending_status(hash: &str, file_path: &Path) -> DownloadStatus {
 
 fn build_completed_status(id: &str, folder_path: &Path) -> DownloadStatus {
     let size = folder_size(folder_path);
-    let (added_at, completed_at) = std::fs::metadata(folder_path)
-        .map_or((None, None), |metadata| {
+    let (added_at, completed_at) =
+        std::fs::metadata(folder_path).map_or((None, None), |metadata| {
             (
                 metadata.created().ok().map(system_time_to_utc),
                 metadata.modified().ok().map(system_time_to_utc),
             )
         });
     let name = folder_path
-        .file_name().map_or_else(|| id.to_owned(), |name| name.to_string_lossy().into_owned());
+        .file_name()
+        .map_or_else(|| id.to_owned(), |name| name.to_string_lossy().into_owned());
     let mut status = DownloadStatus::new(id.to_owned(), name, DownloadState::Completed);
     status.progress = 100.0;
     status.downloaded = size;
@@ -158,10 +160,7 @@ fn build_completed_status(id: &str, folder_path: &Path) -> DownloadStatus {
     status
 }
 
-fn apply_filters(
-    statuses: Vec<DownloadStatus>,
-    opts: &ListOptions,
-) -> Vec<DownloadStatus> {
+fn apply_filters(statuses: Vec<DownloadStatus>, opts: &ListOptions) -> Vec<DownloadStatus> {
     let filtered = super::helpers::filter_statuses(statuses, opts.filter.as_deref());
     match opts.category.as_deref() {
         Some(category) if !category.is_empty() => filtered
@@ -225,8 +224,9 @@ impl DownloadClient for Blackhole {
         let is_magnet = bytes.windows(8).any(|window| window == b"magnet:?");
         let extension = if is_magnet { ".magnet" } else { ".torrent" };
         let path = target_folder.join(format!("{hash}{extension}"));
-        std::fs::write(&path, &bytes)
-            .map_err(|err| ClientError::api_error(format!("Failed to write torrent file: {err}")))?;
+        std::fs::write(&path, &bytes).map_err(|err| {
+            ClientError::api_error(format!("Failed to write torrent file: {err}"))
+        })?;
         Ok(hash)
     }
 

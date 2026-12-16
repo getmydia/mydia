@@ -100,7 +100,12 @@ impl App {
             }
             None => Body::empty(),
         };
-        let res = self.router.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(body).unwrap())
+            .await
+            .unwrap();
         let status = res.status();
         let cookie = res
             .headers()
@@ -196,7 +201,12 @@ async fn client_routes_legacy_shape_and_gating() {
         assert_eq!(list.body["data"][0]["health"]["status"], "healthy");
 
         let show = app
-            .call("GET", &format!("/api/v1/downloads/clients/{id}"), None, &user)
+            .call(
+                "GET",
+                &format!("/api/v1/downloads/clients/{id}"),
+                None,
+                &user,
+            )
             .await;
         assert_eq!(show.status, StatusCode::OK, "{}", show.body);
         assert_eq!(show.body["data"]["name"], "blackhole-main");
@@ -217,10 +227,7 @@ async fn client_routes_legacy_shape_and_gating() {
             .call("POST", "/api/v1/downloads/clients/refresh", None, &user)
             .await;
         assert_eq!(refresh.status, StatusCode::ACCEPTED);
-        assert_eq!(
-            refresh.body["message"],
-            "Health check refresh initiated"
-        );
+        assert_eq!(refresh.body["message"], "Health check refresh initiated");
 
         let unknown = uuid::Uuid::new_v4();
         let missing = app
@@ -255,11 +262,7 @@ async fn client_routes_legacy_shape_and_gating() {
                 format!("/api/v1/downloads/clients/{id}"),
                 Some(json!({"enabled": false})),
             ),
-            (
-                "DELETE",
-                format!("/api/v1/downloads/clients/{id}"),
-                None,
-            ),
+            ("DELETE", format!("/api/v1/downloads/clients/{id}"), None),
         ] {
             let reply = app.call(method, &path, body, &user).await;
             assert_eq!(reply.status, StatusCode::FORBIDDEN, "{method} {path}");
@@ -499,8 +502,9 @@ async fn path_mapping_and_blacklist_routes() {
             .update_download(failed, |active| {
                 active.import_failure_reason = Set(Some("path_mapping_mismatch".to_owned()));
                 active.import_failed_at = Set(Some(now));
-                active.import_reported_path =
-                    Set(Some("/remote/downloads/complete/Release/file.mkv".to_owned()));
+                active.import_reported_path = Set(Some(
+                    "/remote/downloads/complete/Release/file.mkv".to_owned(),
+                ));
             })
             .await
             .unwrap();

@@ -15,9 +15,7 @@ use uuid::Uuid;
 use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::model::{
-    ClientConfig, DownloadStatus, DownloadView, PathMappingSuggestion,
-};
+use crate::model::{ClientConfig, DownloadStatus, DownloadView, PathMappingSuggestion};
 use crate::service::Downloads;
 
 pub const GRAB_TIMEOUT_MINUTES: i64 = 10;
@@ -98,22 +96,21 @@ pub(crate) fn basic_view(download: &downloads::Model) -> DownloadView {
 }
 
 fn base_view(download: &downloads::Model, metadata: &Value) -> DownloadView {
-    let path_mapping_suggestion = if download.import_failure_reason.as_deref()
-        == Some("path_mapping_mismatch")
-    {
-        match (
-            download.path_mapping_remote_prefix.as_deref(),
-            download.path_mapping_local_prefix.as_deref(),
-        ) {
-            (Some(remote), Some(local)) => Some(PathMappingSuggestion {
-                remote_prefix: remote.to_owned(),
-                local_prefix: local.to_owned(),
-            }),
-            _ => None,
-        }
-    } else {
-        None
-    };
+    let path_mapping_suggestion =
+        if download.import_failure_reason.as_deref() == Some("path_mapping_mismatch") {
+            match (
+                download.path_mapping_remote_prefix.as_deref(),
+                download.path_mapping_local_prefix.as_deref(),
+            ) {
+                (Some(remote), Some(local)) => Some(PathMappingSuggestion {
+                    remote_prefix: remote.to_owned(),
+                    local_prefix: local.to_owned(),
+                }),
+                _ => None,
+            }
+        } else {
+            None
+        };
     DownloadView {
         id: download.id.0,
         media_item_id: download.media_item_id.as_ref().map(|id| id.0),
@@ -224,7 +221,11 @@ fn enrich_unknown(
 ) -> DownloadView {
     let mut view = base_view(download, metadata);
     view.status = "unknown".to_owned();
-    view.progress = if download.completed_at.is_some() { 100.0 } else { 0.0 };
+    view.progress = if download.completed_at.is_some() {
+        100.0
+    } else {
+        0.0
+    };
     view.in_client = in_client;
     view
 }
@@ -251,9 +252,7 @@ fn enrich_torrent(
     view.save_path = (!status.save_path.is_empty()).then(|| status.save_path.clone());
     view.files = status.files.clone();
     view.file_progress = status.file_progress.clone();
-    view.completed_at = view
-        .db_completed_at
-        .or(status.completed_at);
+    view.completed_at = view.db_completed_at.or(status.completed_at);
     view.client_completed_at = status.completed_at;
     view.client_failure_category = status.failure_category.clone();
     view.client_error_detail = status.failure_detail.clone();
@@ -266,13 +265,10 @@ fn enrich_torrent(
 
 fn orphan_state(view: &DownloadView) -> bool {
     view.import_failure_reason.as_deref() == Some("no_client")
-        || view
-            .error_message
-            .as_deref()
-            .is_some_and(|message| {
-                message.contains("is no longer configured in Mydia")
-                    || message.contains("is disabled in Mydia")
-            })
+        || view.error_message.as_deref().is_some_and(|message| {
+            message.contains("is no longer configured in Mydia")
+                || message.contains("is disabled in Mydia")
+        })
 }
 
 fn find_claimant(
@@ -356,10 +352,7 @@ pub fn filter_download_views(
 
 impl Downloads {
     /// Load a row, returning `None` when it disappeared (ordinary race).
-    pub async fn get_download(
-        &self,
-        id: Uuid,
-    ) -> Result<Option<downloads::Model>, DownloadsError> {
+    pub async fn get_download(&self, id: Uuid) -> Result<Option<downloads::Model>, DownloadsError> {
         Ok(downloads::Entity::find_by_id(DbUuid(id))
             .one(self.db.conn())
             .await?)
@@ -478,9 +471,7 @@ impl Downloads {
                 sea_orm::sea_query::Expr::value(now),
             )
             .filter(
-                downloads::Column::Id.is_in(
-                    ids.iter().map(|id| DbUuid(*id)).collect::<Vec<_>>(),
-                ),
+                downloads::Column::Id.is_in(ids.iter().map(|id| DbUuid(*id)).collect::<Vec<_>>()),
             )
             .exec(self.db.conn())
             .await?;
@@ -689,7 +680,11 @@ impl Downloads {
     ) -> Result<Vec<DownloadView>, DownloadsError> {
         let mut rows = self.list_downloads().await?;
         if let Some(media_item_id) = options.media_item_id {
-            rows.retain(|row| row.media_item_id.as_ref().is_some_and(|id| id.0 == media_item_id));
+            rows.retain(|row| {
+                row.media_item_id
+                    .as_ref()
+                    .is_some_and(|id| id.0 == media_item_id)
+            });
         }
         if let Some(episode_id) = options.episode_id {
             rows.retain(|row| row.episode_id.as_ref().is_some_and(|id| id.0 == episode_id));
@@ -712,13 +707,15 @@ impl Downloads {
                     let enriched = enrich_empty(row, &metadata, now, None);
                     if row.download_client.is_some() {
                         let mut enriched = enriched;
-                        enriched.client_config_state = Some(if configured_names
-                            .contains(row.download_client.as_deref().unwrap_or(""))
-                        {
-                            "disabled".to_owned()
-                        } else {
-                            "removed".to_owned()
-                        });
+                        enriched.client_config_state = Some(
+                            if configured_names
+                                .contains(row.download_client.as_deref().unwrap_or(""))
+                            {
+                                "disabled".to_owned()
+                            } else {
+                                "removed".to_owned()
+                            },
+                        );
                         enriched
                     } else {
                         enriched
@@ -747,21 +744,24 @@ impl Downloads {
             };
             let mut view = match state {
                 ClientState::NoClientAssigned => enrich_empty(row, &metadata, now, None),
-                ClientState::Reachable(torrents) => if let Some(status) = row
-                    .download_client_id
-                    .as_deref()
-                    .and_then(|id| torrents.get(id)) {
-                    let mut view = enrich_torrent(row, &metadata, status);
-                    view.client_config_state = Some("present".to_owned());
-                    if orphan_state(&view) {
-                        view.adoptable_client = row.download_client.clone();
+                ClientState::Reachable(torrents) => {
+                    if let Some(status) = row
+                        .download_client_id
+                        .as_deref()
+                        .and_then(|id| torrents.get(id))
+                    {
+                        let mut view = enrich_torrent(row, &metadata, status);
+                        view.client_config_state = Some("present".to_owned());
+                        if orphan_state(&view) {
+                            view.adoptable_client = row.download_client.clone();
+                        }
+                        view
+                    } else {
+                        let mut view = enrich_empty(row, &metadata, now, Some(false));
+                        view.client_config_state = Some("present".to_owned());
+                        view
                     }
-                    view
-                } else {
-                    let mut view = enrich_empty(row, &metadata, now, Some(false));
-                    view.client_config_state = Some("present".to_owned());
-                    view
-                },
+                }
                 ClientState::Unreachable => {
                     let mut view = enrich_unknown(row, &metadata, None);
                     view.client_config_state = Some("present".to_owned());

@@ -63,7 +63,10 @@ impl ClientType {
     /// Seed-aware torrent clients (`ClientRemoval.@seed_aware`).
     #[must_use]
     pub const fn seed_aware(self) -> bool {
-        matches!(self, Self::Qbittorrent | Self::Transmission | Self::Rtorrent)
+        matches!(
+            self,
+            Self::Qbittorrent | Self::Transmission | Self::Rtorrent
+        )
     }
 
     /// Clients that never seed, so import may consume their source.
@@ -407,7 +410,12 @@ impl ClientConfig {
     /// type has none or the client is the managed built-in one.
     #[must_use]
     pub fn web_ui_url(&self) -> Option<String> {
-        if self.connection_settings.get("managed").and_then(Value::as_bool) == Some(true) {
+        if self
+            .connection_settings
+            .get("managed")
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
             return None;
         }
         if let Some(url) = self.web_ui_url.as_deref()
@@ -554,14 +562,8 @@ impl ClientView {
             url_base: config.url_base.clone(),
             web_ui_url: config.web_ui_url(),
             username: config.username.clone(),
-            has_password: config
-                .password
-                .as_deref()
-                .is_some_and(|v| !v.is_empty()),
-            has_api_key: config
-                .api_key
-                .as_deref()
-                .is_some_and(|v| !v.is_empty()),
+            has_password: config.password.as_deref().is_some_and(|v| !v.is_empty()),
+            has_api_key: config.api_key.as_deref().is_some_and(|v| !v.is_empty()),
             category: config.category.clone(),
             categories: config.categories.clone(),
             priority_profile: config.priority_profile.clone(),

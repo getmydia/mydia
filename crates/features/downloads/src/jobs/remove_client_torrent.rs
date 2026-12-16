@@ -3,9 +3,9 @@
 
 use mydia_jobs::{Job, Outcome, Worker, WorkerDef};
 
+use super::REMOVE_CLIENT_TORRENT;
 use crate::client_removal::RemoveTorrentError;
 use crate::entities::downloads;
-use super::REMOVE_CLIENT_TORRENT;
 use crate::service::Downloads;
 use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _};
 

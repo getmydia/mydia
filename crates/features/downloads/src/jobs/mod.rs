@@ -12,9 +12,7 @@ pub mod remove_download;
 use std::sync::Arc;
 
 use mydia_http::AppState;
-use mydia_jobs::{
-    CronEntry, JobState, Unique, UniqueStates, UniqueField, Worker, WorkerDef,
-};
+use mydia_jobs::{CronEntry, JobState, Unique, UniqueField, UniqueStates, Worker, WorkerDef};
 
 pub use blacklist_cleanup::BlacklistCleanup;
 pub use download_monitor::DownloadMonitor;
@@ -29,11 +27,7 @@ use crate::service::Downloads;
 pub const DOWNLOAD_MONITOR: WorkerDef = WorkerDef::new("Mydia.Jobs.DownloadMonitor")
     .queue("default")
     .max_attempts(5)
-    .unique(
-        Unique::new()
-            .period(120)
-            .states(UniqueStates::Incomplete),
-    );
+    .unique(Unique::new().period(120).states(UniqueStates::Incomplete));
 
 /// `use Oban.Worker, queue: :maintenance, max_attempts: 3`
 pub const BLACKLIST_CLEANUP: WorkerDef = WorkerDef::new("Mydia.Jobs.BlacklistCleanup")

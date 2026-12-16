@@ -20,12 +20,8 @@ use common::{ctx, ctx_with_env, job_rows, make_job};
 use mydia_db::harness::backends;
 use mydia_db::types::UtcSeconds;
 use mydia_downloads::blacklist::BanOptions;
-use mydia_downloads::model::{
-    ClientConfigInput, ClientType, PathMappingInput, RemovalKind,
-};
-use mydia_downloads::{
-    DownloadsError, blacklist as bl, jobs, path_mapping,
-};
+use mydia_downloads::model::{ClientConfigInput, ClientType, PathMappingInput, RemovalKind};
+use mydia_downloads::{DownloadsError, blacklist as bl, jobs, path_mapping};
 use mydia_jobs::Worker as _;
 use sea_orm::Set;
 use serde_json::json;
@@ -50,9 +46,7 @@ async fn runtime_path_mappings_come_from_env_and_shadow_in_db() {
         let runtime_id = mappings[0].id.clone();
         assert!(service.get_path_mapping(&runtime_id).await.is_ok());
         assert!(matches!(
-            service
-                .delete_path_mapping(&runtime_id)
-                .await,
+            service.delete_path_mapping(&runtime_id).await,
             Err(DownloadsError::Invalid(_))
         ));
 
@@ -101,7 +95,10 @@ async fn client_config_crud_validates_and_round_trips() {
         assert_eq!(created.priority, 2);
         assert_eq!(created.incomplete_grace_minutes, 60);
         assert_eq!(created.categories, json!({"tv": "shows"}));
-        assert_eq!(created.web_ui_url(), Some("http://sab.lan:8080/".to_owned()));
+        assert_eq!(
+            created.web_ui_url(),
+            Some("http://sab.lan:8080/".to_owned())
+        );
         assert!(uuid::Uuid::parse_str(&created.id).is_ok());
         assert!(!created.runtime);
 
@@ -146,7 +143,10 @@ async fn client_config_crud_validates_and_round_trips() {
             },
         ] {
             assert!(
-                matches!(service.create_client_config(input).await, Err(DownloadsError::Invalid(_))),
+                matches!(
+                    service.create_client_config(input).await,
+                    Err(DownloadsError::Invalid(_))
+                ),
                 "{backend:?}"
             );
         }
@@ -360,10 +360,7 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
             "/data/torrents/Movie.mkv"
         );
         assert_eq!(
-            service
-                .rewrite_path("/elsewhere/file.mkv")
-                .await
-                .unwrap(),
+            service.rewrite_path("/elsewhere/file.mkv").await.unwrap(),
             "/elsewhere/file.mkv"
         );
 
@@ -379,7 +376,10 @@ async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
             .unwrap();
         assert_eq!(updated.local_prefix, "/mnt/tv");
         assert_eq!(updated.remote_prefix, "/downloads/complete/tv");
-        assert_eq!(service.get_path_mapping(&first.id).await.unwrap().id, first.id);
+        assert_eq!(
+            service.get_path_mapping(&first.id).await.unwrap().id,
+            first.id
+        );
 
         service.delete_path_mapping(&second.id).await.unwrap();
         assert!(matches!(
@@ -421,8 +421,7 @@ async fn path_mapping_suggestions_and_backfill_job() {
             vec!["/remote/downloads/complete/Release".to_owned()]
         );
 
-        let worker =
-            jobs::PathMappingSuggestionBackfill::new(service.clone());
+        let worker = jobs::PathMappingSuggestionBackfill::new(service.clone());
         let job = make_job("Mydia.Jobs.PathMappingSuggestionBackfill", json!({}), 1, 3);
         assert_eq!(worker.perform(&job).await, mydia_jobs::Outcome::Ok);
 
@@ -437,10 +436,12 @@ async fn path_mapping_suggestions_and_backfill_job() {
             Some(expected_local.as_str())
         );
         assert!(updated.path_mapping_searched_at.is_some());
-        assert!(jobs::path_mapping_suggestion_backfill::pending_ids(service, 25)
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            jobs::path_mapping_suggestion_backfill::pending_ids(service, 25)
+                .await
+                .unwrap()
+                .is_empty()
+        );
 
         let rows = job_rows(&ctx.db).await;
         let followup = rows
@@ -464,10 +465,7 @@ async fn release_blacklist_crud_cleanup_and_lookup() {
             .await
             .unwrap();
         assert_eq!(row.indexer, "prowlarr");
-        assert_eq!(
-            row.expires_at,
-            Some(ctx.clock.now() + Duration::days(30))
-        );
+        assert_eq!(row.expires_at, Some(ctx.clock.now() + Duration::days(30)));
         assert!(service.is_blacklisted("Prowlarr", "guid-1").await.unwrap());
         assert!(!service.is_blacklisted("prowlarr", "other").await.unwrap());
 
@@ -495,7 +493,12 @@ async fn release_blacklist_crud_cleanup_and_lookup() {
             updated.info_hash.as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef01")
         );
-        assert!(service.is_blacklisted("prowlarr", "sha256:legacy").await.unwrap());
+        assert!(
+            service
+                .is_blacklisted("prowlarr", "sha256:legacy")
+                .await
+                .unwrap()
+        );
         assert_eq!(
             service
                 .active_blacklist_by_info_hash("ABCDEF0123456789ABCDEF0123456789ABCDEF01")
@@ -519,9 +522,18 @@ async fn release_blacklist_crud_cleanup_and_lookup() {
             .await
             .unwrap();
         assert!(!service.is_blacklisted("indexerb", "guid-2").await.unwrap());
-        let list = service.list_blacklist(Some("missing_files"), 10, 0).await.unwrap();
+        let list = service
+            .list_blacklist(Some("missing_files"), 10, 0)
+            .await
+            .unwrap();
         assert_eq!(list.len(), 1);
-        assert_eq!(service.count_blacklist(Some("missing_files")).await.unwrap(), 1);
+        assert_eq!(
+            service
+                .count_blacklist(Some("missing_files"))
+                .await
+                .unwrap(),
+            1
+        );
         assert_eq!(
             service.list_blacklist_failure_reasons().await.unwrap(),
             vec!["missing_files".to_owned(), "stalled".to_owned()]
@@ -648,8 +660,15 @@ async fn removal_request_and_clear_all_completed() {
             .request_removal(cancel_row.id.0, RemovalKind::Cancel, false)
             .await
             .unwrap();
-        service.perform_removal(cancel_row.id.0, true).await.unwrap();
-        let kept = service.get_download(cancel_row.id.0).await.unwrap().unwrap();
+        service
+            .perform_removal(cancel_row.id.0, true)
+            .await
+            .unwrap();
+        let kept = service
+            .get_download(cancel_row.id.0)
+            .await
+            .unwrap()
+            .unwrap();
         assert!(kept.removal_requested_at.is_none());
         assert_eq!(
             kept.removal_error.as_deref(),
@@ -672,10 +691,7 @@ async fn removal_request_and_clear_all_completed() {
             .await
             .unwrap();
         assert_eq!(service.count_completed().await.unwrap(), 1);
-        assert_eq!(
-            service.request_clear_all_completed(false).await.unwrap(),
-            1
-        );
+        assert_eq!(service.request_clear_all_completed(false).await.unwrap(), 1);
     }
 }
 
@@ -704,10 +720,7 @@ async fn retry_import_enqueues_media_import_and_clears_failure_fields() {
             })
             .await
             .unwrap();
-        let updated = service
-            .retry_download(row.id.0, None)
-            .await
-            .unwrap();
+        let updated = service.retry_download(row.id.0, None).await.unwrap();
         assert_eq!(updated.import_failed_at, None);
         assert_eq!(updated.import_last_error, None);
         assert_eq!(updated.import_failure_reason, None);

@@ -35,12 +35,14 @@ pub fn info_hash_from_url(url: &str) -> Option<String> {
     if !url.starts_with("magnet:") {
         return None;
     }
-    hash_from_magnet(url).ok().map(|hash| format_hash(&hash, true))
+    hash_from_magnet(url)
+        .ok()
+        .map(|hash| format_hash(&hash, true))
 }
 
 fn hash_from_magnet(magnet: &str) -> Result<[u8; 20], ClientError> {
-    let parsed = url::Url::parse(magnet)
-        .map_err(|_| ClientError::invalid_torrent("Invalid magnet link"))?;
+    let parsed =
+        url::Url::parse(magnet).map_err(|_| ClientError::invalid_torrent("Invalid magnet link"))?;
     for (key, value) in parsed.query_pairs() {
         if !key.starts_with("xt") {
             continue;
@@ -136,7 +138,10 @@ fn parse_bencode_string(bytes: &[u8], pos: usize) -> Option<(Vec<u8>, usize)> {
     if cursor == pos || cursor >= bytes.len() || bytes[cursor] != b':' {
         return None;
     }
-    let len: usize = std::str::from_utf8(&bytes[pos..cursor]).ok()?.parse().ok()?;
+    let len: usize = std::str::from_utf8(&bytes[pos..cursor])
+        .ok()?
+        .parse()
+        .ok()?;
     let start = cursor + 1;
     let end = start.checked_add(len)?;
     if end > bytes.len() {
@@ -214,10 +219,7 @@ mod tests {
             hex.to_ascii_uppercase()
         );
         assert_eq!(extract_magnet(&magnet, true).unwrap(), hex);
-        assert_eq!(
-            info_hash_from_url(&magnet).unwrap(),
-            hex
-        );
+        assert_eq!(info_hash_from_url(&magnet).unwrap(), hex);
 
         // Base32 of the same bytes.
         let base32 = "AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH";
