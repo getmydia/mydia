@@ -8,11 +8,13 @@ pub mod entities;
 pub mod event_feed;
 pub mod graphql;
 pub mod hooks;
+pub mod jobs;
 pub mod recorder;
 mod service;
 pub mod settings;
 pub mod stats;
 pub mod status;
+pub mod update_check;
 pub mod visibility;
 
 pub use activity::{
@@ -56,9 +58,11 @@ impl Feature for SystemFeature {
         settings::defs()
     }
 
-    /// Registers the slot that keeps the running activity recorder.
+    /// Registers the slot that keeps the running activity recorder and the
+    /// update-check cache.
     fn provide(&self, _ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
-        services.insert(Arc::new(RecorderSlot::default()))
+        services.insert(Arc::new(RecorderSlot::default()))?;
+        services.insert(Arc::new(update_check::UpdateCheckSlot::default()))
     }
 
     /// Starts the uptime clock and the activity recorder.
@@ -68,6 +72,24 @@ impl Feature for SystemFeature {
         if let Some(slot) = state.services.get::<RecorderSlot>() {
             *slot.lock() = Some(recorder);
         }
+    }
+
+    /// Schedules the boot-time update check (10 to 60 minutes out).
+    fn after_start(&self, state: &AppState) -> BoxedFuture {
+        let jobs = state.services.get::<mydia_jobs::Jobs>();
+        Box::pin(async move {
+            if let Some(jobs) = jobs {
+                jobs::enqueue_after_boot(&jobs).await;
+            }
+        })
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        jobs::workers(state)
+    }
+
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        jobs::cron()
     }
 
     /// Stores the activity records still pending.

@@ -59,4 +59,27 @@ impl System {
             .await?;
         Ok(row.map(|r| r.inserted_at.get()))
     }
+
+    /// Deletes activity events older than `days` days (`Mydia.Events.delete_old_events/1`).
+    pub async fn delete_old_events(&self, days: i64) -> Result<u64, SystemError> {
+        use chrono::TimeDelta;
+        use mydia_db::dialect;
+        use mydia_db::types::UtcSeconds;
+        use sea_orm::sea_query::ExprTrait as _;
+        use sea_orm::{EntityTrait as _, QueryFilter as _, sea_query::Expr};
+
+        use crate::entities::events;
+
+        let cutoff = self.clock.now() - TimeDelta::days(days.clamp(1, i64::MAX));
+        let backend = self.db.backend();
+        let res = events::Entity::delete_many()
+            .filter(
+                dialect::comparable_timestamp(backend, Expr::col(events::Column::InsertedAt)).lt(
+                    dialect::comparable_timestamp(backend, Expr::val(UtcSeconds::new(cutoff))),
+                ),
+            )
+            .exec(self.db.conn())
+            .await?;
+        Ok(res.rows_affected)
+    }
 }

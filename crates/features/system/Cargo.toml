@@ -16,6 +16,9 @@ mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-net = { path = "../../kernel/net" }
+rand.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -29,7 +32,7 @@ uuid = { workspace = true, features = ["serde"] }
 [dev-dependencies]
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
 async-trait.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 tower.workspace = true
 
 [lints]
