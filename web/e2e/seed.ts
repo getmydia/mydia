@@ -9,6 +9,7 @@ import { expect, test } from "@playwright/test";
 // and AAC mp4 synthesized into a temp library path, so the player has
 // something to direct play.
 const MATRIX_FILE = "00000000-0000-4000-8000-00000000e401";
+const SEEDED_DEVICE = "00000000-0000-4000-8000-00000000d101";
 const MATRIX_LIBRARY = "00000000-0000-4000-8000-00000000e601";
 
 /** Writes `matrix.mp4` (testsrc video, sine audio) into a new temp directory and returns the directory. */
@@ -47,6 +48,14 @@ test("seed_library", () => {
       `UPDATE media_files SET library_path_id = ?, relative_path = 'matrix.mp4', codec = 'H.264 (High)',
          audio_codec = 'AAC', metadata = '{"container":"mp4","duration":6.0}' WHERE id = ?`,
     ).run(MATRIX_LIBRARY, MATRIX_FILE);
+    // A paired player owned by the admin that `setup` created, for the devices
+    // page to revoke (the hash is a stand-in: no token for it is ever issued).
+    const admin = db.prepare("SELECT id FROM users ORDER BY inserted_at LIMIT 1").get() as { id: string } | undefined;
+    expect(admin, "setup created the admin").toBeTruthy();
+    db.prepare(
+      `INSERT INTO remote_devices (id, device_name, platform, token_hash, last_seen_at, user_id, client_device_id, inserted_at, updated_at)
+       VALUES (?, 'Seeded Phone', 'android', 'e2e-seeded-token-hash', '2026-08-18T21:01:36Z', ?, 'e2e-seeded-device', '2026-08-18T21:01:36Z', '2026-08-18T21:01:36Z')`,
+    ).run(SEEDED_DEVICE, admin!.id);
     db.exec("COMMIT");
     const row = db.prepare("SELECT COUNT(*) AS n FROM media_items").get() as { n: number };
     expect(row.n).toBe(5);
