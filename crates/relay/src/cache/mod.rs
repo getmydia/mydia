@@ -4,6 +4,7 @@
 
 pub mod etf;
 pub mod in_memory;
+pub mod layer;
 pub mod redis;
 pub mod settling;
 pub mod ttl;

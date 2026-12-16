@@ -20,6 +20,8 @@ const SMALL_ATOM_EXT: u8 = 115;
 const ATOM_UTF8_EXT: u8 = 118;
 const SMALL_ATOM_UTF8_EXT: u8 = 119;
 const MAP_EXT: u8 = 116;
+const STRING_EXT: u8 = 107;
+const NEW_FLOAT_EXT: u8 = 70;
 
 /// Keys in the order `term_to_binary` writes them for this map.
 const KEYS: [&str; 5] = ["status", "body", "headers", "ttl_ms", "stored_at_ms"];
@@ -84,6 +86,83 @@ fn int(out: &mut Vec<u8>, n: i128) {
         out.push(u8::from(n < 0));
         out.extend_from_slice(&mag[..len]);
     }
+}
+
+/// `:erlang.term_to_binary/1` of `Plug.Cache.canonicalize/1` applied to
+/// decoded JSON params: an object becomes the list of its `{key, value}`
+/// tuples sorted by key (keys are unique binaries, so Erlang term order is
+/// byte order), an array a list (`STRING_EXT` when every element is an
+/// integer in 0..=255, as `term_to_binary` writes it), a string a binary,
+/// `null`/`true`/`false` the atoms `nil`/`true`/`false`, an integer the
+/// smallest integer tag and a float `NEW_FLOAT_EXT`.
+pub fn encode_canonical(v: &serde_json::Value) -> Vec<u8> {
+    let mut out = vec![VERSION];
+    canonical(&mut out, v);
+    out
+}
+
+fn canonical(out: &mut Vec<u8>, v: &serde_json::Value) {
+    use serde_json::Value;
+    match v {
+        Value::Null => atom(out, "nil"),
+        Value::Bool(true) => atom(out, "true"),
+        Value::Bool(false) => atom(out, "false"),
+        Value::String(s) => binary(out, s.as_bytes()),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                int(out, i128::from(i));
+            } else if let Some(u) = n.as_u64() {
+                int(out, i128::from(u));
+            } else {
+                out.push(NEW_FLOAT_EXT);
+                out.extend_from_slice(&n.as_f64().unwrap_or(0.0).to_be_bytes());
+            }
+        }
+        Value::Array(items) => {
+            let bytes: Option<Vec<u8>> = items
+                .iter()
+                .map(|i| i.as_u64().and_then(|n| u8::try_from(n).ok()))
+                .collect();
+            let short = bytes
+                .filter(|b| !b.is_empty())
+                .and_then(|b| u16::try_from(b.len()).ok().map(|len| (len, b)));
+            match short {
+                Some((len, b)) => {
+                    out.push(STRING_EXT);
+                    out.extend_from_slice(&len.to_be_bytes());
+                    out.extend_from_slice(&b);
+                }
+                None => list(out, items.len(), items.iter(), canonical),
+            }
+        }
+        Value::Object(map) => {
+            let mut pairs: Vec<(&String, &Value)> = map.iter().collect();
+            pairs.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
+            list(out, pairs.len(), pairs.into_iter(), |out, (k, v)| {
+                out.push(SMALL_TUPLE_EXT);
+                out.push(2);
+                binary(out, k.as_bytes());
+                canonical(out, v);
+            });
+        }
+    }
+}
+
+/// A proper list: `NIL_EXT` when empty, else `LIST_EXT` then the elements.
+fn list<T>(
+    out: &mut Vec<u8>,
+    len: usize,
+    items: impl Iterator<Item = T>,
+    mut each: impl FnMut(&mut Vec<u8>, T),
+) {
+    if len > 0 {
+        out.push(LIST_EXT);
+        out.extend_from_slice(&u32::try_from(len).unwrap_or(u32::MAX).to_be_bytes());
+        for item in items {
+            each(out, item);
+        }
+    }
+    out.push(NIL_EXT);
 }
 
 pub fn decode(bytes: &[u8]) -> Option<CachedResponse> {

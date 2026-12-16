@@ -19,7 +19,8 @@
 //!
 //! The API router (`MetadataRelay.Router`) adds [`router_parsers`] (its own
 //! `Plug.Parsers`, which answers 415 for an unparsed body of a type it does
-//! not pass through), then the cache and proxy rate limit (Task 9).
+//! not pass through), then the response cache (`cache::layer`) and the proxy
+//! rate limit (`proxy::proxy_rate_limit`).
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};

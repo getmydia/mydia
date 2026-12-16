@@ -26,7 +26,7 @@ use mydia_relay::config::Config;
 use mydia_relay::ops::metrics::Metrics;
 use mydia_relay::ops::rate_limit::RateLimiter;
 use mydia_relay::upstream::Upstreams;
-use mydia_relay::{AppState, build_app, db};
+use mydia_relay::{AppState, build_app_with_api_routes, db};
 use tower::ServiceExt;
 
 #[derive(Debug, Clone)]
@@ -173,6 +173,12 @@ impl TestRelay {
     /// Env `Test`, a temp SQLite file (player logs and backups next to it), no
     /// Redis, and every upstream at the stub. `vars` layer on top.
     pub async fn with_env(vars: &[(&str, &str)]) -> TestRelay {
+        Self::with_routes(vars, mydia_relay::api_routes()).await
+    }
+
+    /// As [`TestRelay::with_env`], with `routes` as the API router's routes
+    /// (behind the production layers) instead of the relay's own.
+    pub async fn with_routes(vars: &[(&str, &str)], routes: Router<AppState>) -> TestRelay {
         let dir = tempfile::tempdir().unwrap();
         let upstream = UpstreamStub::start().await;
         let stub = upstream.url();
@@ -210,7 +216,7 @@ impl TestRelay {
             metrics: Arc::new(Metrics::new()),
             rate_limiter: Arc::new(RateLimiter::new()),
         };
-        let app = build_app(state.clone());
+        let app = build_app_with_api_routes(state.clone(), routes);
         TestRelay {
             state,
             dir,

@@ -7,6 +7,7 @@ pub mod config;
 pub mod db;
 pub mod jobs;
 pub mod ops;
+pub mod proxy;
 pub mod state;
 pub mod upstream;
 
@@ -16,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::middleware::{from_fn, from_fn_with_state};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
@@ -28,18 +30,31 @@ use crate::ops::{middleware, routes};
 /// `MetadataRelayWeb.Router` (dashboards, then everything else forwarded to
 /// `MetadataRelay.Router`).
 pub fn build_app(state: AppState) -> Router {
-    // MetadataRelay.Router: its Plug.Parsers, then (Task 9) the response cache
-    // and the proxy rate limit, then the routes and the catch-all 404. Axum
-    // runs the last `.layer` first, so Task 9 adds
-    // `.layer(ProxyRateLimitLayer)` and then `.layer(CacheLayer)` directly
-    // above `router_parsers`, giving parsers → cache → proxy rate limit.
+    build_app_with_api_routes(state, api_routes())
+}
+
+/// `MetadataRelay.Router`'s routes: ops, then each area's.
+pub fn api_routes() -> Router<AppState> {
+    Router::new().merge(routes::routes()).merge(proxy::router())
+    // Area routes (Tasks 13-21): `.merge(<area>::routes())`.
+}
+
+/// [`build_app`] with `routes` in place of [`api_routes`], behind the same
+/// layers: tests mount their own handlers here to exercise the API router's
+/// middleware (the response cache, the proxy rate limit).
+#[doc(hidden)]
+pub fn build_app_with_api_routes(state: AppState, routes: Router<AppState>) -> Router {
+    // MetadataRelay.Router: its Plug.Parsers, then the response cache and the
+    // proxy rate limit (spec 5.2 item 7: a hit never reaches the limiter),
+    // then the routes and the catch-all 404. Axum runs the last `.layer`
+    // first.
     let api: Router = Router::new()
-        .merge(routes::routes())
-        // Area routes (Tasks 10-21): `.merge(<area>::routes())`.
+        .merge(routes)
         .fallback(routes::not_found)
         .method_not_allowed_fallback(routes::not_found)
-        // Task 9: cache and proxy rate limit layers go here.
-        .layer(axum::middleware::from_fn(middleware::router_parsers))
+        .layer(from_fn_with_state(state.clone(), proxy::proxy_rate_limit))
+        .layer(from_fn_with_state(state.clone(), cache::layer::cache))
+        .layer(from_fn(middleware::router_parsers))
         .with_state(state.clone());
 
     // MetadataRelayWeb.Router: the dashboards (Tasks 22-24) match first; any
