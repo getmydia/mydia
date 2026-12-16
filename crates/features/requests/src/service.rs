@@ -314,6 +314,11 @@ impl RequestsService {
             ));
         }
 
+        // SIMPLIFIED(table:media_requests): Elixir's `create_request/3` resolves metadata via
+        // `Add.resolve_attrs` and checks `Media.writable?` for restricted principals (returning
+        // `:restricted` if out of category/rating bounds); here restricted principals are not
+        // checked against metadata on submission. Wire a metadata restriction check when
+        // `Media.writable?` is ported.
         if self
             .exists_in_library(
                 Some(principal),
@@ -382,10 +387,27 @@ impl RequestsService {
         principal: &Principal,
         status: Option<RequestStatus>,
     ) -> Result<Vec<MediaRequestView>, RequestsError> {
+        self.list_for_user_filtered(principal, status, None).await
+    }
+
+    /// Lists requests belonging to `principal`, optionally filtered by `status`
+    /// and/or `media_type`, ordered newest first.
+    ///
+    /// Approved requests whose `media_item_id` is hidden by `principal`'s
+    /// content restrictions keep their row with `media_item_id` cleared.
+    pub async fn list_for_user_filtered(
+        &self,
+        principal: &Principal,
+        status: Option<RequestStatus>,
+        media_type: Option<RequestMediaType>,
+    ) -> Result<Vec<MediaRequestView>, RequestsError> {
         let mut query = media_requests::Entity::find()
             .filter(media_requests::Column::RequesterId.eq(DbUuid(principal.user_id)));
         if let Some(status) = status {
             query = query.filter(media_requests::Column::Status.eq(status.as_str()));
+        }
+        if let Some(media_type) = media_type {
+            query = query.filter(media_requests::Column::MediaType.eq(media_type.as_str()));
         }
         let rows = query
             .order_by_desc(media_requests::Column::InsertedAt)
@@ -405,9 +427,23 @@ impl RequestsService {
         status: Option<RequestStatus>,
         requester_id: Option<Uuid>,
     ) -> Result<Vec<MediaRequestView>, RequestsError> {
+        self.list_all_filtered(status, None, requester_id).await
+    }
+
+    /// Lists all requests for admin review, optionally filtered by `status`,
+    /// `media_type`, and/or `requester_id`, ordered newest first.
+    pub async fn list_all_filtered(
+        &self,
+        status: Option<RequestStatus>,
+        media_type: Option<RequestMediaType>,
+        requester_id: Option<Uuid>,
+    ) -> Result<Vec<MediaRequestView>, RequestsError> {
         let mut query = media_requests::Entity::find();
         if let Some(status) = status {
             query = query.filter(media_requests::Column::Status.eq(status.as_str()));
+        }
+        if let Some(media_type) = media_type {
+            query = query.filter(media_requests::Column::MediaType.eq(media_type.as_str()));
         }
         if let Some(requester_id) = requester_id {
             query = query.filter(media_requests::Column::RequesterId.eq(DbUuid(requester_id)));
@@ -560,6 +596,11 @@ impl RequestsService {
         if let Some(explicit_id) = input.media_item_id {
             return Ok((Some(explicit_id), false));
         }
+        // SIMPLIFIED(table:media_requests): Elixir's `approve_request/4` resolves metadata and
+        // creates/links the `media_items` row in the same transaction via `Add.from_attrs`; here
+        // approval relies on an optional `RequestFulfillmentHook` (not yet registered by `library`)
+        // and otherwise only links an already-existing library item or leaves `media_item_id`
+        // `None`.
         if let Some(hook) = &self.fulfillment {
             let ctx = FulfillmentContext {
                 request: pre_view,
@@ -929,6 +970,9 @@ impl RequestsService {
             return Ok(false);
         };
 
+        // SIMPLIFIED(table:media_requests): checks both `pending` and `approved` requests (and
+        // `imdb_id` fallback), whereas Elixir's `check_duplicate_request/1` checks only `pending`
+        // (allowing re-request if an approved item was later deleted from the library).
         let count = media_requests::Entity::find()
             .filter(media_requests::Column::MediaType.eq(media_type.as_str()))
             .filter(media_requests::Column::Status.is_in([
