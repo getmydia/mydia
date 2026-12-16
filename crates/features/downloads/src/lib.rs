@@ -1,21 +1,50 @@
 //! The `downloads` feature slice. See `AGENTS.md` for what it owns.
+#![allow(
+    clippy::assigning_clones,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::match_same_arms,
+    clippy::struct_excessive_bools,
+    clippy::too_many_lines,
+    reason = "protocol payloads carry wire floats/ints bounded to media sizes and progress               percentages; explicit state maps and Elixir DTO/validation shapes are clearer               listed in full"
+)]
 
 mod activity;
+mod api;
+pub mod blacklist;
+pub mod client_configs;
+pub mod client_removal;
+pub mod clients;
 pub mod entities;
+mod error;
+pub mod health;
+pub mod history;
+pub mod jobs;
+pub mod model;
+pub mod path_mapping;
+pub mod queue;
+pub mod removal;
+mod service;
 pub mod settings;
 
 pub use activity::{DownloadsActivity, Occupied};
+pub use client_configs::RUNTIME_CLIENT_PREFIX;
+pub use error::DownloadsError;
+pub use path_mapping::RUNTIME_PATH_MAPPING_PREFIX;
+pub use service::Downloads;
 
 use std::sync::Arc;
 
+use axum::Router;
 use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
-use mydia_http::{Feature, ProvideCtx};
+use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
+use mydia_jobs::{CronEntry, Worker};
 use mydia_library::hooks::DownloadActivity;
+use utoipa::OpenApi as _;
 
-/// The `downloads` slice, mounted at `/api/v1/downloads`. No routes yet;
-/// `settings()` registers its setting definitions and `provide()` the
-/// library's [`DownloadActivity`] hook.
+/// The `downloads` slice, mounted at `/api/v1/downloads`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DownloadsFeature;
 
@@ -24,12 +53,42 @@ impl Feature for DownloadsFeature {
         "downloads"
     }
 
+    fn routes(&self) -> Router<AppState> {
+        api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        api::Doc::openapi()
+    }
+
     fn settings(&self) -> Vec<SettingDef> {
         settings::defs()
     }
 
     fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
         let activity: Arc<dyn DownloadActivity> = Arc::new(DownloadsActivity::new(ctx.db.clone()));
-        services.insert(activity)
+        services.insert(activity)?;
+        let downloads = Arc::new(Downloads::new(
+            ctx.db.clone(),
+            ctx.config.clone(),
+            ctx.clock.clone(),
+            ctx.events.clone(),
+        ));
+        services.insert(downloads)
+    }
+
+    fn after_start(&self, state: &AppState) -> BoxedFuture {
+        let state = state.clone();
+        Box::pin(async move {
+            jobs::enqueue_once(&state).await;
+        })
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn Worker>> {
+        jobs::workers(state)
+    }
+
+    fn cron(&self) -> Vec<CronEntry> {
+        jobs::cron()
     }
 }

@@ -1,0 +1,744 @@
+//! Service-level tests: client config CRUD, path mappings, release blacklist,
+//! removal lifecycle and the maintenance jobs.
+#![allow(
+    clippy::float_cmp,
+    clippy::match_same_arms,
+    clippy::unnecessary_get_then_check,
+    clippy::unused_async,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    reason = "test: a setup or assertion failure must fail the test"
+)]
+
+mod common;
+
+use mydia_core::clock::Clock as _;
+
+use chrono::Duration;
+use common::{ctx, ctx_with_env, job_rows, make_job};
+use mydia_db::harness::backends;
+use mydia_db::types::UtcSeconds;
+use mydia_downloads::blacklist::BanOptions;
+use mydia_downloads::model::{
+    ClientConfigInput, ClientType, PathMappingInput, RemovalKind,
+};
+use mydia_downloads::{
+    DownloadsError, blacklist as bl, jobs, path_mapping,
+};
+use mydia_jobs::Worker as _;
+use sea_orm::Set;
+use serde_json::json;
+
+#[tokio::test]
+async fn runtime_path_mappings_come_from_env_and_shadow_in_db() {
+    for backend in backends() {
+        let ctx = ctx_with_env(
+            backend,
+            &[
+                ("PATH_MAPPING_1_REMOTE", "/downloads/complete/"),
+                ("PATH_MAPPING_1_LOCAL", "/env/local"),
+            ],
+        )
+        .await;
+        let service = &ctx.service;
+        let mappings = service.list_path_mappings().await.unwrap();
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].remote_prefix, "/downloads/complete");
+        assert_eq!(mappings[0].local_prefix, "/env/local");
+        assert!(mappings[0].runtime);
+        let runtime_id = mappings[0].id.clone();
+        assert!(service.get_path_mapping(&runtime_id).await.is_ok());
+        assert!(matches!(
+            service
+                .delete_path_mapping(&runtime_id)
+                .await,
+            Err(DownloadsError::Invalid(_))
+        ));
+
+        let db = service
+            .create_path_mapping(PathMappingInput {
+                remote_prefix: Some("/downloads/complete".to_owned()),
+                local_prefix: Some("/db/local".to_owned()),
+            })
+            .await
+            .unwrap();
+        let mappings = service.list_path_mappings().await.unwrap();
+        let matching: Vec<_> = mappings
+            .iter()
+            .filter(|m| m.remote_prefix == "/downloads/complete")
+            .collect();
+        assert_eq!(matching.len(), 1);
+        assert_eq!(matching[0].id, db.id);
+        assert_eq!(matching[0].local_prefix, "/db/local");
+        assert!(!matching[0].runtime);
+    }
+}
+
+#[tokio::test]
+async fn client_config_crud_validates_and_round_trips() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+
+        let created = service
+            .create_client_config(ClientConfigInput {
+                name: Some("sab-main".to_owned()),
+                client_type: Some("sabnzbd".to_owned()),
+                host: Some("sab.lan".to_owned()),
+                port: Some(8080),
+                api_key: Some("secret".to_owned()),
+                priority: Some(2),
+                categories: Some(json!({"tv": "shows"})),
+                priority_profile: Some(json!({"high": "2"})),
+                ..ClientConfigInput::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(created.name, "sab-main");
+        assert_eq!(created.client_type, ClientType::Sabnzbd);
+        assert!(created.enabled);
+        assert_eq!(created.priority, 2);
+        assert_eq!(created.incomplete_grace_minutes, 60);
+        assert_eq!(created.categories, json!({"tv": "shows"}));
+        assert_eq!(created.web_ui_url(), Some("http://sab.lan:8080/".to_owned()));
+        assert!(uuid::Uuid::parse_str(&created.id).is_ok());
+        assert!(!created.runtime);
+
+        // Reserved name, blank host, bad port, bad web_ui_url, unknown priority key.
+        for input in [
+            ClientConfigInput {
+                name: Some("  built-in ".to_owned()),
+                client_type: Some("qbittorrent".to_owned()),
+                host: Some("h".to_owned()),
+                port: Some(1),
+                ..ClientConfigInput::default()
+            },
+            ClientConfigInput {
+                name: Some("no-host".to_owned()),
+                client_type: Some("qbittorrent".to_owned()),
+                port: Some(8080),
+                ..ClientConfigInput::default()
+            },
+            ClientConfigInput {
+                name: Some("bad-url".to_owned()),
+                client_type: Some("qbittorrent".to_owned()),
+                host: Some("h".to_owned()),
+                port: Some(8080),
+                web_ui_url: Some("ftp://x".to_owned()),
+                ..ClientConfigInput::default()
+            },
+            ClientConfigInput {
+                name: Some("bad-profile".to_owned()),
+                client_type: Some("qbittorrent".to_owned()),
+                host: Some("h".to_owned()),
+                port: Some(8080),
+                priority_profile: Some(json!({"turbo": 1})),
+                ..ClientConfigInput::default()
+            },
+            ClientConfigInput {
+                name: Some("category-only-rqbit".to_owned()),
+                client_type: Some("rqbit".to_owned()),
+                host: Some("h".to_owned()),
+                port: Some(3030),
+                external_torrents: Some("category_only".to_owned()),
+                ..ClientConfigInput::default()
+            },
+        ] {
+            assert!(
+                matches!(service.create_client_config(input).await, Err(DownloadsError::Invalid(_))),
+                "{backend:?}"
+            );
+        }
+
+        // Duplicate name is a conflict.
+        assert!(matches!(
+            service
+                .create_client_config(ClientConfigInput {
+                    name: Some("sab-main".to_owned()),
+                    client_type: Some("nzbget".to_owned()),
+                    host: Some("h".to_owned()),
+                    port: Some(6789),
+                    username: Some("u".to_owned()),
+                    password: Some("p".to_owned()),
+                    ..ClientConfigInput::default()
+                })
+                .await,
+            Err(DownloadsError::Conflict(_))
+        ));
+
+        // Blackhole folder validation and debrid profile.
+        assert!(matches!(
+            service
+                .create_client_config(ClientConfigInput {
+                    name: Some("bh".to_owned()),
+                    client_type: Some("blackhole".to_owned()),
+                    ..ClientConfigInput::default()
+                })
+                .await,
+            Err(DownloadsError::Invalid(_))
+        ));
+        let blackhole = service
+            .create_client_config(ClientConfigInput {
+                name: Some("bh".to_owned()),
+                client_type: Some("blackhole".to_owned()),
+                connection_settings: Some(json!({
+                    "watch_folder": "/watch",
+                    "completed_folder": "/complete"
+                })),
+                ..ClientConfigInput::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(blackhole.incomplete_grace_minutes, 60);
+        let debrid = service
+            .create_client_config(ClientConfigInput {
+                name: Some("rd".to_owned()),
+                client_type: Some("debrid".to_owned()),
+                api_key: Some("key".to_owned()),
+                connection_settings: Some(json!({"provider": "real_debrid"})),
+                ..ClientConfigInput::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(debrid.incomplete_grace_minutes, 1440);
+        assert!(matches!(
+            service
+                .create_client_config(ClientConfigInput {
+                    name: Some("bad-debrid".to_owned()),
+                    client_type: Some("debrid".to_owned()),
+                    api_key: Some("key".to_owned()),
+                    connection_settings: Some(json!({"provider": "nope"})),
+                    ..ClientConfigInput::default()
+                })
+                .await,
+            Err(DownloadsError::Invalid(_))
+        ));
+
+        // Update preserves omitted fields and can toggle enabled/priority/port.
+        let updated = service
+            .update_client_config(
+                &created.id,
+                ClientConfigInput {
+                    enabled: Some(false),
+                    port: Some(9090),
+                    password: Some("pw".to_owned()),
+                    ..ClientConfigInput::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(!updated.enabled);
+        assert_eq!(updated.port, Some(9090));
+        assert_eq!(updated.host.as_deref(), Some("sab.lan"));
+        assert_eq!(updated.password.as_deref(), Some("pw"));
+        assert_eq!(updated.priority, 2);
+
+        let list = service.list_client_configs().await.unwrap();
+        assert_eq!(list.len(), 3);
+        assert!(service.get_client_config(&created.id).await.is_ok());
+
+        service.delete_client_config(&created.id).await.unwrap();
+        assert!(matches!(
+            service.get_client_config(&created.id).await,
+            Err(DownloadsError::NotFound(_))
+        ));
+        assert!(matches!(
+            service.delete_client_config(&created.id).await,
+            Err(DownloadsError::NotFound(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn runtime_download_clients_come_from_env_and_are_read_only() {
+    for backend in backends() {
+        let ctx = ctx_with_env(
+            backend,
+            &[
+                ("DOWNLOAD_CLIENT_1_NAME", "env-qbit"),
+                ("DOWNLOAD_CLIENT_1_TYPE", "qbittorrent"),
+                ("DOWNLOAD_CLIENT_1_HOST", "qbit.lan"),
+                ("DOWNLOAD_CLIENT_1_PORT", "8080"),
+                ("DOWNLOAD_CLIENT_1_PRIORITY", "2"),
+                ("DOWNLOAD_CLIENT_1_WEB_UI_URL", "https://qbit.example/"),
+            ],
+        )
+        .await;
+        let service = &ctx.service;
+        let list = service.list_client_configs().await.unwrap();
+        assert_eq!(list.len(), 1, "{backend:?}");
+        let runtime = &list[0];
+        assert!(runtime.runtime);
+        assert_eq!(runtime.id, "runtime::download_client::env-qbit");
+        assert_eq!(runtime.name, "env-qbit");
+        assert_eq!(runtime.client_type, ClientType::Qbittorrent);
+        assert_eq!(runtime.priority, 2);
+        assert_eq!(runtime.web_ui_url.as_deref(), Some("https://qbit.example/"));
+
+        assert!(service.get_client_config(&runtime.id).await.is_ok());
+        assert!(matches!(
+            service.delete_client_config(&runtime.id).await,
+            Err(DownloadsError::Invalid(_))
+        ));
+        assert!(matches!(
+            service
+                .update_client_config(&runtime.id, ClientConfigInput::default())
+                .await,
+            Err(DownloadsError::Invalid(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn path_mapping_crud_validates_and_rewrites_longest_prefix() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+
+        let first = service
+            .create_path_mapping(PathMappingInput {
+                remote_prefix: Some("/downloads/complete/".to_owned()),
+                local_prefix: Some("/data/torrents/".to_owned()),
+            })
+            .await
+            .unwrap();
+        assert_eq!(first.remote_prefix, "/downloads/complete");
+        assert_eq!(first.local_prefix, "/data/torrents");
+        let second = service
+            .create_path_mapping(PathMappingInput {
+                remote_prefix: Some("/downloads/complete/tv".to_owned()),
+                local_prefix: Some("/data/tv".to_owned()),
+            })
+            .await
+            .unwrap();
+
+        for (remote, local) in [
+            ("/downloads", "/data"),
+            ("downloads/complete", "/data"),
+            ("/downloads/../etc", "/data"),
+            ("/downloads/complete", "/downloads/complete"),
+        ] {
+            assert!(
+                matches!(
+                    service
+                        .create_path_mapping(PathMappingInput {
+                            remote_prefix: Some(remote.to_owned()),
+                            local_prefix: Some(local.to_owned()),
+                        })
+                        .await,
+                    Err(DownloadsError::Invalid(_))
+                ),
+                "{remote} -> {local}, {backend:?}"
+            );
+        }
+        assert!(matches!(
+            service
+                .create_path_mapping(PathMappingInput {
+                    remote_prefix: Some("/downloads/complete".to_owned()),
+                    local_prefix: Some("/other".to_owned()),
+                })
+                .await,
+            Err(DownloadsError::Conflict(_))
+        ));
+
+        let list = service.list_path_mappings().await.unwrap();
+        assert_eq!(list[0].remote_prefix, "/downloads/complete/tv");
+        assert_eq!(list[1].remote_prefix, "/downloads/complete");
+        assert_eq!(
+            service
+                .rewrite_path("/downloads/complete/tv/Show.mkv")
+                .await
+                .unwrap(),
+            "/data/tv/Show.mkv"
+        );
+        assert_eq!(
+            service
+                .rewrite_path("/downloads/complete/Movie.mkv")
+                .await
+                .unwrap(),
+            "/data/torrents/Movie.mkv"
+        );
+        assert_eq!(
+            service
+                .rewrite_path("/elsewhere/file.mkv")
+                .await
+                .unwrap(),
+            "/elsewhere/file.mkv"
+        );
+
+        let updated = service
+            .update_path_mapping(
+                &second.id,
+                PathMappingInput {
+                    local_prefix: Some("/mnt/tv".to_owned()),
+                    ..PathMappingInput::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.local_prefix, "/mnt/tv");
+        assert_eq!(updated.remote_prefix, "/downloads/complete/tv");
+        assert_eq!(service.get_path_mapping(&first.id).await.unwrap().id, first.id);
+
+        service.delete_path_mapping(&second.id).await.unwrap();
+        assert!(matches!(
+            service.get_path_mapping(&second.id).await,
+            Err(DownloadsError::NotFound(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn path_mapping_suggestions_and_backfill_job() {
+    for backend in backends() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("downloads/complete/Release")).unwrap();
+        let root_str = root.path().to_string_lossy().into_owned();
+        let ctx = ctx_with_env(backend, &[("MYDIA_PATH_MAPPING_ROOTS", &root_str)]).await;
+        let service = &ctx.service;
+
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Release".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let failed_at = UtcSeconds::new(ctx.clock.now());
+        service
+            .update_download(row.clone(), |active| {
+                active.import_failure_reason = Set(Some("path_mapping_mismatch".to_owned()));
+                active.import_reported_path =
+                    Set(Some("/remote/downloads/complete/Release".to_owned()));
+                active.import_failed_at = Set(Some(failed_at));
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(
+            service.list_failed_remote_paths().await.unwrap(),
+            vec!["/remote/downloads/complete/Release".to_owned()]
+        );
+
+        let worker =
+            jobs::PathMappingSuggestionBackfill::new(service.clone());
+        let job = make_job("Mydia.Jobs.PathMappingSuggestionBackfill", json!({}), 1, 3);
+        assert_eq!(worker.perform(&job).await, mydia_jobs::Outcome::Ok);
+
+        let updated = service.get_download(row.id.0).await.unwrap().unwrap();
+        assert_eq!(
+            updated.path_mapping_remote_prefix.as_deref(),
+            Some("/remote/downloads/complete")
+        );
+        let expected_local = format!("{}/downloads/complete", root.path().display());
+        assert_eq!(
+            updated.path_mapping_local_prefix.as_deref(),
+            Some(expected_local.as_str())
+        );
+        assert!(updated.path_mapping_searched_at.is_some());
+        assert!(jobs::path_mapping_suggestion_backfill::pending_ids(service, 25)
+            .await
+            .unwrap()
+            .is_empty());
+
+        let rows = job_rows(&ctx.db).await;
+        let followup = rows
+            .iter()
+            .find(|(worker, queue, _, _)| {
+                worker == "Mydia.Jobs.PathMappingSuggestionBackfill" && queue == "maintenance"
+            })
+            .expect("followup job scheduled");
+        assert_eq!(followup.2, "scheduled");
+    }
+}
+
+#[tokio::test]
+async fn release_blacklist_crud_cleanup_and_lookup() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+
+        let row = service
+            .add_blacklist_default("Prowlarr", "guid-1", "Release 1", "no_peers")
+            .await
+            .unwrap();
+        assert_eq!(row.indexer, "prowlarr");
+        assert_eq!(
+            row.expires_at,
+            Some(ctx.clock.now() + Duration::days(30))
+        );
+        assert!(service.is_blacklisted("Prowlarr", "guid-1").await.unwrap());
+        assert!(!service.is_blacklisted("prowlarr", "other").await.unwrap());
+
+        // Upsert updates title/reason and preserves/adds known keys.
+        let updated = service
+            .add_blacklist(
+                "prowlarr",
+                "guid-1",
+                "Release 1 (renamed)",
+                "missing_files",
+                &BanOptions {
+                    expires_at: Some(None),
+                    info_hash: Some("ABCDEF0123456789ABCDEF0123456789ABCDEF01".to_owned()),
+                    fallback_guid: Some("sha256:legacy".to_owned()),
+                    ..BanOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.id, row.id);
+        assert_eq!(updated.title, "Release 1 (renamed)");
+        assert_eq!(updated.failure_reason, "missing_files");
+        assert_eq!(updated.expires_at, None);
+        assert_eq!(
+            updated.info_hash.as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef01")
+        );
+        assert!(service.is_blacklisted("prowlarr", "sha256:legacy").await.unwrap());
+        assert_eq!(
+            service
+                .active_blacklist_by_info_hash("ABCDEF0123456789ABCDEF0123456789ABCDEF01")
+                .await
+                .unwrap()
+                .map(|row| row.id),
+            Some(row.id)
+        );
+
+        let other = service
+            .add_blacklist(
+                "IndexerB",
+                "guid-2",
+                "Release 2",
+                "stalled",
+                &BanOptions {
+                    expires_at: Some(Some(ctx.clock.now() - Duration::days(1))),
+                    ..BanOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(!service.is_blacklisted("indexerb", "guid-2").await.unwrap());
+        let list = service.list_blacklist(Some("missing_files"), 10, 0).await.unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(service.count_blacklist(Some("missing_files")).await.unwrap(), 1);
+        assert_eq!(
+            service.list_blacklist_failure_reasons().await.unwrap(),
+            vec!["missing_files".to_owned(), "stalled".to_owned()]
+        );
+        assert_eq!(service.cleanup_expired_blacklist().await.unwrap(), 1);
+        assert!(service.get_blacklist(other.id).await.is_err());
+
+        let forever = service.block_blacklist_forever(row.id).await.unwrap();
+        assert_eq!(forever.expires_at, None);
+
+        // reject_blacklisted matches primary and fallback keys.
+        let results = vec![
+            json!({"indexer": "prowlarr", "guid": "guid-1", "title": "x"}),
+            json!({"indexer": "prowlarr", "guid": "sha256:legacy", "title": "y"}),
+            json!({"indexer": "prowlarr", "guid": "clean", "title": "z"}),
+        ];
+        let kept = service.reject_blacklisted(results).await.unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0]["guid"], "clean");
+
+        service.remove_blacklist(row.id).await.unwrap();
+        assert!(matches!(
+            service.remove_blacklist(row.id).await,
+            Err(DownloadsError::NotFound(_))
+        ));
+
+        // Pure helpers.
+        let fallback = bl::fallback_guid(Some("idx"), Some("Title"), Some(10));
+        assert!(fallback.starts_with("sha256:"));
+        assert_eq!(
+            bl::release_guid(&json!({"indexer": "idx", "title": "Title", "size": 10})),
+            fallback
+        );
+        assert_eq!(path_mapping::normalize_prefix("/a/b/"), "/a/b");
+    }
+}
+
+#[tokio::test]
+async fn blacklist_cleanup_job_deletes_only_expired_rows() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        service
+            .add_blacklist(
+                "idx",
+                "expired",
+                "Expired",
+                "stalled",
+                &BanOptions {
+                    expires_at: Some(Some(ctx.clock.now() - Duration::seconds(1))),
+                    ..BanOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        service
+            .add_blacklist_default("idx", "active", "Active", "stalled")
+            .await
+            .unwrap();
+        let worker = jobs::BlacklistCleanup::new(service.clone());
+        let job = make_job("Mydia.Jobs.BlacklistCleanup", json!({}), 1, 3);
+        assert_eq!(worker.perform(&job).await, mydia_jobs::Outcome::Ok);
+        let list = service.list_blacklist(None, 10, 0).await.unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].guid, "active");
+    }
+}
+
+#[tokio::test]
+async fn removal_request_and_clear_all_completed() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Movie".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+
+        // A clear whose client is not configured still deletes the row.
+        let outcome = service
+            .request_removal(row.id.0, RemovalKind::Clear, false)
+            .await
+            .unwrap();
+        let mydia_downloads::removal::RemovalOutcome::Requested(updated) = outcome else {
+            panic!("expected requested");
+        };
+        assert_eq!(updated.removal_kind.as_deref(), Some("clear"));
+        assert!(updated.removal_requested_at.is_some());
+
+        // A second request while pending reports already pending.
+        assert!(matches!(
+            service
+                .request_removal(row.id.0, RemovalKind::Clear, false)
+                .await
+                .unwrap(),
+            mydia_downloads::removal::RemovalOutcome::AlreadyPending
+        ));
+        assert_eq!(
+            job_rows(&ctx.db)
+                .await
+                .iter()
+                .filter(|(worker, _, _, _)| worker == "Mydia.Jobs.RemoveDownload")
+                .count(),
+            1
+        );
+
+        service.perform_removal(row.id.0, true).await.unwrap();
+        assert!(service.get_download(row.id.0).await.unwrap().is_none());
+
+        // A cancel without a configured client keeps the row and records why.
+        let cancel_row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Cancel".to_owned(),
+                download_client: Some("missing-client".to_owned()),
+                download_client_id: Some("abc".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        service
+            .request_removal(cancel_row.id.0, RemovalKind::Cancel, false)
+            .await
+            .unwrap();
+        service.perform_removal(cancel_row.id.0, true).await.unwrap();
+        let kept = service.get_download(cancel_row.id.0).await.unwrap().unwrap();
+        assert!(kept.removal_requested_at.is_none());
+        assert_eq!(
+            kept.removal_error.as_deref(),
+            Some("the client is disabled or no longer configured in Mydia")
+        );
+
+        // Imported rows clear through the bulk request.
+        let imported = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Imported".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let now = UtcSeconds::new(ctx.clock.now());
+        service
+            .update_download(imported, |active| {
+                active.imported_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+        assert_eq!(service.count_completed().await.unwrap(), 1);
+        assert_eq!(
+            service.request_clear_all_completed(false).await.unwrap(),
+            1
+        );
+    }
+}
+
+#[tokio::test]
+async fn retry_import_enqueues_media_import_and_clears_failure_fields() {
+    for backend in backends() {
+        let ctx = ctx(backend).await;
+        let service = &ctx.service;
+        let row = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Retry".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let now = UtcSeconds::new(ctx.clock.now());
+        service
+            .update_download(row.clone(), |active| {
+                active.import_failed_at = Set(Some(now));
+                active.import_last_error = Set(Some("bad".to_owned()));
+                active.import_failure_reason = Set(Some("path_mapping_mismatch".to_owned()));
+                active.path_mapping_remote_prefix = Set(Some("/r".to_owned()));
+                active.path_mapping_local_prefix = Set(Some("/l".to_owned()));
+                active.path_mapping_searched_at = Set(Some(now));
+                active.import_retry_count = Set(Some(3));
+            })
+            .await
+            .unwrap();
+        let updated = service
+            .retry_download(row.id.0, None)
+            .await
+            .unwrap();
+        assert_eq!(updated.import_failed_at, None);
+        assert_eq!(updated.import_last_error, None);
+        assert_eq!(updated.import_failure_reason, None);
+        assert_eq!(updated.path_mapping_remote_prefix, None);
+        assert_eq!(updated.import_retry_count, Some(0));
+        let jobs = job_rows(&ctx.db).await;
+        let media = jobs
+            .iter()
+            .find(|(worker, _, _, _)| worker == "Mydia.Jobs.MediaImport")
+            .expect("MediaImport enqueued");
+        assert_eq!(media.1, "default");
+        assert_eq!(media.3["download_id"], json!(row.id.0));
+        assert_eq!(media.3["partial"], json!(false));
+
+        // Regrab refuses an imported download.
+        let imported = service
+            .create_download(mydia_downloads::history::NewDownload {
+                title: "Imported".to_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let imported = service
+            .update_download(imported, |active| {
+                active.imported_at = Set(Some(now));
+            })
+            .await
+            .unwrap();
+        assert!(matches!(
+            service.regrab_download(imported).await,
+            Err(DownloadsError::Conflict(_))
+        ));
+    }
+}

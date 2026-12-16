@@ -1,0 +1,644 @@
+//! Path mappings CRUD and the remote→local rewrite/suggestion helpers
+//! (`Mydia.Settings.PathMappingConfig`, `Mydia.Library.PathMapping`).
+
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, Utc};
+use mydia_db::types::{DbUuid, UtcSeconds};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, Set,
+};
+use uuid::Uuid;
+
+use crate::entities::path_mapping_configs;
+use crate::error::DownloadsError;
+use crate::model::{PathMappingInput, PathMappingView};
+use crate::service::Downloads;
+
+const VIRTUAL_FILESYSTEMS: &[&str] = &[
+    "proc", "sysfs", "tmpfs", "devtmpfs", "devpts", "cgroup", "cgroup2", "mqueue",
+    "securityfs", "pstore", "bpf", "debugfs", "tracefs", "configfs", "fusectl",
+    "hugetlbfs", "autofs", "binfmt_misc", "ramfs", "rpc_pipefs", "nsfs",
+];
+const SYSTEM_PREFIXES: &[&str] = &[
+    "/proc", "/sys", "/dev", "/run", "/etc", "/boot", "/usr", "/bin", "/sbin", "/lib",
+    "/var",
+];
+
+pub const RUNTIME_PATH_MAPPING_PREFIX: &str = "runtime::path_mapping::";
+
+/// Normalizes a prefix: trim and strip one trailing slash (except `/`).
+pub fn normalize_prefix(value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed == "/" {
+        "/".to_owned()
+    } else {
+        trimmed.trim_end_matches('/').to_owned()
+    }
+}
+
+fn absolute_prefix(value: &str) -> bool {
+    value.starts_with('/')
+}
+
+fn has_traversal(value: &str) -> bool {
+    value.split('/').any(|part| part == "..")
+}
+
+fn remote_prefix_specific(value: &str) -> bool {
+    let segments = value.split('/').filter(|part| !part.is_empty()).count();
+    segments >= 2
+}
+
+fn validate_prefixes(remote: &str, local: &str) -> Result<(), DownloadsError> {
+    if remote.is_empty() {
+        return Err(DownloadsError::invalid("remote_prefix can't be blank"));
+    }
+    if local.is_empty() {
+        return Err(DownloadsError::invalid("local_prefix can't be blank"));
+    }
+    for (field, value) in [("remote_prefix", remote), ("local_prefix", local)] {
+        if !absolute_prefix(value) {
+            return Err(DownloadsError::invalid(format!(
+                "{field} must be an absolute path (start with /)"
+            )));
+        }
+        if has_traversal(value) {
+            return Err(DownloadsError::invalid(format!(
+                "{field} must not contain '..' segments"
+            )));
+        }
+    }
+    if !remote_prefix_specific(remote) {
+        return Err(DownloadsError::invalid(
+            "remote_prefix must be at least two path segments deep (e.g. /downloads/complete)",
+        ));
+    }
+    if remote == local {
+        return Err(DownloadsError::invalid(
+            "local_prefix must differ from the remote prefix",
+        ));
+    }
+    Ok(())
+}
+
+fn view_from_model(model: path_mapping_configs::Model) -> PathMappingView {
+    PathMappingView {
+        id: model.id.0.to_string(),
+        remote_prefix: model.remote_prefix,
+        local_prefix: model.local_prefix,
+        runtime: false,
+        updated_by_id: model.updated_by_id.map(|id| id.0),
+        inserted_at: Some(model.inserted_at.get()),
+        updated_at: Some(model.updated_at.get()),
+    }
+}
+
+fn runtime_mappings(downloads: &Downloads) -> Vec<PathMappingView> {
+    let env = downloads
+        .config
+        .current()
+        .env_with_prefix("PATH_MAPPING_");
+    let mut indices: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for (key, value) in env {
+        let Some(rest) = key.strip_prefix("PATH_MAPPING_") else {
+            continue;
+        };
+        let Some((index, field)) = rest.split_once('_') else {
+            continue;
+        };
+        indices
+            .entry(index.to_owned())
+            .or_default()
+            .insert(field.to_owned(), value);
+    }
+    let mut mappings = Vec::new();
+    for fields in indices.into_values() {
+        let Some(remote) = fields.get("REMOTE").map(|v| normalize_prefix(v)) else {
+            continue;
+        };
+        let Some(local) = fields.get("LOCAL").map(|v| normalize_prefix(v)) else {
+            continue;
+        };
+        if remote.is_empty() || local.is_empty() {
+            continue;
+        }
+        mappings.push(PathMappingView {
+            id: format!("{RUNTIME_PATH_MAPPING_PREFIX}{remote}"),
+            remote_prefix: remote,
+            local_prefix: local,
+            runtime: true,
+            updated_by_id: None,
+            inserted_at: None,
+            updated_at: None,
+        });
+    }
+    mappings
+}
+
+impl Downloads {
+    /// `Settings.list_path_mapping_configs/1`: DB rows merged with env
+    /// declarations (DB shadows same remote prefix), longest prefix first.
+    pub async fn list_path_mappings(&self) -> Result<Vec<PathMappingView>, DownloadsError> {
+        let rows = path_mapping_configs::Entity::find()
+            .all(self.db.conn())
+            .await?;
+        let db: Vec<PathMappingView> = rows.into_iter().map(view_from_model).collect();
+        let existing: std::collections::HashSet<String> = db
+            .iter()
+            .map(|mapping| mapping.remote_prefix.clone())
+            .collect();
+        let mut all = db;
+        for mapping in runtime_mappings(self) {
+            if !existing.contains(&mapping.remote_prefix) {
+                all.push(mapping);
+            }
+        }
+        all.sort_by_key(|mapping| std::cmp::Reverse(mapping.remote_prefix.len()));
+        Ok(all)
+    }
+
+    /// `Settings.get_path_mapping_config!/2`.
+    pub async fn get_path_mapping(&self, id: &str) -> Result<PathMappingView, DownloadsError> {
+        if let Some(remote) = id.strip_prefix(RUNTIME_PATH_MAPPING_PREFIX) {
+            return self
+                .list_path_mappings()
+                .await?
+                .into_iter()
+                .find(|mapping| mapping.runtime && mapping.remote_prefix == remote)
+                .ok_or_else(|| DownloadsError::not_found("Path mapping"));
+        }
+        let uuid = Uuid::parse_str(id)
+            .map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
+        let row = path_mapping_configs::Entity::find_by_id(DbUuid(uuid))
+            .one(self.db.conn())
+            .await?
+            .ok_or_else(|| DownloadsError::not_found("Path mapping"))?;
+        Ok(view_from_model(row))
+    }
+
+    async fn ensure_unique_remote_prefix(
+        &self,
+        remote_prefix: &str,
+        except_id: Option<Uuid>,
+    ) -> Result<(), DownloadsError> {
+        let rows = path_mapping_configs::Entity::find()
+            .filter(path_mapping_configs::Column::RemotePrefix.eq(remote_prefix))
+            .all(self.db.conn())
+            .await?;
+        if rows
+            .iter()
+            .any(|row| except_id.is_none_or(|id| row.id.0 != id))
+        {
+            return Err(DownloadsError::conflict("remote_prefix has already been taken"));
+        }
+        Ok(())
+    }
+
+    async fn write_path_mapping(
+        &self,
+        remote: String,
+        local: String,
+    ) -> Result<PathMappingView, DownloadsError> {
+        validate_prefixes(&remote, &local)?;
+        let now = UtcSeconds::new(self.now());
+        let active = path_mapping_configs::ActiveModel {
+            id: Set(DbUuid(Uuid::new_v4())),
+            remote_prefix: Set(remote),
+            local_prefix: Set(local),
+            updated_by_id: Set(None),
+            inserted_at: Set(now),
+            updated_at: Set(now),
+        };
+        let inserted = active.insert(self.db.conn()).await?;
+        Ok(view_from_model(inserted))
+    }
+
+    pub async fn create_path_mapping(
+        &self,
+        input: PathMappingInput,
+    ) -> Result<PathMappingView, DownloadsError> {
+        let remote = normalize_prefix(input.remote_prefix.as_deref().unwrap_or(""));
+        let local = normalize_prefix(input.local_prefix.as_deref().unwrap_or(""));
+        if remote.is_empty() {
+            return Err(DownloadsError::invalid("remote_prefix can't be blank"));
+        }
+        if local.is_empty() {
+            return Err(DownloadsError::invalid("local_prefix can't be blank"));
+        }
+        validate_prefixes(&remote, &local)?;
+        self.ensure_unique_remote_prefix(&remote, None).await?;
+        self.write_path_mapping(remote, local).await
+    }
+
+    pub async fn update_path_mapping(
+        &self,
+        id: &str,
+        input: PathMappingInput,
+    ) -> Result<PathMappingView, DownloadsError> {
+        if id.starts_with(RUNTIME_PATH_MAPPING_PREFIX) {
+            return Err(DownloadsError::invalid(
+                "This mapping is configured via environment variables and is read-only in the UI.",
+            ));
+        }
+        let uuid = Uuid::parse_str(id)
+            .map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
+        let row = path_mapping_configs::Entity::find_by_id(DbUuid(uuid))
+            .one(self.db.conn())
+            .await?
+            .ok_or_else(|| DownloadsError::not_found("Path mapping"))?;
+        let remote = input
+            .remote_prefix
+            .as_deref()
+            .map_or_else(|| row.remote_prefix.clone(), normalize_prefix);
+        let local = input
+            .local_prefix
+            .as_deref()
+            .map_or_else(|| row.local_prefix.clone(), normalize_prefix);
+        validate_prefixes(&remote, &local)?;
+        self.ensure_unique_remote_prefix(&remote, Some(uuid)).await?;
+        let mut active = sea_orm::IntoActiveModel::into_active_model(row);
+        active.remote_prefix = Set(remote);
+        active.local_prefix = Set(local);
+        active.updated_at = Set(UtcSeconds::new(self.now()));
+        let updated = active.update(self.db.conn()).await?;
+        Ok(view_from_model(updated))
+    }
+
+    pub async fn delete_path_mapping(&self, id: &str) -> Result<(), DownloadsError> {
+        if id.starts_with(RUNTIME_PATH_MAPPING_PREFIX) {
+            return Err(DownloadsError::invalid(
+                "This mapping is configured via environment variables and is read-only in the UI.",
+            ));
+        }
+        let uuid = Uuid::parse_str(id)
+            .map_err(|_| DownloadsError::invalid("Invalid path mapping ID"))?;
+        let result = path_mapping_configs::Entity::delete_by_id(DbUuid(uuid))
+            .exec(self.db.conn())
+            .await?;
+        if result.rows_affected == 0 {
+            return Err(DownloadsError::not_found("Path mapping"));
+        }
+        Ok(())
+    }
+
+    /// Suggestion roots: `MYDIA_PATH_MAPPING_ROOTS` from the config layers,
+    /// else the data mounts detected from `/proc/mounts`.
+    #[must_use]
+    pub fn suggestion_roots(&self) -> Vec<String> {
+        let env = self
+            .config
+            .current()
+            .env_with_prefix("MYDIA_PATH_MAPPING_ROOTS");
+        let raw = env
+            .get("MYDIA_PATH_MAPPING_ROOTS")
+            .map(String::as_str);
+        search_roots(raw)
+    }
+
+    /// `PathMapping.rewrite/1`: longest matching remote prefix wins; a rewrite
+    /// escaping its local prefix returns the original path.
+    pub async fn rewrite_path(&self, path: &str) -> Result<String, DownloadsError> {
+        let mappings = self.list_path_mappings().await?;
+        for mapping in &mappings {
+            if under_prefix(path, &mapping.remote_prefix) {
+                return Ok(apply_mapping(path, &mapping.remote_prefix, &mapping.local_prefix));
+            }
+        }
+        Ok(path.to_owned())
+    }
+
+    /// Distinct reported paths of downloads that failed with a
+    /// `path_mapping_mismatch` (`History.list_failed_remote_paths/0`).
+    pub async fn list_failed_remote_paths(&self) -> Result<Vec<String>, DownloadsError> {
+        use crate::entities::downloads;
+        use sea_orm::QuerySelect as _;
+        let rows = downloads::Entity::find()
+            .filter(downloads::Column::ImportFailedAt.is_not_null())
+            .filter(downloads::Column::ImportFailureReason.eq("path_mapping_mismatch"))
+            .filter(downloads::Column::ImportReportedPath.is_not_null())
+            .column(downloads::Column::ImportReportedPath)
+            .distinct()
+            .all(self.db.conn())
+            .await?;
+        let mut paths: Vec<String> = rows
+            .into_iter()
+            .filter_map(|row| row.import_reported_path)
+            .collect();
+        paths.sort();
+        paths.dedup();
+        Ok(paths)
+    }
+}
+
+pub fn under_prefix(path: &str, prefix: &str) -> bool {
+    path == prefix || path.starts_with(&format!("{prefix}/"))
+}
+
+fn normalize_absolute(path: &str) -> Option<PathBuf> {
+    if !path.starts_with('/') {
+        return None;
+    }
+    let mut out = PathBuf::from("/");
+    for component in Path::new(path).components() {
+        match component {
+            Component::RootDir | Component::Prefix(_) => {}
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(part) => out.push(part),
+        }
+    }
+    Some(out)
+}
+
+fn apply_mapping(path: &str, remote: &str, local: &str) -> String {
+    let candidate = format!("{}{}", local, &path[remote.len()..]);
+    let Some(normalized) = normalize_absolute(&candidate) else {
+        return path.to_owned();
+    };
+    let candidate = normalized.to_string_lossy().into_owned();
+    if under_prefix(&candidate, local) {
+        candidate
+    } else {
+        path.to_owned()
+    }
+}
+
+/// `PathMapping.mount_mismatch?/1`: the immediate parent is not visible.
+#[must_use]
+pub fn mount_mismatch(path: &str) -> bool {
+    Path::new(path)
+        .parent()
+        .is_some_and(|parent| !parent.exists())
+}
+
+/// Default suggestion roots: data-like mounts from `/proc/mounts`.
+/// `SIMPLIFIED(path_mapping)`: Elixir intersects mounts with configured library
+/// top-level directories; the library-path directory belongs to another
+/// slice, so every data-like mount is searched (still bounded by the walk
+/// budget). An explicit `MYDIA_PATH_MAPPING_ROOTS` setting overrides
+/// detection (Elixir's `:path_mapping_roots` test config).
+#[must_use]
+pub fn search_roots(override_roots: Option<&str>) -> Vec<String> {
+    if let Some(raw) = override_roots {
+        let roots: Vec<String> = raw
+            .split(',')
+            .map(str::trim)
+            .filter(|root| !root.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if !roots.is_empty() {
+            return roots;
+        }
+    }
+    let Ok(contents) = std::fs::read_to_string("/proc/mounts") else {
+        return Vec::new();
+    };
+    let mut roots = Vec::new();
+    for line in contents.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() < 3 {
+            continue;
+        }
+        let mount_point = unescape_octal(fields[1]);
+        let fstype = fields[2];
+        if VIRTUAL_FILESYSTEMS.contains(&fstype)
+            || mount_point == "/"
+            || SYSTEM_PREFIXES
+                .iter()
+                .any(|prefix| under_prefix(&mount_point, prefix))
+        {
+            continue;
+        }
+        if Path::new(&mount_point).is_dir() && !roots.contains(&mount_point) {
+            roots.push(mount_point);
+        }
+    }
+    roots
+}
+
+fn unescape_octal(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = String::with_capacity(value.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'\\'
+            && index + 3 < bytes.len()
+            && bytes[index + 1..=index + 3]
+                .iter()
+                .all(u8::is_ascii_digit)
+        {
+            let octal = std::str::from_utf8(&bytes[index + 1..=index + 3]).ok();
+            if let Some(octal) = octal
+                && let Ok(number) = u8::from_str_radix(octal, 8)
+            {
+                out.push(number as char);
+                index += 4;
+                continue;
+            }
+        }
+        out.push(bytes[index] as char);
+        index += 1;
+    }
+    out
+}
+
+/// Attributes recording a suggestion search (`PathMapping.suggestion_attrs/3`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestionAttrs {
+    pub remote_prefix: Option<String>,
+    pub local_prefix: Option<String>,
+    pub searched_at: DateTime<Utc>,
+}
+
+pub fn suggestion_attrs(
+    reported_path: &str,
+    roots: &[String],
+    now: DateTime<Utc>,
+) -> SuggestionAttrs {
+    match suggest(reported_path, roots, 20_000, Duration::from_secs(5)) {
+        Some((remote, local)) => SuggestionAttrs {
+            remote_prefix: Some(remote),
+            local_prefix: Some(local),
+            searched_at: now,
+        },
+        None => SuggestionAttrs {
+            remote_prefix: None,
+            local_prefix: None,
+            searched_at: now,
+        },
+    }
+}
+
+/// `PathMapping.suggest/3`: suffix join first, then a bounded basename walk.
+pub fn suggest(
+    reported_path: &str,
+    roots: &[String],
+    max_dirs: usize,
+    max_time: Duration,
+) -> Option<(String, String)> {
+    if !reported_path.starts_with('/') || has_traversal(reported_path) {
+        return None;
+    }
+    if let Some(local_dir) = suffix_match(reported_path, roots) {
+        return Some(mapping(reported_path, &local_dir));
+    }
+    let dir = walk_match(reported_path, roots, max_dirs, max_time)?;
+    Some(mapping(reported_path, &dir))
+}
+
+fn trailing_slices(path: &str) -> Vec<String> {
+    let segments: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let mut slices = Vec::with_capacity(segments.len());
+    for n in (1..=segments.len()).rev() {
+        slices.push(segments[segments.len() - n..].join("/"));
+    }
+    slices
+}
+
+fn suffix_match(reported_path: &str, roots: &[String]) -> Option<String> {
+    for slice in trailing_slices(reported_path) {
+        let mut candidates: Vec<PathBuf> = roots
+            .iter()
+            .map(|root| PathBuf::from(root).join(&slice))
+            .filter(|path| path.is_dir())
+            .collect();
+        candidates.sort();
+        candidates.dedup();
+        match candidates.as_slice() {
+            [single] => return Some(single.to_string_lossy().into_owned()),
+            [] => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn mapping(reported_path: &str, local_dir: &str) -> (String, String) {
+    let remote = Path::new(reported_path)
+        .parent()
+        .map_or_else(|| "/".to_owned(), |p| p.to_string_lossy().into_owned());
+    let local = Path::new(local_dir)
+        .parent()
+        .map_or_else(|| "/".to_owned(), |p| p.to_string_lossy().into_owned());
+    (remote, local)
+}
+
+fn walk_match(
+    reported_path: &str,
+    roots: &[String],
+    max_dirs: usize,
+    max_time: Duration,
+) -> Option<String> {
+    let name = Path::new(reported_path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())?;
+    let started = Instant::now();
+    let mut budget = max_dirs;
+    let mut found = Vec::new();
+    for root in roots {
+        if !find_dirs_named(
+            Path::new(root),
+            &name,
+            6,
+            &mut budget,
+            started,
+            max_time,
+            &mut found,
+        ) { return None }
+    }
+    found.sort();
+    found.dedup();
+    match found.as_slice() {
+        [single] => Some(single.clone()),
+        _ => None,
+    }
+}
+
+#[allow(clippy::too_many_arguments, reason = "recursive walk state is passed explicitly")]
+fn find_dirs_named(
+    dir: &Path,
+    name: &str,
+    depth: i32,
+    budget: &mut usize,
+    started: Instant,
+    max_time: Duration,
+    found: &mut Vec<String>,
+) -> bool {
+    if depth < 0 {
+        return true;
+    }
+    if *budget == 0 || started.elapsed() > max_time {
+        return false;
+    }
+    *budget -= 1;
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return true;
+    };
+    for entry in entries.flatten() {
+        if *budget == 0 || started.elapsed() > max_time {
+            return false;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            if entry.file_name().to_string_lossy() == name {
+                found.push(path.to_string_lossy().into_owned());
+            }
+            if !find_dirs_named(&path, name, depth - 1, budget, started, max_time, found) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalize_and_validate_prefixes() {
+        assert_eq!(normalize_prefix(" /downloads/complete/ "), "/downloads/complete");
+        assert!(validate_prefixes("/downloads/complete", "/data").is_ok());
+        assert!(validate_prefixes("/downloads", "/data").is_err());
+        assert!(validate_prefixes("/downloads/complete", "/downloads/complete").is_err());
+        assert!(validate_prefixes("/downloads/../etc", "/data").is_err());
+        assert!(validate_prefixes("downloads/complete", "/data").is_err());
+    }
+
+    #[test]
+    fn rewrite_respects_longest_prefix_and_traversal() {
+        assert_eq!(
+            apply_mapping("/downloads/complete/Movie.mkv", "/downloads/complete", "/data/torrents"),
+            "/data/torrents/Movie.mkv"
+        );
+        assert_eq!(
+            apply_mapping("/downloads/complete/../../etc/passwd", "/downloads/complete", "/data/torrents"),
+            "/downloads/complete/../../etc/passwd"
+        );
+    }
+
+    #[test]
+    fn suggestion_uses_suffix_join_then_walk() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("downloads/complete/Release")).unwrap();
+        let roots = vec![root.path().to_string_lossy().into_owned()];
+        let suggestion = suggest(
+            "/remote/downloads/complete/Release",
+            &roots,
+            100,
+            Duration::from_secs(5),
+        );
+        assert_eq!(
+            suggestion,
+            Some((
+                "/remote/downloads/complete".to_owned(),
+                format!("{}/downloads/complete", root.path().display())
+            ))
+        );
+    }
+}

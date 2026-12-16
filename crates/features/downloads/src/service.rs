@@ -1,0 +1,155 @@
+//! The download client service facade, shared state and activity helpers.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use mydia_config::ConfigHandle;
+use mydia_core::clock::Clock;
+use mydia_db::Db;
+use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
+use mydia_http::AppState;
+use mydia_jobs::Jobs;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::model::HealthResult;
+
+/// How long a health result is cached (Elixir `ClientHealth.@cache_ttl`).
+pub(crate) const HEALTH_TTL_SECONDS: u64 = 300;
+
+#[derive(Debug, Clone)]
+pub(crate) struct CachedHealth {
+    pub result: HealthResult,
+    pub at: Instant,
+}
+
+/// Cheap-to-clone service over the slice's tables, config and jobs.
+#[derive(Clone)]
+pub struct Downloads {
+    pub(crate) db: Db,
+    pub(crate) config: ConfigHandle,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) events: EventBus,
+    pub(crate) jobs: Jobs,
+    pub(crate) health: Arc<Mutex<HashMap<String, CachedHealth>>>,
+}
+
+impl Downloads {
+    pub fn new(db: Db, config: ConfigHandle, clock: Arc<dyn Clock>, events: EventBus) -> Self {
+        let jobs = Jobs::new(db.clone(), clock.clone());
+        Self {
+            db,
+            config,
+            clock,
+            events,
+            jobs,
+            health: Arc::default(),
+        }
+    }
+
+    /// Use the shared service registered by `provide`, with the server's
+    /// waking `Jobs` handle when one is present.
+    pub fn from_state(state: &AppState) -> Self {
+        let jobs = state
+            .services
+            .get::<Jobs>().map_or_else(|| Jobs::new(state.db.clone(), state.clock.clone()), |jobs| (*jobs).clone());
+        match state.services.get::<Downloads>() {
+            Some(service) => {
+                let mut service = (*service).clone();
+                service.jobs = jobs;
+                service
+            }
+            None => Self {
+                db: state.db.clone(),
+                config: state.config.clone(),
+                clock: state.clock.clone(),
+                events: state.events.clone(),
+                jobs,
+                health: Arc::default(),
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn with_jobs(mut self, jobs: Jobs) -> Self {
+        self.jobs = jobs;
+        self
+    }
+
+    pub(crate) fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        self.clock.now()
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        clippy::needless_pass_by_value,
+        reason = "activity fields mirror Mydia.Events.create_event/1's keyword arguments"
+    )]
+    pub(crate) fn emit_activity(
+        &self,
+        kind: &str,
+        actor_type: &str,
+        actor_id: &str,
+        resource_type: &str,
+        resource_id: Option<Uuid>,
+        severity: Severity,
+        metadata: Value,
+    ) {
+        self.events.publish(ActivityRecord {
+            category: "downloads".to_owned(),
+            kind: kind.to_owned(),
+            actor_type: Some(actor_type.to_owned()),
+            actor_id: Some(actor_id.to_owned()),
+            resource_type: Some(resource_type.to_owned()),
+            resource_id,
+            severity,
+            metadata,
+        });
+    }
+
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "callers build the extra metadata JSON value per event"
+    )]
+    pub(crate) fn emit_download_event(
+        &self,
+        kind: &str,
+        download: &crate::entities::downloads::Model,
+        actor_type: &str,
+        actor_id: &str,
+        severity: Severity,
+        extra: Value,
+    ) {
+        let media_item_id = download.media_item_id.as_ref().map(|id| id.0);
+        let resource_type = if media_item_id.is_some() {
+            "media_item"
+        } else {
+            "download"
+        };
+        let resource_id = media_item_id.or(Some(download.id.0));
+        let mut metadata = json!({
+            "title": download.title,
+            "download_client": download.download_client,
+            "download_id": download.id.0,
+        });
+        if let (Some(media_id), Some(object)) = (media_item_id, metadata.as_object_mut()) {
+            object.insert("media_item_id".to_owned(), json!(media_id));
+        }
+        if let (Some(extra_object), Some(object)) = (extra.as_object(), metadata.as_object_mut()) {
+            for (key, value) in extra_object {
+                object.insert(key.clone(), value.clone());
+            }
+        }
+        self.emit_activity(
+            kind,
+            actor_type,
+            actor_id,
+            resource_type,
+            resource_id,
+            severity,
+            metadata,
+        );
+    }
+}

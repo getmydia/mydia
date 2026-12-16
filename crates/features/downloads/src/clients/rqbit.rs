@@ -1,0 +1,434 @@
+//! rqbit HTTP adapter (`Mydia.Downloads.Client.Rqbit`).
+
+use async_trait::async_trait;
+use mydia_net::{Method, RawRequest};
+use serde_json::{Value, json};
+
+use super::{AdapterConfig, ClientError, DownloadClient, http};
+use crate::model::{
+    AddOptions, ClientInfo, DownloadState, DownloadStatus, FileProgress, ListOptions, Protocol,
+    RemoveOptions, TorrentInput,
+};
+
+pub struct Rqbit;
+
+const BYTES_PER_MIB: f64 = 1_048_576.0;
+
+fn endpoint(config: &AdapterConfig, path: &str) -> String {
+    format!("{}{path}", config.base_url())
+}
+
+fn authed(config: &AdapterConfig, mut request: RawRequest) -> RawRequest {
+    if let Some(auth) = http::basic_auth(config.username.as_deref(), config.password.as_deref()) {
+        request = request.header("authorization", auth);
+    }
+    request
+}
+
+fn api_error_from(reply: &mydia_net::RawReply) -> ClientError {
+    let body = reply.json();
+    let kind = body
+        .as_ref()
+        .and_then(|b| b.get("error_kind"))
+        .and_then(Value::as_str);
+    let message = body
+        .as_ref()
+        .and_then(|b| b.get("human_readable"))
+        .and_then(Value::as_str)
+        .map_or_else(
+            || format!("rqbit API error (HTTP {})", reply.status),
+            str::to_owned,
+        );
+    if kind == Some("torrent_not_found") || reply.status == 404 {
+        ClientError::not_found(message)
+    } else if kind == Some("unauthorized") || reply.status == 401 {
+        ClientError::authentication_failed(message)
+    } else {
+        ClientError::api_error(message)
+    }
+}
+
+async fn request_json(
+    config: &AdapterConfig,
+    method: Method,
+    path: &str,
+    query: Vec<(String, String)>,
+) -> Result<(u16, Value), ClientError> {
+    let mut request = http::request(method, endpoint(config, path));
+    for (key, value) in query {
+        request = request.query(key, value);
+    }
+    let reply = http::send(authed(config, request)).await?;
+    if !(200..300).contains(&reply.status) {
+        return Err(api_error_from(&reply));
+    }
+    let body = reply.json().unwrap_or(Value::Null);
+    Ok((reply.status, body))
+}
+
+fn parse_state(stats: &Value) -> DownloadState {
+    match stats.get("state").and_then(Value::as_str) {
+        Some("error") => DownloadState::Error,
+        Some("initializing") => DownloadState::Checking,
+        Some("paused") => DownloadState::Paused,
+        Some("live") if stats.get("finished").and_then(Value::as_bool) == Some(true) => {
+            DownloadState::Seeding
+        }
+        Some("live") => DownloadState::Downloading,
+        _ => DownloadState::Unknown,
+    }
+}
+
+fn file_included(file: &Value) -> bool {
+    file.get("included").and_then(Value::as_bool) != Some(false)
+}
+
+fn relative_path(file: &Value) -> Option<String> {
+    if let Some(name) = file.get("name").and_then(Value::as_str)
+        && !name.is_empty()
+    {
+        return Some(name.to_owned());
+    }
+    let parts = file.get("components").and_then(Value::as_array)?;
+    if parts.is_empty() {
+        return None;
+    }
+    Some(
+        parts
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join("/"),
+    )
+}
+
+fn absolute_path(output_folder: &str, file: &Value) -> Option<String> {
+    let relative = relative_path(file)?;
+    if output_folder.is_empty() {
+        Some(relative)
+    } else {
+        Some(format!(
+            "{}/{}",
+            output_folder.trim_end_matches('/'),
+            relative.trim_start_matches('/')
+        ))
+    }
+}
+
+fn speed_bytes(stats: &Value, key: &str) -> i64 {
+    stats
+        .pointer(&format!("/live/{key}/mbps"))
+        .and_then(Value::as_f64)
+        .map_or(0, |mbps| (mbps * BYTES_PER_MIB).round() as i64)
+}
+
+fn build_status(details: &Value, transfer_stats: &Value) -> DownloadStatus {
+    let finished = transfer_stats.get("finished").and_then(Value::as_bool) == Some(true);
+    let total_bytes = transfer_stats.get("total_bytes").and_then(Value::as_i64).unwrap_or(0);
+    let progress_bytes = transfer_stats
+        .get("progress_bytes")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let output_folder = details
+        .get("output_folder")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let progress = if finished {
+        100.0
+    } else if total_bytes > 0 {
+        progress_bytes as f64 / total_bytes as f64 * 100.0
+    } else {
+        0.0
+    };
+    let uploaded = transfer_stats.get("uploaded_bytes").and_then(Value::as_i64).unwrap_or(0);
+    let files = details.get("files").and_then(Value::as_array).map(|files| {
+        let paths: Vec<String> = files
+            .iter()
+            .filter(|file| file_included(file))
+            .filter_map(|file| absolute_path(output_folder, file))
+            .filter(|path| !path.is_empty())
+            .collect();
+        paths
+    });
+    let file_progress = details
+        .get("files")
+        .and_then(Value::as_array)
+        .zip(transfer_stats.get("file_progress").and_then(Value::as_array))
+        .map(|(files, have)| {
+            files
+                .iter()
+                .zip(have.iter())
+                .enumerate()
+                .filter(|(_, (file, _))| file_included(file))
+                .filter_map(|(index, (file, bytes))| {
+                    let path = absolute_path(output_folder, file)?;
+                    Some(FileProgress {
+                        index: index as u32,
+                        path,
+                        length: file.get("length").and_then(Value::as_i64).unwrap_or(0),
+                        have: bytes.as_i64().unwrap_or(0),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|items| !items.is_empty());
+    let eta = transfer_stats
+        .pointer("/live/time_remaining/duration/secs")
+        .and_then(Value::as_i64)
+        .filter(|v| *v >= 0);
+    let mut status = DownloadStatus::new(
+        details
+            .get("info_hash")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        details.get("name").and_then(Value::as_str).unwrap_or("").to_owned(),
+        parse_state(transfer_stats),
+    );
+    status.progress = progress;
+    status.download_speed = speed_bytes(transfer_stats, "download_speed");
+    status.upload_speed = speed_bytes(transfer_stats, "upload_speed");
+    status.downloaded = progress_bytes;
+    status.uploaded = uploaded;
+    status.size = total_bytes;
+    status.eta = eta;
+    status.ratio = if total_bytes > 0 {
+        uploaded as f64 / total_bytes as f64
+    } else {
+        0.0
+    };
+    status.save_path = output_folder.to_owned();
+    status.files = files.filter(|paths| !paths.is_empty());
+    status.file_progress = file_progress;
+    status.uploaded_session_only = true;
+    status.observed_at = Some(chrono::Utc::now());
+    status
+}
+
+fn add_query(opts: &AddOptions, is_url: bool) -> Vec<(String, String)> {
+    let mut query = vec![("is_url".to_owned(), is_url.to_string())];
+    if let Some(output) = &opts.save_path {
+        query.push(("output_folder".to_owned(), output.clone()));
+    }
+    if let Some(files) = &opts.only_files
+        && !files.is_empty()
+    {
+        query.push((
+            "only_files".to_owned(),
+            files
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(","),
+        ));
+    }
+    if let Some(peers) = &opts.initial_peers
+        && !peers.is_empty()
+    {
+        query.push(("initial_peers".to_owned(), peers.join(",")));
+    }
+    query
+}
+
+fn extract_info_hash(body: &Value) -> Option<String> {
+    body.pointer("/details/info_hash")
+        .or_else(|| body.get("info_hash"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+async fn control(
+    config: &AdapterConfig,
+    client_id: &str,
+    action: &str,
+) -> Result<(), ClientError> {
+    let request = http::request(
+        Method::Post,
+        endpoint(config, &format!("/torrents/{client_id}/{action}")),
+    )
+    .raw_body(Vec::new(), None);
+    let reply = http::send(authed(config, request)).await?;
+    if (200..300).contains(&reply.status) {
+        Ok(())
+    } else {
+        Err(api_error_from(&reply))
+    }
+}
+
+#[async_trait]
+impl DownloadClient for Rqbit {
+    fn supported_protocols(&self) -> &'static [Protocol] {
+        &[Protocol::Torrent]
+    }
+
+    async fn test_connection(&self, config: &AdapterConfig) -> Result<ClientInfo, ClientError> {
+        request_json(config, Method::Get, "/torrents", Vec::new()).await?;
+        Ok(ClientInfo::new("rqbit"))
+    }
+
+    async fn add_torrent(
+        &self,
+        config: &AdapterConfig,
+        input: TorrentInput,
+        opts: &AddOptions,
+    ) -> Result<String, ClientError> {
+        let (body, is_url) = match &input {
+            TorrentInput::Magnet(magnet) | TorrentInput::Url(magnet) => {
+                (magnet.clone().into_bytes(), true)
+            }
+            TorrentInput::File(bytes) => (bytes.clone(), false),
+        };
+        let mut request = http::request(Method::Post, endpoint(config, "/torrents"))
+            .raw_body(
+                body,
+                Some(if is_url {
+                    "text/plain"
+                } else {
+                    "application/x-bittorrent"
+                }),
+            );
+        for (key, value) in add_query(opts, is_url) {
+            request = request.query(key, value);
+        }
+        let reply = http::send(authed(config, request)).await?;
+        if !(200..300).contains(&reply.status) {
+            return Err(api_error_from(&reply));
+        }
+        let response = reply.json().unwrap_or(Value::Null);
+        let hash = extract_info_hash(&response)
+            .ok_or_else(|| ClientError::parse_error("rqbit add response missing info_hash"))?;
+        if let Some(only_files) = &opts.only_files
+            && !only_files.is_empty()
+            && let Some(files) = response
+                .pointer("/details/files")
+                .and_then(Value::as_array)
+        {
+            let reported: Vec<u32> = files
+                .iter()
+                .enumerate()
+                .filter(|(_, file)| file_included(file))
+                .map(|(index, _)| index as u32)
+                .collect();
+            let mut wanted = only_files.clone();
+            wanted.sort_unstable();
+            if reported != wanted {
+                let _ = self.set_file_selection(config, &hash, &wanted).await;
+            }
+        }
+        if opts.paused {
+            let _ = self.pause_torrent(config, &hash).await;
+        }
+        Ok(hash)
+    }
+
+    async fn get_status(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<DownloadStatus, ClientError> {
+        let (_, details) = request_json(
+            config,
+            Method::Get,
+            &format!("/torrents/{client_id}"),
+            Vec::new(),
+        )
+        .await?;
+        let (_, stats) = request_json(
+            config,
+            Method::Get,
+            &format!("/torrents/{client_id}/stats/v1"),
+            Vec::new(),
+        )
+        .await?;
+        Ok(build_status(&details, &stats))
+    }
+
+    async fn list_torrents(
+        &self,
+        config: &AdapterConfig,
+        opts: &ListOptions,
+    ) -> Result<Vec<DownloadStatus>, ClientError> {
+        let (_, body) = request_json(
+            config,
+            Method::Get,
+            "/torrents",
+            vec![("with_stats".to_owned(), "true".to_owned())],
+        )
+        .await?;
+        let torrents = body
+            .get("torrents")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let statuses: Vec<_> = torrents
+            .iter()
+            .map(|torrent| {
+                build_status(
+                    torrent,
+                    torrent.get("stats").unwrap_or(&Value::Null),
+                )
+            })
+            .collect();
+        Ok(super::helpers::filter_statuses(
+            statuses,
+            opts.filter.as_deref(),
+        ))
+    }
+
+    async fn remove_torrent(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+        opts: RemoveOptions,
+    ) -> Result<(), ClientError> {
+        let action = if opts.delete_files { "delete" } else { "forget" };
+        control(config, client_id, action).await
+    }
+
+    async fn pause_torrent(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<(), ClientError> {
+        control(config, client_id, "pause").await
+    }
+
+    async fn resume_torrent(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<(), ClientError> {
+        control(config, client_id, "start").await
+    }
+
+    async fn list_files(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+    ) -> Result<Vec<String>, ClientError> {
+        Ok(self
+            .get_status(config, client_id)
+            .await?
+            .files
+            .unwrap_or_default())
+    }
+
+    async fn set_file_selection(
+        &self,
+        config: &AdapterConfig,
+        client_id: &str,
+        indexes: &[u32],
+    ) -> Result<(), ClientError> {
+        let request = RawRequest::post_json(
+            endpoint(config, &format!("/torrents/{client_id}/update_only_files")),
+            json!({ "only_files": indexes }),
+            http::TIMEOUT,
+        );
+        let reply = http::send(authed(config, request)).await?;
+        if (200..300).contains(&reply.status) {
+            Ok(())
+        } else {
+            Err(api_error_from(&reply))
+        }
+    }
+}

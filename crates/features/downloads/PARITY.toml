@@ -6,227 +6,444 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:built_in_torrent.api_port"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.download_limit_kib"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.download_path"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.enabled"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.listen_port"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.min_free_space_gb"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.priority"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.seed_goal_action"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.seed_ratio"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
+notes = "SIMPLIFIED: SettingDef registered and default/env tested; represented as String because SettingKind has no Float, and the managed built-in rqbit client is not ported."
 
 [[entry]]
 id = "config:built_in_torrent.seed_time"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.state_path"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.through_vpn"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:built_in_torrent.upload_limit_kib"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:download_clients.api_key"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.category"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.connection_settings"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.download_directory"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.enabled"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.external_torrents"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.host"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.name"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.password"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.port"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.priority"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.type"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.url_base"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.use_ssl"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.username"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:download_clients.web_ui_url"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
+notes = "Read through client config CRUD/DB and the DOWNLOAD_CLIENT_<N>_* runtime loader; YAML download_clients list parsing is not ported."
 
 [[entry]]
 id = "config:downloads.audio_language"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:downloads.auto_reject_limit"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
+notes = "SettingDef registered and default/env tested; the auto-reject cap in DownloadMonitor is not enforced (depends on search failure history not ported)."
 
 [[entry]]
 id = "config:downloads.min_seeders"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:downloads.monitor_interval_minutes"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:downloads.release_blacklist_default_ttl_days"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+    "mydia-downloads::service::release_blacklist_crud_cleanup_and_lookup",
+]
 
 [[entry]]
 id = "config:downloads.subtitle_language"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::settings::tests::defaults_and_env_match_elixir",
+]
 
 [[entry]]
 id = "config:path_mappings.local_prefix"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
+    "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+]
+notes = "Loaded from PATH_MAPPING_<N>_* env declarations and DB rows; YAML path_mappings list parsing is not ported."
 
 [[entry]]
 id = "config:path_mappings.remote_prefix"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
+    "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+]
+notes = "Loaded from PATH_MAPPING_<N>_* env declarations and DB rows; YAML path_mappings list parsing is not ported."
 
 [[entry]]
 id = "cron:*/2 * * * * Mydia.Jobs.DownloadMonitor"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::jobs::tests::cron_and_worker_defs_match_elixir",
+]
 
 [[entry]]
 id = "cron:30 5 * * * Mydia.Jobs.BlacklistCleanup"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::jobs::tests::cron_and_worker_defs_match_elixir",
+]
 
 [[entry]]
 id = "integration:download_client:blackhole"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::adapters::blackhole_adapter_writes_and_lists_files",
+]
 
 [[entry]]
 id = "integration:download_client:debrid"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+]
+notes = "SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.all_debrid"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+]
+notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.premiumize"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+]
+notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.real_debrid"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+]
+notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:debrid.tor_box"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::adapters::debrid_adapter_supports_all_four_providers",
+]
+notes = "Provider API calls ported and tested; SIMPLIFIED(debrid): credential checks, magnet/file submission, polling/status synthesis and removal are ported for all four providers; the local CDN fetcher/streaming, debrid_urls persistence, provider-ready to local-download transition, rate limiter and seeding policy are not ported."
 
 [[entry]]
 id = "integration:download_client:nzbget"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::adapters::nzbget_adapter_uses_json_rpc",
+]
 
 [[entry]]
 id = "integration:download_client:qbittorrent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::adapters::qbittorrent_adapter_logs_in_and_parses_torrents",
+]
 
 [[entry]]
 id = "integration:download_client:rqbit"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::adapters::rqbit_adapter_uses_info_hash_and_mbps_stats",
+]
 
 [[entry]]
 id = "integration:download_client:rtorrent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::adapters::rtorrent_adapter_speaks_xml_rpc",
+]
 
 [[entry]]
 id = "integration:download_client:sabnzbd"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::adapters::sabnzbd_adapter_reads_queue_and_controls_jobs",
+]
 
 [[entry]]
 id = "integration:download_client:transmission"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::adapters::transmission_adapter_handles_session_and_rpc",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.BlacklistCleanup"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::service::blacklist_cleanup_job_deletes_only_expired_rows",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.DownloadMonitor"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
+    "mydia-downloads::monitor::download_monitor_does_not_mark_missing_when_client_unreachable",
+    "mydia-downloads::monitor::download_monitor_flags_stuck_download_and_enqueues_retry",
+    "mydia-downloads::monitor::download_monitor_soft_stalls_then_rejects_escalated_download",
+    "mydia-downloads::monitor::download_monitor_removes_imported_download_when_remove_completed",
+]
+notes = "Core poll implemented and tested: completion/failure/missing/stale grabs/stuck imports/soft+escalated stall rejection/client-removal follow-up/fast-followup enqueue. Not ported: pre-completion content check and auto-reject cap, rqbit early import, untracked/client adoption scan, built-in seeding/disk-space/VPN policies, and some metadata healing."
 
 [[entry]]
 id = "job:Mydia.Jobs.PathMappingSuggestionBackfill"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::service::path_mapping_suggestions_and_backfill_job",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.RemoveClientTorrent"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.RemoveDownload"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
+]
 
 [[entry]]
 id = "page:/admin/clients"
@@ -246,37 +463,61 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/v1/downloads/clients"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+]
 
 [[entry]]
 id = "route:GET /api/v1/downloads/clients/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+]
 
 [[entry]]
 id = "route:POST /api/v1/downloads/clients/:id/test"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+]
 
 [[entry]]
 id = "route:POST /api/v1/downloads/clients/refresh"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::downloads_api::client_routes_legacy_shape_and_gating",
+]
 
 [[entry]]
 id = "table:download_client_configs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::service::client_config_crud_validates_and_round_trips",
+    "mydia-downloads::service::runtime_download_clients_come_from_env_and_are_read_only",
+]
 
 [[entry]]
 id = "table:downloads"
-status = "ported"
+status = "verified"
 evidence = [
-    "mydia-downloads::activity::active_downloads_exclude_completed_and_failed",
-    "mydia-downloads::activity::in_flight_excludes_imported_removed_and_failed_without_retry",
+    "mydia-downloads::monitor::download_monitor_handles_completion_failure_missing_and_stale_grabs",
+    "mydia-downloads::service::retry_import_enqueues_media_import_and_clears_failure_fields",
+    "mydia-downloads::monitor::remove_download_and_remove_client_torrent_jobs",
 ]
-notes = "Read only, by the DownloadActivity hook the library listing uses for the Downloading status. Download clients and monitoring write it in Phase 4."
+notes = "Writes now covered by the monitor, queue retry/import and async removal; monitor feature gaps are tracked under job:Mydia.Jobs.DownloadMonitor."
 
 [[entry]]
 id = "table:path_mapping_configs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::service::path_mapping_crud_validates_and_rewrites_longest_prefix",
+    "mydia-downloads::service::runtime_path_mappings_come_from_env_and_shadow_in_db",
+]
 
 [[entry]]
 id = "table:release_blacklist"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-downloads::service::release_blacklist_crud_cleanup_and_lookup",
+]
