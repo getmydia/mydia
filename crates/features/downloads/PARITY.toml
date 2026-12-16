@@ -266,7 +266,12 @@ status = "todo"
 
 [[entry]]
 id = "table:downloads"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-downloads::activity::active_downloads_exclude_completed_and_failed",
+    "mydia-downloads::activity::in_flight_excludes_imported_removed_and_failed_without_retry",
+]
+notes = "Read only, by the DownloadActivity hook the library listing uses for the Downloading status. Download clients and monitoring write it in Phase 4."
 
 [[entry]]
 id = "table:path_mapping_configs"

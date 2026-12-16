@@ -1,15 +1,19 @@
 //! Backend-specific SQL fragments. Slices never write backend-specific SQL;
 //! they call these helpers with the [`Backend`] of their [`crate::Db`].
 
-use sea_orm::Value;
 use sea_orm::sea_query::{Expr, SimpleExpr};
+use sea_orm::{ConnectionTrait, DbBackend, DbErr, Value};
 
 use crate::Backend;
 
 /// The text at `path` inside the JSON in `column`, or `NULL` when absent.
 ///
 /// - SQLite: `json_extract(column, '$.a.b')` (JSON TEXT columns).
-/// - Postgres: `(column #>> '{a,b}')` (`json`/`jsonb` columns).
+/// - Postgres: `(column::jsonb #>> '{a,b}')`. The cast accepts `text`,
+///   `json` and `jsonb` columns alike: Elixir stores `map` fields such as
+///   `media_items.metadata` as JSON text in a `text` column (its
+///   `json_date_between/4` casts the same way). Text that is not JSON
+///   makes the statement fail, as it does in Elixir.
 ///
 /// The path is rendered as an escaped SQL literal, not bound, so an
 /// expression index on the same call can be used by the planner. Keys that
@@ -20,9 +24,74 @@ use crate::Backend;
 pub fn json_text(backend: Backend, column: impl Into<SimpleExpr>, path: &[&str]) -> SimpleExpr {
     let (template, path) = match backend {
         Backend::Sqlite => ("json_extract(?, ?)", sqlite_path(path)),
-        Backend::Postgres => ("($1 #>> $2)", postgres_path(path)),
+        Backend::Postgres => ("($1::jsonb #>> $2)", postgres_path(path)),
     };
     Expr::cust_with_exprs(template, [column.into(), Expr::Constant(Value::from(path))])
+}
+
+/// Serializes inserts into `table` with other callers of this function for
+/// the rest of the current transaction, so a "count, then insert if none"
+/// check cannot race. Call it first thing inside [`crate::Db::write_txn`].
+///
+/// - SQLite: nothing to do. `write_txn` opens with `BEGIN IMMEDIATE`, which
+///   already holds the database write lock until commit.
+/// - Postgres: `LOCK TABLE "table" IN SHARE ROW EXCLUSIVE MODE`. The mode
+///   conflicts with itself and with every row write (`ROW EXCLUSIVE`), but not
+///   with plain reads, so a second caller waits for the first to commit and
+///   then sees its rows. A count inside the transaction alone would not
+///   serialize two inserters under `READ COMMITTED`.
+pub async fn lock_table_for_insert<C: ConnectionTrait>(conn: &C, table: &str) -> Result<(), DbErr> {
+    match conn.get_database_backend() {
+        DbBackend::Postgres => {
+            let sql = format!(
+                "LOCK TABLE \"{}\" IN SHARE ROW EXCLUSIVE MODE",
+                table.replace('"', "\"\"")
+            );
+            conn.execute_unprepared(&sql).await.map(|_| ())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The size in bytes of the database `db` is connected to.
+///
+/// - SQLite: the size of the main database file, found through
+///   `pragma_database_list` (Elixir's status page stats the Repo's
+///   `:database` path); 0 when the file is missing or in memory. The WAL
+///   file is not counted.
+/// - Postgres: `pg_database_size(current_database())`.
+pub async fn database_size(db: &crate::Db) -> Result<u64, DbErr> {
+    let conn = db.conn();
+    let backend = conn.get_database_backend();
+    match db.backend() {
+        Backend::Sqlite => {
+            let row = conn
+                .query_one_raw(sea_orm::Statement::from_string(
+                    backend,
+                    "SELECT file FROM pragma_database_list WHERE name = 'main'",
+                ))
+                .await?;
+            let file: Option<String> = match row {
+                Some(row) => row.try_get_by_index(0)?,
+                None => None,
+            };
+            let Some(file) = file.filter(|f| !f.is_empty()) else {
+                return Ok(0);
+            };
+            Ok(tokio::fs::metadata(file).await.map_or(0, |m| m.len()))
+        }
+        Backend::Postgres => {
+            let row = conn
+                .query_one_raw(sea_orm::Statement::from_string(
+                    backend,
+                    "SELECT pg_database_size(current_database())",
+                ))
+                .await?
+                .ok_or_else(|| DbErr::RecordNotFound("pg_database_size".to_owned()))?;
+            let size: i64 = row.try_get_by_index(0)?;
+            Ok(u64::try_from(size).unwrap_or(0))
+        }
+    }
 }
 
 fn is_plain(key: &str) -> bool {

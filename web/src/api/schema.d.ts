@@ -4,6 +4,384 @@
  */
 
 export interface paths {
+    "/api/v1/accounts/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user's API keys, newest first. */
+        get: operations["accounts_list_api_keys"];
+        put?: never;
+        /** Creates a Library API key for the signed-in admin. */
+        post: operations["accounts_create_api_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/api-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes one of the caller's keys. */
+        delete: operations["accounts_delete_api_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/api-keys/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes one of the caller's keys; it stays listed as revoked. */
+        post: operations["accounts_revoke_api_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Setup state, sign-in methods and locales. Public. */
+        get: operations["accounts_bootstrap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user. */
+        get: operations["accounts_get_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Updates the signed-in user's display name and avatar URL. */
+        patch: operations["accounts_update_me"];
+        trace?: never;
+    };
+    "/api/v1/accounts/me/calendar-feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the signed-in user has a calendar feed URL. */
+        get: operations["accounts_feed_status"];
+        put?: never;
+        /** Issues a new calendar feed URL, revoking any previous one. */
+        post: operations["accounts_feed_rotate"];
+        /** Revokes the signed-in user's calendar feed URL. */
+        delete: operations["accounts_feed_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Changes the signed-in user's password. */
+        post: operations["accounts_change_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Merges a delta into the signed-in user's preferences; returns the merged
+         *     map over the defaults.
+         */
+        patch: operations["accounts_update_preferences"];
+        trace?: never;
+    };
+    "/api/v1/accounts/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signs in with a password. Sets `mydia_session`, or, when the account has
+         *     a second factor, the short `mydia_pending_2fa` cookie.
+         */
+        post: operations["accounts_create_session"];
+        /** Signs out: expires both cookies. */
+        delete: operations["accounts_delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/session/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Completes a pending sign-in with a TOTP or recovery code. */
+        post: operations["accounts_second_factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Creates the first account (always an admin) and signs it in. Refused
+         *     once any user exists, or when local sign-in is disabled.
+         */
+        post: operations["accounts_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists users with their restrictions. */
+        get: operations["accounts_list_users"];
+        put?: never;
+        /** Creates a local account. */
+        post: operations["accounts_create_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a user. The caller's own account and the last admin are refused. */
+        delete: operations["accounts_delete_user"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/users/{id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sets a new password on a user who has one. */
+        post: operations["accounts_reset_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/users/{id}/reset-2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clears a user's TOTP, recovery codes and passkeys. */
+        post: operations["accounts_reset_second_factors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/users/{id}/restrictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets a user's content restrictions. Admins cannot be restricted. */
+        put: operations["accounts_set_restrictions"];
+        post?: never;
+        /** Removes a user's content restrictions. */
+        delete: operations["accounts_clear_restrictions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/users/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes a user's role. Demoting the last admin is refused. */
+        patch: operations["accounts_set_role"];
+        trace?: never;
+    };
+    "/api/v1/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every registered setting that has a value, with its source, sorted by key. */
+        get: operations["settings_legacy_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not implemented, as in Elixir. */
+        post: operations["settings_legacy_test_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One setting by dotted key. Always 200; an unknown key has no value. */
+        get: operations["settings_legacy_show"];
+        /** Creates or updates the stored row of a registered key and reloads. */
+        put: operations["settings_legacy_update"];
+        post?: never;
+        /**
+         * Removes the stored row of a registered key; the response carries the
+         *     value after the reload (Elixir sent the value from before it).
+         */
+        delete: operations["settings_legacy_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live events from the in-process bus, filtered by topic and audience. */
+        get: operations["http_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -12,7 +390,230 @@ export interface paths {
             cookie?: never;
         };
         /** Liveness probe. */
-        get: operations["health"];
+        get: operations["http_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Episodes and movies dated from `from` through `to` that the caller may
+         *     see, by date, title, season and episode.
+         */
+        get: operations["library_list_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/calendar/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monitored entries that aired in the last 30 days and are still missing,
+         *     oldest first (at most 200). Empty for callers who may not edit media.
+         */
+        get: operations["library_list_calendar_missing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Movies and TV shows the caller may see (sidebar counts). */
+        get: operations["library_get_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/episodes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Monitors or unmonitors one episode. */
+        patch: operations["library_update_episode"];
+        trace?: never;
+    };
+    "/api/v1/library/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The home page's library widgets: recently added rails, stats and the
+         *     episode lists.
+         */
+        get: operations["library_get_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of movies or TV shows the caller may see, with availability,
+         *     resolutions, size and episode counts, plus figures over every match.
+         */
+        get: operations["library_list_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/batch/monitored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Monitors or unmonitors several items; ones the caller may not see are
+         *     skipped.
+         */
+        post: operations["library_set_items_monitored"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A movie or show with its metadata, files and (shows) seasons. */
+        get: operations["library_get_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Changes an item's monitoring or category in one write; returns the item. */
+        patch: operations["library_update_item"];
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/category/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hands the category back to automatic classification; returns the item. */
+        post: operations["library_reset_item_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/episode-monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rewrites every episode's monitoring from a preset (TV shows). */
+        post: operations["library_apply_episode_monitoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/items/{id}/seasons/{season}/monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Monitors or unmonitors every episode of a season. */
+        post: operations["library_set_season_monitoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A media item with its episodes, in Elixir's shape. Items the caller may
+         *     not see are not found.
+         */
+        get: operations["library_get_legacy_media"];
         put?: never;
         post?: never;
         delete?: never;
@@ -29,7 +630,185 @@ export interface paths {
             cookie?: never;
         };
         /** The merged `OpenAPI` document. */
-        get: operations["openapi_doc"];
+        get: operations["http_openapi_doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Registered settings by category (headings sorted, as Elixir's map of
+         *     them renders; rows in registration order), and the invalid stored rows.
+         */
+        get: operations["settings_get_general"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/general/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stores a setting and reloads the configuration. A value equal to the
+         *     current one changes nothing. Keys set by an environment variable (except
+         *     crash reporting, where the stored value wins) and read-only keys are 422.
+         */
+        put: operations["settings_update_general"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/invalid/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a stored row that the invalid list shows. */
+        delete: operations["settings_delete_invalid_row"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/library-paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Enabled stored library paths (monitored first, then by path), then the
+         *     ones the environment or YAML declares that no row has (`read_only`).
+         */
+        get: operations["settings_list_library_paths"];
+        put?: never;
+        /**
+         * Creates a library path. The directory must exist and be readable (an
+         *     `s3://<backend>/<prefix>` path must name a storage backend). A requested
+         *     default moves the flag from the library that has it.
+         */
+        post: operations["settings_create_library_path"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/library-paths/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stored libraries as a filter offers them: id, label and type only. */
+        get: operations["settings_library_path_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/library-paths/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a stored library path with its media files; media items keep
+         *     their records without a library.
+         */
+        delete: operations["settings_delete_library_path"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes a stored library path; absent fields stay. A new path must
+         *     already hold the library's files. Environment-declared paths are 422.
+         */
+        patch: operations["settings_update_library_path"];
+        trace?: never;
+    };
+    "/api/v1/settings/library-paths/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes the library the default download target for `kind`, clearing the
+         *     flag from the library that had it.
+         */
+        post: operations["settings_set_default_library_path"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page (50) of the activity feed the caller may read, newest first. */
+        get: operations["system_list_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The database, process and configuration figures of the status page. */
+        get: operations["system_get_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -42,10 +821,910 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Feed filter chips (`@chips`). `all` clears the filter and `errors`
+         *     filters on severity; the rest are categories.
+         * @enum {string}
+         */
+        ActivityCategory: "all" | "media" | "downloads" | "requests" | "search" | "system" | "playback" | "plugin" | "errors";
+        /**
+         * @description Feed date presets (`ActivityLive.DateFilter`).
+         * @enum {string}
+         */
+        ActivityDatePreset: "today" | "yesterday" | "week" | "month" | "all";
+        /** @description One feed page. */
+        ActivityPage: {
+            /**
+             * @description The filter chips this viewer may use (`filter_chips/1`): every one,
+             *     or for guests `all`, `media` and `playback`.
+             */
+            categories: components["schemas"]["ActivityCategory"][];
+            /** @description Whether another page follows. */
+            has_more: boolean;
+            /** @description Newest first, at most 50. */
+            items: components["schemas"]["ActivityView"][];
+        };
+        /**
+         * @description One stored activity entry. The SPA renders the title and icon from
+         *     `type` with the Elixir presentation table.
+         */
+        ActivityView: {
+            actor_id?: string | null;
+            /**
+             * @description Who acted, as the feed shows it (`format_actor/1`): `User`,
+             *     `System`, or the job's name. English msgids for known names.
+             */
+            actor_label: string;
+            /** @description `user`, `system` or `job`. */
+            actor_type?: string | null;
+            category: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            metadata: Record<string, never>;
+            /** Format: uuid */
+            resource_id?: string | null;
+            resource_type?: string | null;
+            /** @description `info`, `warning` or `error`. */
+            severity: string;
+            type: string;
+        };
+        /** @description One row of the admin user list. */
+        AdminUser: {
+            auth_type: components["schemas"]["AuthType"];
+            display_name?: string | null;
+            email?: string | null;
+            has_totp: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: date-time */
+            last_login_at?: string | null;
+            /** Format: int64 */
+            passkey_count: number;
+            restrictions: components["schemas"]["RestrictionsBody"];
+            role: components["schemas"]["Role"];
+            username?: string | null;
+        };
+        ApiKey: {
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** @description `mydia_ak_` and the first 8 characters of the key. */
+            key_prefix?: string | null;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            name: string;
+            permissions: string[];
+            scope: components["schemas"]["ScopeBody"];
+            state: components["schemas"]["StateBody"];
+        };
+        /**
+         * @description How an account signs in (Elixir `OidcIdentity.auth_method/1`).
+         * @enum {string}
+         */
+        AuthType: "local" | "oidc" | "both";
+        /** @description What the SPA needs before anyone signs in. */
+        Bootstrap: {
+            default_locale: string;
+            local_enabled: boolean;
+            locales: string[];
+            /** @description No user exists yet: first-time setup is open. */
+            needs_setup: boolean;
+            oidc_enabled: boolean;
+        };
+        CodeRequest: {
+            /** @description A six-digit TOTP code or a recovery code (`xxxxx-xxxxx`). */
+            code: string;
+        };
+        CreateKeyRequest: {
+            /**
+             * Format: int32
+             * @description `null` (never), 30, 90 or 365.
+             */
+            expires_in_days?: number | null;
+            /** @description 1 to 100 characters. */
+            name: string;
+        };
+        CreateUserRequest: {
+            display_name?: string | null;
+            email: string;
+            /** @description Required in `manual` mode. */
+            password?: string | null;
+            /** @description Required in `manual` mode; must equal `password`. */
+            password_confirmation?: string | null;
+            password_mode: components["schemas"]["PasswordModeBody"];
+            role: components["schemas"]["Role"];
+            username: string;
+        };
+        CreateUserResponse: {
+            /** @description Only in `auto` mode: shown once. */
+            generated_password?: string | null;
+            user: components["schemas"]["AdminUser"];
+        };
+        CreatedKey: {
+            key: components["schemas"]["ApiKey"];
+            /** @description The secret, shown once. */
+            plain_key: string;
+        };
+        /**
+         * @description The media kind a library is the default download target for.
+         * @enum {string}
+         */
+        DefaultKind: "movies" | "series";
+        /** @description The kernel error shape, `{"error": {"code", "message"}}`. */
+        ErrorBody: {
+            error: components["schemas"]["ErrorDetail"];
+        };
+        ErrorDetail: {
+            code: string;
+            message: string;
+        };
+        FeedStatus: {
+            enabled: boolean;
+        };
+        FeedUrl: {
+            /** @description The feed URL, shown once. */
+            url: string;
+        };
+        /** @description The general settings page. */
+        GeneralSettings: {
+            categories: components["schemas"]["SettingsCategory"][];
+            /** @description Stored rows of registered settings that cannot be used. */
+            invalid: components["schemas"]["InvalidSetting"][];
+        };
         /** @description Liveness probe response. */
         Health: {
             status: string;
             version: string;
+        };
+        InvalidSetting: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            reason: string;
+        };
+        KeyList: {
+            /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
+            env_library_key: boolean;
+            keys: components["schemas"]["ApiKey"][];
+        };
+        /** @description `PUT /api/v1/config/{key}` body. */
+        LegacyUpdateRequest: {
+            description?: string | null;
+            value: string;
+        };
+        /**
+         * @description A row's availability. `monitored` is whether anything is chasing it,
+         *     which for a show also needs a monitored episode (see [`for_series`]).
+         */
+        LibraryAvailability: {
+            monitored: boolean;
+            state: components["schemas"]["LibraryStatus"];
+        };
+        LibraryBatchMonitoredBody: {
+            ids: string[];
+            monitored: boolean;
+        };
+        /**
+         * @description One calendar entry (Elixir `Media.Structs.CalendarEntry`, without the
+         *     player's `files`). Image fields are paths, not URLs.
+         */
+        LibraryCalendarEntry: {
+            /** Format: date */
+            air_date: string;
+            backdrop_path?: string | null;
+            /**
+             * Format: int32
+             * @description `null` for movies.
+             */
+            episode_number?: number | null;
+            /** @description A download is in flight. */
+            has_downloads: boolean;
+            /** @description A version file exists. */
+            has_files: boolean;
+            /**
+             * Format: uuid
+             * @description The episode's id, or the movie's.
+             */
+            id: string;
+            /** Format: uuid */
+            media_item_id: string;
+            /** @description The show's or movie's title. */
+            media_item_title: string;
+            media_item_type: components["schemas"]["LibraryMediaKind"];
+            /**
+             * @description For an episode, both the episode and its show are monitored; for a
+             *     movie, the movie is.
+             */
+            monitored: boolean;
+            /** @description The show's or movie's effective poster. */
+            poster_path?: string | null;
+            /**
+             * Format: int32
+             * @description `null` for movies.
+             */
+            season_number?: number | null;
+            status: components["schemas"]["LibraryCalendarStatus"];
+            /** @description The episode's still; `null` for movies. */
+            still_path?: string | null;
+            /** @description The episode's title, or the movie's. */
+            title?: string | null;
+            type: components["schemas"]["LibraryCalendarEntryType"];
+        };
+        /**
+         * @description An entry's `type`: an episode or a movie.
+         * @enum {string}
+         */
+        LibraryCalendarEntryType: "episode" | "movie";
+        /**
+         * @description Which kind of entry to list (`:type` option).
+         * @enum {string}
+         */
+        LibraryCalendarKind: "all" | "movie" | "tv_show";
+        /**
+         * @description `Calendar.list_missing/2`: at most 200 entries and how many
+         *     qualified.
+         */
+        LibraryCalendarMissing: {
+            entries: components["schemas"]["LibraryCalendarEntry"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /**
+         * @description An entry's status, against the viewer's today.
+         * @enum {string}
+         */
+        LibraryCalendarStatus: "downloaded" | "upcoming" | "downloading" | "missing";
+        LibraryCastMember: {
+            character?: string | null;
+            name: string;
+            profile_path?: string | null;
+            /** Format: int64 */
+            tmdb_person_id?: number | null;
+        };
+        /** @description Movie and show counts a principal can see. */
+        LibraryCounts: {
+            /** Format: int64 */
+            movies: number;
+            /** Format: int64 */
+            tv_shows: number;
+        };
+        LibraryCrewMember: {
+            job: string;
+            name: string;
+        };
+        LibraryEpisode: {
+            /** Format: date */
+            air_date?: string | null;
+            /** Format: int32 */
+            episode_number: number;
+            files: components["schemas"]["LibraryMediaFile"][];
+            /** Format: uuid */
+            id: string;
+            monitored: boolean;
+            overview?: string | null;
+            /** Format: int32 */
+            season_number: number;
+            /** @description `downloaded`, `tba`, `upcoming`, `downloading` or `missing`. */
+            status: components["schemas"]["LibraryStatus"];
+            still_path?: string | null;
+            title?: string | null;
+        };
+        /**
+         * @description A show's x/y episode count: of the expected episodes (aired, or already
+         *     on disk) in the status scope, how many have a file.
+         */
+        LibraryEpisodeCount: {
+            /** Format: int64 */
+            downloaded: number;
+            /** Format: int64 */
+            expected: number;
+        };
+        /** @description The home page's library widgets. */
+        LibraryHome: {
+            /**
+             * @description Episodes of monitored shows that aired from 7 days ago through
+             *     today, earliest first, at most 10.
+             */
+            episodes_recent: components["schemas"]["LibraryCalendarEntry"][];
+            /**
+             * @description Episodes of monitored shows airing from today through 7 days ahead,
+             *     earliest first, at most 10.
+             */
+            episodes_upcoming: components["schemas"]["LibraryCalendarEntry"][];
+            /**
+             * @description Movies and shows whose content arrived in the last 30 days, newest
+             *     first, at most 20.
+             */
+            recently_added: components["schemas"]["LibraryRecentlyAdded"][];
+            /** @description The same, movies only. */
+            recently_added_movies: components["schemas"]["LibraryRecentlyAdded"][];
+            /** @description The same, TV shows only. */
+            recently_added_tv: components["schemas"]["LibraryRecentlyAdded"][];
+            stats: components["schemas"]["LibraryHomeStats"];
+        };
+        /** @description The stats tiles' counts (`Media.Stats`). */
+        LibraryHomeStats: {
+            /**
+             * Format: int64
+             * @description Episodes with a version file linked through `media_file_episodes`.
+             */
+            downloaded_episodes: number;
+            /** Format: int64 */
+            movies: number;
+            /**
+             * Format: int64
+             * @description Movies whose record was created in the last 7 days.
+             */
+            movies_added_7d: number;
+            /** Format: int64 */
+            tv_shows: number;
+            /** Format: int64 */
+            tv_shows_added_7d: number;
+        };
+        /** @description Item fields to change; absent ones stay. */
+        LibraryItemPatch: {
+            /**
+             * @description One of `movie`, `anime_movie`, `cartoon_movie`, `tv_show`,
+             *     `anime_series`, `cartoon_series`; marks the category as set by hand.
+             */
+            category?: string | null;
+            /** @description With `category`: lock it against automatic reclassification. Default `true`. */
+            category_override?: boolean | null;
+            monitor_new_seasons?: null | components["schemas"]["LibraryNewSeasons"];
+            monitored?: boolean | null;
+        };
+        LibraryLatestEpisode: {
+            /** Format: int32 */
+            episode_number: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            season_number: number;
+            title?: string | null;
+        };
+        /**
+         * @description A media item with what its detail page shows. Image fields are paths
+         *     (TMDB paths or full URLs); the client builds the URLs.
+         */
+        LibraryMediaDetail: {
+            /** @description The listing's availability rules. */
+            availability: components["schemas"]["LibraryAvailability"];
+            backdrop_path?: string | null;
+            /** @description The first six cast members. */
+            cast: components["schemas"]["LibraryCastMember"][];
+            category?: string | null;
+            /**
+             * @description Whether the category was set by hand (automatic reclassification
+             *     leaves it alone).
+             */
+            category_override: boolean;
+            content_rating?: string | null;
+            /** @description Up to six directors, writers and producers, without duplicates. */
+            crew: components["schemas"]["LibraryCrewMember"][];
+            /** @description The item's own files (not its episodes'), trashed ones left out. */
+            files: components["schemas"]["LibraryMediaFile"][];
+            /** Format: date */
+            first_air_date?: string | null;
+            /** @description Genre names (`metadata.genres` holds strings or `{name}` objects). */
+            genres: string[];
+            /** Format: uuid */
+            id: string;
+            /** @description The item's `imdb_id`, else `metadata.imdb_id`. */
+            imdb_id?: string | null;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /**
+             * @description `all` or `none`: whether seasons that do not exist yet arrive
+             *     monitored (TV shows).
+             */
+            monitor_new_seasons?: string | null;
+            monitored: boolean;
+            original_title?: string | null;
+            overview?: string | null;
+            /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
+            poster_path?: string | null;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            /** Format: date */
+            release_date?: string | null;
+            /**
+             * Format: int64
+             * @description Minutes.
+             */
+            runtime?: number | null;
+            /** @description TV shows: seasons, newest first. Empty for movies. */
+            seasons: components["schemas"]["LibrarySeason"][];
+            /** @description The provider's status string (`Returning Series`, `Released`, ...). */
+            status?: string | null;
+            title: string;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            type: components["schemas"]["LibraryMediaKind"];
+            /** Format: date-time */
+            updated_at: string;
+            /** @description `YouTube` videos with a key. */
+            videos: components["schemas"]["LibraryVideo"][];
+            /** Format: double */
+            vote_average?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description A media file that is not in the trash. */
+        LibraryMediaFile: {
+            audio_codec?: string | null;
+            codec?: string | null;
+            /** @description Set on extras (trailers, featurettes); `null` on versions. */
+            extra_kind?: string | null;
+            hdr_format?: string | null;
+            /** Format: uuid */
+            id: string;
+            path?: string | null;
+            relative_path?: string | null;
+            resolution?: string | null;
+            /** Format: int64 */
+            size?: number | null;
+        };
+        /**
+         * @description `movie` or `tv_show`.
+         * @enum {string}
+         */
+        LibraryMediaKind: "movie" | "tv_show";
+        LibraryMonitoredBody: {
+            monitored: boolean;
+        };
+        /**
+         * @description Elixir `Monitoring.@monitoring_presets`. Every preset but `none` leaves
+         *     season 0 (specials) unmonitored.
+         * @enum {string}
+         */
+        LibraryMonitoringPreset: "all" | "missing" | "existing" | "future" | "none";
+        /**
+         * @description Whether seasons that do not exist yet arrive monitored
+         *     (`media_items.monitor_new_seasons`).
+         * @enum {string}
+         */
+        LibraryNewSeasons: "all" | "none";
+        /** @description A library path as the admin page and library listings show it. */
+        LibraryPath: {
+            auto_import: boolean;
+            auto_organize: boolean;
+            auto_rename: boolean;
+            category_paths: {
+                [key: string]: string;
+            };
+            default_for_movies: boolean;
+            default_for_series: boolean;
+            /** @description `name`, else the path's last segment (`LibraryPath.display_name/1`). */
+            display_name: string;
+            /** @description Elixir synced this row from the environment at startup. */
+            from_env: boolean;
+            /**
+             * @description A UUID, or `runtime::library_path::<path>` for one the environment or
+             *     YAML declares.
+             */
+            id: string;
+            /** Format: date-time */
+            inserted_at?: string | null;
+            /** Format: date-time */
+            last_scan_at?: string | null;
+            last_scan_error?: string | null;
+            last_scan_status?: string | null;
+            monitored: boolean;
+            name?: string | null;
+            path: string;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+            /**
+             * @description Declared in the environment or YAML (or synced from it): cannot be
+             *     edited or deleted here.
+             */
+            read_only: boolean;
+            /** Format: int32 */
+            scan_interval?: number | null;
+            tv_metadata_source: string;
+            type: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+            write_nfo: boolean;
+        };
+        /**
+         * @description Fields to set on a library path. `None` leaves a field unchanged (on
+         *     create: Elixir's default); for `name` and `scan_interval`, `Some(None)`
+         *     (JSON `null`) clears it. A blank `name` is stored as `NULL`.
+         */
+        LibraryPathInput: {
+            auto_import?: boolean | null;
+            auto_organize?: boolean | null;
+            auto_rename?: boolean | null;
+            /** @description Category (`MediaCategory`) to folder relative to the library path. */
+            category_paths?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * @description `true` makes this the movies default, clearing it from any other
+             *     library; `false` clears it.
+             */
+            default_for_movies?: boolean | null;
+            default_for_series?: boolean | null;
+            monitored?: boolean | null;
+            name?: string | null;
+            path?: string | null;
+            /**
+             * Format: int32
+             * @description Seconds between automatic scans (at least 900), or `null` for none.
+             */
+            scan_interval?: number | null;
+            /** @description `tvdb` or `tmdb`. */
+            tv_metadata_source?: string | null;
+            /** @description `movies`, `series` or `mixed`. */
+            type?: string | null;
+            write_nfo?: boolean | null;
+        };
+        /**
+         * @description A library as the media listings' filter offers it to any signed-in user:
+         *     no path, scan state or settings (`MediaLive.Index.assign_library_options/2`).
+         */
+        LibraryPathOption: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `LibraryPath.display_names/1`: the display name, with the path
+             *     appended when two options would otherwise share it.
+             */
+            label: string;
+            type: string;
+        };
+        LibraryPresetBody: {
+            preset: components["schemas"]["LibraryMonitoringPreset"];
+        };
+        /**
+         * @description The quality filter values Elixir's listing offers, matched by height.
+         * @enum {string}
+         */
+        LibraryQuality: "720p" | "1080p" | "2160p";
+        /** @description One recently added movie or show (`RecentlyAdded.Entry`). */
+        LibraryRecentlyAdded: {
+            backdrop_path?: string | null;
+            /**
+             * Format: date-time
+             * @description When its newest content arrived: the newest slot, each slot (an
+             *     episode, or the movie) dated by its earliest file.
+             */
+            content_added_at: string;
+            /** Format: uuid */
+            id: string;
+            latest_episode?: null | components["schemas"]["LibraryLatestEpisode"];
+            /**
+             * Format: int64
+             * @description Shows: slots that arrived within the window. `null` for movies.
+             */
+            new_episode_count?: number | null;
+            /** @description The effective poster. */
+            poster_path?: string | null;
+            title: string;
+            type: components["schemas"]["LibraryMediaKind"];
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description One listing card. */
+        LibraryRow: {
+            /**
+             * Format: date-time
+             * @description When the newest content arrived, else when the item was added.
+             */
+            added_at: string;
+            category?: string | null;
+            /** @description `metadata.content_rating`. */
+            content_rating?: string | null;
+            episode_count?: null | components["schemas"]["LibraryEpisodeCount"];
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description TV shows: the latest episode air date (future ones included).
+             */
+            last_air_date?: string | null;
+            monitored?: boolean | null;
+            /**
+             * Format: date
+             * @description TV shows: the first episode air date after today.
+             */
+            next_air_date?: string | null;
+            original_title?: string | null;
+            /** @description The effective poster: `poster_override`, else `metadata.poster_path`. */
+            poster_path?: string | null;
+            /** @description Distinct resolutions of the item's version files and its episodes'. */
+            resolutions: string[];
+            show_status?: null | components["schemas"]["ShowStatus"];
+            status: components["schemas"]["LibraryAvailability"];
+            title: string;
+            /**
+             * Format: int64
+             * @description Bytes on disk (an episode file counts once per linked episode).
+             */
+            total_size: number;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description One season of a show. */
+        LibrarySeason: {
+            /**
+             * Format: int64
+             * @description Episodes with a file.
+             */
+            available: number;
+            /** @description Newest first. */
+            episodes: components["schemas"]["LibraryEpisode"][];
+            /** Format: int32 */
+            season_number: number;
+            /**
+             * Format: int64
+             * @description Bytes of the season's files, each file counted once.
+             */
+            size: number;
+            /** Format: int64 */
+            total: number;
+        };
+        /**
+         * @description The 16 sort keys Elixir's listing accepts (`LibraryLisitng.sort_keys/0`).
+         *     Anything else sorts by title, A to Z.
+         * @enum {string}
+         */
+        LibrarySortKey: "title_asc" | "title_desc" | "year_asc" | "year_desc" | "added_asc" | "added_desc" | "rating_asc" | "rating_desc" | "size_asc" | "size_desc" | "last_aired_asc" | "last_aired_desc" | "next_aired_asc" | "next_aired_desc" | "episode_count_asc" | "episode_count_desc";
+        /**
+         * @description An availability state.
+         * @enum {string}
+         */
+        LibraryStatus: "missing" | "partial" | "downloaded" | "downloading" | "upcoming" | "tba";
+        /** @description How many rows an edit wrote. */
+        LibraryUpdated: {
+            /** Format: int64 */
+            updated: number;
+        };
+        LibraryVideo: {
+            /** @description The `YouTube` video id. */
+            key: string;
+            name?: string | null;
+            official?: boolean | null;
+            type?: string | null;
+        };
+        /** @description One page of the listing, with figures over every match. */
+        ListingPage: {
+            /**
+             * @description While searching: index of the first row that matched only through
+             *     its overview.
+             */
+            description_match_start?: number | null;
+            /**
+             * @description First index of each initial (`#`, `a`..`z`) in the whole listing;
+             *     only for the title sorts without a search.
+             */
+            letter_offsets: {
+                [key: string]: number;
+            };
+            rows: components["schemas"]["LibraryRow"][];
+            /**
+             * Format: int64
+             * @description Matching items.
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Bytes on disk over every match.
+             */
+            total_size: number;
+        };
+        LoginRequest: {
+            password: string;
+            /** @description Username or email. */
+            username: string;
+        };
+        /** @enum {string} */
+        PasswordMode: "custom" | "random";
+        /** @enum {string} */
+        PasswordModeBody: "auto" | "manual";
+        PasswordRequest: {
+            current_password: string;
+            password: string;
+            password_confirmation: string;
+        };
+        /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
+        ProfileRequest: {
+            avatar_url?: string | null;
+            display_name?: string | null;
+        };
+        ResetPasswordRequest: {
+            password?: string | null;
+            password_confirmation?: string | null;
+            password_mode: components["schemas"]["PasswordModeBody"];
+        };
+        ResetPasswordResponse: {
+            /** @description Only in `auto` mode: shown once. */
+            generated_password?: string | null;
+        };
+        /** @description A user's content restrictions. Empty categories and no age mean none. */
+        RestrictionsBody: {
+            /** @description Allowed media categories; empty means no category limit. */
+            allowed_categories?: string[];
+            /**
+             * Format: int32
+             * @description Highest content age in years; `null` means no age limit.
+             */
+            max_content_age?: number | null;
+        };
+        /**
+         * @description A user's role.
+         * @enum {string}
+         */
+        Role: "guest" | "readonly" | "user" | "admin";
+        RoleRequest: {
+            role: components["schemas"]["Role"];
+        };
+        /** @enum {string} */
+        ScopeBody: "library" | "player";
+        SecondFactorResponse: {
+            user: components["schemas"]["User"];
+        };
+        SessionResponse: {
+            /** @description When true, post a code to `/session/totp` next. */
+            totp_required: boolean;
+            user?: null | components["schemas"]["User"];
+        };
+        SetDefaultLibraryRequest: {
+            kind: components["schemas"]["DefaultKind"];
+        };
+        /**
+         * @description How a setting is edited.
+         * @enum {string}
+         */
+        SettingKind: "bool" | "int" | "string" | "list" | "select";
+        /** @description One setting as the admin page shows it. */
+        SettingRow: {
+            editable: boolean;
+            key: string;
+            kind: components["schemas"]["SettingKind"];
+            /** @description English label (an Elixir msgid). */
+            label: string;
+            /** @description The allowed values of a `select`. */
+            options?: string[] | null;
+            placeholder?: string | null;
+            secret: boolean;
+            source: components["schemas"]["SettingSource"];
+            /** @description The effective value (`null` when unset); a set secret is masked. */
+            value: unknown;
+        };
+        /**
+         * @description Where a value came from (Elixir's names).
+         * @enum {string}
+         */
+        SettingSource: "environment_variable" | "database" | "yaml" | "default";
+        /** @description A heading of the settings page and its rows. */
+        SettingsCategory: {
+            /** @description The English heading (an Elixir msgid). */
+            name: string;
+            rows: components["schemas"]["SettingRow"][];
+        };
+        /** @description The kernel error shape, for the `OpenAPI` document. */
+        SettingsErrorBody: {
+            error: components["schemas"]["SettingsErrorDetail"];
+        };
+        SettingsErrorDetail: {
+            code: string;
+            message: string;
+        };
+        SetupRequest: {
+            display_name?: string | null;
+            email: string;
+            /** @description Required in `custom` mode; ignored in `random` mode. */
+            password?: string | null;
+            password_mode: components["schemas"]["PasswordMode"];
+            username: string;
+        };
+        SetupResponse: {
+            /** @description Only in `random` mode: shown once. */
+            generated_password?: string | null;
+            user: components["schemas"]["User"];
+        };
+        /**
+         * @description A TV show's normalized airing status (Elixir `Mydia.Media.ShowStatus`).
+         * @enum {string}
+         */
+        ShowStatus: "continuing" | "ended" | "canceled" | "upcoming";
+        /** @enum {string} */
+        StateBody: "active" | "revoked" | "expired";
+        /** @description Configured download clients and indexers; null until their slices exist. */
+        SystemCounts: {
+            /** Format: int64 */
+            download_clients?: number | null;
+            /** Format: int64 */
+            indexers?: number | null;
+        };
+        /**
+         * @description Which database engine the server runs on.
+         * @enum {string}
+         */
+        SystemDatabaseAdapter: "sqlite" | "postgres";
+        /**
+         * @description The database the server is connected to. `path` and `exists` are set on
+         *     SQLite, `hostname`, `port` and `database` on Postgres; they come from
+         *     the configured connection, never with credentials.
+         */
+        SystemDatabaseStatus: {
+            adapter: components["schemas"]["SystemDatabaseAdapter"];
+            database?: string | null;
+            /** @description Whether the configured SQLite file exists. */
+            exists?: boolean | null;
+            /** @description Whether `SELECT 1` succeeds. */
+            healthy: boolean;
+            hostname?: string | null;
+            path?: string | null;
+            /** Format: int32 */
+            port?: number | null;
+            /**
+             * Format: int64
+             * @description SQLite: the database file (0 when missing); Postgres:
+             *     `pg_database_size`. Null when it could not be read.
+             */
+            size_bytes?: number | null;
+        };
+        /** @description The running server process. */
+        SystemInfo: {
+            app_version: string;
+            /** @description A debug build. */
+            dev_mode: boolean;
+            /**
+             * Format: int64
+             * @description Resident memory, from `/proc/self/status` where available.
+             */
+            memory_used_bytes?: number | null;
+            /** Format: int64 */
+            uptime_seconds: number;
+        };
+        /**
+         * @description Everything the status page shows from this slice. The library path
+         *     count comes from `GET /api/v1/settings/library-paths`.
+         */
+        SystemStatus: {
+            counts: components["schemas"]["SystemCounts"];
+            database: components["schemas"]["SystemDatabaseStatus"];
+            system: components["schemas"]["SystemInfo"];
+        };
+        UpdateSettingRequest: {
+            /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
+            value: string;
+        };
+        /** @description A user as the SPA sees it: the admin list's summary plus preferences. */
+        User: {
+            auth_type: components["schemas"]["AuthType"];
+            avatar_url?: string | null;
+            display_name?: string | null;
+            email?: string | null;
+            has_totp: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: date-time */
+            last_login_at?: string | null;
+            /** Format: int64 */
+            passkey_count: number;
+            /** @description The stored preferences over their defaults. */
+            preferences: {
+                [key: string]: unknown;
+            };
+            role: components["schemas"]["Role"];
+            username?: string | null;
         };
     };
     responses: never;
@@ -56,7 +1735,989 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health: {
+    accounts_list_api_keys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Own keys */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyList"];
+                };
+            };
+        };
+    };
+    accounts_create_api_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Key created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedKey"];
+                };
+            };
+            /** @description Invalid name or expiry */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_delete_api_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Key id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Key deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the caller's key */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_revoke_api_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Key id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revoked key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKey"];
+                };
+            };
+            /** @description Not the caller's key */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_bootstrap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bootstrap information */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bootstrap"];
+                };
+            };
+        };
+    };
+    accounts_get_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_update_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_feed_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feed status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedStatus"];
+                };
+            };
+        };
+    };
+    accounts_feed_rotate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new feed URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedUrl"];
+                };
+            };
+        };
+    };
+    accounts_feed_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feed disabled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_change_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong current password or invalid new one */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_update_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Keys to change */
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description The merged preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Invalid value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_create_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in, or a second factor is required */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description Invalid username or password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Local authentication is disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many login attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_delete_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_second_factor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondFactorResponse"];
+                };
+            };
+            /** @description Invalid code, or the sign-in expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many login attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description Admin created and signed in */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupResponse"];
+                };
+            };
+            /** @description Local authentication is disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Setup already completed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_list_users: {
+        parameters: {
+            query?: {
+                /** @description Matches username, email or display name, case-insensitively. */
+                q?: string;
+                role?: components["schemas"]["Role"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Users ordered by username */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_create_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description User created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateUserResponse"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_delete_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Other records still reference the user */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Own account or last admin */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_reset_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password reset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetPasswordResponse"];
+                };
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No local password, or invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_reset_second_factors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Second factors cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_set_restrictions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestrictionsBody"];
+            };
+        };
+        responses: {
+            /** @description Restrictions saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestrictionsBody"];
+                };
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid category or age, or an admin */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accounts_clear_restrictions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restrictions removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accounts_set_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated user */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description No such user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The last admin cannot be demoted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    settings_legacy_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{data: [{key, source, category, description, updated_at, value}]}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    settings_legacy_test_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{error, hint}` */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    settings_legacy_show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{data: {key, source, default_value, category, description, updated_at, updated_by_id, value}}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    settings_legacy_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegacyUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description `{message, data}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Set by an environment variable, or not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description `{error: "Validation failed", details}` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    settings_legacy_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{message, key, new_value, new_source}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Set by an environment variable, or not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description No stored row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    http_events: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated topics; all when absent */
+                topics?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-Sent Events stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Not authenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    http_health: {
         parameters: {
             query?: never;
             header?: never;
@@ -76,7 +2737,517 @@ export interface operations {
             };
         };
     };
-    openapi_doc: {
+    library_list_calendar: {
+        parameters: {
+            query: {
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`, at most 62 days after `from`. */
+                to: string;
+                /** @description `all` (default), `movie` or `tv_show`. */
+                type?: components["schemas"]["LibraryCalendarKind"];
+                /**
+                 * @description `true`: only monitored episodes of monitored shows, and monitored
+                 *     movies.
+                 */
+                monitored?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCalendarEntry"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid dates, or a range over 62 days */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_calendar_missing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Missing entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCalendarMissing"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCounts"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_update_episode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryMonitoredBody"];
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such episode, or its show is hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Home widgets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryHome"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_items: {
+        parameters: {
+            query: {
+                /** @description `movie` or `tv_show`. */
+                type: components["schemas"]["LibraryMediaKind"];
+                /** @description Search over title, original title and year, then the overview. */
+                q?: string;
+                /**
+                 * @description Library path id: items with files there, plus file-less items
+                 *     targeting it.
+                 */
+                library?: string;
+                /** @description Availability state. */
+                progress?: components["schemas"]["LibraryStatus"];
+                /** @description `true` or `false`. */
+                monitored?: boolean;
+                /** @description Resolution, matched by height. */
+                quality?: components["schemas"]["LibraryQuality"];
+                /** @description Sort key (default `title_asc`). */
+                sort?: components["schemas"]["LibrarySortKey"];
+                /** @description Rows to skip (default 0). */
+                offset?: number;
+                /** @description Rows to return, 1 to 1000 (default 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listing page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingPage"];
+                };
+            };
+            /** @description Missing or invalid `type` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_set_items_monitored: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryBatchMonitoredBody"];
+            };
+        };
+        responses: {
+            /** @description Items written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMediaDetail"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_update_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryItemPatch"];
+            };
+        };
+        responses: {
+            /** @description The item, changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMediaDetail"];
+                };
+            };
+            /** @description Changed, and now hidden from the caller (a restricted editor moved it to a category they cannot see, as Elixir allows) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a valid category */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_reset_item_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryMediaDetail"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_apply_episode_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPresetBody"];
+            };
+        };
+        responses: {
+            /** @description Episodes written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a TV show */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_set_season_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+                /** @description Season number */
+                season: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryMonitoredBody"];
+            };
+        };
+        responses: {
+            /** @description Episodes written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdated"];
+                };
+            };
+            /** @description May not edit media */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such item, or hidden from the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_get_legacy_media: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media item id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `{"data": {...}}` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"error": "Media item not found"}` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    http_openapi_doc: {
         parameters: {
             query?: never;
             header?: never;
@@ -93,6 +3264,435 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+        };
+    };
+    settings_get_general: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings by category */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralSettings"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    settings_update_general: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dotted setting key */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSettingRequest"];
+            };
+        };
+        responses: {
+            /** @description The setting after the reload */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingRow"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown, read-only or env-controlled key, or invalid value */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    settings_delete_invalid_row: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Row id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such invalid row */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    settings_list_library_paths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library paths */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    settings_create_library_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPathInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid (`<field> <message>`, or a whole sentence) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    settings_library_path_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Library options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPathOption"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    settings_delete_library_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library path */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+            /** @description Declared by the environment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    settings_update_library_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryPathInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library path */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+            /** @description Invalid, or declared by the environment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    settings_set_default_library_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDefaultLibraryRequest"];
+            };
+        };
+        responses: {
+            /** @description The library, now the default */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPath"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such library path */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+            /** @description The type cannot serve the kind, or declared by the environment */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorBody"];
+                };
+            };
+        };
+    };
+    system_list_activity: {
+        parameters: {
+            query?: {
+                /** @description Filter chip (default `all`); `errors` is every error-severity entry. */
+                category?: components["schemas"]["ActivityCategory"];
+                /**
+                 * @description Date preset (default `all`); `today` and `yesterday` are days in
+                 *     the caller's time zone.
+                 */
+                date?: components["schemas"]["ActivityDatePreset"];
+                /** @description Rows to skip (default 0). */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Feed page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStatus"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

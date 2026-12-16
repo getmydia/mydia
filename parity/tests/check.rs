@@ -5,7 +5,7 @@
 mod common;
 
 use common::{fresh, inventory, map};
-use mydia_parity::check::{Junit, check};
+use mydia_parity::check::{Junit, Outcome, check};
 use mydia_parity::ledger::{Entry, Ledgers, Status};
 
 const JUNIT: &str = include_str!("fixtures/nextest_junit.xml");
@@ -165,4 +165,22 @@ fn tracked_commit_mismatch_fails() {
     let p = problems(&ledgers, None);
     assert_fails(&p, "0000000");
     assert_fails(&p, "abc1234");
+}
+
+#[test]
+fn merges_cases_from_several_reports() {
+    let pass =
+        r#"<testsuites><testsuite><testcase name="x" classname="a"/></testsuite></testsuites>"#;
+    let fail = r#"<testsuites><testsuite><testcase name="x" classname="a"><failure/></testcase><testcase name="y" classname="b"/></testsuite></testsuites>"#;
+    let mut junit = Junit::parse(pass).unwrap();
+    assert_eq!(junit.outcome("a::x"), Some(Outcome::Passed));
+    junit.merge(Junit::parse(fail).unwrap());
+    assert_eq!(junit.outcome("a::x"), Some(Outcome::Failed));
+    assert_eq!(junit.outcome("b::y"), Some(Outcome::Passed));
+    assert_eq!(junit.len(), 2);
+
+    // Order does not matter.
+    let mut junit = Junit::parse(fail).unwrap();
+    junit.merge(Junit::parse(pass).unwrap());
+    assert_eq!(junit.outcome("a::x"), Some(Outcome::Failed));
 }

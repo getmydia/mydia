@@ -9,18 +9,43 @@
 //! `tokio::sync::broadcast`, so a slow subscriber sees `RecvError::Lagged`
 //! instead of slowing publishers down.
 
+pub mod activity;
+
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Utc};
+use mydia_core::auth::Role;
 use mydia_core::clock::{Clock, SystemClock};
 use serde::Serialize;
 use tokio::sync::broadcast;
+use uuid::Uuid;
 
 /// A domain event with a stable topic name.
 pub trait Event: Clone + Serialize + Send + Sync + 'static {
     const TOPIC: &'static str;
+
+    /// The least number of events this type's channel buffers per
+    /// subscriber, for types published in bursts larger than the bus
+    /// capacity (the channel holds the larger of the two).
+    const MIN_CAPACITY: usize = 0;
+
+    /// Who may see this event on push channels (SSE, GraphQL subscriptions).
+    fn audience(&self) -> Audience {
+        Audience::Everyone
+    }
+}
+
+/// Which signed-in users a published event is delivered to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    Everyone,
+    /// Users with at least this role.
+    MinRole(Role),
+    /// This user, or anyone with at least this role.
+    UserOrMinRole(Uuid, Role),
+    Nobody,
 }
 
 /// Type-erased form of a published event, as delivered to `subscribe_all`.
@@ -29,6 +54,9 @@ pub struct Envelope {
     pub topic: &'static str,
     pub at: DateTime<Utc>,
     pub payload: serde_json::Value,
+    /// Delivery filter; never sent to clients.
+    #[serde(skip)]
+    pub audience: Audience,
 }
 
 struct Inner {
@@ -91,6 +119,7 @@ impl EventBus {
                     topic: E::TOPIC,
                     at: self.inner.clock.now(),
                     payload,
+                    audience: event.audience(),
                 });
             }
             Err(error) => {
@@ -105,7 +134,7 @@ impl EventBus {
     /// Subscribe to one event type. Only events published after this call are seen.
     pub fn subscribe<E: Event>(&self) -> broadcast::Receiver<E> {
         self.typed_sender::<E>(true).map_or_else(
-            || broadcast::channel(self.inner.capacity).1,
+            || broadcast::channel(self.capacity::<E>()).1,
             |s| s.subscribe(),
         )
     }
@@ -113,6 +142,10 @@ impl EventBus {
     /// Subscribe to every event as a JSON [`Envelope`].
     pub fn subscribe_all(&self) -> broadcast::Receiver<Envelope> {
         self.inner.all.subscribe()
+    }
+
+    fn capacity<E: Event>(&self) -> usize {
+        self.inner.capacity.max(E::MIN_CAPACITY)
     }
 
     /// Fetch (optionally creating) the sender for `E`, cloned out so the lock
@@ -145,7 +178,7 @@ impl EventBus {
         if let Some(s) = read(&map) {
             return Some(s);
         }
-        let (sender, _) = broadcast::channel::<E>(self.inner.capacity);
+        let (sender, _) = broadcast::channel::<E>(self.capacity::<E>());
         map.insert(key, Box::new(sender.clone()));
         Some(sender)
     }
@@ -200,6 +233,29 @@ mod tests {
         assert_eq!(serde_json::to_value(&e2).unwrap()["topic"], "test.b");
     }
 
+    #[derive(Debug, Clone, Serialize)]
+    struct Private(Uuid);
+    impl Event for Private {
+        const TOPIC: &'static str = "test.private";
+        fn audience(&self) -> Audience {
+            Audience::UserOrMinRole(self.0, Role::Admin)
+        }
+    }
+
+    #[tokio::test]
+    async fn envelope_carries_the_audience_but_does_not_serialize_it() {
+        let bus = EventBus::new(8);
+        let mut all = bus.subscribe_all();
+        bus.publish(A(1));
+        let id = Uuid::new_v4();
+        bus.publish(Private(id));
+        assert_eq!(all.recv().await.unwrap().audience, Audience::Everyone);
+        let private = all.recv().await.unwrap();
+        assert_eq!(private.audience, Audience::UserOrMinRole(id, Role::Admin));
+        let json = serde_json::to_value(&private).unwrap();
+        assert!(json.get("audience").is_none(), "{json}");
+    }
+
     #[test]
     fn publish_without_subscribers_is_ok() {
         let bus = EventBus::new(4);
@@ -217,6 +273,25 @@ mod tests {
         }
         assert!(matches!(rx.recv().await, Err(RecvError::Lagged(_))));
         assert_eq!(rx.recv().await.unwrap(), A(3));
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize)]
+    struct Bursty(u32);
+    impl Event for Bursty {
+        const TOPIC: &'static str = "test.bursty";
+        const MIN_CAPACITY: usize = 8;
+    }
+
+    #[tokio::test]
+    async fn min_capacity_raises_a_types_channel_above_the_bus_capacity() {
+        let bus = EventBus::new(2);
+        let mut rx = bus.subscribe::<Bursty>();
+        for i in 0..8 {
+            bus.publish(Bursty(i));
+        }
+        for i in 0..8 {
+            assert_eq!(rx.recv().await.unwrap(), Bursty(i));
+        }
     }
 
     #[tokio::test]

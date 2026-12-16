@@ -1,0 +1,196 @@
+# Differential replay of the Elixir `/api/v1` surface (scripts/replay.sh).
+# Left is Elixir mydia, right is mydia-rs. Requests run in order, each server
+# against its own copy of the same database. `{movie_id}` and `{show_id}`
+# come from `--var`. Every `ignore` and `sort_arrays_by` names the deviation
+# it covers; anything else that differs is a bug to fix.
+#
+# Both servers get the same environment except PORT and the database
+# (DATABASE_PATH on SQLite), so `server.port` and `database.path` differ by
+# construction wherever they are reported.
+
+[[request]]
+name = "config_index"
+method = "GET"
+path = "/api/v1/config"
+ignore = [
+  # By construction: each server reports its own port and database file.
+  "$.data[?(@.key=='server.port')].value",
+  "$.data[?(@.key=='database.path')].value",
+  # Ruled deviation (security): the legacy /api/v1/config never lists
+  # server.secret_key_base or server.guardian_secret_key; Elixir returns them
+  # in clear.
+  "$.data[?(@.key=='server.guardian_secret_key')]",
+  "$.data[?(@.key=='server.secret_key_base')]",
+  # Only registered keys are listed (crates/features/settings/src/config_api.rs,
+  # Task 15); these Elixir runtime-config keys are registered by the slices
+  # that port them, in later phases. Remove a line when its key is registered.
+  "$.data[?(@.key=='auth.jwt_allowed_drift')]",
+  "$.data[?(@.key=='auth.jwt_ttl_days')]",
+  "$.data[?(@.key=='auth.oidc_scopes')]",
+  "$.data[?(@.key=='built_in_torrent.api_port')]",
+  "$.data[?(@.key=='built_in_torrent.download_path')]",
+  "$.data[?(@.key=='built_in_torrent.listen_port')]",
+  "$.data[?(@.key=='built_in_torrent.min_free_space_gb')]",
+  "$.data[?(@.key=='built_in_torrent.priority')]",
+  "$.data[?(@.key=='built_in_torrent.seed_goal_action')]",
+  "$.data[?(@.key=='built_in_torrent.state_path')]",
+  "$.data[?(@.key=='built_in_torrent.through_vpn')]",
+  "$.data[?(@.key=='cardigann.engine')]",
+  "$.data[?(@.key=='downloads.audio_language')]",
+  "$.data[?(@.key=='downloads.auto_reject_limit')]",
+  "$.data[?(@.key=='downloads.release_blacklist_default_ttl_days')]",
+  "$.data[?(@.key=='downloads.subtitle_language')]",
+  "$.data[?(@.key=='flaresolverr.enabled')]",
+  "$.data[?(@.key=='flaresolverr.max_concurrent_requests')]",
+  "$.data[?(@.key=='flaresolverr.max_timeout')]",
+  "$.data[?(@.key=='flaresolverr.timeout')]",
+  "$.data[?(@.key=='library_paths')]",
+  "$.data[?(@.key=='logging.format')]",
+  "$.data[?(@.key=='logging.level')]",
+  "$.data[?(@.key=='media.auto_search_on_add')]",
+  "$.data[?(@.key=='media.completed_show_refresh_threshold_hours')]",
+  "$.data[?(@.key=='media.default_season_monitoring')]",
+  "$.data[?(@.key=='media.monitor_by_default')]",
+  "$.data[?(@.key=='media.movies_auto_organize')]",
+  "$.data[?(@.key=='media.season_refresh_threshold_hours')]",
+  "$.data[?(@.key=='media.trash_retention_days')]",
+  "$.data[?(@.key=='media.tv_auto_organize')]",
+  "$.data[?(@.key=='media_servers')]",
+  "$.data[?(@.key=='metadata.language')]",
+  "$.data[?(@.key=='oban.max_age_days')]",
+  "$.data[?(@.key=='oban.poll_interval')]",
+  "$.data[?(@.key=='path_mappings')]",
+  "$.data[?(@.key=='plugin_instances')]",
+  "$.data[?(@.key=='plugin_settings')]",
+  "$.data[?(@.key=='plugin_sources')]",
+  "$.data[?(@.key=='plugins.fuel_enabled')]",
+  "$.data[?(@.key=='plugins.fuel_limit')]",
+  "$.data[?(@.key=='plugins.index_url')]",
+  "$.data[?(@.key=='plugins.invocation_timeout_ms')]",
+  "$.data[?(@.key=='plugins.memory_limit_bytes')]",
+  "$.data[?(@.key=='plugins.page_http_timeout_ms')]",
+  "$.data[?(@.key=='plugins.page_timeout_ms')]",
+  "$.data[?(@.key=='plugins.pool_size')]",
+  "$.data[?(@.key=='plugins.schedule_timeout_ms')]",
+  "$.data[?(@.key=='plugins.setup_timeout_ms')]",
+  "$.data[?(@.key=='plugins.store_max_bytes')]",
+  "$.data[?(@.key=='plugins.store_max_keys')]",
+  "$.data[?(@.key=='proxy.metadata')]",
+  "$.data[?(@.key=='proxy.other')]",
+  "$.data[?(@.key=='proxy.target')]",
+  "$.data[?(@.key=='remote_access.enabled')]",
+  "$.data[?(@.key=='remote_access.relay_urls')]",
+  "$.data[?(@.key=='smart_space.enabled')]",
+  "$.data[?(@.key=='smart_space.grace_days')]",
+  "$.data[?(@.key=='smart_space.selected_users')]",
+  "$.data[?(@.key=='smart_space.unit')]",
+  "$.data[?(@.key=='smart_space.watched_by')]",
+  "$.data[?(@.key=='storage_backends')]",
+  "$.data[?(@.key=='streaming.audio_language')]",
+  "$.data[?(@.key=='streaming.hwaccel')]",
+  "$.data[?(@.key=='streaming.prefer_default_audio_track')]",
+  "$.data[?(@.key=='streaming.subtitle_language')]",
+  "$.data[?(@.key=='subtitle_providers')]",
+  "$.data[?(@.key=='tracker_rules')]",
+  "$.data[?(@.key=='upgrades.sweep_batch_size')]",
+  "$.data[?(@.key=='upgrades.sweep_enabled')]",
+  "$.data[?(@.key=='vpn.control_port')]",
+  "$.data[?(@.key=='vpn.enabled')]",
+  "$.data[?(@.key=='vpn.port_forwarding')]",
+  "$.data[?(@.key=='vpn.proxy_port')]",
+]
+
+[[request]]
+name = "config_show_server_port"
+method = "GET"
+path = "/api/v1/config/server.port"
+# By construction: each server reports its own PORT.
+ignore = ["$.data.value"]
+
+[[request]]
+name = "config_show_direct_lookup_key"
+method = "GET"
+path = "/api/v1/config/crash_reporting.enabled"
+
+[[request]]
+name = "config_show_unknown_key"
+method = "GET"
+path = "/api/v1/config/no.such_key"
+
+[[request]]
+name = "config_put_minimum_availability"
+method = "PUT"
+path = "/api/v1/config/media.minimum_availability"
+body = { value = "in_cinemas", description = "replay" }
+# Written now, by the server's own clock.
+ignore = ["$.data.updated_at"]
+
+[[request]]
+name = "config_show_minimum_availability"
+method = "GET"
+path = "/api/v1/config/media.minimum_availability"
+ignore = [
+  "$.data.updated_at",
+  # Ruled deviation: GET /api/v1/config/{key} after a legacy PUT returns the
+  # new value. Elixir returns its stale cached value ("released") until a
+  # restart, since its legacy PUT never reloads the runtime config; the same
+  # class as the DELETE `new_value` ruling (Task 15). Pinned by
+  # crates/server/tests/settings_api.rs `legacy_get_after_put_returns_new_value`.
+  "$.data.value",
+]
+
+[[request]]
+name = "config_delete_minimum_availability"
+method = "DELETE"
+path = "/api/v1/config/media.minimum_availability"
+# `new_value` is mydia-rs's post-reload value (Task 15 ruling); it matches
+# here only because Elixir's stale runtime value was never updated by the PUT
+# above. Kept compared: both must report the default.
+
+[[request]]
+name = "config_delete_without_override"
+method = "DELETE"
+path = "/api/v1/config/media.minimum_availability"
+
+[[request]]
+name = "media_show_movie"
+method = "GET"
+path = "/api/v1/media/{movie_id}"
+
+[[request]]
+name = "media_show_tv_show"
+method = "GET"
+path = "/api/v1/media/{show_id}"
+# Elixir preloads episodes without an order (row order); mydia-rs orders by
+# season and number (crates/features/library/src/legacy.rs).
+sort_arrays_by = { "$.data.episodes" = "id" }
+
+[[request]]
+name = "media_show_missing"
+method = "GET"
+path = "/api/v1/media/00000000-0000-4000-8000-000000000000"
+
+# Not replayed: `GET /api/v1/media/not-a-uuid`. Elixir's answer depends on
+# the backend: 404 `{"error": "Media item not found"}` on SQLite (ids are
+# text, so the lookup just misses) but 400 `{"errors": {"detail": "Bad
+# Request"}}` on Postgres (Ecto.Query.CastError on the uuid column). mydia-rs
+# answers 404 on both (crates/features/library/src/legacy.rs, PARITY.toml
+# note), so the request would always differ on one backend.
+
+[[request]]
+name = "health"
+method = "GET"
+path = "/health"
+ignore = ["$.timestamp", "$.version", "$.dev_mode"]
+
+[[request]]
+name = "config_index_unauthenticated"
+method = "GET"
+path = "/api/v1/config"
+auth = false
+
+[[request]]
+name = "media_show_unauthenticated"
+method = "GET"
+path = "/api/v1/media/{movie_id}"
+auth = false

@@ -6,11 +6,21 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:database.path"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-config::bootstrap::sqlite_path_from_env",
+    "mydia-config::bootstrap::defaults_match_elixir",
+]
 
 [[entry]]
 id = "config:database.pool_size"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-config::bootstrap::pool_size_defaults_per_backend",
+    "mydia-config::bootstrap::pool_size_from_env",
+    "mydia-config::bootstrap::invalid_pool_size_names_key_and_source",
+]
+notes = "The settings API shows Elixir's default 5 for an unset value, while a Postgres pool really defaults to 10."
 
 [[entry]]
 id = "config:logging.format"
@@ -54,27 +64,54 @@ status = "todo"
 
 [[entry]]
 id = "config:server.guardian_secret_key"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::boot::boot_refuses_short_guardian_secret",
+    "mydia-accounts::crypto::verifies_elixir_guardian_token",
+]
+notes = "Boot refuses an unset key or one shorter than 32 characters after trimming (Elixir's production check); the raw, untrimmed bytes sign tokens."
 
 [[entry]]
 id = "config:server.host"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-config::bootstrap::defaults_match_elixir",
+    "mydia-config::bootstrap::server_defaults_type",
+]
 
 [[entry]]
 id = "config:server.port"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-config::bootstrap::defaults_match_elixir",
+    "mydia-config::bootstrap::invalid_port_names_key_and_source",
+]
 
 [[entry]]
 id = "config:server.secret_key_base"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::crypto::decrypts_elixir_totp_secret",
+    "mydia-accounts::crypto::wrong_secret_key_base_does_not_decrypt",
+]
+notes = "Used only to decrypt TOTP secrets; mydia-rs has no Phoenix session or LiveView signing."
 
 [[entry]]
 id = "config:server.url_host"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-config::bootstrap::url_host_beats_phx_host",
+    "mydia-accounts::api::me::tests::origin_omits_default_ports",
+]
 
 [[entry]]
 id = "config:server.url_scheme"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-config::bootstrap::defaults_match_elixir",
+    "mydia-accounts::api::me::tests::origin_omits_default_ports",
+]
+notes = "Also sets Secure on the session cookie when https."
 
 [[entry]]
 id = "route:FORWARD /api/graphiql"

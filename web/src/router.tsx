@@ -1,17 +1,55 @@
-import { createRootRoute, createRouter } from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  type RouterHistory,
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router";
+import { RouteLoadError } from "./app/LoadError";
 import { NotFound } from "./app/NotFound";
+import { Root } from "./app/Root";
 import { Shell } from "./app/Shell";
+import { requireAuth } from "./app/auth";
+import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes";
+import { libraryRoutes } from "./features/library/routes";
+import { settingsRoutes } from "./features/settings/routes";
 import { systemRoutes } from "./features/system/routes";
 
-const rootRoute = createRootRoute({ component: Shell, notFoundComponent: NotFound });
+export type RouterContext = { queryClient: QueryClient };
 
-// Feature routes live in src/features/<slice>/routes.tsx; register them here.
-const routeTree = rootRoute.addChildren([...systemRoutes(rootRoute)]);
-
-export const router = createRouter({ routeTree });
+/**
+ * Feature routes live in src/features/<slice>/routes.tsx; register them here.
+ * Pages that need a signed-in user go under `authed` (the `Shell` layout,
+ * guarded by `requireAuth()`); `/admin/*` routes also add
+ * `beforeLoad: requireAuth("admin")`. Only `/auth/*` and `/setup` sit
+ * outside it.
+ */
+export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
+  const rootRoute = createRootRouteWithContext<RouterContext>()({
+    component: Root,
+    notFoundComponent: NotFound,
+  });
+  const authed = createRoute({
+    getParentRoute: () => rootRoute,
+    id: "authed",
+    beforeLoad: requireAuth(),
+    component: Shell,
+    errorComponent: RouteLoadError,
+  });
+  const routeTree = rootRoute.addChildren([
+    ...accountsRoutes(rootRoute),
+    authed.addChildren([
+      ...accountsAuthedRoutes(authed),
+      ...libraryRoutes(authed),
+      ...settingsRoutes(authed),
+      ...systemRoutes(authed),
+    ]),
+  ]);
+  return createRouter({ routeTree, context: { queryClient }, history });
+}
 
 declare module "@tanstack/react-router" {
   interface Register {
-    router: typeof router;
+    router: ReturnType<typeof createAppRouter>;
   }
 }

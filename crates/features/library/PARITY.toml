@@ -1142,7 +1142,14 @@ status = "todo"
 
 [[entry]]
 id = "page:/"
-status = "todo"
+status = "ported"
+evidence = [
+    "library.spec.ts::home_shows_recently_added",
+    "mydia-library::home::home_stats_and_episode_widgets",
+    "mydia-library::home::home_recently_added_groups_episodes_by_show",
+    "mydia-library::home::restricted_user_home_hides_items",
+]
+notes = "Only the library-backed widgets: recently_added, recently_added_movies, recently_added_tv, library_stats counts and episodes. Hero, trending, regional and shelves and the storage breakdown come in Phase 3, system_health in Phase 5. Edit Home (choosing widgets) is not ported yet."
 
 [[entry]]
 id = "page:/admin/duplicates"
@@ -1158,7 +1165,15 @@ status = "todo"
 
 [[entry]]
 id = "page:/calendar"
-status = "todo"
+status = "verified"
+evidence = [
+    "library.spec.ts::calendar_shows_upcoming_episode",
+    "mydia-library::calendar::calendar_sort_order",
+    "mydia-library::calendar::calendar_missing_window_permissions_and_cap",
+    "mydia-library::calendar::restricted_user_calendar_hides_items",
+    "mydia-server::calendar_api::restricted_user_calendar_and_feed_hide_items",
+]
+notes = "The missing panel has no Search and Search all buttons (and so no queued badge) until indexers and downloads (Phase 4)."
 
 [[entry]]
 id = "page:/import"
@@ -1166,15 +1181,36 @@ status = "todo"
 
 [[entry]]
 id = "page:/media/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "library.spec.ts::media_detail_renders_show_seasons_and_movie_alias",
+    "library.spec.ts::toggle_episode_monitoring_round_trip",
+    "mydia-server::library_api::library_detail_and_edit_routes",
+    "mydia-library::detail::detail_groups_seasons_desc_and_episode_status",
+    "mydia-library::detail::apply_episode_monitoring_presets_match_elixir",
+]
+notes = "Missing in Phase 1 scope: success flashes after edits (\"Category updated successfully\", monitoring messages; failures are shown); the Lock category checkbox always starts checked (Elixir starts from the current override); a preset's \"today\" is the browser's date, not the user's zone; a failed category save reads \"Failed to update monitoring\". The timeline is not ported either (Elixir reads it from the events table, which system now stores). Later phases: downloads, subtitles, quality profile, target library and the poster picker, with their owning slices."
 
 [[entry]]
 id = "page:/movies"
-status = "todo"
+status = "ported"
+evidence = [
+    "library.spec.ts::browse_movies_search_sort_and_open_detail",
+    "library.spec.ts::restricted_user_sees_only_allowed_categories",
+    "mydia-library::listing::title_sort_ignores_leading_article_and_accents",
+    "mydia-library::listing::filters_by_type_and_monitored",
+    "mydia-library::listing::restricted_user_counts_match_listing",
+]
+notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Later phases: the playback progress bar (Phase 2, streaming); exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/movies/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "library.spec.ts::media_detail_renders_show_seasons_and_movie_alias",
+    "library.spec.ts::browse_movies_search_sort_and_open_detail",
+]
+notes = "The detail page under its movie alias; same gaps as page:/media/:id."
 
 [[entry]]
 id = "page:/review"
@@ -1183,30 +1219,57 @@ status = "todo"
 [[entry]]
 id = "page:/sections/:id"
 status = "todo"
+notes = "Phase 3 (collections): sections are pinned smart collections in the collections table."
 
 [[entry]]
 id = "page:/sections/new"
 status = "todo"
+notes = "Phase 3 (collections): sections are pinned smart collections in the collections table."
 
 [[entry]]
 id = "page:/tv"
-status = "todo"
+status = "ported"
+evidence = [
+    "library.spec.ts::tv_listing_shows_episode_counts",
+    "mydia-library::listing::series_status_counts_monitored_episodes_only_when_any",
+    "mydia-library::listing::episode_restriction_follows_the_show",
+]
+notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Later phases: the playback progress bar (Phase 2, streaming); exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/tv/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "library.spec.ts::media_detail_renders_show_seasons_and_movie_alias",
+]
+notes = "The detail page under its TV alias; same gaps as page:/media/:id."
 
 [[entry]]
 id = "route:GET /api/v1/library/export"
 status = "todo"
+notes = "Phase 3: the export needs quality profile names."
 
 [[entry]]
 id = "route:GET /api/v1/media/:id"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::detail::legacy_media_show_shape_matches_elixir",
+    "mydia-server::library_api::legacy_media_show_404_body",
+]
+notes = "A malformed id is 404 Media item not found on both backends, as Elixir answers on SQLite; Elixir on Postgres answers 400 {\"errors\": {\"detail\": \"Bad Request\"}} (Ecto cast error). Episodes are ordered by season and number (Elixir preloads them in row order)."
 
 [[entry]]
 id = "route:GET /calendar/feed/:token"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::calendar::ics_matches_golden_file",
+    "mydia-library::calendar::calendar_feed_range_is_the_users_today",
+    "mydia-server::calendar_api::restricted_user_calendar_and_feed_hide_items",
+    "mydia-server::calendar_api::feed_bad_token_404_then_429",
+    "mydia-server::calendar_api::feed_urls_use_the_request_origin",
+    "mydia-server::calendar_api::feed_database_error_is_500",
+]
+notes = "Event URLs use the request origin (Host, X-Forwarded-Port, X-Forwarded-Proto, as Elixir's Plug.RewriteOn) and UIDs the configured host, as Elixir. DESCRIPTION labels are English: Elixir translates them to the user's interface language, and the server has no gettext catalog yet."
 
 [[entry]]
 id = "route:GET /media/:id/poster-candidates/:library_path_id/*path"
@@ -1215,10 +1278,16 @@ status = "todo"
 [[entry]]
 id = "route:POST /api/v1/media/:id/match"
 status = "todo"
+notes = "Phase 3: needs the metadata provider."
 
 [[entry]]
 id = "table:episodes"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::entities::entities_load_from_baseline",
+    "mydia-library::detail::apply_episode_monitoring_presets_match_elixir",
+]
+notes = "Read, and written only by monitoring edits in Phase 1; scanning and metadata refresh in Phase 3."
 
 [[entry]]
 id = "table:import_candidates"
@@ -1230,15 +1299,30 @@ status = "todo"
 
 [[entry]]
 id = "table:media_file_episodes"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::entities::entities_load_from_baseline",
+    "mydia-library::calendar::calendar_includes_multi_episode_file_coverage",
+]
+notes = "Read only in Phase 1 (multi-episode file coverage); written by import in Phase 3."
 
 [[entry]]
 id = "table:media_files"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::entities::entities_load_from_baseline",
+    "mydia-library::listing::size_sort_puts_fileless_last_both_directions",
+]
+notes = "Read only in Phase 1 (detail files, sizes, quality, availability); scanning and import write it in Phase 3."
 
 [[entry]]
 id = "table:media_items"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::entities::entities_load_from_baseline",
+    "mydia-library::detail::monitor_edit_publishes_activity_record_with_changes",
+]
+notes = "Read by the listing, detail, calendar and home; written only by the Phase 1 edits (monitoring, category). Scanning, import and metadata refresh write it in Phase 3."
 
 [[entry]]
 id = "table:media_segments"

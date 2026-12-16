@@ -8,7 +8,14 @@ export default defineConfig({
   // The Nix dev shell sets VITE_PORT and PORT per worktree (scripts/dev-env).
   server: {
     port: Number(process.env.VITE_PORT ?? 5173),
-    proxy: { "/api": `http://127.0.0.1:${process.env.PORT ?? 4000}` },
+    // The API plus the server's browser routes (sign-out, form login,
+    // auto-login); every other path is the SPA.
+    proxy: Object.fromEntries(
+      ["/api", "/auth/logout", "/auth/local", "/auth/auto-login", "/preferences"].map((p) => [
+        p,
+        `http://127.0.0.1:${process.env.PORT ?? 4000}`,
+      ]),
+    ),
   },
   build: { outDir: "dist", emptyOutDir: true },
   test: {

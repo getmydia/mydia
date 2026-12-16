@@ -42,11 +42,18 @@ status = "todo"
 
 [[entry]]
 id = "page:/activity"
-status = "todo"
+status = "verified"
+evidence = [
+    "system.spec.ts::activity_lists_media_update",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+    "library.spec.ts::toggle_episode_monitoring_and_see_activity",
+]
+notes = "Expandable details are ported for media_item.updated only; the search and job.failed breakdowns come with the slices that record those events. For a user without a time_zone preference the SPA dates relative times and live today/yesterday matching in the browser zone, while the server (and Elixir) fall back to the instance zone."
 
 [[entry]]
 id = "page:/admin/dashboard"
 status = "todo"
+notes = "Phase 2 (streaming): Elixir's dashboard shows HLS sessions, plays and transcodes."
 
 [[entry]]
 id = "page:/admin/jobs"
@@ -54,7 +61,12 @@ status = "todo"
 
 [[entry]]
 id = "page:/admin/status"
-status = "todo"
+status = "verified"
+evidence = [
+    "system.spec.ts::status_page_shows_database",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+]
+notes = "No Elixir version stat, and no admin hub tab strip (#admin-page-tabs / #admin-page-switcher) across the System hub pages. Download client and indexer counts show a dash until their slices exist; the stuck-upgrades alert, the update-available badge and the version link to /changelog arrive with their owners."
 
 [[entry]]
 id = "page:/changelog"
@@ -66,7 +78,10 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /admin"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-server::system_api::admin_redirects_by_role",
+]
 
 [[entry]]
 id = "route:GET /admin/transcodes"
@@ -74,7 +89,11 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /health"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::status::health_shape",
+    "mydia-server::system_api::admin_redirects_by_role",
+]
 
 [[entry]]
 id = "route:GET /metrics"
@@ -94,4 +113,14 @@ status = "todo"
 
 [[entry]]
 id = "table:events"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-system::entities::entities_load_from_baseline",
+    "mydia-system::activity::recorder_persists_records_with_elixir_encoding",
+    "mydia-system::activity::activity_pagination_has_more",
+    "mydia-server::system_api::library_edit_is_recorded_in_the_feed",
+    "mydia-system::activity::recorder_keeps_every_record_of_a_burst_while_inserts_are_slow",
+    "mydia-system::activity::recorder_drops_the_oldest_beyond_5000_pending",
+    "mydia-system::activity::recorder_shutdown_stores_pending_records",
+]
+notes = "Rows are written from activity.record events in batches (100 rows or 200 ms) by a writer separate from the bus reader, so a slow insert never makes the reader lag. The activity.record channel holds 10 000 records (Elixir's @max_mailbox); at most 5000 wait to be stored, beyond which the oldest are dropped and counted (Elixir's @max_buffer). Pending rows are stored at shutdown (Feature::stop, 10 s, Elixir's terminate/2). The weekly EventCleanup cron comes with the rest of system (Phase 5)."

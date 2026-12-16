@@ -71,6 +71,37 @@ async fn json_text_extracts_nested_text() {
     }
 }
 
+/// Elixir stores `map` fields as JSON text in a `text` column on both
+/// backends (`media_items.metadata`), so the Postgres form must accept text.
+#[tokio::test]
+async fn json_text_reads_json_stored_as_text() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let conn = db.db().conn();
+        conn.execute_unprepared("CREATE TABLE scratch (id INTEGER, data TEXT)")
+            .await
+            .unwrap();
+        conn.execute_unprepared(
+            r#"INSERT INTO scratch (id, data) VALUES (1, '{"release_date":"2026-06-01"}')"#,
+        )
+        .await
+        .unwrap();
+        let select = Query::select()
+            .expr(Expr::col(Alias::new("id")))
+            .from(Alias::new("scratch"))
+            .and_where(
+                json_text(backend, Expr::col(Alias::new("data")), &["release_date"])
+                    .gte("2026-06-01"),
+            )
+            .to_owned();
+        let row = conn
+            .query_one(&select)
+            .await
+            .unwrap_or_else(|err| panic!("{backend:?}: {err}"));
+        assert!(row.is_some(), "{backend:?}");
+    }
+}
+
 #[test]
 fn json_text_renders_literal_paths() {
     let render = |backend, path: &[&str]| {
@@ -88,6 +119,20 @@ fn json_text_renders_literal_paths() {
     );
     assert_eq!(
         render(Backend::Postgres, &["a", "b"]),
-        r#"SELECT ("data" #>> '{a,b}')"#
+        r#"SELECT ("data"::jsonb #>> '{a,b}')"#
     );
+}
+
+/// SQLite: the main file's size on disk; Postgres: `pg_database_size`.
+#[tokio::test]
+async fn database_size_reports_the_connected_database() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let size = mydia_db::dialect::database_size(db.db()).await.unwrap();
+        if backend == Backend::Sqlite {
+            let path = db.url().strip_prefix("sqlite://").unwrap();
+            assert_eq!(size, std::fs::metadata(path).unwrap().len(), "{backend:?}");
+        }
+        assert!(size > 0, "{backend:?}");
+    }
 }

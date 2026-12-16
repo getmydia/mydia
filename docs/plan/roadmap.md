@@ -36,25 +36,64 @@ Open:
 | Slice | Scope | Pages |
 |---|---|---|
 | `accounts` | login, sessions, user management, API keys | `/setup`, `/profile`, `/admin/users`, `/admin/api-keys` |
-| `library` (read) | browsing, media detail, episodes, files; basic edits | `/`, `/movies`, `/movies/:id`, `/tv`, `/tv/:id`, `/media/:id`, `/sections/:id`, `/sections/new`, `/calendar` |
+| `library` (read) | browsing, media detail, episodes, files; basic edits | `/`, `/movies`, `/movies/:id`, `/tv`, `/tv/:id`, `/media/:id`, `/calendar` |
 | `settings` | library paths, general config | `/admin/settings`, `/admin/library-paths` |
-| `system` (dashboard) | admin dashboard, status page, activity feed | `/admin/dashboard`, `/admin/status`, `/activity` |
+| `system` | status page, activity feed | `/admin/status`, `/activity` |
 
 Events and the activity feed over SSE.
+
+Moved out of Phase 1:
+
+- `/admin/dashboard` → Phase 2 (`streaming`): Elixir's dashboard shows HLS
+  sessions, plays and transcodes, all owned by `streaming`.
+- `/sections/:id`, `/sections/new` and the exclusion of exclusive sections from
+  `/movies`, `/tv` and the counts → Phase 3 (`collections`): sections are pinned
+  smart collections in the `collections` table.
+- `POST /api/v1/media/:id/match` (needs the metadata provider) and
+  `GET /api/v1/library/export` (needs quality profile names) → Phase 3.
 
 **Exit:** on a copy of a real install, on both backends, an admin logs in to the
 SPA, browses the whole library and manages users and library paths. Those pages
 and routes are `verified`; differential replay runs for `/api/v1`.
 
+Exit check passed 2026-12-15 on installs built by Elixir mydia 870a9ecb0
+(`scripts/replay.sh --init`: 230 migrations and a seeded library of 2 movies and
+1 show with 3 episodes, then an admin with TOTP, a readonly user, an API key and
+a library path added through Elixir's contexts). It has not yet been run on a
+copy of a real install. Sizes: SQLite
+1.7 MB (1 712 128 bytes), Postgres 14 MB (14 251 699 bytes, `pg_database_size`).
+On each, `mydia serve` on a copy: sign-in with password and TOTP, `/movies`,
+`/tv`, a show's detail page, `/calendar`, a user and an API key created and
+deleted, a library path added and removed, `/activity` and `/admin/status`
+(scripted Playwright run); `scripts/replay.sh` 14 requests, all match.
+
+Phase 1 is not marked Done: four exit-list pages below stay `ported`, so the
+exit criterion is not fully met, and the Done call is left to the user.
+
+Open (in Phase 1 scope; these pages stay `ported`):
+
+- `/movies`, `/tv`: grid density, the category override marker on rows, and
+  the reclassify and edit batch actions.
+- `/media/:id` (and `/movies/:id`, `/tv/:id`): success flashes after edits; the
+  Lock category checkbox starts checked instead of from the current override;
+  the timeline (Elixir reads it from the `events` table, which `system` now
+  stores).
+- `/admin/users`: the unrated-items count in the access modal and the last-admin
+  hint on the role select.
+- `/profile` and `/admin/settings` are `ported` by design (deferred parts below).
+
 ## Phase 2: Player-ready
 
 | Slice | Scope | Pages |
 |---|---|---|
-| `streaming` | direct play, HLS, remux, candidates, trickplay, offline downloads, playback progress, the Flutter web build at `/player` | `/play/:type/:id` |
+| `streaming` | direct play, HLS, remux, candidates, trickplay, offline downloads, playback progress, the Flutter web build at `/player`; the playback dashboard | `/play/:type/:id`, `/admin/dashboard` |
 | `subtitles` (serving) | subtitle tracks and content for the player | |
 | `remote_access` | device pairing, p2p | `/devices`, `/admin/remote-access` |
 
 Player GraphQL for these slices.
+
+Finishes Phase 1 pages: the playback progress bar on `/movies` and `/tv`; the
+hide-player toggle on `/profile` follows the server's player flag.
 
 **Exit:** the unchanged Flutter player (native and web) works against mydia-rs;
 player GraphQL and player routes are `verified`.
@@ -65,9 +104,23 @@ player GraphQL and player routes are `verified`.
 |---|---|---|
 | `library` (management) | scanning, import, organization, duplicates, trash, storage backends | `/import`, `/review`, `/admin/duplicates`, `/admin/trash`, `/admin/storage-backends` |
 | `metadata` | metadata through metadata-relay, discover | `/discover` |
-| `collections` | collections, favorites, smart spaces | `/collections`, `/collections/:id`, `/admin/smart-space` |
+| `collections` | collections, favorites, smart spaces, sections | `/collections`, `/collections/:id`, `/admin/smart-space`, `/sections/:id`, `/sections/new` |
 | `subtitles` (providers, sync) | provider search, download, resync | `/admin/subtitle-providers` |
 | `library_api` | the Library GraphQL schema | |
+
+Finishes Phase 1 pages:
+
+- `/`: hero, trending, regional and shelves (`metadata`, `collections`), the
+  storage breakdown.
+- `/movies`, `/tv`: exclusion of exclusive sections, re-scan, add, import, the
+  anime nudge, and the delete, move and add-to-collection batch actions.
+- Detail page: subtitles, target library, the poster picker, fix match.
+- `/admin/library-paths`: the maintenance menu (reorganize, reclassify, bulk
+  rename, sidecar cleanup), Export, S3 reachability and file sampling;
+  `LibraryPathSync` (runtime library paths copied into rows at startup).
+- `/profile`: the add-defaults section (`Mydia.Media.AddDefaults`: library,
+  monitoring and search-on-add defaults for adding media; its quality profile
+  select needs `quality`, Phase 4).
 
 **Exit:** a library can be fully managed without automation.
 
@@ -82,6 +135,16 @@ player GraphQL and player routes are `verified`.
 | `requests` | media requests | `/requests`, `/admin/requests` |
 | `vpn` | VPN | |
 
+Finishes Phase 1 pages:
+
+- `/calendar`: Search and Search all on the missing panel.
+- `/movies`, `/tv`: batch auto search.
+- Detail page: downloads, quality profile.
+- `/admin/users`: the request statistics column.
+- `/activity`: the search and job-failure detail panels; `/admin/status`: the
+  download client and indexer counts and the stuck-upgrades alert.
+- `media.default_quality_profile_id` registered with `.direct_lookup()`.
+
 **Exit:** request → search → grab → download → import works end to end.
 
 ## Phase 5: Extensibility and operations
@@ -94,6 +157,15 @@ player GraphQL and player routes are `verified`.
 | `accounts` (rest) | OIDC, WebAuthn, TOTP | |
 
 Remaining settings and admin pages.
+
+Finishes Phase 1 pages:
+
+- `/profile`: avatar upload, two-factor enrolment and recovery codes, passkeys,
+  the OIDC link; passkey sign-in (until then a passkey-only account signs in
+  with a recovery code).
+- `/admin/settings`: themes, proxy, VPN, Smart Space and the other language keys.
+- `/`: the `system_health` widget; `/admin/status`: the update badge and
+  changelog link.
 
 **Exit:** every ledger entry is `verified` or `dropped`.
 
@@ -122,4 +194,13 @@ something §3.3 leaves open. Surfaces are mapped by what they do for users.
 - `/api/graphql` and `/api/graphiql` → `kernel` (schema assembly, spec §3.4); `/api/library/graphql` → `library_api`.
 - Config sections map to the slice they configure (`[config]`); `server`, `database`, `logging`, `proxy` and `oban` → `kernel`.
 - `jobs` context has no slice: each Oban worker is mapped by module, so a new worker fails `parity sync` until it is placed.
+- Credentials: passwords (bcrypt), Guardian JWTs (`server.guardian_secret_key`),
+  API keys (Argon2id), TOTP secrets (Plug.Crypto `XCP.` tokens under
+  `server.secret_key_base`) and recovery codes use Elixir's formats, so
+  accounts, keys and the player's tokens keep working across a switch in either
+  direction. Keep both secrets when moving an install.
+- Sessions: the SPA signs in with the `mydia_session` cookie (HttpOnly,
+  `SameSite=Lax`, a Guardian access JWT, 30 days). Elixir's Phoenix `_mydia_key`
+  session cookie is not read, so browser users sign in again after switching
+  servers; bearer tokens and API keys carry over.
 - Dropped, with reasons in `[dropped]` (and in the kernel ledger): `ratchet`, `dead_code`, `demo` (development tools, no surfaces), `perf` (`perf_rollups`, developer diagnostics via `bin/mydia rpc` only), `table:user_favorites` (deprecated, never read or written). Dropped tables remain in the baseline schema.

@@ -1,0 +1,106 @@
+//! `DownloadsActivity`: the library's [`DownloadActivity`] hook over the
+//! `downloads` table, registered in `DownloadsFeature::provide`.
+
+use std::collections::HashSet;
+
+use async_trait::async_trait;
+use mydia_db::Db;
+use mydia_db::types::DbUuid;
+use mydia_library::hooks::{ActiveDownloads, DownloadActivity};
+use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QuerySelect as _};
+use uuid::Uuid;
+
+use crate::entities::downloads;
+
+/// Bounded `IN` lists, under both backends' bind-parameter ceilings.
+const ID_CHUNK: usize = 500;
+
+/// Elixir `LibraryListing.active_downloads/0` (`Media.download_active?/1`
+/// in SQL): neither completed nor errored.
+fn active() -> Condition {
+    Condition::all()
+        .add(downloads::Column::CompletedAt.is_null())
+        .add(downloads::Column::ErrorMessage.is_null())
+}
+
+/// Elixir `Downloads.Queries.in_flight/1`: not imported, errored, queued
+/// for removal or gone from the client, and not terminally failed to import
+/// (a scheduled retry keeps it in flight).
+fn in_flight() -> Condition {
+    Condition::all()
+        .add(downloads::Column::ImportedAt.is_null())
+        .add(downloads::Column::ErrorMessage.is_null())
+        .add(downloads::Column::RemovalRequestedAt.is_null())
+        .add(downloads::Column::ClientRemovedAt.is_null())
+        .add(
+            Condition::any()
+                .add(downloads::Column::ImportFailedAt.is_null())
+                .add(downloads::Column::ImportNextRetryAt.is_not_null()),
+        )
+}
+
+/// Download state for the library, read from `downloads`.
+#[derive(Clone)]
+pub struct DownloadsActivity {
+    db: Db,
+}
+
+impl DownloadsActivity {
+    pub fn new(db: Db) -> Self {
+        Self { db }
+    }
+
+    async fn ids(
+        &self,
+        column: downloads::Column,
+        cond: Condition,
+    ) -> Result<HashSet<Uuid>, String> {
+        let rows: Vec<DbUuid> = downloads::Entity::find()
+            .select_only()
+            .column(column)
+            .distinct()
+            .filter(cond)
+            .filter(column.is_not_null())
+            .into_tuple()
+            .all(self.db.conn())
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(rows.into_iter().map(|u| u.0).collect())
+    }
+
+    async fn chunked(
+        &self,
+        column: downloads::Column,
+        ids: &[Uuid],
+        cond: fn() -> Condition,
+    ) -> Result<HashSet<Uuid>, String> {
+        let mut out = HashSet::new();
+        for chunk in ids.chunks(ID_CHUNK) {
+            let chunk = chunk.iter().copied().map(DbUuid);
+            out.extend(self.ids(column, cond().add(column.is_in(chunk))).await?);
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait]
+impl DownloadActivity for DownloadsActivity {
+    async fn active(&self, media_item_ids: &[Uuid]) -> Result<ActiveDownloads, String> {
+        Ok(ActiveDownloads {
+            items: self
+                .chunked(downloads::Column::MediaItemId, media_item_ids, active)
+                .await?,
+            episodes: self.ids(downloads::Column::EpisodeId, active()).await?,
+        })
+    }
+
+    async fn in_flight_episodes(&self, episode_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        self.chunked(downloads::Column::EpisodeId, episode_ids, in_flight)
+            .await
+    }
+
+    async fn in_flight_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String> {
+        self.chunked(downloads::Column::MediaItemId, media_item_ids, in_flight)
+            .await
+    }
+}

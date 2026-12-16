@@ -99,14 +99,31 @@ async fn overlay_never_applies_to_database_section() {
 }
 
 #[tokio::test]
-async fn invalid_overlay_value_names_key_and_source() {
+async fn unusable_overlay_rows_are_skipped_like_elixir() {
     let t = TestDb::migrated(Backend::Sqlite).await;
     insert(t.db(), "server.port", "not-a-port").await;
+    insert(t.db(), "server.url_host", "db.example").await;
     let (o, _d) = opts("", &[]);
+    let cfg = load(&o, t.db()).await.unwrap();
+    let s = cfg.section::<ServerConfig>().unwrap();
+    assert_eq!(s.port, 4000, "the bad row is skipped");
+    assert_eq!(s.url_host, "db.example", "the good row still applies");
+
+    // A value that casts but does not fit the field (u16) is skipped too.
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    insert(t.db(), "server.port", "99999").await;
+    let cfg = load(&o, t.db()).await.unwrap();
+    assert_eq!(cfg.section::<ServerConfig>().unwrap().port, 4000);
+}
+
+#[tokio::test]
+async fn invalid_env_value_still_fails_and_names_the_variable() {
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    let (o, _d) = opts("", &[("PORT", "not-a-port")]);
     let cfg = load(&o, t.db()).await.unwrap();
     let msg = cfg.section::<ServerConfig>().unwrap_err().to_string();
     assert!(msg.contains("server.port"), "{msg}");
-    assert!(msg.contains("config_settings"), "{msg}");
+    assert!(msg.contains("PORT"), "{msg}");
 }
 
 #[tokio::test]
@@ -140,4 +157,66 @@ async fn pg() -> Option<TestDb> {
         .any(|b| b == Backend::Postgres)
         .then_some(())?;
     Some(TestDb::migrated(Backend::Postgres).await)
+}
+
+#[tokio::test]
+async fn raw_env_and_yaml_list_accessors() {
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    let yaml = "LIBRARY_PATHS:\n  - path: /a\n    type: movies\n";
+    let (o, _d) = opts(yaml, &[("LIBRARY_PATH_1_PATH", "/b"), ("PORT", "4000")]);
+    let cfg = load(&o, t.db()).await.unwrap();
+    let vars = cfg.env_with_prefix("LIBRARY_PATH_");
+    assert_eq!(vars.len(), 1, "{vars:?}");
+    assert_eq!(
+        vars.get("LIBRARY_PATH_1_PATH").map(String::as_str),
+        Some("/b")
+    );
+    assert!(cfg.env_with_prefix("").is_empty());
+    assert_eq!(
+        cfg.yaml_raw("library_paths"),
+        Some(serde_json::json!([{"path": "/a", "type": "movies"}]))
+    );
+    assert_eq!(cfg.yaml_raw("nothing"), None);
+}
+
+/// `Config::db_config` resolves the connection as boot does, the overlay
+/// never taking part.
+#[tokio::test]
+async fn db_config_resolves_like_bootstrap() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        insert(test_db.db(), "database.path", "/overlay.db").await;
+        let (o, _d) = opts(
+            "database:\n  path: /yaml.db\n",
+            &[("DATABASE_TYPE", "postgres"), ("DATABASE_HOST", "db.lan")],
+        );
+        let config = load(&o, test_db.db()).await.unwrap();
+        assert_eq!(
+            config.db_config().unwrap(),
+            load_bootstrap(&o).unwrap().db,
+            "{backend:?}"
+        );
+        assert_eq!(config.db_config().unwrap().location(), "db.lan:5432/mydia");
+        let (o, _d) = opts("database:\n  path: /yaml.db\n", &[]);
+        let config = load(&o, test_db.db()).await.unwrap();
+        assert_eq!(config.db_config().unwrap().url, "sqlite:///yaml.db");
+    }
+}
+
+/// `TZ` names the instance zone; unset or not a zone name is UTC.
+#[tokio::test]
+async fn instance_time_zone_comes_from_tz() {
+    let test_db = TestDb::migrated(Backend::Sqlite).await;
+    for (tz, expected) in [
+        (Some("America/New_York"), "America/New_York"),
+        (Some(":Europe/Rome"), "Europe/Rome"),
+        (Some("EST5EDT,M3.2.0,M11.1.0"), "Etc/UTC"),
+        (Some(""), "Etc/UTC"),
+        (None, "Etc/UTC"),
+    ] {
+        let env: Vec<(&str, &str)> = tz.map(|tz| ("TZ", tz)).into_iter().collect();
+        let (o, _d) = opts("", &env);
+        let config = load(&o, test_db.db()).await.unwrap();
+        assert_eq!(config.instance_time_zone(), expected, "{tz:?}");
+    }
 }

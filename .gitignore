@@ -7,3 +7,7 @@ junit.xml
 /web/playwright-report
 /.dev
 /.direnv
+
+# Local agent worktrees and plan-execution scratch
+.claude/worktrees/
+.superpowers/

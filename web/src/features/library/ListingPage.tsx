@@ -1,0 +1,816 @@
+import {
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../../api/client";
+import type { components } from "../../api/schema";
+import { type User, canEditMedia, meQuery, useMe } from "../../app/auth";
+import { registerEventInvalidations } from "../../app/events";
+import { useT } from "../../i18n";
+import { Icon } from "./icons";
+import { ListHeader, ListRow } from "./ListRow";
+import {
+  type ListingKind,
+  type ListingParams,
+  DEFAULT_PARAMS,
+  FIRST_PAGE,
+  LETTERS,
+  MAX_SHOWN,
+  PROGRESS,
+  filtered,
+  parseParams,
+  savedEntry,
+  sortOptions,
+  toRemembered,
+  toSearch,
+  windowStart,
+  withSavedEntry,
+} from "./listingParams";
+import {
+  DEFAULT_POSTER_FIELDS,
+  POSTER_FIELDS,
+  type PosterField,
+  PosterCard,
+  type Row,
+  formatFileSize,
+  posterFieldLabel,
+  resolvePosterFields,
+} from "./PosterCard";
+
+type ApiPage = components["schemas"]["ListingPage"];
+type LibraryOption = components["schemas"]["LibraryPathOption"];
+type Prefs = Record<string, unknown>;
+
+/** Every library query; a library change makes all of them stale. */
+export const libraryKey = ["library"] as const;
+registerEventInvalidations("library.item_updated", [[...libraryKey]]);
+// What a restricted user may see changed, and library path labels changed.
+registerEventInvalidations("accounts.restrictions_changed", [[...libraryKey]]);
+registerEventInvalidations("settings.library_paths_changed", [[...libraryKey, "library-options"]]);
+
+/** `LibraryPath.movie_library_types/0` and `series_library_types/0`. */
+const LIBRARY_TYPES: Record<ListingKind, string[]> = { movies: ["movies", "mixed"], tv: ["series", "mixed"] };
+const API_TYPE = { movies: "movie", tv: "tv_show" } as const;
+const BASE_PATH = { movies: "/movies", tv: "/tv" } as const;
+/** `Window.@previous_batch`: a multiple of 12, so prepended rows fill whole grid rows. */
+const PREVIOUS_BATCH = 48;
+
+/** A fetched slice of the listing, with where it starts. `initial` marks the page the letter put first. */
+type Page = ApiPage & { offset: number; initial: boolean };
+type PageParam = { offset: number | null; limit: number };
+
+type Filters = Omit<ListingParams, "shown">;
+
+async function fetchSlice(kind: ListingKind, f: Filters, offset: number, limit: number): Promise<ApiPage> {
+  const { data, error } = await api.GET("/api/v1/library/items", {
+    params: {
+      query: {
+        type: API_TYPE[kind],
+        q: f.q || undefined,
+        library: f.library ?? undefined,
+        progress: f.progress ?? undefined,
+        monitored: f.monitored ?? undefined,
+        quality: f.quality ?? undefined,
+        sort: f.sort,
+        offset,
+        limit,
+      },
+    },
+  });
+  if (error || !data) throw new Error("could not load the library", { cause: error });
+  return data;
+}
+
+/**
+ * A page of the listing. The first one starts at the URL's letter: the whole
+ * listing's `letter_offsets` come with the top slice, and when the letter
+ * starts further down the window is fetched from there.
+ */
+async function fetchPage(kind: ListingKind, f: Filters, param: PageParam): Promise<Page> {
+  if (param.offset !== null) {
+    return { ...(await fetchSlice(kind, f, param.offset, param.limit)), offset: param.offset, initial: false };
+  }
+  const top = await fetchSlice(kind, f, 0, param.limit);
+  const start = windowStart(top.letter_offsets, f.letter, f.sort);
+  if (start === 0) return { ...top, offset: 0, initial: true };
+  return { ...(await fetchSlice(kind, f, start, param.limit)), offset: start, initial: true };
+}
+
+const optionsQuery = {
+  queryKey: [...libraryKey, "library-options"],
+  queryFn: async (): Promise<LibraryOption[]> => {
+    const { data, error } = await api.GET("/api/v1/settings/library-paths/options");
+    if (error || !data) throw new Error("could not load libraries", { cause: error });
+    return data;
+  },
+  staleTime: 60_000,
+};
+
+/** Optimistically stores a preferences delta on `me`, then saves it; the server's merged map wins. */
+function usePreferenceSaver(onError: () => void) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: async (delta: Prefs) => {
+      const { data, error } = await api.PATCH("/api/v1/accounts/me/preferences", { body: delta });
+      if (error || !data) throw new Error("could not save preferences", { cause: error });
+      return data as Prefs;
+    },
+    onSuccess: (merged) => setPrefs(queryClient, () => merged),
+    onError,
+  });
+  return (delta: Prefs) => {
+    setPrefs(queryClient, (prefs) => ({ ...prefs, ...delta }));
+    mutation.mutate(delta);
+  };
+}
+
+function setPrefs(queryClient: QueryClient, update: (prefs: Prefs) => Prefs) {
+  queryClient.setQueryData<User | null>(meQuery.queryKey, (u) => (u ? { ...u, preferences: update(u.preferences) } : u));
+}
+
+type Flash = { kind: "info" | "error"; text: string };
+
+/** `/movies` and `/tv` (Elixir `MediaLive.Index`). */
+export function ListingPage({ kind }: { kind: ListingKind }) {
+  const t = useT();
+  const me = useMe();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const raw = useSearch({ strict: false }) as Record<string, unknown>;
+  const params = useMemo(() => parseParams(raw, kind), [raw, kind]);
+  const prefs: Prefs = me.data?.preferences ?? {};
+  const canEdit = canEditMedia(me.data?.role);
+  const fields = resolvePosterFields(prefs.poster_fields);
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    document.title = `${kind === "movies" ? t("Movies") : t("TV Shows")} · Mydia`;
+  }, [kind, t]);
+
+  // Libraries: the filter is offered only when two or more fit this page, and
+  // a URL library that is not one of them is ignored.
+  const options = useQuery(optionsQuery);
+  const libraries = (options.data ?? []).filter((o) => LIBRARY_TYPES[kind].includes(o.type));
+  const offerLibraries = libraries.length >= 2;
+  const filters: Filters = useMemo(() => {
+    const library = offerLibraries && libraries.some((o) => o.id === params.library) ? params.library : null;
+    const { shown: _shown, ...rest } = params;
+    return { ...rest, library };
+  }, [params, offerLibraries, libraries]);
+
+  const items = useInfiniteQuery({
+    queryKey: [...libraryKey, "items", kind, filters],
+    // Only a fresh listing reads `shown`; pages already fetched keep their own params.
+    initialPageParam: { offset: null, limit: params.shown } as PageParam,
+    queryFn: ({ pageParam }) => fetchPage(kind, filters, pageParam),
+    getNextPageParam: (last) => {
+      const end = last.offset + last.rows.length;
+      return last.rows.length > 0 && end < last.total ? { offset: end, limit: FIRST_PAGE } : undefined;
+    },
+    getPreviousPageParam: (first) => {
+      if (first.offset <= 0) return undefined;
+      const from = Math.max(first.offset - PREVIOUS_BATCH, 0);
+      return { offset: from, limit: first.offset - from };
+    },
+    enabled: !params.library || options.isFetched,
+    placeholderData: (previous) => previous,
+  });
+
+  const pages = items.data?.pages ?? [];
+  const summary = pages.find((p) => p.initial) ?? pages[0];
+  const rows = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { row: Row; index: number }[] = [];
+    for (const page of items.data?.pages ?? []) {
+      page.rows.forEach((row, i) => {
+        if (seen.has(row.id)) return;
+        seen.add(row.id);
+        out.push({ row, index: page.offset + i });
+      });
+    }
+    return out;
+  }, [items.data]);
+
+  // `shown` follows the rows loaded from the letter down, so Back and reloads
+  // rebuild the same window.
+  const initial = pages.find((p) => p.initial);
+  const last = pages[pages.length - 1];
+  const loadedFromLetter = initial && last ? last.offset + last.rows.length - initial.offset : 0;
+  useEffect(() => {
+    if (!initial || items.isPlaceholderData) return;
+    const shown = Math.min(Math.max(loadedFromLetter, FIRST_PAGE), MAX_SHOWN);
+    if (shown !== params.shown) go({ ...params, shown }, false);
+    // Only a change in the rows loaded patches `shown`; `go` reads this render's params.
+  }, [loadedFromLetter]);
+
+  const saveListing = usePreferenceSaver(() => undefined);
+  const savePosterFields = usePreferenceSaver(() =>
+    setFlash({ kind: "error", text: t("Could not save poster display settings") }),
+  );
+
+  /** Patches the URL (replacing history, like Elixir's `push_patch(replace: true)`). */
+  function go(next: ListingParams, remember: boolean, forget = false) {
+    void navigate({ to: BASE_PATH[kind], search: toSearch(next) as never, replace: true });
+    if (!remember) return;
+    // `RememberedListing.remember/3`: write only when the sort or filters on
+    // screen change; Clear filters always writes.
+    const pairs = toRemembered(next);
+    const saved = savedEntry(prefs.library_listing, kind);
+    const same = (a: Record<string, string>, b: Record<string, string>) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+    if (!forget && (same(pairs, saved) || same(pairs, toRemembered(params)))) return;
+    saveListing({ library_listing: withSavedEntry(prefs.library_listing, kind, pairs) });
+  }
+  /** A new listing starts at the top: no letter, the first page. */
+  const change = (patch: Partial<ListingParams>) =>
+    go({ ...params, ...patch, letter: null, shown: FIRST_PAGE }, true);
+
+  // Search: debounced into the URL; a URL change from elsewhere (Back) wins.
+  const [q, setQ] = useState(params.q);
+  const pushed = useRef(params.q);
+  useEffect(() => {
+    if (params.q !== pushed.current) {
+      pushed.current = params.q;
+      setQ(params.q);
+    }
+  }, [params.q]);
+  useEffect(() => {
+    if (q === pushed.current) return;
+    const timer = setTimeout(() => {
+      pushed.current = q;
+      change({ q });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  // Infinite scroll, and after an A-Z jump the rows above it on the way up.
+  const listRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  const userScrolled = useRef(false);
+  useEffect(() => {
+    const mark = () => (userScrolled.current = true);
+    const events = ["wheel", "touchmove", "keydown"] as const;
+    events.forEach((e) => window.addEventListener(e, mark, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, mark));
+  }, []);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observers: IntersectionObserver[] = [];
+    if (bottomRef.current) {
+      const o = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting) && items.hasNextPage && !items.isFetchingNextPage) {
+            void items.fetchNextPage();
+          }
+        },
+        { rootMargin: "0px 0px 150% 0px" },
+      );
+      o.observe(bottomRef.current);
+      observers.push(o);
+    }
+    if (topRef.current) {
+      // No prefetch margin: a jump lands just below this, and loading above
+      // before the user scrolls up would move the list under them.
+      const o = new IntersectionObserver((entries) => {
+        if (
+          entries.some((e) => e.isIntersecting) &&
+          userScrolled.current &&
+          items.hasPreviousPage &&
+          !items.isFetchingPreviousPage
+        ) {
+          void items.fetchPreviousPage();
+        }
+      });
+      o.observe(topRef.current);
+      observers.push(o);
+    }
+    return () => observers.forEach((o) => o.disconnect());
+  }, [items, rows.length]);
+
+  // A jump scrolls the list to the letter's first row once it has loaded.
+  const pendingScroll = useRef(false);
+  useEffect(() => {
+    if (!pendingScroll.current || items.isPlaceholderData || !items.isSuccess) return;
+    pendingScroll.current = false;
+    userScrolled.current = false;
+    listRef.current?.scrollIntoView?.({ block: "start" });
+  }, [items.isPlaceholderData, items.isSuccess, params.letter]);
+  const jump = (letter: string) => {
+    pendingScroll.current = true;
+    if (letter === params.letter) {
+      pendingScroll.current = false;
+      listRef.current?.scrollIntoView?.({ block: "start" });
+      return;
+    }
+    go({ ...params, letter, shown: FIRST_PAGE }, false);
+  };
+
+  // Monitoring.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: libraryKey });
+  const toggleMonitored = useMutation({
+    mutationFn: async (row: Row) => {
+      const monitored = !row.monitored;
+      const { error, response } = await api.PATCH("/api/v1/library/items/{id}", {
+        params: { path: { id: row.id } },
+        body: { monitored },
+      });
+      if (error || !response.ok) throw new Error("could not update", { cause: error });
+      return monitored;
+    },
+    onSuccess: (monitored) => {
+      setFlash({ kind: "info", text: monitored ? t("Monitoring enabled") : t("Monitoring disabled") });
+      void refresh();
+    },
+    onError: () => setFlash({ kind: "error", text: t("Failed to update monitoring status") }),
+  });
+  const batchMonitored = useMutation({
+    mutationFn: async (monitored: boolean) => {
+      const { data, error } = await api.POST("/api/v1/library/items/batch/monitored", {
+        body: { ids: [...selected], monitored },
+      });
+      if (error || !data) throw new Error("could not update", { cause: error });
+      return { count: data.updated, monitored };
+    },
+    onSuccess: ({ count, monitored }) => {
+      setFlash({
+        kind: "info",
+        text: monitored
+          ? t.nt("%{count} item set to monitored", "%{count} items set to monitored", count)
+          : t.nt("%{count} item set to unmonitored", "%{count} items set to unmonitored", count),
+      });
+      setSelecting(false);
+      setSelected(new Set());
+      void refresh();
+    },
+    onError: () => setFlash({ kind: "error", text: t("Failed to update items") }),
+  });
+
+  // Selection: "Select all" means every match, not only the rows loaded.
+  const total = summary?.total ?? 0;
+  const allSelected = total > 0 && selected.size === total;
+  const toggleSelect = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  // Every id of the filtered listing, read page by page.
+  const selectAllIds = useMutation({
+    mutationFn: async () => {
+      const ids: string[] = [];
+      for (let offset = 0; offset < total; offset += MAX_SHOWN) {
+        const slice = await fetchSlice(kind, filters, offset, MAX_SHOWN);
+        ids.push(...slice.rows.map((r) => r.id));
+        if (slice.rows.length === 0) break;
+      }
+      return ids;
+    },
+    onSuccess: (ids) => setSelected(new Set(ids)),
+    onError: () => setFlash({ kind: "error", text: t("Something went wrong") }),
+  });
+  const selectAll = () => selectAllIds.mutate();
+  const endSelection = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+  // Esc leaves selection mode, as in Elixir.
+  useEffect(() => {
+    if (!selecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelecting(false);
+        setSelected(new Set());
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selecting]);
+  // A different listing drops the selection's meaning; a letter jump keeps it.
+  const filtersKey = JSON.stringify({ ...filters, letter: null });
+  useEffect(() => setSelected(new Set()), [filtersKey]);
+
+  const loading = !items.data;
+  const empty = items.isSuccess && total === 0;
+  const offsets = summary?.letter_offsets ?? {};
+  const showLetters = Object.keys(offsets).length > 0;
+  const matchStart = summary?.description_match_start ?? null;
+  const href = (row: Row) => `${BASE_PATH[kind]}/${row.id}`;
+  const cardProps = (row: Row) => ({
+    row,
+    href: href(row),
+    fields,
+    canEdit,
+    selecting,
+    selected: selected.has(row.id),
+    onToggleSelect: () => toggleSelect(row.id),
+    onToggleMonitored: () => toggleMonitored.mutate(row),
+  });
+
+  return (
+    <div className={`flex h-full flex-col ${showLetters ? "sm:max-lg:pr-5" : ""}`}>
+      <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:items-center md:justify-between md:gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{kind === "movies" ? t("Movies") : t("TV Shows")}</h1>
+          {loading ? (
+            <div className="skeleton mt-1 h-9 w-48" />
+          ) : (
+            <div className="stats stats-horizontal mt-1 rounded-none bg-transparent">
+              <div className="stat px-0 py-0 pr-6">
+                <div className="stat-title text-xs">{t("Items")}</div>
+                <div id="library-item-count" className="stat-value text-2xl tabular-nums">
+                  {total}
+                </div>
+              </div>
+              <div className="stat px-6 py-0">
+                <div className="stat-title text-xs">{t("On disk")}</div>
+                <div id="library-total-size" className="stat-value text-2xl tabular-nums">
+                  {formatFileSize(summary?.total_size ?? 0)}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <button
+              type="button"
+              className={`btn btn-sm gap-1 border-base-content/20 ${selecting ? "btn-active" : ""}`}
+              title={selecting ? t("Exit selection mode") : t("Enter selection mode")}
+              onClick={() => (selecting ? endSelection() : setSelecting(true))}
+            >
+              <Icon name="check-circle" className="h-4 w-4" />
+              <span>{selecting ? t.pt("selection", "Selecting") : t.pt("selection", "Select")}</span>
+            </button>
+          )}
+          <div className="ml-auto flex flex-nowrap items-center gap-2">
+            <ViewToggle view={view} onChange={setView} />
+            {view === "grid" && (
+              <PosterFieldsMenu
+                fields={fields}
+                onChange={(next) => savePosterFields({ poster_fields: next })}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {flash && (
+        <div role={flash.kind === "error" ? "alert" : "status"} className={`alert mb-4 ${flash.kind === "error" ? "alert-error" : "alert-success"}`}>
+          <span>{flash.text}</span>
+          <button type="button" className="btn btn-ghost btn-xs" aria-label={t("Close")} onClick={() => setFlash(null)}>
+            <Icon name="x-mark" className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="mb-4 flex flex-col gap-3 md:mb-6 md:flex-row md:gap-4">
+        <div className="flex-1">
+          <input
+            type="text"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t("Search media...")}
+            aria-label={t("Search media...")}
+            className="input input-bordered w-full"
+          />
+        </div>
+        <div className="join">
+          {offerLibraries && (
+            <select
+              className="select select-bordered join-item"
+              title={t("Library")}
+              aria-label={t("Library")}
+              value={filters.library ?? ""}
+              onChange={(e) => change({ library: e.target.value || null })}
+            >
+              <option value="">{t("All libraries")}</option>
+              {libraries.map((lp) => (
+                <option key={lp.id} value={lp.id}>
+                  {lp.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <select
+            className="select select-bordered join-item"
+            aria-label={t("All Progress")}
+            value={params.progress ?? ""}
+            onChange={(e) => change({ progress: PROGRESS.find((p) => p === e.target.value) ?? null })}
+          >
+            <option value="">{t("All Progress")}</option>
+            <option value="missing">{t.pt("library progress", "Missing")}</option>
+            <option value="partial">{t.pt("library progress", "Partial")}</option>
+            <option value="downloading">{t.pt("library progress", "Downloading")}</option>
+            <option value="downloaded">{t.pt("library progress", "Downloaded")}</option>
+            <option value="upcoming">{t.pt("library progress", "Upcoming")}</option>
+          </select>
+          <select
+            className="select select-bordered join-item"
+            aria-label={t("All Status")}
+            value={params.monitored === null ? "all" : String(params.monitored)}
+            onChange={(e) =>
+              change({ monitored: e.target.value === "true" ? true : e.target.value === "false" ? false : null })
+            }
+          >
+            <option value="all">{t("All Status")}</option>
+            <option value="true">{t.pt("monitoring", "Monitored")}</option>
+            <option value="false">{t.pt("monitoring", "Unmonitored")}</option>
+          </select>
+          <select
+            className="select select-bordered join-item"
+            aria-label={t("All Quality")}
+            value={params.quality ?? ""}
+            onChange={(e) => change({ quality: parseParams({ quality: e.target.value }, kind).quality })}
+          >
+            <option value="">{t("All Quality")}</option>
+            <option value="720p">720p</option>
+            <option value="1080p">1080p</option>
+            <option value="2160p">4K</option>
+          </select>
+          <select
+            className="select select-bordered join-item"
+            title={t("Sort by")}
+            aria-label={t("Sort by")}
+            value={params.sort}
+            onChange={(e) => change({ sort: parseParams({ sort: e.target.value }, kind).sort })}
+          >
+            {sortOptions(kind).map((group) => (
+              <optgroup key={group.label} label={t(group.label)}>
+                {group.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {t(o.label)}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        {filtered(params) && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm gap-1 self-center"
+            onClick={() => {
+              pushed.current = "";
+              setQ("");
+              go({ ...DEFAULT_PARAMS }, true, true);
+            }}
+          >
+            <Icon name="x-mark" className="h-4 w-4" /> {t.pt("filters", "Clear filters")}
+          </button>
+        )}
+      </div>
+
+      {loading && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 md:gap-4 lg:grid-cols-5 xl:grid-cols-6" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <div key={i} className="skeleton aspect-[2/3] w-full" />
+          ))}
+        </div>
+      )}
+
+      {empty && (
+        <div className="flex flex-col items-center justify-center py-16">
+          <Icon name="film" className="mb-4 h-16 w-16 text-base-content/30" />
+          <h3 className="mb-2 text-xl font-semibold text-base-content/70">{t("No media found")}</h3>
+          <p className="text-base-content/50">
+            {params.q !== "" ? t('No results for "%{query}".', { query: params.q }) : t("Add some media to get started")}
+          </p>
+        </div>
+      )}
+
+      {showLetters && <LetterBar offsets={offsets} onJump={jump} />}
+
+      {items.hasPreviousPage && (
+        <div ref={topRef} className="flex justify-center py-8">
+          <span className="loading loading-spinner loading-md text-primary" />
+        </div>
+      )}
+
+      <div ref={listRef} className={`max-lg:scroll-mt-16 ${showLetters ? "lg:pr-8" : ""}`}>
+        {!loading && !empty && view === "grid" && (
+          <ul
+            aria-label={t("Media items")}
+            className="grid grid-cols-2 gap-3 pb-6 sm:grid-cols-3 md:grid-cols-4 md:gap-4 md:pb-8 lg:grid-cols-5 xl:grid-cols-6"
+          >
+            {rows.flatMap(({ row, index }) => [
+              ...(index === matchStart ? [<DescriptionDivider key="description-divider" />] : []),
+              <PosterCard key={row.id} {...cardProps(row)} />,
+            ])}
+          </ul>
+        )}
+        {!loading && !empty && view === "list" && (
+          <div className="card overflow-hidden bg-base-100 shadow-lg">
+            <table className="table">
+              <ListHeader />
+              <tbody>
+                {rows.flatMap(({ row, index }) => [
+                  ...(index !== matchStart
+                    ? []
+                    : [
+                  <tr key="description-divider">
+                      <td colSpan={7}>
+                        <div className="divider my-2 px-4 text-sm text-base-content/60">{t("Matched in description")}</div>
+                      </td>
+                    </tr>,
+                      ]),
+                  <ListRow key={row.id} {...cardProps(row)} />,
+                ])}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div ref={bottomRef} className="flex justify-center py-8">
+        {items.hasNextPage && <span className="loading loading-spinner loading-md text-primary" />}
+      </div>
+
+      {selecting && (
+        <div className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] left-1/2 z-50 -translate-x-1/2 lg:bottom-6">
+          <div className="flex items-center gap-1 rounded-box border border-base-300 bg-base-100 px-2 py-2 shadow-2xl">
+            <label
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-1.5 hover:bg-base-200"
+              title={allSelected ? t("Deselect all") : t("Select all")}
+            >
+              <input
+                type="checkbox"
+                className="checkbox checkbox-primary checkbox-sm"
+                checked={allSelected}
+                onChange={() => (allSelected ? setSelected(new Set()) : selectAll())}
+              />
+              {selected.size === 0 ? (
+                <span className="text-sm">{t("Select All")}</span>
+              ) : (
+                <>
+                  <span className="font-medium tabular-nums">{selected.size}</span>
+                  <span className="hidden text-sm text-base-content/60 sm:inline">{t.pt("selection count", "selected")}</span>
+                </>
+              )}
+            </label>
+            {selected.size > 0 && !allSelected && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm whitespace-nowrap"
+                disabled={selectAllIds.isPending}
+                onClick={selectAll}
+              >
+                {t("Select all %{count}", { count: total })}
+              </button>
+            )}
+            <div className="mx-1 h-6 w-px bg-base-300" />
+            <span className="tooltip tooltip-top" data-tip={t.pt("monitoring", "Monitor")}>
+              <button
+                type="button"
+                className="btn btn-square btn-ghost btn-sm"
+                aria-label={t.pt("monitoring", "Monitor")}
+                disabled={selected.size === 0 || batchMonitored.isPending}
+                onClick={() => batchMonitored.mutate(true)}
+              >
+                <Icon name="bookmark" className="h-4 w-4" />
+              </button>
+            </span>
+            <span className="tooltip tooltip-top" data-tip={t.pt("monitoring", "Unmonitor")}>
+              <button
+                type="button"
+                className="btn btn-square btn-ghost btn-sm"
+                aria-label={t.pt("monitoring", "Unmonitor")}
+                disabled={selected.size === 0 || batchMonitored.isPending}
+                onClick={() => batchMonitored.mutate(false)}
+              >
+                <Icon name="bookmark-slash" className="h-4 w-4" />
+              </button>
+            </span>
+            <div className="mx-1 h-6 w-px bg-base-300" />
+            <button type="button" className="btn btn-primary btn-sm" title={t("Done (Esc)")} onClick={endSelection}>
+              {t("Done")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function sortKeys(o: Record<string, string>): [string, string][] {
+  return Object.entries(o).sort(([a], [b]) => a.localeCompare(b));
+}
+
+function DescriptionDivider() {
+  const t = useT();
+  return (
+    <li role="separator" className="divider col-span-full text-sm text-base-content/60">
+      {t("Matched in description")}
+    </li>
+  );
+}
+
+/** The A-Z strip: letters with titles jump, the rest are dimmed and inert. */
+function LetterBar({ offsets, onJump }: { offsets: Record<string, number>; onJump: (letter: string) => void }) {
+  const t = useT();
+  return (
+    <nav
+      aria-label={t("Jump to letter")}
+      className="fixed top-24 right-0.5 bottom-[calc(6rem+env(safe-area-inset-bottom,0px))] z-30 hidden touch-none flex-col items-center justify-between rounded-full bg-base-100/70 px-0.5 py-1 backdrop-blur select-none sm:flex lg:top-1/2 lg:right-1 lg:bottom-auto lg:-translate-y-1/2 lg:justify-center lg:gap-0.5"
+    >
+      {LETTERS.map((letter) => {
+        const label = letter === "#" ? t("Titles starting with a number or symbol") : letter.toUpperCase();
+        return offsets[letter] !== undefined ? (
+          <a
+            key={letter}
+            href={`?letter=${encodeURIComponent(letter)}`}
+            aria-label={label}
+            className="w-5 text-center text-[10px] leading-tight text-base-content/80 hover:text-primary lg:text-xs"
+            onClick={(e) => {
+              e.preventDefault();
+              onJump(letter);
+            }}
+          >
+            {letter.toUpperCase()}
+          </a>
+        ) : (
+          <span
+            key={letter}
+            aria-disabled="true"
+            className="w-5 text-center text-[10px] leading-tight text-base-content/30 lg:text-xs"
+          >
+            {letter.toUpperCase()}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
+function ViewToggle({ view, onChange }: { view: "grid" | "list"; onChange: (v: "grid" | "list") => void }) {
+  const t = useT();
+  const option = (value: "grid" | "list", label: string, icon: "squares-2x2" | "list-bullet") => (
+    <label className={`btn btn-sm join-item ${view === value ? "btn-active" : "btn-ghost"}`} title={label}>
+      <input
+        type="radio"
+        name="library-view-mode"
+        className="sr-only"
+        aria-label={label}
+        checked={view === value}
+        onChange={() => onChange(value)}
+      />
+      <Icon name={icon} className="h-4 w-4" />
+    </label>
+  );
+  return (
+    <div role="radiogroup" aria-label={t("View mode")} className="join">
+      {option("grid", t("Grid"), "squares-2x2")}
+      {option("list", t("List"), "list-bullet")}
+    </div>
+  );
+}
+
+/** `poster_fields_menu/1`: toggles stored as the list of enabled keys. */
+function PosterFieldsMenu({ fields, onChange }: { fields: PosterField[]; onChange: (next: PosterField[]) => void }) {
+  const t = useT();
+  return (
+    <div className="dropdown dropdown-end">
+      <div className="tooltip tooltip-left" data-tip={t("Poster display")}>
+        <div tabIndex={0} role="button" className="btn btn-square btn-ghost btn-sm" aria-label={t("Poster display")}>
+          <Icon name="adjustments-horizontal" className="h-5 w-5" />
+        </div>
+      </div>
+      <div
+        tabIndex={0}
+        className="dropdown-content z-30 mt-2 max-h-[70vh] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+      >
+        <p className="px-3 pt-1 pb-2 text-xs font-semibold text-base-content/70">{t("Show on posters")}</p>
+        <ul className="menu menu-sm w-full p-0" aria-label={t("Poster fields")}>
+          {POSTER_FIELDS.map((key) => (
+            <li key={key}>
+              <label className="flex items-center justify-between gap-3">
+                <span>{posterFieldLabel(t, key)}</span>
+                <input
+                  type="checkbox"
+                  className="toggle toggle-primary toggle-sm"
+                  checked={fields.includes(key)}
+                  onChange={(e) =>
+                    onChange(POSTER_FIELDS.filter((k) => (k === key ? e.target.checked : fields.includes(k))))
+                  }
+                />
+              </label>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2 border-t border-base-300 px-1 pt-2">
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => onChange(DEFAULT_POSTER_FIELDS)}>
+            {t("Reset to default")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

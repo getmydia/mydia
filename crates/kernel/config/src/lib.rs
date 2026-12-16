@@ -5,11 +5,14 @@
 //! never read from the overlay.
 
 mod database;
+mod handle;
 mod overlay;
+mod registry;
 mod sections;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use figment::providers::{Format, Serialized, Yaml};
 use figment::value::{Dict, Num, Value};
@@ -17,6 +20,8 @@ use figment::{Figment, Metadata, Profile, Provider};
 use mydia_db::{Db, DbConfig};
 
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
+pub use handle::ConfigHandle;
+pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
 pub use sections::{Section, ServerConfig};
 
 /// Errors from loading configuration. Messages name the key and where its
@@ -67,6 +72,9 @@ pub struct Bootstrap {
 #[derive(Debug, Clone)]
 pub struct Config {
     layers: Layers,
+    /// Sections whose skipped overlay rows were already logged: once per
+    /// loaded config, not once per request.
+    warned: Arc<Mutex<BTreeSet<&'static str>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -104,48 +112,138 @@ pub async fn load(opts: &LoadOptions, db: &Db) -> Result<Config, ConfigError> {
             overlay: overlay::read(db).await?,
             env: opts.env.clone(),
         },
+        warned: Arc::default(),
     })
 }
 
 impl Config {
-    /// Resolves one section across all layers.
+    /// Resolves one section across all layers. Unusable overlay rows are
+    /// logged the first time this config resolves the section.
     pub fn section<S: Section>(&self) -> Result<S, ConfigError> {
-        self.layers.section()
+        let (section, skipped) = self.layers.section_and_skipped::<S>();
+        if !skipped.is_empty() && self.first_warning(S::KEY) {
+            log_skipped(&skipped);
+        }
+        section
+    }
+
+    /// Whether skipped rows of section `key` are not logged yet; marks them.
+    fn first_warning(&self, key: &'static str) -> bool {
+        self.warned
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(key)
+    }
+
+    /// The database connection this configuration names, resolved as at
+    /// boot ([`DatabaseConfig::resolve`]). The URL can carry credentials:
+    /// show it only through [`mydia_db::location`] or
+    /// [`mydia_db::redact_url`].
+    pub fn db_config(&self) -> Result<DbConfig, ConfigError> {
+        self.layers
+            .section::<DatabaseConfig>()?
+            .resolve(&self.layers.env)
+    }
+
+    /// The instance time zone from the `TZ` variable
+    /// (`TimeDisplay.instance_time_zone/0`), or `Etc/UTC`. A non-blank `TZ`
+    /// that is not a zone name logs a warning. Elixir reads it once; read it
+    /// at boot and keep it.
+    pub fn instance_time_zone(&self) -> String {
+        let tz = self.layers.env.get("TZ").map(String::as_str);
+        let zone = mydia_core::time_zone::instance(tz);
+        if let Some(value) = tz
+            && !value.trim().is_empty()
+            && mydia_core::time_zone::parse(value).is_none()
+        {
+            tracing::warn!("TZ={value:?} is not an IANA time zone name; showing times in UTC");
+        }
+        zone
+    }
+
+    /// The environment variables whose name starts with `prefix` (a
+    /// non-empty, specific prefix such as `"LIBRARY_PATH_"`), sorted by name,
+    /// for settings that are not a single key, such as Elixir's indexed
+    /// `LIBRARY_PATH_<N>_*` variables. Registered keys resolve through
+    /// [`resolve_def`](Self::resolve_def) instead.
+    pub fn env_with_prefix(&self, prefix: &str) -> BTreeMap<String, String> {
+        if prefix.is_empty() {
+            return BTreeMap::new();
+        }
+        self.layers
+            .env
+            .iter()
+            .filter(|(k, _)| k.starts_with(prefix))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
+    }
+
+    /// A top-level key of the YAML file as JSON (keys lowercased, as Elixir
+    /// reads them), for list-valued settings such as `library_paths` that no
+    /// [`Section`] models. `None` when the file does not set it. Not for
+    /// secrets: the value is returned as written, never masked, so callers
+    /// must not log or serve keys that can hold credentials.
+    pub fn yaml_raw(&self, key: &str) -> Option<serde_json::Value> {
+        self.layers
+            .yaml
+            .get(key)
+            .and_then(|v| serde_json::to_value(v).ok())
+    }
+}
+
+fn log_skipped(skipped: &[String]) {
+    for message in skipped {
+        tracing::warn!("Ignoring unusable config_settings row: {message}");
     }
 }
 
 impl Layers {
+    /// Resolves one section, logging any skipped overlay rows.
     fn section<S: Section>(&self) -> Result<S, ConfigError> {
+        let (section, skipped) = self.section_and_skipped::<S>();
+        log_skipped(&skipped);
+        section
+    }
+
+    /// Resolves one section, and the messages of the overlay rows skipped.
+    fn section_and_skipped<S: Section>(&self) -> (Result<S, ConfigError>, Vec<String>) {
         let section = |message: String| ConfigError::Section {
             section: S::KEY.to_owned(),
             message,
         };
-        let template = Value::serialize(S::type_template()).map_err(|e| section(e.to_string()))?;
-        let mut fig = Figment::new()
+        let template = match Value::serialize(S::type_template()) {
+            Ok(template) => template,
+            Err(e) => return (Err(section(e.to_string())), Vec::new()),
+        };
+        let base = Figment::new()
             .merge(Serialized::default(S::KEY, S::default()))
             .merge(Fixed::new(
                 format!("YAML file {}", self.file.display()),
                 self.yaml.clone(),
             ));
+        let env = match self.env_dict::<S>(&template) {
+            Ok(env) => env,
+            Err(e) => return (Err(e), Vec::new()),
+        };
 
-        let prefix = format!("{}.", S::KEY);
+        let mut fig = base.clone();
+        let mut skipped = Vec::new();
         if S::KEY != "database" {
-            let mut dict = Dict::new();
-            for (key, raw) in &self.overlay {
-                if let Some(rest) = key.strip_prefix(&prefix) {
-                    let value = coerce(&template, rest, raw).map_err(|expected| {
-                        ConfigError::InvalidValue {
-                            key: key.clone(),
-                            origin: format!("config_settings row `{key}`"),
-                            expected,
-                        }
-                    })?;
-                    insert_dotted(&mut dict, key, value);
-                }
-            }
-            fig = fig.merge(Fixed::new("config_settings overlay", dict));
+            let (overlay, rows) = self.overlay_dict::<S>(&template, &base, &env);
+            skipped = rows;
+            fig = fig.merge(Fixed::new("config_settings overlay", overlay));
         }
+        let result = fig
+            .merge(Fixed::new("environment", env))
+            .focus(S::KEY)
+            .extract::<S>()
+            .map_err(|e| section(describe(S::KEY, &e)));
+        (result, skipped)
+    }
 
+    /// The section's environment variables; an invalid value fails.
+    fn env_dict<S: Section>(&self, template: &Value) -> Result<Dict, ConfigError> {
+        let prefix = format!("{}.", S::KEY);
         let mut dict = Dict::new();
         let mut seen = Vec::new();
         for (var, key) in S::ENV {
@@ -158,18 +256,87 @@ impl Layers {
             seen.push(key);
             let rest = key.strip_prefix(&prefix).unwrap_or(key);
             let value =
-                coerce(&template, rest, raw).map_err(|expected| ConfigError::InvalidValue {
+                coerce(template, rest, raw).map_err(|expected| ConfigError::InvalidValue {
                     key: (*key).to_owned(),
                     origin: format!("environment variable {var}"),
                     expected,
                 })?;
             insert_dotted(&mut dict, key, value);
         }
-        fig = fig.merge(Fixed::new("environment", dict));
+        Ok(dict)
+    }
 
-        fig.focus(S::KEY)
-            .extract::<S>()
-            .map_err(|e| section(describe(S::KEY, &e)))
+    /// The section's usable `config_settings` rows, and one message per row
+    /// skipped. Like Elixir's `RuntimeConfig.build_config_map/1`, a row that
+    /// does not cast, or does not fit its field, is skipped instead of
+    /// failing the section. Messages name the key and the expected type,
+    /// never the stored value (it may be a secret). When the other layers
+    /// already fail (a bad env value, say), no row is tried or reported: the
+    /// section fails on its own.
+    fn overlay_dict<S: Section>(
+        &self,
+        template: &Value,
+        base: &Figment,
+        env: &Dict,
+    ) -> (Dict, Vec<String>) {
+        let prefix = format!("{}.", S::KEY);
+        let with = |overlay: &Dict| {
+            base.clone()
+                .merge(Fixed::new("config_settings overlay", overlay.clone()))
+                .merge(Fixed::new("environment", env.clone()))
+                .focus(S::KEY)
+                .extract::<S>()
+                .is_ok()
+        };
+        let mut dict = Dict::new();
+        let mut skipped = Vec::new();
+        if !with(&dict) {
+            return (dict, skipped);
+        }
+        for (key, raw) in &self.overlay {
+            let Some(rest) = key.strip_prefix(&prefix) else {
+                continue;
+            };
+            let value = match coerce(template, rest, raw) {
+                Ok(value) => value,
+                Err(expected) => {
+                    skipped.push(format!("`{key}`: expected {expected}"));
+                    continue;
+                }
+            };
+            let mut candidate = dict.clone();
+            insert_dotted(&mut candidate, key, value);
+            if with(&candidate) {
+                dict = candidate;
+            } else {
+                skipped.push(format!(
+                    "`{key}`: expected {}",
+                    expected_kind(template, rest)
+                ));
+            }
+        }
+        (dict, skipped)
+    }
+}
+
+/// The template field's type name at `path`, for messages.
+fn expected_kind(template: &Value, path: &str) -> &'static str {
+    let mut cur = template;
+    for part in path.split('.') {
+        match cur {
+            Value::Dict(_, d) => match d.get(part) {
+                Some(v) => cur = v,
+                None => return "a supported value",
+            },
+            _ => return "a supported value",
+        }
+    }
+    match cur {
+        Value::Num(_, Num::F32(_) | Num::F64(_)) => "a number",
+        Value::Num(..) => "an integer in the field's range",
+        Value::Bool(..) => "a boolean (true/false)",
+        Value::String(..) => "a string",
+        _ => "a supported value",
     }
 }
 
@@ -299,4 +466,92 @@ fn describe(section: &str, err: &figment::Error) -> String {
         out.push_str(&meta.name);
     }
     out
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    #![allow(clippy::unwrap_used, reason = "test code")]
+
+    use super::*;
+
+    fn layers(overlay: &[(&str, &str)], env: &[(&str, &str)]) -> Layers {
+        Layers {
+            file: PathBuf::from("/nonexistent.yml"),
+            yaml: Dict::new(),
+            overlay: overlay
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+            env: env
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
+        }
+    }
+
+    fn skipped(l: &Layers) -> (Dict, Vec<String>) {
+        let template = Value::serialize(ServerConfig::type_template()).unwrap();
+        let base = Figment::new().merge(Serialized::default(
+            ServerConfig::KEY,
+            ServerConfig::default(),
+        ));
+        let env = l.env_dict::<ServerConfig>(&template).unwrap_or_default();
+        l.overlay_dict::<ServerConfig>(&template, &base, &env)
+    }
+
+    #[test]
+    fn unusable_row_messages_never_contain_the_value() {
+        let l = layers(
+            &[
+                ("server.port", "SECRET-not-a-port"),
+                ("server.url_host", "ok.example"),
+            ],
+            &[],
+        );
+        let (dict, messages) = skipped(&l);
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(messages[0].contains("server.port"), "{messages:?}");
+        assert!(!messages[0].contains("SECRET"), "{messages:?}");
+        assert!(dict.contains_key("server"));
+
+        // Casts as an integer but does not fit a u16: the figment error would
+        // quote the value; the message must not.
+        let l = layers(&[("server.port", "987654")], &[]);
+        let (_, messages) = skipped(&l);
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(!messages[0].contains("987654"), "{messages:?}");
+        assert!(messages[0].contains("integer"), "{messages:?}");
+    }
+
+    #[test]
+    fn no_row_warnings_when_the_other_layers_already_fail() {
+        // PORT casts to an integer but is out of range, so the base fails.
+        let l = layers(&[("server.url_host", "ok.example")], &[("PORT", "70000")]);
+        let (dict, messages) = skipped(&l);
+        assert!(messages.is_empty(), "{messages:?}");
+        assert!(dict.is_empty());
+        assert!(l.section::<ServerConfig>().is_err());
+    }
+
+    #[test]
+    fn skipped_rows_are_logged_once_per_loaded_config() {
+        let config = Config {
+            layers: layers(&[("server.port", "not-a-port")], &[]),
+            warned: Arc::default(),
+        };
+        let (_, messages) = config.layers.section_and_skipped::<ServerConfig>();
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        for _ in 0..3 {
+            assert_eq!(config.section::<ServerConfig>().unwrap().port, 4000);
+        }
+        // The first call logged and marked the section; no later call logs.
+        assert!(!config.first_warning(ServerConfig::KEY));
+        assert!(config.clone().warned.lock().unwrap().contains("server"));
+        // A reload builds a new config, which logs again.
+        let reloaded = Config {
+            layers: config.layers.clone(),
+            warned: Arc::default(),
+        };
+        assert!(reloaded.first_warning(ServerConfig::KEY));
+    }
 }

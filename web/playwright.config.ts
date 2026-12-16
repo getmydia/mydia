@@ -24,6 +24,22 @@ const port = process.env.MYDIA_E2E_PORT;
 
 export default defineConfig({
   testDir: "./e2e",
+  // One server and one database: `setup` creates the admin, `seed` loads the
+  // library fixture into MYDIA_E2E_DB, then `app` runs signed in as the
+  // admin, one test at a time.
+  workers: 1,
+  projects: [
+    { name: "setup", testMatch: /setup\.spec\.ts/ },
+    { name: "seed", testMatch: /seed\.ts/, dependencies: ["setup"] },
+    {
+      name: "app",
+      testIgnore: /setup\.spec\.ts/,
+      dependencies: ["seed"],
+      use: { storageState: "e2e/.auth/admin.json" },
+    },
+  ],
+  // JUnit is parity evidence: `parity check --junit web/test-results/junit.xml`.
+  reporter: [["list"], ["junit", { outputFile: "test-results/junit.xml" }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
     // Escape hatch for hosts where the downloaded browser cannot run (NixOS).
@@ -40,6 +56,8 @@ export default defineConfig({
       PORT: port,
       HOST: "127.0.0.1",
       DATABASE_PATH: process.env.MYDIA_E2E_DB ?? "",
+      GUARDIAN_SECRET_KEY: "e2e-secret-key-that-is-at-least-32-chars",
+      SECRET_KEY_BASE: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
     },
   },
 });

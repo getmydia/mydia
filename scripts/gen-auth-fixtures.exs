@@ -1,0 +1,122 @@
+# Generates the Elixir-side credential fixtures for the `accounts` slice
+# (crates/features/accounts/tests/fixtures/auth.json), and checks tokens
+# issued by Rust against Guardian.
+#
+# Run from the Elixir checkout, with the test config (Guardian secret
+# "test-secret-key-for-jwt-signing", bcrypt log_rounds 4, argon2 t=1 m=8).
+# `--no-start` keeps the :mydia app (Repo, PubSub, ...) down: everything here
+# is a pure function of the config.
+#
+#   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs
+#       writes the fixture JSON (hashes and tokens are random, so commit it once)
+#   cd ../mydia && MIX_ENV=test mix run --no-start <abs>/scripts/gen-auth-fixtures.exs <token>
+#       prints Guardian's decode_and_verify result for <token>
+
+{:ok, _} = Application.ensure_all_started(:jose)
+{:ok, _} = Application.ensure_all_started(:bcrypt_elixir)
+{:ok, _} = Application.ensure_all_started(:argon2_elixir)
+
+defmodule GenAuthFixtures do
+  @user_id "11111111-1111-4111-8111-111111111111"
+  @password "correct horse"
+  # RFC 6238 appendix B's SHA-1 seed: 20 bytes.
+  @totp_secret "12345678901234567890"
+  # A step boundary (1_700_000_010 = 56_666_667 * 30).
+  @totp_time 1_700_000_010
+  @recovery_code "abcde23456"
+  @fixture_out Path.expand("../crates/features/accounts/tests/fixtures/auth.json", __DIR__)
+
+  def user, do: %Mydia.Accounts.User{id: @user_id}
+
+  # Verbatim copy of the private `generate_api_key/0` in lib/mydia/accounts.ex
+  # (tracked commit 870a9ecb0).
+  def generate_api_key do
+    random_part =
+      :crypto.strong_rand_bytes(24)
+      |> Base.encode64()
+      |> binary_part(0, 32)
+      |> String.replace(~r/[^A-Za-z0-9]/, "")
+      |> String.slice(0, 32)
+
+    random_part =
+      if String.length(random_part) < 32 do
+        padding =
+          :crypto.strong_rand_bytes(32)
+          |> Base.encode64()
+          |> String.replace(~r/[^A-Za-z0-9]/, "")
+
+        (random_part <> padding)
+        |> String.slice(0, 32)
+      else
+        random_part
+      end
+
+    "mydia_ak_#{random_part}"
+  end
+
+  # Verbatim copy of the private `extract_key_prefix/1` in lib/mydia/accounts.ex.
+  def extract_key_prefix(key) do
+    case String.split(key, "_", parts: 3) do
+      ["mydia", "ak", rest] -> "mydia_ak_#{String.slice(rest, 0, 8)}"
+      _other -> String.slice(key, 0, 17)
+    end
+  end
+
+  def generate do
+    {:ok, token, claims} =
+      Mydia.Auth.Guardian.encode_and_sign(user(), %{"device_id" => "d1"})
+
+    {:ok, expired, expired_claims} =
+      Mydia.Auth.Guardian.encode_and_sign(user(), %{}, ttl: {-1, :hour})
+
+    api_key = generate_api_key()
+    endpoint = Application.fetch_env!(:mydia, MydiaWeb.Endpoint)
+
+    fixture = %{
+      "elixir_commit" => "870a9ecb0",
+      "password" => @password,
+      # Test config: log_rounds 4.
+      "bcrypt_hash" => Bcrypt.hash_pwd_salt(@password),
+      # Production cost.
+      "bcrypt_hash_cost12" => Bcrypt.hash_pwd_salt(@password, log_rounds: 12),
+      "jwt_secret" => "test-secret-key-for-jwt-signing",
+      "user_id" => @user_id,
+      "token" => token,
+      "token_claims" => claims,
+      "token_exp" => claims["exp"],
+      "expired_token" => expired,
+      "expired_token_claims" => expired_claims,
+      "api_key" => api_key,
+      "api_key_prefix" => extract_key_prefix(api_key),
+      # Test config: t_cost 1, m_cost 8.
+      "api_key_hash" => Argon2.hash_pwd_salt(api_key),
+      # Production defaults: t_cost 3, m_cost 16 (65536 KiB), parallelism 4.
+      "api_key_hash_prod_params" => Argon2.hash_pwd_salt(api_key, t_cost: 3, m_cost: 16),
+      # TOTP: the test endpoint's secret_key_base, a raw secret (hex), its
+      # encrypted form as stored in users.totp_secret, and the codes for the
+      # step at totp_time and the step before it.
+      "secret_key_base" => endpoint[:secret_key_base],
+      "totp_secret_hex" => Base.encode16(@totp_secret, case: :lower),
+      "totp_secret_encrypted" => Mydia.Accounts.Totp.encrypt(@totp_secret),
+      "totp_time" => @totp_time,
+      "totp_code" => NimbleTOTP.verification_code(@totp_secret, time: @totp_time),
+      "totp_code_previous" => NimbleTOTP.verification_code(@totp_secret, time: @totp_time - 30),
+      # A normalized recovery code and its user_recovery_codes.code_hash.
+      "recovery_code" => @recovery_code,
+      "recovery_code_hash" => Bcrypt.hash_pwd_salt(@recovery_code)
+    }
+
+    File.mkdir_p!(Path.dirname(@fixture_out))
+    File.write!(@fixture_out, Jason.encode_to_iodata!(fixture, pretty: true))
+    IO.puts("wrote #{@fixture_out}")
+  end
+
+  def verify(token) do
+    IO.inspect(Mydia.Auth.Guardian.decode_and_verify(token), label: "decode_and_verify")
+  end
+end
+
+case System.argv() do
+  [] -> GenAuthFixtures.generate()
+  [token] -> GenAuthFixtures.verify(token)
+end

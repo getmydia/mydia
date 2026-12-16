@@ -1,15 +1,60 @@
 //! The `settings` feature slice. See `AGENTS.md` for what it owns.
 
+mod api;
+mod browser;
+mod config_api;
 pub mod entities;
+mod error;
+mod general;
+mod library_paths;
+mod library_paths_api;
+mod settings;
 
-use mydia_http::Feature;
+pub use error::SettingsError;
+pub use general::{ConfigReloaded, InvalidRow, Settings, StoredRow};
+pub use library_paths::{
+    DefaultKind, LibraryPathInput, LibraryPathOption, LibraryPathView, LibraryPaths,
+    LibraryPathsChanged, RUNTIME_ID_PREFIX, library_path_exists,
+};
+pub use settings::{DEFAULT_LOCALE, LOCALES};
 
-/// The `settings` slice, mounted at `/api/v1/settings`. No routes yet.
+use axum::Router;
+use mydia_config::SettingDef;
+use mydia_http::{AppState, Feature};
+use utoipa::OpenApi as _;
+
+/// The `settings` slice, mounted at `/api/v1/settings`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SettingsFeature;
 
 impl Feature for SettingsFeature {
     fn name(&self) -> &'static str {
         "settings"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        api::routes().merge(library_paths_api::routes())
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        let mut doc = api::Doc::openapi();
+        doc.merge(library_paths_api::Doc::openapi());
+        doc
+    }
+
+    fn legacy_routes(&self) -> Router<AppState> {
+        config_api::routes()
+    }
+
+    fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
+        config_api::Doc::openapi()
+    }
+
+    fn browser_routes(&self) -> Router<AppState> {
+        browser::routes()
+    }
+
+    fn settings(&self) -> Vec<SettingDef> {
+        settings::defs()
     }
 }

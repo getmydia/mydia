@@ -1,0 +1,697 @@
+//! Authentication: the kernel [`Authenticator`] (session cookie, bearer JWT,
+//! API key, calendar feed token) and the sign-in flow (password, then an
+//! optional second factor). Ports `MydiaWeb.SessionController`'s logic,
+//! `Mydia.Accounts` (login rate limits, `verify_second_factor`,
+//! `verify_api_key`), `MydiaWeb.Plugs.ApiAuth` and Guardian's
+//! `resource_from_claims`.
+//!
+//! Rate limits are in-memory fixed windows ([`RateLimiter`]) counting
+//! failures, with Elixir's buckets and limits:
+//!
+//! - password sign-in: `login_ip:<ip>` 50 and `login_username:<name>` 10 per
+//!   900 s, IP checked first; a success resets both;
+//! - second factor: the same two buckets, reserved (counted) before the code
+//!   is checked (`reserve_second_factor_attempt/2`), keyed on the account's
+//!   username;
+//! - API keys: `api_key_ip:<ip>` 10 per 3600 s;
+//! - calendar feed tokens: `calendar_feed_ip:<ip>` 10 per 3600 s.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use chrono::{DateTime, TimeDelta, Utc};
+use mydia_config::{ConfigHandle, ServerConfig};
+use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
+use mydia_core::error::{Classify, ErrorKind};
+use mydia_core::time_zone;
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_http::ProvideCtx;
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+use serde_json::{Map, Value};
+use uuid::Uuid;
+
+use crate::crypto::jwt::{Issuer, JwtError};
+use crate::crypto::limiter::RateLimiter;
+use crate::crypto::totp::{self, Code};
+use crate::crypto::{api_key, password};
+use crate::entities::{api_keys, user_recovery_codes, users};
+use crate::settings;
+use crate::users::{role_of, verify_password};
+use crate::{Accounts, AccountsError};
+
+/// `typ` of the short token that carries a password-verified sign-in to its
+/// second factor.
+pub(crate) const PENDING_TOTP: &str = "pending_totp";
+/// `@pending_totp_ttl_seconds` in `MydiaWeb.SessionController`.
+pub(crate) const PENDING_TTL: TimeDelta = TimeDelta::seconds(300);
+
+const LOGIN_WINDOW: Duration = Duration::from_mins(15);
+const LOGIN_IP_MAX: u32 = 50;
+const LOGIN_USERNAME_MAX: u32 = 10;
+/// `ApiKeyRateLimiter` defaults, used for API keys and calendar feed tokens.
+const KEY_WINDOW: Duration = Duration::from_hours(1);
+const KEY_MAX: u32 = 10;
+/// Argon2 API-key verifications allowed to run at once, process-wide. A
+/// production verification uses 64 MiB (m=65536), so this bounds the memory
+/// a burst of API-key requests can take to about 256 MiB.
+const ARGON2_CONCURRENCY: usize = 4;
+pub(crate) static ARGON2_PERMITS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(ARGON2_CONCURRENCY);
+
+/// Longest username bucket key kept verbatim; longer ones are hashed so an
+/// attacker cannot grow the limiter with huge keys.
+const MAX_KEY_CHARS: usize = 64;
+
+/// The `login_username:` bucket for a name as typed: trimmed and lowercased
+/// (so case and padding do not open fresh buckets; Elixir keys on the raw
+/// string), and replaced by its SHA-256 when longer than 64 characters.
+pub(crate) fn username_bucket(name: &str) -> String {
+    let normalized = name.trim().to_lowercase();
+    if normalized.chars().count() <= MAX_KEY_CHARS {
+        format!("login_username:{normalized}")
+    } else {
+        let hex = crate::feed::sha256_hex(&normalized);
+        format!("login_username:#{hex}")
+    }
+}
+
+fn ip_bucket(ip: IpAddr) -> String {
+    format!("login_ip:{ip}")
+}
+
+/// Why a sign-in step failed. Each maps to one HTTP error in `api`.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LoginError {
+    #[error("Local authentication is disabled")]
+    LocalDisabled,
+    #[error("Too many login attempts. Please try again later.")]
+    RateLimited,
+    #[error("Invalid username or password")]
+    InvalidCredentials,
+    #[error("Sign-in expired, please try again")]
+    SignInExpired,
+    #[error("Invalid code")]
+    InvalidCode,
+    #[error("Sign in with your passkey is not available yet; use a recovery code")]
+    PasskeyUnavailable,
+    #[error(transparent)]
+    Accounts(#[from] AccountsError),
+}
+
+impl LoginError {
+    /// The machine-readable code (`error.code`, and `?error=` on redirects).
+    pub(crate) fn code(&self) -> &'static str {
+        match self {
+            Self::LocalDisabled => "local_auth_disabled",
+            Self::RateLimited => "rate_limited",
+            Self::InvalidCredentials => "invalid_credentials",
+            Self::SignInExpired => "sign_in_expired",
+            Self::InvalidCode => "invalid_code",
+            Self::PasskeyUnavailable => "passkey_unavailable",
+            Self::Accounts(_) => "internal",
+        }
+    }
+}
+
+impl Classify for LoginError {
+    /// `RateLimited` has no 429 kind in `ErrorKind`; it is classed as
+    /// `Unavailable` (retry later), and the HTTP layer answers it with 429.
+    fn kind(&self) -> ErrorKind {
+        match self {
+            Self::LocalDisabled => ErrorKind::Forbidden,
+            Self::RateLimited => ErrorKind::Unavailable,
+            Self::InvalidCredentials
+            | Self::SignInExpired
+            | Self::InvalidCode
+            | Self::PasskeyUnavailable => ErrorKind::Unauthorized,
+            Self::Accounts(err) => err.kind(),
+        }
+    }
+}
+
+/// The result of a correct password. `Debug` hides the tokens.
+pub(crate) enum LoginOutcome {
+    /// Signed in: a session token for `user_id`.
+    SignedIn { user_id: Uuid, token: String },
+    /// A second factor is required: the `pending_totp` token.
+    SecondFactor { pending: String },
+}
+
+impl std::fmt::Debug for LoginOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SignedIn { user_id, .. } => f
+                .debug_struct("SignedIn")
+                .field("user_id", user_id)
+                .field("token", &"<redacted>")
+                .finish(),
+            Self::SecondFactor { .. } => f
+                .debug_struct("SecondFactor")
+                .field("pending", &"<redacted>")
+                .finish(),
+        }
+    }
+}
+
+/// The `accounts` authenticator and sign-in service. Registered in
+/// `Services` as `Arc<dyn Authenticator>` and as itself (for this crate's
+/// handlers).
+pub(crate) struct AccountsAuthenticator {
+    accounts: Accounts,
+    issuer: Issuer,
+    secret_key_base: Option<String>,
+    limiter: Arc<RateLimiter>,
+    config: ConfigHandle,
+    /// The instance zone (`TZ`), read once at boot like Elixir.
+    instance_zone: String,
+}
+
+impl std::fmt::Debug for AccountsAuthenticator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AccountsAuthenticator")
+            .finish_non_exhaustive()
+    }
+}
+
+impl AccountsAuthenticator {
+    /// Reads `server.guardian_secret_key` (used as its raw, untrimmed bytes,
+    /// like Guardian) and `server.secret_key_base` from the config.
+    pub(crate) fn new(ctx: &ProvideCtx) -> Result<Self, String> {
+        let server = ctx
+            .config
+            .current()
+            .section::<ServerConfig>()
+            .map_err(|e| e.to_string())?;
+        let secret = server
+            .guardian_secret_key
+            .filter(|s| !s.is_empty())
+            .ok_or("`server.guardian_secret_key` is not set")?;
+        Ok(Self {
+            accounts: Accounts::new(ctx.db.clone(), ctx.clock.clone(), ctx.events.clone()),
+            issuer: Issuer::new(secret.as_bytes()),
+            secret_key_base: server.secret_key_base,
+            limiter: Arc::new(RateLimiter::new(ctx.clock.clone())),
+            config: ctx.config.clone(),
+            instance_zone: ctx.config.current().instance_time_zone(),
+        })
+    }
+
+    pub(crate) fn accounts(&self) -> &Accounts {
+        &self.accounts
+    }
+
+    /// Starts the limiter's periodic sweep.
+    pub(crate) fn spawn_sweeper(&self) {
+        self.limiter.spawn_sweeper();
+    }
+
+    fn now(&self) -> DateTime<Utc> {
+        self.accounts.clock.now()
+    }
+
+    /// `auth.local_enabled`, read from the current config on every call.
+    pub(crate) fn local_enabled(&self) -> bool {
+        self.config.current().typed(&settings::LOCAL_ENABLED) == Some(Value::Bool(true))
+    }
+
+    /// A 30-day session (access) token for `user_id`.
+    pub(crate) fn issue_session(&self, user_id: Uuid) -> String {
+        self.issuer.issue(user_id, Map::new(), self.now()).0
+    }
+
+    /// The user of a valid access token, if that user still exists
+    /// (`AuthController.auto_login/2`).
+    pub(crate) async fn access_token_user(
+        &self,
+        token: &str,
+    ) -> Result<Option<Uuid>, AccountsError> {
+        let Some(user_id) = self
+            .issuer
+            .verify(token, self.now())
+            .ok()
+            .and_then(|c| Uuid::parse_str(&c.sub).ok())
+        else {
+            return Ok(None);
+        };
+        Ok(self.accounts.user_row(user_id).await?.map(|_| user_id))
+    }
+
+    /// Password sign-in (`SessionController.create/2`). The account is
+    /// looked up by username, then by email; an unknown account still spends
+    /// one bcrypt verification.
+    pub(crate) async fn login(
+        &self,
+        ip: IpAddr,
+        login: &str,
+        password: &str,
+    ) -> Result<LoginOutcome, LoginError> {
+        if !self.local_enabled() {
+            return Err(LoginError::LocalDisabled);
+        }
+        let (ip_key, user_key) = (ip_bucket(ip), username_bucket(login));
+        // Counted before the password is checked (IP first), so concurrent
+        // guesses cannot all pass a read-only check; a success resets both.
+        if !self.limiter.reserve(&ip_key, LOGIN_IP_MAX, LOGIN_WINDOW)
+            || !self
+                .limiter
+                .reserve(&user_key, LOGIN_USERNAME_MAX, LOGIN_WINDOW)
+        {
+            return Err(LoginError::RateLimited);
+        }
+        let user = self.accounts.find_login_user(login).await?;
+        let hash = user.as_ref().and_then(|u| u.password_hash.clone());
+        // With no hash (unknown user, or an SSO-only account) this still
+        // spends one bcrypt verification (`password::dummy_verify`).
+        let verified = verify_password(password.to_owned(), hash).await;
+        let user = match user {
+            Some(user) if verified => user,
+            // The attempt was already counted.
+            _ => return Err(LoginError::InvalidCredentials),
+        };
+        let user_id = user.id.0;
+        if self.accounts.has_second_factor(&user).await? {
+            // Nothing is signed in and the limits are not reset until the
+            // second factor is accepted. As in Elixir, a correct password
+            // records nothing either: this request's reservations are
+            // released, so the code step gets the full per-user budget.
+            self.limiter.release(&ip_key, LOGIN_WINDOW);
+            self.limiter.release(&user_key, LOGIN_WINDOW);
+            let (pending, _) =
+                self.issuer
+                    .issue_typed(PENDING_TOTP, user_id, Map::new(), PENDING_TTL, self.now());
+            return Ok(LoginOutcome::SecondFactor { pending });
+        }
+        self.limiter.reset(&ip_key);
+        self.limiter.reset(&user_key);
+        self.accounts.record_login(user_id).await?;
+        Ok(LoginOutcome::SignedIn {
+            user_id,
+            token: self.issue_session(user_id),
+        })
+    }
+
+    /// Completes a pending sign-in with a TOTP or recovery code
+    /// (`SessionController.totp_create/2`). Returns the user and a session
+    /// token.
+    pub(crate) async fn complete_second_factor(
+        &self,
+        ip: IpAddr,
+        pending: Option<&str>,
+        code: &str,
+    ) -> Result<(Uuid, String), LoginError> {
+        let user_id = pending
+            .and_then(|t| self.issuer.verify_typed(t, PENDING_TOTP, self.now()).ok())
+            .and_then(|c| Uuid::parse_str(&c.sub).ok())
+            .ok_or(LoginError::SignInExpired)?;
+        let user = self
+            .accounts
+            .user_row(user_id)
+            .await?
+            .ok_or(LoginError::SignInExpired)?;
+        let has_totp = user.totp_enabled_at.is_some();
+        if !has_totp && self.accounts.passkey_count(user_id).await? == 0 {
+            return Err(LoginError::SignInExpired);
+        }
+
+        // Counted before the code is checked, IP first, as Elixir's
+        // `reserve_second_factor_attempt/2`.
+        let ip_key = ip_bucket(ip);
+        let user_key = username_bucket(user.username.as_deref().unwrap_or(&user_id.to_string()));
+        if !self.limiter.reserve(&ip_key, LOGIN_IP_MAX, LOGIN_WINDOW)
+            || !self
+                .limiter
+                .reserve(&user_key, LOGIN_USERNAME_MAX, LOGIN_WINDOW)
+        {
+            return Err(LoginError::RateLimited);
+        }
+
+        let accepted = match totp::normalize(code) {
+            Code::Recovery(code) => self.accounts.redeem_recovery_code(user_id, code).await?,
+            // A passkey is the account's only second factor; this port has
+            // no passkey sign-in yet (Phase 5).
+            _ if !has_totp => return Err(LoginError::PasskeyUnavailable),
+            Code::Totp(code) => self.check_totp(&user, &code).await?,
+            Code::Invalid => false,
+        };
+        if !accepted {
+            return Err(LoginError::InvalidCode);
+        }
+        self.limiter.reset(&ip_key);
+        self.limiter.reset(&user_key);
+        self.accounts.record_login(user_id).await?;
+        Ok((user_id, self.issue_session(user_id)))
+    }
+
+    /// Checks a normalized six-digit code and advances `totp_last_used_at`
+    /// to the matched step with a conditional update, so a code is accepted
+    /// once even under concurrent requests.
+    async fn check_totp(&self, user: &users::Model, code: &str) -> Result<bool, AccountsError> {
+        let Some(encrypted) = user.totp_secret_encrypted.as_deref() else {
+            return Ok(false);
+        };
+        let secret = self
+            .secret_key_base
+            .as_deref()
+            .and_then(|key| totp::decrypt_secret(encrypted, key));
+        let Some(secret) = secret else {
+            tracing::warn!(
+                user_id = %user.id.0,
+                "TOTP secret could not be decrypted; SECRET_KEY_BASE may have changed"
+            );
+            return Ok(false);
+        };
+        let last_used = user.totp_last_used_at.map(UtcSeconds::get);
+        match totp::check(&secret, code, last_used, self.now()) {
+            Some(step) => self.accounts.advance_totp(user.id.0, step).await,
+            None => Ok(false),
+        }
+    }
+
+    /// Builds the principal for `user_id`; `None` when the user is gone.
+    async fn principal(
+        &self,
+        user_id: Uuid,
+        method: AuthMethod,
+    ) -> Result<Option<Principal>, AccountsError> {
+        let Some(user) = self.accounts.user_row(user_id).await? else {
+            return Ok(None);
+        };
+        let role = role_of(&user);
+        let restrictions = if role == Role::Admin {
+            Restrictions::default()
+        } else {
+            self.accounts.restrictions(user_id).await?
+        };
+        let preference = self.accounts.stored_time_zone(user_id).await?;
+        let time_zone = time_zone::resolve(preference.as_deref(), &self.instance_zone);
+        Ok(Some(Principal::new(
+            user_id,
+            role,
+            restrictions,
+            Some(time_zone),
+            method,
+        )))
+    }
+
+    async fn principal_from_jwt(
+        &self,
+        token: &str,
+        method: AuthMethod,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        let claims = self.issuer.verify(token, self.now()).map_err(|e| match e {
+            JwtError::Expired => AuthFailure::TokenExpired,
+            JwtError::Invalid => AuthFailure::InvalidToken,
+        })?;
+        let user_id = Uuid::parse_str(&claims.sub).map_err(|_| AuthFailure::InvalidToken)?;
+        self.principal(user_id, method).await.map_err(|error| {
+            tracing::error!(%error, "could not load the token's user");
+            AuthFailure::Internal
+        })
+    }
+
+    async fn principal_from_api_key(
+        &self,
+        key: &str,
+        ip: IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        let bucket = format!("api_key_ip:{ip}");
+        // Check, then record only failures (`ApiAuth`): a valid key is never
+        // limited while other requests with it are in flight. Argon2 work is
+        // bounded by `ARGON2_PERMITS` instead.
+        if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
+            return Err(AuthFailure::RateLimited);
+        }
+        // A value that cannot be a key never reaches the database.
+        if !api_key::is_well_formed(key) {
+            self.limiter.record_failure(&bucket, KEY_WINDOW);
+            return Err(AuthFailure::InvalidApiKey);
+        }
+        let user_id = match self.accounts.verify_api_key(key).await {
+            Ok(user_id) => user_id,
+            Err(error) => {
+                tracing::error!(%error, "could not verify an API key");
+                return Err(AuthFailure::Internal);
+            }
+        };
+        let Some(user_id) = user_id else {
+            self.limiter.record_failure(&bucket, KEY_WINDOW);
+            return Err(AuthFailure::InvalidApiKey);
+        };
+        self.limiter.reset(&bucket);
+        self.principal(user_id, AuthMethod::ApiKey)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "could not load the API key's user");
+                AuthFailure::Internal
+            })
+    }
+}
+
+#[async_trait]
+impl Authenticator for AccountsAuthenticator {
+    async fn authenticate(&self, c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        if let Some(token) = &c.session {
+            return self.principal_from_jwt(token, AuthMethod::Session).await;
+        }
+        if let Some(token) = &c.bearer {
+            return self.principal_from_jwt(token, AuthMethod::Bearer).await;
+        }
+        if let Some(key) = &c.api_key {
+            return self.principal_from_api_key(key, c.ip).await;
+        }
+        Ok(None)
+    }
+
+    /// A valid token is always served (never rate-checked); an unknown one
+    /// counts against the IP, and once that IP is over the limit misses are
+    /// `RateLimited` (`CalendarFeedController.show/2`).
+    async fn calendar_feed(
+        &self,
+        token: &str,
+        ip: IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        // A database error is a 500 (Elixir raises), not a bad token.
+        let found = match self.accounts.verify_calendar_feed(token).await {
+            Ok(Some(user_id)) => self
+                .principal(user_id, AuthMethod::CalendarFeed)
+                .await
+                .map_err(|error| {
+                    tracing::error!(%error, "could not load the calendar feed's user");
+                    AuthFailure::Internal
+                })?,
+            Ok(None) => None,
+            Err(error) => {
+                tracing::error!(%error, "could not verify a calendar feed token");
+                return Err(AuthFailure::Internal);
+            }
+        };
+        if found.is_some() {
+            return Ok(found);
+        }
+        let bucket = format!("calendar_feed_ip:{ip}");
+        if !self.limiter.check(&bucket, KEY_MAX, KEY_WINDOW) {
+            return Err(AuthFailure::RateLimited);
+        }
+        self.limiter.record_failure(&bucket, KEY_WINDOW);
+        Ok(None)
+    }
+}
+
+impl Accounts {
+    /// The account a sign-in names: by username, then by email (both exact,
+    /// as the unique indexes).
+    pub(crate) async fn find_login_user(
+        &self,
+        login: &str,
+    ) -> Result<Option<users::Model>, AccountsError> {
+        let conn = self.db.conn();
+        if let Some(user) = users::Entity::find()
+            .filter(users::Column::Username.eq(login))
+            .one(conn)
+            .await?
+        {
+            return Ok(Some(user));
+        }
+        Ok(users::Entity::find()
+            .filter(users::Column::Email.eq(login))
+            .one(conn)
+            .await?)
+    }
+
+    /// TOTP is on, or the account has a passkey
+    /// (`Accounts.second_factor_enabled?/1`).
+    pub(crate) async fn has_second_factor(
+        &self,
+        user: &users::Model,
+    ) -> Result<bool, AccountsError> {
+        Ok(user.totp_enabled_at.is_some() || self.passkey_count(user.id.0).await? > 0)
+    }
+
+    /// Sets `totp_last_used_at` to `step` unless it is already at or past
+    /// it. True when this call advanced it.
+    pub(crate) async fn advance_totp(
+        &self,
+        user_id: Uuid,
+        step: DateTime<Utc>,
+    ) -> Result<bool, AccountsError> {
+        let step = UtcSeconds::new(step);
+        let result = users::Entity::update_many()
+            .col_expr(users::Column::TotpLastUsedAt, Expr::value(step))
+            .filter(users::Column::Id.eq(DbUuid(user_id)))
+            .filter(
+                Condition::any()
+                    .add(users::Column::TotpLastUsedAt.is_null())
+                    .add(users::Column::TotpLastUsedAt.lt(step)),
+            )
+            .exec(self.db.conn())
+            .await?;
+        Ok(result.rows_affected == 1)
+    }
+
+    /// Redeems an unused recovery code (normalized: ten lowercase base32
+    /// characters). The `used_at` write is conditional on the row still being
+    /// unused, so two concurrent uses cannot both succeed.
+    pub(crate) async fn redeem_recovery_code(
+        &self,
+        user_id: Uuid,
+        code: String,
+    ) -> Result<bool, AccountsError> {
+        let rows = user_recovery_codes::Entity::find()
+            .filter(user_recovery_codes::Column::UserId.eq(DbUuid(user_id)))
+            .filter(user_recovery_codes::Column::UsedAt.is_null())
+            .order_by_asc(user_recovery_codes::Column::Id)
+            .all(self.db.conn())
+            .await?;
+        let candidates: Vec<(DbUuid, String)> =
+            rows.into_iter().map(|r| (r.id, r.code_hash)).collect();
+        let matched = tokio::task::spawn_blocking(move || {
+            candidates
+                .into_iter()
+                .find(|(_, hash)| password::verify(&code, Some(hash)))
+                .map(|(id, _)| id)
+        })
+        .await
+        .map_err(|err| AccountsError::Hash(err.to_string()))?;
+        let Some(id) = matched else {
+            return Ok(false);
+        };
+        let result = user_recovery_codes::Entity::update_many()
+            .col_expr(user_recovery_codes::Column::UsedAt, Expr::value(self.now()))
+            .filter(user_recovery_codes::Column::Id.eq(id))
+            .filter(user_recovery_codes::Column::UsedAt.is_null())
+            .exec(self.db.conn())
+            .await?;
+        Ok(result.rows_affected == 1)
+    }
+
+    /// The owner of a usable API key, after stamping its `last_used_at`.
+    /// Candidates are the unrevoked, unexpired keys whose `key_prefix` is the
+    /// key's first 17 characters, then those with no prefix (keys stored
+    /// before prefixes existed). Argon2 runs off the async runtime.
+    pub(crate) async fn verify_api_key(&self, key: &str) -> Result<Option<Uuid>, AccountsError> {
+        if !api_key::is_well_formed(key) {
+            return Ok(None);
+        }
+        let now = self.now();
+        let usable = Condition::all()
+            .add(api_keys::Column::RevokedAt.is_null())
+            .add(
+                Condition::any()
+                    .add(api_keys::Column::ExpiresAt.is_null())
+                    .add(api_keys::Column::ExpiresAt.gt(now)),
+            );
+        let conn = self.db.conn();
+        let mut candidates = Vec::new();
+        if let Some(prefix) = key.get(..api_key::KEY_PREFIX.len() + 8) {
+            candidates.extend(
+                api_keys::Entity::find()
+                    .filter(usable.clone())
+                    .filter(api_keys::Column::KeyPrefix.eq(prefix))
+                    .order_by_asc(api_keys::Column::Id)
+                    .all(conn)
+                    .await?,
+            );
+        }
+        candidates.extend(
+            api_keys::Entity::find()
+                .filter(usable)
+                .filter(api_keys::Column::KeyPrefix.is_null())
+                .order_by_asc(api_keys::Column::Id)
+                .all(conn)
+                .await?,
+        );
+        if candidates.is_empty() {
+            return Ok(None);
+        }
+        let key = key.to_owned();
+        // Each production verification holds 64 MiB; at most
+        // `ARGON2_CONCURRENCY` run at once, process-wide.
+        // The permit covers only the hashing, not the `last_used_at` write.
+        let found = {
+            let _permit = ARGON2_PERMITS
+                .acquire()
+                .await
+                .map_err(|err| AccountsError::Hash(err.to_string()))?;
+            tokio::task::spawn_blocking(move || {
+                candidates
+                    .into_iter()
+                    .find(|row| api_key::verify(&key, &row.key_hash))
+            })
+            .await
+            .map_err(|err| AccountsError::Hash(err.to_string()))?
+        };
+        let Some(row) = found else {
+            return Ok(None);
+        };
+        api_keys::Entity::update_many()
+            .col_expr(api_keys::Column::LastUsedAt, Expr::value(now))
+            .filter(api_keys::Column::Id.eq(row.id))
+            .exec(conn)
+            .await?;
+        Ok(Some(row.user_id.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::{LoginOutcome, username_bucket};
+
+    #[test]
+    fn login_outcome_debug_hides_tokens() {
+        let signed_in = LoginOutcome::SignedIn {
+            user_id: Uuid::nil(),
+            token: "secret-session-jwt".to_owned(),
+        };
+        let shown = format!("{signed_in:?}");
+        assert!(
+            !shown.contains("secret-session-jwt") && shown.contains("<redacted>"),
+            "{shown}"
+        );
+        let pending = LoginOutcome::SecondFactor {
+            pending: "secret-pending-jwt".to_owned(),
+        };
+        let shown = format!("{pending:?}");
+        assert!(
+            !shown.contains("secret-pending-jwt") && shown.contains("<redacted>"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn username_buckets_are_normalized_and_bounded() {
+        assert_eq!(username_bucket(" Alice "), "login_username:alice");
+        assert_eq!(username_bucket("ALICE"), username_bucket("alice"));
+        let huge = "x".repeat(10_000);
+        let key = username_bucket(&huge);
+        assert!(key.len() < 100, "{key}");
+        assert_ne!(key, username_bucket(&"x".repeat(9_999)));
+        let edge = "y".repeat(64);
+        assert_eq!(username_bucket(&edge), format!("login_username:{edge}"));
+    }
+}

@@ -6,15 +6,31 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:auth.jwt_allowed_drift"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::crypto::elixir_token_honours_two_second_drift",
+    "mydia-accounts::crypto::rust_token_has_guardian_claims",
+]
+notes = "Elixir parses the key (JWT_ALLOWED_DRIFT) but nothing reads it: Guardian's allowed drift is hard-coded to 2000 ms in config/config.exs. mydia-rs does not read it either and uses the same fixed 2 s."
 
 [[entry]]
 id = "config:auth.jwt_ttl_days"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::crypto::rust_token_has_guardian_claims",
+    "mydia-accounts::crypto::verifies_elixir_guardian_token",
+]
+notes = "Elixir parses the key (JWT_TTL_DAYS) but nothing reads it: Guardian's token TTL is hard-coded to 30 days in config/config.exs. mydia-rs does not read it either and issues 30-day tokens."
 
 [[entry]]
 id = "config:auth.local_enabled"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::setup_twice_is_409",
+    "mydia-accounts::session::login_with_username_or_email",
+    "mydia-accounts::session::bootstrap_reports_needs_setup_until_first_user",
+]
+notes = "Read per request (LOCAL_AUTH_ENABLED, database, YAML, default true). When off, setup and password sign-in answer 403 local_auth_disabled."
 
 [[entry]]
 id = "config:auth.oidc_client_id"
@@ -210,19 +226,47 @@ status = "todo"
 
 [[entry]]
 id = "page:/admin/api-keys"
-status = "todo"
+status = "verified"
+evidence = [
+    "accounts.spec.ts::admin_manages_api_keys",
+    "mydia-accounts::admin_api::api_key_lifecycle",
+    "mydia-accounts::admin_api::expired_key_is_listed_as_expired",
+    "mydia-accounts::admin_api::cannot_touch_another_users_key",
+    "mydia-accounts::admin_api::api_key_list_reports_the_configured_library_key",
+]
+notes = "The page manages keys and shows the LIBRARY_API_KEY card. The Library API these keys are for (/api/library/graphql) and authentication with LIBRARY_API_KEY itself come with the library_api slice in Phase 3."
 
 [[entry]]
 id = "page:/admin/users"
-status = "todo"
+status = "ported"
+evidence = [
+    "accounts.spec.ts::admin_creates_user_and_user_can_log_in",
+    "mydia-accounts::admin_api::create_user_auto_password_returns_it_once",
+    "mydia-accounts::admin_api::reset_password_and_second_factors",
+    "mydia-accounts::admin_api::restrictions_round_trip",
+    "mydia-accounts::admin_api::demote_last_admin_is_422_with_elixir_message",
+    "system.spec.ts::non_admin_redirected_from_admin_pages",
+]
+notes = "Missing in Phase 1 scope: the access modal's unrated-items count sentence (#unrated-count; no API reports Media.count_unrated_items yet), and the last-admin hint (Elixir disables the role select for the only admin; the SPA lets the change be submitted and shows the server's \"This is the only admin. Promote another user to admin first.\"). Later: the request statistics column (Phase 4, requests)."
 
 [[entry]]
 id = "page:/profile"
-status = "todo"
+status = "ported"
+evidence = [
+    "accounts.spec.ts::profile_updates_display_name_and_theme",
+    "mydia-accounts::session::me_updates_profile_password_and_preferences",
+]
+notes = "Not yet: avatar upload, two-factor enrolment and recovery codes, passkeys, the OIDC link (Phase 5), and the add-defaults section (Mydia.Media.AddDefaults, with adding media in Phase 3; its quality profile select needs quality, Phase 4). The server default time zone label is fixed to \"UTC\" (no API reports the instance zone); language options carry no translation percentages; the hide-player toggle is always shown (no player-enabled flag before streaming, Phase 2)."
 
 [[entry]]
 id = "page:/setup"
-status = "todo"
+status = "verified"
+evidence = [
+    "setup.spec.ts::first_admin_setup_and_login",
+    "mydia-accounts::session::setup_creates_admin_and_logs_in",
+    "mydia-accounts::session::setup_twice_is_409",
+]
+notes = "The OIDC sign-in option on the setup page arrives with OIDC (Phase 5)."
 
 [[entry]]
 id = "route:DELETE /auth/oidc/link"
@@ -242,27 +286,54 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /auth/auto-login"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::auto_login_sets_cookie_from_token",
+]
 
 [[entry]]
 id = "route:GET /auth/local/login"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::get_local_login_goes_to_the_login_page",
+]
+notes = "302 to /auth/login (the SPA login page), keeping the query string; Elixir renders the login page at this URL."
 
 [[entry]]
 id = "route:GET /auth/login"
-status = "todo"
+status = "verified"
+evidence = [
+    "setup.spec.ts::first_admin_setup_and_login",
+    "accounts.spec.ts::admin_creates_user_and_user_can_log_in",
+    "mydia-server::spa::client_route_refresh_serves_index",
+]
+notes = "An SPA page. Errors from the form routes arrive as ?error=<code> and show Elixir's flash text. The OIDC and passkey buttons arrive in Phase 5."
 
 [[entry]]
 id = "route:GET /auth/login/totp"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::form_login_redirects_and_sets_cookie",
+    "mydia-accounts::session::login_with_totp_requires_second_step",
+    "mydia-server::spa::client_route_refresh_serves_index",
+]
+notes = "An SPA page posting to POST /api/v1/accounts/session/totp; it also shows ?error=<code> from the form route. The passkey option arrives in Phase 5."
 
 [[entry]]
 id = "route:GET /auth/logout"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::logout_clears_cookie",
+]
+notes = "Clears the mydia_session and pending second-factor cookies."
 
 [[entry]]
 id = "route:GET /preferences"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::auto_login_sets_cookie_from_token",
+]
+notes = "302 to /profile (to /auth/login when signed out), where the preferences now live."
 
 [[entry]]
 id = "route:POST /auth/:provider/callback"
@@ -270,11 +341,24 @@ status = "todo"
 
 [[entry]]
 id = "route:POST /auth/local/login"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::form_login_redirects_and_sets_cookie",
+    "mydia-accounts::session::form_login_refuses_cross_site_posts",
+    "mydia-accounts::session::eleventh_failed_login_for_username_is_429",
+]
+notes = "Answers with redirects: / when signed in, /auth/login/totp when a second factor is needed, /auth/login?error=<code> otherwise (Elixir re-renders the form with a flash). Phoenix's form CSRF token is replaced by a login-CSRF guard on Sec-Fetch-Site, else Origin or Referer. The session is the mydia_session cookie, not Phoenix's _mydia_key."
 
 [[entry]]
 id = "route:POST /auth/login/totp"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::session::form_totp_completes_sign_in_with_redirects",
+    "mydia-accounts::session::login_with_totp_requires_second_step",
+    "mydia-accounts::session::recovery_code_works_once",
+    "mydia-accounts::crypto::decrypts_elixir_totp_secret",
+]
+notes = "Form field totp[code], a TOTP or recovery code. Answers with redirects (/, /auth/login/totp?error=<code>, /auth/login) instead of re-rendering the page. Success always goes to /: a next or return path is not carried through the form flow. An account whose only second factor is a passkey must use a recovery code until passkeys arrive (Phase 5). Stored secrets are decrypted from Plug.Crypto 2.x \"XCP.\" tokens only; mydia's TOTP was added on plug_crypto 2.2, so no install holds the older AES-GCM format."
 
 [[entry]]
 id = "route:POST /auth/login/totp/passkey"
@@ -298,11 +382,22 @@ status = "todo"
 
 [[entry]]
 id = "table:api_keys"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::entities::entities_load_from_baseline",
+    "mydia-accounts::admin_api::api_key_lifecycle",
+    "mydia-accounts::crypto::verifies_elixir_argon2_api_key",
+    "mydia-accounts::session::api_key_auth_via_header_and_query_updates_last_used",
+]
 
 [[entry]]
 id = "table:calendar_feed_tokens"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::entities::entities_load_from_baseline",
+    "mydia-accounts::session::calendar_feed_token_resolves_principal_and_regenerate_invalidates_old",
+    "mydia-server::calendar_api::feed_bad_token_404_then_429",
+]
 
 [[entry]]
 id = "table:custom_themes"
@@ -310,7 +405,13 @@ status = "todo"
 
 [[entry]]
 id = "table:user_access_restrictions"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::entities::entities_load_from_baseline",
+    "mydia-accounts::admin_api::restrictions_round_trip",
+    "mydia-accounts::users::restrictions_rejected_for_admin_and_bad_age",
+    "mydia-library::listing::restricted_user_listing_hides_disallowed_category_null_category_and_unrated",
+]
 
 [[entry]]
 id = "table:user_passkeys"
@@ -318,12 +419,32 @@ status = "todo"
 
 [[entry]]
 id = "table:user_preferences"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::entities::entities_load_from_baseline",
+    "mydia-accounts::users::preferences_defaults_and_merge_keep_unknown_keys",
+    "mydia-accounts::session::me_updates_profile_password_and_preferences",
+    "mydia-accounts::prefs::tests::enums_are_checked_on_every_write",
+]
+notes = "Keys without a Phase 1 reader (theme slots, Discover, home widgets, poster fields, add-defaults) are stored untouched and not yet validated."
 
 [[entry]]
 id = "table:user_recovery_codes"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-accounts::session::recovery_code_works_once",
+    "mydia-accounts::crypto::recovery_code_verifies_against_elixir_hash",
+]
+notes = "Redeemed at sign-in; generating and regenerating codes comes with two-factor enrolment (Phase 5)."
 
 [[entry]]
 id = "table:users"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-accounts::entities::entities_load_from_baseline",
+    "mydia-accounts::users::create_user_validates_like_elixir",
+    "mydia-accounts::crypto::verifies_elixir_bcrypt_hash",
+    "mydia-accounts::session::login_with_totp_requires_second_step",
+    "mydia-accounts::users::concurrent_demotions_leave_one_admin",
+]
+notes = "OIDC and avatar columns are read and kept but not yet written (Phase 5); totp_secret is written only by two-factor enrolment (Phase 5), totp_last_used_at by sign-in."

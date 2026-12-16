@@ -9,7 +9,14 @@ Feature slice `system` (package `mydia-system`), mounted at `/api/v1/system`. Sl
 
 ## Public API
 
-None yet. `SystemFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`SystemFeature` implements `mydia_http::Feature`. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+
+- Activity log. Slices publish `mydia_events::activity::ActivityRecord`; `recorder` (spawned by `start`) validates each like Elixir's `Event.changeset/2` (category `^[a-z_]+$`, type `^[a-z_]+\.[a-z_]+$` and in `activity::KNOWN_TYPES`, copied from `Presentation`'s `@entries`; actor type `user|system|job` with an actor id; metadata a map), drops invalid ones with an error log, and inserts the rest into `events` in batches (100 rows or 200 ms after a batch's first record). A reader task moves records from the bus to a pending queue (at most `MAX_PENDING` = 5000; the oldest is dropped beyond, logged at the next flush, as Elixir's `@max_buffer`) and a writer task stores it, so a slow insert never makes the reader lag; `ActivityRecord::MIN_CAPACITY` (10 000, Elixir's `@max_mailbox`) sizes its bus channel for bulk edits. `provide` registers a slot for the `recorder::Recorder`; `stop` calls `Recorder::shutdown`, which stores everything pending (up to 10 s). After the insert it publishes `ActivityCreated { event: ActivityView }` (topic `activity.created`) with the audience from `visibility::audience`. A new event type must be added to `KNOWN_TYPES` (and the SPA presentation table) before it can be recorded.
+- `System::activity(&Principal, ActivityQuery)`: the feed (`ActivityLive.Index`), 50 per page, `inserted_at desc, id desc`, without `FEED_HIDDEN_TYPES`, scoped by `visibility::scope` (guests: `media_item.added|removed` and their own `playback.started|finished|unwatched`). `today`/`yesterday` are days in the principal's zone. The page lists the filter chips the viewer may use.
+- `System::status(&Db, &ConfigHandle)`: the admin status figures. The database size comes from `mydia_db::dialect::database_size`; download client and indexer counts stay null until their slices fill them.
+- Routes: `GET /api/v1/system/activity` (signed in), `GET /api/v1/system/status` (admin); browser routes `GET /health` (no auth) and `GET /admin` (admin 301 to `/admin/status`, other users 302 to `/`, anonymous 302 to `/auth/login`).
+
+- Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `crash_reporting.enabled` (default false; `db_over_env`: a stored row wins over `CRASH_REPORTING_ENABLED`), `feedback.enabled` (true, no variable) and `update_check.enabled` (true, `UPDATE_CHECK_ENABLED`, category `general`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
 
 ## Entities
 
@@ -20,4 +27,6 @@ None yet. `SystemFeature` implements `mydia_http::Feature` with no routes. `enti
 ## Tests and ledger
 
 - `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-system`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- `tests/activity.rs` (recorder, feed, visibility, date presets) and `tests/status.rs` (status, `/health`). Tests that need sessions or another slice's records are in `crates/server/tests/system_api.rs`.
+- e2e: `web/e2e/system.spec.ts` (`/activity` after a library edit, `/admin/status`, non-admins redirected from admin pages).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

@@ -1,15 +1,60 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
+mod api;
+pub mod calendar;
+pub mod detail;
+pub mod edits;
 pub mod entities;
+pub mod home;
+pub mod hooks;
+pub mod ics;
+mod legacy;
+pub mod listing;
+pub mod scope;
+mod service;
+pub mod settings;
 
-use mydia_http::Feature;
+pub use edits::ItemUpdated;
+pub use service::{Library, LibraryError};
 
-/// The `library` slice, mounted at `/api/v1/library`. No routes yet.
+use axum::Router;
+use mydia_config::SettingDef;
+use mydia_http::{AppState, Feature};
+use utoipa::OpenApi as _;
+
+/// The `library` slice, mounted at `/api/v1/library`: the listing, counts,
+/// detail, edit, calendar and home routes, the Elixir `/api/v1/media/{id}`,
+/// the iCal feed at `/calendar/feed/{token}`, and its setting definitions.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct LibraryFeature;
 
 impl Feature for LibraryFeature {
     fn name(&self) -> &'static str {
         "library"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        api::Doc::openapi()
+    }
+
+    fn legacy_routes(&self) -> Router<AppState> {
+        legacy::routes()
+    }
+
+    /// `GET /calendar/feed/{token}`, the iCal feed.
+    fn browser_routes(&self) -> Router<AppState> {
+        api::browser_routes()
+    }
+
+    fn legacy_openapi(&self) -> utoipa::openapi::OpenApi {
+        legacy::Doc::openapi()
+    }
+
+    fn settings(&self) -> Vec<SettingDef> {
+        settings::defs()
     }
 }
