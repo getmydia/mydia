@@ -215,6 +215,10 @@ pub(crate) fn local_source(file: &PlayableFile) -> Result<PathBuf, Response> {
         .as_deref()
         .is_some_and(mydia_library::storage::is_s3_path)
     {
+        // SIMPLIFIED(route:GET /api/v1/stream/file/:id): Elixir hands ffmpeg a
+        // presigned URL (`Storage.input/1`) so remux and HLS work on S3-backed
+        // files; a full port passes `Source::input()` to remux/HLS (path-typed
+        // today) and redacts the URL from every ffmpeg log and error.
         tracing::warn!(file_id = %file.id, "remux and HLS of S3-backed media files are not supported");
         return Err(error(StatusCode::BAD_GATEWAY, "Failed to start streaming"));
     }

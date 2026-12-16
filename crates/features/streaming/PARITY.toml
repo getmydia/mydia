@@ -1288,7 +1288,7 @@ notes = "Candidates and metadata in the Elixir JSON shape, ordered as `candidate
 
 [[entry]]
 id = "route:GET /api/v1/stream/:id"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-streaming::direct::stream_file_range_206",
     "mydia-streaming::direct::restricted_user_stream_is_404",
@@ -1300,11 +1300,11 @@ evidence = [
     "mydia-streaming::remux::remux_mkv_produces_fragmented_mp4",
     "mydia-streaming::remux::remux_client_disconnect_kills_ffmpeg",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (deviation: Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); SIMPLIFIED: `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/episode/:id"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-streaming::direct::movie_ref_streams_best_version",
     "mydia-streaming::direct::restricted_user_stream_is_404",
@@ -1314,11 +1314,11 @@ evidence = [
     "mydia-streaming::remux::remux_mkv_produces_fragmented_mp4",
     "mydia-streaming::remux::remux_client_disconnect_kills_ffmpeg",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (deviation: Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); SIMPLIFIED: `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/file/:id"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-streaming::hls_session::stream_route_hls_strategy_redirects_to_playlist",
     "mydia-streaming::direct::stream_file_range_206",
@@ -1329,11 +1329,11 @@ evidence = [
     "mydia-streaming::remux::remux_mkv_produces_fragmented_mp4",
     "mydia-streaming::remux::remux_client_disconnect_kills_ffmpeg",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (deviation: Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); SIMPLIFIED: `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
 
 [[entry]]
 id = "route:GET /api/v1/stream/movie/:id"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-streaming::direct::movie_ref_streams_best_version",
     "mydia-streaming::direct::restricted_user_stream_is_404",
@@ -1344,7 +1344,7 @@ evidence = [
     "mydia-streaming::remux::remux_mkv_produces_fragmented_mp4",
     "mydia-streaming::remux::remux_client_disconnect_kills_ffmpeg",
 ]
-notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (deviation: Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
+notes = "Direct play (ranged, `x-streaming-mode: direct`, a `transcode_jobs` row of type `direct` per (file, user), reaped after 30 min idle). Auto-detection without a strategy (or an unknown one) uses `compat::decide` against the device profile header. `REMUX` streams fragmented MP4 (chunked, `x-streaming-mode: remux`, a `remux` job row, access re-checked every 30 s). `HLS_COPY`/`TRANSCODE` (and auto-detected transcoding) start or reuse the viewer's windowed HLS session and answer 302 to `/api/v1/hls/<id>/index.m3u8?mode=copy|transcode` (`?resolve=json`: `{hls_url, duration}`). S3-backed files direct play through a ranged proxy of the object (never a redirect to the bucket); SIMPLIFIED: `REMUX`, `HLS_COPY` and `TRANSCODE` of an S3-backed file answer 502 `Failed to start streaming` (Elixir hands ffmpeg a presigned URL). A malformed id is 404 on both backends (Elixir on Postgres: 400). Deliberate deviations: no on-the-fly codec probing (`ensure_codec_info`) for a never-analyzed file (analysis comes with library scanning, Phase 3); remux encodes the audio to AAC whenever the selected stream is not AAC (Elixir consults the device profile); a deleted device's media token is 401 `Invalid device` and a revoked one 403 (`media_auth.ex`)."
 
 [[entry]]
 id = "route:GET /player"
@@ -1404,7 +1404,7 @@ notes = "Default 720p; the body's `resolution` wins over the query. A failed job
 
 [[entry]]
 id = "route:POST /api/v1/hls/start"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-streaming::hls_session::restriction_change_ends_sessions_the_new_scope_hides",
     "mydia-streaming::hls_session::other_users_session_is_404",
@@ -1412,7 +1412,7 @@ evidence = [
     "mydia-streaming::hls_session::relocate_restarts_ffmpeg_once",
     "mydia-streaming::hls_session::idle_session_is_reaped_and_dir_removed",
 ]
-notes = "One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct`/`remux` row (Elixir leaves `remux` rows behind; a deliberate fix). A restriction change ends the user's sessions on files the new scope hides (`Accounts.revoke_stale_access/1` -> `stop_user_sessions/2`, on `accounts.restrictions_changed`). FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Segments are served whole (no ranges), as Elixir's `send_file`. Deviations: a request racing the idle reaper gets 404 and the client restarts."
+notes = "SIMPLIFIED: an S3-backed file answers 502 `Failed to start streaming` (Elixir transcodes from a presigned URL). One session per (file, user), reused when its shape matches (`session_matches?/2`), else replaced; a `transcode_jobs` row of type `stream`; ended after 30 min without requests (checked every 30 s), by DELETE, or when its encoder fails (a hardware failure retries once in software); boot removes directories older than 24 h and every `stream`/`direct`/`remux` row (Elixir leaves `remux` rows behind; a deliberate fix). A restriction change ends the user's sessions on files the new scope hides (`Accounts.revoke_stale_access/1` -> `stop_user_sessions/2`, on `accounts.restrictions_changed`). FULL sessions serve the synthetic playlist and wait up to 4 s for a segment within 3 of the encoder, else relocate it (`-ss idx*4 -start_number idx`); WINDOW sessions wait up to 30 s for ffmpeg's playlist. `subs_<track>.vtt` and `subs_<index>.mks` come from the subtitles slice. Segments are served whole (no ranges), as Elixir's `send_file`. Deviations: a request racing the idle reaper gets 404 and the client restarts."
 
 [[entry]]
 id = "route:POST /api/v1/playback/episode/:id"

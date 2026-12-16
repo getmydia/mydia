@@ -55,66 +55,66 @@ status = "todo"
 
 [[entry]]
 id = "config:storage_backends.access_key_id"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. Deviation: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.bucket"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. Deviation: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.endpoint"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. Deviation: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.name"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. Deviation: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.path_style"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. Deviation: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.region"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. Deviation: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.secret_access_key"
-status = "verified"
+status = "ported"
 evidence = [
     "mydia-library::storage::declared_backends_merge_and_are_read_only",
     "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
 ]
-notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. Deviation: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "cron:* * * * * Mydia.Jobs.FileAnalysis"
@@ -2643,7 +2643,7 @@ notes = "REST under `/api/v1/library/storage-backends`; the connection test list
 
 [[entry]]
 id = "page:/admin/trash"
-status = "verified"
+status = "ported"
 evidence = [
     "trash.spec.ts::admin_restores_and_purges_trashed_files",
     "mydia-server::library_admin_api::trash_api_lists_restores_purges_and_bulk",
@@ -2651,7 +2651,7 @@ evidence = [
     "mydia-library::trash::missing_files_and_occupied_restores",
     "mydia-library::trash::s3_trash_restore_and_purge",
 ]
-notes = "REST under `/api/v1/library/trash`. Bulk restore and purge run as a background task reporting `library.trash_action_done` (admins) until the jobs kernel brings `TrashAction`. The sweep takes nothing from the client: the server re-runs the audit and sweeps what it reports."
+notes = "REST under `/api/v1/library/trash`. SIMPLIFIED: bulk restore and purge run as an unpersisted background task reporting `library.trash_action_done` (admins) until the jobs kernel brings `TrashAction`. SIMPLIFIED: the sweep takes nothing from the client: the server re-runs the audit and sweeps what it reports, not the audit the page showed."
 
 [[entry]]
 id = "page:/calendar"

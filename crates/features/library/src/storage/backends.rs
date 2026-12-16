@@ -528,6 +528,9 @@ pub fn runtime_backends(config: &Config) -> Vec<BackendConfig> {
                     path_style: fields.path_style,
                 })
             } else {
+                // SIMPLIFIED(config:storage_backends.name): Elixir refuses to
+                // boot on an invalid declared backend; this skips it. A full
+                // port fails config loading with the changeset errors.
                 tracing::warn!(
                     name = fields.name.as_deref().unwrap_or(""),
                     "Ignoring an invalid storage backend declared in {origin}"

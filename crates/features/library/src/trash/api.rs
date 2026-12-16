@@ -323,6 +323,9 @@ pub(crate) async fn bulk(
     let lib = Library::from_state(&state);
     let events = state.events.clone();
     let action = req.action;
+    // SIMPLIFIED(job:Mydia.Jobs.TrashAction): a spawned task instead of an
+    // Oban job: not persisted, no retries, lost on restart. A full port
+    // enqueues `TrashAction` on the jobs kernel.
     tokio::spawn(async move {
         match lib.bulk_trash_action(action, selection).await {
             Ok(result) => events.publish(TrashActionDone { action, result }),
@@ -367,5 +370,8 @@ pub(crate) async fn sweep(
     State(state): State<AppState>,
     _admin: AdminUser,
 ) -> Result<Json<SweepResult>, ApiError> {
+    // SIMPLIFIED(page:/admin/trash): Elixir sweeps the audit the page
+    // showed; this re-runs the audit, so containers that became orphaned
+    // since the scan (older than an hour) are swept too.
     Ok(Json(Library::from_state(&state).trash_sweep().await?))
 }
