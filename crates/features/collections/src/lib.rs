@@ -5,6 +5,7 @@ mod favorites;
 pub mod graphql;
 mod hooks_impl;
 mod service;
+pub mod smart_space;
 
 use std::sync::Arc;
 
