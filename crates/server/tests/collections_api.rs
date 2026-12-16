@@ -527,3 +527,170 @@ async fn exclusive_sections_hide_items_from_the_library() {
         assert_eq!(status, StatusCode::OK);
     }
 }
+
+#[tokio::test]
+async fn smart_space_lists_upcoming_and_manages_keeps() {
+    for backend in backends() {
+        let app = App::new(backend, &[("SMART_SPACE_ENABLED", "true")]).await;
+        let db = app.state.db.clone();
+        let admin = app.session("admin", Role::Admin).await;
+        let viewer = app.session("viewer", Role::Readonly).await;
+        let (status, _, _) = app
+            .call("GET", "/api/v1/collections/smart-space", None, &viewer)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        let show = item(&db, "tv_show", "Dark", 2017, "tv_show", "[]").await;
+        let movie = item(&db, "movie", "Arrival", 2016, "movie", "[]").await;
+        let ep = Uuid::new_v4();
+        let file = Uuid::new_v4();
+        let user: String = {
+            use sea_orm::{ConnectionTrait as _, Statement};
+            let conn = db.conn();
+            let row = conn
+                .query_one_raw(Statement::from_string(
+                    conn.get_database_backend(),
+                    "SELECT CAST(id AS TEXT) AS id FROM users WHERE username = 'viewer'".to_owned(),
+                ))
+                .await
+                .unwrap()
+                .unwrap();
+            row.try_get::<String>("", "id").unwrap()
+        };
+        execute_all(
+            &db,
+            &[
+                &format!(
+                    "INSERT INTO episodes (id, media_item_id, season_number, episode_number, air_date, monitored, inserted_at, updated_at) \
+                     VALUES ('{ep}', '{show}', 1, 1, '2026-01-01', TRUE, '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO media_files (id, episode_id, path, size, inserted_at, updated_at) \
+                     VALUES ('{file}', '{ep}', '/tv/dark/s01e01.mkv', 1000, '{TS}', '{TS}')"
+                ),
+                &format!(
+                    "INSERT INTO playback_progress (id, user_id, episode_id, position_seconds, duration_seconds, \
+                     completion_percentage, watched, last_watched_at, inserted_at, updated_at) \
+                     VALUES ('{}', '{user}', '{ep}', 100, 100, 100.0, TRUE, '{TS}', '{TS}', '{TS}')",
+                    Uuid::new_v4()
+                ),
+            ],
+        )
+        .await;
+
+        let (status, body, _) = app
+            .call("GET", "/api/v1/collections/smart-space", None, &admin)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["enabled"], true);
+        assert_eq!(body["last_run_at"], Value::Null);
+        assert_eq!(body["bytes_due"], 1000, "{backend:?} {body}");
+        assert_eq!(body["upcoming"][0]["title"], "Dark");
+        assert_eq!(body["upcoming"][0]["unit"], "season");
+        assert_eq!(body["upcoming"][0]["season_number"], 1);
+        assert_eq!(body["keeps"], json!([]));
+
+        // A movie is not a valid target.
+        let (status, body, _) = app
+            .call(
+                "POST",
+                "/api/v1/collections/smart-space/keeps",
+                Some(json!({"media_item_id": movie, "unit": "show"})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        let (status, keep, _) = app
+            .call(
+                "POST",
+                "/api/v1/collections/smart-space/keeps",
+                Some(json!({"media_item_id": show, "unit": "season", "season_number": 1})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{keep}");
+        assert_eq!(keep["title"], "Dark");
+        let (_, again, _) = app
+            .call(
+                "POST",
+                "/api/v1/collections/smart-space/keeps",
+                Some(json!({"media_item_id": show, "unit": "season", "season_number": 1})),
+                &admin,
+            )
+            .await;
+        assert_eq!(again["id"], keep["id"]);
+        let (_, body, _) = app
+            .call("GET", "/api/v1/collections/smart-space", None, &admin)
+            .await;
+        assert_eq!(body["upcoming"], json!([]), "{body}");
+        assert_eq!(body["keeps"].as_array().unwrap().len(), 1);
+
+        let (status, _, _) = app
+            .call(
+                "DELETE",
+                &format!(
+                    "/api/v1/collections/smart-space/keeps/{}",
+                    keep["id"].as_str().unwrap()
+                ),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        // A show override turns it off for this show.
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &format!("/api/v1/collections/smart-space/shows/{show}/override"),
+                Some(json!({"mode": "custom"})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &format!("/api/v1/collections/smart-space/shows/{show}/override"),
+                Some(json!({"mode": "off"})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["mode"], "off");
+        let (_, body, _) = app
+            .call(
+                "GET",
+                &format!("/api/v1/collections/smart-space/shows/{show}"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(body["rule"], Value::Null, "{body}");
+        assert_eq!(body["override"]["mode"], "off");
+        let (_, body, _) = app
+            .call("GET", "/api/v1/collections/smart-space", None, &admin)
+            .await;
+        assert_eq!(body["upcoming"], json!([]));
+        let (status, body, _) = app
+            .call(
+                "PUT",
+                &format!("/api/v1/collections/smart-space/shows/{show}/override"),
+                Some(json!({"mode": "inherit"})),
+                &admin,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, Value::Null);
+        let (_, body, _) = app
+            .call(
+                "GET",
+                &format!("/api/v1/collections/smart-space/shows/{show}"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(body["rule"], json!({"unit": "season", "grace_days": 7}));
+        assert_eq!(body["due"].as_array().unwrap().len(), 1);
+    }
+}
