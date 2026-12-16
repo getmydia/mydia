@@ -112,6 +112,7 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
             <Item to="/admin/api-keys" label={t("API Keys")} />
             <Item to="/admin/settings" label={t("Settings")} />
             <Item to="/admin/library-paths" label={t("Library Paths")} />
+            <Item to="/admin/duplicates" label={t("Duplicates")} />
             <Item to="/admin/remote-access" label={t("Remote Access")} />
             <Item to="/admin/status" label={t("Status")} />
           </RequireRole>
