@@ -354,6 +354,8 @@ fn request(
         query,
         headers,
         json,
+        body: None,
+        content_type: None,
         timeout,
     }
 }
