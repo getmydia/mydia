@@ -20,7 +20,9 @@ use chrono::{DateTime, Utc};
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
+use mydia_library::Library;
 use mydia_library::files::PlayableFile;
+use mydia_library::storage::Source;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait as _, ActiveValue::Set, ColumnTrait as _, EntityTrait as _, QueryFilter as _,
@@ -204,15 +206,21 @@ pub(crate) fn error(status: StatusCode, message: &str) -> Response {
 }
 
 /// Where a playable file can be read from, or the Elixir answer when it
-/// cannot (`StreamController.stream_media_file/2`).
+/// cannot (`StreamController.stream_media_file/2`), for the routes that
+/// need a local file (remux and HLS run ffmpeg on it). An S3-backed file is
+/// 502 `Failed to start streaming`: only direct play proxies objects.
 pub(crate) fn local_source(file: &PlayableFile) -> Result<PathBuf, Response> {
     if file
         .library_root
         .as_deref()
-        .is_some_and(|root| root.starts_with("s3://"))
+        .is_some_and(mydia_library::storage::is_s3_path)
     {
-        // Storage backends arrive in Phase 3.
-        return Err(error(StatusCode::NOT_FOUND, "Media file not available"));
+        // SIMPLIFIED(route:GET /api/v1/stream/file/:id): Elixir hands ffmpeg a
+        // presigned URL (`Storage.input/1`) so remux and HLS work on S3-backed
+        // files; a full port passes `Source::input()` to remux/HLS (path-typed
+        // today) and redacts the URL from every ffmpeg log and error.
+        tracing::warn!(file_id = %file.id, "remux and HLS of S3-backed media files are not supported");
+        return Err(error(StatusCode::BAD_GATEWAY, "Failed to start streaming"));
     }
     let Some(path) = file.local_path.clone() else {
         tracing::error!(file_id = %file.id, "cannot resolve path for media file: missing library path");
@@ -228,14 +236,40 @@ pub(crate) fn local_source(file: &PlayableFile) -> Result<PathBuf, Response> {
     Ok(path)
 }
 
-/// Serves `path` ranged with `x-streaming-mode: direct`
-/// (`RangeHelper.send_file_ranged/2`), plus `extra` headers.
+/// [`local_source`] for direct play: a local file, or the object of an
+/// S3-backed library (`Storage.source/1` then `Storage.exists?/1`).
+pub(crate) async fn source(library: &Library, file: &PlayableFile) -> Result<Source, Response> {
+    let is_s3 = file
+        .library_root
+        .as_deref()
+        .is_some_and(mydia_library::storage::is_s3_path);
+    if !is_s3 {
+        let path = local_source(file)?;
+        return Ok(Source::local_file(&path.to_string_lossy()));
+    }
+    let Ok(source) = library.file_source(file).await else {
+        tracing::error!(file_id = %file.id, "cannot resolve path for media file: unknown storage backend");
+        return Err(error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Media file path cannot be resolved",
+        ));
+    };
+    if !source.exists().await {
+        tracing::warn!(file_id = %file.id, path = %source.path, "media file not found at resolved path");
+        return Err(error(StatusCode::NOT_FOUND, "Media file not found on disk"));
+    }
+    Ok(source)
+}
+
+/// Serves `source` ranged with `x-streaming-mode: direct`
+/// (`RangeHelper.send_source_ranged/2`: a local file, or a proxied ranged
+/// GET of an object, never a redirect to the bucket), plus `extra` headers.
 pub(crate) async fn send_ranged(
-    path: &std::path::Path,
+    source: &Source,
     method: &Method,
     headers: &HeaderMap,
     mut extra: HeaderMap,
 ) -> Response {
     extra.insert("x-streaming-mode", HeaderValue::from_static("direct"));
-    mydia_media::range::respond(path, method, headers, extra).await
+    mydia_library::storage::respond::respond(source, method, headers, extra).await
 }

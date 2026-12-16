@@ -9,14 +9,16 @@ use mydia_db::types::DbUuid;
 use mydia_db::{Db, DbError};
 use mydia_events::EventBus;
 use mydia_http::AppState;
-use sea_orm::{
-    ColumnTrait as _, EntityTrait as _, PaginatorTrait as _, QueryFilter as _, QuerySelect as _,
-};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QuerySelect as _};
 use uuid::Uuid;
 
-use crate::entities::{media_files, storage_backends};
-use crate::files::generated_media_base;
+use crate::entities::media_files;
+use crate::files::{PlayableFile, generated_media_base};
 use crate::hooks::{DownloadActivity, LibraryPathDirectory, WatchState};
+use crate::storage::backends::{BackendError, runtime_backends};
+use crate::storage::{
+    BackendConfig, Source, Storage, StorageBackends, StorageError, StorageErrorKind,
+};
 
 /// Errors from the `library` service API.
 #[derive(Debug, thiserror::Error)]
@@ -83,6 +85,10 @@ pub struct Library {
     pub(crate) watch: Option<Arc<dyn WatchState>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
+    /// Storage backends declared by YAML or the environment.
+    pub(crate) runtime_backends: Arc<Vec<BackendConfig>>,
+    /// `MYDIA_TRASH_DIR`: one trash root for every local library.
+    pub(crate) trash_dir: Option<PathBuf>,
 }
 
 impl Library {
@@ -97,6 +103,8 @@ impl Library {
             watch: None,
             events,
             generated_base: generated_media_base(),
+            runtime_backends: Arc::new(Vec::new()),
+            trash_dir: None,
         }
     }
 
@@ -111,7 +119,56 @@ impl Library {
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
             lib.generated_base.clone_from(&base.0);
         }
+        let config = state.config.current();
+        lib.runtime_backends = Arc::new(runtime_backends(&config));
+        lib.trash_dir = config
+            .env_with_prefix("MYDIA_TRASH_DIR")
+            .get("MYDIA_TRASH_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
         lib
+    }
+
+    /// Collects every local library's trash under `dir` (`MYDIA_TRASH_DIR`).
+    #[must_use]
+    pub fn with_trash_dir(mut self, dir: Option<PathBuf>) -> Self {
+        self.trash_dir = dir;
+        self
+    }
+
+    /// Uses `backends` as the storage backends YAML and the environment
+    /// declare (`from_state` reads them from the config).
+    #[must_use]
+    pub fn with_storage_backends(mut self, backends: Vec<BackendConfig>) -> Self {
+        self.runtime_backends = Arc::new(backends);
+        self
+    }
+
+    /// The storage backend service (stored and declared backends).
+    pub fn storage_backends(&self) -> StorageBackends {
+        StorageBackends::from_parts(
+            self.db.clone(),
+            self.clock.clone(),
+            self.runtime_backends.clone(),
+        )
+    }
+
+    /// The storage facade over [`storage_backends`](Self::storage_backends).
+    pub fn storage(&self) -> Storage {
+        Storage::from_backends(self.storage_backends())
+    }
+
+    /// Where a playable file's bytes are: its local path, or its object in
+    /// an S3 backend (`Storage.source/1`). A file without a library root or
+    /// relative path is `NotFound` ("no resolvable location").
+    pub async fn file_source(&self, file: &PlayableFile) -> Result<Source, StorageError> {
+        match (&file.library_root, &file.relative_path) {
+            (Some(root), Some(rel)) => self.storage().source(root, rel).await,
+            _ => Err(StorageError::new(
+                StorageErrorKind::NotFound,
+                format!("media file {} has no resolvable location", file.id),
+            )),
+        }
     }
 
     /// Uses `paths` for library roots and the GraphQL libraries. Without
@@ -177,12 +234,30 @@ impl Library {
         Ok((relative.len(), found))
     }
 
-    /// Whether a `storage_backends` row is named `name`.
+    /// The root of every stored library path, disabled ones included,
+    /// through the library paths hook (none without it).
+    pub async fn all_library_roots(&self) -> Result<Vec<String>, LibraryError> {
+        match &self.paths {
+            Some(paths) => Ok(paths
+                .all_roots()
+                .await
+                .map_err(LibraryError::LibraryPaths)?
+                .into_iter()
+                .map(|(_, root)| root)
+                .collect()),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Whether a storage backend (stored, or declared by YAML or the
+    /// environment) is named `name` (`get_storage_backend_by_name/1`).
     pub async fn storage_backend_exists(&self, name: &str) -> Result<bool, LibraryError> {
-        let count = storage_backends::Entity::find()
-            .filter(storage_backends::Column::Name.eq(name))
-            .count(self.db.conn())
-            .await?;
-        Ok(count > 0)
+        self.storage_backends()
+            .exists(name)
+            .await
+            .map_err(|e| match e {
+                BackendError::Db(e) => LibraryError::Db(e),
+                other => LibraryError::Invalid(other.to_string()),
+            })
     }
 }

@@ -47,4 +47,8 @@ impl LibraryPathDirectory for Directory {
             .into_iter()
             .collect())
     }
+
+    async fn all_roots(&self) -> Result<Vec<(Uuid, String)>, String> {
+        self.0.all_roots().await.map_err(|e| e.to_string())
+    }
 }

@@ -39,6 +39,8 @@ test("sidebar_shows_admin_group_for_admin", async () => {
     Settings: "/admin/settings",
     "Library Paths": "/admin/library-paths",
     "Subtitle Providers": "/admin/subtitle-providers",
+    Storage: "/admin/storage-backends",
+    Trash: "/admin/trash",
     Status: "/admin/status",
   };
   for (const [label, href] of Object.entries(links)) {

@@ -843,6 +843,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/storage-backends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stored backends by name, then the ones YAML or the environment declares
+         *     that no row overrides (`runtime`, read-only).
+         */
+        get: operations["library_list_storage_backends"];
+        put?: never;
+        /** Creates a backend. */
+        post: operations["library_create_storage_backend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/storage-backends/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a stored backend unless a library path (enabled or not) still
+         *     uses it: 409 with Elixir's reason. A declared backend is 403
+         *     `That storage backend cannot be deleted`.
+         */
+        delete: operations["library_delete_storage_backend"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes a stored backend; a blank `secret_access_key` keeps the stored
+         *     one. A declared backend is 403 `That storage backend cannot be edited`.
+         */
+        patch: operations["library_update_storage_backend"];
+        trace?: never;
+    };
+    "/api/v1/library/storage-backends/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lists the bucket (one key) with the backend's credentials. Never fails
+         *     as a request: the outcome is in the body.
+         */
+        post: operations["library_test_storage_backend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A page of the trash, newest first, with the reason counts, the header
+         *     summary and the retention.
+         */
+        get: operations["library_list_trash"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/trash/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Walks the local trash directories for containers nothing will purge on
+         *     its own: `retained` copies and `orphaned` ones.
+         */
+        post: operations["library_audit_trash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/trash/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restores or purges a selection in the background (Elixir enqueues the
+         *     `TrashAction` job); `library.trash_action_done` reports the counts.
+         */
+        post: operations["library_bulk_trash_action"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/trash/empty": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Purges everything the page shows, now. */
+        post: operations["library_empty_trash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/trash/sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-runs the audit and deletes what it reports, skipping containers
+         *     written in the last hour.
+         */
+        post: operations["library_sweep_trash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/trash/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes one trashed file permanently: bytes, then row. */
+        delete: operations["library_purge_trash_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/trash/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restores one trashed file. `trash_copy_retained`: the library path was
+         *     occupied, so the trashed copy stays (the audit finds it).
+         */
+        post: operations["library_restore_trash_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{id}": {
         parameters: {
             query?: never;
@@ -1720,11 +1920,61 @@ export interface components {
             scope: components["schemas"]["ScopeBody"];
             state: components["schemas"]["StateBody"];
         };
+        /** @description `TrashStore.audit/0`'s result. */
+        Audit: {
+            orphaned: components["schemas"]["AuditEntry"][];
+            retained: components["schemas"]["AuditEntry"][];
+        };
+        /** @description One `<root>/<id>` container the audit found that nothing will purge. */
+        AuditEntry: {
+            /** Format: int64 */
+            bytes: number;
+            /** @description The row that keeps it (`retained`), else `None`. */
+            media_file_id?: string | null;
+            path: string;
+        };
         /**
          * @description How an account signs in (Elixir `OidcIdentity.auth_method/1`).
          * @enum {string}
          */
         AuthType: "local" | "oidc" | "both";
+        /**
+         * @description A 422 from create or update: the usual error, and Elixir's changeset
+         *     messages by field (`name`, `endpoint`, `region`, `bucket`,
+         *     `access_key_id`, `secret_access_key`).
+         */
+        BackendErrors: {
+            error: unknown;
+            errors: {
+                [key: string]: string[];
+            };
+        };
+        /**
+         * @description A create or update request. On update a blank or missing
+         *     `secret_access_key` keeps the stored one.
+         */
+        BackendInput: {
+            access_key_id?: string | null;
+            bucket?: string | null;
+            endpoint?: string | null;
+            name?: string | null;
+            path_style?: boolean | null;
+            region?: string | null;
+            secret_access_key?: string | null;
+        };
+        /** @description A backend as the admin page lists it. The secret is never included. */
+        BackendView: {
+            access_key_id: string;
+            bucket: string;
+            endpoint?: string | null;
+            /** @description The row id, or `runtime::storage_backend::<name>` for a declared one. */
+            id: string;
+            name: string;
+            path_style: boolean;
+            region: string;
+            /** @description Declared by YAML or the environment (read-only). */
+            runtime: boolean;
+        };
         /** @description What the SPA needs before anyone signs in. */
         Bootstrap: {
             default_locale: string;
@@ -1733,6 +1983,34 @@ export interface components {
             /** @description No user exists yet: first-time setup is open. */
             needs_setup: boolean;
             oidc_enabled: boolean;
+        };
+        /**
+         * @description A bulk action.
+         * @enum {string}
+         */
+        BulkAction: "restore" | "purge";
+        BulkRequest: {
+            action: components["schemas"]["BulkAction"];
+            selection: components["schemas"]["BulkSelection"];
+        };
+        /** @description The outcome of a bulk restore or purge (`TrashAction`). */
+        BulkResult: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            ok: number;
+            /** Format: int64 */
+            retained: number;
+        };
+        /** @description A bulk selection: explicit ids, or every row matching a reason filter. */
+        BulkSelection: {
+            ids: string[];
+            /** @enum {string} */
+            type: "ids";
+        } | {
+            reason?: string | null;
+            /** @enum {string} */
+            type: "all_matching";
         };
         CancelBody: {
             /** @description Always `cancelled`. */
@@ -1823,6 +2101,15 @@ export interface components {
             relay_urls: string[];
             /** @description As `enabled_source`; `env` locks the field. */
             relay_urls_source: string;
+        };
+        /**
+         * @description A connection test's outcome. `error` is the storage error's message
+         *     when it failed; the page shows `<name>: connected` or `<name>: <error>`.
+         */
+        ConnectionTest: {
+            error?: string | null;
+            name: string;
+            ok: boolean;
         };
         CreateKeyRequest: {
             /**
@@ -1982,6 +2269,10 @@ export interface components {
             transcode_progress?: number | null;
             /** @description `pending`, `transcoding`, `ready`, `failed`, or null without a job. */
             transcode_status?: string | null;
+        };
+        EmptyOutcome: {
+            /** Format: int64 */
+            count: number;
         };
         /** @description The kernel error shape, `{"error": {"code", "message"}}`. */
         ErrorBody: {
@@ -2803,6 +3094,9 @@ export interface components {
          * @enum {string}
          */
         Provider: "tmdb" | "tvdb";
+        PurgeOutcome: {
+            label: string;
+        };
         /** @description One play. */
         RecentPlay: {
             /**
@@ -2826,6 +3120,12 @@ export interface components {
             /** @description Only in `auto` mode: shown once. */
             generated_password?: string | null;
         };
+        RestoreOutcome: {
+            label: string;
+            status: components["schemas"]["RestoreStatus"];
+        };
+        /** @enum {string} */
+        RestoreStatus: "restored" | "trash_copy_retained";
         /** @description A user's content restrictions. Empty categories and no age mean none. */
         RestrictionsBody: {
             /** @description Allowed media categories; empty means no category limit. */
@@ -3116,6 +3416,15 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @description `TrashStore.sweep/1`'s result. */
+        SweepResult: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            skipped: number;
+            /** Format: int64 */
+            swept: number;
+        };
         /** @description Configured download clients and indexers; null until their slices exist. */
         SystemCounts: {
             /** Format: int64 */
@@ -3196,6 +3505,59 @@ export interface components {
         /** @description `{"data": [...]}`. */
         TrackList: {
             data: components["schemas"]["Track"][];
+        };
+        /** @description One page of the trash. */
+        TrashPage: {
+            /** @description Counts by reason, for the filter chips. */
+            counts: components["schemas"]["TrashReasonCount"][];
+            files: components["schemas"]["TrashedFile"][];
+            /**
+             * Format: int64
+             * @description The page shown, after clamping.
+             */
+            page: number;
+            /** Format: int64 */
+            page_size: number;
+            /**
+             * Format: int64
+             * @description `media.trash_retention_days`.
+             */
+            retention_days: number;
+            summary: components["schemas"]["TrashSummary"];
+            /**
+             * Format: int64
+             * @description Rows the filter matches.
+             */
+            total_matching: number;
+        };
+        /** @description Visible trashed rows for one reason (`null`: unknown). */
+        TrashReasonCount: {
+            /** Format: int64 */
+            count: number;
+            reason?: string | null;
+        };
+        /** @description Count and total bytes of the visible trash (`trashed_summary/0`). */
+        TrashSummary: {
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            count: number;
+        };
+        /** @description One row of the trash page. */
+        TrashedFile: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `Show S01E02`, the movie title, else the relative path, else
+             *     `Unknown file` (`Components.label_for/1`).
+             */
+            label: string;
+            /** Format: int64 */
+            size?: number | null;
+            /** Format: date-time */
+            trashed_at?: string | null;
+            /** @description `null` when unknown. */
+            trashed_reason?: string | null;
         };
         UpdateSettingRequest: {
             /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
@@ -5324,6 +5686,453 @@ export interface operations {
             };
             /** @description No such item, or hidden from the caller */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_storage_backends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Storage backends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackendView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_create_storage_backend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackendInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackendView"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid, by field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackendErrors"];
+                };
+            };
+        };
+    };
+    library_delete_storage_backend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Storage backend id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin, or a declared backend */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such backend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Still used by library paths */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_update_storage_backend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Storage backend id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BackendInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackendView"];
+                };
+            };
+            /** @description Not an admin, or a declared backend */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such backend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid, by field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackendErrors"];
+                };
+            };
+        };
+    };
+    library_test_storage_backend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Storage backend id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such backend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_list_trash: {
+        parameters: {
+            query?: {
+                /** @description A trash reason, `unknown` for none, or empty/absent for all. */
+                reason?: string;
+                /** @description Zero-based page; clamped to the last page that holds a row. */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_audit_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The audit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Audit"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_bulk_trash_action: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkRequest"];
+            };
+        };
+        responses: {
+            /** @description Started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No files selected */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_empty_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rows purged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyOutcome"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_sweep_trash: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Swept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SweepResult"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_purge_trash_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeOutcome"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in the trash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The bytes could not be deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_restore_trash_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreOutcome"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in the trash */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The bytes could not be moved back */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -38,7 +38,12 @@ status = "todo"
 
 [[entry]]
 id = "config:media.trash_retention_days"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::trash::retention_empty_and_bulk_actions",
+    "mydia-server::library_admin_api::trash_api_lists_restores_purges_and_bulk",
+]
+notes = "Read by the trash cleanup (`Library::trash_cleanup`) and the trash page. Deviation: the settings page lists it (label `Trash Retention (days)`, which Elixir does not have)."
 
 [[entry]]
 id = "config:media.tv_auto_organize"
@@ -50,31 +55,66 @@ status = "todo"
 
 [[entry]]
 id = "config:storage_backends.access_key_id"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::storage::declared_backends_merge_and_are_read_only",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.bucket"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::storage::declared_backends_merge_and_are_read_only",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.endpoint"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::storage::declared_backends_merge_and_are_read_only",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.name"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::storage::declared_backends_merge_and_are_read_only",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.path_style"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::storage::declared_backends_merge_and_are_read_only",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.region"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::storage::declared_backends_merge_and_are_read_only",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:storage_backends.secret_access_key"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::storage::declared_backends_merge_and_are_read_only",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "YAML `storage_backends:` entries, then `STORAGE_BACKEND_<N>_*`; a stored backend of the same name wins, declared ones are read-only. SIMPLIFIED: an invalid declared entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "cron:* * * * * Mydia.Jobs.FileAnalysis"
@@ -95,6 +135,7 @@ status = "todo"
 [[entry]]
 id = "cron:0 5 * * * Mydia.Jobs.TrashCleanup"
 status = "todo"
+notes = "Waits for jobs kernel; the logic is `Library::trash_cleanup` (tested in `tests/trash.rs`)."
 
 [[entry]]
 id = "gql:Artwork.backdropUrl"
@@ -2574,10 +2615,12 @@ status = "todo"
 [[entry]]
 id = "job:Mydia.Jobs.TrashAction"
 status = "todo"
+notes = "Waits for jobs kernel; the logic is `Library::bulk_trash_action` (tested in `tests/trash.rs`)."
 
 [[entry]]
 id = "job:Mydia.Jobs.TrashCleanup"
 status = "todo"
+notes = "Waits for jobs kernel; the logic is `Library::trash_cleanup` (tested in `tests/trash.rs`)."
 
 [[entry]]
 id = "page:/"
@@ -2596,11 +2639,25 @@ status = "todo"
 
 [[entry]]
 id = "page:/admin/storage-backends"
-status = "todo"
+status = "verified"
+evidence = [
+    "storage-backends.spec.ts::admin_manages_storage_backends",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+    "mydia-library::storage::s3_errors_map_to_kinds",
+]
+notes = "REST under `/api/v1/library/storage-backends`; the connection test lists one key of the bucket."
 
 [[entry]]
 id = "page:/admin/trash"
-status = "todo"
+status = "ported"
+evidence = [
+    "trash.spec.ts::admin_restores_and_purges_trashed_files",
+    "mydia-server::library_admin_api::trash_api_lists_restores_purges_and_bulk",
+    "mydia-library::trash::local_trash_restore_and_purge",
+    "mydia-library::trash::missing_files_and_occupied_restores",
+    "mydia-library::trash::s3_trash_restore_and_purge",
+]
+notes = "REST under `/api/v1/library/trash`. SIMPLIFIED: bulk restore and purge run as an unpersisted background task reporting `library.trash_action_done` (admins) until the jobs kernel brings `TrashAction`. SIMPLIFIED: the sweep takes nothing from the client: the server re-runs the audit and sweeps what it reports, not the audit the page showed."
 
 [[entry]]
 id = "page:/calendar"
@@ -2770,4 +2827,9 @@ notes = "Read by `MediaSegment` (`Movie.segments`, `Episode.segments`) and repla
 
 [[entry]]
 id = "table:storage_backends"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::storage::backend_crud_validates_like_elixir",
+    "mydia-server::library_admin_api::storage_backends_api_gates_validates_and_tests",
+]
+notes = "CRUD with Elixir's changeset messages; the secret is write-only (a blank one on update keeps the stored value) and never sent to the browser."

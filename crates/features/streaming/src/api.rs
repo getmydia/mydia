@@ -158,10 +158,8 @@ async fn stream(
     let Ok(id) = Uuid::parse_str(id) else {
         return direct::error(StatusCode::NOT_FOUND, target.not_found());
     };
-    let file = match Library::from_state(state)
-        .playable_file(p, target.file_ref(id))
-        .await
-    {
+    let library = Library::from_state(state);
+    let file = match library.playable_file(p, target.file_ref(id)).await {
         Ok(file) => file,
         Err(LibraryError::NotFound) => {
             return direct::error(StatusCode::NOT_FOUND, target.not_found());
@@ -171,8 +169,8 @@ async fn stream(
         }
         Err(err) => return ApiError::from(err).into_response(),
     };
-    let path = match direct::local_source(&file) {
-        Ok(path) => path,
+    let source = match direct::source(&library, &file).await {
+        Ok(source) => source,
         Err(response) => return response,
     };
     let (strategy, reason) = match params.strategy.as_deref() {
@@ -204,7 +202,7 @@ async fn stream(
     } else {
         tracing::warn!("no direct play session tracker registered");
     }
-    direct::send_ranged(&path, method, headers, HeaderMap::new()).await
+    direct::send_ranged(&source, method, headers, HeaderMap::new()).await
 }
 
 /// `REMUX`: chunked fragmented MP4 from ffmpeg, no ranges
@@ -591,7 +589,8 @@ async fn stream_link_file(
         Ok(None) => return bare_not_found(),
         Err(failure) => return failure.into_response(),
     };
-    let file = match Library::from_state(&state)
+    let library = Library::from_state(&state);
+    let file = match library
         .playable_file(&principal, FileRef::File(file_id))
         .await
     {
@@ -599,14 +598,14 @@ async fn stream_link_file(
         Err(LibraryError::NotFound | LibraryError::NoFiles) => return bare_not_found(),
         Err(err) => return ApiError::from(err).into_response(),
     };
-    let Ok(path) = direct::local_source(&file) else {
+    let Ok(source) = direct::source(&library, &file).await else {
         tracing::warn!(file_id = %file.id, "stream link for media file: file not found");
         return bare_not_found();
     };
     let mut extra = HeaderMap::new();
     let no_store = HeaderValue::from_static("private, no-store");
     extra.insert(header::CACHE_CONTROL, no_store.clone());
-    let mut response = direct::send_ranged(&path, &method, &headers, extra).await;
+    let mut response = direct::send_ranged(&source, &method, &headers, extra).await;
     if response.status() == StatusCode::NOT_FOUND {
         // Gone between the check and the open.
         return bare_not_found();

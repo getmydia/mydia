@@ -32,6 +32,7 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+mydia-library = { path = "../library", features = ["test-support"] }
 http-body-util = "0.1"
 mydia-media = { path = "../../kernel/media", features = ["test-support"] }
 tower.workspace = true

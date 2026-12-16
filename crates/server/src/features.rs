@@ -150,6 +150,13 @@ mod tests {
             ),
             ("media.tv_path", &["TV_PATH"], "string", None, "media"),
             (
+                "media.trash_retention_days",
+                &["TRASH_RETENTION_DAYS"],
+                "int",
+                Some("30"),
+                "media",
+            ),
+            (
                 "media.minimum_availability",
                 &["MINIMUM_AVAILABILITY"],
                 "select",

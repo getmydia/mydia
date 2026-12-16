@@ -51,6 +51,17 @@ pub const AUTO_REPAIR_THRESHOLD: SettingDef = SettingDef::new(
 .default("10")
 .direct_lookup();
 
+/// Days a trashed file is kept before `TrashCleanup` purges it. Elixir has
+/// no form control or label for it; the label here is new.
+pub const TRASH_RETENTION_DAYS: SettingDef = SettingDef::new(
+    "media.trash_retention_days",
+    "media",
+    "Trash Retention (days)",
+    SettingKind::Int,
+)
+.env(&["TRASH_RETENTION_DAYS"])
+.default("30");
+
 /// The slice's setting definitions, in the Elixir admin page's order.
 pub fn defs() -> Vec<SettingDef> {
     vec![
@@ -59,5 +70,6 @@ pub fn defs() -> Vec<SettingDef> {
         MINIMUM_AVAILABILITY,
         AUTO_REPAIR_ENABLED,
         AUTO_REPAIR_THRESHOLD,
+        TRASH_RETENTION_DAYS,
     ]
 }
