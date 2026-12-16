@@ -11,3 +11,6 @@ junit.xml
 # Local agent worktrees and plan-execution scratch
 .claude/worktrees/
 .superpowers/
+
+# Server state written by `mydia serve` run from the repo root (p2p keypair)
+/priv/

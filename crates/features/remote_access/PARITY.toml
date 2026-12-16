@@ -239,9 +239,9 @@ notes = "Enable toggle (locked when env-controlled), status and peers, node id, 
 id = "page:/devices"
 status = "ported"
 evidence = [
-    "remote_access.spec.ts::generate_claim_code_and_revoke_device",
+    "remote_access.spec.ts::pairing_off_notice_and_revoke_device",
 ]
-notes = "Device list with revoke, delete and clear inactive, the pairing modal (typed claim code and QR, countdown, closes on `remote_access.claim_consumed`). Missing in Phase 2 scope: the \"Web\" player tile for `/player`, the platform icons, and the relay-connected check for pairing availability (REST exposes it to admins only, so the page uses `remote_access_enabled && enabled`). The typed code shows only when the relay registered the claim, as Elixir."
+notes = "Device list with revoke, delete and clear inactive, the pairing modal (typed claim code and QR, countdown, closes on `remote_access.claim_consumed`). Missing in Phase 2 scope: the \"Web\" player tile for `/player`, the platform icons, and the relay-connected check for pairing availability (REST exposes it to admins only, so the page uses `remote_access_enabled && enabled`). The typed code shows only when the relay registered the claim, as Elixir. The e2e server runs with remote access off (no network), so the pairing modal is covered by Vitest only."
 
 [[entry]]
 id = "route:GET /admin/devices"

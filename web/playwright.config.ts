@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { defineConfig } from "@playwright/test";
 
 async function freePort(): Promise<number> {
@@ -58,6 +58,10 @@ export default defineConfig({
       DATABASE_PATH: process.env.MYDIA_E2E_DB ?? "",
       GUARDIAN_SECRET_KEY: "e2e-secret-key-that-is-at-least-32-chars",
       SECRET_KEY_BASE: "e2e-secret-key-base-that-is-sixty-four-characters-long-012345678",
+      // Server state (the p2p keypair, the relay cache) goes to the temp dir,
+      // never `priv/data` under the repo, and no p2p node reaches the network.
+      MYDIA_DATA_DIR: dirname(process.env.MYDIA_E2E_DB ?? tmpdir()),
+      ENABLE_REMOTE_ACCESS: "false",
     },
   },
 });
