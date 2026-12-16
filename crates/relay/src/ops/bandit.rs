@@ -9,16 +9,30 @@
 //! than 1.0 and 1.1, a header line without a colon, a control byte in a
 //! value) with a bare 400 too.
 //!
+//! A request body that stalls is a bare 408 too: Bandit reads a body in
+//! `recv` calls of up to `read_length` (1 000 000 bytes, Plug's `read_body`
+//! default) that must each complete within `read_timeout` (15 s), and raises
+//! `Bandit.HTTPError` "Body read timeout" (`:request_timeout`) otherwise
+//! (`bandit/lib/bandit/http1/socket.ex:422-427,665-716`). [`ReadTimeoutBody`]
+//! gives each 1 000 000 bytes, from the first read, 15 s.
+//!
 //! Bandit writes the status line with `Plug.Conn.Status.reason_phrase/1`
 //! (`bandit/lib/bandit/http1/socket.ex:720`); the codes whose Plug 1.20.4
 //! phrase differs from hyper's canonical one get Plug's.
 
-use axum::body::Body;
-use axum::extract::Request;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::{Context, Poll, ready};
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use axum::extract::{Request, State};
 use axum::http::header::{CONNECTION, CONTENT_LENGTH, HOST};
 use axum::http::{HeaderValue, StatusCode, Version};
 use axum::middleware::Next;
 use axum::response::Response;
+use http_body::Frame;
 
 /// `max_request_line_length` default (`bandit/lib/bandit.ex:163-164`).
 pub const MAX_REQUEST_LINE_LENGTH: usize = 10_000;
@@ -34,9 +48,25 @@ pub const MAX_HEADER_COUNT: usize = 50;
 /// Lengths are those of the lines as written with single spaces, `": "` and
 /// CRLF, since hyper keeps no wire bytes; `:erlang.decode_packet/3` refuses a
 /// line longer than the limit, its line ending included.
-pub async fn request_checks(req: Request, next: Next) -> Response {
+pub async fn request_checks(
+    State(timeout): State<BodyReadTimeout>,
+    req: Request,
+    next: Next,
+) -> Response {
     let mut resp = match check(&req) {
-        Ok(()) => next.run(req).await,
+        Ok(()) => {
+            let timed_out = Arc::new(AtomicBool::new(false));
+            let (parts, body) = req.into_parts();
+            let body = Body::new(ReadTimeoutBody::new(body, timeout, Arc::clone(&timed_out)));
+            let resp = next.run(Request::from_parts(parts, body)).await;
+            // The read error surfaced in the handler as whatever it answers
+            // to a failed read; Bandit answers the raised timeout instead.
+            if timed_out.load(Ordering::Acquire) {
+                bare(StatusCode::REQUEST_TIMEOUT)
+            } else {
+                resp
+            }
+        }
         Err(status) => bare(status),
     };
     if let Some(reason) = plug_reason_phrase(resp.status()) {
@@ -44,6 +74,82 @@ pub async fn request_checks(req: Request, next: Next) -> Response {
             .insert(hyper::ext::ReasonPhrase::from_static(reason));
     }
     resp
+}
+
+/// `read_timeout` of Plug's `read_body` (Bandit's per-read body timeout).
+pub const BODY_READ_TIMEOUT: Duration = Duration::from_secs(15);
+/// `read_length` of Plug's `read_body`: the bytes one timed read covers.
+pub const BODY_READ_LENGTH: usize = 1_000_000;
+
+/// The per-read body timeout [`request_checks`] applies.
+#[derive(Debug, Clone, Copy)]
+pub struct BodyReadTimeout(pub Duration);
+
+/// A request body whose reads time out as Bandit's do: from the first poll,
+/// each [`BODY_READ_LENGTH`] bytes must arrive within the timeout. A timeout
+/// sets `timed_out` and ends the body with an error.
+pub struct ReadTimeoutBody {
+    inner: Body,
+    timeout: Duration,
+    deadline: Option<Pin<Box<tokio::time::Sleep>>>,
+    since_deadline: usize,
+    timed_out: Arc<AtomicBool>,
+}
+
+impl ReadTimeoutBody {
+    pub fn new(inner: Body, timeout: BodyReadTimeout, timed_out: Arc<AtomicBool>) -> Self {
+        ReadTimeoutBody {
+            inner,
+            timeout: timeout.0,
+            deadline: None,
+            since_deadline: 0,
+            timed_out,
+        }
+    }
+}
+
+impl http_body::Body for ReadTimeoutBody {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        let this = &mut *self;
+        let timeout = this.timeout;
+        let deadline = this
+            .deadline
+            .get_or_insert_with(|| Box::pin(tokio::time::sleep(timeout)));
+        match Pin::new(&mut this.inner).poll_frame(cx) {
+            Poll::Ready(Some(Ok(frame))) => {
+                if let Some(data) = frame.data_ref() {
+                    this.since_deadline += data.len();
+                    if this.since_deadline >= BODY_READ_LENGTH {
+                        this.since_deadline %= BODY_READ_LENGTH;
+                        deadline
+                            .as_mut()
+                            .reset(tokio::time::Instant::now() + timeout);
+                    }
+                }
+                Poll::Ready(Some(Ok(frame)))
+            }
+            Poll::Ready(other) => Poll::Ready(other),
+            Poll::Pending => {
+                ready!(deadline.as_mut().poll(cx));
+                this.timed_out.store(true, Ordering::Release);
+                Poll::Ready(Some(Err(axum::Error::new("Body read timeout"))))
+            }
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> http_body::SizeHint {
+        self.inner.size_hint()
+    }
 }
 
 /// `Plug.Conn.Status.reason_phrase/1` where it differs from the HTTP crate's

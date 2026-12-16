@@ -1627,3 +1627,41 @@ async fn register_jobs_schedules_the_cache_sweep() {
 fn loopback_default_peer_is_plug_test_remote_ip() {
     assert_eq!(client_ip::DEFAULT_PEER, IpAddr::V4(Ipv4Addr::LOCALHOST));
 }
+
+#[test]
+fn shutdown_drain_ends_before_the_kubernetes_grace_period() {
+    // The Deployment sets no terminationGracePeriodSeconds: 30 s.
+    assert_eq!(mydia_relay::SHUTDOWN_DRAIN, Duration::from_secs(20));
+}
+
+#[test]
+fn upstream_overrides_warn_in_prod_without_their_values() {
+    use mydia_relay::boot::upstream_override_warnings;
+    use mydia_relay::config::{RelayEnv, UPSTREAM_OVERRIDES};
+    let secret = "http://override.example:9/secret-path";
+    let all = |name: &str| {
+        UPSTREAM_OVERRIDES
+            .contains(&name)
+            .then(|| secret.to_owned())
+    };
+    let lines = upstream_override_warnings(RelayEnv::Prod, all);
+    assert_eq!(lines.len(), UPSTREAM_OVERRIDES.len());
+    for (line, name) in lines.iter().zip(UPSTREAM_OVERRIDES) {
+        assert!(
+            line.starts_with(&format!("{name} is set in prod")),
+            "{line}"
+        );
+        assert!(!line.contains("override.example"), "{line}");
+    }
+    // Only the ones set (blank is unset), and nothing outside prod.
+    let one = |name: &str| match name {
+        "RELAY_UPSTREAM_TMDB_URL" => Some(secret.to_owned()),
+        "RELAY_UPSTREAM_TVDB_URL" => Some("  ".to_owned()),
+        _ => None,
+    };
+    let lines = upstream_override_warnings(RelayEnv::Prod, one);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].starts_with("RELAY_UPSTREAM_TMDB_URL "));
+    assert!(upstream_override_warnings(RelayEnv::Dev, all).is_empty());
+    assert!(upstream_override_warnings(RelayEnv::Test, all).is_empty());
+}

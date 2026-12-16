@@ -319,6 +319,19 @@ fn feedback_mail(
     }))
 }
 
+/// The test-only upstream base overrides (spec section 3: "for testing and
+/// replay only").
+pub const UPSTREAM_OVERRIDES: [&str; 8] = [
+    "RELAY_UPSTREAM_TMDB_URL",
+    "RELAY_UPSTREAM_TVDB_URL",
+    "RELAY_UPSTREAM_MUSICBRAINZ_URL",
+    "RELAY_UPSTREAM_COVERART_URL",
+    "RELAY_UPSTREAM_OPENLIBRARY_URL",
+    "RELAY_UPSTREAM_SUBDL_API_URL",
+    "RELAY_UPSTREAM_SUBDL_DL_URL",
+    "RELAY_UPSTREAM_GITHUB_URL",
+];
+
 fn upstream_urls(get: &impl Fn(&str) -> Option<String>) -> UpstreamUrls {
     let url =
         |name: &str, default: &str| get_non_blank(get, name).unwrap_or_else(|| default.into());

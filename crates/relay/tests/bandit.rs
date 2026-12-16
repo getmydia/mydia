@@ -268,3 +268,126 @@ async fn status_lines_use_plug_reason_phrases() {
         "{resp}"
     );
 }
+
+// ── body read timeout (final review M6) ─────────────────────────────────────
+
+/// As [`start`], with a short per-read body timeout.
+async fn start_with_body_timeout(timeout: Duration) -> (SocketAddr, TestRelay) {
+    let relay = TestRelay::new().await;
+    let app = mydia_relay::build_app(relay.state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(mydia_relay::serve_with_body_timeout(
+        listener,
+        app,
+        std::future::pending(),
+        Duration::from_secs(1),
+        timeout,
+    ));
+    (addr, relay)
+}
+
+#[test]
+fn body_read_timeout_is_plugs_read_body_default() {
+    use mydia_relay::ops::bandit::{BODY_READ_LENGTH, BODY_READ_TIMEOUT};
+    assert_eq!(BODY_READ_TIMEOUT, Duration::from_secs(15));
+    assert_eq!(BODY_READ_LENGTH, 1_000_000);
+}
+
+#[tokio::test]
+async fn a_stalled_body_is_a_bare_408() {
+    let (addr, _relay) = start_with_body_timeout(Duration::from_millis(300)).await;
+    let started = std::time::Instant::now();
+    // 100 bytes announced, 10 sent, then nothing: the connection stays open.
+    let head = "POST /pairing/v2/claim HTTP/1.1\r\nhost: localhost\r\n\
+                content-type: application/json\r\ncontent-length: 100\r\n\r\n{\"lookup_";
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let mut out = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut out)).await;
+    assert!(started.elapsed() < Duration::from_secs(3));
+    let text = String::from_utf8_lossy(&out)
+        .lines()
+        .map(|l| {
+            if l.to_ascii_lowercase().starts_with("date:") {
+                "date: X"
+            } else {
+                l
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_bare(&text, "HTTP/1.1 408 Request Timeout", "stalled body");
+}
+
+#[tokio::test]
+async fn a_slow_body_within_the_timeout_is_served() {
+    let (addr, _relay) = start_with_body_timeout(Duration::from_millis(600)).await;
+    let body = format!(
+        r#"{{"lookup_key":"{}","sealed":"c2VhbGVk"}}"#,
+        "a".repeat(64)
+    );
+    let head = format!(
+        "POST /pairing/v2/claim HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\
+         content-type: application/json\r\ncontent-length: {}\r\n\r\n",
+        body.len()
+    );
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let (first, rest) = body.split_at(10);
+    stream.write_all(first.as_bytes()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    stream.write_all(rest.as_bytes()).await.unwrap();
+    let mut out = Vec::new();
+    let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut out)).await;
+    let text = String::from_utf8_lossy(&out);
+    assert_eq!(status(&text), "HTTP/1.1 204 No Content", "{text}");
+}
+
+#[tokio::test]
+async fn each_million_bytes_restarts_the_body_read_timeout() {
+    use axum::body::{Body, Bytes};
+    use http_body_util::BodyExt as _;
+    use mydia_relay::ops::bandit::{BODY_READ_LENGTH, BodyReadTimeout, ReadTimeoutBody};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(4);
+    let timed_out = Arc::new(AtomicBool::new(false));
+    let body = ReadTimeoutBody::new(
+        Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx)),
+        BodyReadTimeout(Duration::from_millis(400)),
+        Arc::clone(&timed_out),
+    );
+    let sender = tokio::spawn(async move {
+        // 1 000 000 bytes at 250 ms, the rest at 500 ms: 500 ms in all is
+        // past the timeout, but each million bytes came within it.
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        tx.send(Ok(Bytes::from(vec![0u8; BODY_READ_LENGTH])))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        tx.send(Ok(Bytes::from_static(b"tail"))).await.unwrap();
+    });
+    let collected = body.collect().await.unwrap().to_bytes();
+    sender.await.unwrap();
+    assert_eq!(collected.len(), BODY_READ_LENGTH + 4);
+    assert!(!timed_out.load(Ordering::Acquire));
+
+    // Without the million bytes the same wait is a timeout.
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(4);
+    let body = ReadTimeoutBody::new(
+        Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(rx)),
+        BodyReadTimeout(Duration::from_millis(400)),
+        Arc::clone(&timed_out),
+    );
+    let sender = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        tx.send(Ok(Bytes::from_static(b"head"))).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let _ = tx.send(Ok(Bytes::from_static(b"tail"))).await;
+    });
+    assert!(body.collect().await.is_err());
+    assert!(timed_out.load(Ordering::Acquire));
+    sender.await.unwrap();
+}

@@ -8,7 +8,6 @@
 
 use std::io::IsTerminal;
 use std::sync::Arc;
-use std::time::Duration;
 
 use mydia_core::clock::SystemClock;
 use mydia_relay::boot;
@@ -24,11 +23,8 @@ use mydia_relay::player_logs::ReportBudget;
 use mydia_relay::proxy::tvdb_auth::TvdbAuth;
 use mydia_relay::update_check::releases::Releases;
 use mydia_relay::upstream::Upstreams;
-use mydia_relay::{AppState, build_app, db, register_jobs, serve};
+use mydia_relay::{AppState, SHUTDOWN_DRAIN, build_app, db, register_jobs, serve};
 use tracing_subscriber::EnvFilter;
-
-/// How long in-flight requests may run after the shutdown signal.
-const DRAIN: Duration = Duration::from_secs(30);
 
 #[tokio::main]
 async fn main() {
@@ -47,6 +43,9 @@ async fn main() {
         }
     };
 
+    for line in boot::upstream_override_warnings(config.env, |name| std::env::var(name).ok()) {
+        tracing::warn!("{line}");
+    }
     let redis = connect_cache(&config);
     let (level, line) = boot::subtitle_support_line(&config);
     boot::log(level, line);
@@ -111,7 +110,14 @@ async fn main() {
         }
     };
     tracing::info!("Running MetadataRelayWeb.Endpoint on 0.0.0.0:{port}");
-    if let Err(error) = serve(listener, build_app(state), shutdown_signal(), DRAIN).await {
+    if let Err(error) = serve(
+        listener,
+        build_app(state),
+        shutdown_signal(),
+        SHUTDOWN_DRAIN,
+    )
+    .await
+    {
         tracing::error!("server error: {error}");
     }
     jobs.shutdown().await;
