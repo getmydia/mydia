@@ -60,7 +60,7 @@ pub struct BoundServer {
 /// The full application: the API router (with every feature's legacy
 /// routes), the player GraphQL routes ([`graphql::schema`]), then every
 /// feature's browser routes, then the SPA as fallback for every other path
-/// outside `/api`.
+/// outside `/api`, all behind the player switch.
 pub fn app(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
     app_with_graphql(state, features, graphql::schema())
 }
@@ -85,6 +85,9 @@ where
         .merge(graphql)
         .merge(browser)
         .fallback(spa::serve)
+        // ENABLE_PLAYER=false answers 404 for every player path, whichever
+        // slice serves it (`mydia_streaming::player_switch`).
+        .layer(mydia_streaming::player_switch::layer())
 }
 
 /// Every setting definition: the kernel's (`mydia_http::kernel_settings`),

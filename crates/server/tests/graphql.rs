@@ -568,3 +568,30 @@ async fn player_schema_roots_are_absinthe_names() {
     let elixir = include_str!("../../../parity/graphql/schema.graphql");
     assert!(elixir.contains("schema {\n  mutation: RootMutationType\n  query: RootQueryType\n}"));
 }
+
+/// `ENABLE_PLAYER=false`: the assembled app answers 404 on `/api/graphql`
+/// with the Elixir `RequirePlayer` body, and on `/player` in plain text.
+#[tokio::test]
+async fn player_disabled_404s_graphql() {
+    let app = App::new(mydia_db::Backend::Sqlite).await;
+    assert_eq!(app.query("{ hello }").await.status, StatusCode::OK);
+
+    mydia_streaming::player_switch::set_for_test(false);
+    let reply = app.query("{ hello }").await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        first_error(&reply),
+        "The player is disabled on this server."
+    );
+    assert_eq!(
+        reply.body["errors"][0]["extensions"]["code"],
+        "PLAYER_DISABLED"
+    );
+    let req = Request::get("/player").body(Body::empty()).unwrap();
+    assert_eq!(app.send(req).await.status, StatusCode::NOT_FOUND);
+    // Other paths are untouched.
+    let req = Request::get("/api/v1/accounts/bootstrap")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.send(req).await.status, StatusCode::OK);
+}

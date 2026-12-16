@@ -3464,12 +3464,21 @@ name = "mydia-streaming"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
+ "async-trait",
+ "axum",
  "chrono",
  "mydia-config",
+ "mydia-core",
  "mydia-db",
+ "mydia-events",
  "mydia-http",
  "sea-orm",
+ "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
+ "tower",
+ "tracing",
  "uuid",
 ]
 

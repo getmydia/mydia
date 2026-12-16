@@ -33,6 +33,10 @@ Feature slice `accounts` (package `mydia-accounts`), mounted at `/api/v1/account
 - Second factor (`complete_second_factor`): the pending token must verify and the account must still have a second factor (else `SignInExpired`). Both buckets are *reserved* (counted) before the code is checked, IP first, keyed on the account's username (Elixir `reserve_second_factor_attempt/2`: 50 per IP and 10 per user per 900 s). A normalized `Code::Totp` goes to `totp::check`, then `Accounts::advance_totp` writes the matched step with `UPDATE ... WHERE totp_last_used_at IS NULL OR < step`; a `Code::Recovery` goes to `redeem_recovery_code` (bcrypt over the unused codes in `spawn_blocking`, then `UPDATE ... WHERE used_at IS NULL`). Either conditional update makes concurrent reuse fail. A passkey-only account (no TOTP) is refused with `PasskeyUnavailable` unless it uses a recovery code (passkey sign-in is Phase 5).
 - Limiter buckets: `login_ip:<ip>` (50/900 s), `login_username:<name>` (10/900 s; the name trimmed and lowercased, and replaced by `#<sha256 hex>` when over 64 characters so attacker-chosen keys stay small), `api_key_ip:<ip>` and `calendar_feed_ip:<ip>` (10/3600 s). The IP is the socket peer (`ConnectInfo`).
 
+## Session profile (`src/session_profile.rs`)
+
+`AccountsAuthenticator` also implements the kernel `SessionProfiles` hook (registered as `Arc<dyn SessionProfiles>`) for `streaming`'s `/player` page: username, the locale (`Mydia.Locale.resolve/4`: `interface_language` preference, `Accept-Language`, `ui.default_locale`, `en`; only `LOCALES` count) and a fresh session token.
+
 ## Devices and media tokens (`src/hooks.rs`, `src/media_token.rs`)
 
 - `hooks::DeviceDirectory` (implemented by `remote_access`, registered as `Arc<dyn DeviceDirectory>`): `login_device`, `device_active` (exists and not revoked), `device_status(device, user) -> DeviceStatus::{NotFound, Revoked, Active}` (Elixir matches both columns), `verify_device_token`, `touch`, `remote_access_enabled`. Without one, media tokens are refused as `RemoteAccessDisabled` (and, for later tasks, sign-in issues tokens without `device_id` and device tokens never verify).

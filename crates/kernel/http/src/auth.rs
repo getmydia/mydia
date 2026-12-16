@@ -205,6 +205,35 @@ pub trait Authenticator: Send + Sync {
     ) -> Result<Principal, MediaAuthFailure>;
 }
 
+/// What the browser-facing player page needs to know about a signed-in user.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionProfile {
+    /// `None` for an account without a username (an OIDC user).
+    pub username: Option<String>,
+    /// The interface locale resolved for this request: the user's
+    /// `interface_language` preference, else the browser's `Accept-Language`,
+    /// else the instance default, else `en` (`Mydia.Locale.resolve/4`).
+    pub locale: String,
+}
+
+/// User details and tokens for pages the server renders itself (the
+/// player's `window.mydiaConfig`). Implemented by the `accounts` slice and
+/// registered in `Services` as `Arc<dyn SessionProfiles>`.
+#[async_trait]
+pub trait SessionProfiles: Send + Sync {
+    /// The user's profile, or `None` when the user no longer exists. The
+    /// error is a message for the log.
+    async fn profile(
+        &self,
+        user_id: uuid::Uuid,
+        accept_language: Option<&str>,
+    ) -> Result<Option<SessionProfile>, String>;
+
+    /// A fresh session token for the user, for a request that did not come
+    /// with a session cookie (`Guardian.create_token/1`).
+    fn issue_session_token(&self, user_id: uuid::Uuid) -> String;
+}
+
 /// The outcome of authenticating this request, cached in its extensions.
 #[derive(Clone)]
 struct Resolved(Result<Option<Principal>, AuthFailure>);

@@ -13,6 +13,7 @@ mod keys;
 pub mod media_token;
 mod prefs;
 mod restrictions;
+mod session_profile;
 pub mod settings;
 mod users;
 
@@ -27,7 +28,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use mydia_config::SettingDef;
-use mydia_http::auth::Authenticator;
+use mydia_http::auth::{Authenticator, SessionProfiles};
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
 
@@ -66,6 +67,7 @@ impl Feature for AccountsFeature {
         let authenticator = Arc::new(AccountsAuthenticator::new(ctx)?);
         services.insert::<Accounts>(Arc::new(authenticator.accounts().clone()))?;
         services.insert::<dyn Authenticator>(authenticator.clone())?;
+        services.insert::<dyn SessionProfiles>(authenticator.clone())?;
         services.insert::<AccountsAuthenticator>(authenticator)
     }
 

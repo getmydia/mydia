@@ -239,6 +239,15 @@ impl AccountsAuthenticator {
         self.accounts.clock.now()
     }
 
+    /// `ui.default_locale` (the instance's interface language), else `en`.
+    pub(crate) fn default_locale(&self) -> String {
+        self.config
+            .current()
+            .typed(&mydia_settings::DEFAULT_LOCALE)
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "en".to_owned())
+    }
+
     /// `auth.local_enabled`, read from the current config on every call.
     pub(crate) fn local_enabled(&self) -> bool {
         self.config.current().typed(&settings::LOCAL_ENABLED) == Some(Value::Bool(true))

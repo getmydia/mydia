@@ -9,9 +9,14 @@ Feature slice `streaming` (package `mydia-streaming`), mounted at `/api/v1/strea
 
 ## Public API
 
-`StreamingFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+`StreamingFeature` implements `mydia_http::Feature`; its only routes are the browser routes `/player` (below). `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
 
 - Settings (`src/settings.rs`, returned by `settings()`): `const` defs for `streaming.max_transcode_height` (unset by default, placeholder `"no limit"`). Defaults and labels are Elixir's; read values with `Config::typed(&def)`.
+
+## Player switch and web build (`src/player_switch.rs`, `src/player_web.rs`)
+
+- `player_switch::enabled()` reads `ENABLE_PLAYER` once (`false`/`0` off; unset or empty on; any other value logs an error and turns the player off, where Elixir refuses to boot). `layer()` answers 404 for every player path while off: the GraphQL-shaped `PLAYER_DISABLED` JSON under `/api`, plain `Not Found` elsewhere. `is_player_path` lists the prefixes (whole segments): `/player`, `/api/graphql`, `/api/graphiql`, `/api/v1/{stream,hls,playback,download}`, `/api/v1/media/:id/thumbnails*`, `/api/player/v1`. The server applies the layer over the whole assembled router (`mydia_server::app_with_graphql`), so later routes need no gate; subtitles never depends on streaming. `set_for_test(bool)` overrides per thread (use a current-thread runtime).
+- `GET /player`, `/player/`, `/player/*path`: build dir from `MYDIA_PLAYER_WEB_DIR` (read through the config env); none or no `index.html` is 404 everywhere. A regular file in the build is a public asset (as Elixir's `Plug.Static`): `cache-control: no-cache`, ETag = first 32 hex of the SHA-256, memoized by `(len, mtime)` and recomputed when the mtime is under 2 s old, `If-None-Match` 304, `.gz` sibling for `Accept-Encoding: gzip`. Everything else (and `index.html`) is the shell: needs a session (anonymous, or a bad session, is a 302 to `/auth/login?next=/player`), `no-store`, with `window.mydiaConfig` injected before `flutter_bootstrap.js`. Username, locale and a fresh token come from the kernel `SessionProfiles` hook that `accounts` registers; the token is the session cookie (else the bearer, else a fresh one). The JSON is `\u`-escaped for `<`, `>`, `&` inside the script (Elixir is not).
 
 ## Entities
 
