@@ -96,10 +96,15 @@ impl Feature for LibraryFeature {
         settings::defs()
     }
 
-    /// Elixir enqueues the one-shot `HdrBackfill` at boot.
+    /// Elixir enqueues the one-shot `HdrBackfill`, `MonitoringRepair`, and
+    /// `ShowFileRepair` jobs at boot.
     fn after_start(&self, state: &AppState) -> mydia_http::BoxedFuture {
         let state = state.clone();
-        Box::pin(async move { analysis::enqueue_hdr_backfill(&state).await })
+        Box::pin(async move {
+            analysis::enqueue_hdr_backfill(&state).await;
+            maintenance::enqueue_monitoring_repair(&state).await;
+            maintenance::enqueue_show_file_repair(&state).await;
+        })
     }
 
     fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {

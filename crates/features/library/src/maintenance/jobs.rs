@@ -695,6 +695,21 @@ pub(crate) fn workers(state: &AppState) -> Vec<Arc<dyn Worker>> {
             lib.clone(),
             state.events.clone(),
         )),
-        Arc::new(SidecarCleanupWorker::new(lib, jobs, state.events.clone())),
+        Arc::new(SidecarCleanupWorker::new(
+            lib.clone(),
+            jobs.clone(),
+            state.events.clone(),
+        )),
+        Arc::new(super::monitoring_repair::MonitoringRepairWorker::new(
+            lib.clone(),
+            jobs,
+        )),
+        Arc::new(super::show_file_repair::ShowFileRepairWorker::new(
+            lib.clone(),
+        )),
+        Arc::new(super::reclassify::MediaReclassifyWorker::new(
+            lib,
+            state.events.clone(),
+        )),
     ]
 }

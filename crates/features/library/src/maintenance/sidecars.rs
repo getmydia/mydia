@@ -228,9 +228,10 @@ pub async fn move_all(
             left_behind.push(sidecar.clone());
             continue;
         }
-        // SIMPLIFIED(job:Mydia.Jobs.LibraryMove): subtitle rows' `file_path`
-        // is repointed via `SubtitleTracks::repoint_paths` when implemented;
-        // `subtitles` does not override it yet (defaults to no-op).
+        // SIMPLIFIED(job:Mydia.Jobs.LibraryMove, job:Mydia.Jobs.LibraryRename):
+        // subtitle rows' `file_path` is repointed via
+        // `SubtitleTracks::repoint_paths` when implemented; `subtitles` does
+        // not override it yet (defaults to no-op).
         if let Some(subs) = &lib.subtitles {
             let _ = subs
                 .repoint_paths(Some(media_file_id), sidecar, &dest)

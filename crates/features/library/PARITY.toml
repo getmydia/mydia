@@ -6,15 +6,21 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:media.auto_search_on_add"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
+notes = "SettingDef registered (`AUTO_SEARCH_ON_ADD`, bool, default true); consumer belongs to downstream discover/downloads slices."
 
 [[entry]]
 id = "config:media.completed_show_refresh_threshold_hours"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
+notes = "SettingDef registered (int, default 168); consumer belongs to downstream metadata refresh."
 
 [[entry]]
 id = "config:media.default_season_monitoring"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
+notes = "SettingDef registered (`DEFAULT_SEASON_MONITORING`, select all/first/future/none, default all); consumer belongs to downstream add-show/discover."
 
 [[entry]]
 id = "config:media.minimum_availability"
@@ -22,11 +28,15 @@ status = "todo"
 
 [[entry]]
 id = "config:media.monitor_by_default"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
+notes = "SettingDef registered (`MONITOR_BY_DEFAULT`, bool, default true); consumer belongs to downstream add-item/discover."
 
 [[entry]]
 id = "config:media.movies_auto_organize"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
+notes = "SettingDef registered (`MOVIES_AUTO_ORGANIZE`, bool, default false); consumer belongs to downstream media ingest/library path creation."
 
 [[entry]]
 id = "config:media.movies_path"
@@ -34,7 +44,9 @@ status = "todo"
 
 [[entry]]
 id = "config:media.season_refresh_threshold_hours"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
+notes = "SettingDef registered (int, default 24); consumer belongs to downstream metadata refresh."
 
 [[entry]]
 id = "config:media.trash_retention_days"
@@ -47,7 +59,9 @@ notes = "Read by the trash cleanup (`Library::trash_cleanup`) and the trash page
 
 [[entry]]
 id = "config:media.tv_auto_organize"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::settings::tests::defs_match_elixir_schema_and_env"]
+notes = "SettingDef registered (`TV_AUTO_ORGANIZE`, bool, default false); consumer belongs to downstream media ingest/library path creation."
 
 [[entry]]
 id = "config:media.tv_path"
@@ -153,8 +167,12 @@ evidence = [
 
 [[entry]]
 id = "cron:0 5 * * * Mydia.Jobs.TrashCleanup"
-status = "todo"
-notes = "Waits for jobs kernel; the logic is `Library::trash_cleanup` (tested in `tests/trash.rs`)."
+status = "verified"
+evidence = [
+    "mydia-library::trash::trash_workers_and_cron_are_registered",
+    "mydia-library::trash::trash_cleanup_and_trash_action_jobs_run_on_engine",
+]
+notes = "Registered in `LibraryFeature::cron()` at `0 5 * * *` (UTC) calling `Library::trash_cleanup`."
 
 [[entry]]
 id = "gql:Artwork.backdropUrl"
@@ -2593,15 +2611,27 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::maintenance::library_move_plans_previews_executes_and_handles_cancel"]
+notes = "Plans, previews, moves video/sidecars/leftovers, prunes empty folders, rolls back `library_path_id` on unavailable target, and emits `ActivityRecord`. SIMPLIFIED: subtitle rows' `file_path` is repointed via `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it, and media server notification (`MediaServerNotifier.notify_all`) is skipped (Phase 4)."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryRename"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::maintenance::library_rename_renames_files_sidecars_and_emits_events",
+    "mydia-library::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
+]
+notes = "Queue media, max_attempts 1, unique on `library_path_id`; renames files and sidecars via TRaSH `FileNamer`, checks busy guard against `SidecarCleanup`/`LibraryMove`, emits `library.rename_*`, triggered by `POST /api/v1/library/paths/{id}/rename`. SIMPLIFIED: subtitle rows' `file_path` repointing uses `SubtitleTracks::repoint_paths` which defaults to no-op until `subtitles` overrides it."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryReorganize"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::maintenance::library_reorganize_moves_category_paths_and_prunes_empty_dirs",
+    "mydia-library::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
+]
+notes = "Queue media, max_attempts 1; reorganizes files by category paths, prunes empty dirs, emits `library.reorganize_*`, triggered by `POST /api/v1/library/paths/{id}/reorganize`. SIMPLIFIED: `LibraryPathDirectory::category_paths` defaults to an empty map until `settings` overrides it with stored `category_paths`."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryScanScheduler"
@@ -2628,7 +2658,9 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaReclassify"
-status = "todo"
+status = "verified"
+evidence = ["mydia-library::repair_jobs::media_reclassify_classifies_respects_override_and_triggers_via_api"]
+notes = "Queue media, max_attempts 1; classifies TMDB/TVDB items via `CategoryClassifier`, respects `category_override`, emits `ItemUpdated`, `ActivityRecord`, and `library.reclassify_*`; triggered by `POST /api/v1/library/paths/{id}/reclassify`."
 
 [[entry]]
 id = "job:Mydia.Jobs.MediaRematch"
@@ -2636,7 +2668,9 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.MonitoringRepair"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::repair_jobs::monitoring_repair_restores_disabled_items_skips_reenabled_and_batches"]
+notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) restoring unmonitored items with batching and 5s reschedule. SIMPLIFIED: scans decision events via `System::event_feed` instead of a targeted `resource_id IN` query on `events`, and publishes `media_item.monitoring_changed` asynchronously via `EventBus` after commit rather than synchronously inside the DB transaction."
 
 [[entry]]
 id = "job:Mydia.Jobs.RematchImportCandidates"
@@ -2657,21 +2691,37 @@ evidence = [
 
 [[entry]]
 id = "job:Mydia.Jobs.ShowFileRepair"
-status = "todo"
+status = "ported"
+evidence = ["mydia-library::repair_jobs::show_file_repair_relinks_demotes_skips_and_paginates"]
+notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) relinking loose TV files to episodes and demoting unmatched ones to `import_candidates` across keyset-paginated batches. SIMPLIFIED: parses episode filenames with `mydia_media_names` instead of Elixir V3 `ReleaseParser.parse/1`."
 
 [[entry]]
 id = "job:Mydia.Jobs.SidecarCleanup"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-library::maintenance::sidecar_cleanup_previews_and_moves_only_orphans",
+    "mydia-library::maintenance::scan_and_maintenance_routes_enqueue_jobs_with_admin_auth",
+]
+notes = "Queue media, max_attempts 1, unique on `library_path_id`; previews/moves orphaned sidecars to timestamped trash containers with denylist/symlink/busy guards, triggered by `POST /api/v1/library/paths/{id}/sidecar-cleanup`. SIMPLIFIED: tracked subtitles check uses `SubtitleTracks::tracked_paths` which defaults to empty until `subtitles` overrides it."
 
 [[entry]]
 id = "job:Mydia.Jobs.TrashAction"
-status = "todo"
-notes = "Waits for jobs kernel; the logic is `Library::bulk_trash_action` (tested in `tests/trash.rs`)."
+status = "ported"
+evidence = [
+    "mydia-library::trash::trash_workers_and_cron_are_registered",
+    "mydia-library::trash::trash_cleanup_and_trash_action_jobs_run_on_engine",
+]
+notes = "Queue media, max_attempts 1; executes `Library::bulk_trash_action_with_progress` and emits `library.trash_action_progress` and `library.trash_action_done`. SIMPLIFIED: `POST /api/v1/library/trash/bulk` falls back to an unpersisted `tokio::spawn` when `Jobs` is absent from `Services`."
 
 [[entry]]
 id = "job:Mydia.Jobs.TrashCleanup"
-status = "todo"
-notes = "Waits for jobs kernel; the logic is `Library::trash_cleanup` (tested in `tests/trash.rs`)."
+status = "verified"
+evidence = [
+    "mydia-library::trash::trash_workers_and_cron_are_registered",
+    "mydia-library::trash::trash_cleanup_and_trash_action_jobs_run_on_engine",
+    "mydia-library::trash::retention_empty_and_bulk_actions",
+]
+notes = "Queue maintenance, max_attempts 1, unique 300s; calls `Library::trash_cleanup` using `media.trash_retention_days` and scheduled daily at `0 5 * * *`."
 
 [[entry]]
 id = "page:/"
@@ -2815,8 +2865,9 @@ notes = "The detail page under its TV alias; same gaps as page:/media/:id."
 
 [[entry]]
 id = "route:GET /api/v1/library/export"
-status = "todo"
-notes = "Phase 3: the export needs quality profile names."
+status = "verified"
+evidence = ["mydia-library::export_and_posters::export_builds_json_csv_and_files_csv_across_backends"]
+notes = "Exports full catalog as JSON, items CSV, or files CSV with RFC 4180 formula-injection escaping and quality profile names."
 
 [[entry]]
 id = "route:GET /api/v1/media/:id"
@@ -2842,7 +2893,9 @@ notes = "Event URLs use the request origin (Host, X-Forwarded-Port, X-Forwarded-
 
 [[entry]]
 id = "route:GET /media/:id/poster-candidates/:library_path_id/*path"
-status = "todo"
+status = "verified"
+evidence = ["mydia-library::export_and_posters::poster_candidates_lists_sorts_and_serves_local_and_s3"]
+notes = "Discovers and serves local and S3 poster candidate images with editor auth, content restrictions, traversal guard, and 30 MiB cap."
 
 [[entry]]
 id = "route:POST /api/v1/media/:id/match"

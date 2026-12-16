@@ -63,6 +63,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/paths/{id}/reorganize", post(reorganize_path))
         .route("/paths/{id}/rename", post(rename_path))
         .route("/paths/{id}/sidecar-cleanup", post(sidecar_cleanup_path))
+        .route("/paths/{id}/reclassify", post(reclassify_path))
         .merge(crate::duplicates::api::routes())
 }
 
@@ -94,7 +95,8 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         trigger_scan,
         reorganize_path,
         rename_path,
-        sidecar_cleanup_path
+        sidecar_cleanup_path,
+        reclassify_path
     ),
     components(schemas(
         MediaDetail,
@@ -792,6 +794,40 @@ pub(crate) async fn sidecar_cleanup_path(
             crate::maintenance::SIDECAR_CLEANUP
                 .new_job(json!({ "library_path_id": id, "paths": paths })),
         )
+        .await
+        .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(JobEnqueued {
+            job_id: inserted.job.id,
+            conflict: inserted.conflict,
+        }),
+    ))
+}
+
+/// Enqueues `Mydia.Jobs.MediaReclassify` for one library path. Admin only.
+#[utoipa::path(
+    post,
+    path = "/paths/{id}/reclassify",
+    operation_id = "library_reclassify_path",
+    tag = "library",
+    params(("id" = String, Path, description = "Library path id")),
+    responses(
+        (status = 202, description = "Reclassification enqueued", body = JobEnqueued),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found")
+    )
+)]
+pub(crate) async fn reclassify_path(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<JobEnqueued>), ApiError> {
+    let jobs = require_jobs(&state)?;
+    let lib = library(&state);
+    require_library_path(&lib, &id).await?;
+    let inserted = jobs
+        .insert(crate::maintenance::MEDIA_RECLASSIFY.new_job(json!({ "library_path_id": id })))
         .await
         .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?;
     Ok((

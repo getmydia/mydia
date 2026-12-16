@@ -357,6 +357,8 @@ impl Library {
         let Ok(lp_uuid) = Uuid::parse_str(&lp.id) else {
             return Ok(ReorganizeSummary::default());
         };
+        // SIMPLIFIED(job:Mydia.Jobs.LibraryReorganize): `LibraryPathDirectory::category_paths`
+        // defaults to an empty map until `settings` overrides it with stored `category_paths`.
         let category_paths = match &self.paths {
             Some(paths) => paths
                 .category_paths(&lp.id)
