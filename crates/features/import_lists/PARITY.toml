@@ -6,34 +6,72 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "cron:*/15 * * * * Mydia.Jobs.ImportListScheduler"
-status = "todo"
-notes = "Pending. The service side exists (`ImportListsService::list_sync_due_lists` with the exponential backoff state in `config`), but no cron entry or worker is registered."
+status = "verified"
+evidence = [
+    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
+]
+notes = "Cron `*/15 * * * *` registered as `CronEntry` for the maintenance worker; the worker exits without enqueueing when ENABLE_IMPORT_LISTS is off."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListAutoAdd"
-status = "todo"
-notes = "Pending. The service side exists (`ImportListsService::auto_add_items`, duplicate detection against `media_items` and the `ImportListAddHook` seam for TMDB creation), but no worker is registered."
+status = "verified"
+evidence = [
+    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::jobs::auto_add_worker_handles_missing_list_and_processes_pending",
+    "mydia-import-lists::add_hook::auto_add_creates_movie_with_targets_and_collection",
+    "mydia-import-lists::add_hook::duplicates_link_existing_and_failed_items_continue",
+    "mydia-import-lists::add_hook::tv_show_creates_episodes_and_monitoring",
+    "mydia-import-lists::add_hook::tv_season_failure_still_adds_the_show",
+    "mydia-import-lists::add_hook::target_collection_only_accepts_manual_collections",
+]
+notes = "Queue `import_lists`, max_attempts 3, unique 120s on `import_list_id`; missing list is Ok and pending items go through `auto_add_items`. SIMPLIFIED: the real `TmdbImportListAddHook` (registered in `ImportListsFeature::provide`) writes `media_items` and `episodes` through `mydia_library::entities` and `collection_items` through `mydia_collections::entities` because the Library add API and Collections internal-add API do not exist yet; TV adds fetch TMDB metadata only (not Elixir's default TVDB enrichment), do not pick a franchise library when `library_path_id` is unset, and set `tvdb_id` to NULL. Move the hook into the Library add API once available."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListScheduler"
-status = "todo"
-notes = "Pending. The due-list logic it would enqueue from is `ImportListsService::list_sync_due_lists`."
+status = "verified"
+evidence = [
+    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
+]
+notes = "Queue `maintenance`, max_attempts 1; enqueues `ImportListSync` for every `list_sync_due_lists` entry when the feature flag is enabled."
 
 [[entry]]
 id = "job:Mydia.Jobs.ImportListSync"
-status = "todo"
-notes = "Pending. The service side exists (`ImportListsService::sync_list` over the TMDB and CustomURL providers, with `mark_sync_success`/`mark_sync_error` and backoff state), but no worker is registered."
+status = "verified"
+evidence = [
+    "mydia-import-lists::jobs::registers_workers_cron_and_hook",
+    "mydia-import-lists::jobs::sync_worker_syncs_links_publishes_and_enqueues_auto_add",
+    "mydia-import-lists::jobs::sync_worker_records_failure_backoff_and_skips_missing_or_disabled",
+    "mydia-import-lists::jobs::enqueue_helpers_apply_unique_and_scheduling_options",
+]
+notes = "Queue `import_lists`, max_attempts 3, unique 60s on `import_list_id`; args `import_list_id` + `auto_add`; missing/disabled skip as Ok; success publishes `ImportListSyncCompleted` and enqueues `ImportListAutoAdd` when `auto_add` is true or the list opts in; provider failures record backoff and return an error for Oban retry."
 
 [[entry]]
 id = "page:/admin/import-lists"
 status = "todo"
+notes = "Backend REST under `/api/v1/import-lists` (admin-only, ENABLE_IMPORT_LISTS-gated) is ported and tested, including list CRUD/presets, test connection, sync enqueue, item filters/actions and TMDB add; the SPA page waits for the SPA wave."
 
 [[entry]]
 id = "table:import_list_items"
-status = "todo"
-notes = "Read and written by `ImportListsService` (upsert, mark added/failed, ignore, reset, pending/effective status views), but no route or worker reaches it yet."
+status = "verified"
+evidence = [
+    "mydia-import-lists::entities::entities_load_from_baseline",
+    "mydia-import-lists::jobs::sync_worker_syncs_links_publishes_and_enqueues_auto_add",
+    "mydia-import-lists::add_hook::duplicates_link_existing_and_failed_items_continue",
+    "mydia-server::import_lists_api::import_lists_api_items_filters_actions_and_add",
+    "mydia-server::import_lists_api::import_lists_api_openapi_lists_routes_and_schemas",
+]
+notes = "REST under `/api/v1/import-lists` lists/counts/gets/resets/ignores/adds items and adds all pending; jobs write and link items; the TMDB add hook marks added/failed. `page:/admin/import-lists` remains todo for the SPA wave."
 
 [[entry]]
 id = "table:import_lists"
-status = "todo"
-notes = "CRUD, presets (`Mydia.ImportLists.available_presets`), sync state and backoff config are ported in `ImportListsService`, but no route or worker reaches it yet."
+status = "verified"
+evidence = [
+    "mydia-import-lists::entities::entities_load_from_baseline",
+    "mydia-import-lists::jobs::scheduler_enqueues_only_due_enabled_lists_and_respects_flag",
+    "mydia-server::import_lists_api::import_lists_api_gates_crud_presets_and_sync_routes",
+    "mydia-server::import_lists_api::import_lists_api_is_disabled_by_flag",
+    "mydia-server::import_lists_api::import_lists_api_openapi_lists_routes_and_schemas",
+]
+notes = "CRUD, presets, test connection, sync enqueue and toggle are exposed on the admin-only REST API under `/api/v1/import-lists`; the scheduler reads due lists and sync/auto-add workers update sync state and backoff config. `page:/admin/import-lists` remains todo for the SPA wave."

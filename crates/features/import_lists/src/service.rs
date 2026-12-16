@@ -966,10 +966,57 @@ impl ImportListsService {
         self.mark_item_failed(item_id, "Ignored by admin").await
     }
 
+    /// Fetches an item, requiring that it belongs to `import_list_id`.
+    pub async fn get_list_item(
+        &self,
+        import_list_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<ImportListItemView, ImportListsError> {
+        self.ensure_item_in_list(import_list_id, item_id).await?;
+        self.get_import_list_item(item_id).await
+    }
+
+    /// Ignores an item that belongs to `import_list_id`.
+    pub async fn ignore_list_item(
+        &self,
+        import_list_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<ImportListItemView, ImportListsError> {
+        self.ensure_item_in_list(import_list_id, item_id).await?;
+        self.ignore_item(item_id).await
+    }
+
     /// Resets an item back to `pending` (`skip_reason = None`, `media_item_id = None`).
     pub async fn reset_item(&self, item_id: Uuid) -> Result<ImportListItemView, ImportListsError> {
         self.update_item_state(item_id, ImportListItemStatus::Pending, None, None)
             .await
+    }
+
+    /// Resets an item that belongs to `import_list_id`.
+    pub async fn reset_list_item(
+        &self,
+        import_list_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<ImportListItemView, ImportListsError> {
+        self.ensure_item_in_list(import_list_id, item_id).await?;
+        self.reset_item(item_id).await
+    }
+
+    async fn ensure_item_in_list(
+        &self,
+        import_list_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<(), ImportListsError> {
+        let row: Option<DbUuid> = import_list_items::Entity::find_by_id(DbUuid(item_id))
+            .select_only()
+            .column(import_list_items::Column::ImportListId)
+            .into_tuple()
+            .one(self.db.conn())
+            .await?;
+        match row {
+            Some(owner) if owner.0 == import_list_id => Ok(()),
+            _ => Err(ImportListsError::ItemNotFound),
+        }
     }
 
     async fn update_item_state(
@@ -1358,7 +1405,7 @@ impl ImportListsService {
             }
         }
 
-        // SIMPLIFIED(table:import_lists): Library Add.from_provider is not yet ported in mydia-library (Wave 3/4); without an ImportListAddHook registered in Services, add_item_to_library links duplicates already in media_items and marks non-duplicate items as failed instead of fetching TMDB metadata, creating media_items, and adding to target_collection_id.
+        // SIMPLIFIED(table:import_lists): Library Add.from_provider is not yet ported in mydia-library (Wave 3/4); when no ImportListAddHook is registered in Services (a test service built without the feature), add_item_to_library links duplicates already in media_items and marks non-duplicate items as failed instead of fetching TMDB metadata.
         let reason = "Library item creation not yet implemented";
         let _ = self.mark_item_failed(item.id, reason).await;
         Err(ImportListsError::AddItem(reason.to_owned()))

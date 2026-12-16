@@ -9,7 +9,27 @@ Feature slice `import_lists` (package `mydia-import-lists`), mounted at `/api/v1
 
 ## Public API
 
-None yet. `ImportListsFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+- `ImportListsFeature` implements `mydia_http::Feature`: `routes()`/`openapi()` are the admin REST API below; `provide` registers the TMDB `ImportListAddHook`; `workers` registers the scheduler, sync and auto-add workers; `cron` registers `*/15 * * * * Mydia.Jobs.ImportListScheduler`.
+- `ImportListsService` (`src/service.rs`; views, inputs, presets, CRUD, item filters/counts, sync/backoff, duplicate checks, `test_connection`/`test_list`, `add_item_to_library`/`auto_add_items`, plus list-scoped `get_list_item`/`reset_list_item`/`ignore_list_item`) is built per request with `ImportListsService::from_state(&state)`. It attaches the `LibraryPathDirectory`, `QualityDirectory` and `ImportListAddHook` hooks from `Services`.
+- `TmdbImportListAddHook` (`src/hook.rs`; registered as `Arc<dyn ImportListAddHook>`): fetches TMDB movie/show metadata through `mydia_metadata::Metadata`, creates `media_items` and TV `episodes` (TMDB seasons), links an existing row on a unique race, and appends a newly created item to a manual `target_collection_id`. `SIMPLIFIED(table:import_lists)`: writes `media_items`/`episodes` via `mydia_library::entities` and `collection_items` via `mydia_collections::entities` because the Library add API and Collections internal-add write API do not exist yet; TV uses TMDB metadata only (no TVDB enrichment), leaves `tvdb_id` NULL, and does not pick a franchise library when `library_path_id` is unset.
+- Jobs (`src/jobs.rs`): `IMPORT_LIST_SCHEDULER` (`queue: maintenance`, `max_attempts: 1`), `IMPORT_LIST_SYNC` (`queue: import_lists`, `max_attempts: 3`, unique 60 s on `import_list_id`), `IMPORT_LIST_AUTO_ADD` (`queue: import_lists`, `max_attempts: 3`, unique 120 s on `import_list_id`). Helpers: `enqueue_scheduler`, `enqueue_sync(jobs, id, SyncJobOptions { auto_add, schedule_in })`, `enqueue_auto_add(jobs, id, AutoAddJobOptions { schedule_in })`. The scheduler is a no-op when `ENABLE_IMPORT_LISTS` is off; sync skips missing/disabled lists as `Ok`, publishes `ImportListSyncCompleted` via the service, enqueues auto-add on success, and returns an error for retry on provider failure; auto-add processes pending items and treats a missing list as `Ok`.
+- `ImportListSyncCompleted` (`topic = import_lists.sync_completed`, admins).
+- Settings/env: `ENABLE_IMPORT_LISTS` (routes return 403 `Import Lists is currently disabled` when off) and `IMPORT_LISTS_ALLOW_PRIVATE_DESTINATIONS`.
+
+## REST API (`/api/v1/import-lists`, admin-only, `ENABLE_IMPORT_LISTS` gated)
+
+All routes take `AdminUser` and check `ImportListsService::ensure_enabled()`. JSON bodies are the service views; validation errors are 422, conflicts 409, missing ids 404, and provider/library add failures 503.
+
+- `GET /` (`enabled`, `media_type` filters), `POST /` (creates and enqueues an initial sync)
+- `GET /presets`, `POST /presets/{preset_id}` (creates and enqueues an initial sync)
+- `GET /{id}`, `PATCH /{id}`, `DELETE /{id}`, `POST /{id}/toggle`
+- `POST /test-connection`, `POST /{id}/test`
+- `POST /{id}/sync` (202 `{job_id, conflict}`), `POST /sync` (202 `{count}`, every enabled list)
+- `GET /{id}/items` (`status`, `limit`, `offset`), `GET /{id}/items/count` (`status`), `GET /{id}/items/{item_id}`
+- `POST /{id}/items/{item_id}/reset`, `.../ignore`, `.../add` (200 updated item view)
+- `POST /{id}/items/add-pending` (200 `{added, failed}`)
+
+The SPA page `/admin/import-lists` is still `todo` in `PARITY.toml`.
 
 ## Entities
 
@@ -19,5 +39,8 @@ None yet. `ImportListsFeature` implements `mydia_http::Feature` with no routes. 
 
 ## Tests and ledger
 
-- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-import-lists`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres.
+- `tests/jobs.rs`: worker/cron registration and hook wiring, scheduler due-list and flag behavior, sync success/backoff/missing/disabled and auto-add enqueue, auto-add worker, enqueue unique/scheduling helpers.
+- `tests/add_hook.rs`: TMDB movie/TV creation (episodes, metadata, references), target collection, duplicate linking, metadata failures, season failures, racing duplicate.
+- `crates/server/tests/import_lists_api.rs`: full-app auth/disabled gating, CRUD/presets, test/sync routes, item filters/actions, add/add-pending, OpenAPI paths/schemas on SQLite and Postgres.
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.
