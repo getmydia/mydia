@@ -2,7 +2,7 @@
 //! `Mydia.Media.LibraryListing.snapshot/2`.
 
 pub(crate) mod query;
-mod sort;
+pub(crate) mod sort;
 pub(crate) mod status;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

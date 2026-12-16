@@ -6,6 +6,8 @@
 //! - `files`: `MediaFile` and its streams, segments and subtitles.
 //! - `browse`: the root queries (`node`, `libraries`, `movie`, `tvShow`,
 //!   `episode`, `seasonEpisodes`).
+//! - `lists`: the `movies` and `tvShows` connections, their sorts and the
+//!   seeded random order.
 //! - `loaders`: the request's `DataLoader`s over library reads and the
 //!   cross-slice hooks (`crate::hooks`).
 
@@ -16,6 +18,7 @@
 
 mod browse;
 mod files;
+mod lists;
 mod loaders;
 mod types;
 
@@ -26,6 +29,10 @@ pub use files::{
     MediaFile, MediaSegment, MediaStream, MediaStreamType, SegmentType, SubtitleFormat,
     SubtitlePreference, SubtitlePreferenceMode, SubtitleTrack,
 };
+pub use lists::{
+    ListsQuery, MovieConnection, MovieEdge, SortDirection, SortField, SortInput, TvShowConnection,
+    TvShowEdge,
+};
 pub use types::{
     Artwork, CastMember, Episode, LibraryPath, LibraryType, MediaCategory, MediaType, Movie, Node,
     NodeConnection, NodeEdge, PageInfo, Progress, RecentlyAddedItem, Season, ShowNextUp, TvShow,
@@ -34,7 +41,7 @@ pub use types::{
 
 /// Root query fields owned by `library`.
 #[derive(Default, MergedObject)]
-pub struct LibraryQuery(BrowseQuery);
+pub struct LibraryQuery(BrowseQuery, ListsQuery);
 
 /// Root mutation fields owned by `library`.
 #[derive(Default, MergedObject)]

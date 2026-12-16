@@ -769,6 +769,8 @@ fn sdl_matches_elixir_for_library_item_types() {
             "LibraryType",
             "MediaStreamType",
             "SegmentType",
+            "SortField",
+            "SortDirection",
         ]
         .map(str::to_owned),
     );
@@ -791,6 +793,8 @@ fn sdl_matches_elixir_for_library_item_types() {
         "MediaStreamType",
         "MediaType",
         "Movie",
+        "MovieConnection",
+        "MovieEdge",
         "Node",
         "NodeConnection",
         "NodeEdge",
@@ -800,18 +804,25 @@ fn sdl_matches_elixir_for_library_item_types() {
         "Season",
         "SegmentType",
         "ShowNextUp",
+        "SortDirection",
+        "SortField",
+        "SortInput",
         "SubtitleFormat",
         "SubtitlePreference",
         "SubtitlePreferenceMode",
         "SubtitleTrack",
         "TvShow",
+        "TvShowConnection",
+        "TvShowEdge",
         "WatchStatus",
         "episode",
         "libraries",
         "movie",
+        "movies",
         "node",
         "seasonEpisodes",
         "tvShow",
+        "tvShows",
     ];
     let mut got = defined.clone();
     got.sort_unstable();

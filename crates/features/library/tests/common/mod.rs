@@ -17,6 +17,8 @@ pub const TS: &str = "2026-08-18T21:01:36Z";
 /// A media item to insert. `monitored` defaults to `TRUE`.
 #[derive(Debug, Clone)]
 pub struct Item {
+    /// A fixed id (default: random).
+    pub id: Option<Uuid>,
     pub title: String,
     pub original_title: Option<String>,
     pub year: Option<i32>,
@@ -31,6 +33,7 @@ pub struct Item {
 impl Item {
     pub fn new(title: &str) -> Item {
         Item {
+            id: None,
             title: title.to_owned(),
             original_title: None,
             year: None,
@@ -41,6 +44,11 @@ impl Item {
             library_path_id: None,
             inserted_at: TS.to_owned(),
         }
+    }
+
+    pub fn id(mut self, id: Uuid) -> Item {
+        self.id = Some(id);
+        self
     }
 
     pub fn year(mut self, year: i32) -> Item {
@@ -241,7 +249,7 @@ impl Fixture<'_> {
     }
 
     async fn insert_item(&self, kind: &str, item: &Item) -> Uuid {
-        let id = Uuid::new_v4();
+        let id = item.id.unwrap_or_else(Uuid::new_v4);
         let metadata = item.metadata.as_ref().map(Value::to_string);
         self.exec(&format!(
             "INSERT INTO media_items (id, type, title, original_title, year, monitored, category, \

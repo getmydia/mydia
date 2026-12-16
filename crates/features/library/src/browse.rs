@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mydia_core::auth::Principal;
 use mydia_db::types::DbUuid;
-use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+use sea_orm::{
+    ColumnTrait as _, Condition, EntityTrait as _, QueryFilter as _, QueryOrder as _,
+    QuerySelect as _, QueryTrait as _,
+};
 use uuid::Uuid;
 
 use crate::entities::{episodes, media_files, media_items, media_segments};
@@ -295,6 +298,50 @@ impl Library {
             });
         }
         Ok(out)
+    }
+
+    /// `Media.list_media_items/2` with `type`, `has_files: true` and an
+    /// optional `category`, for the `movies` and `tvShows` connections:
+    /// the items of `kind` `p` may see that own a media file (a movie by
+    /// `media_files.media_item_id`, a show through an episode's
+    /// `media_files.episode_id`; as Elixir's `filter_by_has_files/1`, a
+    /// trashed file still counts). Ordered by id: Elixir's order is the
+    /// scan order, and this is the stable tie order of every sort.
+    pub async fn list_with_files(
+        &self,
+        p: &Principal,
+        kind: &str,
+        category: Option<&str>,
+    ) -> Result<Vec<media_items::Model>, LibraryError> {
+        let owners = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::MediaItemId)
+            .filter(media_files::Column::MediaItemId.is_not_null())
+            .into_query();
+        let file_episodes = media_files::Entity::find()
+            .select_only()
+            .column(media_files::Column::EpisodeId)
+            .filter(media_files::Column::EpisodeId.is_not_null())
+            .into_query();
+        let shows = episodes::Entity::find()
+            .select_only()
+            .column(episodes::Column::MediaItemId)
+            .filter(episodes::Column::Id.in_subquery(file_episodes))
+            .into_query();
+        let mut select = scope::restrict(media_items::Entity::find(), p)
+            .filter(media_items::Column::Type.eq(kind))
+            .filter(
+                Condition::any()
+                    .add(media_items::Column::Id.in_subquery(owners))
+                    .add(media_items::Column::Id.in_subquery(shows)),
+            );
+        if let Some(category) = category {
+            select = select.filter(media_items::Column::Category.eq(category));
+        }
+        Ok(select
+            .order_by_asc(media_items::Column::Id)
+            .all(self.db.conn())
+            .await?)
     }
 
     /// `MediaResolver.resolve_similar/3`: the recommended TMDB ids that are
