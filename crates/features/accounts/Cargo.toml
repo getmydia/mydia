@@ -11,6 +11,7 @@ license.workspace = true
 fast-hash = []
 
 [dependencies]
+async-graphql.workspace = true
 argon2.workspace = true
 async-trait.workspace = true
 axum.workspace = true

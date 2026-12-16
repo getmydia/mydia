@@ -4,6 +4,7 @@ pub mod activity;
 mod api;
 mod browser;
 pub mod entities;
+pub mod graphql;
 pub mod recorder;
 mod service;
 pub mod settings;

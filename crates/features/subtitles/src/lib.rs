@@ -1,6 +1,7 @@
 //! The `subtitles` feature slice. See `AGENTS.md` for what it owns.
 
 pub mod entities;
+pub mod graphql;
 
 use mydia_http::Feature;
 

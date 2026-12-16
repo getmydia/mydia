@@ -14,6 +14,8 @@ name = "mydia"
 path = "src/main.rs"
 
 [dependencies]
+async-graphql = { workspace = true, features = ["graphiql"] }
+async-trait.workspace = true
 axum.workspace = true
 clap = { version = "4", features = ["derive"] }
 mydia-accounts = { path = "../features/accounts" }
@@ -23,6 +25,7 @@ mydia-core = { path = "../kernel/core" }
 mydia-db = { path = "../kernel/db" }
 mydia-downloads = { path = "../features/downloads" }
 mydia-events = { path = "../kernel/events" }
+mydia-graphql = { path = "../kernel/graphql" }
 mydia-http = { path = "../kernel/http" }
 mydia-import-lists = { path = "../features/import_lists" }
 mydia-indexers = { path = "../features/indexers" }
@@ -43,6 +46,7 @@ rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "net", "signal"] }
+tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 

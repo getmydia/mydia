@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-graphql.workspace = true
 mydia-db = { path = "../../kernel/db" }
 mydia-http = { path = "../../kernel/http" }
 sea-orm.workspace = true

@@ -116,10 +116,12 @@ notes = "Also sets Secure on the session cookie when https."
 [[entry]]
 id = "route:FORWARD /api/graphiql"
 status = "todo"
+notes = "Mounted in debug builds only (crates/server/src/graphql.rs), as Elixir's dev_routes; GraphiQL rather than Absinthe's playground, sending x-mydia-csrf for cookie sessions."
 
 [[entry]]
 id = "route:FORWARD /api/graphql"
 status = "todo"
+notes = "Phase 2 Task 3: schema assembly, auth, CSRF, Absinthe error texts and complexity limit are in place (mydia-server::graphql tests); the slices' fields land in later Phase 2 tasks, then the SDL gate. GET and POST (JSON or application/graphql) as Absinthe.Plug's legacy path (405 for a mutation over GET, 400 without a document); no batching. The ENABLE_PLAYER switch is Task 4."
 
 [[entry]]
 id = "table:oban_jobs"

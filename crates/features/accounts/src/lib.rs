@@ -7,6 +7,7 @@ pub mod crypto;
 pub mod entities;
 mod error;
 mod feed;
+pub mod graphql;
 pub mod hooks;
 mod keys;
 pub mod media_token;

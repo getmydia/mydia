@@ -5,6 +5,7 @@ pub mod calendar;
 pub mod detail;
 pub mod edits;
 pub mod entities;
+pub mod graphql;
 pub mod home;
 pub mod hooks;
 pub mod ics;

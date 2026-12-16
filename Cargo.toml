@@ -24,6 +24,7 @@ members = [
     "crates/kernel/core",
     "crates/kernel/db",
     "crates/kernel/events",
+    "crates/kernel/graphql",
     "crates/kernel/http",
     "crates/kernel/media",
     "crates/server",
@@ -44,6 +45,8 @@ license = "AGPL-3.0-or-later"
 [workspace.dependencies]
 arc-swap = "1"
 argon2 = "0.6"
+async-graphql = { version = "7", default-features = false }
+async-graphql-parser = "7"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["json", "tokio", "http1", "query", "form"] }
 axum-extra = { version = "0.12", default-features = false, features = ["cookie"] }

@@ -1,6 +1,7 @@
 //! The `mydia` server: boot sequence, router assembly, embedded SPA.
 
 mod features;
+pub mod graphql;
 pub mod spa;
 
 use std::future::Future;
@@ -14,6 +15,7 @@ use mydia_config::{
 use mydia_core::clock::{Clock, SystemClock};
 use mydia_db::{Backend, DbError, MigrateOutcome, Migration, connect, migrate};
 use mydia_events::EventBus;
+use mydia_graphql::GraphqlHandle;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
 use tokio::net::TcpListener;
@@ -56,14 +58,31 @@ pub struct BoundServer {
 }
 
 /// The full application: the API router (with every feature's legacy
-/// routes), then every feature's browser routes, then the SPA as fallback
-/// for every other path outside `/api`.
+/// routes), the player GraphQL routes ([`graphql::schema`]), then every
+/// feature's browser routes, then the SPA as fallback for every other path
+/// outside `/api`.
 pub fn app(state: AppState, features: &[Arc<dyn Feature>]) -> Router {
+    app_with_graphql(state, features, graphql::schema())
+}
+
+/// [`app`] with `schema` served at `/api/graphql` (tests mount their own
+/// root objects).
+pub fn app_with_graphql<Q, M>(
+    state: AppState,
+    features: &[Arc<dyn Feature>],
+    schema: async_graphql::Schema<Q, M, async_graphql::EmptySubscription>,
+) -> Router
+where
+    Q: async_graphql::ObjectType + 'static,
+    M: async_graphql::ObjectType + 'static,
+{
+    let graphql = graphql::routes(state.clone(), schema);
     let browser = features
         .iter()
         .fold(Router::new(), |router, f| router.merge(f.browser_routes()))
         .with_state(state.clone());
     api_router(state, features)
+        .merge(graphql)
         .merge(browser)
         .fallback(spa::serve)
 }
@@ -116,6 +135,13 @@ pub async fn run_with(
         config,
     };
     let mut services = ServicesBuilder::default();
+    // Filled by `app` once the schema is built; slices look it up at runtime.
+    services
+        .insert(Arc::new(GraphqlHandle::default()))
+        .map_err(|message| BootError::Feature {
+            feature: "graphql",
+            message,
+        })?;
     for feature in &features {
         feature
             .provide(&ctx, &mut services)

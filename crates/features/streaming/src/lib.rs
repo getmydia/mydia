@@ -1,6 +1,7 @@
 //! The `streaming` feature slice. See `AGENTS.md` for what it owns.
 
 pub mod entities;
+pub mod graphql;
 pub mod settings;
 
 use mydia_config::SettingDef;
