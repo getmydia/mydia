@@ -13,6 +13,7 @@ import { requireAuth } from "./app/auth";
 import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes";
 import { collectionsRoutes } from "./features/collections/routes";
 import { importListsRoutes } from "./features/import_lists/routes";
+import { indexersRoutes } from "./features/indexers/routes";
 import { libraryRoutes } from "./features/library/routes";
 import { mediaServersRoutes } from "./features/media_servers/routes";
 import { metadataRoutes } from "./features/metadata/routes";
@@ -51,6 +52,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       ...accountsAuthedRoutes(authed),
       ...collectionsRoutes(authed),
       ...importListsRoutes(authed),
+      ...indexersRoutes(authed),
       ...libraryRoutes(authed),
       ...mediaServersRoutes(authed),
       ...metadataRoutes(authed),
