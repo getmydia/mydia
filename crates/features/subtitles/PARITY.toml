@@ -6,43 +6,69 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:subtitle_providers.api_key"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:subtitle_providers.enabled"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:subtitle_providers.name"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:subtitle_providers.password"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:subtitle_providers.priority"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:subtitle_providers.type"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "config:subtitle_providers.username"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider configuration is read by the provider search, which is not ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
+notes = "Read from the YAML file's `subtitle_providers` list and merged with stored rows and built-in defaults (`/api/v1/subtitles/providers`, source `runtime`, read-only). Deliberate deviation: an invalid entry is skipped with a warning (Elixir refuses to boot)."
 
 [[entry]]
 id = "gql:Mutation.downloadSubtitle"
-status = "wip"
-notes = "Phase 3 (subtitle providers). Signed-in users only; always fails with `Subtitle providers are not available yet`."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::graphql::subtitle_search_reports_unreachable_providers",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+notes = "Stores `<media basename>.<language>.<format>` beside the media file and a `subtitles` row (origin `provider`). Not yet: the re-sync Elixir enqueues after a download (waits for the jobs kernel), and a file on an S3 storage backend fails (storage backends arrive later in Phase 3)."
 
 [[entry]]
 id = "gql:Mutation.setSubtitleOffset"
@@ -64,8 +90,13 @@ evidence = [
 
 [[entry]]
 id = "gql:Query.subtitleSearch"
-status = "wip"
-notes = "Phase 3 (subtitle providers). Needs a signed-in user and a visible file (`Media file not found` otherwise); returns an empty payload (no results, no providers) because no provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::graphql::subtitle_search_reports_unreachable_providers",
+    "mydia-subtitles::graphql::sdl_matches_elixir_for_subtitles_types",
+]
+notes = "Every enabled, eligible provider is searched concurrently with its own timeout and the in-memory circuit breaker; candidates are scored and signed (15 minutes). Scores come from a reduced release-name parser (see `SubtitleCandidate.score`)."
 
 [[entry]]
 id = "gql:Query.subtitleTrackSettings"
@@ -78,83 +109,121 @@ evidence = [
 
 [[entry]]
 id = "gql:SubtitleCandidate.downloadCount"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.format"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.hashMatch"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.hearingImpaired"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.language"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.providerName"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.rating"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.releaseName"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleCandidate.score"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "ported"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+]
+notes = "Same weights as Elixir's `Scoring`, but the release name is read by a reduced parser (group, resolution, source, codec, audio) until the library's `ReleaseParser` port lands; unusual release names can score differently."
 
 [[entry]]
 id = "gql:SubtitleCandidate.token"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.error"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.name"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.quotaRemaining"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
 
 [[entry]]
 id = "gql:SubtitleProviderStatus.quotaTotal"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
 
 [[entry]]
 id = "gql:SubtitleSearchPayload.providers"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleSearchPayload.results"
-status = "wip"
-notes = "Phase 3 (subtitle providers): only `subtitleSearch` returns these, and it returns an empty payload until a provider is ported."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+]
 
 [[entry]]
 id = "gql:SubtitleTrack.content"
@@ -266,38 +335,56 @@ evidence = [
 
 [[entry]]
 id = "integration:subtitle:gestdown"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider client."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::gestdown_searches_an_episode_by_tvdb_and_downloads",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`)."
 
 [[entry]]
 id = "integration:subtitle:open_subtitles"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider client."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+    "mydia-subtitles::search::opensubtitles_failures_become_statuses_and_open_the_circuit",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). `quota_info` (`/infos/user`) is not ported: Elixir never calls it."
 
 [[entry]]
 id = "integration:subtitle:relay"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider client."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
+    "mydia-subtitles::search::relay_retries_server_errors_and_rate_limits",
+    "mydia-subtitles::search::chain_dedupes_by_priority_and_times_out_slow_providers",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`). A connection failure reads `Could not reach the provider` (Elixir: `Search failed: {:network_error, ...}`)."
 
 [[entry]]
 id = "integration:subtitle:sub_dl"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the provider client."
+status = "verified"
+evidence = [
+    "mydia-subtitles::search::subdl_searches_by_tmdb_and_unzips_the_download",
+]
+notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia/<vsn> (<arch>)`)."
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleResync"
 status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the worker."
+notes = "Waits for the jobs kernel. The logic is ported as `Subtitles::resync` and `Subtitles::record_resync` (ffmpeg decode, VAD, alignment, the same skip rules), not yet enqueued after a download."
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleSearch"
 status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the worker."
+notes = "Waits for the jobs kernel. The logic is ported as `SubtitleSearch::search_season` and `search_subtitles` with auto-download."
 
 [[entry]]
 id = "page:/admin/subtitle-providers"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the admin page."
+status = "verified"
+evidence = [
+    "subtitles.spec.ts::admin_manages_subtitle_providers",
+]
+notes = "SPA page over `/api/v1/subtitles/providers`. Deliberate deviation: stored secrets are never sent back; the form leaves a secret field blank to keep it."
 
 [[entry]]
 id = "route:GET /api/player/v1/subtitles/:type/:id"
@@ -325,13 +412,21 @@ notes = "Deliberate fix: embedded extraction to VTT uses `-f webvtt` (Elixir pas
 
 [[entry]]
 id = "table:media_hashes"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the table is read and written by the provider search and sync only."
+status = "verified"
+evidence = [
+    "mydia-subtitles::entities::entities_load_from_baseline",
+    "mydia-subtitles::search::opensubtitles_logs_in_searches_by_hash_and_downloads",
+]
+notes = "Read by the provider search (OpenSubtitles hash and size). As in Elixir, nothing writes it."
 
 [[entry]]
 id = "table:subtitle_provider_configs"
-status = "todo"
-notes = "Phase 3 (subtitle providers and sync): the table is read and written by the provider search and sync only."
+status = "verified"
+evidence = [
+    "mydia-subtitles::entities::entities_load_from_baseline",
+    "mydia-subtitles::providers_api::admin_creates_edits_toggles_tests_and_deletes_providers",
+    "mydia-subtitles::providers_api::list_merges_rows_yaml_and_builtin_defaults",
+]
 
 [[entry]]
 id = "table:subtitle_track_settings"
@@ -350,5 +445,6 @@ evidence = [
     "mydia-subtitles::entities::entities_load_from_baseline",
     "mydia-subtitles::delivery::hook_lists_tracks_and_reads_content",
     "mydia-subtitles::api::sidecar_is_converted_and_shifted",
+    "mydia-subtitles::search::relay_search_and_download_through_graphql",
 ]
-notes = "Read only in Phase 2 (sidecar tracks listed and delivered); rows are written by the subtitle download and sync (Phase 3)."
+notes = "Rows are written by the provider download (origin `provider`); uploads and sidecar reconciliation belong to the library detail page."

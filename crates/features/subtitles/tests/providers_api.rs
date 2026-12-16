@@ -23,15 +23,19 @@ subtitle_providers:
     api_key: k
     username: u
     password: p
+  - name: Yaml Off
+    type: gestdown
+    enabled: false
+    priority: 1
   - name: Broken
     type: nonsense
 ";
 
-async fn env(backend: mydia_db::Backend) -> Env {
+async fn env(backend: mydia_db::Backend, yaml: &str) -> Env {
     Env::with(
         backend,
         Options {
-            yaml: Some(YAML.to_owned()),
+            yaml: Some(yaml.to_owned()),
             ..Options::default()
         },
     )
@@ -61,23 +65,33 @@ fn s(v: &str) -> String {
 #[tokio::test]
 async fn list_merges_rows_yaml_and_builtin_defaults() {
     for backend in backends() {
-        let env = env(backend).await;
+        let env = env(backend, YAML).await;
         let admin = env.user_with_role(Role::Admin, None).await;
         let list = env
             .send("GET", "/api/v1/subtitles/providers", Some(&admin), None)
             .await;
         assert_eq!(list.status, StatusCode::OK);
         let body = list.json();
-        // The invalid YAML entry is skipped; OpenSubtitles and SubDL are off
-        // by default, so only the enabled built-ins appear.
+        // The invalid YAML entry is skipped; a YAML entry of a type replaces
+        // its default (Gestdown); OpenSubtitles and SubDL are off by default,
+        // so only the enabled built-ins appear.
         assert_eq!(
             summary(&body),
             [
                 (s("Yaml OS"), s("opensubtitles"), s("runtime"), true, 40),
                 (s("Mydia Relay"), s("relay"), s("registry"), true, 30),
-                (s("Gestdown"), s("gestdown"), s("registry"), true, 20),
+                (s("Yaml Off"), s("gestdown"), s("runtime"), false, 1),
             ]
         );
+        let enabled: Vec<_> = env
+            .search()
+            .providers(true)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|p| p.name)
+            .collect();
+        assert_eq!(enabled, ["Yaml OS", "Mydia Relay"]);
         assert_eq!(body[0]["id"], "runtime::subtitle_provider::Yaml OS");
         assert_eq!(body[0]["has_api_key"], true);
         assert_eq!(body[0]["has_password"], true);
@@ -96,8 +110,8 @@ async fn list_merges_rows_yaml_and_builtin_defaults() {
             summary(&body),
             [
                 (s("Yaml OS"), s("opensubtitles"), s("runtime"), true, 40),
-                (s("Gestdown"), s("gestdown"), s("registry"), true, 20),
                 (s("My Relay"), s("relay"), s("database"), true, 5),
+                (s("Yaml Off"), s("gestdown"), s("runtime"), false, 1),
             ]
         );
 
@@ -135,7 +149,9 @@ async fn list_merges_rows_yaml_and_builtin_defaults() {
 #[tokio::test]
 async fn admin_creates_edits_toggles_tests_and_deletes_providers() {
     for backend in backends() {
-        let env = env(backend).await;
+        // Only the first YAML entry: Gestdown keeps its built-in default.
+        let yaml = YAML.split("  - name: Yaml Off").next().unwrap();
+        let env = env(backend, yaml).await;
         let admin = env.user_with_role(Role::Admin, None).await;
         let send = |method: &'static str, uri: String, body: Option<Value>| {
             let env = &env;
