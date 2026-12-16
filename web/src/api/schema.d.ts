@@ -1179,6 +1179,26 @@ export interface paths {
         patch: operations["library_update_episode"];
         trace?: never;
     };
+    "/api/v1/library/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloads the library catalog as JSON (`format=json`), a per-item CSV
+         *     (`format=csv`) or a per-file CSV (`format=files_csv`). Admin only.
+         */
+        get: operations["library_export_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/library/home": {
         parameters: {
             query?: never;
@@ -1302,6 +1322,94 @@ export interface paths {
         put?: never;
         /** Monitors or unmonitors every episode of a season. */
         post: operations["library_set_season_monitoring"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/paths/{id}/reclassify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues `Mydia.Jobs.MediaReclassify` for one library path. Admin only. */
+        post: operations["library_reclassify_path"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/paths/{id}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues `Mydia.Jobs.LibraryRename` for one library path. Admin only. */
+        post: operations["library_rename_path"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/paths/{id}/reorganize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues `Mydia.Jobs.LibraryReorganize` for one library path. Admin only. */
+        post: operations["library_reorganize_path"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/paths/{id}/sidecar-cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues `Mydia.Jobs.SidecarCleanup` for one library path. Admin only. */
+        post: operations["library_cleanup_path_sidecars"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enqueues a library scan (`Mydia.Jobs.LibraryScanner`) for one library path,
+         *     one library type, or all monitored paths. Admin only.
+         */
+        post: operations["library_trigger_scan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1962,6 +2070,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists all media requests for admin review, optionally filtered by `status`,
+         *     `media_type`, and/or `requester_id`, ordered newest first.
+         */
+        get: operations["requests_list_all"];
+        put?: never;
+        /** Submits a new media request for the signed-in user. */
+        post: operations["requests_create_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lists the signed-in user's own media requests, optionally filtered by
+         *     `status` and/or `media_type`, ordered newest first.
+         */
+        get: operations["requests_list_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns aggregate and per-user media request statistics. */
+        get: operations["requests_get_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fetches a single media request by UUID (own request or admin). */
+        get: operations["requests_get_request"];
+        put?: never;
+        post?: never;
+        /** Withdraws a pending media request (requester or admin). */
+        delete: operations["requests_cancel_request"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approves a pending media request, optionally attaching or fulfilling a library item. */
+        post: operations["requests_approve_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rejects a pending media request with a required rejection reason. */
+        post: operations["requests_reject_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/general": {
         parameters: {
             query?: never;
@@ -2372,6 +2590,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/changelog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bundled release notes, newest first. */
+        get: operations["system_list_changelog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists tracked error groups, newest occurrence first. */
+        get: operations["system_list_errors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/errors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns one error group and its recent occurrences. */
+        get: operations["system_get_error"];
+        put?: never;
+        post?: never;
+        /** Deletes a tracked error group and its occurrences. */
+        delete: operations["system_delete_error"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/errors/{id}/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mutes a tracked error. */
+        post: operations["system_mute_error"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/errors/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks a tracked error as resolved. */
+        post: operations["system_resolve_error"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/errors/{id}/unmute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unmutes a tracked error. */
+        post: operations["system_unmute_error"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/errors/{id}/unresolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopens a resolved error as unresolved. */
+        post: operations["system_unresolve_error"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lists background jobs with queue counts, executing jobs, and worker stats. */
+        get: operations["system_list_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns a single background job by ID. */
+        get: operations["system_get_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/jobs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancels a non-final job. */
+        post: operations["system_cancel_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/jobs/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discards an available, scheduled, retryable or suspended job. */
+        post: operations["system_discard_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retries a scheduled, retryable, discarded, cancelled or suspended job immediately. */
+        post: operations["system_retry_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/playback-stats": {
         parameters: {
             query?: never;
@@ -2552,6 +2975,17 @@ export interface components {
             scope: components["schemas"]["ScopeBody"];
             state: components["schemas"]["StateBody"];
         };
+        /** @description Input for [`RequestsService::approve_request`]. */
+        ApproveRequestInput: {
+            admin_notes?: string | null;
+            /** Format: uuid */
+            library_path_id?: string | null;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            monitored?: boolean | null;
+            /** Format: uuid */
+            quality_profile_id?: string | null;
+        };
         /** @description `TrashStore.audit/0`'s result. */
         Audit: {
             orphaned: components["schemas"]["AuditEntry"][];
@@ -2694,6 +3128,18 @@ export interface components {
             profile_path?: string | null;
             /** Format: int64 */
             tmdb_person_id?: number | null;
+        };
+        /** @description One bundled release's notes, newest first. */
+        ChangelogEntry: {
+            html: string;
+            markdown: string;
+            unseen: boolean;
+            version: string;
+        };
+        /** @description Response for `GET /api/v1/system/changelog`. */
+        ChangelogResponse: {
+            entries: components["schemas"]["ChangelogEntry"][];
+            latest?: string | null;
         };
         /** @description What the pairing QR code carries (encoded as JSON by the page). */
         ClaimQr: {
@@ -2855,6 +3301,21 @@ export interface components {
             expires_in_days?: number | null;
             /** @description 1 to 100 characters. */
             name: string;
+        };
+        /** @description Input for [`RequestsService::create_request`]. */
+        CreateRequestInput: {
+            imdb_id?: string | null;
+            media_type: components["schemas"]["RequestMediaType"];
+            original_title?: string | null;
+            poster_path?: string | null;
+            requester_notes?: string | null;
+            title: string;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            /** Format: int32 */
+            year?: number | null;
         };
         CreateUserRequest: {
             display_name?: string | null;
@@ -3113,6 +3574,46 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @description A single error occurrence (`error_tracker_occurrences`). */
+        ErrorOccurrenceView: {
+            breadcrumbs: string[];
+            context: unknown;
+            /** Format: int64 */
+            error_id: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            inserted_at: string;
+            reason: string;
+            stacktrace: unknown;
+        };
+        /** @description Paginated list of tracked errors. */
+        ErrorPage: {
+            has_more: boolean;
+            items: components["schemas"]["ErrorSummary"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Summary of an error group (`error_tracker_errors`). */
+        ErrorSummary: {
+            fingerprint: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            inserted_at: string;
+            kind: string;
+            /** Format: date-time */
+            last_occurrence_at: string;
+            muted: boolean;
+            /** Format: int64 */
+            occurrences_count: number;
+            reason: string;
+            source_function: string;
+            source_line: string;
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         ExecuteOutcome: {
             aborted: components["schemas"]["FileProblem"][];
             /**
@@ -3132,6 +3633,14 @@ export interface components {
             keepers?: {
                 [key: string]: string;
             };
+        };
+        /** @description Currently executing job summary. */
+        ExecutingJobView: {
+            /** Format: date-time */
+            attempted_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            worker: string;
         };
         /** @description The ids of the other providers (`external_ids`). */
         ExternalIds: {
@@ -3268,6 +3777,23 @@ export interface components {
              */
             total: number;
         };
+        /** @description A single error entry recorded on an `oban_jobs` row. */
+        JobErrorView: {
+            at: string;
+            /** Format: int64 */
+            attempt: number;
+            error: string;
+        };
+        /** @description Paginated jobs listing plus queue/worker summaries. */
+        JobListResponse: {
+            executing: components["schemas"]["ExecutingJobView"][];
+            has_more: boolean;
+            items: components["schemas"]["JobView"][];
+            queue_counts: components["schemas"]["QueueStateCount"][];
+            /** Format: int64 */
+            total: number;
+            workers: components["schemas"]["WorkerCountsView"][];
+        };
         JobStatusBody: {
             error?: string | null;
             /** Format: int64 */
@@ -3277,30 +3803,36 @@ export interface components {
             progress: number;
             status: string;
         };
-        /** @description A download transcode job. */
+        /** @description API representation of an `oban_jobs` row. */
         JobView: {
-            episode?: string | null;
-            error?: string | null;
+            args: unknown;
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            attempted_at?: string | null;
+            attempted_by: string[];
+            /** Format: date-time */
+            cancelled_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            discarded_at?: string | null;
+            errors: components["schemas"]["JobErrorView"][];
             /** Format: int64 */
-            file_size?: number | null;
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            media_file_id: string;
-            /**
-             * Format: double
-             * @description 0.0 to 1.0.
-             */
-            progress: number;
-            resolution: string;
+            id: number;
             /** Format: date-time */
-            started_at?: string | null;
-            /** @description `pending`, `transcoding`, `ready` or `failed`. */
-            status: string;
-            title?: string | null;
+            inserted_at: string;
+            /** Format: int32 */
+            max_attempts: number;
+            meta: unknown;
+            /** Format: int32 */
+            priority: number;
+            queue: string;
             /** Format: date-time */
-            updated_at: string;
-            user?: null | components["schemas"]["DashboardUser"];
+            scheduled_at: string;
+            state: string;
+            tags: string[];
+            worker: string;
         };
         /** @description A keep. */
         KeepBody: {
@@ -3530,6 +4062,11 @@ export interface components {
             category_override?: boolean | null;
             monitor_new_seasons?: null | components["schemas"]["LibraryNewSeasons"];
             monitored?: boolean | null;
+        };
+        LibraryJobEnqueued: {
+            conflict: boolean;
+            /** Format: int64 */
+            job_id: number;
         };
         LibraryLatestEpisode: {
             /** Format: int32 */
@@ -3825,6 +4362,12 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        LibraryScanRequest: {
+            /** @description Scan one specific library path id. */
+            library_path_id?: string | null;
+            /** @description Scan every library of this type (`movies`, `series`, `mixed`). */
+            library_type?: string | null;
+        };
         /** @description One season of a show. */
         LibrarySeason: {
             /**
@@ -3843,6 +4386,10 @@ export interface components {
             size: number;
             /** Format: int64 */
             total: number;
+        };
+        LibrarySidecarCleanupRequest: {
+            /** @description Optional explicit orphan paths; when omitted, scans the library for orphans. */
+            paths?: string[] | null;
         };
         /**
          * @description The 16 sort keys Elixir's listing accepts (`LibraryLisitng.sort_keys/0`).
@@ -3965,6 +4512,43 @@ export interface components {
             vote_average?: number | null;
             /** Format: int64 */
             vote_count?: number | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description API / service view of a `media_requests` row. */
+        MediaRequestView: {
+            admin_notes?: string | null;
+            /** Format: date-time */
+            approved_at?: string | null;
+            approved_by?: null | components["schemas"]["RequestUserView"];
+            /** Format: uuid */
+            approved_by_id?: string | null;
+            /** Format: uuid */
+            id: string;
+            imdb_id?: string | null;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            media_item_id?: string | null;
+            media_type: components["schemas"]["RequestMediaType"];
+            original_title?: string | null;
+            poster_path?: string | null;
+            poster_url?: string | null;
+            /** Format: date-time */
+            rejected_at?: string | null;
+            rejection_reason?: string | null;
+            requester?: null | components["schemas"]["RequestUserView"];
+            /** Format: uuid */
+            requester_id: string;
+            requester_notes?: string | null;
+            status: components["schemas"]["RequestStatus"];
+            title: string;
+            /** Format: int32 */
+            tmdb_id?: number | null;
+            /** Format: int32 */
+            tvdb_id?: number | null;
+            /** Format: date-time */
+            updated_at: string;
             /** Format: int32 */
             year?: number | null;
         };
@@ -4298,6 +4882,13 @@ export interface components {
             preferred_video_codecs?: string[] | null;
             require_hdr?: boolean | null;
         };
+        /** @description Pending job count for one `(queue, state)` pair. */
+        QueueStateCount: {
+            /** Format: int64 */
+            count: number;
+            queue: string;
+            state: string;
+        };
         /** @description One play. */
         RecentPlay: {
             /**
@@ -4340,6 +4931,49 @@ export interface components {
             tolerance?: number | null;
             /** @description `unanalyzed`: files without a duration. */
             unanalyzed_count?: number | null;
+        };
+        /** @description Input for [`RequestsService::reject_request`]. */
+        RejectRequestInput: {
+            admin_notes?: string | null;
+            rejection_reason: string;
+        };
+        /**
+         * @description Media types allowed on a media request (`MediaRequest.valid_media_types/0`).
+         * @enum {string}
+         */
+        RequestMediaType: "movie" | "tv_show";
+        /** @description Aggregate request statistics with per-user breakdown. */
+        RequestStatsResponse: {
+            /** Format: int64 */
+            approved: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            rejected: number;
+            /** Format: int64 */
+            total: number;
+            users: components["schemas"]["UserRequestStats"][];
+        };
+        /**
+         * @description Request lifecycle status (`MediaRequest.valid_statuses/0`).
+         * @enum {string}
+         */
+        RequestStatus: "pending" | "approved" | "rejected";
+        /** @description Minimal user profile displayed on a request card (requester / approver). */
+        RequestUserView: {
+            display_name?: string | null;
+            email?: string | null;
+            /** Format: uuid */
+            id: string;
+            username?: string | null;
+        };
+        /** @description The kernel error shape, for the `OpenAPI` document. */
+        RequestsErrorBody: {
+            error: components["schemas"]["RequestsErrorDetail"];
+        };
+        RequestsErrorDetail: {
+            code: string;
+            message: string;
         };
         ResetPasswordRequest: {
             password?: string | null;
@@ -4811,6 +5445,11 @@ export interface components {
              */
             size_bytes?: number | null;
         };
+        /**
+         * @description Status of a tracked error (`error_tracker_errors.status`).
+         * @enum {string}
+         */
+        SystemErrorStatus: "unresolved" | "resolved";
         /** @description The running server process. */
         SystemInfo: {
             app_version: string;
@@ -4950,6 +5589,20 @@ export interface components {
             role: components["schemas"]["Role"];
             username?: string | null;
         };
+        /** @description Request counts for a single user (`pending`, `approved`, `rejected`, `total`). */
+        UserRequestStats: {
+            /** Format: int64 */
+            approved: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            rejected: number;
+            /** Format: int64 */
+            total: number;
+            user?: null | components["schemas"]["RequestUserView"];
+            /** Format: uuid */
+            user_id: string;
+        };
         /** @description One `{value, label}` option. */
         ValueOption: {
             label: string;
@@ -5029,6 +5682,28 @@ export interface components {
             tunnel_status: string;
             /** @description Normalized VPN protocol (`"openvpn"` or `"wireguard"`), if configured. */
             vpn_type?: string | null;
+        };
+        /** @description Aggregate job counts for one worker. */
+        WorkerCountsView: {
+            /** Format: int64 */
+            available: number;
+            /** Format: int64 */
+            cancelled: number;
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            discarded: number;
+            /** Format: int64 */
+            executing: number;
+            /** Format: int64 */
+            retryable: number;
+            /** Format: int64 */
+            scheduled: number;
+            /** Format: int64 */
+            suspended: number;
+            /** Format: int64 */
+            total: number;
+            worker: string;
         };
     };
     responses: never;
@@ -7772,6 +8447,48 @@ export interface operations {
             };
         };
     };
+    library_export_catalog: {
+        parameters: {
+            query?: {
+                /** @description Export format: `json` (default), `csv`, or `files_csv`. */
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exported catalog */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid format */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     library_get_home: {
         parameters: {
             query?: never;
@@ -8099,6 +8816,210 @@ export interface operations {
             };
             /** @description No such item, or hidden from the caller */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_reclassify_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reclassification enqueued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryJobEnqueued"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_rename_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rename enqueued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryJobEnqueued"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_reorganize_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reorganization enqueued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryJobEnqueued"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_cleanup_path_sidecars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library path id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["LibrarySidecarCleanupRequest"];
+            };
+        };
+        responses: {
+            /** @description Sidecar cleanup enqueued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryJobEnqueued"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description S3 or unavailable library */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    library_trigger_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["LibraryScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Scan enqueued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryJobEnqueued"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Library path not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid library_type */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10012,6 +10933,422 @@ export interface operations {
             };
         };
     };
+    requests_list_all: {
+        parameters: {
+            query?: {
+                /** @description Filter by request status (`pending`, `approved`, `rejected`, or `all`). */
+                status?: components["schemas"]["RequestStatus"];
+                /** @description Filter by media type (`movie`, `tv_show`, or `all`). */
+                media_type?: components["schemas"]["RequestMediaType"];
+                /** @description Filter by requester user UUID. */
+                requester_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRequestView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid filter parameter */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+        };
+    };
+    requests_create_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Created media request */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRequestView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media already in library or request already exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+        };
+    };
+    requests_list_mine: {
+        parameters: {
+            query?: {
+                /** @description Filter by request status (`pending`, `approved`, `rejected`, or `all`). */
+                status?: components["schemas"]["RequestStatus"];
+                /** @description Filter by media type (`movie`, `tv_show`, or `all`). */
+                media_type?: components["schemas"]["RequestMediaType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current user's media requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRequestView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid filter parameter */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+        };
+    };
+    requests_get_stats: {
+        parameters: {
+            query?: {
+                /** @description Restrict statistics to a single requester UUID. */
+                user_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media request statistics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestStatsResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    requests_get_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRequestView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the requester or an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Media request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+        };
+    };
+    requests_cancel_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the requester or an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Media request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Request is no longer pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+        };
+    };
+    requests_approve_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Approved media request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRequestView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Request is no longer pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Library fulfillment failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+        };
+    };
+    requests_reject_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media request ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Rejected media request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaRequestView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Media request not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Request is no longer pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsErrorBody"];
+                };
+            };
+        };
+    };
     settings_get_general: {
         parameters: {
             query?: never;
@@ -11132,6 +12469,604 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_list_changelog: {
+        parameters: {
+            query?: {
+                /** @description Last-seen version string; entries newer than this are marked `unseen: true`. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bundled release notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangelogResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_list_errors: {
+        parameters: {
+            query?: {
+                /** @description Filter by status: `unresolved`, `resolved`, or `all`. */
+                status?: string;
+                /** @description Filter by muted flag. */
+                muted?: boolean;
+                /** @description Filter by exact error `kind`. */
+                kind?: string;
+                /** @description Case-insensitive substring match against `kind` or `reason`. */
+                search?: string;
+                /** @description Page size (default 50, max 100). */
+                limit?: number;
+                /** @description Rows to skip (default 0). */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tracked errors */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid filter */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_error: {
+        parameters: {
+            query?: {
+                /** @description Occurrences page size (default 20, max 100). */
+                limit?: number;
+                /** @description Occurrences to skip (default 0). */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Error ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Error details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_delete_error: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Error ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Error deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_mute_error: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Error ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Muted error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorSummary"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_resolve_error: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Error ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resolved error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorSummary"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_unmute_error: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Error ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unmuted error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorSummary"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_unresolve_error: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Error ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unresolved error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorSummary"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_list_jobs: {
+        parameters: {
+            query?: {
+                /** @description Filter by worker module name (e.g. `Mydia.Jobs.EventCleanup`). */
+                worker?: string;
+                /** @description Filter by Oban job state (`available`, `scheduled`, `executing`, `retryable`, `completed`, `discarded`, `cancelled`, `suspended`). */
+                state?: string;
+                /** @description Page size (default 20, max 100). */
+                limit?: number;
+                /** @description Rows to skip (default 0). */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Background jobs and queue counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobListResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid filter */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_get_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Oban job ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Oban job ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job is already finished */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_discard_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Oban job ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job discarded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job cannot be discarded in its current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_retry_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Oban job ID */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Job queued for retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Job cannot be retried in its current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
