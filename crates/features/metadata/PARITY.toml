@@ -6,56 +6,99 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:metadata.language"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-metadata::relay::language_and_relay_defaults",
+    "mydia-metadata::relay::tvdb_titles_follow_the_configured_language",
+]
+notes = "`SettingDef` `metadata.language` (env `METADATA_LANGUAGE`, default `en-US`); values outside 2..16 characters count as unset, as Elixir's changeset refuses them. `METADATA_RELAY_URL` stays environment-only, as in Elixir."
 
 [[entry]]
 id = 'cron:0 5 * * 0 Mydia.Jobs.MetadataRefresh {"refresh_all":true}'
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "cron:15 5 * * * Mydia.Jobs.MetadataBackfill"
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = 'cron:30 0 * * * Mydia.Jobs.AiringEpisodeRefresh {"scope":"all"}'
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = 'cron:30 6,12,18 * * * Mydia.Jobs.AiringEpisodeRefresh {"scope":"hot"}'
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "integration:metadata:relay"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-metadata::relay::searches_tmdb_movies_and_drops_hits_without_an_id",
+    "mydia-metadata::relay::searches_shows_on_tvdb_unless_tmdb_is_asked",
+    "mydia-metadata::relay::fetches_a_movie_with_every_field",
+    "mydia-metadata::relay::fetches_a_tmdb_show",
+    "mydia-metadata::relay::fetches_a_tvdb_show_in_tmdb_shape",
+    "mydia-metadata::relay::fetches_seasons_from_both_providers",
+    "mydia-metadata::relay::fetches_images_from_both_providers",
+    "mydia-metadata::relay::curated_lists_discover_and_genres",
+    "mydia-metadata::relay::collections_recommendations_and_watch_providers",
+    "mydia-metadata::relay::caches_answers_but_not_failures",
+]
+notes = "Search, details (TMDB and TVDB, the TVDB transform with TMDB cast and video fallbacks), seasons, images, curated lists, discover, genres, collections, recommendations, watch providers, TVDB orderings and connection test, through `mydia-net` with Elixir's cache keys and TTLs (in memory, per process). Missing: people (`Metadata.People`: person search, details and credits), `RegionalSources` (the discover country rows) and `NfoWriter`. Deliberate deviation: no request retries (Elixir's `Req` retries transient failures); a failure is returned at once and not cached."
 
 [[entry]]
 id = "job:Mydia.Jobs.AiringEpisodeRefresh"
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "job:Mydia.Jobs.ContentRatingAgeBackfill"
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "job:Mydia.Jobs.ContentRatingFetch"
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "job:Mydia.Jobs.EpisodeFetch"
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "job:Mydia.Jobs.MetadataBackfill"
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "job:Mydia.Jobs.MetadataRefresh"
 status = "todo"
+notes = "Waits for the jobs kernel."
 
 [[entry]]
 id = "page:/discover"
-status = "todo"
+status = "ported"
+evidence = [
+    "discover.spec.ts::discover_lists_trending_and_marks_owned_titles",
+    "discover.spec.ts::discover_ignores_a_title_and_brings_it_back",
+    "discover.spec.ts::discover_filters_and_searches",
+    "mydia-metadata::api::discover_lists_curated_titles_with_library_and_ignore_status",
+    "mydia-metadata::api::discover_filters_go_to_tmdb_discover",
+    "mydia-metadata::api::discover_search_marks_tvdb_shows_in_the_library",
+]
+notes = "Movies and TV tabs, curated lists, Custom (TMDB discover: genre, language, year range, rating, sort), search, library status with a link to the owned item, hide in library, the ignore list with show ignored and undo, load more; URL params parse leniently as `UrlParams`. Missing: the People tab, the country tab and its regional rows, the detail modal and its recommendations rail, grid density, and saving hide-owned/show-ignored in user preferences (page state only). Add to library waits for library import (Phase 3), Request for the requests slice. Deviation: a principal with content restrictions gets no remote titles (`RemoteFilter` is not ported; fail closed)."
 
 [[entry]]
 id = "table:discover_ignored_titles"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-metadata::entities::entities_load_from_baseline",
+    "mydia-metadata::ignores::ignore_list_round_trips",
+    "mydia-metadata::api::ignore_list_round_trips_over_rest",
+]
+notes = "`DiscoverIgnores` (ignore, unignore, keys) as `Metadata::ignore`/`unignore`/`ignored`, and REST `/api/v1/metadata/ignores`."
