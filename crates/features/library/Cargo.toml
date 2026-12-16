@@ -23,8 +23,10 @@ regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+md-5 = "0.11"
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "rt"] }
+tokio = { workspace = true, features = ["fs", "rt", "process", "time"] }
+tracing.workspace = true
 unicode-normalization.workspace = true
 utoipa.workspace = true
 uuid = { workspace = true, features = ["serde"] }

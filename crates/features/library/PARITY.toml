@@ -90,7 +90,11 @@ status = "todo"
 
 [[entry]]
 id = "cron:*/5 * * * * Mydia.Jobs.SegmentDetectionScheduler"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::segments::tests::cron_runs_the_scheduler_every_five_minutes",
+    "mydia-library::segments_detection::scheduler_selects_pending_analysed_season_files",
+]
 
 [[entry]]
 id = "cron:0 5 * * * Mydia.Jobs.TrashCleanup"
@@ -2551,11 +2555,16 @@ status = "todo"
 
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetection"
-status = "todo"
+status = "ported"
+notes = "Chapters, fingerprint consensus (with a stub fingerprinter), the fingerprint cache, black-frame refinement, attempts and states are tested on both backends; `fpcalc` (Chromaprint) is not in the dev shell, so the real fingerprint decode and `fpcalc -raw` run are untested, which keeps the entry `ported`. Deviations: black starts are read from a `metadata` filter file instead of ffmpeg's stderr; a failed ffmpeg run is stored as `{:ffmpeg_error, \"<stderr tail>\"}` (no exit code). Files on S3 storage backends do not resolve (`:path_not_resolved`) until storage backends land."
 
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetectionScheduler"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-library::segments_detection::scheduler_selects_pending_analysed_season_files",
+    "mydia-library::segments_detection::scheduler_and_detection_jobs_write_fingerprint_segments",
+]
 
 [[entry]]
 id = "job:Mydia.Jobs.ShowFileRepair"
@@ -2760,7 +2769,7 @@ notes = "Read by the listing, detail, calendar and home; written only by the Pha
 [[entry]]
 id = "table:media_segments"
 status = "ported"
-notes = "Read by `MediaSegment` (`Movie.segments`, `Episode.segments`) and replayed against Elixir (`MovieSegments`, `EpisodeSegments`); no test writes rows, and detection that fills the table is Phase 3, so the entry stays `ported`."
+notes = "Read by `MediaSegment` (`Movie.segments`, `Episode.segments`) and replayed against Elixir (`MovieSegments`, `EpisodeSegments`). Written by segment detection (`chapters` and `fingerprint` rows, tested on both backends in `segments_detection`); `edl` commercial breaks from `.edl` sidecars (`EdlSidecars`, run by the library scan) are not written yet, so the entry stays `ported`."
 
 [[entry]]
 id = "table:storage_backends"
