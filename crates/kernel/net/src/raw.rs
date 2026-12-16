@@ -14,12 +14,14 @@ pub enum Method {
     Get,
     Post,
     Put,
-    Patch,
     Delete,
+    Patch,
+    Head,
 }
 
-/// A request built by the caller: query pairs are appended to the URL,
-/// `json` (when set) is the body, sent with `content-type: application/json`.
+/// A request built by the caller: query pairs are appended to the URL. The
+/// body is either `json` (sent with `content-type: application/json`, unless
+/// overridden) or `body` (raw bytes with an optional `content_type`).
 #[derive(Debug, Clone)]
 pub struct RawRequest {
     pub method: Method,
@@ -27,18 +29,27 @@ pub struct RawRequest {
     pub query: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
     pub json: Option<Value>,
+    pub body: Option<Vec<u8>>,
+    pub content_type: Option<String>,
     pub timeout: Duration,
 }
 
 impl RawRequest {
     /// A `GET url` with no query, headers or body.
     pub fn get(url: impl Into<String>, timeout: Duration) -> Self {
+        Self::method(Method::Get, url, timeout)
+    }
+
+    /// A request with `method` and no query, headers or body.
+    pub fn method(method: Method, url: impl Into<String>, timeout: Duration) -> Self {
         Self {
-            method: Method::Get,
+            method,
             url: url.into(),
             query: Vec::new(),
             headers: Vec::new(),
             json: None,
+            body: None,
+            content_type: None,
             timeout,
         }
     }
@@ -50,6 +61,15 @@ impl RawRequest {
             json: Some(body),
             ..Self::get(url, timeout)
         }
+    }
+
+    /// Sends `body` verbatim, optionally with `content_type`. Takes precedence
+    /// over `json` if both are set.
+    #[must_use]
+    pub fn raw_body(mut self, body: impl Into<Vec<u8>>, content_type: Option<&str>) -> Self {
+        self.body = Some(body.into());
+        self.content_type = content_type.map(str::to_owned);
+        self
     }
 
     #[must_use]
@@ -103,15 +123,21 @@ impl Client {
             Method::Get => self.inner.get(url),
             Method::Post => self.inner.post(url),
             Method::Put => self.inner.put(url),
-            Method::Patch => self.inner.patch(url),
             Method::Delete => self.inner.delete(url),
+            Method::Patch => self.inner.patch(url),
+            Method::Head => self.inner.head(url),
         }
         .timeout(request.timeout);
+        if let Some(content_type) = &request.content_type {
+            builder = builder.header(reqwest::header::CONTENT_TYPE, content_type.as_str());
+        }
         for (name, value) in &request.headers {
             builder = builder.header(name.as_str(), value.as_str());
         }
-        if let Some(body) = &request.json {
-            builder = builder.json(body);
+        if let Some(body) = &request.body {
+            builder = builder.body(body.clone());
+        } else if let Some(json) = &request.json {
+            builder = builder.json(json);
         }
         let response = self.send(builder).await?;
         let status = response.status().as_u16();
