@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 // The Matrix and its file come from e2e/fixtures/library.sql; `seed.ts`
 // synthesizes the file (a 6 s mp4) into a temp library path.
 const MATRIX = "00000000-0000-4000-8000-00000000e101";
+const MATRIX_FILE = "00000000-0000-4000-8000-00000000e401";
 
 test("play_movie_direct_and_record_progress", async ({ page }) => {
   await page.goto(`/movies/${MATRIX}`);
@@ -25,4 +26,17 @@ test("play_movie_direct_and_record_progress", async ({ page }) => {
   const card = page.locator(`#grid-item-${MATRIX}`);
   await expect(card.getByTestId("progress-bar")).toBeVisible();
   await expect(card).toContainText("Continue");
+});
+
+test("dashboard_shows_active_hls_session", async ({ page }) => {
+  const started = await page.request.post("/api/v1/hls/start", {
+    headers: { "x-mydia-csrf": "1" },
+    data: { media_file_id: MATRIX_FILE },
+  });
+  expect(started.ok()).toBe(true);
+
+  await page.goto("/admin/dashboard");
+  const now = page.getByRole("region", { name: "Now Playing" });
+  await expect(now.getByText("The Matrix")).toBeVisible();
+  await expect(page.locator("#kpi-active-streams")).toContainText("1");
 });

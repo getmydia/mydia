@@ -33,6 +33,7 @@ test("sidebar_shows_admin_group_for_admin", async () => {
   const nav = await screen.findByRole("navigation", { name: "Sidebar" });
   expect(within(nav).getByText("Admin")).toBeInTheDocument();
   const links = {
+    Dashboard: "/admin/dashboard",
     Users: "/admin/users",
     "API Keys": "/admin/api-keys",
     Settings: "/admin/settings",

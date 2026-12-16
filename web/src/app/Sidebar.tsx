@@ -107,6 +107,7 @@ export function Sidebar({ me, counts = {} }: { me: User; counts?: SidebarCounts 
             <li className="menu-title mt-4">
               <span>{t("Admin")}</span>
             </li>
+            <Item to="/admin/dashboard" label={t("Dashboard")} />
             <Item to="/admin/users" label={t("Users")} />
             <Item to="/admin/api-keys" label={t("API Keys")} />
             <Item to="/admin/settings" label={t("Settings")} />
