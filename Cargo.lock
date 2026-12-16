@@ -3413,10 +3413,14 @@ dependencies = [
 name = "mydia-relay"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "bytes",
  "ipnet",
  "mydia-core",
  "mydia-db",
+ "rand 0.9.5",
  "sea-orm",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
