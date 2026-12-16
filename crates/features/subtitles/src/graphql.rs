@@ -4,8 +4,8 @@
 //! (`SubtitleResolver`, `SubtitleSettingsResolver`, `SubtitleSearchResolver`)
 //! and `setSubtitleOffset`, `downloadSubtitle`.
 //!
-//! Provider search is not ported yet (Phase 3): `subtitleSearch` finds
-//! nothing and `downloadSubtitle` fails.
+//! A file outside the caller's scope answers exactly as a missing one, so
+//! neither search nor download can confirm a hidden title exists.
 
 #![allow(
     clippy::doc_markdown,
@@ -19,8 +19,11 @@ use mydia_library::{FileRef, Library, PlayableFile};
 use uuid::Uuid;
 
 use crate::Subtitles;
+use crate::candidate::{self, VerifyError};
 use crate::error::SubtitlesError;
 use crate::format::Fmt;
+use crate::search::{Scored, SearchError, SubtitleSearch};
+use crate::tracks::TrackId;
 
 /// A subtitle available from a provider, not yet downloaded
 #[derive(SimpleObject, Clone)]
@@ -118,13 +121,41 @@ impl SubtitleQueries {
         media_file_id: ID,
         #[graphql(desc = "ISO 639-1 codes, for example [\"en\", \"es\"]")] languages: Vec<String>,
     ) -> Result<SubtitleSearchPayload> {
-        let _ = languages;
-        if visible_file(ctx, &media_file_id).await?.is_none() {
+        let Some(file) = visible_file(ctx, &media_file_id).await? else {
             return Err("Media file not found".into());
-        }
+        };
+        let search = SubtitleSearch::from_state(&ctx.gql().state);
+        let found = match search
+            .search_candidates(file.id, &languages.join(","))
+            .await
+        {
+            Ok(found) => found,
+            Err(e @ (SearchError::MediaFileNotFound | SearchError::InsufficientSearchCriteria)) => {
+                return Err(e.to_string().into());
+            }
+            Err(error) => {
+                tracing::error!(%error, file_id = %file.id, "subtitle search failed");
+                return Err("Subtitle search failed".into());
+            }
+        };
+        let secret = secret(&search)?;
+        let now = search.now();
         Ok(SubtitleSearchPayload {
-            results: Vec::new(),
-            providers: Vec::new(),
+            results: found
+                .results
+                .iter()
+                .map(|r| to_candidate(r, file.id, &secret, now))
+                .collect(),
+            providers: found
+                .providers
+                .into_iter()
+                .map(|p| SubtitleProviderStatus {
+                    name: p.name,
+                    quota_remaining: p.quota_remaining,
+                    quota_total: p.quota_total,
+                    error: p.error,
+                })
+                .collect(),
         })
     }
 
@@ -181,6 +212,42 @@ impl SubtitleQueries {
     }
 }
 
+fn secret(search: &SubtitleSearch) -> Result<String> {
+    search.secret_key_base().ok_or_else(|| {
+        tracing::error!("secret_key_base is not set; subtitle candidates cannot be signed");
+        "Subtitle search failed".into()
+    })
+}
+
+/// `to_candidate/2`: the format is normalized before signing, so download
+/// validation accepts the token.
+fn to_candidate(
+    r: &Scored,
+    file_id: Uuid,
+    secret: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> SubtitleCandidate {
+    let result = &r.tagged.result;
+    SubtitleCandidate {
+        token: candidate::sign(secret, &r.payload(file_id), now),
+        language: result.language.clone(),
+        release_name: result.file_name.clone(),
+        format: r.format(),
+        rating: result.rating,
+        download_count: result
+            .download_count
+            .map(|n| i32::try_from(n).unwrap_or(i32::MAX)),
+        hearing_impaired: result.hearing_impaired,
+        hash_match: result.moviehash_match,
+        score: i32::try_from(r.score).unwrap_or(i32::MAX),
+        provider_name: if r.tagged.provider_name.is_empty() {
+            "Unknown".to_owned()
+        } else {
+            r.tagged.provider_name.clone()
+        },
+    }
+}
+
 fn gql_err(e: &SubtitlesError) -> async_graphql::Error {
     async_graphql::Error::new(e.to_string())
 }
@@ -193,15 +260,45 @@ pub struct SubtitleMutations;
 impl SubtitleMutations {
     /// Download a subtitle candidate returned by subtitleSearch
     #[graphql(guard = "RequireAuth")]
-    #[allow(clippy::unused_async, reason = "async-graphql resolvers are async")]
     async fn download_subtitle(
         &self,
-        _ctx: &Context<'_>,
+        ctx: &Context<'_>,
         media_file_id: ID,
         token: String,
     ) -> Result<SubtitleTrack> {
-        let _ = (media_file_id, token);
-        Err("Subtitle providers are not available yet".into())
+        let Some(file) = visible_file(ctx, &media_file_id).await? else {
+            return Err("Media file not found".into());
+        };
+        let search = SubtitleSearch::from_state(&ctx.gql().state);
+        let secret = secret(&search)?;
+        let payload = match candidate::verify(&secret, &token, file.id, search.now()) {
+            Ok(payload) => payload,
+            Err(VerifyError::Expired) => {
+                return Err("These search results expired. Search again.".into());
+            }
+            Err(VerifyError::MediaFileMismatch) => {
+                return Err("This result is not valid for this file. Search again.".into());
+            }
+            Err(VerifyError::Invalid) => {
+                return Err("This result is not valid. Search again.".into());
+            }
+        };
+        let row = match search.download(&payload, file.id).await {
+            Ok(row) => row,
+            Err(crate::search::DownloadError::MediaFileNotFound) => {
+                return Err("Media file not found".into());
+            }
+            Err(reason) => {
+                tracing::error!(%reason, "Subtitle download failed");
+                return Err("Subtitle download failed".into());
+            }
+        };
+        let tracks = service(ctx).tracks(&file).await;
+        tracks
+            .iter()
+            .find(|t| t.track_id == TrackId::External(row.id.0))
+            .map(|t| SubtitleTrack::new(file.id, crate::hooks_impl::data(t)))
+            .ok_or_else(|| "Subtitle downloaded but could not be listed".into())
     }
 
     /// Store a timing correction for one subtitle track

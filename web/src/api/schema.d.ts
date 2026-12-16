@@ -1387,6 +1387,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subtitles/provider-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The built-in provider types, in the registry's order. */
+        get: operations["subtitles_list_provider_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every configuration: stored rows, YAML entries (`source: runtime`,
+         *     read-only) and built-in defaults with no row (`source: registry`),
+         *     highest priority first, then by name.
+         */
+        get: operations["subtitles_list_providers"];
+        put?: never;
+        /**
+         * Creates a stored configuration. `OpenSubtitles` needs an API key, a
+         *     username and a password; `SubDL` an API key.
+         */
+        post: operations["subtitles_create_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a stored configuration; built-in and YAML providers are 422. */
+        delete: operations["subtitles_delete_provider"];
+        options?: never;
+        head?: never;
+        /**
+         * Saves an edit; absent fields stay and an empty secret clears it. A
+         *     built-in default becomes a stored row; a YAML entry is 422.
+         */
+        patch: operations["subtitles_update_provider"];
+        trace?: never;
+    };
+    "/api/v1/subtitles/providers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a configuration locally (credentials present); sends nothing. */
+        post: operations["subtitles_test_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subtitles/providers/{id}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enables or disables a provider; a built-in default gets a stored row, a
+         *     YAML entry is 422.
+         */
+        post: operations["subtitles_toggle_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/activity": {
         parameters: {
             query?: never;
@@ -2678,6 +2778,68 @@ export interface components {
             resolution?: string | null;
             /** Format: int64 */
             width?: number | null;
+        };
+        /** @description A provider configuration as the admin page shows it. */
+        SubtitleProvider: {
+            /** @description False while the provider's circuit is open. */
+            available: boolean;
+            enabled: boolean;
+            has_api_key: boolean;
+            has_password: boolean;
+            id: string;
+            name: string;
+            /** Format: int32 */
+            priority: number;
+            /** Format: int32 */
+            quota_remaining?: number | null;
+            /** Format: int32 */
+            quota_total?: number | null;
+            source: components["schemas"]["SubtitleProviderSource"];
+            type: components["schemas"]["SubtitleProviderType"];
+            username?: string | null;
+        };
+        /**
+         * @description Fields of a create or update. Absent fields keep their value; on create
+         *     they take the schema defaults. An empty secret clears it.
+         */
+        SubtitleProviderInput: {
+            api_key?: string | null;
+            enabled?: boolean | null;
+            name?: string | null;
+            password?: string | null;
+            /** Format: int32 */
+            priority?: number | null;
+            type?: string | null;
+            username?: string | null;
+        };
+        /**
+         * @description Where a configuration comes from.
+         * @enum {string}
+         */
+        SubtitleProviderSource: "database" | "runtime" | "registry";
+        /** @description `validate_config/1`'s verdict. */
+        SubtitleProviderTestResult: {
+            message: string;
+            valid: boolean;
+        };
+        /**
+         * @description A provider type (`SubtitleProviderConfig.@provider_types`).
+         * @enum {string}
+         */
+        SubtitleProviderType: "relay" | "opensubtitles" | "gestdown" | "subdl";
+        /** @description A provider type the form offers. */
+        SubtitleProviderTypeOption: {
+            name: string;
+            requires_credentials: boolean;
+            type: components["schemas"]["SubtitleProviderType"];
+        };
+        /** @description The kernel error shape, for the `OpenAPI` document. */
+        SubtitlesErrorBody: {
+            error: components["schemas"]["SubtitlesErrorDetail"];
+        };
+        SubtitlesErrorDetail: {
+            code: string;
+            message: string;
         };
         /** @description Configured download clients and indexers; null until their slices exist. */
         SystemCounts: {
@@ -6295,6 +6457,292 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    subtitles_list_provider_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider types */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleProviderTypeOption"][];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_list_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Providers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleProvider"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subtitles_create_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitleProviderInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleProvider"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid (`<field> <message>` or a sentence, `; `-joined) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
+            };
+        };
+    };
+    subtitles_delete_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such provider */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
+            };
+            /** @description A built-in or YAML provider */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
+            };
+        };
+    };
+    subtitles_update_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitleProviderInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleProvider"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such provider */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
+            };
+            /** @description Invalid, or configured in the YAML file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
+            };
+        };
+    };
+    subtitles_test_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The verdict */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleProviderTestResult"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such provider */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
+            };
+        };
+    };
+    subtitles_toggle_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Toggled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleProvider"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such provider */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
+            };
+            /** @description Configured in the YAML file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitlesErrorBody"];
+                };
             };
         };
     };

@@ -12,7 +12,7 @@ use crate::Subtitles;
 use crate::format::Fmt;
 use crate::tracks::Track;
 
-fn data(track: &Track) -> SubtitleTrackData {
+pub(crate) fn data(track: &Track) -> SubtitleTrackData {
     SubtitleTrackData {
         track_id: track.track_id.to_string(),
         language: track.language.clone(),

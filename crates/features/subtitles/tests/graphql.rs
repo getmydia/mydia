@@ -190,19 +190,22 @@ async fn track_settings_sorted() {
 }
 
 #[tokio::test]
-async fn subtitle_search_empty_payload() {
+async fn subtitle_search_reports_unreachable_providers() {
     for backend in backends() {
         let env = Env::new(backend).await;
         let ann = env.user(None).await;
         let movie = env.movie("movie").await;
         let file = env.file(movie, None, "{}").await;
         let search = format!(
-            r#"{{ subtitleSearch(mediaFileId: "{file}", languages: ["en"]) {{ results {{ token }} providers {{ name }} }} }}"#
+            r#"{{ subtitleSearch(mediaFileId: "{file}", languages: ["en"]) {{ results {{ token }} providers {{ name error }} }} }}"#
         );
+        // Only the relay serves a movie by default; its port is closed.
         let body = env.gql(Some(&ann), &search).await;
         assert_eq!(
             body,
-            json!({"data": {"subtitleSearch": {"results": [], "providers": []}}})
+            json!({"data": {"subtitleSearch": {"results": [], "providers": [
+                {"name": "Mydia Relay", "error": "Could not reach the provider"}
+            ]}}})
         );
 
         let tv_only = env.user(Some(&["tv"])).await;
@@ -215,8 +218,10 @@ async fn subtitle_search_empty_payload() {
         let failed = env.gql(Some(&ann), &download).await;
         assert_eq!(
             failed["errors"][0]["message"],
-            "Subtitle providers are not available yet"
+            "This result is not valid. Search again."
         );
+        let hidden = env.gql(Some(&tv_only), &download).await;
+        assert_eq!(hidden["errors"][0]["message"], "Media file not found");
     }
 }
 

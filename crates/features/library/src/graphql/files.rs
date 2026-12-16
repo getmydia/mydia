@@ -428,6 +428,14 @@ pub struct SubtitleTrack {
     track: SubtitleTrackData,
 }
 
+impl SubtitleTrack {
+    /// A track of `file`, for a field outside `library` that returns one
+    /// (`downloadSubtitle`).
+    pub fn new(file: Uuid, track: SubtitleTrackData) -> Self {
+        Self { file, track }
+    }
+}
+
 #[Object]
 impl SubtitleTrack {
     /// Track identifier (integer for embedded, UUID for external)

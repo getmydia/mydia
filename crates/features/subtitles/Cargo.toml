@@ -8,32 +8,37 @@ license.workspace = true
 async-graphql.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+chrono.workspace = true
+mydia-config = { path = "../../kernel/config" }
 mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
 mydia-library = { path = "../library" }
 mydia-media = { path = "../../kernel/media" }
+mydia-net = { path = "../../kernel/net" }
+mydia_subsync = { path = "../../shared/mydia_subsync" }
 regex.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "process", "time"] }
 tracing.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
+zip = { version = "8", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 async-trait.workspace = true
-chrono.workspace = true
-mydia-config = { path = "../../kernel/config" }
 mydia-events = { path = "../../kernel/events" }
 mydia-media = { path = "../../kernel/media", features = ["test-support"] }
 tempfile.workspace = true
 tower.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
+url.workspace = true
 uuid.workspace = true
 
 [lints]

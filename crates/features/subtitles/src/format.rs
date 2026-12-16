@@ -187,3 +187,47 @@ async fn ffmpeg_convert(raw: &str, from: &str, to: &str) -> Result<String, Subti
     let _ = tokio::fs::remove_file(&output).await;
     result
 }
+
+/// Why [`detect`] refused content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DetectError {
+    /// A recognized format this server does not store (`{:unsupported_subtitle_format, "sub"}`).
+    Unsupported(&'static str),
+    /// Not subtitle content (`:unrecognized_subtitle_content`).
+    Unrecognized,
+}
+
+/// `Format.detect/1`: the format read from the first 4096 bytes (after a
+/// BOM), byte by byte: `ass` (also for SSA), `vtt` or `srt`.
+pub fn detect(content: &[u8]) -> Result<&'static str, DetectError> {
+    use std::sync::LazyLock;
+
+    use regex::bytes::Regex as BytesRegex;
+
+    #[allow(
+        clippy::expect_used,
+        reason = "static patterns, exercised by the tests"
+    )]
+    fn bre(pattern: &str) -> BytesRegex {
+        BytesRegex::new(pattern).expect("static regex")
+    }
+    static ASS: LazyLock<BytesRegex> =
+        LazyLock::new(|| bre(r"(?m-u)^\[(?:Script Info|V4\+ Styles|V4 Styles)\]"));
+    static SRT: LazyLock<BytesRegex> =
+        LazyLock::new(|| bre(r"(?m-u)^\d+\s*\n\d{2}:\d{2}:\d{2},\d{3}\s*-->"));
+    static MICRODVD: LazyLock<BytesRegex> = LazyLock::new(|| bre(r"(?m-u)^\{\d+\}\{\d+\}"));
+
+    let body = content.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(content);
+    let head = &body[..body.len().min(4096)];
+    if ASS.is_match(head) {
+        Ok("ass")
+    } else if head.starts_with(b"WEBVTT") {
+        Ok("vtt")
+    } else if SRT.is_match(head) {
+        Ok("srt")
+    } else if MICRODVD.is_match(head) {
+        Err(DetectError::Unsupported("sub"))
+    } else {
+        Err(DetectError::Unrecognized)
+    }
+}

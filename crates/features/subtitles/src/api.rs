@@ -215,6 +215,7 @@ fn failure(err: &SubtitlesError, file: &PlayableFile, track: &str) -> Response {
         }
         SubtitlesError::UnsupportedFormat(_)
         | SubtitlesError::Invalid(_)
+        | SubtitlesError::NotFound(_)
         | SubtitlesError::Extraction(_)
         | SubtitlesError::Db(_)
         | SubtitlesError::Io(_) => {
