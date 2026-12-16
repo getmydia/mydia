@@ -1,0 +1,538 @@
+//! `Mydia.Jobs.ThumbnailGeneration` on every backend, run through the jobs
+//! engine (manual mode) with the worker `StreamingFeature` registers. The
+//! generation tests need a real ffmpeg (`MYDIA_REQUIRE_FFMPEG=1` makes its
+//! absence a failure); selection and retries run without.
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use chrono::{DateTime, TimeDelta, Utc};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
+use mydia_core::clock::{Clock as _, FixedClock};
+use mydia_db::Backend;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::media_auth::MediaAuthFailure;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_jobs::{Engine, JobState, Jobs};
+use mydia_library::entities::media_files;
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::{GeneratedMediaBase, Library};
+use mydia_media::synth::{Synth, require_ffmpeg, video};
+use mydia_media::{Tools, probe};
+use mydia_streaming::StreamingFeature;
+use mydia_streaming::thumbnail_generation::{
+    Extras, THUMBNAIL_GENERATION, enqueue_batch, enqueue_file, enqueue_library, enqueue_missing,
+};
+use sea_orm::EntityTrait as _;
+use serde_json::json;
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+const TS: &str = "2026-08-18T21:01:36Z";
+
+/// Every request is the one admin.
+struct Admin(Principal);
+
+#[async_trait]
+impl Authenticator for Admin {
+    async fn authenticate(&self, _c: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        Ok(Some(self.0.clone()))
+    }
+
+    async fn calendar_feed(
+        &self,
+        _token: &str,
+        _ip: std::net::IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+
+    async fn media_token(
+        &self,
+        _token: &str,
+        _permission: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure> {
+        Err(MediaAuthFailure::Invalid)
+    }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+}
+
+/// Stored libraries: id, root and type.
+struct Libraries(Vec<(Uuid, String, &'static str)>);
+
+fn data(id: Uuid, path: &str, kind: &str) -> LibraryPathData {
+    LibraryPathData {
+        id: id.to_string(),
+        path: path.to_owned(),
+        r#type: kind.to_owned(),
+        monitored: true,
+        scan_interval: None,
+        last_scan_at: None,
+        auto_organize: false,
+        auto_import: false,
+        write_nfo: false,
+        auto_rename: false,
+        tv_metadata_source: None,
+    }
+}
+
+#[async_trait]
+impl LibraryPathDirectory for Libraries {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(self.0.iter().map(|(i, p, t)| data(*i, p, t)).collect())
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self
+            .0
+            .iter()
+            .find(|(i, _, _)| i.to_string() == id)
+            .map(|(i, p, t)| data(*i, p, t)))
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(self
+            .0
+            .iter()
+            .filter(|(i, _, _)| ids.contains(i))
+            .map(|(i, p, _)| (*i, p.clone()))
+            .collect())
+    }
+}
+
+struct Env {
+    db: TestDb,
+    state: AppState,
+    router: Router,
+    jobs: Jobs,
+    engine: Engine,
+    clock: Arc<FixedClock>,
+    movies: Uuid,
+    series: Uuid,
+    dir: tempfile::TempDir,
+    generated: tempfile::TempDir,
+}
+
+impl Env {
+    async fn new(backend: Backend) -> Env {
+        let db = TestDb::migrated(backend).await;
+        let (dir, generated) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env: HashMap::new(),
+        };
+        let config = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
+        let now = DateTime::parse_from_rfc3339("2026-12-16T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let clock = Arc::new(FixedClock::new(now));
+        let events = EventBus::new(64);
+        let (movies, series) = (Uuid::new_v4(), Uuid::new_v4());
+        let root = dir.path().to_str().unwrap().to_owned();
+        let series_root = format!("{root}/series");
+        let admin = Principal::new(
+            Uuid::new_v4(),
+            Role::Admin,
+            Restrictions::default(),
+            None,
+            AuthMethod::Session,
+        );
+        let mut services = ServicesBuilder::default();
+        services
+            .insert::<dyn Authenticator>(Arc::new(Admin(admin)))
+            .unwrap();
+        services
+            .insert::<dyn LibraryPathDirectory>(Arc::new(Libraries(vec![
+                (movies, root.clone(), "movies"),
+                (series, series_root.clone(), "series"),
+            ])))
+            .unwrap();
+        services
+            .insert(Arc::new(GeneratedMediaBase(generated.path().to_owned())))
+            .unwrap();
+        StreamingFeature
+            .provide(
+                &ProvideCtx {
+                    db: db.db().clone(),
+                    events: events.clone(),
+                    clock: clock.clone(),
+                    config: config.clone(),
+                },
+                &mut services,
+            )
+            .unwrap();
+        let state = AppState {
+            db: db.db().clone(),
+            events,
+            config,
+            clock: clock.clone(),
+            services: services.build(),
+            settings: Arc::new(SettingsRegistry::default()),
+        };
+        let router = Router::new()
+            .merge(StreamingFeature.legacy_routes())
+            .with_state(state.clone());
+        let jobs = Jobs::new(db.db().clone(), clock.clone());
+        let engine = Engine::builder(jobs.clone())
+            .workers(StreamingFeature.workers(&state))
+            .node("test-node")
+            .manual()
+            .build()
+            .unwrap();
+        let env = Env {
+            db,
+            state,
+            router,
+            jobs,
+            engine,
+            clock,
+            movies,
+            series,
+            dir,
+            generated,
+        };
+        let mut sql = Vec::new();
+        for (id, path, kind) in [(movies, &root, "movies"), (series, &series_root, "series")] {
+            sql.push(format!(
+                "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+                 VALUES ('{id}', '{path}', '{kind}', '{TS}', '{TS}')"
+            ));
+        }
+        env.sql(&sql).await;
+        env
+    }
+
+    async fn sql(&self, statements: &[String]) {
+        let refs: Vec<&str> = statements.iter().map(String::as_str).collect();
+        execute_all(self.db.db(), &refs).await;
+    }
+
+    fn library(&self) -> Library {
+        Library::from_state(&self.state)
+    }
+
+    /// A movie file row in `library` (no media on disk), with an optional
+    /// cover checksum and extra kind.
+    async fn file(&self, library: Uuid, cover: Option<&str>, extra: Option<&str>) -> Uuid {
+        let (movie, file) = (Uuid::new_v4(), Uuid::new_v4());
+        let sql = |v: Option<&str>| v.map_or_else(|| "NULL".to_owned(), |s| format!("'{s}'"));
+        self.sql(&[
+            format!(
+                "INSERT INTO media_items (id, type, title, category, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'Film', 'movie', '{TS}', '{TS}')"
+            ),
+            format!(
+                "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+                 cover_blob, extra_kind, inserted_at, updated_at) VALUES ('{file}', '{movie}', \
+                 '{library}', '{file}/film.mkv', {}, {}, '{TS}', '{TS}')",
+                sql(cover),
+                sql(extra)
+            ),
+        ])
+        .await;
+        file
+    }
+
+    /// A movie file with a synthesized 12 s 320x240 mkv on disk.
+    async fn movie_file(&self) -> Uuid {
+        let file = self.file(self.movies, None, None).await;
+        let folder = self.dir.path().join(file.to_string());
+        std::fs::create_dir_all(&folder).unwrap();
+        video(
+            &folder,
+            "film",
+            &Synth {
+                seconds: 12,
+                width: 320,
+                height: 240,
+                ..Synth::default()
+            },
+        );
+        file
+    }
+
+    async fn row(&self, id: Uuid) -> media_files::Model {
+        media_files::Entity::find_by_id(mydia_db::types::DbUuid(id))
+            .one(self.db.db().conn())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    fn generated(&self, dir: &str, checksum: &str, ext: &str) -> PathBuf {
+        self.generated
+            .path()
+            .join(dir)
+            .join(&checksum[0..2])
+            .join(&checksum[2..4])
+            .join(format!("{checksum}.{ext}"))
+    }
+
+    async fn get(&self, path: &str) -> (StatusCode, Vec<u8>) {
+        let res = self
+            .router
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .header("authorization", "Bearer x")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = res.status();
+        let body = http_body_util::BodyExt::collect(res.into_body())
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec();
+        (status, body)
+    }
+}
+
+async fn dimensions(tools: &Tools, path: &Path) -> (Option<i64>, Option<i64>) {
+    let p = probe(tools, path, Duration::from_secs(30)).await.unwrap();
+    (p.width, p.height)
+}
+
+#[tokio::test]
+async fn generates_cover_sprites_and_preview_served_by_the_thumbnail_routes() {
+    let Some(tools) = require_ffmpeg() else {
+        return;
+    };
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let file = env.movie_file().await;
+        let extras = Extras {
+            sprites: true,
+            previews: true,
+        };
+        let job = enqueue_file(&env.jobs, file, extras).await.unwrap().job;
+        assert_eq!(job.worker, "Mydia.Jobs.ThumbnailGeneration");
+        assert_eq!(job.queue, "media");
+        assert_eq!(job.max_attempts, 5);
+        assert_eq!(job.priority, 2);
+        assert_eq!(
+            job.args,
+            json!({"mode": "single", "media_file_id": file.to_string(),
+                   "include_sprites": true, "include_previews": true})
+        );
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Completed)]
+        );
+
+        let row = env.row(file).await;
+        let cover = row.cover_blob.clone().unwrap();
+        let sprite = row.sprite_blob.clone().unwrap();
+        let vtt = row.vtt_blob.clone().unwrap();
+        let preview = row.preview_blob.clone().unwrap();
+        assert_eq!(row.generated_at.unwrap().get(), env.clock_now());
+        assert_eq!(row.updated_at.get(), env.clock_now());
+        for checksum in [&cover, &sprite, &vtt, &preview] {
+            assert_eq!(checksum.len(), 32);
+            assert!(checksum.bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+
+        // The cover: 480 px wide, aspect kept.
+        let cover_path = env.generated("covers", &cover, "jpg");
+        assert_eq!(
+            dimensions(&tools, &cover_path).await,
+            (Some(480), Some(360))
+        );
+        // The sprite sheet: 81 frames of 160x90 in 9 columns.
+        let sprite_path = env.generated("sprites", &sprite, "jpg");
+        assert_eq!(
+            dimensions(&tools, &sprite_path).await,
+            (Some(1440), Some(810))
+        );
+        // The preview: 640 px wide, five 2 s segments (12 s minus 5 % at
+        // each end leaves 10.8 s).
+        let preview_path = env.generated("previews", &preview, "mp4");
+        let p = probe(&tools, &preview_path, Duration::from_secs(30))
+            .await
+            .unwrap();
+        assert_eq!(p.width, Some(640));
+        let seconds = p.duration_seconds.unwrap();
+        assert!((9.0..=11.0).contains(&seconds), "preview lasts {seconds}");
+
+        // The cue file, as the route serves it.
+        let (status, body) = env
+            .get(&format!("/api/v1/media/{file}/thumbnails.vtt"))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let text = String::from_utf8(body).unwrap();
+        assert_eq!(
+            text,
+            std::fs::read_to_string(env.generated("vtt", &vtt, "vtt")).unwrap()
+        );
+        // 81 frames from 2 % of the duration on, one interval apart.
+        assert!(text.starts_with("WEBVTT\n\n00:00:00.2"), "{text}");
+        assert!(text.contains(" --> 00:00:00.3"), "{text}");
+        assert!(text.contains(&format!("\n{sprite}.jpg#xywh=0,0,160,90\n\n")));
+        assert_eq!(text.matches(" --> ").count(), 81);
+        assert!(text.ends_with(&format!("{sprite}.jpg#xywh=1280,720,160,90\n")));
+        let (status, body) = env
+            .get(&format!("/api/v1/media/{file}/thumbnails.jpg"))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, std::fs::read(&sprite_path).unwrap());
+    }
+}
+
+impl Env {
+    fn clock_now(&self) -> DateTime<Utc> {
+        self.clock.now()
+    }
+}
+
+#[tokio::test]
+async fn cover_only_by_default_and_batches_go_on_past_a_failure() {
+    if require_ffmpeg().is_none() {
+        return;
+    }
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let good = env.movie_file().await;
+        let missing = env.file(env.movies, None, None).await;
+        let job = enqueue_batch(
+            &env.jobs,
+            &[missing, Uuid::new_v4(), good],
+            Extras::default(),
+        )
+        .await
+        .unwrap()
+        .job;
+        assert_eq!(
+            env.engine.drain("media").await.unwrap(),
+            [(job.id, JobState::Completed)]
+        );
+        let row = env.row(good).await;
+        assert!(row.cover_blob.is_some());
+        assert!(row.sprite_blob.is_none() && row.vtt_blob.is_none());
+        assert!(row.preview_blob.is_none());
+        assert!(env.row(missing).await.cover_blob.is_none());
+    }
+}
+
+#[tokio::test]
+async fn library_and_missing_modes_select_files_as_elixir() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let plain = env.file(env.movies, None, None).await;
+        let covered = env.file(env.movies, Some("ab12cd"), None).await;
+        let extra = env.file(env.movies, None, Some("trailer")).await;
+        let show = env.file(env.series, None, None).await;
+        let orphan = {
+            // A file without a library: the inner join drops it.
+            let id = env.file(env.series, None, None).await;
+            env.sql(&[format!(
+                "UPDATE media_files SET library_path_id = NULL WHERE id = '{id}'"
+            )])
+            .await;
+            id
+        };
+        let lib = env.library();
+        let mut all = lib.generation_files_missing_cover(None).await.unwrap();
+        all.sort();
+        let mut want = vec![plain, show];
+        want.sort();
+        assert_eq!(all, want);
+        assert!(!all.contains(&orphan) && !all.contains(&covered) && !all.contains(&extra));
+        assert_eq!(
+            lib.generation_files_missing_cover(Some("series"))
+                .await
+                .unwrap(),
+            [show]
+        );
+        assert_eq!(
+            lib.generation_files_in_library(env.movies, false)
+                .await
+                .unwrap(),
+            [plain]
+        );
+        let mut regen = lib
+            .generation_files_in_library(env.movies, true)
+            .await
+            .unwrap();
+        regen.sort();
+        let mut want = vec![plain, covered];
+        want.sort();
+        assert_eq!(regen, want);
+
+        // Both modes complete even when every file fails (no media on disk).
+        let a = enqueue_missing(&env.jobs, Extras::default(), Some("movies"))
+            .await
+            .unwrap()
+            .job;
+        assert_eq!(
+            a.args,
+            json!({"mode": "missing", "include_sprites": false,
+                   "include_previews": false, "library_type": "movies"})
+        );
+        let b = enqueue_library(&env.jobs, env.series, Extras::default(), true)
+            .await
+            .unwrap()
+            .job;
+        let mut ran = env.engine.drain("media").await.unwrap();
+        ran.sort_unstable();
+        assert_eq!(
+            ran,
+            [(a.id, JobState::Completed), (b.id, JobState::Completed)]
+        );
+    }
+}
+
+#[tokio::test]
+async fn single_file_failures_retry_on_elixirs_schedule() {
+    for backend in backends() {
+        let env = Env::new(backend).await;
+        let missing = Uuid::new_v4();
+        let job = enqueue_file(&env.jobs, missing, Extras::default())
+            .await
+            .unwrap()
+            .job;
+        let mut waits = Vec::new();
+        for attempt in 1..=5 {
+            let ran = env.engine.drain("media").await.unwrap();
+            let row = env.jobs.get(job.id).await.unwrap().unwrap();
+            assert_eq!(row.attempt, attempt);
+            let errors = row.error_entries();
+            assert!(
+                errors.last().unwrap().error.contains("file_not_found"),
+                "{:?}",
+                errors.last()
+            );
+            if attempt == 5 {
+                assert_eq!(ran, [(job.id, JobState::Discarded)]);
+                break;
+            }
+            assert_eq!(ran, [(job.id, JobState::Retryable)]);
+            let wait = row.scheduled_at - env.clock_now();
+            waits.push(wait.num_seconds());
+            env.clock.advance(wait + TimeDelta::seconds(1));
+            env.engine.stage().await.unwrap();
+        }
+        assert_eq!(waits, [30, 120, 300, 900]);
+        assert_eq!(THUMBNAIL_GENERATION.name, "Mydia.Jobs.ThumbnailGeneration");
+    }
+}

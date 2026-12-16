@@ -16,9 +16,11 @@ mydia-db = { path = "../../kernel/db" }
 mydia-events = { path = "../../kernel/events" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
 mydia-media = { path = "../../kernel/media" }
 mydia-subtitles = { path = "../subtitles" }
+md-5.workspace = true
 sea-orm.workspace = true
 serde.workspace = true
 sha2.workspace = true

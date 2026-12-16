@@ -79,6 +79,7 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = [
     "sqlx-postgres",
     "runtime-tokio-rustls",
 ] }
+md-5 = { version = "0.11", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = { version = "0.11", default-features = false }

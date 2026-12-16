@@ -142,7 +142,7 @@ Current.
 Finishes Phase 2:
 
 - `collectionItems` for smart collections and the smart-collection counts and posters (`collections`); `subtitleSearch`, `downloadSubtitle` and the provider types, config, jobs and integrations (`subtitles`); `trendingInLibrary` (`metadata`).
-- `ThumbnailGeneration` and the output cache's LRU sweep (jobs kernel); playback of files on S3 storage backends; on-the-fly codec probing of a never-analyzed file; media segment detection (`media_segments` is read only in Phase 2).
+- `ThumbnailGeneration` is ported (Elixir has no LRU sweep of the output cache, only an unread `last_accessed_at`, so none is ported); playback of files on S3 storage backends; on-the-fly codec probing of a never-analyzed file; media segment detection (`media_segments` is read only in Phase 2).
 
 Finishes Phase 1 pages:
 

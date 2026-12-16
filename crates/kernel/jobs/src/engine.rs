@@ -147,12 +147,15 @@ impl EngineBuilder {
             }
             cron.push((entry, expr));
         }
+        let mut worker_names: Vec<String> = workers.keys().cloned().collect();
+        worker_names.sort_unstable();
         Ok(Engine {
             inner: Arc::new(Inner {
                 jobs: self.jobs,
                 config: self.config,
                 events: self.events,
                 workers,
+                worker_names,
                 cron,
                 queues: self.queues,
                 node: self.node,
@@ -174,6 +177,8 @@ struct Inner {
     config: JobsConfig,
     events: Option<EventBus>,
     workers: HashMap<String, Arc<dyn Worker>>,
+    /// The registered worker names: the only rows a fetch claims.
+    worker_names: Vec<String>,
     cron: Vec<(CronEntry, CronExpr)>,
     queues: Vec<(String, usize)>,
     node: String,
@@ -393,13 +398,14 @@ async fn fetch(
 ) -> Result<Vec<Job>, JobsError> {
     let now = inner.jobs.now();
     let queue = queue.to_owned();
+    let workers = inner.worker_names.clone();
     let attempted_by = attempted_by.to_vec();
     Ok(inner
         .jobs
         .db()
         .write_txn(move |txn| {
             Box::pin(async move {
-                sql::fetch_available(txn, &queue, demand, now, &attempted_by)
+                sql::fetch_available(txn, &queue, &workers, demand, now, &attempted_by)
                     .await
                     .map_err(DbError::from)
             })
@@ -421,7 +427,6 @@ impl<T> Drop for AbortOnDrop<T> {
 enum Ran {
     Outcome(Outcome),
     Crashed(String),
-    Unknown,
     /// Cancelled while running: the row is already `cancelled`.
     Aborted,
 }
@@ -436,25 +441,26 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
         attempt: job.attempt,
     });
     let started = Instant::now();
-    let worker = inner.workers.get(&job.worker).cloned();
-    let ran = match &worker {
-        None => Ran::Unknown,
-        Some(worker) => {
-            let (w, j) = (worker.clone(), job.clone());
-            let mut handle = AbortOnDrop(tokio::spawn(async move { w.perform(&j).await }));
-            inner.jobs.shared.track(job.id, handle.0.abort_handle());
-            let result = (&mut handle.0).await;
-            inner.jobs.shared.untrack(job.id);
-            match result {
-                Ok(outcome) => Ran::Outcome(outcome),
-                Err(err) if err.is_panic() => Ran::Crashed(panic_message(&*err.into_panic())),
-                Err(_) => Ran::Aborted,
-            }
+    // The fetch claims only rows of registered workers.
+    let Some(worker) = inner.workers.get(&job.worker).cloned() else {
+        tracing::error!(job_id = job.id, worker = %job.worker, "fetched a job of an unregistered worker");
+        return None;
+    };
+    let ran = {
+        let (w, j) = (worker.clone(), job.clone());
+        let mut handle = AbortOnDrop(tokio::spawn(async move { w.perform(&j).await }));
+        inner.jobs.shared.track(job.id, handle.0.abort_handle());
+        let result = (&mut handle.0).await;
+        inner.jobs.shared.untrack(job.id);
+        match result {
+            Ok(outcome) => Ran::Outcome(outcome),
+            Err(err) if err.is_panic() => Ran::Crashed(panic_message(&*err.into_panic())),
+            Err(_) => Ran::Aborted,
         }
     };
     let now = inner.jobs.now();
     let backend = inner.jobs.db().backend();
-    let (ack, error) = decide(&job, worker.as_deref(), ran, backend, now)?;
+    let (ack, error) = decide(&job, &*worker, ran, backend, now)?;
     if let Some(text) = &error {
         tracing::error!(
             job_id = job.id,
@@ -492,7 +498,7 @@ async fn execute(inner: &Arc<Inner>, job: Job) -> Option<JobState> {
 /// the job was cancelled while running (its row is already updated).
 fn decide(
     job: &Job,
-    worker: Option<&dyn Worker>,
+    worker: &dyn Worker,
     ran: Ran,
     backend: Backend,
     now: DateTime<Utc>,
@@ -539,15 +545,6 @@ fn decide(
                 Some(text),
             )
         }
-        Ran::Unknown => {
-            let text = format!("** (RuntimeError) unknown worker: {}", job.worker);
-            (
-                Ack::Discard {
-                    errors: with_error(&text),
-                },
-                Some(text),
-            )
-        }
         Ran::Outcome(Outcome::Error(reason)) => {
             let text = perform_error("error", &reason);
             failure(job, worker, &with_error(&text), now, text)
@@ -563,7 +560,7 @@ fn decide(
 /// was the last attempt.
 fn failure(
     job: &Job,
-    worker: Option<&dyn Worker>,
+    worker: &dyn Worker,
     errors: &[Value],
     now: DateTime<Utc>,
     text: String,
@@ -576,10 +573,7 @@ fn failure(
             Some(text),
         );
     }
-    let backoff = worker.map_or_else(
-        || crate::default_backoff(job.attempt, job.max_attempts),
-        |w| w.backoff(job),
-    );
+    let backoff = worker.backoff(job);
     let at = now + TimeDelta::seconds(i64::try_from(backoff).unwrap_or(i64::MAX / 4));
     (
         Ack::Retry {

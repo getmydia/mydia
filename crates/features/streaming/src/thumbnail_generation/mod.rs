@@ -1,0 +1,358 @@
+//! `Mydia.Jobs.ThumbnailGeneration`: covers, trickplay sprite sheets with
+//! their `WebVTT` cue files, and hover previews for media files, written to
+//! the generated-media store and recorded on the file row
+//! (`cover_blob`, `sprite_blob`, `vtt_blob`, `preview_blob`, `generated_at`)
+//! through the library's service API. The thumbnail routes serve the sprite
+//! and cue files.
+//!
+//! Nothing in Elixir enqueues it but its own `enqueue_*` functions (called
+//! from tests only); the same helpers are here. Elixir's `PubSub` progress
+//! broadcasts (`thumbnail_generation` topic) have no subscriber and are not
+//! ported, nor is `cancel_all/0` (no caller).
+
+// SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): no `thumbnail_generation`
+// progress broadcasts and no `cancel_all/0`; Elixir has neither subscriber nor
+// caller. A full port publishes the progress events and adds `cancel_all` (an
+// `oban_jobs` update to `cancelled`) once something consumes them.
+
+pub mod cover;
+pub mod preview;
+pub mod sprite;
+pub mod store;
+pub mod tools;
+
+use std::path::PathBuf;
+
+use mydia_http::AppState;
+use mydia_jobs::{Inserted, Job, Jobs, JobsError, Outcome, Worker, WorkerDef};
+use mydia_library::{GeneratedMediaUpdate, Library, LibraryError};
+use mydia_media::Tools;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use self::store::Store;
+use self::tools::GenError;
+
+/// `use Oban.Worker, queue: :media, max_attempts: 5, priority: 2`.
+pub const THUMBNAIL_GENERATION: WorkerDef = WorkerDef::new("Mydia.Jobs.ThumbnailGeneration")
+    .queue("media")
+    .max_attempts(5)
+    .priority(2);
+
+/// Seconds before retry `n` (`@backoff_schedule`, last value repeated).
+const BACKOFF: [u64; 5] = [30, 120, 300, 900, 1800];
+
+/// What to generate besides the cover.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Extras {
+    pub sprites: bool,
+    pub previews: bool,
+}
+
+/// Enqueues one file (`enqueue_file/2`).
+pub async fn enqueue_file(jobs: &Jobs, file: Uuid, extras: Extras) -> Result<Inserted, JobsError> {
+    jobs.insert(THUMBNAIL_GENERATION.new_job(json!({
+        "mode": "single",
+        "media_file_id": file.to_string(),
+        "include_sprites": extras.sprites,
+        "include_previews": extras.previews,
+    })))
+    .await
+}
+
+/// Enqueues a batch of files (`enqueue_batch/2`).
+pub async fn enqueue_batch(
+    jobs: &Jobs,
+    files: &[Uuid],
+    extras: Extras,
+) -> Result<Inserted, JobsError> {
+    let ids: Vec<String> = files.iter().map(Uuid::to_string).collect();
+    jobs.insert(THUMBNAIL_GENERATION.new_job(json!({
+        "mode": "batch",
+        "media_file_ids": ids,
+        "include_sprites": extras.sprites,
+        "include_previews": extras.previews,
+    })))
+    .await
+}
+
+/// Enqueues every non-extra file of a library, only those without a cover
+/// unless `regenerate` (`enqueue_library/2`).
+pub async fn enqueue_library(
+    jobs: &Jobs,
+    library_path: Uuid,
+    extras: Extras,
+    regenerate: bool,
+) -> Result<Inserted, JobsError> {
+    jobs.insert(THUMBNAIL_GENERATION.new_job(json!({
+        "mode": "library",
+        "library_path_id": library_path.to_string(),
+        "include_sprites": extras.sprites,
+        "include_previews": extras.previews,
+        "regenerate": regenerate,
+    })))
+    .await
+}
+
+/// Enqueues every non-extra file without a cover, of libraries of
+/// `library_type` when given (`enqueue_missing/1`).
+pub async fn enqueue_missing(
+    jobs: &Jobs,
+    extras: Extras,
+    library_type: Option<&str>,
+) -> Result<Inserted, JobsError> {
+    let mut args = json!({
+        "mode": "missing",
+        "include_sprites": extras.sprites,
+        "include_previews": extras.previews,
+    });
+    if let (Some(t), Some(map)) = (library_type, args.as_object_mut()) {
+        map.insert("library_type".to_owned(), Value::from(t));
+    }
+    jobs.insert(THUMBNAIL_GENERATION.new_job(args)).await
+}
+
+/// The parsed job arguments (`ThumbnailGeneration.Args.parse/1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Mode {
+    Single(String),
+    Batch(Vec<String>),
+    Library {
+        library_path: String,
+        regenerate: bool,
+    },
+    Missing {
+        library_type: Option<String>,
+    },
+}
+
+fn parse(args: &Value) -> Option<(Mode, Extras)> {
+    let flag = |key: &str| args.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::to_owned);
+    let extras = Extras {
+        sprites: flag("include_sprites"),
+        previews: flag("include_previews"),
+    };
+    let mode = match args.get("mode").and_then(Value::as_str)? {
+        "single" => Mode::Single(text("media_file_id")?),
+        "batch" => Mode::Batch(
+            args.get("media_file_ids")?
+                .as_array()?
+                .iter()
+                .map(|v| v.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        "library" => Mode::Library {
+            library_path: text("library_path_id")?,
+            regenerate: flag("regenerate"),
+        },
+        "missing" => Mode::Missing {
+            library_type: text("library_type"),
+        },
+        _ => return None,
+    };
+    Some((mode, extras))
+}
+
+/// The worker. Built from the finished `AppState`; the library service and
+/// the ffmpeg tools are resolved per job.
+pub struct ThumbnailGeneration {
+    state: AppState,
+}
+
+impl ThumbnailGeneration {
+    pub fn new(state: AppState) -> Self {
+        ThumbnailGeneration { state }
+    }
+}
+
+#[mydia_jobs::async_trait]
+impl Worker for ThumbnailGeneration {
+    fn def(&self) -> &WorkerDef {
+        &THUMBNAIL_GENERATION
+    }
+
+    async fn perform(&self, job: &Job) -> Outcome {
+        // Elixir has no clause for other arguments: the attempt crashes.
+        // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): failures are recorded
+        // as `{:error, "<text>"}` (`"file_not_found"`, this message), where
+        // Elixir records inspected terms (`{:error, :file_not_found}`, a
+        // FunctionClauseError). A full port needs the jobs kernel to record a
+        // raw Elixir term as the reason.
+        let Some((mode, extras)) = parse(&job.args) else {
+            return Outcome::Error(format!("no function clause matching args {}", job.args));
+        };
+        let generator = Generator {
+            library: Library::from_state(&self.state),
+            tools: Tools::from_env().ok(),
+            extras,
+        };
+        match mode {
+            Mode::Single(id) => match generator.file(&id).await {
+                Ok(()) => Outcome::Ok,
+                Err(err) => Outcome::Error(err.to_string()),
+            },
+            Mode::Batch(ids) => {
+                generator.files(&ids).await;
+                Outcome::Ok
+            }
+            Mode::Library {
+                library_path,
+                regenerate,
+            } => {
+                let Ok(library_path) = Uuid::parse_str(&library_path) else {
+                    // Ecto's cast of the id raises in Elixir.
+                    return Outcome::Error(format!("invalid library_path_id {library_path:?}"));
+                };
+                match generator
+                    .library
+                    .generation_files_in_library(library_path, regenerate)
+                    .await
+                {
+                    Ok(ids) => {
+                        let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
+                        generator.files(&ids).await;
+                        Outcome::Ok
+                    }
+                    Err(err) => Outcome::Error(err.to_string()),
+                }
+            }
+            Mode::Missing { library_type } => {
+                match generator
+                    .library
+                    .generation_files_missing_cover(library_type.as_deref())
+                    .await
+                {
+                    Ok(ids) => {
+                        let ids: Vec<String> = ids.iter().map(Uuid::to_string).collect();
+                        generator.files(&ids).await;
+                        Outcome::Ok
+                    }
+                    Err(err) => Outcome::Error(err.to_string()),
+                }
+            }
+        }
+    }
+
+    fn backoff(&self, job: &Job) -> u64 {
+        let index = usize::try_from(job.attempt.saturating_sub(1))
+            .unwrap_or(0)
+            .min(BACKOFF.len() - 1);
+        BACKOFF[index]
+    }
+}
+
+struct Generator {
+    library: Library,
+    tools: Option<Tools>,
+    extras: Extras,
+}
+
+impl Generator {
+    /// Generates for each file in turn; a failure is logged and the next
+    /// file runs (`process_batch/2`, `process_in_batches/2`).
+    async fn files(&self, ids: &[String]) {
+        for id in ids {
+            if let Err(err) = self.file(id).await {
+                tracing::warn!("Failed to generate thumbnail for {id}: {err}");
+            }
+        }
+    }
+
+    /// `generate_for_file/2`: the cover (a failure fails the file), then the
+    /// sprite sheet and preview when asked (a failure is logged and the file
+    /// keeps its cover), then the row update.
+    async fn file(&self, id: &str) -> Result<(), GenError> {
+        let id = Uuid::parse_str(id).map_err(|_| GenError::FileNotFound)?;
+        let file = self
+            .library
+            .generation_file(id)
+            .await
+            .map_err(library_error)?
+            .ok_or(GenError::FileNotFound)?;
+        let Some(tools) = &self.tools else {
+            return Err(GenError::FfmpegNotFound);
+        };
+        let input = input_path(&file)?;
+        let store = Store::new(self.library.generated_base());
+        let mut update = GeneratedMediaUpdate {
+            cover_blob: cover::generate(tools, &store, &input).await?,
+            ..GeneratedMediaUpdate::default()
+        };
+        if self.extras.sprites {
+            match sprite::generate(tools, &store, &input).await {
+                Ok(s) => update.sprite = Some((s.sprite_checksum, s.vtt_checksum)),
+                Err(err) => tracing::warn!("Failed to generate sprites for {id}: {err}"),
+            }
+        }
+        if self.extras.previews {
+            match preview::generate(tools, &store, &input).await {
+                Ok(checksum) => update.preview_blob = Some(checksum),
+                Err(err) => tracing::warn!("Failed to generate preview for {id}: {err}"),
+            }
+        }
+        self.library
+            .record_generated_media(id, &update)
+            .await
+            .map_err(library_error)
+    }
+}
+
+/// `Mydia.Storage.media_input/1` for a local file: its path when it exists.
+fn input_path(file: &mydia_library::PlayableFile) -> Result<PathBuf, GenError> {
+    if file
+        .library_root
+        .as_deref()
+        .is_some_and(|root| root.starts_with("s3://"))
+    {
+        // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): a file on an S3
+        // storage backend fails; Elixir hands ffmpeg a presigned URL
+        // (`Mydia.Storage.media_input/1`). Needs the storage backends.
+        return Err(GenError::RemoteStorage);
+    }
+    let path = file.local_path.clone().ok_or(GenError::NoLocation)?;
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(GenError::FileNotFound)
+    }
+}
+
+fn library_error(err: LibraryError) -> GenError {
+    match err {
+        LibraryError::NotFound => GenError::FileNotFound,
+        other => GenError::Library(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_each_mode() {
+        let (mode, extras) = parse(&json!({"mode": "single", "media_file_id": "a"}))
+            .unwrap_or((Mode::Missing { library_type: None }, Extras::default()));
+        assert_eq!(mode, Mode::Single("a".to_owned()));
+        assert_eq!(extras, Extras::default());
+        let (mode, extras) = parse(&json!({
+            "mode": "library", "library_path_id": "l", "regenerate": true,
+            "include_sprites": true,
+        }))
+        .unwrap_or((Mode::Missing { library_type: None }, Extras::default()));
+        assert_eq!(
+            mode,
+            Mode::Library {
+                library_path: "l".to_owned(),
+                regenerate: true
+            }
+        );
+        assert!(extras.sprites && !extras.previews);
+        assert!(parse(&json!({"mode": "single"})).is_none());
+        assert!(parse(&json!({"mode": "other"})).is_none());
+        assert_eq!(
+            parse(&json!({"mode": "batch", "media_file_ids": ["x", "y"]})).map(|m| m.0),
+            Some(Mode::Batch(vec!["x".to_owned(), "y".to_owned()]))
+        );
+    }
+}

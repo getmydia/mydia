@@ -36,7 +36,7 @@ pub use items::poster_url;
 pub use library_status::LibraryStatus;
 pub use service::{GeneratedMediaBase, Library, LibraryError};
 pub use trending::TrendingError;
-pub use trickplay::{FileTitle, Trickplay};
+pub use trickplay::{FileTitle, GeneratedMediaUpdate, Trickplay};
 
 use axum::Router;
 use mydia_config::SettingDef;
