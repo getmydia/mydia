@@ -46,6 +46,10 @@ pub struct RequestFile {
 }
 
 /// One `[[request]]`.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent TOML switch of the request file"
+)]
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -84,6 +88,20 @@ pub struct Request {
     /// Compare status (and `compare_headers`) only, not the body.
     #[serde(default)]
     pub ignore_body: bool,
+    /// Response headers left out of this request's comparison, though the
+    /// file's `compare_headers` names them (a value that embeds a server
+    /// clock, say).
+    #[serde(default)]
+    pub ignore_headers: Vec<String>,
+    /// Compare a text body as its sorted lines (an order neither side
+    /// promises, such as Prometheus series within a family).
+    #[serde(default)]
+    pub sort_lines: bool,
+    /// Variables (`--var`s or earlier captures) whose value, wherever it
+    /// appears in a string of this side's answer, is replaced by `{name}`
+    /// before comparing: a per-side random value echoed back.
+    #[serde(default)]
+    pub unfill: Vec<String>,
     /// Paths removed from both bodies before comparing.
     #[serde(default)]
     pub ignore: Vec<String>,
@@ -144,6 +162,14 @@ impl RequestFile {
             }
             for p in r.ignore.iter().chain(r.sort_arrays_by.keys()) {
                 parse_path(p).with_context(|| format!("request {:?}", r.name))?;
+            }
+            if r.sort_lines && r.ignore_body {
+                bail!("request {:?} sorts the lines of a body it ignores", r.name);
+            }
+            for name in &r.unfill {
+                if !is_var_name(name) {
+                    bail!("request {:?}: bad unfill name {name:?}", r.name);
+                }
             }
             for (name, at) in &r.capture {
                 if !is_var_name(name) {
@@ -288,6 +314,12 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
                     .with_context(ctx)?;
                 vars.insert(name.clone(), value);
             }
+            let mut exchange = exchange;
+            for name in &r.unfill {
+                if let Some(value) = vars.get(name).filter(|v| !v.is_empty()) {
+                    unfill(&mut exchange.body, value, &format!("{{{name}}}"));
+                }
+            }
             if path.is_empty() {
                 // The left side's path, as filled with its own captures.
                 path = prepared.path;
@@ -350,6 +382,15 @@ fn check_requests(
             None => None,
         };
         prepare(cfg, r, &known, &mut used, raw.as_deref()).with_context(ctx)?;
+        for name in &r.unfill {
+            if !known.contains_key(name) {
+                bail!(
+                    "request {:?} unfills {{{name}}}, which has no value yet",
+                    r.name
+                );
+            }
+            used.insert(name.clone());
+        }
         if let Some(name) = &r.sign
             && !keys.contains_key(name)
         {
@@ -640,6 +681,16 @@ async fn send(
     ))
 }
 
+/// Replaces `value` by `with` in every string of `body`.
+fn unfill(body: &mut Value, value: &str, with: &str) {
+    match body {
+        Value::String(s) if s.contains(value) => *s = s.replace(value, with),
+        Value::Array(items) => items.iter_mut().for_each(|i| unfill(i, value, with)),
+        Value::Object(m) => m.values_mut().for_each(|v| unfill(v, value, with)),
+        _ => {}
+    }
+}
+
 /// A body as compared: its JSON, else its text, else (not UTF-8) its length
 /// and digest.
 fn body_value(bytes: &[u8]) -> Value {
@@ -697,9 +748,19 @@ fn compare(
     right: &Exchange,
 ) -> Result<(Option<String>, Vec<String>)> {
     let render = |e: &Exchange| -> Result<(String, Vec<usize>)> {
-        let (body, removed) = normalize_counting(e.body.clone(), &r.ignore, &r.sort_arrays_by)?;
+        let (mut body, removed) = normalize_counting(e.body.clone(), &r.ignore, &r.sort_arrays_by)?;
+        if r.sort_lines
+            && let Value::String(s) = &body
+        {
+            let mut lines: Vec<&str> = s.lines().collect();
+            lines.sort_unstable();
+            body = Value::String(lines.join("\n"));
+        }
         let mut text = format!("status: {}\n", e.status);
         for (k, v) in &e.headers {
+            if r.ignore_headers.iter().any(|h| h.eq_ignore_ascii_case(k)) {
+                continue;
+            }
             writeln!(text, "header {k}: {v}")?;
         }
         if !r.ignore_body {

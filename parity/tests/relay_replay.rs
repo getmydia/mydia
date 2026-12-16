@@ -581,3 +581,177 @@ fn replay_patch_covers_every_upstream_override() {
         );
     }
 }
+
+/// R37: a request's own `headers` override the defaults of the same name
+/// and keep the others (the API key, the content type).
+#[tokio::test]
+async fn request_headers_merge_over_the_defaults() {
+    async fn headers_echo(headers: HeaderMap) -> impl IntoResponse {
+        let header = |n: &str| {
+            let all: Vec<&str> = headers
+                .get_all(n)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .collect();
+            json!(all)
+        };
+        axum::Json(json!({
+            "accept": header("accept"),
+            "x-api-key": header("x-api-key"),
+            "content-type": header("content-type"),
+            "x-extra": header("x-extra"),
+        }))
+    }
+    let side = || serve(Router::new().fallback(headers_echo));
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = replay_config(side().await, side().await, dir.path());
+    cfg.api_key = Some("key".to_owned());
+    let outcomes = replay(
+        &cfg,
+        r#"
+[[request]]
+name = "merged"
+method = "POST"
+path = "/x"
+body = { a = 1 }
+headers = { accept = "text/html", X-Extra = "1" }
+
+[[request]]
+name = "defaults"
+method = "GET"
+path = "/x"
+"#,
+    )
+    .await;
+    assert!(outcomes.iter().all(Outcome::matched), "{outcomes:#?}");
+    let merged = &outcomes[0].left.body;
+    assert_eq!(merged["accept"], json!(["text/html"]));
+    assert_eq!(merged["x-api-key"], json!(["key"]));
+    assert_eq!(merged["content-type"], json!(["application/json"]));
+    assert_eq!(merged["x-extra"], json!(["1"]));
+    let defaults = &outcomes[1].right.body;
+    assert_eq!(defaults["accept"], json!(["application/json"]));
+    assert_eq!(defaults["x-api-key"], json!(["key"]));
+}
+
+/// The request files in `parity/replay` all parse.
+#[test]
+fn every_replay_file_parses() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/replay");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "toml") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            RequestFile::parse(&text).unwrap_or_else(|e| panic!("{}: {e:#}", path.display()));
+            seen += 1;
+        }
+    }
+    assert!(seen >= 3, "{seen} request files");
+}
+
+/// `unfill` puts a side's captured value back as its placeholder,
+/// `sort_lines` compares a text body as sorted lines, and `ignore_headers`
+/// leaves a compared header out of one request.
+#[tokio::test]
+async fn unfill_sort_lines_and_ignore_headers() {
+    let side = |code: &'static str, lines: &'static str, etag: &'static str| {
+        Router::new()
+            .route(
+                "/report",
+                axum::routing::post(move || async move { axum::Json(json!({"code": code})) }),
+            )
+            .route(
+                "/raw",
+                axum::routing::get(move || async move {
+                    ([("etag", etag)], format!("# report {code}\nb\na\n{lines}"))
+                }),
+            )
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = replay_config(
+        serve(side("LOG-AAAAAA", "z\ny", "\"1\"")).await,
+        serve(side("LOG-BBBBBB", "y\nz", "\"2\"")).await,
+        dir.path(),
+    );
+    let toml = |extra: &str| {
+        format!(
+            r#"
+auth = false
+compare_headers = ["etag"]
+
+[[request]]
+name = "report"
+method = "POST"
+path = "/report"
+ignore = ["$.code"]
+capture = {{ code = "$.code" }}
+
+[[request]]
+name = "raw"
+method = "GET"
+path = "/raw?code={{code}}"
+{extra}
+"#
+        )
+    };
+    let plain = replay(&cfg, &toml("")).await;
+    assert!(!plain[1].matched());
+    let normalised = replay(
+        &cfg,
+        &toml("unfill = [\"code\"]\nsort_lines = true\nignore_headers = [\"etag\"]"),
+    )
+    .await;
+    assert!(normalised.iter().all(Outcome::matched), "{normalised:#?}");
+    // A variable that has no value yet cannot be unfilled.
+    assert!(
+        run(
+            &cfg,
+            &RequestFile::parse(
+                "auth = false\n[[request]]\nname = \"x\"\nmethod = \"GET\"\npath = \"/raw\"\nunfill = [\"nope\"]\n"
+            )
+            .unwrap()
+        )
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn relay_state_excludes_rows_with_a_reason() {
+    let (left, right) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let table = "CREATE TABLE error_tracker_errors (id INTEGER PRIMARY KEY, kind TEXT)";
+    sqlite(
+        &left.path().join("relay.db"),
+        &[
+            table,
+            "INSERT INTO error_tracker_errors VALUES (1, 'RuntimeError')",
+            "INSERT INTO error_tracker_errors VALUES (2, 'Elixir.Plug.Parsers.UnsupportedMediaTypeError')",
+        ],
+    )
+    .await;
+    sqlite(
+        &right.path().join("relay.db"),
+        &[
+            table,
+            "INSERT INTO error_tracker_errors VALUES (1, 'RuntimeError')",
+        ],
+    )
+    .await;
+    let rule = |reason: &str| {
+        format!(
+            "[table.error_tracker_errors]\nexclude_rows = [{{ column = \"kind\", pattern = '^Elixir\\.', reason = \"{reason}\" }}]\n"
+        )
+    };
+    let none = StateConfig::parse("").unwrap();
+    let report = compare(left.path(), right.path(), &none, None)
+        .await
+        .unwrap();
+    assert_eq!(report.differences().len(), 1, "{report:#?}");
+    let cfg = StateConfig::parse(&rule("R29")).unwrap();
+    let report = compare(left.path(), right.path(), &cfg, None)
+        .await
+        .unwrap();
+    assert!(report.differences().is_empty(), "{report:#?}");
+    assert!(StateConfig::parse(&rule(" ")).is_err());
+}

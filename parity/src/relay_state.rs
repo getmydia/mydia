@@ -74,6 +74,19 @@ pub struct TableRule {
     /// reason.
     #[serde(default)]
     pub json_ignore: BTreeMap<String, BTreeMap<String, String>>,
+    /// Rows left out of the comparison: those whose `column` (as text)
+    /// matches `pattern`, each with its reason.
+    #[serde(default)]
+    pub exclude_rows: Vec<ExcludeRows>,
+}
+
+/// One [`TableRule::exclude_rows`] entry.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExcludeRows {
+    pub column: String,
+    pub pattern: String,
+    pub reason: String,
 }
 
 impl StateConfig {
@@ -91,6 +104,13 @@ impl StateConfig {
             for (col, reason) in &rule.ignore {
                 if reason.trim().is_empty() {
                     bail!("table {table}: ignore {col} has no reason");
+                }
+            }
+            for ex in &rule.exclude_rows {
+                Regex::new(&ex.pattern)
+                    .with_context(|| format!("table {table}: exclude_rows {:?}", ex.pattern))?;
+                if ex.reason.trim().is_empty() {
+                    bail!("table {table}: exclude_rows on {} has no reason", ex.column);
                 }
             }
             for (col, paths) in &rule.json_ignore {
@@ -285,7 +305,12 @@ async fn compare_tables(
             continue;
         }
         let (lc, rc) = (columns(&ldb, table).await?, columns(&rdb, table).await?);
-        for col in rule.ignore.keys().chain(rule.json_ignore.keys()) {
+        for col in rule
+            .ignore
+            .keys()
+            .chain(rule.json_ignore.keys())
+            .chain(rule.exclude_rows.iter().map(|e| &e.column))
+        {
             if !lc.contains(col) && !rc.contains(col) {
                 bail!("state config: table {table} has no column {col}");
             }
@@ -330,10 +355,34 @@ async fn rows(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let sql = format!("SELECT {select} FROM {}", quote_ident(table));
-    let raw = strings(db, &sql, kept.len() * 2).await?;
+    let row_filters = rule
+        .exclude_rows
+        .iter()
+        .map(|e| Ok((Regex::new(&e.pattern)?, quote_ident(&e.column))))
+        .collect::<Result<Vec<_>>>()?;
+    let width = kept.len() * 2;
+    let mut columns: Vec<String> = if kept.is_empty() && !row_filters.is_empty() {
+        Vec::new()
+    } else {
+        vec![select]
+    };
+    columns.extend(
+        row_filters
+            .iter()
+            .map(|(_, col)| format!("CAST({col} AS TEXT)")),
+    );
+    let sql = format!("SELECT {} FROM {}", columns.join(", "), quote_ident(table));
+    let raw = strings(db, &sql, width + row_filters.len()).await?;
     let mut out = Vec::with_capacity(raw.len());
     for row in raw {
+        let excluded = row_filters.iter().enumerate().any(|(i, (re, _))| {
+            row[width + i]
+                .as_deref()
+                .is_some_and(|text| re.is_match(text))
+        });
+        if excluded {
+            continue;
+        }
         let mut obj = Map::new();
         for (i, col) in kept.iter().enumerate() {
             let kind = row[2 * i].as_deref().unwrap_or("null");
