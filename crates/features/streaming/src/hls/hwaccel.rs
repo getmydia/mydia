@@ -236,11 +236,19 @@ pub struct ProbeConfig {
 }
 
 impl ProbeConfig {
-    /// `streaming.hwaccel` and `streaming.hwaccel_device`.
+    /// `streaming.hwaccel` and `streaming.hwaccel_device`. The mode is read
+    /// trimmed and case-insensitively, as `Loader.parse_hwaccel/1` does
+    /// (`HWACCEL=OFF` is off); anything else is `auto`.
     pub fn from_config(config: &Config) -> Self {
-        let mode = match config.typed(&settings::HWACCEL) {
-            Some(Value::String(s)) if s == "off" => Mode::Off,
-            Some(Value::String(s)) if s == "vaapi" => Mode::Vaapi,
+        let raw = config.resolve_def(&settings::HWACCEL).value;
+        let mode = match raw
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("off") => Mode::Off,
+            Some("vaapi") => Mode::Vaapi,
             _ => Mode::Auto,
         };
         let device = match config.typed(&settings::HWACCEL_DEVICE) {

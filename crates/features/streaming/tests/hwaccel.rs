@@ -279,3 +279,29 @@ fn vainfo_and_filter_listings_parse() {
     assert!(filters.zscale && filters.tonemap && filters.libplacebo && filters.tonemap_vaapi);
     assert_eq!(parse_filters("zscale\n"), Filters::default());
 }
+
+/// `Loader.parse_hwaccel/1` trims and downcases `HWACCEL`.
+#[tokio::test]
+async fn hwaccel_env_is_case_insensitive() {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use mydia_config::{LoadOptions, load};
+    use mydia_db::harness::TestDb;
+
+    let db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+    for (raw, mode) in [
+        ("OFF", Mode::Off),
+        (" Vaapi ", Mode::Vaapi),
+        ("off", Mode::Off),
+        ("AUTO", Mode::Auto),
+        ("bogus", Mode::Auto),
+    ] {
+        let opts = LoadOptions {
+            config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+            env: HashMap::from([("HWACCEL".to_owned(), raw.to_owned())]),
+        };
+        let config = load(&opts, db.db()).await.unwrap();
+        assert_eq!(ProbeConfig::from_config(&config).mode, mode, "{raw:?}");
+    }
+}
