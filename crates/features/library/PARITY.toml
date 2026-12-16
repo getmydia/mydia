@@ -2634,7 +2634,7 @@ evidence = [
     "mydia-library::listing::filters_by_type_and_monitored",
     "mydia-library::listing::restricted_user_counts_match_listing",
 ]
-notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Later phases: exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
+notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/movies/:id"
@@ -2651,13 +2651,23 @@ status = "todo"
 
 [[entry]]
 id = "page:/sections/:id"
-status = "todo"
-notes = "Phase 3 (collections): sections are pinned smart collections in the collections table."
+status = "verified"
+evidence = [
+    "collections.spec.ts::add_section_from_presets_and_see_it_in_sidebar",
+    "collections.spec.ts::pin_smart_collection_as_section",
+    "mydia-server::collections_api::exclusive_sections_hide_items_from_the_library",
+    "mydia-collections::sections::an_exclusive_category_section_drops_its_categories_from_movies_and_tv",
+]
+notes = "Served by the collections slice (`/api/v1/collections/sections/{id}`) over the library listing. Deviation: an unknown or manual section shows \"That section is no longer available.\" in place instead of redirecting home with that flash."
 
 [[entry]]
 id = "page:/sections/new"
-status = "todo"
-notes = "Phase 3 (collections): sections are pinned smart collections in the collections table."
+status = "verified"
+evidence = [
+    "collections.spec.ts::add_section_from_presets_and_see_it_in_sidebar",
+    "mydia-collections::sections::adding_a_section_preset_pins_it_once",
+]
+notes = "Served by the collections slice."
 
 [[entry]]
 id = "page:/tv"
@@ -2667,7 +2677,7 @@ evidence = [
     "mydia-library::listing::series_status_counts_monitored_episodes_only_when_any",
     "mydia-library::listing::episode_restriction_follows_the_show",
 ]
-notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Later phases: exclusion of exclusive sections, re-scan, add, import, the anime nudge and the delete, move and add-to-collection batch actions (Phase 3); batch auto search (Phase 4)."
+notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/tv/:id"

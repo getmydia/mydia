@@ -184,15 +184,32 @@ notes = "Waits for the jobs kernel. `SmartSpace.run/1` (trash files, unmonitor e
 
 [[entry]]
 id = "page:/admin/smart-space"
-status = "todo"
+status = "verified"
+evidence = [
+    "collections.spec.ts::admin_smart_space_page_loads",
+    "mydia-server::collections_api::smart_space_lists_upcoming_and_manages_keeps",
+]
+notes = "Several Smart Space msgids are not in the imported locales yet (English until the next i18n import). The Smart Space card of a TV show page (`/api/v1/collections/smart-space/shows/{id}`) has its API but no SPA card yet."
 
 [[entry]]
 id = "page:/collections"
-status = "todo"
+status = "ported"
+evidence = [
+    "collections.spec.ts::create_manual_collection_and_add_items",
+    "collections.spec.ts::create_smart_collection_with_rules_editor",
+    "mydia-server::collections_api::collections_api_crud_items_and_preview",
+]
+notes = "Missing: Play All (needs the queue player). Deviations: create errors show behind the dialog; the rules editor's field list uses Elixir's hardcoded groups."
 
 [[entry]]
 id = "page:/collections/:id"
-status = "todo"
+status = "ported"
+evidence = [
+    "collections.spec.ts::create_manual_collection_and_add_items",
+    "collections.spec.ts::pin_smart_collection_as_section",
+    "mydia-server::collections_api::collections_api_crud_items_and_preview",
+]
+notes = "Missing: Play All (needs the queue player). Added: move up/down reorder buttons (Elixir has no reorder control; their labels are not Elixir msgids). The Add Items dialog marks members from the first 500 items only."
 
 [[entry]]
 id = "table:collection_items"
