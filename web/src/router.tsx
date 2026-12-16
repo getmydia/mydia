@@ -14,6 +14,7 @@ import { accountsAuthedRoutes, accountsRoutes } from "./features/accounts/routes
 import { collectionsRoutes } from "./features/collections/routes";
 import { importListsRoutes } from "./features/import_lists/routes";
 import { libraryRoutes } from "./features/library/routes";
+import { mediaServersRoutes } from "./features/media_servers/routes";
 import { metadataRoutes } from "./features/metadata/routes";
 import { qualityRoutes } from "./features/quality/routes";
 import { remoteAccessRoutes } from "./features/remote_access/routes";
@@ -51,6 +52,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       ...collectionsRoutes(authed),
       ...importListsRoutes(authed),
       ...libraryRoutes(authed),
+      ...mediaServersRoutes(authed),
       ...metadataRoutes(authed),
       ...qualityRoutes(authed),
       ...remoteAccessRoutes(authed),
