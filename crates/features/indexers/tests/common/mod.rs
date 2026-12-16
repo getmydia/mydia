@@ -1,0 +1,195 @@
+#![allow(
+    dead_code,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::too_many_lines,
+    reason = "test helpers: setup failures must fail the test"
+)]
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::{Request, StatusCode};
+use axum::response::Response;
+use chrono::{TimeZone as _, Utc};
+use mydia_config::{ConfigHandle, LoadOptions, load};
+use mydia_core::clock::FixedClock;
+use mydia_db::harness::TestDb;
+
+pub struct Env {
+    pub db: TestDb,
+    pub config: ConfigHandle,
+    pub clock: Arc<FixedClock>,
+}
+
+pub async fn test_env(backend: mydia_db::Backend, env: &[(&str, &str)], yaml: &str) -> Env {
+    let db = TestDb::migrated(backend).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.yml");
+    std::fs::write(&file, yaml).unwrap();
+    let opts = LoadOptions {
+        config_file: file,
+        env: env
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect::<HashMap<_, _>>(),
+    };
+    let config = ConfigHandle::new(load(&opts, db.db()).await.unwrap(), opts);
+    let clock = Arc::new(FixedClock::new(
+        Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap(),
+    ));
+    Env { db, config, clock }
+}
+
+pub fn base_env() -> Vec<(&'static str, &'static str)> {
+    vec![]
+}
+
+#[derive(Debug, Clone)]
+pub struct RequestRecord {
+    pub method: String,
+    pub path: String,
+    pub query: HashMap<String, Vec<String>>,
+    pub headers: HashMap<String, String>,
+    pub body: String,
+}
+
+impl RequestRecord {
+    pub fn query_value(&self, key: &str) -> Option<&str> {
+        self.query
+            .get(key)
+            .and_then(|v| v.first())
+            .map(String::as_str)
+    }
+    pub fn path_and_query(&self) -> String {
+        let mut pairs: Vec<String> = Vec::new();
+        for (k, values) in &self.query {
+            for v in values {
+                pairs.push(format!("{k}={v}"));
+            }
+        }
+        if pairs.is_empty() {
+            self.path.clone()
+        } else {
+            format!("{}?{}", self.path, pairs.join("&"))
+        }
+    }
+}
+
+pub type FakeHandler =
+    Arc<dyn Fn(&RequestRecord) -> (u16, Vec<(String, String)>, Vec<u8>) + Send + Sync>;
+
+#[derive(Clone)]
+struct FakeState {
+    handler: FakeHandler,
+    requests: Arc<Mutex<Vec<RequestRecord>>>,
+}
+
+async fn fake_fallback(State(state): State<FakeState>, req: Request<Body>) -> Response {
+    let method = req.method().to_string();
+    let uri = req.uri().clone();
+    let path = uri.path().to_owned();
+    let mut query: HashMap<String, Vec<String>> = HashMap::new();
+    if let Some(raw) = uri.query() {
+        for (k, v) in url::form_urlencoded::parse(raw.as_bytes()) {
+            query
+                .entry(k.into_owned())
+                .or_default()
+                .push(v.into_owned());
+        }
+    }
+    let headers: HashMap<String, String> = req
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_owned())))
+        .collect();
+    let body = axum::body::to_bytes(req.into_body(), usize::MAX)
+        .await
+        .unwrap_or_default();
+    let record = RequestRecord {
+        method,
+        path,
+        query,
+        headers,
+        body: String::from_utf8_lossy(&body).into_owned(),
+    };
+    state.requests.lock().unwrap().push(record.clone());
+    let (status, headers, body) = (state.handler)(&record);
+    let mut builder = Response::builder().status(status);
+    for (name, value) in headers {
+        builder = builder.header(name, value);
+    }
+    builder
+        .body(Body::from(body))
+        .unwrap_or_else(|_| Response::new(Body::empty()))
+}
+
+pub struct FakeServer {
+    pub base: String,
+    pub requests: Arc<Mutex<Vec<RequestRecord>>>,
+    pub addr: SocketAddr,
+}
+
+impl FakeServer {
+    pub async fn start(handler: FakeHandler) -> Self {
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let state = FakeState {
+            handler,
+            requests: requests.clone(),
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = Router::new().fallback(fake_fallback).with_state(state);
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        Self {
+            base: format!("http://{addr}"),
+            requests,
+            addr,
+        }
+    }
+
+    pub fn handler<F>(f: F) -> FakeHandler
+    where
+        F: Fn(&RequestRecord) -> (u16, Vec<(String, String)>, Vec<u8>) + Send + Sync + 'static,
+    {
+        Arc::new(f)
+    }
+
+    pub fn text(status: u16, body: impl Into<String>) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        (status, vec![], body.into().into_bytes())
+    }
+
+    pub fn json(status: u16, body: &serde_json::Value) -> (u16, Vec<(String, String)>, Vec<u8>) {
+        (
+            status,
+            vec![("content-type".to_owned(), "application/json".to_owned())],
+            body.to_string().into_bytes(),
+        )
+    }
+
+    pub fn last_request(&self) -> RequestRecord {
+        self.requests.lock().unwrap().last().cloned().unwrap()
+    }
+}
+
+pub fn xml_response(status: u16, body: impl Into<String>) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    (
+        status,
+        vec![("content-type".to_owned(), "application/xml".to_owned())],
+        body.into().into_bytes(),
+    )
+}
+
+pub async fn with_status<F, T>(status: StatusCode, future: F) -> (StatusCode, T)
+where
+    F: Future<Output = T>,
+{
+    (status, future.await)
+}

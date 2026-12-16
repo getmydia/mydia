@@ -5,14 +5,41 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+mydia-config = { path = "../../kernel/config" }
+mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
+mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
+mydia-library = { path = "../library" }
+mydia-net = { path = "../../kernel/net" }
+mydia-quality = { path = "../quality" }
+regex.workspace = true
+roxmltree.workspace = true
+scraper.workspace = true
 sea-orm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "sync", "macros"] }
+ tracing.workspace = true
+unicode-normalization.workspace = true
+url.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
+axum = { workspace = true, features = ["tokio", "http1"] }
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "macros"] }
+tower = { workspace = true, features = ["util"] }
 uuid.workspace = true
 
 [lints]

@@ -6,171 +6,256 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "config:cardigann.engine"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered as a select (builtin/prowlarr), CARDIGANN_ENGINE, default builtin. SIMPLIFIED: the Prowlarr wasm guest engine is not built; selecting prowlarr is stored but searches always run the built-in engine."
 
 [[entry]]
 id = "config:flaresolverr.enabled"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered with FLARESOLVERR_ENABLED and default false. SIMPLIFIED: Cardigann search does not yet consult FlareSolverr for clearance (see integration:indexer:cardigann)."
 
 [[entry]]
 id = "config:flaresolverr.max_concurrent_requests"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered with FLARESOLVERR_MAX_CONCURRENT_REQUESTS and default 1; not yet enforced by a request semaphore."
 
 [[entry]]
 id = "config:flaresolverr.max_timeout"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered with FLARESOLVERR_MAX_TIMEOUT and default 120000; not yet consumed by Cardigann search."
 
 [[entry]]
 id = "config:flaresolverr.timeout"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered with FLARESOLVERR_TIMEOUT and default 60000; not yet consumed by Cardigann search."
 
 [[entry]]
 id = "config:flaresolverr.url"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered with FLARESOLVERR_URL; URL required when enabled is not enforced by SettingDef validation yet."
 
 [[entry]]
 id = "config:indexers.api_key"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::configs::runtime_env_indexers_and_tracker_rules_merge",
+]
+notes = "Stored encrypted-at-rest by the settings layer only elsewhere; here stored as the baseline TEXT column, masked as *** in API views, and inherited from `<ENV_NAME>_API_KEY` for env-named rows."
 
 [[entry]]
 id = "config:indexers.base_url"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::configs::indexer_configs_crud_and_validation",
+    "mydia-indexers::configs::runtime_env_indexers_and_tracker_rules_merge",
+]
+notes = "Scheme defaulted to http, trailing slash trimmed, URL validated; runtime env INDEXER_<N>_* declarations are read-only and DB rows win."
 
 [[entry]]
 id = "config:indexers.categories"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
 
 [[entry]]
 id = "config:indexers.connection_settings"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
+notes = "JSON object stored as text; Newznab api_path is validated and defaulted to /api; read timeout uses connection_settings.timeout."
 
 [[entry]]
 id = "config:indexers.enabled"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
 
 [[entry]]
 id = "config:indexers.indexer_ids"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
 
 [[entry]]
 id = "config:indexers.name"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
+notes = "Required and unique; duplicates return 409."
 
 [[entry]]
 id = "config:indexers.priority"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
 
 [[entry]]
 id = "config:indexers.rate_limit"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
 
 [[entry]]
 id = "config:indexers.timeout"
-status = "todo"
+status = "ported"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
+notes = "The baseline indexer_configs table has no timeout column and Elixir's runtime embed default (30000 ms) is not materialized on config records; adapter timeout is read from connection_settings.timeout (default 100000 ms for real adapters, 3/min rate limit for Cardigann). INDEXER_<N>_TIMEOUT is not parsed."
 
 [[entry]]
 id = "config:indexers.type"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::indexer_configs_crud_and_validation"]
+notes = "prowlarr, jackett, newznab, public; legacy nzbhydra2 is not normalized."
 
 [[entry]]
 id = "config:tracker_rules.grab_limit"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings"]
+notes = "Stored/validated/merged with runtime TRACKER_RULE_<N>_*; grab-limit enforcement needs grab counts from the downloads slice and is not applied yet."
 
 [[entry]]
 id = "config:tracker_rules.private"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings"]
+notes = "Overrides reported privacy in effective tracker terms."
 
 [[entry]]
 id = "config:tracker_rules.query_limit"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings",
+    "mydia-indexers::jobs::service_search_all_reads_indexer_and_records_stats",
+]
+notes = "Enforced per tracker key per rolling 24h; refused searches report rate_limited with source daily_cap."
 
 [[entry]]
 id = "config:tracker_rules.seed_ratio"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings"]
 
 [[entry]]
 id = "config:tracker_rules.seed_time"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings"]
+notes = "Stored in minutes and exposed as minimum_seed_time seconds in effective terms."
 
 [[entry]]
 id = "config:tracker_rules.tracker"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings"]
 
 [[entry]]
 id = "config:upgrades.sweep_batch_size"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered with UPGRADE_SWEEP_BATCH_SIZE and default 50; UpgradeSweep does not select batches yet."
 
 [[entry]]
 id = "config:upgrades.sweep_enabled"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::settings_definitions_cover_elixir_keys"]
+notes = "Registered with UPGRADE_SWEEP_ENABLED and default true; UpgradeSweep honours it before reporting the unported candidate-selection dependency."
 
 [[entry]]
 id = 'cron:*/30 * * * * Mydia.Jobs.TVShowSearch {"mode":"all_monitored"}'
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir"]
 
 [[entry]]
 id = 'cron:0 * * * * Mydia.Jobs.MovieSearch {"mode":"all_monitored"}'
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir"]
 
 [[entry]]
 id = "cron:0 1 * * * Mydia.Jobs.UpgradeSweep"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir"]
 
 [[entry]]
 id = "cron:0 3 * * * Mydia.Jobs.DefinitionSync"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir"]
 
 [[entry]]
 id = "cron:45 * * * * Mydia.Jobs.CardigannHealthCheck"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir"]
 
 [[entry]]
 id = "cron:45 4 * * * Mydia.Jobs.IndexerStatsCleanup"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::cron_entries_and_worker_definitions_match_elixir"]
 
 [[entry]]
 id = "integration:indexer:cardigann"
-status = "todo"
+status = "ported"
+evidence = [
+    "mydia-indexers::adapters::cardigann_html_search_template_filters_and_failover",
+    "mydia-indexers::adapters::cardigann_json_rows_attribute_and_parent_selectors",
+    "mydia-indexers::adapters::cardigann_xml_rows_and_fields",
+    "mydia-indexers::adapters::cardigann_template_and_filters",
+]
+notes = "Built-in engine parses Prowlarr v11 YAML (links, caps categorymappings, search path/paths, inputs, headers, rows, HTML/CSS via scraper, JSON path, XML rows/fields, case, defaults, filters, infohash magnet, template if/eq/join/re_replace, mirror failover promotion). SIMPLIFIED remaining gaps: the Prowlarr wasm guest engine is not built; login/post-login flows and cardigann_search_sessions are not implemented; FlareSolverr clearance is not performed; POST search bodies are unsupported by net RawRequest and send rendered inputs as query parameters; non-UTF-8 charset transcoding, `replaces`, `range` templates, HTML `:has`/`:remove` exact semantics, dateparse non-common layouts and advanced JSONPath are simplified; config/overrides fields beyond cookie/defaults are partial."
 
 [[entry]]
 id = "integration:indexer:jackett"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::adapters::jackett_caps_and_search"]
 
 [[entry]]
 id = "integration:indexer:newznab"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::adapters::newznab_caps_and_search"]
 
 [[entry]]
 id = "integration:indexer:prowlarr"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::adapters::prowlarr_connection_search_privacy_and_paused"]
+notes = "Search, caps, paused-indexer listing and privacy lookup are implemented; the privacy lookup is uncached per search (Elixir caches for 1h)."
 
 [[entry]]
 id = "job:Mydia.Jobs.CardigannHealthCheck"
-status = "todo"
+status = "ported"
+evidence = ["mydia-indexers::jobs::cardigann_health_check_job_updates_status"]
+notes = "Checks one definition or all enabled definitions through the built-in engine and updates health columns/flaresolverr flags. Gaps: probe query choice is simplified (movie/tv/generic by advertised modes), cooldown skipping and health cache share the service runtime only within a process copy, and search result count uses parsed rows."
 
 [[entry]]
 id = "job:Mydia.Jobs.DefinitionSync"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::jobs::definition_sync_upserts_and_preserves_membership",
+    "mydia-indexers::jobs::definition_sync_job_skips_when_cardigann_disabled",
+]
+notes = "Fetches the v11 contents listing and raw YAML, upserts metadata/capabilities and preserves enabled/in_library/config; ENABLE_CARDIGANN gates the job. Tests use an in-process GitHub-compatible API server; live GitHub was not exercised."
 
 [[entry]]
 id = "job:Mydia.Jobs.IndexerStatsCleanup"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::jobs::indexer_stats_cleanup_prunes_old_rows"]
 
 [[entry]]
 id = "job:Mydia.Jobs.MovieSearch"
-status = "todo"
+status = "ported"
+evidence = ["mydia-indexers::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook"]
+notes = "all_monitored and specific search sides run through Library public APIs, dedup/rank and backoff; grabs go through the new `DownloadGrab` hook seam (no hook registered yet, so a selected release returns an explicit error). Gaps: minimum-availability/release-date gating, downloads.min_seeders/deferral, download blacklist and Upgrades eligibility; upgrade mode returns an explicit unported error."
 
 [[entry]]
 id = "job:Mydia.Jobs.TVShowSearch"
-status = "todo"
+status = "ported"
+evidence = ["mydia-indexers::jobs::movie_and_tv_search_jobs_search_and_use_the_grab_hook"]
+notes = "all_monitored/specific/season/show search sides use Library public APIs, season-pack preference heuristic, backoff and the `DownloadGrab` hook seam. Gaps: season-pack fallback to individual episodes after zero results, air-date deferral, specials/multi-episode rules and Upgrades modes (upgrade_* returns an explicit unported error)."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeFinalize"
-status = "todo"
+status = "ported"
+evidence = ["mydia-indexers::jobs::upgrade_jobs_report_unported_dependencies_and_use_hooks"]
+notes = "Worker/unique definition registered; calls the new `UpgradeFinalize` hook seam when the owning slice registers one, otherwise returns an explicit unported error. Mydia.Upgrades.finalize_upgrade is not implemented in this wave."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeSweep"
-status = "todo"
+status = "ported"
+evidence = ["mydia-indexers::jobs::upgrade_jobs_report_unported_dependencies_and_use_hooks"]
+notes = "Worker/unique/cron registered and honours upgrades.sweep_enabled; when enabled it returns an explicit error because Mydia.Upgrades candidate selection is not ported in this wave."
 
 [[entry]]
 id = "page:/admin/indexers"
@@ -182,48 +267,84 @@ status = "todo"
 
 [[entry]]
 id = "route:GET /api/v1/indexers"
-status = "todo"
+status = "verified"
+evidence = ["mydia-server::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+notes = "Authenticated CurrentUser per Elixir controller (not admin-only); data array shape with health/rate_limit_stats/consecutive_failures; health checks reuse/refresh the 5-minute cache."
 
 [[entry]]
 id = "route:GET /api/v1/indexers/:id"
-status = "todo"
+status = "verified"
+evidence = ["mydia-server::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+notes = "API key masked as ***; missing id returns Elixir's {error: \"Indexer not found\"} 404."
 
 [[entry]]
 id = "route:POST /api/v1/indexers/:id/reset-failures"
-status = "todo"
+status = "verified"
+evidence = ["mydia-server::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
 
 [[entry]]
 id = "route:POST /api/v1/indexers/:id/test"
-status = "todo"
+status = "verified"
+evidence = ["mydia-server::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
 
 [[entry]]
 id = "route:POST /api/v1/indexers/refresh"
-status = "todo"
+status = "verified"
+evidence = ["mydia-server::indexers_api::indexers_api_elixir_routes_auth_shapes_and_crud"]
+notes = "Returns 202 and spawns forced health checks for enabled, non-cooling indexers."
 
 [[entry]]
 id = "table:cardigann_definitions"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::entities::entities_load_from_baseline",
+    "mydia-indexers::jobs::definition_sync_upserts_and_preserves_membership",
+]
 
 [[entry]]
 id = "table:cardigann_search_sessions"
-status = "todo"
+status = "verified"
+evidence = ["mydia-indexers::entities::entities_load_from_baseline"]
+notes = "Entity round-trips on both backends; no rows are written yet because built-in login flows/session persistence are not ported."
 
 [[entry]]
 id = "table:indexer_configs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::entities::entities_load_from_baseline",
+    "mydia-indexers::configs::indexer_configs_crud_and_validation",
+]
 
 [[entry]]
 id = "table:indexer_search_events"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::entities::entities_load_from_baseline",
+    "mydia-indexers::jobs::service_search_all_reads_indexer_and_records_stats",
+    "mydia-indexers::jobs::indexer_stats_cleanup_prunes_old_rows",
+]
 
 [[entry]]
 id = "table:search_backoffs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::entities::entities_load_from_baseline",
+    "mydia-indexers::configs::search_backoff_schedule",
+]
 
 [[entry]]
 id = "table:tracker_rule_configs"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::entities::entities_load_from_baseline",
+    "mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings",
+]
 
 [[entry]]
 id = "table:tracker_sightings"
-status = "todo"
+status = "verified"
+evidence = [
+    "mydia-indexers::entities::entities_load_from_baseline",
+    "mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings",
+]
+notes = "Recorded synchronously from merged search results; stale detection uses sightings + rule age only (downloads.indexer grab recency is not consulted because that table belongs to another slice)."

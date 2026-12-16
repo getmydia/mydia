@@ -1,0 +1,796 @@
+//! Cardigann definition management, GitHub sync and health checks
+//! (`Mydia.Indexers.DefinitionSync`, `CardigannLibrary`,
+//! `CardigannHealthCheck`).
+
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+use chrono::{DateTime, Utc};
+use mydia_config::ConfigHandle;
+use mydia_db::Db;
+use mydia_db::types::{DbUuid, UtcSeconds};
+use mydia_net::{Client, RawRequest};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
+    Set,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::cardigann;
+use crate::entities::{cardigann_definitions, cardigann_search_sessions};
+use crate::error::IndexerError;
+
+pub const GITHUB_API_BASE: &str = "https://api.github.com";
+pub const GITHUB_REPO: &str = "Prowlarr/Indexers";
+pub const DEFINITIONS_PATH: &str = "definitions/v11";
+pub const USER_AGENT: &str = "Mydia/1.0";
+
+/// Stats returned by `DefinitionSync.sync_from_github/1`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerDefinitionSyncStats)]
+pub struct SyncStats {
+    pub fetched: i64,
+    pub created: i64,
+    pub updated: i64,
+    pub failed: i64,
+    pub skipped: i64,
+}
+
+/// API view of a Cardigann definition.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(as = IndexerCardigannDefinition)]
+pub struct DefinitionView {
+    pub id: String,
+    pub indexer_id: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub language: Option<String>,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub encoding: Option<String>,
+    pub links: Value,
+    pub active_link: Option<String>,
+    pub link_status: Value,
+    pub capabilities: Value,
+    pub schema_version: String,
+    pub enabled: bool,
+    pub in_library: bool,
+    pub config: Value,
+    pub health_status: String,
+    pub last_health_check_at: Option<DateTime<Utc>>,
+    pub last_successful_query_at: Option<DateTime<Utc>>,
+    pub consecutive_failures: i32,
+    pub flaresolverr_required: bool,
+    pub flaresolverr_enabled: bool,
+    pub last_synced_at: Option<DateTime<Utc>>,
+    pub inserted_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<cardigann_definitions::Model> for DefinitionView {
+    fn from(m: cardigann_definitions::Model) -> Self {
+        let parse = |raw: &str| serde_json::from_str::<Value>(raw).unwrap_or(Value::Null);
+        Self {
+            id: m.id.0.to_string(),
+            indexer_id: m.indexer_id,
+            name: m.name,
+            description: m.description,
+            language: m.language,
+            kind: m.r#type,
+            encoding: m.encoding,
+            links: parse(&m.links),
+            active_link: m.active_link,
+            link_status: m.link_status.as_deref().map_or(Value::Null, parse),
+            capabilities: parse(&m.capabilities),
+            schema_version: m.schema_version,
+            enabled: m.enabled,
+            in_library: m.in_library,
+            config: m.config.as_deref().map_or(Value::Null, parse),
+            health_status: m.health_status.unwrap_or_else(|| "unknown".to_owned()),
+            last_health_check_at: m.last_health_check_at.map(UtcSeconds::get),
+            last_successful_query_at: m.last_successful_query_at.map(UtcSeconds::get),
+            consecutive_failures: m.consecutive_failures.unwrap_or(0),
+            flaresolverr_required: m.flaresolverr_required.unwrap_or(false),
+            flaresolverr_enabled: m.flaresolverr_enabled.unwrap_or(false),
+            last_synced_at: m.last_synced_at.map(UtcSeconds::get),
+            inserted_at: m.inserted_at.get(),
+            updated_at: m.updated_at.get(),
+        }
+    }
+}
+
+/// Result of a Cardigann health check (`CardigannHealthCheck.test_result`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerCardigannTestResult)]
+pub struct CardigannTestResult {
+    pub success: bool,
+    pub status: String,
+    pub message: String,
+    pub response_time_ms: Option<u64>,
+    pub error: Option<String>,
+    pub network_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rate_limited: Option<bool>,
+}
+
+/// Definition filters (`list_cardigann_definitions/1`).
+#[derive(Debug, Clone, Default)]
+pub struct DefinitionFilter {
+    pub kind: Option<String>,
+    pub language: Option<String>,
+    pub enabled: Option<bool>,
+    pub in_library: Option<bool>,
+    pub search: Option<String>,
+}
+
+/// `CardigannFeatureFlags.enabled?/0`: ENABLE_CARDIGANN, default false.
+pub fn cardigann_enabled(config: &ConfigHandle) -> bool {
+    config
+        .current()
+        .env_with_prefix("ENABLE_CARDIGANN")
+        .get("ENABLE_CARDIGANN")
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+}
+
+pub fn configured_cardigann_engine(config: &ConfigHandle) -> String {
+    config
+        .current()
+        .typed(&crate::settings::CARDIGANN_ENGINE)
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "builtin".to_owned())
+}
+
+#[derive(Clone)]
+pub struct Definitions {
+    db: Db,
+}
+
+impl Definitions {
+    pub fn new(db: Db) -> Self {
+        Self { db }
+    }
+
+    pub async fn list(
+        &self,
+        filter: DefinitionFilter,
+    ) -> Result<Vec<DefinitionView>, IndexerError> {
+        let mut query =
+            cardigann_definitions::Entity::find().order_by_asc(cardigann_definitions::Column::Name);
+        if let Some(kind) = filter.kind {
+            query = query.filter(cardigann_definitions::Column::Type.eq(kind));
+        }
+        if let Some(language) = filter.language {
+            query = query.filter(cardigann_definitions::Column::Language.eq(language));
+        }
+        if let Some(enabled) = filter.enabled {
+            query = query.filter(cardigann_definitions::Column::Enabled.eq(enabled));
+        }
+        if let Some(in_library) = filter.in_library {
+            query = query.filter(cardigann_definitions::Column::InLibrary.eq(in_library));
+        }
+        let rows = query.all(self.db.conn()).await?;
+        let needle = filter.search.map(|s| s.trim().to_lowercase());
+        Ok(rows
+            .into_iter()
+            .map(DefinitionView::from)
+            .filter(|definition| match needle.as_deref() {
+                Some(needle) if !needle.is_empty() => {
+                    definition.name.to_lowercase().contains(needle)
+                        || definition
+                            .description
+                            .as_deref()
+                            .is_some_and(|d| d.to_lowercase().contains(needle))
+                }
+                _ => true,
+            })
+            .collect())
+    }
+
+    pub async fn get(&self, id: &str) -> Result<DefinitionView, IndexerError> {
+        let uuid = Uuid::parse_str(id)
+            .map_err(|_| IndexerError::NotFound("Indexer definition not found".to_owned()))?;
+        let row = cardigann_definitions::Entity::find_by_id(DbUuid(uuid))
+            .one(self.db.conn())
+            .await?
+            .ok_or_else(|| IndexerError::NotFound("Indexer definition not found".to_owned()))?;
+        Ok(DefinitionView::from(row))
+    }
+
+    pub async fn get_model(&self, id: &str) -> Result<cardigann_definitions::Model, IndexerError> {
+        let uuid = Uuid::parse_str(id)
+            .map_err(|_| IndexerError::NotFound("Indexer definition not found".to_owned()))?;
+        cardigann_definitions::Entity::find_by_id(DbUuid(uuid))
+            .one(self.db.conn())
+            .await?
+            .ok_or_else(|| IndexerError::NotFound("Indexer definition not found".to_owned()))
+    }
+
+    pub async fn get_by_indexer_id(
+        &self,
+        indexer_id: &str,
+    ) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
+        Ok(cardigann_definitions::Entity::find()
+            .filter(cardigann_definitions::Column::IndexerId.eq(indexer_id))
+            .one(self.db.conn())
+            .await?)
+    }
+
+    pub async fn get_by_name(
+        &self,
+        name: &str,
+    ) -> Result<Option<cardigann_definitions::Model>, IndexerError> {
+        Ok(cardigann_definitions::Entity::find()
+            .filter(cardigann_definitions::Column::Name.eq(name))
+            .one(self.db.conn())
+            .await?)
+    }
+
+    pub async fn enabled_definitions(
+        &self,
+    ) -> Result<Vec<cardigann_definitions::Model>, IndexerError> {
+        Ok(cardigann_definitions::Entity::find()
+            .filter(cardigann_definitions::Column::Enabled.eq(true))
+            .order_by_asc(cardigann_definitions::Column::Name)
+            .all(self.db.conn())
+            .await?)
+    }
+
+    pub async fn count(&self) -> Result<Value, IndexerError> {
+        let all = cardigann_definitions::Entity::find()
+            .all(self.db.conn())
+            .await?;
+        let total = all.len() as i64;
+        let enabled = all.iter().filter(|d| d.enabled).count() as i64;
+        Ok(json!({
+            "total": total,
+            "enabled": enabled,
+            "disabled": total - enabled,
+        }))
+    }
+
+    pub async fn add(&self, id: &str, now: DateTime<Utc>) -> Result<DefinitionView, IndexerError> {
+        self.set_membership(id, true, true, now).await
+    }
+
+    pub async fn remove(
+        &self,
+        id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<DefinitionView, IndexerError> {
+        let updated = self.set_membership(id, false, false, now).await?;
+        self.invalidate_session(id).await?;
+        Ok(updated)
+    }
+
+    pub async fn enable(
+        &self,
+        id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<DefinitionView, IndexerError> {
+        let model = self.get_model(id).await?;
+        if !model.in_library {
+            return Err(IndexerError::InvalidConfig(
+                "add the indexer before enabling it".to_owned(),
+            ));
+        }
+        let mut active: cardigann_definitions::ActiveModel = model.into();
+        active.enabled = Set(true);
+        active.updated_at = Set(UtcSeconds::new(now));
+        Ok(DefinitionView::from(active.update(self.db.conn()).await?))
+    }
+
+    pub async fn disable(
+        &self,
+        id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<DefinitionView, IndexerError> {
+        let model = self.get_model(id).await?;
+        let mut active: cardigann_definitions::ActiveModel = model.into();
+        active.enabled = Set(false);
+        active.updated_at = Set(UtcSeconds::new(now));
+        Ok(DefinitionView::from(active.update(self.db.conn()).await?))
+    }
+
+    async fn set_membership(
+        &self,
+        id: &str,
+        in_library: bool,
+        enabled: bool,
+        now: DateTime<Utc>,
+    ) -> Result<DefinitionView, IndexerError> {
+        let model = self.get_model(id).await?;
+        let mut active: cardigann_definitions::ActiveModel = model.into();
+        active.in_library = Set(in_library);
+        active.enabled = Set(enabled);
+        active.updated_at = Set(UtcSeconds::new(now));
+        Ok(DefinitionView::from(active.update(self.db.conn()).await?))
+    }
+
+    pub async fn configure(
+        &self,
+        id: &str,
+        config: Value,
+        now: DateTime<Utc>,
+    ) -> Result<DefinitionView, IndexerError> {
+        if !config.is_object() {
+            return Err(IndexerError::InvalidConfig(
+                "config must be a map".to_owned(),
+            ));
+        }
+        let model = self.get_model(id).await?;
+        let changed = model.config.as_deref() != Some(config.to_string().as_str());
+        let was_needs_login = model.health_status.as_deref() == Some("needs_login");
+        let uuid = model.id.0;
+        let mut active: cardigann_definitions::ActiveModel = model.into();
+        active.config = Set(Some(config.to_string()));
+        if changed && was_needs_login {
+            active.health_status = Set(Some("unknown".to_owned()));
+        }
+        active.updated_at = Set(UtcSeconds::new(now));
+        let saved = DefinitionView::from(active.update(self.db.conn()).await?);
+        if changed {
+            let _ = self.invalidate_session(&uuid.to_string()).await;
+        }
+        Ok(saved)
+    }
+
+    pub async fn update_flaresolverr(
+        &self,
+        id: &str,
+        required: Option<bool>,
+        enabled: Option<bool>,
+        now: DateTime<Utc>,
+    ) -> Result<DefinitionView, IndexerError> {
+        let model = self.get_model(id).await?;
+        let mut active: cardigann_definitions::ActiveModel = model.into();
+        if let Some(required) = required {
+            active.flaresolverr_required = Set(Some(required));
+        }
+        if let Some(enabled) = enabled {
+            active.flaresolverr_enabled = Set(Some(enabled));
+        }
+        active.updated_at = Set(UtcSeconds::new(now));
+        Ok(DefinitionView::from(active.update(self.db.conn()).await?))
+    }
+
+    async fn invalidate_session(&self, definition_id: &str) -> Result<(), IndexerError> {
+        let Ok(uuid) = Uuid::parse_str(definition_id) else {
+            return Ok(());
+        };
+        cardigann_search_sessions::Entity::delete_many()
+            .filter(cardigann_search_sessions::Column::CardigannDefinitionId.eq(DbUuid(uuid)))
+            .exec(self.db.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// Run a health check and persist its result (`execute_health_check/2`).
+    pub async fn check_definition(
+        &self,
+        net: &Client,
+        id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<CardigannTestResult, IndexerError> {
+        let model = self.get_model(id).await?;
+        let start = Instant::now();
+        let parsed = match cardigann::parse_definition(&model.definition) {
+            Ok(parsed) => parsed,
+            Err(error) => {
+                let result = CardigannTestResult {
+                    success: false,
+                    status: "unhealthy".to_owned(),
+                    message: "Failed to parse definition".to_owned(),
+                    response_time_ms: None,
+                    error: Some(error.to_string()),
+                    network_ms: None,
+                    rate_limited: None,
+                };
+                self.record_health(&model, &result, now).await?;
+                return Ok(result);
+            }
+        };
+        let config_json = model
+            .config
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .unwrap_or(Value::Null);
+        let config = crate::adapters::cardigann::CardigannConfig {
+            name: model.name.clone(),
+            config: config_json,
+            active_link: model.active_link.clone(),
+            timeout_ms: crate::adapters::DEFAULT_SEARCH_TIMEOUT_MS,
+        };
+        let probe_query = if cardigann::has_mode(&parsed, &["movie-search", "moviesearch"]) {
+            "The Matrix"
+        } else if cardigann::has_mode(&parsed, &["tv-search", "tvsearch"]) {
+            "Breaking Bad"
+        } else {
+            "ubuntu"
+        };
+        let result = match crate::adapters::cardigann::search_defined(
+            net,
+            &parsed,
+            &config,
+            probe_query,
+            &crate::adapters::SearchOptions::default(),
+        )
+        .await
+        {
+            Ok(outcome) => {
+                let elapsed = start.elapsed().as_millis() as u64;
+                let count = outcome.results.len();
+                if let Some(promoted) = outcome.promoted_link {
+                    let _ = self.update_active_link(model.id, Some(promoted), now).await;
+                }
+                if count == 0 {
+                    CardigannTestResult {
+                        success: true,
+                        status: "degraded".to_owned(),
+                        message: "Search parsed no rows".to_owned(),
+                        response_time_ms: Some(elapsed),
+                        error: None,
+                        network_ms: Some(elapsed),
+                        rate_limited: None,
+                    }
+                } else {
+                    CardigannTestResult {
+                        success: true,
+                        status: "healthy".to_owned(),
+                        message: format!("Search returned {count} result(s)"),
+                        response_time_ms: Some(elapsed),
+                        error: None,
+                        network_ms: Some(elapsed),
+                        rate_limited: None,
+                    }
+                }
+            }
+            Err(IndexerError::RateLimited {
+                message,
+                retry_after,
+                ..
+            }) => {
+                let elapsed = start.elapsed().as_millis() as u64;
+                CardigannTestResult {
+                    success: false,
+                    status: "degraded".to_owned(),
+                    message: "Rate limited".to_owned(),
+                    response_time_ms: Some(elapsed),
+                    error: Some(message),
+                    network_ms: Some(elapsed),
+                    rate_limited: Some(retry_after.is_some()),
+                }
+            }
+            Err(error) => {
+                let elapsed = start.elapsed().as_millis() as u64;
+                let message = error.to_string();
+                let is_cloudflare = message.to_ascii_lowercase().contains("cloudflare");
+                CardigannTestResult {
+                    success: is_cloudflare,
+                    status: if is_cloudflare {
+                        "degraded"
+                    } else {
+                        "unhealthy"
+                    }
+                    .to_owned(),
+                    message: if is_cloudflare {
+                        message.clone()
+                    } else {
+                        "Search failed".to_owned()
+                    },
+                    response_time_ms: Some(elapsed),
+                    error: Some(message),
+                    network_ms: Some(elapsed),
+                    rate_limited: None,
+                }
+            }
+        };
+        self.record_health(&model, &result, now).await?;
+        Ok(result)
+    }
+
+    async fn record_health(
+        &self,
+        model: &cardigann_definitions::Model,
+        result: &CardigannTestResult,
+        now: DateTime<Utc>,
+    ) -> Result<(), IndexerError> {
+        let failures = if result.success {
+            0
+        } else {
+            model.consecutive_failures.unwrap_or(0) + 1
+        };
+        let mut active: cardigann_definitions::ActiveModel = model.clone().into();
+        active.health_status = Set(Some(result.status.clone()));
+        active.last_health_check_at = Set(Some(UtcSeconds::new(now)));
+        active.consecutive_failures = Set(Some(failures));
+        if result.success && result.status == "healthy" {
+            active.last_successful_query_at = Set(Some(UtcSeconds::new(now)));
+        }
+        active.updated_at = Set(UtcSeconds::new(now));
+        active.update(self.db.conn()).await?;
+        Ok(())
+    }
+
+    async fn update_active_link(
+        &self,
+        id: DbUuid,
+        active_link: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<(), IndexerError> {
+        let Some(model) = cardigann_definitions::Entity::find_by_id(id)
+            .one(self.db.conn())
+            .await?
+        else {
+            return Ok(());
+        };
+        let mut active: cardigann_definitions::ActiveModel = model.into();
+        active.active_link = Set(active_link);
+        active.updated_at = Set(UtcSeconds::new(now));
+        active.update(self.db.conn()).await?;
+        Ok(())
+    }
+
+    pub async fn set_active_link(
+        &self,
+        id: DbUuid,
+        active_link: Option<String>,
+        now: DateTime<Utc>,
+    ) -> Result<(), IndexerError> {
+        self.update_active_link(id, active_link, now).await
+    }
+
+    pub async fn check_all_enabled(
+        &self,
+        net: &Client,
+        now: DateTime<Utc>,
+    ) -> Result<BTreeMap<String, CardigannTestResult>, IndexerError> {
+        let mut out = BTreeMap::new();
+        for definition in self.enabled_definitions().await? {
+            let id = definition.id.0.to_string();
+            match self.check_definition(net, &id, now).await {
+                Ok(result) => {
+                    out.insert(id, result);
+                }
+                Err(error) => {
+                    out.insert(
+                        id,
+                        CardigannTestResult {
+                            success: false,
+                            status: "unhealthy".to_owned(),
+                            message: "Health check failed".to_owned(),
+                            response_time_ms: None,
+                            error: Some(error.to_string()),
+                            network_ms: None,
+                            rate_limited: None,
+                        },
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Fetch and upsert definitions from a GitHub-compatible contents API.
+/// `api_base` defaults to GitHub; tests point it at an in-process server.
+#[allow(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "Elixir matches the literal `.yml` suffix; keep the same case rule"
+)]
+pub async fn sync_from(
+    net: &Client,
+    db: &Db,
+    api_base: &str,
+    limit: Option<usize>,
+    now: DateTime<Utc>,
+) -> Result<SyncStats, IndexerError> {
+    let url = format!("{api_base}/repos/{GITHUB_REPO}/contents/{DEFINITIONS_PATH}");
+    let req = RawRequest::get(url, std::time::Duration::from_secs(30))
+        .header("accept", "application/vnd.github.v3+json")
+        .header("user-agent", USER_AGENT);
+    let reply = net.raw(req).await.map_err(net_error)?;
+    let files = match reply.status {
+        200 => reply
+            .json()
+            .and_then(|v| v.as_array().cloned())
+            .ok_or_else(|| {
+                IndexerError::ParseError("unexpected GitHub contents response".to_owned())
+            })?,
+        403 => {
+            return Err(IndexerError::ConnectionFailed(
+                "rate_limit_exceeded".to_owned(),
+            ));
+        }
+        404 => return Err(IndexerError::NotFound("not_found".to_owned())),
+        status => {
+            return Err(IndexerError::ConnectionFailed(format!(
+                "unexpected_status: {status}"
+            )));
+        }
+    };
+    let mut yaml_files: Vec<(String, String)> = files
+        .iter()
+        .filter_map(|file| {
+            let kind = file.get("type")?.as_str()?;
+            let name = file.get("name")?.as_str()?;
+            let url = file.get("download_url")?.as_str()?;
+            (kind == "file" && name.ends_with(".yml")).then(|| (name.to_owned(), url.to_owned()))
+        })
+        .collect();
+    if let Some(limit) = limit {
+        yaml_files.truncate(limit);
+    }
+    let mut stats = SyncStats::default();
+    let definitions = Definitions::new(db.clone());
+    for (filename, download_url) in yaml_files {
+        let result = sync_one(net, db, &definitions, &filename, &download_url, now).await;
+        match result {
+            Ok(true) => {
+                stats.fetched += 1;
+                stats.created += 1;
+            }
+            Ok(false) => {
+                stats.fetched += 1;
+                stats.updated += 1;
+            }
+            Err(error) => {
+                tracing::error!(%error, filename, "Failed to sync Cardigann definition");
+                stats.failed += 1;
+            }
+        }
+    }
+    Ok(stats)
+}
+
+async fn sync_one(
+    net: &Client,
+    db: &Db,
+    definitions: &Definitions,
+    filename: &str,
+    download_url: &str,
+    now: DateTime<Utc>,
+) -> Result<bool, IndexerError> {
+    let req = RawRequest::get(download_url, std::time::Duration::from_secs(30))
+        .header("user-agent", USER_AGENT);
+    let reply = net.raw(req).await.map_err(net_error)?;
+    if reply.status != 200 {
+        return Err(IndexerError::ConnectionFailed(format!(
+            "unexpected_status: {}",
+            reply.status
+        )));
+    }
+    let content = String::from_utf8_lossy(&reply.body).into_owned();
+    let attrs = parse_metadata(&content, filename)?;
+    let indexer_id = attrs.indexer_id.clone();
+    let existing = definitions.get_by_indexer_id(&indexer_id).await?;
+    match existing {
+        None => {
+            let active = cardigann_definitions::ActiveModel {
+                id: Set(DbUuid(Uuid::new_v4())),
+                indexer_id: Set(attrs.indexer_id),
+                name: Set(attrs.name),
+                description: Set(attrs.description),
+                language: Set(attrs.language),
+                r#type: Set(attrs.kind),
+                encoding: Set(attrs.encoding),
+                links: Set(attrs.links.to_string()),
+                capabilities: Set(attrs.capabilities.to_string()),
+                definition: Set(content),
+                schema_version: Set(attrs.schema_version),
+                enabled: Set(false),
+                config: Set(None),
+                last_synced_at: Set(Some(UtcSeconds::new(now))),
+                inserted_at: Set(UtcSeconds::new(now)),
+                updated_at: Set(UtcSeconds::new(now)),
+                health_status: Set(Some("unknown".to_owned())),
+                last_health_check_at: Set(None),
+                last_successful_query_at: Set(None),
+                consecutive_failures: Set(Some(0)),
+                flaresolverr_required: Set(Some(false)),
+                flaresolverr_enabled: Set(Some(false)),
+                active_link: Set(None),
+                link_status: Set(None),
+                in_library: Set(false),
+            };
+            active.insert(db.conn()).await?;
+            Ok(true)
+        }
+        Some(existing) => {
+            let mut active: cardigann_definitions::ActiveModel = existing.into();
+            active.name = Set(attrs.name);
+            active.description = Set(attrs.description);
+            active.language = Set(attrs.language);
+            active.r#type = Set(attrs.kind);
+            active.encoding = Set(attrs.encoding);
+            active.links = Set(attrs.links.to_string());
+            active.capabilities = Set(attrs.capabilities.to_string());
+            active.definition = Set(content);
+            active.schema_version = Set(attrs.schema_version);
+            active.last_synced_at = Set(Some(UtcSeconds::new(now)));
+            active.updated_at = Set(UtcSeconds::new(now));
+            active.update(db.conn()).await?;
+            Ok(false)
+        }
+    }
+}
+
+struct DefinitionAttrs {
+    indexer_id: String,
+    name: String,
+    description: Option<String>,
+    language: Option<String>,
+    kind: String,
+    encoding: Option<String>,
+    links: Value,
+    capabilities: Value,
+    schema_version: String,
+}
+
+fn parse_metadata(yaml: &str, filename: &str) -> Result<DefinitionAttrs, IndexerError> {
+    let value: serde_yaml::Value = serde_yaml::from_str(yaml)
+        .map_err(|e| IndexerError::ParseError(format!("yaml_parse_error: {e}")))?;
+    let map = value
+        .as_mapping()
+        .ok_or_else(|| IndexerError::ParseError("invalid_format".to_owned()))?;
+    let get = |key: &str| map.get(serde_yaml::Value::String(key.to_owned()));
+    let string = |key: &str| get(key).map(cardigann::value_to_string);
+    let indexer_id = string("id")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| filename.strip_suffix(".yml").unwrap_or(filename).to_owned());
+    let name = string("name").unwrap_or_else(|| indexer_id.clone());
+    let description = string("description");
+    let language = string("language");
+    let kind = string("type").unwrap_or_else(|| "public".to_owned());
+    let encoding = string("encoding");
+    let links = normalize_links(get("links"));
+    let capabilities = get("caps")
+        .and_then(|v| serde_json::to_value(v).ok())
+        .unwrap_or_else(|| json!({}));
+    Ok(DefinitionAttrs {
+        indexer_id,
+        name,
+        description,
+        language,
+        kind,
+        encoding,
+        links,
+        capabilities,
+        schema_version: "v11".to_owned(),
+    })
+}
+
+fn normalize_links(value: Option<&serde_yaml::Value>) -> Value {
+    match value {
+        Some(serde_yaml::Value::Sequence(items)) => {
+            let mut map = serde_json::Map::new();
+            for item in items {
+                match item {
+                    serde_yaml::Value::String(url) => {
+                        map.insert("default".to_owned(), Value::String(url.clone()));
+                    }
+                    other => {
+                        if let Some(obj) = serde_json::to_value(other)
+                            .ok()
+                            .and_then(|v| v.as_object().cloned())
+                        {
+                            map.extend(obj);
+                        }
+                    }
+                }
+            }
+            Value::Object(map)
+        }
+        Some(serde_yaml::Value::Mapping(map)) => {
+            serde_json::to_value(map).unwrap_or_else(|_| json!({}))
+        }
+        Some(serde_yaml::Value::String(url)) => json!({"default": url}),
+        _ => json!({}),
+    }
+}
+
+fn net_error(error: mydia_net::NetError) -> IndexerError {
+    IndexerError::ConnectionFailed(error.to_string())
+}

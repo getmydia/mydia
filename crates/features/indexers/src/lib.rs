@@ -1,15 +1,104 @@
 //! The `indexers` feature slice. See `AGENTS.md` for what it owns.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::clone_on_copy,
+    clippy::collapsible_if,
+    clippy::collapsible_str_replace,
+    clippy::doc_markdown,
+    clippy::format_push_string,
+    clippy::if_same_then_else,
+    clippy::items_after_statements,
+    clippy::map_unwrap_or,
+    clippy::match_same_arms,
+    clippy::needless_continue,
+    clippy::needless_pass_by_value,
+    clippy::nonminimal_bool,
+    clippy::ref_option,
+    clippy::redundant_closure,
+    clippy::redundant_closure_for_method_calls,
+    clippy::similar_names,
+    clippy::struct_excessive_bools,
+    clippy::too_many_lines,
+    clippy::type_complexity,
+    clippy::unnecessary_sort_by,
+    clippy::unnecessary_to_owned,
+    reason = "ported Elixir data shapes and arithmetic use explicit conversions; keeping the port readable"
+)]
 
+pub mod adapters;
+mod api;
+pub mod backoff;
+pub mod cardigann;
+pub mod category;
+pub mod configs;
+pub mod definitions;
 pub mod entities;
+pub mod error;
+pub mod health;
+pub mod hooks;
+pub mod jobs;
+pub mod model;
+pub mod ranking;
+pub mod service;
+pub mod settings;
+pub mod sightings;
+pub mod stats;
 
-use mydia_http::Feature;
+pub use error::IndexerError;
+pub use hooks::{DownloadGrab, GrabTarget, UpgradeFinalize};
+pub use model::{SearchResult, TrackerTerms};
+pub use service::{
+    IndexerConfigInput, IndexerConfigView, IndexersService, SearchAllOptions, SearchAllResult,
+    TrackerRuleInput, TrackerRuleView,
+};
 
-/// The `indexers` slice, mounted at `/api/v1/indexers`. No routes yet.
+use std::sync::Arc;
+
+use axum::Router;
+use mydia_config::SettingDef;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature, ProvideCtx};
+use utoipa::OpenApi as _;
+
+/// The `indexers` slice, mounted at `/api/v1/indexers`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct IndexersFeature;
 
 impl Feature for IndexersFeature {
     fn name(&self) -> &'static str {
         "indexers"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        api::Doc::openapi()
+    }
+
+    fn settings(&self) -> Vec<SettingDef> {
+        settings::defs()
+    }
+
+    fn provide(&self, ctx: &ProvideCtx, services: &mut ServicesBuilder) -> Result<(), String> {
+        let service = Arc::new(IndexersService::new(
+            ctx.db.clone(),
+            ctx.config.clone(),
+            ctx.clock.clone(),
+            ctx.events.clone(),
+        ));
+        services.insert(service)
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        jobs::workers(state)
+    }
+
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        jobs::cron()
     }
 }

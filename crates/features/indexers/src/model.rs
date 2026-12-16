@@ -1,0 +1,284 @@
+//! Normalized search result and tracker term types
+//! (`Mydia.Indexers.SearchResult`, `Mydia.Indexers.Structs.TrackerTerms`).
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Utc};
+use mydia_quality::ParsedQuality;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// One tracker's terms for a release.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct TrackerTerms {
+    pub private: Option<bool>,
+    pub minimum_ratio: Option<f64>,
+    pub minimum_seed_time: Option<i64>,
+    pub download_volume_factor: Option<f64>,
+    pub upload_volume_factor: Option<f64>,
+}
+
+impl TrackerTerms {
+    /// `TrackerTerms.from_torznab/1`.
+    pub fn from_torznab(attrs: &HashMap<String, String>) -> Option<Self> {
+        let get = |name: &str| {
+            attrs
+                .get(name)
+                .map(String::as_str)
+                .filter(|v| !v.trim().is_empty())
+        };
+        let terms = Self {
+            private: None,
+            minimum_ratio: get("minimumratio").and_then(parse_float),
+            minimum_seed_time: get("minimumseedtime").and_then(parse_seconds),
+            download_volume_factor: get("downloadvolumefactor").and_then(parse_float),
+            upload_volume_factor: get("uploadvolumefactor").and_then(parse_float),
+        };
+        terms.nil_if_empty()
+    }
+
+    pub fn nil_if_empty(self) -> Option<Self> {
+        if self.is_empty() { None } else { Some(self) }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.private.is_none()
+            && self.minimum_ratio.is_none()
+            && self.minimum_seed_time.is_none()
+            && self.download_volume_factor.is_none()
+            && self.upload_volume_factor.is_none()
+    }
+
+    pub fn to_map(&self) -> serde_json::Map<String, serde_json::Value> {
+        let mut map = serde_json::Map::new();
+        map.insert(
+            "private".to_owned(),
+            self.private
+                .map_or(serde_json::Value::Null, serde_json::Value::Bool),
+        );
+        let mut put = |key: &str, value: Option<f64>| {
+            map.insert(
+                key.to_owned(),
+                value.map_or(serde_json::Value::Null, serde_json::Value::from),
+            );
+        };
+        put("minimum_ratio", self.minimum_ratio);
+        put(
+            "minimum_seed_time",
+            self.minimum_seed_time.map(|v| v as f64),
+        );
+        put("download_volume_factor", self.download_volume_factor);
+        put("upload_volume_factor", self.upload_volume_factor);
+        map
+    }
+
+    pub fn from_map(map: &serde_json::Value) -> Option<Self> {
+        let obj = map.as_object()?;
+        let get = |key: &str| obj.get(key).and_then(|v| (!v.is_null()).then_some(v));
+        let terms = Self {
+            private: get("private").and_then(serde_json::Value::as_bool),
+            minimum_ratio: get("minimum_ratio").and_then(parse_float_value),
+            minimum_seed_time: get("minimum_seed_time").and_then(parse_seconds_value),
+            download_volume_factor: get("download_volume_factor").and_then(parse_float_value),
+            upload_volume_factor: get("upload_volume_factor").and_then(parse_float_value),
+        };
+        terms.nil_if_empty()
+    }
+}
+
+pub fn parse_float(text: &str) -> Option<f64> {
+    let trimmed = text.trim();
+    let parsed: f64 = trimmed.parse().ok()?;
+    (parsed >= 0.0).then_some(parsed)
+}
+
+pub fn parse_seconds(text: &str) -> Option<i64> {
+    parse_float(text).map(|v| v as i64)
+}
+
+fn parse_float_value(value: &serde_json::Value) -> Option<f64> {
+    match value {
+        serde_json::Value::Number(n) => n.as_f64().filter(|v| *v >= 0.0),
+        serde_json::Value::String(s) => parse_float(s),
+        _ => None,
+    }
+}
+
+fn parse_seconds_value(value: &serde_json::Value) -> Option<i64> {
+    parse_float_value(value).map(|v| v as i64)
+}
+
+/// One tracker's copy of a merged release (`SearchResult.Source`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SearchResultSource {
+    pub indexer: String,
+    pub info_url: Option<String>,
+}
+
+/// Extra release metadata.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct SearchResultMetadata {
+    pub source_download_url: Option<String>,
+}
+
+/// Normalized release from any indexer adapter.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerSearchResult)]
+pub struct SearchResult {
+    pub title: String,
+    pub size: i64,
+    pub seeders: Option<i64>,
+    pub leechers: Option<i64>,
+    pub download_url: String,
+    pub info_url: Option<String>,
+    pub indexer: String,
+    #[serde(default)]
+    pub sources: Vec<SearchResultSource>,
+    pub category: Option<i32>,
+    pub published_at: Option<DateTime<Utc>>,
+    pub quality: Option<ParsedQuality>,
+    pub metadata: Option<SearchResultMetadata>,
+    pub tmdb_id: Option<i32>,
+    pub tvdb_id: Option<i32>,
+    pub imdb_id: Option<String>,
+    pub download_protocol: Option<String>,
+    pub usenet_date: Option<DateTime<Utc>>,
+    pub nzb_completion: Option<f64>,
+    pub nzb_grabs: Option<i64>,
+    pub guid: Option<String>,
+    pub terms: Option<TrackerTerms>,
+}
+
+impl SearchResult {
+    pub fn new(
+        title: impl Into<String>,
+        size: i64,
+        seeders: Option<i64>,
+        leechers: Option<i64>,
+        download_url: impl Into<String>,
+        indexer: impl Into<String>,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            size,
+            seeders,
+            leechers,
+            download_url: download_url.into(),
+            info_url: None,
+            indexer: indexer.into(),
+            sources: Vec::new(),
+            category: None,
+            published_at: None,
+            quality: None,
+            metadata: None,
+            tmdb_id: None,
+            tvdb_id: None,
+            imdb_id: None,
+            download_protocol: None,
+            usenet_date: None,
+            nzb_completion: None,
+            nzb_grabs: None,
+            guid: None,
+            terms: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_quality(mut self, title: &str) -> Self {
+        self.quality = Some(mydia_quality::parse_release_quality(title));
+        self
+    }
+
+    /// `SearchResult.sources/1`.
+    pub fn sources(&self) -> Vec<SearchResultSource> {
+        if self.sources.is_empty() {
+            vec![SearchResultSource {
+                indexer: self.indexer.clone(),
+                info_url: self.info_url.clone(),
+            }]
+        } else {
+            self.sources.clone()
+        }
+    }
+
+    pub fn health_score(&self) -> f64 {
+        let Some(seeders) = self.seeders else {
+            return 0.0;
+        };
+        let leechers = self.leechers.unwrap_or(0);
+        let total = seeders + leechers;
+        if total <= 0 {
+            0.0
+        } else if seeders == 0 {
+            0.1
+        } else {
+            (seeders as f64 / total as f64 + seeders as f64 / 100.0).min(1.0)
+        }
+    }
+
+    /// `SearchResult.info_page_url/1`: only absolute http(s) URLs without
+    /// credentials or credential-bearing path segments are renderable.
+    pub fn info_page_url(&self) -> Option<String> {
+        usable_info_url(self.info_url.as_deref())
+    }
+}
+
+/// `SearchResult.usable_info_url/1`.
+pub fn usable_info_url(info_url: Option<&str>) -> Option<String> {
+    let trimmed = info_url?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let parsed = url::Url::parse(trimmed).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none_or(str::is_empty) {
+        return None;
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    let path = parsed.path().to_ascii_lowercase();
+    const SEGMENTS: &[&str] = &[
+        "rss",
+        "download",
+        "dl",
+        "passkey",
+        "rsskey",
+        "torrent_pass",
+        "authkey",
+    ];
+    if path
+        .split(['/', '.'])
+        .any(|segment| SEGMENTS.contains(&segment))
+    {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
+
+/// A Prowlarr indexer paused after failures (`Structs.PausedIndexer`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerPausedIndexer)]
+pub struct PausedIndexer {
+    pub id: i64,
+    pub name: String,
+    pub disabled_till: DateTime<Utc>,
+}
+
+/// A Prowlarr indexer listing entry (`Adapter.Prowlarr.list_indexers/1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerProwlarrIndexer)]
+pub struct ProwlarrIndexer {
+    pub id: i64,
+    pub name: String,
+    pub enabled: bool,
+    pub protocol: String,
+}
+
+/// Per-indexer error in a fan-out search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerSearchError)]
+pub struct IndexerSearchError {
+    pub indexer: String,
+    pub error: String,
+    pub error_type: String,
+}

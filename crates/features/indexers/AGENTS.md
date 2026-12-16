@@ -9,7 +9,32 @@ Feature slice `indexers` (package `mydia-indexers`), mounted at `/api/v1/indexer
 
 ## Public API
 
-None yet. `IndexersFeature` implements `mydia_http::Feature` with no routes. `entities` is public for this crate's tests; other slices must not use it (spec §3.2 rule 2).
+- `IndexersFeature` implements `mydia_http::Feature`:
+  - `settings()` registers `cardigann.engine` (select builtin/prowlarr, `CARDIGANN_ENGINE`, default `builtin`, category `cardigann`), `flaresolverr.{enabled,url,timeout,max_timeout,max_concurrent_requests}` (section `flaresolverr`), and `upgrades.{sweep_enabled,sweep_batch_size}` (section `general`).
+  - `provide()` registers `Arc<IndexersService>` in `Services` (CRUD, health cache/failures/rate limiter in process memory, search fan-out, Cardigann definitions/sync/health, tracker rules/sightings, search stats).
+  - `workers()`/`cron()` register `Mydia.Jobs.DefinitionSync` (`0 3 * * *`), `CardigannHealthCheck` (`45 * * * *`), `IndexerStatsCleanup` (`45 4 * * *`), `MovieSearch` (`0 * * * *` mode `all_monitored`), `TVShowSearch` (`*/30 * * * *` mode `all_monitored`), `UpgradeSweep` (`0 1 * * *`) and `UpgradeFinalize` (no cron).
+- Hooks for unported cross-slice dependencies live in `hooks`: `DownloadGrab` (selected search result -> downloads grab) and `UpgradeFinalize` (media file finalize). Owners register implementations in `Services`; when absent the jobs return an explicit error instead of silently dropping work.
+- `IndexersService::from_state(&AppState)` is the service entry point. `IndexersService::search_all(query, &SearchAllOptions)` runs configured indexers + enabled Cardigann definitions (when `ENABLE_CARDIGANN=true`), applies tracker query caps/cooldowns/429 ladders, records `indexer_search_events` and `tracker_sightings`, deduplicates/ranks, and returns `SearchAllResult { results, indexer_errors, indexers_searched }`.
+- `adapters::{search, test_connection, get_capabilities, list_prowlarr_indexers, list_paused_indexers}` dispatch Newznab, Jackett, Prowlarr and the built-in Cardigann engine (`adapters::cardigann::search_defined`). Adapter configs come from `configs::IndexerConfigRecord`.
+- `configs::ConfigStore` owns indexer config and tracker rule DB CRUD + read-only runtime env (`INDEXER_<N>_*`, `TRACKER_RULE_<N>_*`) merge/validation; `sightings` owns effective tracker terms/query caps/sightings; `backoff` owns `search_backoffs`; `stats` owns search event recording/summary/prune; `ranking` owns dedup and scoring; `category` owns Torznab category mapping.
+
+## REST routes (`/api/v1/indexers`)
+
+- Elixir-compatible, `CurrentUser` (any authenticated user, per `MydiaWeb.Api.IndexerController`): `GET /`, `GET /{id}`, `POST /{id}/test`, `POST /{id}/reset-failures`, `POST /refresh`. Shapes follow Elixir (`{data: ...}`, masked `api_key: "***"`, `{message: ...}`, 404 `{error: "Indexer not found"}`).
+- Additional admin-page/search routes (`AdminUser` unless noted):
+  - `POST /`, `PATCH /{id}`, `DELETE /{id}` — indexer config CRUD.
+  - `GET /search?q=&min_seeders=&max_results=&library_type=&categories=&indexer_ids=&deduplicate=` (`CurrentUser`), `GET /search/stats?window=day|week`, `GET /search/failures?indexer_id=&limit=`.
+  - `GET /categories` (`CurrentUser`).
+  - `GET|POST /tracker-rules`, `GET|PATCH|DELETE /tracker-rules/{id}`, `GET /trackers`.
+  - `GET /cardigann/definitions`, `GET /cardigann/summary`, `POST /cardigann/sync`, `GET /cardigann/definitions/{id}`, `POST .../add|remove|enable|disable|test`, `PUT .../config`, `PUT .../flaresolverr`.
+  - `GET /prowlarr/{id}/indexers`.
+- Every `utoipa::path` has a globally unique `operation_id = "indexers_<verb>_<noun>"`; `api::Doc` is merged under `/api/v1/indexers`.
+
+## Deliberate approximations (`SIMPLIFIED` markers in source and `PARITY.toml`)
+
+- Cardigann built-in engine implements Prowlarr v11 YAML search over HTML/JSON/XML with template/filter/category/result transformation and mirror failover. Not ported: Prowlarr wasm guest engine (selecting `cardigann.engine=prowlarr` falls back to builtin), login/post-login flows and `cardigann_search_sessions`, FlareSolverr clearance, non-UTF-8 charset transcoding, `replaces`, POST form bodies (net `RawRequest` has no raw body capability; inputs go in the query string), and some selector/date/filter edge semantics.
+- Search fan-out currently runs targets sequentially; tracker grab caps and stale-grab checks cannot read the downloads slice's table, so they rely on sightings/rules only.
+- `UpgradeSweep` and `UpgradeFinalize` depend on `Mydia.Upgrades`, which is not ported; they register/expose hook seams and return explicit errors when enabled without an implementation. `MovieSearch`/`TVShowSearch` upgrade modes return an explicit unported error.
 
 ## Entities
 
@@ -20,5 +45,9 @@ None yet. `IndexersFeature` implements `mydia_http::Feature` with no routes. `en
 
 ## Tests and ledger
 
-- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres (`cargo nextest run -p mydia-indexers`; Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
+- `tests/entities.rs`: one row per owned table round-trips through its entity on SQLite and Postgres.
+- `tests/configs.rs`: indexer/tracker-rule CRUD + validation, runtime env merge, tracker sightings/effective terms, search backoff schedule.
+- `tests/adapters.rs`: Newznab/Jackett/Prowlarr/Cardigann against in-process fake HTTP servers, Cardigann templates/filters/JSON/XML/HTML, category mapping, dedup/ranking.
+- `tests/jobs.rs`: settings defs, cron/worker defs, DefinitionSync upsert/skip, Cardigann health job, stats cleanup, MovieSearch/TVShowSearch search-side + `DownloadGrab` hook, UpgradeSweep/Finalize error and hook seams, service search/stats/sightings.
+- `crates/server/tests/indexers_api.rs`: auth/shapes/CRUD/health for Elixir routes, search, tracker rules, Cardigann definitions, stats on SQLite (and Postgres when `MYDIA_TEST_POSTGRES_URL` is set).
 - `PARITY.toml`: parity ledger for every Elixir surface this slice owns. Check with `cargo run -p mydia-parity -- check`.

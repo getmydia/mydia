@@ -1,0 +1,1047 @@
+#![allow(
+    unused_qualifications,
+    reason = "the `utoipa::path` expansion qualifies query/path types"
+)]
+//! REST under `/api/v1/indexers`.
+//!
+//! The five Elixir `IndexerController` routes keep their exact paths,
+//! response shapes and `CurrentUser` auth. The additional admin-page/search
+//! routes (`/search`, `/tracker-rules`, `/trackers`, `/cardigann/*`,
+//! `/categories`, indexer CRUD) are admin-only except search and categories,
+//! which the `/search` page uses for signed-in users.
+
+use std::collections::HashMap;
+
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use chrono::{DateTime, Utc};
+use mydia_http::auth::{AdminUser, CurrentUser};
+use mydia_http::{ApiError, AppState};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use utoipa::{IntoParams, OpenApi, ToSchema};
+
+use crate::category;
+use crate::configs::{IndexerConfigInput, IndexerConfigView, TrackerRuleInput, TrackerRuleView};
+use crate::definitions::{CardigannTestResult, DefinitionFilter, DefinitionView, SyncStats};
+use crate::error::IndexerError;
+use crate::health::{HealthResult, RateLimitStats};
+use crate::model::{ProwlarrIndexer, SearchResult};
+use crate::service::{IndexersService, SearchAllOptions, SearchAllResult};
+use crate::sightings::TrackerRow;
+use crate::stats::SearchStatsSummary;
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/", get(list_indexers).post(create_indexer))
+        .route("/refresh", post(refresh_indexers))
+        .route("/search", get(search))
+        .route("/search/stats", get(search_stats))
+        .route("/search/failures", get(search_failures))
+        .route("/categories", get(list_categories))
+        .route("/trackers", get(list_trackers))
+        .route(
+            "/tracker-rules",
+            get(list_tracker_rules).post(create_tracker_rule),
+        )
+        .route(
+            "/tracker-rules/{id}",
+            get(get_tracker_rule)
+                .patch(update_tracker_rule)
+                .delete(delete_tracker_rule),
+        )
+        .route("/cardigann/summary", get(definitions_summary))
+        .route("/cardigann/sync", post(sync_definitions))
+        .route("/cardigann/definitions", get(list_definitions))
+        .route("/cardigann/definitions/{id}", get(get_definition))
+        .route("/cardigann/definitions/{id}/add", post(add_definition))
+        .route(
+            "/cardigann/definitions/{id}/remove",
+            post(remove_definition),
+        )
+        .route(
+            "/cardigann/definitions/{id}/enable",
+            post(enable_definition),
+        )
+        .route(
+            "/cardigann/definitions/{id}/disable",
+            post(disable_definition),
+        )
+        .route(
+            "/cardigann/definitions/{id}/config",
+            put(configure_definition),
+        )
+        .route(
+            "/cardigann/definitions/{id}/flaresolverr",
+            put(definition_flaresolverr),
+        )
+        .route("/cardigann/definitions/{id}/test", post(test_definition))
+        .route("/prowlarr/{id}/indexers", get(list_prowlarr_indexers))
+        .route(
+            "/{id}",
+            get(get_indexer)
+                .patch(update_indexer)
+                .delete(delete_indexer),
+        )
+        .route("/{id}/test", post(test_indexer))
+        .route("/{id}/reset-failures", post(reset_failures))
+}
+
+#[derive(OpenApi)]
+#[openapi(
+    paths(
+        list_indexers,
+        create_indexer,
+        refresh_indexers,
+        search,
+        search_stats,
+        search_failures,
+        list_categories,
+        list_trackers,
+        list_tracker_rules,
+        create_tracker_rule,
+        get_tracker_rule,
+        update_tracker_rule,
+        delete_tracker_rule,
+        definitions_summary,
+        sync_definitions,
+        list_definitions,
+        get_definition,
+        add_definition,
+        remove_definition,
+        enable_definition,
+        disable_definition,
+        configure_definition,
+        definition_flaresolverr,
+        test_definition,
+        list_prowlarr_indexers,
+        get_indexer,
+        update_indexer,
+        delete_indexer,
+        test_indexer,
+        reset_failures
+    ),
+    components(schemas(
+        IndexerListResponse,
+        IndexerListItem,
+        IndexerDetailResponse,
+        IndexerDetail,
+        IndexerMessageResponse,
+        HealthResult,
+        RateLimitStats,
+        IndexerConfigView,
+        IndexerConfigInput,
+        TrackerRuleView,
+        TrackerRuleInput,
+        TrackerRow,
+        DefinitionView,
+        CardigannTestResult,
+        SyncStats,
+        SearchAllResult,
+        SearchResult,
+        ProwlarrIndexer,
+        SearchStatsSummary,
+        IndexerConfigureRequest,
+        DefinitionFlaresolverrRequest,
+        IndexerErrorBody
+    )),
+    tags((name = "indexers", description = "Indexer configuration, Cardigann definitions, tracker rules and search"))
+)]
+pub(crate) struct Doc;
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = IndexerErrorBody)]
+pub(crate) struct IndexerErrorBody {
+    error: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = IndexerListResponse)]
+pub(crate) struct IndexerListResponse {
+    data: Vec<IndexerListItem>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = IndexerListItem)]
+pub(crate) struct IndexerListItem {
+    id: String,
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
+    enabled: bool,
+    priority: i32,
+    base_url: Option<String>,
+    rate_limit: Option<i32>,
+    health: HealthResult,
+    rate_limit_stats: RateLimitStats,
+    consecutive_failures: i32,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = IndexerDetailResponse)]
+pub(crate) struct IndexerDetailResponse {
+    data: IndexerDetail,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = IndexerDetail)]
+pub(crate) struct IndexerDetail {
+    id: String,
+    name: String,
+    #[serde(rename = "type")]
+    kind: String,
+    enabled: bool,
+    priority: i32,
+    base_url: Option<String>,
+    api_key: Option<String>,
+    indexer_ids: Vec<String>,
+    categories: Vec<String>,
+    rate_limit: Option<i32>,
+    connection_settings: Value,
+    health: HealthResult,
+    rate_limit_stats: RateLimitStats,
+    consecutive_failures: i32,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = IndexerMessageResponse)]
+pub(crate) struct IndexerMessageResponse {
+    message: String,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct SearchQuery {
+    q: Option<String>,
+    min_seeders: Option<i64>,
+    max_results: Option<u64>,
+    categories: Option<String>,
+    library_type: Option<String>,
+    indexer_ids: Option<String>,
+    deduplicate: Option<bool>,
+    deadline_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct StatsQuery {
+    window: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct FailuresQuery {
+    indexer_id: String,
+    limit: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct DefinitionQuery {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    language: Option<String>,
+    enabled: Option<bool>,
+    in_library: Option<bool>,
+    search: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = IndexerConfigureRequest)]
+pub(crate) struct IndexerConfigureRequest {
+    config: Value,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = IndexerDefinitionFlaresolverrRequest)]
+pub(crate) struct DefinitionFlaresolverrRequest {
+    required: Option<bool>,
+    enabled: Option<bool>,
+}
+
+fn not_found() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        Json(json!({"error": "Indexer not found"})),
+    )
+        .into_response()
+}
+
+fn service(state: &AppState) -> IndexersService {
+    IndexersService::from_state(state)
+}
+
+/// Lists all indexer configurations with health and rate limit status.
+#[utoipa::path(
+    get,
+    path = "/",
+    operation_id = "indexers_list_indexers",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Indexers with health and rate limit status", body = IndexerListResponse),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn list_indexers(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+) -> Result<Json<IndexerListResponse>, ApiError> {
+    let rows = service(&state).list_indexers_with_status().await?;
+    Ok(Json(IndexerListResponse {
+        data: rows
+            .into_iter()
+            .map(|(record, health, stats, failures)| IndexerListItem {
+                id: record.id,
+                name: record.name,
+                kind: record.kind,
+                enabled: record.enabled,
+                priority: record.priority,
+                base_url: record.base_url,
+                rate_limit: record.rate_limit,
+                health,
+                rate_limit_stats: stats,
+                consecutive_failures: failures,
+            })
+            .collect(),
+    }))
+}
+
+/// Creates an indexer configuration.
+#[utoipa::path(
+    post,
+    path = "/",
+    operation_id = "indexers_create_indexer",
+    tag = "indexers",
+    request_body = IndexerConfigInput,
+    responses(
+        (status = 201, description = "Created indexer", body = IndexerConfigView),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Validation error", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn create_indexer(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(input): Json<IndexerConfigInput>,
+) -> Result<(StatusCode, Json<IndexerConfigView>), ApiError> {
+    let record = service(&state).create_indexer(input).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(IndexerConfigView::detailed(&record)),
+    ))
+}
+
+/// Forces a refresh of all indexer health checks.
+#[utoipa::path(
+    post,
+    path = "/refresh",
+    operation_id = "indexers_refresh_indexers",
+    tag = "indexers",
+    responses(
+        (status = 202, description = "Refresh initiated", body = IndexerMessageResponse),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn refresh_indexers(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+) -> Result<(StatusCode, Json<IndexerMessageResponse>), ApiError> {
+    service(&state).refresh_all_indexers().await?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(IndexerMessageResponse {
+            message: "Health check refresh initiated".to_owned(),
+        }),
+    ))
+}
+
+/// Gets a specific indexer configuration with health status.
+#[utoipa::path(
+    get,
+    path = "/{id}",
+    operation_id = "indexers_get_indexer",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Indexer id or runtime id")),
+    responses(
+        (status = 200, description = "Indexer with health and rate limit status", body = IndexerDetailResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "Indexer not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn get_indexer(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let svc = service(&state);
+    let record = match svc.get_indexer(&id).await {
+        Ok(record) => record,
+        Err(IndexerError::NotFound(_)) => return Ok(not_found()),
+        Err(error) => return Err(error.into()),
+    };
+    let health = match svc.check_health(&record.id, false).await {
+        Ok(health) => health,
+        Err(IndexerError::NotFound(_)) => return Ok(not_found()),
+        Err(error) => return Err(error.into()),
+    };
+    let stats = svc.runtime().rate_limit_stats(&record.id);
+    let failures = svc.runtime().failure_count(&record.id);
+    Ok(Json(IndexerDetailResponse {
+        data: IndexerDetail {
+            id: record.id.clone(),
+            name: record.name,
+            kind: record.kind,
+            enabled: record.enabled,
+            priority: record.priority,
+            base_url: record.base_url,
+            api_key: record
+                .api_key
+                .filter(|k| !k.is_empty())
+                .map(|_| "***".to_owned()),
+            indexer_ids: record.indexer_ids,
+            categories: record.categories,
+            rate_limit: record.rate_limit,
+            connection_settings: record.connection_settings,
+            health,
+            rate_limit_stats: stats,
+            consecutive_failures: failures,
+        },
+    })
+    .into_response())
+}
+
+/// Updates an indexer configuration.
+#[utoipa::path(
+    patch,
+    path = "/{id}",
+    operation_id = "indexers_update_indexer",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Indexer id")),
+    request_body = IndexerConfigInput,
+    responses(
+        (status = 200, description = "Updated indexer", body = IndexerConfigView),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Indexer not found", body = IndexerErrorBody),
+        (status = 422, description = "Validation error", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn update_indexer(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+    Json(input): Json<IndexerConfigInput>,
+) -> Result<Json<IndexerConfigView>, ApiError> {
+    let record = service(&state).update_indexer(&id, input).await?;
+    Ok(Json(IndexerConfigView::detailed(&record)))
+}
+
+/// Deletes an indexer configuration.
+#[utoipa::path(
+    delete,
+    path = "/{id}",
+    operation_id = "indexers_delete_indexer",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Indexer id")),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Indexer not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn delete_indexer(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    service(&state).delete_indexer(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Tests connection to a specific indexer (forces a fresh check).
+#[utoipa::path(
+    post,
+    path = "/{id}/test",
+    operation_id = "indexers_test_indexer",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Indexer id")),
+    responses(
+        (status = 200, description = "Test result with health status", body = Value),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "Indexer not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn test_indexer(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    match service(&state).check_health(&id, true).await {
+        Ok(health) => Ok(Json(json!({"data": health})).into_response()),
+        Err(IndexerError::NotFound(_)) => Ok(not_found()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Resets the failure counter for a specific indexer.
+#[utoipa::path(
+    post,
+    path = "/{id}/reset-failures",
+    operation_id = "indexers_reset_indexer_failures",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Indexer id")),
+    responses(
+        (status = 200, description = "Failure counter reset", body = IndexerMessageResponse),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "Indexer not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn reset_failures(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    match service(&state).reset_failures(&id).await {
+        Ok(()) => Ok(Json(IndexerMessageResponse {
+            message: "Failure counter reset successfully".to_owned(),
+        })
+        .into_response()),
+        Err(IndexerError::NotFound(_)) => Ok(not_found()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Searches configured indexers (`/search` page and manual search).
+#[utoipa::path(
+    get,
+    path = "/search",
+    operation_id = "indexers_search",
+    tag = "indexers",
+    params(SearchQuery),
+    responses(
+        (status = 200, description = "Search results", body = SearchAllResult),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn search(
+    State(state): State<AppState>,
+    _user: CurrentUser,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<SearchAllResult>, ApiError> {
+    let q = query.q.unwrap_or_default();
+    if q.trim().is_empty() {
+        return Ok(Json(SearchAllResult {
+            results: Vec::new(),
+            indexer_errors: Vec::new(),
+            indexers_searched: 0,
+        }));
+    }
+    let mut options = SearchAllOptions {
+        min_seeders: query.min_seeders.unwrap_or(0),
+        max_results: query
+            .max_results
+            .map(|v| usize::try_from(v).unwrap_or(100))
+            .unwrap_or(100),
+        deduplicate: query.deduplicate.unwrap_or(true),
+        deadline_ms: query.deadline_ms.unwrap_or(120_000),
+        ..SearchAllOptions::default()
+    };
+    if let Some(kind) = query.library_type.as_deref()
+        && kind != "all"
+    {
+        options.categories = category::categories_for_type(kind);
+    }
+    if let Some(raw) = query.categories.as_deref() {
+        let parsed: Vec<i32> = raw
+            .split(',')
+            .filter_map(|v| v.trim().parse::<i32>().ok())
+            .collect();
+        if !parsed.is_empty() {
+            options.categories = parsed;
+        }
+    }
+    if let Some(raw) = query.indexer_ids.as_deref() {
+        let ids: Vec<String> = raw
+            .split(',')
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if !ids.is_empty() {
+            options.indexer_ids = Some(ids);
+        }
+    }
+    Ok(Json(service(&state).search_all(&q, &options).await?))
+}
+
+/// Per-indexer search stats summary.
+#[utoipa::path(
+    get,
+    path = "/search/stats",
+    operation_id = "indexers_search_stats",
+    tag = "indexers",
+    params(StatsQuery),
+    responses(
+        (status = 200, description = "Search stats per indexer", body = Value),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn search_stats(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(query): Query<StatsQuery>,
+) -> Result<Json<HashMap<String, Vec<SearchStatsSummary>>>, ApiError> {
+    let window = query.window.as_deref().unwrap_or("day");
+    Ok(Json(service(&state).search_stats_summary(window).await?))
+}
+
+/// Recent failed search events for one indexer.
+#[utoipa::path(
+    get,
+    path = "/search/failures",
+    operation_id = "indexers_search_failures",
+    tag = "indexers",
+    params(FailuresQuery),
+    responses(
+        (status = 200, description = "Recent failure rows", body = Value),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn search_failures(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(query): Query<FailuresQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let rows = crate::stats::recent_failures(
+        service(&state).db(),
+        &query.indexer_id,
+        query.limit.unwrap_or(10),
+    )
+    .await?;
+    let rows: Vec<Value> = rows
+        .into_iter()
+        .map(|row| {
+            json!({
+                "id": row.id.0,
+                "indexer_id": row.indexer_id,
+                "indexer_name": row.indexer_name,
+                "kind": row.kind,
+                "outcome": row.outcome,
+                "error_message": row.error_message,
+                "duration_ms": row.duration_ms,
+                "result_count": row.result_count,
+                "inserted_at": row.inserted_at.get(),
+            })
+        })
+        .collect();
+    Ok(Json(Value::Array(rows)))
+}
+
+/// Lists Torznab categories.
+#[utoipa::path(
+    get,
+    path = "/categories",
+    operation_id = "indexers_list_categories",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Torznab categories", body = Value),
+        (status = 401, description = "Not signed in")
+    )
+)]
+pub(crate) async fn list_categories(_user: CurrentUser) -> Json<Vec<category::CategoryInfo>> {
+    Json(category::all_categories())
+}
+
+/// Lists trackers with reported/effective terms and overrides.
+#[utoipa::path(
+    get,
+    path = "/trackers",
+    operation_id = "indexers_list_trackers",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Tracker rows", body = [TrackerRow]),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn list_trackers(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<Vec<TrackerRow>>, ApiError> {
+    Ok(Json(service(&state).list_trackers().await?))
+}
+
+/// Lists tracker rule overrides.
+#[utoipa::path(
+    get,
+    path = "/tracker-rules",
+    operation_id = "indexers_list_tracker_rules",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Tracker rules", body = [TrackerRuleView]),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn list_tracker_rules(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<Vec<TrackerRuleView>>, ApiError> {
+    let rules = service(&state)
+        .list_tracker_rules()
+        .await?
+        .into_iter()
+        .map(TrackerRuleView::from)
+        .collect();
+    Ok(Json(rules))
+}
+
+/// Creates a tracker rule override.
+#[utoipa::path(
+    post,
+    path = "/tracker-rules",
+    operation_id = "indexers_create_tracker_rule",
+    tag = "indexers",
+    request_body = TrackerRuleInput,
+    responses(
+        (status = 201, description = "Created tracker rule", body = TrackerRuleView),
+        (status = 403, description = "Not an admin"),
+        (status = 422, description = "Validation error", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn create_tracker_rule(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Json(input): Json<TrackerRuleInput>,
+) -> Result<(StatusCode, Json<TrackerRuleView>), ApiError> {
+    let record = service(&state).configs().create_tracker_rule(input).await?;
+    Ok((StatusCode::CREATED, Json(TrackerRuleView::from(record))))
+}
+
+/// Gets one tracker rule override.
+#[utoipa::path(
+    get,
+    path = "/tracker-rules/{id}",
+    operation_id = "indexers_get_tracker_rule",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Tracker rule id")),
+    responses(
+        (status = 200, description = "Tracker rule", body = TrackerRuleView),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn get_tracker_rule(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<TrackerRuleView>, ApiError> {
+    let record = service(&state).configs().get_tracker_rule(&id).await?;
+    Ok(Json(TrackerRuleView::from(record)))
+}
+
+/// Updates a tracker rule override.
+#[utoipa::path(
+    patch,
+    path = "/tracker-rules/{id}",
+    operation_id = "indexers_update_tracker_rule",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Tracker rule id")),
+    request_body = TrackerRuleInput,
+    responses(
+        (status = 200, description = "Updated tracker rule", body = TrackerRuleView),
+        (status = 404, description = "Not found", body = IndexerErrorBody),
+        (status = 422, description = "Validation error", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn update_tracker_rule(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+    Json(input): Json<TrackerRuleInput>,
+) -> Result<Json<TrackerRuleView>, ApiError> {
+    let record = service(&state)
+        .configs()
+        .update_tracker_rule(&id, input)
+        .await?;
+    Ok(Json(TrackerRuleView::from(record)))
+}
+
+/// Deletes a tracker rule override.
+#[utoipa::path(
+    delete,
+    path = "/tracker-rules/{id}",
+    operation_id = "indexers_delete_tracker_rule",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Tracker rule id")),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn delete_tracker_rule(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    service(&state).configs().delete_tracker_rule(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Cardigann definition counts.
+#[utoipa::path(
+    get,
+    path = "/cardigann/summary",
+    operation_id = "indexers_definitions_summary",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Definition counts", body = Value),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn definitions_summary(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(service(&state).definition_counts().await?))
+}
+
+/// Synchronizes Cardigann definitions from GitHub.
+#[utoipa::path(
+    post,
+    path = "/cardigann/sync",
+    operation_id = "indexers_sync_definitions",
+    tag = "indexers",
+    responses(
+        (status = 200, description = "Sync stats", body = SyncStats),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn sync_definitions(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> Result<Json<SyncStats>, ApiError> {
+    Ok(Json(service(&state).sync_definitions(None).await?))
+}
+
+/// Lists Cardigann definitions.
+#[utoipa::path(
+    get,
+    path = "/cardigann/definitions",
+    operation_id = "indexers_list_definitions",
+    tag = "indexers",
+    params(DefinitionQuery),
+    responses(
+        (status = 200, description = "Definitions", body = [DefinitionView]),
+        (status = 403, description = "Not an admin")
+    )
+)]
+pub(crate) async fn list_definitions(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(query): Query<DefinitionQuery>,
+) -> Result<Json<Vec<DefinitionView>>, ApiError> {
+    let filter = DefinitionFilter {
+        kind: query.kind,
+        language: query.language,
+        enabled: query.enabled,
+        in_library: query.in_library,
+        search: query.search,
+    };
+    Ok(Json(service(&state).list_definitions(filter).await?))
+}
+
+/// Gets one Cardigann definition.
+#[utoipa::path(
+    get,
+    path = "/cardigann/definitions/{id}",
+    operation_id = "indexers_get_definition",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "Definition", body = DefinitionView),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn get_definition(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<DefinitionView>, ApiError> {
+    Ok(Json(service(&state).get_definition(&id).await?))
+}
+
+/// Adds a Cardigann definition to the library and enables it.
+#[utoipa::path(
+    post,
+    path = "/cardigann/definitions/{id}/add",
+    operation_id = "indexers_add_definition",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "Added definition", body = DefinitionView),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn add_definition(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<DefinitionView>, ApiError> {
+    Ok(Json(service(&state).add_definition(&id).await?))
+}
+
+/// Removes a Cardigann definition from the library.
+#[utoipa::path(
+    post,
+    path = "/cardigann/definitions/{id}/remove",
+    operation_id = "indexers_remove_definition",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "Removed definition", body = DefinitionView),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn remove_definition(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<DefinitionView>, ApiError> {
+    Ok(Json(service(&state).remove_definition(&id).await?))
+}
+
+/// Enables a library Cardigann definition.
+#[utoipa::path(
+    post,
+    path = "/cardigann/definitions/{id}/enable",
+    operation_id = "indexers_enable_definition",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "Enabled definition", body = DefinitionView),
+        (status = 422, description = "Not in library", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn enable_definition(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<DefinitionView>, ApiError> {
+    Ok(Json(service(&state).enable_definition(&id).await?))
+}
+
+/// Disables a Cardigann definition.
+#[utoipa::path(
+    post,
+    path = "/cardigann/definitions/{id}/disable",
+    operation_id = "indexers_disable_definition",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "Disabled definition", body = DefinitionView),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn disable_definition(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<DefinitionView>, ApiError> {
+    Ok(Json(service(&state).disable_definition(&id).await?))
+}
+
+/// Saves a Cardigann definition's user config.
+#[utoipa::path(
+    put,
+    path = "/cardigann/definitions/{id}/config",
+    operation_id = "indexers_configure_definition",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    request_body = IndexerConfigureRequest,
+    responses(
+        (status = 200, description = "Configured definition", body = DefinitionView),
+        (status = 422, description = "Validation error", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn configure_definition(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+    Json(body): Json<IndexerConfigureRequest>,
+) -> Result<Json<DefinitionView>, ApiError> {
+    Ok(Json(
+        service(&state)
+            .configure_definition(&id, body.config)
+            .await?,
+    ))
+}
+
+/// Updates a Cardigann definition's FlareSolverr flags.
+#[utoipa::path(
+    put,
+    path = "/cardigann/definitions/{id}/flaresolverr",
+    operation_id = "indexers_definition_flaresolverr",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    request_body = DefinitionFlaresolverrRequest,
+    responses(
+        (status = 200, description = "Updated definition", body = DefinitionView),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn definition_flaresolverr(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+    Json(body): Json<DefinitionFlaresolverrRequest>,
+) -> Result<Json<DefinitionView>, ApiError> {
+    Ok(Json(
+        service(&state)
+            .update_definition_flaresolverr(&id, body.required, body.enabled)
+            .await?,
+    ))
+}
+
+/// Tests a Cardigann definition connection.
+#[utoipa::path(
+    post,
+    path = "/cardigann/definitions/{id}/test",
+    operation_id = "indexers_test_definition",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Definition id")),
+    responses(
+        (status = 200, description = "Test result", body = CardigannTestResult),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn test_definition(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<CardigannTestResult>, ApiError> {
+    Ok(Json(service(&state).test_cardigann_definition(&id).await?))
+}
+
+/// Lists indexers in a Prowlarr instance.
+#[utoipa::path(
+    get,
+    path = "/prowlarr/{id}/indexers",
+    operation_id = "indexers_list_prowlarr_indexers",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Indexer config id")),
+    responses(
+        (status = 200, description = "Prowlarr indexers", body = [ProwlarrIndexer]),
+        (status = 404, description = "Not found", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn list_prowlarr_indexers(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<ProwlarrIndexer>>, ApiError> {
+    Ok(Json(service(&state).list_prowlarr_indexers(&id).await?))
+}
+
+#[allow(dead_code, reason = "DateTime/Utc used in schema docs")]
+fn _time(_: DateTime<Utc>) {}
