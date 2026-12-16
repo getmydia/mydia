@@ -729,10 +729,6 @@ async fn library_api_unported_fields_say_so() {
         let id = Uuid::new_v4();
         for (doc, message) in [
             (
-                r#"{ lookup(query: "x", type: MOVIE) { title } }"#.to_owned(),
-                "Metadata lookup is not available yet",
-            ),
-            (
                 "{ downloads { id } }".to_owned(),
                 "The download queue is not available yet",
             ),
