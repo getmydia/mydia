@@ -11,6 +11,7 @@ pub mod graphql;
 pub mod health;
 mod hooks_impl;
 pub mod image_track;
+pub mod jobs;
 pub mod offset;
 pub mod provider_configs;
 pub mod providers;
@@ -109,5 +110,9 @@ impl Feature for SubtitlesFeature {
     /// for seven days.
     fn start(&self, _state: &AppState) {
         image_track::spawn_sweep();
+    }
+
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        jobs::workers(state)
     }
 }

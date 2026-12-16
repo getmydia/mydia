@@ -14,6 +14,7 @@ mydia-core = { path = "../../kernel/core" }
 mydia-db = { path = "../../kernel/db" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
 mydia-media = { path = "../../kernel/media" }
 mydia-net = { path = "../../kernel/net" }

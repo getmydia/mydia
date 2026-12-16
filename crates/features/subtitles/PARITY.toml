@@ -370,13 +370,22 @@ notes = "Requests carry mydia-net's `mydia/<version>` user agent (Elixir: `Mydia
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleResync"
-status = "todo"
-notes = "Waits for the jobs kernel. The logic is ported as `Subtitles::resync` and `Subtitles::record_resync` (ffmpeg decode, VAD, alignment, the same skip rules), not yet enqueued after a download."
+status = "verified"
+evidence = [
+    "mydia-subtitles::jobs::subtitle_resync_worker_handles_invalid_missing_and_real_files",
+    "mydia-subtitles::jobs::subtitle_search_worker_searches_missing_languages_and_enqueues_resync",
+    "mydia-subtitles::jobs::subtitle_workers_enforce_unique_dedup_rules",
+]
+notes = "Runs on `subsync` (max_attempts 3, unique 300 s on worker+args for incomplete states), enqueued after provider downloads; malformed UUIDs and missing files succeed as no-ops."
 
 [[entry]]
 id = "job:Mydia.Jobs.SubtitleSearch"
-status = "todo"
-notes = "Waits for the jobs kernel. The logic is ported as `SubtitleSearch::search_season` and `search_subtitles` with auto-download."
+status = "verified"
+evidence = [
+    "mydia-subtitles::jobs::subtitle_search_worker_searches_missing_languages_and_enqueues_resync",
+    "mydia-subtitles::jobs::subtitle_workers_enforce_unique_dedup_rules",
+]
+notes = "Runs on `search` (max_attempts 3, unique 60 s on args), reading `downloads.subtitle_language` (default `en`), searching each season file sequentially for missing languages, and auto-downloading at score >= 100."
 
 [[entry]]
 id = "page:/admin/subtitle-providers"

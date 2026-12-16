@@ -9,6 +9,7 @@ use mydia_config::{ConfigHandle, ServerConfig};
 use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
 use mydia_http::AppState;
+use mydia_jobs::Jobs;
 use mydia_library::Library;
 use mydia_library::subtitle_subject::{SubtitleSubject, best_sibling};
 use mydia_net::Client;
@@ -179,6 +180,7 @@ pub struct SubtitleSearch {
     config: ConfigHandle,
     endpoints: Arc<Endpoints>,
     health: Arc<Health>,
+    jobs: Option<Arc<Jobs>>,
 }
 
 impl std::fmt::Debug for SubtitleSearch {
@@ -208,6 +210,7 @@ impl SubtitleSearch {
                 .services
                 .get::<Health>()
                 .unwrap_or_else(Health::global),
+            jobs: state.services.get::<Jobs>(),
         }
     }
 
@@ -548,6 +551,20 @@ impl SubtitleSearch {
         match inserted {
             Ok(row) => {
                 tracing::info!(media_file_id = %file_id, language = row.language, provider = %provider.kind, path = row.file_path, "Subtitle downloaded successfully");
+                if let Some(jobs) = &self.jobs {
+                    let job = crate::jobs::SUBTITLE_RESYNC.new_job(serde_json::json!({
+                        "media_file_id": file_id.to_string(),
+                        "track_ref": row.id.0.to_string(),
+                    }));
+                    if let Err(error) = jobs.insert(job).await {
+                        tracing::warn!(
+                            media_file_id = %file_id,
+                            track_ref = %row.id.0,
+                            %error,
+                            "Failed to enqueue subtitle re-sync"
+                        );
+                    }
+                }
                 Ok(row)
             }
             Err(e) => {
