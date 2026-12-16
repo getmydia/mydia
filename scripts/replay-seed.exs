@@ -9,7 +9,11 @@
 #       on a copy of an install: creates a replay API key for the first admin
 #       (creating an admin if there is none) and prints, one per line,
 #       API_KEY=..., MOVIE_ID=... and SHOW_ID=... (the first movie and show by
-#       title).
+#       title). With REPLAY_MEDIA_FILE=<abs path of a video> it also makes a
+#       library path of that file's directory and a media file row on that
+#       file for the first movie and for the first episode of the first show
+#       (season, then episode number), and prints EPISODE_ID=...,
+#       MOVIE_FILE_ID=... and EPISODE_FILE_ID=....
 #
 # The database comes from the usual runtime.exs environment (DATABASE_PATH,
 # or DATABASE_HOST/PORT/NAME/USER/PASSWORD with a DATABASE_TYPE=postgres
@@ -124,6 +128,65 @@ defmodule ReplaySeed do
       from(m in MediaItem, where: m.type == ^type, order_by: [m.title, m.id], select: m.id, limit: 1)
     ) || raise "no #{type} in the database"
   end
+
+  def first_episode_id(show_id) do
+    Repo.one(
+      from(e in Episode,
+        where: e.media_item_id == ^show_id,
+        order_by: [e.season_number, e.episode_number, e.id],
+        select: e.id,
+        limit: 1
+      )
+    ) || raise "no episode for show #{show_id}"
+  end
+
+  # One library path over the video's directory and two file rows on it.
+  def media_files!(video, movie_id, episode_id) do
+    dir = Path.dirname(video)
+    rel = Path.basename(video)
+
+    lib =
+      Repo.insert!(%Mydia.Settings.LibraryPath{path: dir, name: "Replay", type: :mixed})
+
+    file = fn rel, attrs ->
+      Repo.insert!(
+        struct(
+          Mydia.Library.MediaFile,
+          Map.merge(
+            %{
+              library_path_id: lib.id,
+              relative_path: rel,
+              size: File.stat!(Path.join(dir, rel)).size,
+              resolution: "240p",
+              codec: "h264",
+              audio_codec: "aac",
+              bitrate: 400_000
+            },
+            attrs
+          )
+        )
+      )
+    end
+
+    # A 2 s clip of a 136 min movie is a "bonus extra" to Elixir's duration
+    # classifier, which runs on a timer and would trash it mid-replay. An
+    # operator decision outranks it (extra_source :operator, kind nil: a version).
+    movie_file = file.(rel, %{media_item_id: movie_id, extra_source: :operator})
+    episode_file = file.("episode-" <> rel, %{episode_id: episode_id})
+    # Episode.media_files reads through media_file_episodes, as the importer writes it.
+    Repo.insert!(%Mydia.Library.MediaFileEpisode{
+      media_file_id: episode_file.id,
+      episode_id: episode_id
+    })
+
+    # What Elixir's FileAnalysis worker would do in the background: ffprobe the
+    # clip now, so both servers start from the same analyzed rows.
+    for f <- [movie_file, episode_file] do
+      {:ok, _} = Mydia.Library.Analysis.refresh_file_metadata_by_id(f.id)
+    end
+
+    {movie_file.id, episode_file.id}
+  end
 end
 
 case mode do
@@ -136,6 +199,16 @@ case mode do
     admin = ReplaySeed.admin!()
     {:ok, _key, plain} = Mydia.Accounts.create_api_key(admin.id, %{name: "parity replay"})
     IO.puts("API_KEY=#{plain}")
-    IO.puts("MOVIE_ID=#{ReplaySeed.first_id("movie")}")
-    IO.puts("SHOW_ID=#{ReplaySeed.first_id("tv_show")}")
+    movie_id = ReplaySeed.first_id("movie")
+    show_id = ReplaySeed.first_id("tv_show")
+    episode_id = ReplaySeed.first_episode_id(show_id)
+    IO.puts("MOVIE_ID=#{movie_id}")
+    IO.puts("SHOW_ID=#{show_id}")
+    IO.puts("EPISODE_ID=#{episode_id}")
+
+    if video = System.get_env("REPLAY_MEDIA_FILE") do
+      {movie_file, episode_file} = ReplaySeed.media_files!(video, movie_id, episode_id)
+      IO.puts("MOVIE_FILE_ID=#{movie_file}")
+      IO.puts("EPISODE_FILE_ID=#{episode_file}")
+    end
 end

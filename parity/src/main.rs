@@ -48,6 +48,9 @@ struct ReplayArgs {
     /// Request file.
     #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/replay/v1.toml"))]
     requests: PathBuf,
+    /// Directory GraphQL `document` paths are relative to (the repository root).
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/.."))]
+    documents_root: PathBuf,
     /// Environment variable holding the API key sent as `x-api-key`.
     #[arg(long, default_value = "MYDIA_REPLAY_API_KEY")]
     api_key_env: String,
@@ -116,6 +119,7 @@ fn replay(out: &mut impl Write, args: ReplayArgs) -> Result<()> {
             .ok()
             .filter(|k| !k.is_empty()),
         vars: args.vars.into_iter().collect(),
+        documents_root: args.documents_root,
     };
     let text = std::fs::read_to_string(requests)
         .with_context(|| format!("reading {}", requests.display()))?;

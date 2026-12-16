@@ -9,13 +9,14 @@
 //! JSON is compared as a string.
 //!
 //! Paths are a small `JSONPath` subset: `$`, then any number of `.field`,
-//! `[*]` and `[?(@.field=='text')]` steps (`$.data[*].updated_at`,
+//! `[*]`, `..field` (that field at any depth) and `[?(@.field=='text')]` steps (`$.data[*].updated_at`,
 //! `$.data[?(@.key=='server.port')].value`). The filter keeps the array
 //! elements whose `field` is the string `text`; as the last step of an
 //! ignore it drops them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -34,12 +35,40 @@ pub struct RequestFile {
 #[serde(deny_unknown_fields)]
 pub struct Request {
     pub name: String,
+    /// Defaults to `POST` for a `document`.
+    #[serde(default)]
     pub method: String,
-    /// Path and query, with `{var}` placeholders.
+    /// Path and query, with `{var}` placeholders. Defaults to `/api/graphql`
+    /// for a `document`.
+    #[serde(default)]
     pub path: String,
     /// JSON body: a TOML value, or a string holding JSON text. `{var}`
     /// placeholders are filled in its strings.
     pub body: Option<Value>,
+    /// A GraphQL document file (relative to [`Replay::documents_root`]), with
+    /// its `#import`ed fragments appended. The request is then
+    /// `POST /api/graphql` (or `path`, when set) with the body
+    /// `{"query": <document>, "variables": <variables>}`.
+    pub document: Option<String>,
+    /// `operationName` for a `document` with several operations.
+    pub operation: Option<String>,
+    /// GraphQL variables for `document`; `{var}` placeholders are filled in
+    /// its strings.
+    pub variables: Option<Value>,
+    /// Extra request headers; `{var}` placeholders are filled in values.
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+    /// Response headers compared too (names are case-insensitive).
+    #[serde(default)]
+    pub compare_headers: Vec<String>,
+    /// The `document` is meant to answer with GraphQL `errors` (an invalid
+    /// token, an unknown id). Without it, a request whose two answers both
+    /// carry `errors` draws a warning: they match, but may prove nothing.
+    #[serde(default)]
+    pub expect_errors: bool,
+    /// Compare status (and `compare_headers`) only, not the body.
+    #[serde(default)]
+    pub ignore_body: bool,
     /// Paths removed from both bodies before comparing.
     #[serde(default)]
     pub ignore: Vec<String>,
@@ -59,6 +88,18 @@ impl RequestFile {
     pub fn parse(text: &str) -> Result<Self> {
         let file: Self = toml::from_str(text)?;
         for r in &file.request {
+            if r.document.is_none() && (r.method.is_empty() || r.path.is_empty()) {
+                bail!("request {:?} needs a method and a path", r.name);
+            }
+            if r.document.is_some() && r.body.is_some() {
+                bail!("request {:?} sets both document and body", r.name);
+            }
+            if r.document.is_none() && (r.variables.is_some() || r.operation.is_some()) {
+                bail!(
+                    "request {:?} sets variables or operation without a document",
+                    r.name
+                );
+            }
             for p in r.ignore.iter().chain(r.sort_arrays_by.keys()) {
                 parse_path(p).with_context(|| format!("request {:?}", r.name))?;
             }
@@ -77,6 +118,8 @@ pub struct Replay {
     pub api_key: Option<String>,
     /// Values for `{name}` placeholders in paths and bodies.
     pub vars: BTreeMap<String, String>,
+    /// Directory `document` paths are relative to.
+    pub documents_root: PathBuf,
 }
 
 /// One server's answer: the status and the body as received (parsed JSON,
@@ -85,6 +128,8 @@ pub struct Replay {
 pub struct Exchange {
     pub status: u16,
     pub body: Value,
+    /// The response headers named by `compare_headers` (lowercase name, value).
+    pub headers: BTreeMap<String, String>,
 }
 
 /// The result of one request.
@@ -127,14 +172,32 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
     let mut prepared = Vec::with_capacity(file.request.len());
     for r in &file.request {
         let ctx = || format!("request {:?}", r.name);
-        let path = fill(&r.path, &cfg.vars, &mut used).with_context(ctx)?;
-        let body = r
-            .body
-            .as_ref()
-            .map(|b| body_text(b, &cfg.vars, &mut used))
-            .transpose()
-            .with_context(ctx)?;
-        prepared.push((r, path, body));
+        let path = if r.path.is_empty() {
+            "/api/graphql".to_owned()
+        } else {
+            fill(&r.path, &cfg.vars, &mut used).with_context(ctx)?
+        };
+        let body = if let Some(doc) = &r.document {
+            let query = document_source(&cfg.documents_root, doc).with_context(ctx)?;
+            let variables = match &r.variables {
+                Some(v) => fill_value(v, &cfg.vars, &mut used).with_context(ctx)?,
+                None => Value::Object(Map::new()),
+            };
+            Some(serde_json::to_string(
+                &serde_json::json!({"query": query, "operationName": r.operation, "variables": variables}),
+            )?)
+        } else {
+            r.body
+                .as_ref()
+                .map(|b| body_text(b, &cfg.vars, &mut used))
+                .transpose()
+                .with_context(ctx)?
+        };
+        let mut headers = Vec::with_capacity(r.headers.len());
+        for (k, v) in &r.headers {
+            headers.push((k.clone(), fill(v, &cfg.vars, &mut used).with_context(ctx)?));
+        }
+        prepared.push((r, path, body, headers));
     }
     let mut warnings: Vec<String> = cfg
         .vars
@@ -143,7 +206,7 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
         .map(|k| format!("--var {k} is not used by any request"))
         .collect();
     let mut outcomes = Vec::with_capacity(prepared.len());
-    for (r, path, body) in prepared {
+    for (r, path, body, headers) in prepared {
         let key = if r.auth {
             Some(cfg.api_key.as_deref().with_context(|| {
                 format!("request {:?} needs an API key and none was given", r.name)
@@ -153,7 +216,7 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
         };
         let send = |base: &str| {
             let url = format!("{}{path}", base.trim_end_matches('/'));
-            send(&client, &r.method, url, key, body.clone())
+            send(&client, r, url, key, &headers, body.clone())
         };
         let left = send(&cfg.left)
             .await
@@ -161,6 +224,16 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
         let right = send(&cfg.right)
             .await
             .with_context(|| format!("request {:?} to the right server", r.name))?;
+        if r.document.is_some()
+            && !r.expect_errors
+            && [&left, &right].iter().all(|e| has_graphql_errors(&e.body))
+        {
+            warnings.push(format!(
+                "request {:?}: both servers answered with GraphQL errors; fix the request, \
+                 or set expect_errors if that is the point",
+                r.name
+            ));
+        }
         let (diff, ignore_warnings) = compare(r, &left, &right)?;
         warnings.extend(ignore_warnings);
         outcomes.push(Outcome {
@@ -259,11 +332,17 @@ fn body_text(
 
 async fn send(
     client: &reqwest::Client,
-    method: &str,
+    r: &Request,
     url: String,
     key: Option<&str>,
+    headers: &[(String, String)],
     body: Option<String>,
 ) -> Result<Exchange> {
+    let method = if r.method.is_empty() {
+        "POST"
+    } else {
+        &r.method
+    };
     let method = reqwest::Method::from_bytes(method.to_uppercase().as_bytes())
         .with_context(|| format!("bad method {method:?}"))?;
     let mut req = client
@@ -271,6 +350,9 @@ async fn send(
         .header("accept", "application/json");
     if let Some(key) = key {
         req = req.header("x-api-key", key);
+    }
+    for (k, v) in headers {
+        req = req.header(k, v);
     }
     if let Some(body) = body {
         req = req.header("content-type", "application/json").body(body);
@@ -280,9 +362,61 @@ async fn send(
         .await
         .with_context(|| format!("sending to {url}"))?;
     let status = resp.status().as_u16();
-    let text = resp.text().await?;
-    let body = serde_json::from_str(&text).unwrap_or(Value::String(text));
-    Ok(Exchange { status, body })
+    let headers = r
+        .compare_headers
+        .iter()
+        .filter_map(|name| {
+            let value = resp.headers().get(name)?.to_str().ok()?;
+            Some((name.to_ascii_lowercase(), value.to_owned()))
+        })
+        .collect();
+    let body = if r.ignore_body {
+        Value::Null
+    } else {
+        let text = resp.text().await?;
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
+    };
+    Ok(Exchange {
+        status,
+        body,
+        headers,
+    })
+}
+
+fn has_graphql_errors(body: &Value) -> bool {
+    body.get("errors")
+        .and_then(Value::as_array)
+        .is_some_and(|e| !e.is_empty())
+}
+
+/// The document file at `root/name` followed by each `#import '<path>'` it
+/// names (relative to the importing file, recursively, each file once), as
+/// the player's build resolves them.
+fn document_source(root: &Path, name: &str) -> Result<String> {
+    fn visit(file: &Path, seen: &mut BTreeSet<PathBuf>, out: &mut String) -> Result<()> {
+        let file = file
+            .canonicalize()
+            .with_context(|| format!("reading {}", file.display()))?;
+        if !seen.insert(file.clone()) {
+            return Ok(());
+        }
+        let text = std::fs::read_to_string(&file)
+            .with_context(|| format!("reading {}", file.display()))?;
+        out.push_str(&text);
+        out.push('\n');
+        let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+        for line in text.lines() {
+            let Some(rest) = line.trim().strip_prefix("#import") else {
+                continue;
+            };
+            let import = rest.trim().trim_matches(['\'', '"']);
+            visit(&dir.join(import), seen, out)?;
+        }
+        Ok(())
+    }
+    let mut out = String::new();
+    visit(&root.join(name), &mut BTreeSet::new(), &mut out)?;
+    Ok(out)
 }
 
 /// `None` when both answers match after normalization, else their diff;
@@ -294,11 +428,13 @@ fn compare(
 ) -> Result<(Option<String>, Vec<String>)> {
     let render = |e: &Exchange| -> Result<(String, Vec<usize>)> {
         let (body, removed) = normalize_counting(e.body.clone(), &r.ignore, &r.sort_arrays_by)?;
-        let text = format!(
-            "status: {}\n{}\n",
-            e.status,
-            serde_json::to_string_pretty(&body)?
-        );
+        let mut text = format!("status: {}\n", e.status);
+        for (k, v) in &e.headers {
+            writeln!(text, "header {k}: {v}")?;
+        }
+        if !r.ignore_body {
+            writeln!(text, "{}", serde_json::to_string_pretty(&body)?)?;
+        }
         Ok((text, removed))
     };
     let (l, l_removed) = render(left)?;
@@ -325,6 +461,8 @@ fn compare(
 #[derive(Debug, Clone, PartialEq)]
 enum Step {
     Field(String),
+    /// `..field`: `field` of every object at any depth.
+    Deep(String),
     Each,
     /// `[?(@.field=='text')]`
     Where(String, String),
@@ -351,6 +489,13 @@ fn parse_path(path: &str) -> Result<Vec<Step>> {
             }
             steps.push(Step::Where(field.to_owned(), text.to_owned()));
             rest = r;
+        } else if let Some(r) = rest.strip_prefix("..") {
+            let end = r.find(['.', '[']).unwrap_or(r.len());
+            if end == 0 {
+                bail!("path {path:?} has an empty field name");
+            }
+            steps.push(Step::Deep(r[..end].to_owned()));
+            rest = &r[end..];
         } else if let Some(r) = rest.strip_prefix('.') {
             let end = r.find(['.', '[']).unwrap_or(r.len());
             if end == 0 {
@@ -420,6 +565,10 @@ fn remove(v: &mut Value, steps: &[Step]) -> usize {
         return 0;
     };
     let mut removed = 0;
+    if let Step::Deep(f) = last {
+        visit(v, parents, &mut |parent| removed += remove_deep(parent, f));
+        return removed;
+    }
     visit(v, parents, &mut |parent| match (last, parent) {
         (Step::Field(f), Value::Object(m)) => {
             removed += usize::from(m.remove(f).is_some());
@@ -438,6 +587,18 @@ fn remove(v: &mut Value, steps: &[Step]) -> usize {
     removed
 }
 
+/// Removes `field` from `v` and every object below it.
+fn remove_deep(v: &mut Value, field: &str) -> usize {
+    match v {
+        Value::Object(m) => {
+            let own = usize::from(m.remove(field).is_some());
+            own + m.values_mut().map(|c| remove_deep(c, field)).sum::<usize>()
+        }
+        Value::Array(items) => items.iter_mut().map(|c| remove_deep(c, field)).sum(),
+        _ => 0,
+    }
+}
+
 /// Calls `f` on every value `steps` reaches; missing parts are skipped.
 fn visit(v: &mut Value, steps: &[Step], f: &mut dyn FnMut(&mut Value)) {
     match steps.split_first() {
@@ -447,6 +608,22 @@ fn visit(v: &mut Value, steps: &[Step], f: &mut dyn FnMut(&mut Value)) {
                 visit(child, rest, f);
             }
         }
+        Some((Step::Deep(name), rest)) => match v {
+            Value::Object(m) => {
+                if let Some(child) = m.get_mut(name) {
+                    visit(child, rest, f);
+                }
+                for child in m.values_mut() {
+                    visit(child, steps, f);
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    visit(child, steps, f);
+                }
+            }
+            _ => {}
+        },
         Some((Step::Each, rest)) => {
             if let Some(items) = v.as_array_mut() {
                 for item in items {
@@ -585,7 +762,8 @@ mod tests {
         assert!(parse_path("$.data[?(@.key==x)]").is_err());
         assert!(parse_path("$.data[?(@.key=='x'").is_err());
         assert!(parse_path("data").is_err());
-        assert!(parse_path("$..x").is_err());
+        assert_eq!(parse_path("$..x").unwrap(), vec![Step::Deep("x".into())]);
+        assert!(parse_path("$...x").is_err());
         assert!(parse_path("$[0]").is_err());
     }
 
