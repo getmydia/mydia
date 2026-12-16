@@ -14,23 +14,23 @@ use std::collections::{HashMap, HashSet};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use mydia_accounts::Accounts;
-use mydia_collections::manage::CollectionAttrs;
 use mydia_collections::Collections;
+use mydia_collections::manage::CollectionAttrs;
 use mydia_config::ConfigHandle;
 use mydia_core::auth::{AuthMethod, Principal, Role};
 use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_downloads::Downloads;
 use mydia_events::EventBus;
+use mydia_library::Library;
 use mydia_library::api_items::ExternalId;
 use mydia_library::detail::MediaDetail;
+use mydia_library::hooks::ItemKey;
 use mydia_library::search::{SearchKind, SearchResult as LibraryHit};
-use mydia_library::Library;
 use mydia_metadata::{FetchOptions, MediaKind, Metadata, Provider, Ref, SearchOptions};
 use mydia_requests::{
     CreateRequestInput, MediaRequestView, RequestMediaType, RequestStatus, RequestsService,
 };
-use mydia_library::hooks::ItemKey;
 use mydia_streaming::playback::{Attr, Playback};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -54,9 +54,11 @@ pub async fn principal_for(
     accounts: &Accounts,
     user_id: Uuid,
 ) -> Result<Option<Principal>, PluginError> {
-    let Some(user) = accounts.get_user(user_id).await.map_err(|e| {
-        PluginError::internal(e.to_string())
-    })? else {
+    let Some(user) = accounts
+        .get_user(user_id)
+        .await
+        .map_err(|e| PluginError::internal(e.to_string()))?
+    else {
         return Ok(None);
     };
     let restrictions = accounts
@@ -456,10 +458,7 @@ pub trait PlatformHooks: Send + Sync {
         Ok(Vec::new())
     }
 
-    async fn list_user_requests(
-        &self,
-        _user: &Principal,
-    ) -> Result<Vec<RequestRow>, PluginError> {
+    async fn list_user_requests(&self, _user: &Principal) -> Result<Vec<RequestRow>, PluginError> {
         Ok(Vec::new())
     }
 
@@ -554,11 +553,7 @@ pub trait PlatformHooks: Send + Sync {
         Err(unsupported("collections"))
     }
 
-    async fn delete_collection(
-        &self,
-        _user: &Principal,
-        _id: Uuid,
-    ) -> Result<(), PluginError> {
+    async fn delete_collection(&self, _user: &Principal, _id: Uuid) -> Result<(), PluginError> {
         Err(unsupported("collections"))
     }
 
@@ -691,11 +686,7 @@ impl DefaultHooks {
     }
 
     fn collections(&self) -> Collections {
-        Collections::new(
-            self.db.clone(),
-            self.clock.clone(),
-            self.library(),
-        )
+        Collections::new(self.db.clone(), self.clock.clone(), self.library())
     }
 
     fn requests(&self) -> RequestsService {
@@ -909,10 +900,7 @@ impl PlatformHooks for DefaultHooks {
         Ok(hits)
     }
 
-    async fn list_user_requests(
-        &self,
-        user: &Principal,
-    ) -> Result<Vec<RequestRow>, PluginError> {
+    async fn list_user_requests(&self, user: &Principal) -> Result<Vec<RequestRow>, PluginError> {
         let views = self
             .requests()
             .list_for_user(user, None)
@@ -921,19 +909,13 @@ impl PlatformHooks for DefaultHooks {
         Ok(views.into_iter().map(request_row).collect())
     }
 
-    async fn list_user_downloads(
-        &self,
-        user: &Principal,
-    ) -> Result<Vec<DownloadRow>, PluginError> {
+    async fn list_user_downloads(&self, user: &Principal) -> Result<Vec<DownloadRow>, PluginError> {
         let views = self
             .requests()
             .list_for_user(user, None)
             .await
             .map_err(requests_error)?;
-        let requested: HashSet<Uuid> = views
-            .iter()
-            .filter_map(|r| r.media_item_id)
-            .collect();
+        let requested: HashSet<Uuid> = views.iter().filter_map(|r| r.media_item_id).collect();
         if requested.is_empty() {
             return Ok(Vec::new());
         }
@@ -1128,7 +1110,11 @@ impl PlatformHooks for DefaultHooks {
         }
     }
 
-    async fn is_favorite(&self, user: &Principal, media_item_id: Uuid) -> Result<bool, PluginError> {
+    async fn is_favorite(
+        &self,
+        user: &Principal,
+        media_item_id: Uuid,
+    ) -> Result<bool, PluginError> {
         let favs = self
             .collections()
             .favorited(user, &[media_item_id])
@@ -1259,11 +1245,7 @@ impl PlatformHooks for DefaultHooks {
             .map_err(collections_error)
     }
 
-    async fn collection_item_count(
-        &self,
-        user: &Principal,
-        id: Uuid,
-    ) -> Result<u64, PluginError> {
+    async fn collection_item_count(&self, user: &Principal, id: Uuid) -> Result<u64, PluginError> {
         let view = self
             .collections()
             .get(user, id)
@@ -1339,11 +1321,7 @@ impl PlatformHooks for DefaultHooks {
         }
     }
 
-    async fn cancel_request(
-        &self,
-        user: &Principal,
-        request_id: Uuid,
-    ) -> Result<(), PluginError> {
+    async fn cancel_request(&self, user: &Principal, request_id: Uuid) -> Result<(), PluginError> {
         self.requests()
             .cancel_request(user, request_id)
             .await
@@ -1375,7 +1353,11 @@ impl PlatformHooks for DefaultHooks {
         };
         match self.metadata().fetch(reference, &opts).await {
             Ok(meta) => Ok(Some(MetadataSummary {
-                title: meta.title.clone().or(meta.original_title.clone()).unwrap_or_default(),
+                title: meta
+                    .title
+                    .clone()
+                    .or(meta.original_title.clone())
+                    .unwrap_or_default(),
                 year: meta.year,
                 poster_path: meta.poster_path.clone(),
                 media_type: target.media_type.clone(),

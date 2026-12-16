@@ -218,7 +218,11 @@ impl GuestRuntime for UnportedWasmRuntime {
         ))
     }
 
-    async fn start_plugin(&self, _slug: &str, _wasm: &[u8]) -> Result<ContractVersion, PluginError> {
+    async fn start_plugin(
+        &self,
+        _slug: &str,
+        _wasm: &[u8],
+    ) -> Result<ContractVersion, PluginError> {
         Err(PluginError::new(
             PluginErrorType::InstantiateFailed,
             "SIMPLIFIED(plugins): the WASM component runtime (wasmtime) is not yet ported in this build",
@@ -330,7 +334,12 @@ impl std::fmt::Debug for PluginRuntime {
 }
 
 impl PluginRuntime {
-    pub fn new(backend: Arc<dyn GuestRuntime>, db: Db, events: EventBus, clock: Arc<dyn Clock>) -> Self {
+    pub fn new(
+        backend: Arc<dyn GuestRuntime>,
+        db: Db,
+        events: EventBus,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             backend,
             running: RwLock::new(HashSet::new()),
@@ -378,7 +387,11 @@ impl PluginRuntime {
         self.backend.validate_component(wasm).await
     }
 
-    pub async fn start_plugin(&self, slug: &str, wasm: &[u8]) -> Result<ContractVersion, PluginError> {
+    pub async fn start_plugin(
+        &self,
+        slug: &str,
+        wasm: &[u8],
+    ) -> Result<ContractVersion, PluginError> {
         let version = self.backend.start_plugin(slug, wasm).await?;
         self.running
             .write()
@@ -404,7 +417,11 @@ impl PluginRuntime {
     }
 
     /// Calls a guest with Elixir's single-flight and log-marker behavior.
-    pub async fn call(&self, call: GuestCall, mode: LockMode) -> Result<GuestCallResult, PluginError> {
+    pub async fn call(
+        &self,
+        call: GuestCall,
+        mode: LockMode,
+    ) -> Result<GuestCallResult, PluginError> {
         let lock_key = call
             .instance_id
             .map_or_else(|| call.slug.clone(), |id| format!("{}:{id}", call.slug));
@@ -460,7 +477,10 @@ impl PluginRuntime {
         };
         let mut metadata = Map::new();
         metadata.insert("phase".into(), Value::String("end".into()));
-        metadata.insert("function".into(), Value::String(call.handler.as_str().into()));
+        metadata.insert(
+            "function".into(),
+            Value::String(call.handler.as_str().into()),
+        );
         metadata.insert("outcome".into(), Value::String(outcome.clone()));
         metadata.insert("duration_ms".into(), Value::from(duration_ms as i64));
         if let Some(detail) = &detail {
@@ -595,4 +615,3 @@ pub fn now_seconds(clock: &Arc<dyn Clock>) -> chrono::DateTime<Utc> {
 pub fn utc_now() -> chrono::DateTime<Utc> {
     Utc::now()
 }
-

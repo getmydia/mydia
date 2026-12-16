@@ -102,7 +102,11 @@ pub fn sanitize_bytes(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-pub async fn create(db: &Db, clock: &dyn mydia_core::clock::Clock, new: NewLog) -> Result<LogRecord, PluginError> {
+pub async fn create(
+    db: &Db,
+    clock: &dyn mydia_core::clock::Clock,
+    new: NewLog,
+) -> Result<LogRecord, PluginError> {
     let metadata = new
         .metadata
         .unwrap_or_else(|| serde_json::json!({}))
@@ -181,8 +185,10 @@ pub async fn prune(
     }
     if max_invocations_per_plugin > 0 {
         let rows = plugin_logs::Entity::find().all(db.conn()).await?;
-        let mut grouped: std::collections::HashMap<String, std::collections::HashMap<String, DateTime<Utc>>> =
-            std::collections::HashMap::new();
+        let mut grouped: std::collections::HashMap<
+            String,
+            std::collections::HashMap<String, DateTime<Utc>>,
+        > = std::collections::HashMap::new();
         for row in rows {
             let entry = grouped
                 .entry(row.slug)

@@ -61,11 +61,7 @@ pub fn endpoint_from_url(url: &str) -> Option<Endpoint> {
         return None;
     }
     let port = parsed.port_or_known_default()?;
-    Some(Endpoint {
-        scheme,
-        host,
-        port,
-    })
+    Some(Endpoint { scheme, host, port })
 }
 
 /// Renders an endpoint label (`Instance.endpoint_label/1`).

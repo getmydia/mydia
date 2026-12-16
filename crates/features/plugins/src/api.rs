@@ -20,7 +20,7 @@ use mydia_http::auth::{AdminUser, CurrentUser};
 use mydia_http::{ApiError, AppState};
 use mydia_jobs::Jobs;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
@@ -69,7 +69,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/{slug}/ceilings", put(put_ceilings))
         .route("/{slug}/logs", get(list_logs))
         .route("/{slug}/test", post(test_invoke))
-        .route("/{slug}/instances", get(list_instances).post(create_instance))
+        .route(
+            "/{slug}/instances",
+            get(list_instances).post(create_instance),
+        )
         .route(
             "/{slug}/instances/{id}",
             patch(update_instance).delete(delete_instance),
@@ -597,11 +600,7 @@ async fn config_view(
     let network_hosts: Vec<String> = granted
         .get("net:http")
         .and_then(Value::as_array)
-        .or_else(|| {
-            capabilities
-                .get("net:http")
-                .and_then(Value::as_array)
-        })
+        .or_else(|| capabilities.get("net:http").and_then(Value::as_array))
         .map(|items| {
             items
                 .iter()
@@ -610,12 +609,10 @@ async fn config_view(
                 .collect()
         })
         .unwrap_or_default();
-    let page_writes = capabilities.get("surfaces:write").is_some()
-        && capabilities.get("surfaces:page").is_some();
+    let page_writes =
+        capabilities.get("surfaces:write").is_some() && capabilities.get("surfaces:page").is_some();
     let has_settings = (!settings_schema.is_empty() && !multi_instance) || page_writes;
-    let pending_approval = capabilities
-        .as_object()
-        .is_some_and(|m| !m.is_empty())
+    let pending_approval = capabilities.as_object().is_some_and(|m| !m.is_empty())
         && config.granted_capabilities.is_empty();
     Ok(PluginConfigView {
         id: config.id.to_string(),
@@ -1070,13 +1067,13 @@ async fn install_entry(
     let svc = service(&state);
     let manifest = crate::manifest::Manifest::parse(&input.manifest)?;
     let source_id = match input.source_id.as_deref() {
-        Some(id) => Some(
-            Uuid::parse_str(id).map_err(|_| ApiError::new(
+        Some(id) => Some(Uuid::parse_str(id).map_err(|_| {
+            ApiError::new(
                 mydia_core::error::ErrorKind::Invalid,
                 "invalid",
                 "invalid source_id",
-            ))?,
-        ),
+            )
+        })?),
         None => None,
     };
     let entry = index::Entry {
@@ -1497,10 +1494,7 @@ async fn list_instance_links(
         .ok_or_else(|| ApiError::not_found("instance not found"))?;
     let links = account_links::list(&state.db, id).await?;
     Ok(Json(
-        links
-            .into_iter()
-            .map(PluginAccountLinkView::from)
-            .collect(),
+        links.into_iter().map(PluginAccountLinkView::from).collect(),
     ))
 }
 
@@ -1529,9 +1523,9 @@ async fn setup_start(
     Json(input): Json<SetupStartInput>,
 ) -> Result<Json<Value>, ApiError> {
     let instance_id = match input.instance_id.as_deref() {
-        Some(id) => Some(
-            Uuid::parse_str(id).map_err(|_| ApiError::not_found("instance not found"))?,
-        ),
+        Some(id) => {
+            Some(Uuid::parse_str(id).map_err(|_| ApiError::not_found("instance not found"))?)
+        }
         None => None,
     };
     let session = service(&state)
@@ -1539,7 +1533,6 @@ async fn setup_start(
         .await?;
     Ok(Json(session))
 }
-
 
 #[utoipa::path(
     post,
@@ -1891,10 +1884,10 @@ async fn list_shelves(
     let svc = service(&state);
     let placement = query.placement.as_deref().unwrap_or("home");
     let views = svc.shelves_for_user(user.user_id, placement).await?;
-    let jobs = state
-        .services
-        .get::<Jobs>()
-        .map_or_else(|| Jobs::new(state.db.clone(), state.clock.clone()), |j| (*j).clone());
+    let jobs = state.services.get::<Jobs>().map_or_else(
+        || Jobs::new(state.db.clone(), state.clock.clone()),
+        |j| (*j).clone(),
+    );
     for view in &views {
         if view.stale {
             let _ = shelves::request_fill(&jobs, view.shelf.id).await;
@@ -1986,7 +1979,8 @@ async fn undo_shelf_rating(
             "shelf item id mismatch",
         ));
     }
-    let restored = shelves::undo_rating(&state.db, state.clock.as_ref(), user.user_id, &item).await?;
+    let restored =
+        shelves::undo_rating(&state.db, state.clock.as_ref(), user.user_id, &item).await?;
     Ok(Json(json!({"restored": restored})))
 }
 
@@ -2006,7 +2000,10 @@ async fn page_session(
     Path(slug): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let svc = service(&state);
-    let plugin = svc.registry().lookup(&slug).map_err(|_| ApiError::not_found("plugin not found"))?;
+    let plugin = svc
+        .registry()
+        .lookup(&slug)
+        .map_err(|_| ApiError::not_found("plugin not found"))?;
     if !plugin.enabled || !plugin.granted("surfaces:page") {
         return Err(ApiError::not_found("plugin page not found"));
     }
@@ -2018,11 +2015,13 @@ async fn page_session(
         .get_user(principal.user_id)
         .await
         .map_err(PluginError::from)?
-        .ok_or_else(|| ApiError::new(
-            mydia_core::error::ErrorKind::Unauthorized,
-            "unauthorized",
-            "unknown user",
-        ))?;
+        .ok_or_else(|| {
+            ApiError::new(
+                mydia_core::error::ErrorKind::Unauthorized,
+                "unauthorized",
+                "unknown user",
+            )
+        })?;
     let session_id = Uuid::new_v4().to_string();
     crate::grants::prune_sessions(&state.db, user.id, &slug, &session_id).await?;
     let claims = frame_token::FrameClaims {
@@ -2071,7 +2070,9 @@ async fn get_pending(
     let rows = service(&state)
         .pending(&slug, principal.user_id, &input.session_id, &ids)
         .await?;
-    Ok(Json(rows.into_iter().map(PluginPendingWriteView::from).collect()))
+    Ok(Json(
+        rows.into_iter().map(PluginPendingWriteView::from).collect(),
+    ))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -2190,7 +2191,11 @@ async fn list_journal(
     Query(query): Query<JournalQuery>,
 ) -> Result<Json<Vec<PluginJournalEntryView>>, ApiError> {
     let entries = service(&state)
-        .journal_list(&slug, principal.user_id, query.limit.unwrap_or(100).min(500))
+        .journal_list(
+            &slug,
+            principal.user_id,
+            query.limit.unwrap_or(100).min(500),
+        )
         .await?;
     Ok(Json(
         entries

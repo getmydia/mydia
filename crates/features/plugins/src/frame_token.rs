@@ -17,10 +17,10 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use mydia_core::plug_crypto::{Etf, sign, verify};
-use mydia_core::auth::Principal;
-use mydia_config::ConfigHandle;
 use mydia_accounts::User;
+use mydia_config::ConfigHandle;
+use mydia_core::auth::Principal;
+use mydia_core::plug_crypto::{Etf, sign, verify};
 use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
@@ -54,14 +54,18 @@ fn secret(config: &ConfigHandle) -> Result<String, PluginError> {
 pub fn credential(user: &User) -> String {
     let mut hasher = Sha256::new();
     hasher.update(user.updated_at.to_rfc3339().as_bytes());
-    hasher.update(if user.has_password { &b":pw"[..] } else { &b":np"[..] });
-    hasher.update(if user.totp_enabled { &b":totp"[..] } else { &b":nototp"[..] });
+    hasher.update(if user.has_password {
+        &b":pw"[..]
+    } else {
+        &b":np"[..]
+    });
+    hasher.update(if user.totp_enabled {
+        &b":totp"[..]
+    } else {
+        &b":nototp"[..]
+    });
     let digest = hasher.finalize();
-    digest
-        .iter()
-        .take(8)
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn sign_claims(
@@ -91,7 +95,10 @@ pub fn verify_claims(
     now: DateTime<Utc>,
 ) -> Result<FrameClaims, PluginError> {
     let token = token.filter(|t| !t.is_empty()).ok_or_else(|| {
-        PluginError::new(crate::error::PluginErrorType::InvalidRequest, "missing frame token")
+        PluginError::new(
+            crate::error::PluginErrorType::InvalidRequest,
+            "missing frame token",
+        )
     })?;
     let secret = secret(config)?;
     let data = verify(

@@ -194,8 +194,12 @@ pub async fn fetch_catalog(
     let json = decode_json(&body, "catalog")?;
     same_embedded_key(&json, &source.public_key)?;
     let minisig = gate_get(&format!("{}.minisig", source.url), opts, events).await?;
-    let minisig = String::from_utf8(minisig)
-        .map_err(|_| PluginError::new(PluginErrorType::InvalidConfig, "catalog signature is not UTF-8"))?;
+    let minisig = String::from_utf8(minisig).map_err(|_| {
+        PluginError::new(
+            PluginErrorType::InvalidConfig,
+            "catalog signature is not UTF-8",
+        )
+    })?;
     signature::verify(&body, &minisig, &source.public_key)?;
     Ok(parse_entries(&json, source))
 }
@@ -212,8 +216,12 @@ pub async fn preview_source(
     let json = decode_json(&body, "catalog")?;
     let key = embedded_key(&json)?;
     let minisig = gate_get(&format!("{url}.minisig"), opts, events).await?;
-    let minisig = String::from_utf8(minisig)
-        .map_err(|_| PluginError::new(PluginErrorType::InvalidConfig, "catalog signature is not UTF-8"))?;
+    let minisig = String::from_utf8(minisig).map_err(|_| {
+        PluginError::new(
+            PluginErrorType::InvalidConfig,
+            "catalog signature is not UTF-8",
+        )
+    })?;
     signature::verify(&body, &minisig, &key)?;
     let name = json
         .get("name")
@@ -369,8 +377,12 @@ pub fn source_name_for(rows: &[crate::sources::SourceRecord], id: Uuid) -> Optio
 }
 
 fn decode_json(body: &[u8], what: &str) -> Result<Value, PluginError> {
-    let value: Value = serde_json::from_slice(body)
-        .map_err(|_| PluginError::new(PluginErrorType::InvalidConfig, format!("{what} is not valid JSON")))?;
+    let value: Value = serde_json::from_slice(body).map_err(|_| {
+        PluginError::new(
+            PluginErrorType::InvalidConfig,
+            format!("{what} is not valid JSON"),
+        )
+    })?;
     if !value.is_object() {
         return Err(PluginError::new(
             PluginErrorType::InvalidConfig,
@@ -543,7 +555,9 @@ mod tests {
         let hash = sha256_hex(bytes);
         assert_eq!(verify_integrity(bytes, &hash).unwrap().1, hash);
         assert_eq!(
-            verify_integrity(bytes, &format!("sha256:{hash}")).unwrap().1,
+            verify_integrity(bytes, &format!("sha256:{hash}"))
+                .unwrap()
+                .1,
             hash
         );
         let err = verify_integrity(bytes, "deadbeef").unwrap_err();
@@ -588,11 +602,13 @@ mod tests {
         let official = official_source(&settings).unwrap();
         assert_eq!(official.name, "Mydia");
         assert_eq!(official.public_key.encoded, signature::OFFICIAL_PUBLIC_KEY);
-        assert!(official_source(&PluginSettings {
-            index_url: String::new(),
-            ..settings.clone()
-        })
-        .is_none());
+        assert!(
+            official_source(&PluginSettings {
+                index_url: String::new(),
+                ..settings.clone()
+            })
+            .is_none()
+        );
         let override_settings = PluginSettings {
             index_public_key: Some(signature::OFFICIAL_PUBLIC_KEY.to_owned()),
             ..settings

@@ -42,28 +42,22 @@ pub async fn connect(
     account_links::upsert_user_flow_link(db, clock, instance.id, user_id, attrs).await
 }
 
-pub async fn get(
-    db: &Db,
-    slug: &str,
-    user_id: Uuid,
-) -> Result<Option<LinkRecord>, PluginError> {
+pub async fn get(db: &Db, slug: &str, user_id: Uuid) -> Result<Option<LinkRecord>, PluginError> {
     let Some(instance) = instances::default_instance(db, slug).await? else {
         return Ok(None);
     };
     account_links::user_link(db, instance.id, user_id).await
 }
 
-pub async fn get_by_id(
-    db: &Db,
-    slug: &str,
-    id: Uuid,
-) -> Result<Option<LinkRecord>, PluginError> {
-    Ok(plugin_account_links::Entity::find_by_id(mydia_db::types::DbUuid(id))
-        .filter(plugin_account_links::Column::PluginSlug.eq(slug))
-        .filter(plugin_account_links::Column::Role.eq("user"))
-        .one(db.conn())
-        .await?
-        .map(LinkRecord::from_model))
+pub async fn get_by_id(db: &Db, slug: &str, id: Uuid) -> Result<Option<LinkRecord>, PluginError> {
+    Ok(
+        plugin_account_links::Entity::find_by_id(mydia_db::types::DbUuid(id))
+            .filter(plugin_account_links::Column::PluginSlug.eq(slug))
+            .filter(plugin_account_links::Column::Role.eq("user"))
+            .one(db.conn())
+            .await?
+            .map(LinkRecord::from_model),
+    )
 }
 
 pub async fn list_for_plugin(db: &Db, slug: &str) -> Result<Vec<LinkRecord>, PluginError> {
@@ -130,11 +124,7 @@ pub async fn disconnect(db: &Db, slug: &str, user_id: Uuid) -> Result<(), Plugin
 
 /// Marks the named users' active links to the plugin (every instance) as
 /// `:error`.
-pub async fn mark_errored(
-    db: &Db,
-    slug: &str,
-    user_ids: &[Uuid],
-) -> Result<u64, PluginError> {
+pub async fn mark_errored(db: &Db, slug: &str, user_ids: &[Uuid]) -> Result<u64, PluginError> {
     let mut total = 0;
     for instance in instances::list(db, slug).await? {
         total += account_links::mark_errored(db, instance.id, user_ids).await?;

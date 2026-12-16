@@ -50,11 +50,14 @@ pub async fn request_code(
         .and_then(Value::as_str)
         .unwrap_or_default();
     if code_url.is_empty() {
-        return Err(PluginError::invalid_manifest("connection.code_url is required"));
+        return Err(PluginError::invalid_manifest(
+            "connection.code_url is required",
+        ));
     }
     let url = render(code_url, client_id, &Codes::default());
     let method = request_method(descriptor);
-    let (status, body) = send_request(descriptor, method, &url, allowed_hosts, slug, opts, events).await?;
+    let (status, body) =
+        send_request(descriptor, method, &url, allowed_hosts, slug, opts, events).await?;
     if status != 200 {
         return Err(PluginError::new(
             PluginErrorType::NetworkError,
@@ -83,7 +86,10 @@ pub async fn request_code(
                 .map(str::to_owned)
         });
     let interval = data.get("interval").and_then(Value::as_u64).unwrap_or(5);
-    let expires_in_s = data.get("expires_in").and_then(Value::as_u64).unwrap_or(900);
+    let expires_in_s = data
+        .get("expires_in")
+        .and_then(Value::as_u64)
+        .unwrap_or(900);
     Ok(CodeResult {
         user_code: user_code.to_owned(),
         device_code,
@@ -183,9 +189,7 @@ async fn send_request(
         .and_then(Value::as_object)
         .map(|map| {
             map.iter()
-                .filter_map(|(k, v)| {
-                    Some((k.to_ascii_lowercase(), v.as_str()?.to_owned()))
-                })
+                .filter_map(|(k, v)| Some((k.to_ascii_lowercase(), v.as_str()?.to_owned())))
                 .collect()
         })
         .unwrap_or_default();
@@ -239,7 +243,11 @@ mod tests {
             device_code: Some("DEV".into()),
         };
         assert_eq!(
-            render("https://x.test/{client_id}/{user_code}/{device_code}", Some("cid"), &codes),
+            render(
+                "https://x.test/{client_id}/{user_code}/{device_code}",
+                Some("cid"),
+                &codes
+            ),
             "https://x.test/cid/ABC/DEV"
         );
         assert_eq!(

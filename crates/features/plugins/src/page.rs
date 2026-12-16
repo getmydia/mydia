@@ -10,7 +10,7 @@ use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::entities::plugin_pending_writes;
@@ -145,10 +145,7 @@ impl PluginsService {
         let map = req
             .as_object()
             .ok_or_else(|| PluginError::invalid_request("search request must be an object"))?;
-        let query = map
-            .get("query")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
+        let query = map.get("query").and_then(Value::as_str).unwrap_or_default();
         let limit = map
             .get("limit")
             .and_then(Value::as_u64)
@@ -159,10 +156,7 @@ impl PluginsService {
             Some("tv_show") => vec!["tv_show".to_owned()],
             _ => vec!["movie".to_owned(), "tv_show".to_owned()],
         };
-        let kind = map
-            .get("kind")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
+        let kind = map.get("kind").and_then(Value::as_str).unwrap_or_default();
         let hits: Vec<SearchHit> = match kind {
             "library" => {
                 self.hooks
@@ -252,9 +246,7 @@ impl PluginsService {
                 (Some(tvdb), _) => ("tvdb", tvdb),
                 (_, Some(tmdb)) => ("tmdb", tmdb),
                 _ => {
-                    return Err(PluginError::invalid_request(
-                        "tvdb-id or tmdb-id required",
-                    ));
+                    return Err(PluginError::invalid_request("tvdb-id or tmdb-id required"));
                 }
             }
         } else {
@@ -356,9 +348,7 @@ impl PluginsService {
             if let Some(value) = map.get(source)
                 && !value.is_null()
             {
-                if target == "name"
-                    && value.as_str().is_some_and(|s| s.len() > MAX_NAME_LENGTH)
-                {
+                if target == "name" && value.as_str().is_some_and(|s| s.len() > MAX_NAME_LENGTH) {
                     return Err(PluginError::invalid_request("collection name is too long"));
                 }
                 changes.insert(target.to_owned(), value.clone());
@@ -477,7 +467,11 @@ impl PluginsService {
                 .and_then(|v| i32::try_from(v).ok()),
         };
         if let (Some(season), Some(episode)) = (ids.season, ids.episode) {
-            let Some(show) = self.hooks.media_by_external_ids(&ids, Some("tv_show")).await? else {
+            let Some(show) = self
+                .hooks
+                .media_by_external_ids(&ids, Some("tv_show"))
+                .await?
+            else {
                 return Ok(None);
             };
             let Some(episode_id) = self.hooks.episode_id(show, season, episode).await? else {
@@ -485,7 +479,11 @@ impl PluginsService {
             };
             return Ok(Some(ContentRef::Episode(episode_id)));
         }
-        let Some(movie) = self.hooks.media_by_external_ids(&ids, Some("movie")).await? else {
+        let Some(movie) = self
+            .hooks
+            .media_by_external_ids(&ids, Some("movie"))
+            .await?
+        else {
             return Ok(None);
         };
         Ok(Some(ContentRef::Movie(movie)))
@@ -516,7 +514,14 @@ impl PluginsService {
         .await?;
         if granted {
             let outcome = self
-                .execute_and_journal(&plugin.slug, user, op, &args, &description, &ctx.invocation_id)
+                .execute_and_journal(
+                    &plugin.slug,
+                    user,
+                    op,
+                    &args,
+                    &description,
+                    &ctx.invocation_id,
+                )
                 .await?;
             Ok(WriteOutcome::Done(outcome))
         } else {
@@ -563,7 +568,12 @@ impl PluginsService {
         Ok(())
     }
 
-    async fn describe_write(&self, op: &str, args: &Map<String, Value>, user: &Principal) -> String {
+    async fn describe_write(
+        &self,
+        op: &str,
+        args: &Map<String, Value>,
+        user: &Principal,
+    ) -> String {
         match op {
             "media_request" => format!("Request {}", title_year(args)),
             "media_add" => format!("Add {} to the library", title_year(args)),
@@ -707,9 +717,7 @@ impl PluginsService {
                             origin,
                         )
                         .await
-                        .map_err(|_| {
-                            PluginError::invalid_request("could not save progress")
-                        })?;
+                        .map_err(|_| PluginError::invalid_request("could not save progress"))?;
                 } else if watched {
                     let status = self
                         .hooks
@@ -722,7 +730,11 @@ impl PluginsService {
                         ));
                     }
                 } else {
-                    match self.hooks.delete_progress(user.user_id, content, origin).await {
+                    match self
+                        .hooks
+                        .delete_progress(user.user_id, content, origin)
+                        .await
+                    {
                         Ok(()) => {}
                         Err(error) if error.kind == PluginErrorType::NotFound => {}
                         Err(_) => {
@@ -781,12 +793,7 @@ impl PluginsService {
                     .hooks
                     .collection_state(user, id)
                     .await?
-                    .map(|state| {
-                        snapshot_fields(
-                            &state,
-                            &["name", "description", "smart_rules"],
-                        )
-                    })
+                    .map(|state| snapshot_fields(&state, &["name", "description", "smart_rules"]))
                     .unwrap_or_else(|| {
                         json!({
                             "name": map.get("name").cloned().unwrap_or(Value::Null),
@@ -818,7 +825,9 @@ impl PluginsService {
                     .hooks
                     .collection_state(user, id)
                     .await?
-                    .ok_or_else(|| PluginError::new(PluginErrorType::Internal, "collection disappeared"))?;
+                    .ok_or_else(|| {
+                        PluginError::new(PluginErrorType::Internal, "collection disappeared")
+                    })?;
                 let after = snapshot_fields(&updated, &keys);
                 Ok((
                     json!({"id": id.to_string()}),
@@ -884,17 +893,13 @@ impl PluginsService {
                     .await?
                     .into_iter()
                     .collect();
-                let removed: Vec<Uuid> = ids
-                    .into_iter()
-                    .filter(|id| present.contains(id))
-                    .collect();
+                let removed: Vec<Uuid> =
+                    ids.into_iter().filter(|id| present.contains(id)).collect();
                 if removed.is_empty() {
                     return Ok((json!({"removed": 0}), Inverse::Noop));
                 }
                 for item in &removed {
-                    self.hooks
-                        .remove_collection_item(user, id, *item)
-                        .await?;
+                    self.hooks.remove_collection_item(user, id, *item).await?;
                 }
                 Ok((
                     json!({"removed": removed.len()}),
@@ -1092,9 +1097,8 @@ impl PluginsService {
             .filter(plugin_pending_writes::Column::SessionId.eq(session_id))
             .filter(plugin_pending_writes::Column::ExpiresAt.gt(now));
         if !ids.is_empty() {
-            query = query.filter(
-                plugin_pending_writes::Column::Id.is_in(ids.iter().copied().map(DbUuid)),
-            );
+            query = query
+                .filter(plugin_pending_writes::Column::Id.is_in(ids.iter().copied().map(DbUuid)));
         }
         let rows = query
             .order_by_asc(plugin_pending_writes::Column::InsertedAt)
@@ -1104,7 +1108,9 @@ impl PluginsService {
         unique.sort_unstable();
         unique.dedup();
         if !ids.is_empty() && rows.len() != unique.len() {
-            return Err(PluginError::invalid_request("pending writes expired or not found"));
+            return Err(PluginError::invalid_request(
+                "pending writes expired or not found",
+            ));
         }
         Ok(rows.into_iter().map(PendingRecord::from_model).collect())
     }
@@ -1180,23 +1186,13 @@ impl PluginsService {
         surfaces.sort();
         surfaces.dedup();
         for surface in surfaces {
-            grants::grant(
-                &self.db,
-                slug,
-                user.user_id,
-                &surface,
-                choice,
-                session_id,
-            )
-            .await?;
+            grants::grant(&self.db, slug, user.user_id, &surface, choice, session_id).await?;
         }
         let batch_id = Uuid::new_v4().to_string();
         let mut results = Vec::new();
         for row in rows {
             let record = PendingRecord::from_model(row);
-            let result = self
-                .run_confirmed(slug, user, &record, &batch_id)
-                .await;
+            let result = self.run_confirmed(slug, user, &record, &batch_id).await;
             results.push(result);
         }
         Ok(results)
@@ -1224,7 +1220,10 @@ impl PluginsService {
             .granted_capabilities
             .get("surfaces:write")
             .and_then(Value::as_array)
-            .is_some_and(|list| list.iter().any(|v| v.as_str() == Some(row.surface.as_str())))
+            .is_some_and(|list| {
+                list.iter()
+                    .any(|v| v.as_str() == Some(row.surface.as_str()))
+            })
         {
             return json!({
                 "id": row.id.to_string(),
@@ -1298,10 +1297,7 @@ impl PluginsService {
             .filter(plugin_pending_writes::Column::PluginSlug.eq(slug))
             .filter(plugin_pending_writes::Column::UserId.eq(DbUuid(user_id)))
             .filter(plugin_pending_writes::Column::SessionId.eq(session_id))
-            .filter(
-                plugin_pending_writes::Column::Id
-                    .is_in(ids.iter().copied().map(DbUuid)),
-            )
+            .filter(plugin_pending_writes::Column::Id.is_in(ids.iter().copied().map(DbUuid)))
             .exec(self.db.conn())
             .await?;
         Ok(())
@@ -1373,7 +1369,14 @@ impl PluginsService {
             }
         };
         let outcome = self
-            .undo_op(&entry.op, &entry.args, &entry.result, &inverse, user, &origin)
+            .undo_op(
+                &entry.op,
+                &entry.args,
+                &entry.result,
+                &inverse,
+                user,
+                &origin,
+            )
             .await;
         match outcome {
             Ok(()) => {
@@ -1746,14 +1749,8 @@ fn snapshot_fields(state: &CollectionSnapshot, keys: &[&str]) -> Value {
 fn collection_field(state: &CollectionSnapshot, key: &str) -> Value {
     match key {
         "name" => Value::String(state.name.clone()),
-        "description" => state
-            .description
-            .clone()
-            .map_or(Value::Null, Value::String),
-        "smart_rules" => state
-            .smart_rules
-            .clone()
-            .map_or(Value::Null, Value::String),
+        "description" => state.description.clone().map_or(Value::Null, Value::String),
+        "smart_rules" => state.smart_rules.clone().map_or(Value::Null, Value::String),
         "type" | "kind" => Value::String(state.kind.clone()),
         _ => Value::Null,
     }

@@ -120,7 +120,8 @@ impl Plugin {
     /// True when the plugin holds a non-empty grant and the manifest now asks
     /// for more (`needs_reapproval?/1`).
     pub fn needs_reapproval(&self) -> bool {
-        !self.granted_capabilities.is_empty() && !covered(&self.capabilities, &self.granted_capabilities)
+        !self.granted_capabilities.is_empty()
+            && !covered(&self.capabilities, &self.granted_capabilities)
     }
 
     /// The plugin page descriptor's `(title, icon)` when it has one.
@@ -245,17 +246,16 @@ fn schema_of(manifest_map: &Value) -> Vec<Value> {
 }
 
 fn derived_hosts(manifest_map: &Value, settings: &Map<String, Value>) -> Vec<String> {
-    if manifest_map
-        .get("multi_instance")
-        .and_then(Value::as_bool)
-        == Some(true)
-    {
+    if manifest_map.get("multi_instance").and_then(Value::as_bool) == Some(true) {
         return Vec::new();
     }
     let schema = schema_of(manifest_map);
     let mut out = Vec::new();
     for key in manifest::host_granting_keys(&schema) {
-        if let Some(host) = settings.get(&key).and_then(Value::as_str).and_then(url_host)
+        if let Some(host) = settings
+            .get(&key)
+            .and_then(Value::as_str)
+            .and_then(url_host)
             && !out.contains(&host)
         {
             out.push(host);
@@ -268,7 +268,10 @@ fn derived_private_hosts(manifest_map: &Value, settings: &Map<String, Value>) ->
     let schema = schema_of(manifest_map);
     let mut out = Vec::new();
     for key in manifest::private_host_keys(&schema) {
-        if let Some(host) = settings.get(&key).and_then(Value::as_str).and_then(url_host)
+        if let Some(host) = settings
+            .get(&key)
+            .and_then(Value::as_str)
+            .and_then(url_host)
             && !out.contains(&host)
         {
             out.push(host);
@@ -377,6 +380,9 @@ mod tests {
             },
         );
         assert!(plugin.needs_reapproval());
-        assert_eq!(plugin.ungranted_capabilities()["net:http"], json!(["b.test"]));
+        assert_eq!(
+            plugin.ungranted_capabilities()["net:http"],
+            json!(["b.test"])
+        );
     }
 }

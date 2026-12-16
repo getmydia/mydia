@@ -141,13 +141,7 @@ mod tests {
                 Some("guest"),
                 "auth",
             ),
-            (
-                "auth.oidc_issuer",
-                &["OIDC_ISSUER"],
-                "string",
-                None,
-                "auth",
-            ),
+            ("auth.oidc_issuer", &["OIDC_ISSUER"], "string", None, "auth"),
             (
                 "auth.oidc_discovery_document_uri",
                 &["OIDC_DISCOVERY_DOCUMENT_URI"],

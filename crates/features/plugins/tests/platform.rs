@@ -24,10 +24,11 @@ use mydia_accounts::{Accounts, NewUser};
 use mydia_config::{ConfigHandle, LoadOptions, load};
 use mydia_core::auth::{AuthMethod, Principal, Restrictions, Role};
 use mydia_core::clock::{Clock as _, FixedClock};
+use mydia_db::Db;
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::types::DbUuid;
-use mydia_db::Db;
 use mydia_events::EventBus;
+use mydia_plugins::Activation;
 use mydia_plugins::configs;
 use mydia_plugins::entities::plugin_logs;
 use mydia_plugins::error::{PluginError, PluginErrorType};
@@ -41,14 +42,11 @@ use mydia_plugins::instances;
 use mydia_plugins::kv;
 use mydia_plugins::logs::{self, NewLog};
 use mydia_plugins::page::{UndoError, WriteOutcome};
-use mydia_plugins::runtime::{
-    ContractVersion, GuestCall, GuestCallResult, GuestRuntime, Handler,
-};
+use mydia_plugins::runtime::{ContractVersion, GuestCall, GuestCallResult, GuestRuntime, Handler};
 use mydia_plugins::shelves::{self, ShelfFillOutcome};
-use mydia_plugins::Activation;
 use mydia_plugins::{host_functions::HostContext, service::PluginsService};
 use sea_orm::{ActiveModelTrait as _, Set};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 const SECRET: &str = "test-guardian-secret-key-0123456789abcdef";
@@ -69,7 +67,6 @@ impl FakeRuntime {
     fn push(&self, response: GuestCallResult) {
         self.state.lock().unwrap().responses.push_back(response);
     }
-
 }
 
 #[async_trait]
@@ -78,11 +75,7 @@ impl GuestRuntime for FakeRuntime {
         Ok(ContractVersion::V18)
     }
 
-    async fn start_plugin(
-        &self,
-        slug: &str,
-        _wasm: &[u8],
-    ) -> Result<ContractVersion, PluginError> {
+    async fn start_plugin(&self, slug: &str, _wasm: &[u8]) -> Result<ContractVersion, PluginError> {
         self.state.lock().unwrap().running.insert(slug.to_owned());
         Ok(ContractVersion::V18)
     }
@@ -352,7 +345,9 @@ impl PlatformHooks for TestHooks {
     ) -> Result<(), PluginError> {
         let mut state = self.state.lock().unwrap();
         let Some(collection) = state.collections.get_mut(&id) else {
-            return Err(mydia_plugins::PluginError::not_found("collection not found"));
+            return Err(mydia_plugins::PluginError::not_found(
+                "collection not found",
+            ));
         };
         if collection.owner != user.user_id {
             return Err(mydia_plugins::PluginError::new(
@@ -372,18 +367,16 @@ impl PlatformHooks for TestHooks {
         Ok(())
     }
 
-    async fn delete_collection(
-        &self,
-        user: &Principal,
-        id: Uuid,
-    ) -> Result<(), PluginError> {
+    async fn delete_collection(&self, user: &Principal, id: Uuid) -> Result<(), PluginError> {
         let mut state = self.state.lock().unwrap();
         match state.collections.get(&id) {
             Some(c) if c.owner == user.user_id => {
                 state.collections.remove(&id);
                 Ok(())
             }
-            _ => Err(mydia_plugins::PluginError::not_found("collection not found")),
+            _ => Err(mydia_plugins::PluginError::not_found(
+                "collection not found",
+            )),
         }
     }
 
@@ -425,11 +418,7 @@ impl PlatformHooks for TestHooks {
             .unwrap_or_default())
     }
 
-    async fn collection_item_count(
-        &self,
-        _user: &Principal,
-        id: Uuid,
-    ) -> Result<u64, PluginError> {
+    async fn collection_item_count(&self, _user: &Principal, id: Uuid) -> Result<u64, PluginError> {
         Ok(self
             .state
             .lock()
@@ -447,7 +436,9 @@ impl PlatformHooks for TestHooks {
     ) -> Result<usize, PluginError> {
         let mut state = self.state.lock().unwrap();
         let Some(collection) = state.collections.get_mut(&id) else {
-            return Err(mydia_plugins::PluginError::not_found("collection not found"));
+            return Err(mydia_plugins::PluginError::not_found(
+                "collection not found",
+            ));
         };
         if collection.owner != user.user_id || collection.kind == "smart" {
             return Err(mydia_plugins::PluginError::invalid_request(
@@ -472,7 +463,9 @@ impl PlatformHooks for TestHooks {
     ) -> Result<(), PluginError> {
         let mut state = self.state.lock().unwrap();
         let Some(collection) = state.collections.get_mut(&id) else {
-            return Err(mydia_plugins::PluginError::not_found("collection not found"));
+            return Err(mydia_plugins::PluginError::not_found(
+                "collection not found",
+            ));
         };
         if collection.owner != user.user_id || collection.kind == "smart" {
             return Err(mydia_plugins::PluginError::invalid_request(
@@ -534,11 +527,7 @@ impl PlatformHooks for TestHooks {
         Ok(mydia_plugins::hooks::RequestCreateResult::Created(id))
     }
 
-    async fn cancel_request(
-        &self,
-        _user: &Principal,
-        request_id: Uuid,
-    ) -> Result<(), PluginError> {
+    async fn cancel_request(&self, _user: &Principal, request_id: Uuid) -> Result<(), PluginError> {
         let mut state = self.state.lock().unwrap();
         let Some(row) = state.requests.get_mut(&request_id) else {
             return Err(mydia_plugins::PluginError::not_found("request not found"));
@@ -554,11 +543,15 @@ impl PlatformHooks for TestHooks {
         Ok(())
     }
 
-    async fn list_user_requests(
-        &self,
-        _user: &Principal,
-    ) -> Result<Vec<RequestRow>, PluginError> {
-        Ok(self.state.lock().unwrap().requests.values().cloned().collect())
+    async fn list_user_requests(&self, _user: &Principal) -> Result<Vec<RequestRow>, PluginError> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .requests
+            .values()
+            .cloned()
+            .collect())
     }
 
     async fn resolve_metadata(
@@ -772,7 +765,13 @@ async fn sideload_lifecycle_and_settings_recompute_http_grant() {
 
         let updated = f
             .service
-            .update_settings(slug, json!({"url": "https://self.example.net/api"}).as_object().unwrap().clone())
+            .update_settings(
+                slug,
+                json!({"url": "https://self.example.net/api"})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )
             .await
             .unwrap();
         assert_eq!(
@@ -781,7 +780,10 @@ async fn sideload_lifecycle_and_settings_recompute_http_grant() {
         );
         let err = f
             .service
-            .update_settings(slug, json!({"url": "not-a-url"}).as_object().unwrap().clone())
+            .update_settings(
+                slug,
+                json!({"url": "not-a-url"}).as_object().unwrap().clone(),
+            )
             .await
             .unwrap_err();
         assert_eq!(err.kind, PluginErrorType::InvalidRequest);
@@ -804,7 +806,10 @@ async fn kv_store_enforces_quotas_and_link_prefix_sweep() {
             Some("plugins:\n  store_max_keys: 3\n  store_max_bytes: 100000\n"),
         )
         .await;
-        assert_eq!(mydia_plugins::service::plugin_settings(&f.config).store_max_keys, 3);
+        assert_eq!(
+            mydia_plugins::service::plugin_settings(&f.config).store_max_keys,
+            3
+        );
         let settings = mydia_plugins::service::plugin_settings(&f.config);
         let slug = "kv-plugin";
         let manifest = basic_manifest(
@@ -835,7 +840,10 @@ async fn kv_store_enforces_quotas_and_link_prefix_sweep() {
             f.db_conn(),
             &settings,
             instance.id,
-            vec![(link_key.clone(), "x".to_owned()), (conn_key, "y".to_owned())],
+            vec![
+                (link_key.clone(), "x".to_owned()),
+                (conn_key, "y".to_owned()),
+            ],
         )
         .await
         .unwrap();
@@ -849,16 +857,16 @@ async fn kv_store_enforces_quotas_and_link_prefix_sweep() {
             .await
             .unwrap();
         assert_eq!(
-            kv::get(f.db_conn(), instance.id, "a").await.unwrap().as_deref(),
+            kv::get(f.db_conn(), instance.id, "a")
+                .await
+                .unwrap()
+                .as_deref(),
             Some("3")
         );
         let listed = kv::list(f.db_conn(), instance.id, "link/", None)
             .await
             .unwrap();
-        assert_eq!(
-            listed.entries,
-            vec![(link_key.clone(), "x".to_owned())]
-        );
+        assert_eq!(listed.entries, vec![(link_key.clone(), "x".to_owned())]);
         assert_eq!(
             kv::delete_link_prefix(f.db_conn(), instance.id, link_id)
                 .await
@@ -963,9 +971,7 @@ async fn page_writes_pending_confirm_grant_and_journal_undo() {
                     ..MediaItemProjection::default()
                 },
             );
-            state
-                .external
-                .insert(("tmdb".to_owned(), 42), movie_id);
+            state.external.insert(("tmdb".to_owned(), 42), movie_id);
         }
         let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-1")
             .with_user(user_id, "user", "sess-1");
@@ -1008,9 +1014,16 @@ async fn page_writes_pending_confirm_grant_and_journal_undo() {
             .unwrap();
         assert!(choices.contains(&"always".to_owned()));
         assert!(
-            grants::granted(f.db_conn(), slug, user_id, "user", "collections:favorite", "other")
-                .await
-                .unwrap()
+            grants::granted(
+                f.db_conn(),
+                slug,
+                user_id,
+                "user",
+                "collections:favorite",
+                "other"
+            )
+            .await
+            .unwrap()
         );
         // Confirming the same ids again refuses them (claimed once).
         let again = f
@@ -1104,9 +1117,7 @@ async fn watch_state_write_and_undo_round_trip() {
                     ..MediaItemProjection::default()
                 },
             );
-            state
-                .external
-                .insert(("tmdb".to_owned(), 77), movie_id);
+            state.external.insert(("tmdb".to_owned(), 77), movie_id);
         }
         let ctx = HostContext::new(slug, None, Handler::OnHttp, "inv-w")
             .with_user(user_id, "user", "sess-w");
@@ -1175,11 +1186,7 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
                 );
             }
         }
-        let views = f
-            .service
-            .shelves_for_user(user_id, "home")
-            .await
-            .unwrap();
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         assert_eq!(views.len(), 1);
         assert!(views[0].stale);
         assert!(views[0].items.is_empty());
@@ -1193,11 +1200,7 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
         ]));
         let outcome = f.service.fill_shelf(shelf_id).await.unwrap();
         assert_eq!(outcome, ShelfFillOutcome::Filled);
-        let views = f
-            .service
-            .shelves_for_user(user_id, "home")
-            .await
-            .unwrap();
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         assert!(!views[0].stale);
         assert_eq!(views[0].items.len(), 4);
         assert_eq!(views[0].items[0].title, "Movie 1");
@@ -1209,18 +1212,9 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
             .await
             .unwrap();
         assert_eq!(rated.id, item.id);
-        let views = f
-            .service
-            .shelves_for_user(user_id, "home")
-            .await
-            .unwrap();
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         assert_eq!(views[0].items.len(), 3);
-        assert!(
-            views[0]
-                .items
-                .iter()
-                .all(|i| i.provider_id != 1)
-        );
+        assert!(views[0].items.iter().all(|i| i.provider_id != 1));
         // Next fill excludes the rated title.
         f.runtime.push(GuestCallResult::Shelf(vec![
             json!({"item": {"media_type": "movie", "tmdb_id": 1}, "reason": "seen"}),
@@ -1230,18 +1224,9 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
         ]));
         let outcome = f.service.fill_shelf(shelf_id).await.unwrap();
         assert_eq!(outcome, ShelfFillOutcome::Filled);
-        let views = f
-            .service
-            .shelves_for_user(user_id, "home")
-            .await
-            .unwrap();
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         assert_eq!(views[0].items.len(), 3);
-        assert!(
-            views[0]
-                .items
-                .iter()
-                .all(|i| i.provider_id != 1)
-        );
+        assert!(views[0].items.iter().all(|i| i.provider_id != 1));
 
         // An event in refresh_on marks a filled shelf stale.
         let event = mydia_plugins::service::PluginEvent {
@@ -1256,19 +1241,10 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
             origin: None,
         };
         let marked_at = f.clock.now();
-        shelves::mark_stale(
-            f.db_conn(),
-            f.service.registry(),
-            &event,
-            marked_at,
-        )
-        .await
-        .unwrap();
-        let views = f
-            .service
-            .shelves_for_user(user_id, "home")
+        shelves::mark_stale(f.db_conn(), f.service.registry(), &event, marked_at)
             .await
             .unwrap();
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         // The debounce (1 hour after the fill) pulls stale_at earlier than the
         // 2 hour TTL, but the shelf is not stale yet.
         assert!(!views[0].stale);
@@ -1277,11 +1253,7 @@ async fn shelves_fill_verify_rate_add_and_stale_refresh() {
             Some(f.clock.now() + chrono::TimeDelta::seconds(3600))
         );
         f.clock.advance(chrono::TimeDelta::seconds(3600));
-        let views = f
-            .service
-            .shelves_for_user(user_id, "home")
-            .await
-            .unwrap();
+        let views = f.service.shelves_for_user(user_id, "home").await.unwrap();
         assert!(views[0].stale);
     }
 }
@@ -1476,10 +1448,7 @@ plugin_instances:
         let names: HashSet<&str> = instances.iter().map(|i| i.name.as_str()).collect();
         assert!(names.contains("YAML Instance"));
         assert!(names.contains("Env Instance"));
-        let env_instance = instances
-            .iter()
-            .find(|i| i.name == "Env Instance")
-            .unwrap();
+        let env_instance = instances.iter().find(|i| i.name == "Env Instance").unwrap();
         assert_eq!(env_instance.runtime_key.as_deref(), Some("Env Instance"));
         assert_eq!(
             env_instance.settings.get("url"),
@@ -1498,7 +1467,8 @@ async fn index_entries_browse_detects_update_only_from_same_origin() {
         author: None,
         package_url: "https://plugins.example.com/p.wasm".to_owned(),
         integrity: "sha256:abc".to_owned(),
-        manifest: mydia_plugins::manifest::Manifest::parse(&basic_manifest("p", json!({}))).unwrap(),
+        manifest: mydia_plugins::manifest::Manifest::parse(&basic_manifest("p", json!({})))
+            .unwrap(),
         source_url: None,
         source_id: None,
         source_name: None,

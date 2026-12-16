@@ -10,11 +10,11 @@ use chrono::{DateTime, Utc};
 use mydia_config::ConfigHandle;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
-use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_jobs::Jobs;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::capabilities;
@@ -28,7 +28,9 @@ use crate::instances::{self, InstanceChanges, InstanceRecord};
 use crate::manifest::{self, Manifest};
 use crate::plugin::{Delivery, DescriptorOptions, Plugin};
 use crate::registry::Registry;
-use crate::runtime::{ContractVersion, GuestCall, GuestCallResult, Handler, LockMode, PluginRuntime};
+use crate::runtime::{
+    ContractVersion, GuestCall, GuestCallResult, Handler, LockMode, PluginRuntime,
+};
 use crate::runtime_config::{self, PluginSettings};
 use crate::shelves;
 use crate::sources::{self, SourceRecord};
@@ -151,14 +153,10 @@ impl PluginsService {
             .ok_or_else(|| PluginError::not_found(format!("no installed plugin for slug {slug}")))
     }
 
-    pub fn descriptor_from_config(
-        &self,
-        config: &ConfigRecord,
-    ) -> Result<Plugin, PluginError> {
-        let manifest_map = config
-            .manifest
-            .as_ref()
-            .ok_or_else(|| PluginError::invalid_config(format!("plugin {} has no stored manifest", config.slug)))?;
+    pub fn descriptor_from_config(&self, config: &ConfigRecord) -> Result<Plugin, PluginError> {
+        let manifest_map = config.manifest.as_ref().ok_or_else(|| {
+            PluginError::invalid_config(format!("plugin {} has no stored manifest", config.slug))
+        })?;
         let manifest = Manifest::parse(manifest_map)?;
         Ok(Plugin::from_manifest(
             &manifest,
@@ -186,8 +184,7 @@ impl PluginsService {
             max_bytes: None,
             timeout_ms: Some(settings.page_http_timeout_ms.max(1) as u64),
         };
-        let (wasm, hash) =
-            index::fetch_package(entry, &opts, Some(&self.events)).await?;
+        let (wasm, hash) = index::fetch_package(entry, &opts, Some(&self.events)).await?;
         let grants = grants.unwrap_or_else(|| entry.manifest.capabilities.clone());
         let manifest_map = entry.manifest.to_map();
         let config = self
@@ -235,7 +232,15 @@ impl PluginsService {
         };
         self.deactivate(&entry.slug).await;
         let config = self
-            .persist_install(&entry, &map, &wasm, &hash, Map::new(), None, Some(entry.package_url.clone()))
+            .persist_install(
+                &entry,
+                &map,
+                &wasm,
+                &hash,
+                Map::new(),
+                None,
+                Some(entry.package_url.clone()),
+            )
             .await?;
         let config = self.with_declared_settings(config).await?;
         if approve_now {
@@ -332,7 +337,10 @@ impl PluginsService {
     /// Builds the descriptor and starts the plugin pool.
     pub async fn activate(&self, config: &ConfigRecord) -> Result<Plugin, PluginError> {
         let manifest_map = config.manifest.as_ref().ok_or_else(|| {
-            PluginError::invalid_config(format!("plugin {} has no manifest to activate", config.slug))
+            PluginError::invalid_config(format!(
+                "plugin {} has no manifest to activate",
+                config.slug
+            ))
         })?;
         let manifest = Manifest::parse(manifest_map)?;
         if config.source_url.as_deref() != Some("bundled") {
@@ -388,11 +396,7 @@ impl PluginsService {
             }
             tracing::debug!(slug = %config.slug, dir = %dir, "plugin: override dir set but no matching .wasm; falling through");
         }
-        if let Some(bytes) = config
-            .wasm_module
-            .as_ref()
-            .filter(|b| !b.is_empty())
-        {
+        if let Some(bytes) = config.wasm_module.as_ref().filter(|b| !b.is_empty()) {
             return Ok(bytes.clone());
         }
         let dir = bundled_dir();
@@ -415,18 +419,17 @@ impl PluginsService {
         }
         let _ = instances::default_instance(&self.db, &plugin.slug).await;
         if let Ok(Some(config)) = configs::get_by_slug(&self.db, &plugin.slug).await {
-            let _ = instances::merge_default_settings(&self.db, &plugin.slug, &config.settings)
-                .await;
+            let _ =
+                instances::merge_default_settings(&self.db, &plugin.slug, &config.settings).await;
         }
     }
 
     /// Approves the full declared capability set and activates.
     pub async fn approve(&self, slug: &str) -> Result<Activation, PluginError> {
         let config = self.fetch_config(slug).await?;
-        let manifest_map = config
-            .manifest
-            .as_ref()
-            .ok_or_else(|| PluginError::invalid_config(format!("plugin {slug} has no stored manifest")))?;
+        let manifest_map = config.manifest.as_ref().ok_or_else(|| {
+            PluginError::invalid_config(format!("plugin {slug} has no stored manifest"))
+        })?;
         let grants = crate::plugin::effective_grants(manifest_map, &config.settings);
         let updated = configs::update_config(
             &self.db,
@@ -588,8 +591,7 @@ impl PluginsService {
     }
 
     pub fn needs_reapproval(config: &ConfigRecord) -> bool {
-        !config.granted_capabilities.is_empty()
-            && !Self::ungranted_capabilities(config).is_empty()
+        !config.granted_capabilities.is_empty() && !Self::ungranted_capabilities(config).is_empty()
     }
 
     // ── Boot / declared configuration ─────────────────────────────────────
@@ -1042,21 +1044,13 @@ impl PluginsService {
                 sources::record_fetch(&self.db, source.id, Ok((None, entries.len()))).await?;
             }
             Err(error) => {
-                sources::record_fetch(
-                    &self.db,
-                    source.id,
-                    Err(error.to_string()),
-                )
-                .await?;
+                sources::record_fetch(&self.db, source.id, Err(error.to_string())).await?;
             }
         }
         result
     }
 
-    pub async fn preview_source(
-        &self,
-        url: &str,
-    ) -> Result<index::SourcePreview, PluginError> {
+    pub async fn preview_source(&self, url: &str) -> Result<index::SourcePreview, PluginError> {
         let opts = FetchOptions::default();
         index::preview_source(url, &opts, Some(&self.events)).await
     }
@@ -1115,7 +1109,11 @@ impl PluginsService {
         let name_for = |id: Uuid| index::source_name_for(&rows, id);
         let catalog = index::classify_catalog(&entries, &installed, &settings, &name_for);
         BrowseResult {
-            status: if catalog.is_empty() { "empty" } else { "available" },
+            status: if catalog.is_empty() {
+                "empty"
+            } else {
+                "available"
+            },
             catalog,
             error,
             source_count,
@@ -1218,7 +1216,9 @@ impl PluginsService {
             acting_user_id: opts.acting_user_id,
             role: opts.role,
             session_id: opts.session_id,
-            timeout_ms: opts.timeout_ms.unwrap_or_else(|| self.default_timeout(handler)),
+            timeout_ms: opts
+                .timeout_ms
+                .unwrap_or_else(|| self.default_timeout(handler)),
             memory_limit_bytes: u64::try_from(settings.memory_limit_bytes.max(0)).unwrap_or(0),
             fuel_enabled: settings.fuel_enabled,
             fuel_limit: settings.fuel_limit,
@@ -1246,9 +1246,9 @@ impl PluginsService {
         };
         let mode = match handler {
             Handler::OnSchedule | Handler::FillShelf => LockMode::Skip,
-            Handler::OnHttp => LockMode::WaitUpTo(std::time::Duration::from_millis(
-                MIN_PAGE_WAIT_MS,
-            )),
+            Handler::OnHttp => {
+                LockMode::WaitUpTo(std::time::Duration::from_millis(MIN_PAGE_WAIT_MS))
+            }
             _ => LockMode::Wait,
         };
         self.runtime.call_with_key(&lock_key, mode, call).await
@@ -1273,10 +1273,7 @@ impl PluginsService {
         }
         let mut payload = build_payload(event);
         if let Value::Object(map) = &mut payload {
-            map.insert(
-                "config".into(),
-                Value::Object(instance.config_for()),
-            );
+            map.insert("config".into(), Value::Object(instance.config_for()));
         }
         self.call_guest(
             &plugin.slug,
@@ -1302,9 +1299,7 @@ impl PluginsService {
             if !event_selection::wants(plugin, Some(&instance.settings), &event.event_type) {
                 continue;
             }
-            let result = self
-                .invoke_instance_event(plugin, &instance, event)
-                .await;
+            let result = self.invoke_instance_event(plugin, &instance, event).await;
             results.push(result);
         }
         Ok(results)
@@ -1449,9 +1444,7 @@ impl PluginsService {
         instances::get_in_slug(&self.db, slug, instance_id)
             .await?
             .ok_or_else(|| {
-                PluginError::not_found(format!(
-                    "instance {instance_id} not found for {slug}"
-                ))
+                PluginError::not_found(format!("instance {instance_id} not found for {slug}"))
             })
     }
 
@@ -1607,10 +1600,7 @@ impl PluginsService {
     }
 }
 
-fn config_for_fill(
-    instance: Option<&InstanceRecord>,
-    config: &ConfigRecord,
-) -> Map<String, Value> {
+fn config_for_fill(instance: Option<&InstanceRecord>, config: &ConfigRecord) -> Map<String, Value> {
     match instance {
         Some(instance) => instance.config_for(),
         None => config.settings.clone(),
@@ -1643,7 +1633,8 @@ fn read_within(dir: &Path, path: &Path) -> Option<Vec<u8>> {
 /// Bundled plugin artifacts directory (`priv/plugins`, or the env override
 /// for tests/dev).
 pub fn bundled_dir() -> PathBuf {
-    std::env::var_os("MYDIA_BUNDLED_PLUGINS_DIR").map_or_else(|| PathBuf::from("priv/plugins"), PathBuf::from)
+    std::env::var_os("MYDIA_BUNDLED_PLUGINS_DIR")
+        .map_or_else(|| PathBuf::from("priv/plugins"), PathBuf::from)
 }
 
 fn warn_stale_grant(descriptor: &Plugin) {
@@ -1658,7 +1649,8 @@ fn warn_stale_grant(descriptor: &Plugin) {
 }
 
 pub fn host_version() -> String {
-    std::env::var("MYDIA_PLUGIN_HOST_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_owned())
+    std::env::var("MYDIA_PLUGIN_HOST_VERSION")
+        .unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_owned())
 }
 
 fn check_host_version_floor(slug: &str, manifest: &Manifest) -> Result<(), PluginError> {
@@ -1712,12 +1704,7 @@ impl PluginEvent {
             .and_then(Value::as_str)
             .or_else(|| metadata.get("origin").and_then(Value::as_str))
             .map(str::to_owned);
-        let get_str = |key: &str| {
-            payload
-                .get(key)
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        };
+        let get_str = |key: &str| payload.get(key).and_then(Value::as_str).map(str::to_owned);
         Self {
             event_type: event_type.to_owned(),
             category: get_str("category"),
@@ -1754,7 +1741,10 @@ pub fn build_payload(event: &PluginEvent) -> Value {
     );
     map.insert(
         "resource_type".into(),
-        event.resource_type.clone().map_or(Value::Null, Value::String),
+        event
+            .resource_type
+            .clone()
+            .map_or(Value::Null, Value::String),
     );
     map.insert(
         "resource_id".into(),

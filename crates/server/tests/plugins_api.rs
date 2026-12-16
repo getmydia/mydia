@@ -27,19 +27,18 @@ use mydia_db::harness::{TestDb, backends};
 use mydia_events::EventBus;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx};
+use mydia_plugins::ConfiguredPluginsFeature;
 use mydia_plugins::error::PluginError;
 use mydia_plugins::logs::{self, NewLog};
 use mydia_plugins::runtime::{
     ContractVersion, GuestCall, GuestCallResult, GuestRuntime, PageResponse,
 };
-use mydia_plugins::ConfiguredPluginsFeature;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
 const SECRET: &str = "test-guardian-secret-key-0123456789abcdef";
-const OFFICIAL_PUBLIC_KEY: &str =
-    "untrusted comment: minisign public key DE63E0C2E48917D0\n\
+const OFFICIAL_PUBLIC_KEY: &str = "untrusted comment: minisign public key DE63E0C2E48917D0\n\
      RWTQF4nkwuBj3jnh/Kt69Uf10v6bJC0eML+06L6fhCsXZpvhF3jYJtNg";
 
 #[derive(Default)]
@@ -84,11 +83,7 @@ impl GuestRuntime for FakeRuntime {
         Ok(ContractVersion::V18)
     }
 
-    async fn start_plugin(
-        &self,
-        slug: &str,
-        _wasm: &[u8],
-    ) -> Result<ContractVersion, PluginError> {
+    async fn start_plugin(&self, slug: &str, _wasm: &[u8]) -> Result<ContractVersion, PluginError> {
         self.state.lock().unwrap().running.insert(slug.to_owned());
         Ok(ContractVersion::V18)
     }
@@ -146,8 +141,7 @@ impl App {
             DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap(),
         ));
         let runtime = Arc::new(FakeRuntime::default());
-        let feature = Arc::new(ConfiguredPluginsFeature::new(runtime.clone()))
-            as Arc<dyn Feature>;
+        let feature = Arc::new(ConfiguredPluginsFeature::new(runtime.clone())) as Arc<dyn Feature>;
         let features: Vec<Arc<dyn Feature>> = mydia_server::features()
             .into_iter()
             .map(|f| {
@@ -209,13 +203,7 @@ impl App {
         }
     }
 
-    async fn call(
-        &self,
-        method: &str,
-        path: &str,
-        body: Option<Value>,
-        cookie: &str,
-    ) -> Resp {
+    async fn call(&self, method: &str, path: &str, body: Option<Value>, cookie: &str) -> Resp {
         let mut req = Request::builder()
             .method(method)
             .uri(path)
@@ -403,7 +391,12 @@ async fn plugins_api_auth_lifecycle_settings_logs_sources_and_openapi() {
 
         // Instances: default row exists; create/update/list/delete.
         let res = app
-            .call("GET", &format!("/api/v1/plugins/{slug}/instances"), None, &admin)
+            .call(
+                "GET",
+                &format!("/api/v1/plugins/{slug}/instances"),
+                None,
+                &admin,
+            )
             .await;
         assert_eq!(res.status, StatusCode::OK);
         let instances = res.body.as_array().unwrap();
@@ -497,7 +490,12 @@ async fn plugins_api_auth_lifecycle_settings_logs_sources_and_openapi() {
 
         // Revoke and remove.
         let res = app
-            .call("POST", &format!("/api/v1/plugins/{slug}/revoke"), None, &admin)
+            .call(
+                "POST",
+                &format!("/api/v1/plugins/{slug}/revoke"),
+                None,
+                &admin,
+            )
             .await;
         assert_eq!(res.status, StatusCode::OK);
         let res = app
@@ -511,9 +509,7 @@ async fn plugins_api_auth_lifecycle_settings_logs_sources_and_openapi() {
         assert_eq!(res.status, StatusCode::OK);
         let doc = res.body;
         assert!(doc["paths"]["/api/v1/plugins/sources"].is_object());
-        assert!(
-            doc["paths"]["/api/v1/plugins/{slug}/page-session"].is_object()
-        );
+        assert!(doc["paths"]["/api/v1/plugins/{slug}/page-session"].is_object());
         assert!(doc["components"]["schemas"]["PluginConfig"].is_object());
         assert!(doc["components"]["schemas"]["PluginInstance"].is_object());
         for (path, item) in doc["paths"].as_object().unwrap() {
@@ -521,10 +517,7 @@ async fn plugins_api_auth_lifecycle_settings_logs_sources_and_openapi() {
                 continue;
             }
             for (method, op) in item.as_object().unwrap() {
-                if !matches!(
-                    method.as_str(),
-                    "get" | "post" | "put" | "patch" | "delete"
-                ) {
+                if !matches!(method.as_str(), "get" | "post" | "put" | "patch" | "delete") {
                     continue;
                 }
                 let id = op["operationId"].as_str().unwrap_or_else(|| {
@@ -584,10 +577,12 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
         let session_id = res.body["session_id"].as_str().unwrap().to_owned();
         assert_eq!(res.body["title"], json!("Test Page"));
         assert_eq!(res.body["icon"], json!("hero-film"));
-        assert!(res.body["choices"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("always")));
+        assert!(
+            res.body["choices"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("always"))
+        );
 
         // Preflight needs no token and advertises CORS.
         let res = app
@@ -715,11 +710,13 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
         assert_eq!(call.payload["method"], json!("GET"));
         assert_eq!(call.payload["path"], json!("/echo/sub"));
         assert_eq!(call.payload["query"], json!("x=1&y=2"));
-        assert!(call.payload["headers"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|h| h[0] == json!("accept") && h[1] == json!("application/json")));
+        assert!(
+            call.payload["headers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|h| h[0] == json!("accept") && h[1] == json!("application/json"))
+        );
         assert!(call.payload.get("frame_token").is_none());
 
         // POST body is transported raw and the token can travel in the header.
@@ -787,7 +784,12 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
             .await;
         assert_eq!(res.status, StatusCode::UNAUTHORIZED);
         let res = app
-            .call("POST", &format!("/api/v1/plugins/{slug}/revoke"), None, &admin)
+            .call(
+                "POST",
+                &format!("/api/v1/plugins/{slug}/revoke"),
+                None,
+                &admin,
+            )
             .await;
         assert_eq!(res.status, StatusCode::OK);
         let res = app
@@ -802,4 +804,3 @@ async fn plugin_page_route_frame_token_payload_cors_and_csp() {
         assert_eq!(res.status, StatusCode::NOT_FOUND);
     }
 }
-

@@ -184,10 +184,7 @@ impl Manifest {
             .get("description")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let author = map
-            .get("author")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
+        let author = map.get("author").and_then(Value::as_str).map(str::to_owned);
         let entrypoint = map
             .get("entrypoint")
             .and_then(Value::as_str)
@@ -245,7 +242,10 @@ impl Manifest {
             self.author.clone().map_or(Value::Null, Value::String),
         );
         map.insert("entrypoint".into(), Value::String(self.entrypoint.clone()));
-        map.insert("capabilities".into(), Value::Object(self.capabilities.clone()));
+        map.insert(
+            "capabilities".into(),
+            Value::Object(self.capabilities.clone()),
+        );
         map.insert(
             "settings_schema".into(),
             Value::Array(self.settings_schema.clone()),
@@ -344,16 +344,13 @@ pub fn event_field(schema: &[Value]) -> Option<EventField> {
         .iter()
         .find(|f| f.get("type").and_then(Value::as_str) == Some("events"))?;
     let key = field.get("key").and_then(Value::as_str)?.to_owned();
-    let default = field
-        .get("default")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        });
+    let default = field.get("default").and_then(Value::as_array).map(|items| {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    });
     Some(EventField { key, default })
 }
 
@@ -363,7 +360,9 @@ pub fn auth_header(connection: Option<&Value>) -> (String, String) {
         .and_then(|c| c.get("auth_header"))
         .and_then(Value::as_str)
         .unwrap_or(DEFAULT_AUTH_HEADER);
-    let (name, value) = header.split_once(':').unwrap_or(("Authorization", "Bearer {token}"));
+    let (name, value) = header
+        .split_once(':')
+        .unwrap_or(("Authorization", "Bearer {token}"));
     (name.trim().to_owned(), value.trim().to_owned())
 }
 
@@ -410,7 +409,10 @@ fn validate_capabilities(caps: &Map<String, Value>) -> Result<(), PluginError> {
         ));
     }
     let classes: Vec<&String> = caps.keys().collect();
-    if let Some(unknown) = classes.iter().find(|c| !KNOWN_CLASSES.contains(&c.as_str())) {
+    if let Some(unknown) = classes
+        .iter()
+        .find(|c| !KNOWN_CLASSES.contains(&c.as_str()))
+    {
         return Err(PluginError::invalid_manifest(format!(
             "unknown capability class: {unknown}"
         )));
@@ -509,9 +511,9 @@ fn validate_http_hosts(hosts: Option<&Value>) -> Result<(), PluginError> {
 fn validate_data_namespaces(namespaces: Option<&Value>) -> Result<(), PluginError> {
     match namespaces {
         None | Some(Value::Null) => Ok(()),
-        Some(Value::Array(items)) if items.is_empty() => Err(PluginError::invalid_manifest(
-            "data:read must not be empty",
-        )),
+        Some(Value::Array(items)) if items.is_empty() => {
+            Err(PluginError::invalid_manifest("data:read must not be empty"))
+        }
         Some(Value::Array(items)) => {
             for item in items {
                 let Some(ns) = item.as_str() else {
@@ -579,7 +581,8 @@ fn validate_page(page: Option<&Value>, caps: &Map<String, Value>) -> Result<(), 
             }
             let title = map.get("title").and_then(Value::as_str);
             let icon = map.get("icon").and_then(Value::as_str);
-            let title_ok = title.is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= PAGE_TITLE_MAX);
+            let title_ok =
+                title.is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= PAGE_TITLE_MAX);
             if !title_ok {
                 return Err(PluginError::invalid_manifest(format!(
                     "page.title must be 1 to {PAGE_TITLE_MAX} characters"
@@ -678,7 +681,10 @@ fn validate_shelf(shelf: &Value) -> Result<Value, PluginError> {
             "title must be 1 to {SHELF_TITLE_MAX} characters"
         )));
     }
-    let placement = map.get("placement").and_then(Value::as_str).unwrap_or_default();
+    let placement = map
+        .get("placement")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     if !SHELF_PLACEMENTS.contains(&placement) {
         return Err(shelf_error(&format!(
             "placement must be one of: {}",
@@ -704,16 +710,24 @@ fn validate_shelf(shelf: &Value) -> Result<Value, PluginError> {
             let mut out = Vec::new();
             for item in items {
                 let Some(event) = item.as_str() else {
-                    return Err(shelf_error("refresh_on must list events from the v1 catalog"));
+                    return Err(shelf_error(
+                        "refresh_on must list events from the v1 catalog",
+                    ));
                 };
                 if !EVENT_CATALOG.contains(&event) {
-                    return Err(shelf_error("refresh_on must list events from the v1 catalog"));
+                    return Err(shelf_error(
+                        "refresh_on must list events from the v1 catalog",
+                    ));
                 }
                 out.push(event.to_owned());
             }
             out
         }
-        Some(_) => return Err(shelf_error("refresh_on must list events from the v1 catalog")),
+        Some(_) => {
+            return Err(shelf_error(
+                "refresh_on must list events from the v1 catalog",
+            ));
+        }
     };
     let mut out = Map::new();
     out.insert("key".into(), Value::String(key));
@@ -766,7 +780,8 @@ fn validate_settings_schema(schema: Option<&Value>) -> Result<Vec<Value>, Plugin
             )));
         }
         if map.get("allow_private").and_then(Value::as_bool) == Some(true)
-            && !(field_type == "url" && map.get("grants_host").and_then(Value::as_bool) == Some(true))
+            && !(field_type == "url"
+                && map.get("grants_host").and_then(Value::as_bool) == Some(true))
         {
             return Err(PluginError::invalid_manifest(format!(
                 "allow_private is only allowed on url fields with grants_host: {key}"
@@ -1181,11 +1196,22 @@ mod tests {
     fn rejects_missing_fields_and_bad_capabilities() {
         let mut map = valid();
         map.as_object_mut().unwrap().remove("version");
-        assert!(Manifest::parse(&map).unwrap_err().message.contains("version"));
+        assert!(
+            Manifest::parse(&map)
+                .unwrap_err()
+                .message
+                .contains("version")
+        );
 
         let mut map = valid();
-        *map.get_mut("capabilities").unwrap() = json!({"events:subscribe": ["media_item.exploded"]});
-        assert!(Manifest::parse(&map).unwrap_err().message.contains("media_item.exploded"));
+        *map.get_mut("capabilities").unwrap() =
+            json!({"events:subscribe": ["media_item.exploded"]});
+        assert!(
+            Manifest::parse(&map)
+                .unwrap_err()
+                .message
+                .contains("media_item.exploded")
+        );
 
         let mut map = valid();
         *map.get_mut("capabilities").unwrap() = json!({"net:http": ["discord.com"]});
@@ -1198,7 +1224,12 @@ mod tests {
 
     #[test]
     fn validates_net_http_hosts() {
-        for host in ["*.discord.com", "discord.com:443", "https://discord.com/api", " discord.com "] {
+        for host in [
+            "*.discord.com",
+            "discord.com:443",
+            "https://discord.com/api",
+            " discord.com ",
+        ] {
             let mut map = valid();
             *map.get_mut("capabilities").unwrap() = json!({
                 "events:subscribe": ["media_item.added"],
@@ -1215,14 +1246,24 @@ mod tests {
             "settings_schema".into(),
             json!([{"key": "dup", "type": "string"}, {"key": "dup", "type": "url"}]),
         );
-        assert!(Manifest::parse(&map).unwrap_err().message.contains("unique"));
+        assert!(
+            Manifest::parse(&map)
+                .unwrap_err()
+                .message
+                .contains("unique")
+        );
 
         let map = json!({
             "slug": "t", "name": "T", "version": "1.0.0",
             "capabilities": {"events:subscribe": ["media_item.added"]},
             "settings_schema": [{"key": "events", "type": "events", "default": ["download.completed"]}]
         });
-        assert!(Manifest::parse(&map).unwrap_err().message.contains("does not subscribe"));
+        assert!(
+            Manifest::parse(&map)
+                .unwrap_err()
+                .message
+                .contains("does not subscribe")
+        );
     }
 
     #[test]
@@ -1244,7 +1285,10 @@ mod tests {
         });
         let parsed = Manifest::parse(&map).unwrap();
         let normalized = parsed.connection.unwrap();
-        assert_eq!(normalized["auth_header"], json!("Authorization: Bearer {token}"));
+        assert_eq!(
+            normalized["auth_header"],
+            json!("Authorization: Bearer {token}")
+        );
         assert_eq!(normalized["method"], json!("GET"));
 
         let mut bad = map.clone();

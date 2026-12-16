@@ -2,13 +2,13 @@
 //! at the service boundary. The WIT marshalling layer maps typed records to
 //! and from the JSON shapes used here.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Utc};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::account_links;
@@ -89,8 +89,7 @@ fn require_string(map: &Map<String, Value>, key: &str) -> Result<String, PluginE
 
 fn require_uuid(map: &Map<String, Value>, key: &str) -> Result<Uuid, PluginError> {
     let text = require_string(map, key)?;
-    Uuid::parse_str(&text)
-        .map_err(|_| PluginError::invalid_request(format!("invalid {key}")))
+    Uuid::parse_str(&text).map_err(|_| PluginError::invalid_request(format!("invalid {key}")))
 }
 
 impl PluginsService {
@@ -112,11 +111,7 @@ impl PluginsService {
         };
         let link = account_links::get_in_instance(&self.db, instance.id, id).await?;
         match link {
-            Some(link)
-                if roles.is_none_or(|roles| roles.contains(&link.role.as_str())) =>
-            {
-                Ok(link)
-            }
+            Some(link) if roles.is_none_or(|roles| roles.contains(&link.role.as_str())) => Ok(link),
             _ => Err(PluginError::not_found(format!(
                 "link {link_id} not found for {}",
                 instance.plugin_slug
@@ -132,7 +127,11 @@ impl PluginsService {
         if plugin.granted(class) {
             Ok(())
         } else {
-            Err(denial(plugin, &format!("capability {class}"), plugin.capabilities.contains_key(class)))
+            Err(denial(
+                plugin,
+                &format!("capability {class}"),
+                plugin.capabilities.contains_key(class),
+            ))
         }
     }
 
@@ -173,7 +172,10 @@ impl PluginsService {
         )
     }
 
-    pub async fn host_instance(&self, ctx: &HostContext) -> Result<Option<InstanceRecord>, PluginError> {
+    pub async fn host_instance(
+        &self,
+        ctx: &HostContext,
+    ) -> Result<Option<InstanceRecord>, PluginError> {
         match ctx.instance_id {
             Some(id) => instances::get(&self.db, id).await,
             None => Ok(None),
@@ -189,9 +191,7 @@ impl PluginsService {
             Some(instance) => instance,
             None => instances::default_instance(&self.db, &ctx.slug)
                 .await?
-                .ok_or_else(|| {
-                    PluginError::not_found("no plugin instance for this invocation")
-                })?,
+                .ok_or_else(|| PluginError::not_found("no plugin instance for this invocation"))?,
         };
         Ok((plugin, instance))
     }
@@ -224,12 +224,18 @@ impl PluginsService {
                 )
                 .await;
         } else if count == LOG_LINE_CAP + 1 {
-            let message = format!(
-                "log limit reached ({LOG_LINE_CAP} lines) — further guest lines dropped"
-            );
+            let message =
+                format!("log limit reached ({LOG_LINE_CAP} lines) — further guest lines dropped");
             let instance_id = ctx.instance_id;
             self.runtime
-                .write_host_log(&ctx.slug, &ctx.invocation_id, instance_id, ctx.test_run, "warn", &message)
+                .write_host_log(
+                    &ctx.slug,
+                    &ctx.invocation_id,
+                    instance_id,
+                    ctx.test_run,
+                    "warn",
+                    &message,
+                )
                 .await;
         }
     }
@@ -471,12 +477,12 @@ impl PluginsService {
         if namespace == "watch_history" {
             self.require_data_namespace(&plugin, "watch_history")?;
             let user = self.page_user(ctx).await?;
-            let since = parse_rfc3339(opt_str(map.get("updated-since")).as_deref(), "updated-since")?;
+            let since = parse_rfc3339(
+                opt_str(map.get("updated-since")).as_deref(),
+                "updated-since",
+            )?;
             let limit = clamp_history_limit(map.get("limit").and_then(Value::as_u64));
-            let rows = self
-                .hooks
-                .watch_history(user.user_id, since, limit)
-                .await?;
+            let rows = self.hooks.watch_history(user.user_id, since, limit).await?;
             let items = rows
                 .into_iter()
                 .map(|row| json!({"playback-progress": playback_progress_json(&row, with_origin)}))
@@ -541,7 +547,10 @@ impl PluginsService {
         self.require_data_namespace(&plugin, namespace)?;
         let viewer = self.acting_principal(ctx, true).await?;
         let cursor = decode_list_cursor(opt_str(map.get("cursor")).as_deref())?;
-        let since = parse_rfc3339(opt_str(map.get("updated-since")).as_deref(), "updated-since")?;
+        let since = parse_rfc3339(
+            opt_str(map.get("updated-since")).as_deref(),
+            "updated-since",
+        )?;
         let limit = clamp_list_limit(map.get("limit").and_then(Value::as_u64));
         let fetch_limit = limit + 1;
         let items = match namespace {
@@ -687,11 +696,7 @@ impl PluginsService {
         result
     }
 
-    async fn note_quota_denial<T>(
-        &self,
-        ctx: &HostContext,
-        result: &Result<T, PluginError>,
-    ) {
+    async fn note_quota_denial<T>(&self, ctx: &HostContext, result: &Result<T, PluginError>) {
         if let Err(error) = result
             && error.kind == PluginErrorType::CapabilityDenied
             && error.message.starts_with("store quota exceeded")
@@ -1002,10 +1007,7 @@ impl PluginsService {
         {
             return Ok(json!({"status": "not-found"}));
         }
-        let result = self
-            .hooks
-            .add_favorite(&principal, media_item_id)
-            .await?;
+        let result = self.hooks.add_favorite(&principal, media_item_id).await?;
         Ok(json!({
             "status": match result {
                 crate::hooks::FavoriteResult::Changed => "changed",
@@ -1033,11 +1035,8 @@ impl PluginsService {
         &self,
         user_id: Uuid,
     ) -> Result<Option<mydia_core::auth::Principal>, PluginError> {
-        let accounts = mydia_accounts::Accounts::new(
-            self.db.clone(),
-            self.clock.clone(),
-            self.events.clone(),
-        );
+        let accounts =
+            mydia_accounts::Accounts::new(self.db.clone(), self.clock.clone(), self.events.clone());
         crate::hooks::principal_for(&accounts, user_id).await
     }
 
@@ -1093,7 +1092,10 @@ impl PluginsService {
         self.page_user(ctx).await
     }
 
-    async fn match_content(&self, target: &Map<String, Value>) -> Result<Option<crate::hooks::ContentRef>, PluginError> {
+    async fn match_content(
+        &self,
+        target: &Map<String, Value>,
+    ) -> Result<Option<crate::hooks::ContentRef>, PluginError> {
         let ids = ExternalIds {
             imdb: opt_str(target.get("imdb-id")),
             tmdb: target
@@ -1118,7 +1120,11 @@ impl PluginsService {
             _ => None,
         };
         if let Some((season, episode)) = coords {
-            let Some(show) = self.hooks.media_by_external_ids(&ids, Some("tv_show")).await? else {
+            let Some(show) = self
+                .hooks
+                .media_by_external_ids(&ids, Some("tv_show"))
+                .await?
+            else {
                 return Ok(None);
             };
             let Some(ep) = self.hooks.episode_id(show, season, episode).await? else {
@@ -1126,7 +1132,11 @@ impl PluginsService {
             };
             Ok(Some(crate::hooks::ContentRef::Episode(ep)))
         } else {
-            let Some(movie) = self.hooks.media_by_external_ids(&ids, Some("movie")).await? else {
+            let Some(movie) = self
+                .hooks
+                .media_by_external_ids(&ids, Some("movie"))
+                .await?
+            else {
                 return Ok(None);
             };
             Ok(Some(crate::hooks::ContentRef::Movie(movie)))
@@ -1141,13 +1151,9 @@ fn denial(plugin: &Plugin, what: &str, declared: bool) -> PluginError {
             plugin.slug
         ))
     } else {
-        PluginError::capability_denied(format!(
-            "{what} not granted to {}",
-            plugin.slug
-        ))
+        PluginError::capability_denied(format!("{what} not granted to {}", plugin.slug))
     }
 }
-
 
 fn validate_kv_key(key: &str) -> Result<(), PluginError> {
     if key.is_empty() {
@@ -1165,10 +1171,7 @@ fn validate_token(token: &str) -> Result<(), PluginError> {
             "token must be a non-empty string of at most 4096 bytes",
         ));
     }
-    if token
-        .chars()
-        .any(|c| (c as u32) < 0x20 || c as u32 == 0x7f)
-    {
+    if token.chars().any(|c| (c as u32) < 0x20 || c as u32 == 0x7f) {
         return Err(PluginError::invalid_request(
             "token must not contain control characters",
         ));
@@ -1269,7 +1272,10 @@ fn clamp_history_limit(n: Option<u64>) -> usize {
     n.filter(|n| *n > 0).map_or(20, |n| (n as usize).min(50))
 }
 
-fn paginate<T>(rows: Vec<(T, crate::hooks::PageCursor)>, limit: usize) -> (Vec<(T, crate::hooks::PageCursor)>, Option<String>) {
+fn paginate<T>(
+    rows: Vec<(T, crate::hooks::PageCursor)>,
+    limit: usize,
+) -> (Vec<(T, crate::hooks::PageCursor)>, Option<String>) {
     if rows.len() > limit {
         let mut page = rows;
         page.truncate(limit);
@@ -1284,7 +1290,9 @@ fn encode_list_cursor(cursor: &crate::hooks::PageCursor) -> String {
     URL_SAFE_NO_PAD.encode(format!("{}|{}", cursor.updated_at.to_rfc3339(), cursor.id))
 }
 
-fn decode_list_cursor(encoded: Option<&str>) -> Result<Option<crate::hooks::PageCursor>, PluginError> {
+fn decode_list_cursor(
+    encoded: Option<&str>,
+) -> Result<Option<crate::hooks::PageCursor>, PluginError> {
     let Some(encoded) = encoded.filter(|c| !c.is_empty()) else {
         return Ok(None);
     };
@@ -1304,7 +1312,10 @@ fn decode_list_cursor(encoded: Option<&str>) -> Result<Option<crate::hooks::Page
     Ok(Some(crate::hooks::PageCursor { updated_at, id }))
 }
 
-fn parse_rfc3339_opt(value: Option<&Value>, field: &str) -> Result<Option<DateTime<Utc>>, PluginError> {
+fn parse_rfc3339_opt(
+    value: Option<&Value>,
+    field: &str,
+) -> Result<Option<DateTime<Utc>>, PluginError> {
     match value.and_then(Value::as_str).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(iso) => DateTime::parse_from_rfc3339(iso)
@@ -1325,4 +1336,3 @@ fn parse_rfc3339(value: Option<&str>, field: &str) -> Result<Option<DateTime<Utc
             }),
     }
 }
-

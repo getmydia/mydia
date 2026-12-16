@@ -196,15 +196,15 @@ impl From<mydia_db::DbError> for PluginError {
 }
 
 impl From<sea_orm::DbErr> for PluginError {
- fn from(error: sea_orm::DbErr) -> Self {
- Self::from(mydia_db::DbError::Query(error))
- }
+    fn from(error: sea_orm::DbErr) -> Self {
+        Self::from(mydia_db::DbError::Query(error))
+    }
 }
 
 impl From<mydia_accounts::AccountsError> for PluginError {
- fn from(error: mydia_accounts::AccountsError) -> Self {
- Self::invalid_request(error.to_string())
- }
+    fn from(error: mydia_accounts::AccountsError) -> Self {
+        Self::invalid_request(error.to_string())
+    }
 }
 
 impl From<sea_orm::DbErr> for PluginErrorType {

@@ -151,10 +151,7 @@ pub async fn applied_batch(
 /// when it was not in `applied` state.
 pub async fn claim(db: &Db, entry_id: Uuid) -> Result<bool, PluginError> {
     let result = plugin_write_journal::Entity::update_many()
-        .col_expr(
-            plugin_write_journal::Column::Status,
-            Expr::value("undone"),
-        )
+        .col_expr(plugin_write_journal::Column::Status, Expr::value("undone"))
         .col_expr(
             plugin_write_journal::Column::UpdatedAt,
             Expr::value(UtcMicros::new(Utc::now())),
@@ -168,10 +165,7 @@ pub async fn claim(db: &Db, entry_id: Uuid) -> Result<bool, PluginError> {
 
 pub async fn set_status(db: &Db, entry_id: Uuid, status: &str) -> Result<(), PluginError> {
     plugin_write_journal::Entity::update_many()
-        .col_expr(
-            plugin_write_journal::Column::Status,
-            Expr::value(status),
-        )
+        .col_expr(plugin_write_journal::Column::Status, Expr::value(status))
         .col_expr(
             plugin_write_journal::Column::UpdatedAt,
             Expr::value(UtcMicros::new(Utc::now())),

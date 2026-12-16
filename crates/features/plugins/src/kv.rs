@@ -53,7 +53,13 @@ pub async fn set(
     key: &str,
     value: &str,
 ) -> Result<(), PluginError> {
-    set_many(db, settings, instance_id, vec![(key.to_owned(), value.to_owned())]).await
+    set_many(
+        db,
+        settings,
+        instance_id,
+        vec![(key.to_owned(), value.to_owned())],
+    )
+    .await
 }
 
 pub async fn set_many(
@@ -224,7 +230,10 @@ pub async fn list(
         let (p1, p2) = placeholders(backend, 2);
         let expr = Expr::cust_with_values(
             format!("substr(\"plugin_kv\".\"key\", 1, {p1}) = {p2}"),
-            [sea_orm::Value::from(len), sea_orm::Value::from(prefix.to_owned())],
+            [
+                sea_orm::Value::from(len),
+                sea_orm::Value::from(prefix.to_owned()),
+            ],
         );
         query = query.filter(expr);
     }
@@ -268,7 +277,10 @@ pub async fn delete_prefix(db: &Db, instance_id: Uuid, prefix: &str) -> Result<u
     let (p1, p2) = placeholders(backend, 2);
     let expr = Expr::cust_with_values(
         format!("substr(\"plugin_kv\".\"key\", 1, {p1}) = {p2}"),
-        [sea_orm::Value::from(len), sea_orm::Value::from(prefix.to_owned())],
+        [
+            sea_orm::Value::from(len),
+            sea_orm::Value::from(prefix.to_owned()),
+        ],
     );
     let result = plugin_kv::Entity::delete_many()
         .filter(plugin_kv::Column::InstanceId.eq(DbUuid(instance_id)))
@@ -289,7 +301,9 @@ pub async fn delete_link_prefix(
 }
 
 pub async fn usage(db: &Db, instance_id: Uuid) -> Result<KvUsage, PluginError> {
-    usage_in(db.conn(), instance_id).await.map_err(PluginError::from)
+    usage_in(db.conn(), instance_id)
+        .await
+        .map_err(PluginError::from)
 }
 
 async fn usage_in<C: sea_orm::ConnectionTrait>(

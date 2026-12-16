@@ -9,12 +9,12 @@
 
 use std::collections::HashMap;
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use mydia_accounts::Accounts;
 use mydia_http::AppState;
 
@@ -284,8 +284,7 @@ fn respond(page: PageResponse) -> Response {
     if !(200..=599).contains(&page.status) {
         return fail(StatusCode::BAD_GATEWAY);
     }
-    let status =
-        StatusCode::from_u16(page.status).unwrap_or(StatusCode::BAD_GATEWAY);
+    let status = StatusCode::from_u16(page.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let mut response = hardened(status, Body::from(page.body));
     let headers = response.headers_mut();
     headers.insert(

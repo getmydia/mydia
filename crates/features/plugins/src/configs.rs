@@ -7,7 +7,10 @@ use chrono::{DateTime, Utc};
 use mydia_config::ConfigHandle;
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
-use sea_orm::{ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, Set};
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
+    Set,
+};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -53,7 +56,10 @@ impl ConfigRecord {
             source_url: m.source_url,
             plugin_source_id: m.plugin_source_id.map(|id| id.0),
             integrity_hash: m.integrity_hash,
-            manifest: m.manifest.as_deref().and_then(|s| serde_json::from_str(s).ok()),
+            manifest: m
+                .manifest
+                .as_deref()
+                .and_then(|s| serde_json::from_str(s).ok()),
             wasm_module: m.wasm_module,
             last_scheduled_at: m.last_scheduled_at.map(|t| t.get()),
             consecutive_schedule_failures: m.consecutive_schedule_failures,
@@ -182,7 +188,10 @@ pub async fn create_config(db: &Db, changes: ConfigChanges) -> Result<ConfigReco
         inserted_at: Set(now),
         updated_at: Set(now),
         wasm_module: Set(changes.wasm_module.unwrap_or(None)),
-        manifest: Set(changes.manifest.unwrap_or(None).and_then(|v| encode_json(&v))),
+        manifest: Set(changes
+            .manifest
+            .unwrap_or(None)
+            .and_then(|v| encode_json(&v))),
         last_scheduled_at: Set(None),
         consecutive_schedule_failures: Set(0),
         role_ceilings: Set(changes.role_ceilings.as_ref().and_then(encode_map)),
@@ -210,7 +219,9 @@ pub async fn update_config(
     let existing = plugin_configs::Entity::find_by_id(DbUuid(record.id))
         .one(db.conn())
         .await?
-        .ok_or_else(|| PluginError::not_found(format!("no installed plugin for slug {}", record.slug)))?;
+        .ok_or_else(|| {
+            PluginError::not_found(format!("no installed plugin for slug {}", record.slug))
+        })?;
     let mut active: plugin_configs::ActiveModel = existing.into();
     active.slug = Set(slug);
     active.name = Set(name);
@@ -260,10 +271,7 @@ pub async fn update_config(
 }
 
 /// Insert or update by slug (`ServiceConfigs.upsert_plugin_config/1`).
-pub async fn upsert_by_slug(
-    db: &Db,
-    changes: ConfigChanges,
-) -> Result<ConfigRecord, PluginError> {
+pub async fn upsert_by_slug(db: &Db, changes: ConfigChanges) -> Result<ConfigRecord, PluginError> {
     let slug = changes.slug.clone().unwrap_or_default();
     match get_by_slug(db, &slug).await? {
         Some(existing) => update_config(db, &existing, &changes).await,
@@ -387,9 +395,9 @@ fn parse_semver_key(text: &str) -> Option<(u64, u64, u64, bool, String)> {
         return None;
     }
     let has_pre = text.contains('-');
-    let pre = text
-        .split_once('-')
-        .map_or(String::new(), |(_, p)| p.split('+').next().unwrap_or(p).to_owned());
+    let pre = text.split_once('-').map_or(String::new(), |(_, p)| {
+        p.split('+').next().unwrap_or(p).to_owned()
+    });
     Some((major, minor, patch, !has_pre, pre))
 }
 

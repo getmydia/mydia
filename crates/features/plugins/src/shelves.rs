@@ -13,7 +13,7 @@ use sea_orm::{
     ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _,
     Set,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::entities::{plugin_shelf_dismissals, plugin_shelf_items, plugin_shelves};
@@ -349,7 +349,10 @@ async fn titled_feedback(
         .order_by_desc(plugin_shelf_dismissals::Column::InsertedAt)
         .all(db.conn())
         .await?;
-    Ok(rows.into_iter().map(ShelfFeedbackRecord::from_model).collect())
+    Ok(rows
+        .into_iter()
+        .map(ShelfFeedbackRecord::from_model)
+        .collect())
 }
 
 pub async fn added_item_keys(
@@ -380,10 +383,7 @@ pub async fn dismissed_keys(
         .collect())
 }
 
-pub async fn feedback_values(
-    db: &Db,
-    shelf: &ShelfRecord,
-) -> Result<Vec<Value>, PluginError> {
+pub async fn feedback_values(db: &Db, shelf: &ShelfRecord) -> Result<Vec<Value>, PluginError> {
     let mut rows = titled_feedback(db, shelf).await?;
     rows.truncate(FEEDBACK_LIMIT);
     Ok(rows
@@ -536,7 +536,10 @@ pub async fn failure_summary(db: &Db, slug: &str) -> Result<FailureSummary, Plug
         .into_iter()
         .max_by_key(|s| s.updated_at)
         .and_then(|s| s.last_error);
-    Ok(FailureSummary { failing, last_error })
+    Ok(FailureSummary {
+        failing,
+        last_error,
+    })
 }
 
 async fn owned_item(
@@ -559,7 +562,10 @@ async fn owned_item(
     if shelf.user_id.0 != user_id {
         return Err(PluginError::not_found("shelf item not found"));
     }
-    Ok((ShelfRecord::from_model(shelf), ShelfItemRecord::from_model(item)))
+    Ok((
+        ShelfRecord::from_model(shelf),
+        ShelfItemRecord::from_model(item),
+    ))
 }
 
 async fn upsert_feedback(
@@ -685,9 +691,7 @@ pub async fn undo_rating(
         .and_then(|r| r.filled_at.map(|t| t.get()));
     let all_items = items(db, shelf.id).await?;
     let same_fill = filled_at.is_some()
-        && all_items
-            .iter()
-            .all(|i| i.inserted_at == item.inserted_at)
+        && all_items.iter().all(|i| i.inserted_at == item.inserted_at)
         && (!all_items.is_empty() || filled_at == Some(item.inserted_at));
     if !same_fill {
         return Ok(false);
@@ -747,7 +751,12 @@ async fn update_shelf(
 }
 
 impl PluginsService {
-    async fn fill_claim(&self, shelf: &ShelfRecord, ttl: i64, now: DateTime<Utc>) -> Result<ShelfRecord, PluginError> {
+    async fn fill_claim(
+        &self,
+        shelf: &ShelfRecord,
+        ttl: i64,
+        now: DateTime<Utc>,
+    ) -> Result<ShelfRecord, PluginError> {
         let stale_at = now + TimeDelta::seconds(backoff_seconds(shelf.failure_count + 1, ttl));
         update_shelf(
             &self.db,
@@ -808,16 +817,7 @@ impl PluginsService {
         now: DateTime<Utc>,
     ) -> Result<(), PluginError> {
         let stale_at = now + TimeDelta::seconds(declared.ttl_seconds.max(1));
-        update_shelf(
-            &self.db,
-            shelf,
-            "idle",
-            Some(now),
-            Some(stale_at),
-            0,
-            None,
-        )
-        .await?;
+        update_shelf(&self.db, shelf, "idle", Some(now), Some(stale_at), 0, None).await?;
         Ok(())
     }
 
@@ -837,9 +837,7 @@ impl PluginsService {
         };
         let exclude = exclude_values(&self.db, &shelf).await?;
         let feedback = feedback_values(&self.db, &shelf).await?;
-        let claimed = self
-            .fill_claim(&shelf, declared.ttl_seconds, now)
-            .await?;
+        let claimed = self.fill_claim(&shelf, declared.ttl_seconds, now).await?;
         let raw = self
             .invoke_fill_shelf(
                 &declared.slug,
@@ -853,18 +851,17 @@ impl PluginsService {
             )
             .await;
         match raw {
-            Ok(items) => self
-                .store_picks(&claimed, &declared, &user, items, now)
-                .await,
+            Ok(items) => {
+                self.store_picks(&claimed, &declared, &user, items, now)
+                    .await
+            }
             Err(error) if error.kind == PluginErrorType::Busy => {
                 self.release_claim(&claimed, shelf.stale_at).await?;
                 Ok(ShelfFillOutcome::Busy)
             }
-            Err(error) => {
-                Ok(self
-                    .mark_shelf_failed(&claimed, &declared, &error.message, now)
-                    .await)
-            }
+            Err(error) => Ok(self
+                .mark_shelf_failed(&claimed, &declared, &error.message, now)
+                .await),
         }
     }
 
@@ -986,7 +983,11 @@ impl PluginsService {
         .await
     }
 
-    pub async fn shelf_item_owner(&self, user_id: Uuid, item_id: Uuid) -> Result<ShelfItemRecord, PluginError> {
+    pub async fn shelf_item_owner(
+        &self,
+        user_id: Uuid,
+        item_id: Uuid,
+    ) -> Result<ShelfItemRecord, PluginError> {
         let (_, item) = owned_item(&self.db, user_id, item_id).await?;
         Ok(item)
     }
@@ -1033,9 +1034,7 @@ impl Pick {
             media_type,
             tmdb_id: int("tmdb_id"),
             tvdb_id: int("tvdb_id"),
-            imdb_id: get("imdb_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            imdb_id: get("imdb_id").and_then(Value::as_str).map(str::to_owned),
             reason: value
                 .get("reason")
                 .and_then(Value::as_str)
@@ -1066,10 +1065,7 @@ impl Pick {
 }
 
 fn clean_reason(reason: Option<&str>) -> Option<String> {
-    let text = reason?
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let text = reason?.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {
         None
     } else {

@@ -69,10 +69,7 @@ impl InstanceRecord {
     /// the settings plus `instance_id`.
     pub fn config_for(&self) -> Map<String, Value> {
         let mut map = self.settings.clone();
-        map.insert(
-            "instance_id".into(),
-            Value::String(self.id.to_string()),
-        );
+        map.insert("instance_id".into(), Value::String(self.id.to_string()));
         map
     }
 }
@@ -125,9 +122,7 @@ fn endpoints_json(endpoints: &[Endpoint]) -> String {
     serde_json::to_string(
         &endpoints
             .iter()
-            .map(|e| {
-                serde_json::json!({"scheme": e.scheme, "host": e.host, "port": e.port})
-            })
+            .map(|e| serde_json::json!({"scheme": e.scheme, "host": e.host, "port": e.port}))
             .collect::<Vec<_>>(),
     )
     .unwrap_or_else(|_| "[]".to_owned())
@@ -196,10 +191,7 @@ fn is_multi_instance(config: Option<&configs::ConfigRecord>) -> bool {
 
 /// The first instance of a slug, created on first use for single-instance
 /// plugins. A `multi_instance` plugin has no default instance.
-pub async fn default_instance(
-    db: &Db,
-    slug: &str,
-) -> Result<Option<InstanceRecord>, PluginError> {
+pub async fn default_instance(db: &Db, slug: &str) -> Result<Option<InstanceRecord>, PluginError> {
     let config = configs::get_by_slug(db, slug).await?;
     if is_multi_instance(config.as_ref()) {
         return Ok(None);
@@ -467,7 +459,11 @@ pub async fn set_remote_accounts(
 }
 
 /// Validates a raw endpoint input (`scheme`, `host`, `port`), normalizing it.
-pub fn normalize_endpoint_input(scheme: &str, host: &str, port: &Value) -> Result<Endpoint, PluginError> {
+pub fn normalize_endpoint_input(
+    scheme: &str,
+    host: &str,
+    port: &Value,
+) -> Result<Endpoint, PluginError> {
     let scheme = scheme.trim().to_ascii_lowercase();
     let host = host.trim().to_ascii_lowercase();
     let port = match port {
@@ -476,11 +472,7 @@ pub fn normalize_endpoint_input(scheme: &str, host: &str, port: &Value) -> Resul
         _ => None,
     };
     match (scheme.as_str(), host.is_empty(), port) {
-        ("http" | "https", false, Some(port)) if port > 0 => Ok(Endpoint {
-            scheme,
-            host,
-            port,
-        }),
+        ("http" | "https", false, Some(port)) if port > 0 => Ok(Endpoint { scheme, host, port }),
         _ => Err(PluginError::invalid_request(format!(
             "invalid endpoint {scheme}://{host}:{}",
             port.map_or_else(|| "?".to_owned(), |p| p.to_string())
@@ -488,7 +480,10 @@ pub fn normalize_endpoint_input(scheme: &str, host: &str, port: &Value) -> Resul
     }
 }
 
-#[allow(clippy::needless_pass_by_value, reason = "matches the Elixir helper shape")]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "matches the Elixir helper shape"
+)]
 pub fn endpoint_label(endpoint: &Endpoint) -> String {
     endpoint.label()
 }

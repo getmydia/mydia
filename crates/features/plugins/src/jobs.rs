@@ -5,10 +5,8 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use mydia_http::AppState;
-use mydia_jobs::{
-    CronEntry, Job, Jobs, Outcome, Unique, Worker, WorkerDef,
-};
-use serde_json::{json, Value};
+use mydia_jobs::{CronEntry, Job, Jobs, Outcome, Unique, Worker, WorkerDef};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::account_links;
@@ -100,14 +98,18 @@ impl PluginsService {
                         // Already in flight; leave bookkeeping untouched.
                     }
                     Ok(GuestCallResult::Json(result)) => {
-                        if let Some(ids) = result.get("connections_invalid").and_then(Value::as_array) {
+                        if let Some(ids) =
+                            result.get("connections_invalid").and_then(Value::as_array)
+                        {
                             let user_ids: Vec<Uuid> = ids
                                 .iter()
                                 .filter_map(Value::as_str)
                                 .filter_map(|s| Uuid::parse_str(s).ok())
                                 .collect();
                             if !user_ids.is_empty() {
-                                let _ = account_links::mark_errored(&self.db, instance.id, &user_ids).await;
+                                let _ =
+                                    account_links::mark_errored(&self.db, instance.id, &user_ids)
+                                        .await;
                             }
                         }
                         self.mark_scheduled(&instance, now, true).await;
@@ -307,10 +309,7 @@ impl Worker for PluginLogCleanupWorker {
     }
 
     async fn perform(&self, job: &Job) -> Outcome {
-        let max_age_days = job
-            .arg("max_age_days")
-            .and_then(Value::as_i64)
-            .unwrap_or(7);
+        let max_age_days = job.arg("max_age_days").and_then(Value::as_i64).unwrap_or(7);
         let max_invocations = job
             .arg("max_invocations_per_plugin")
             .and_then(Value::as_u64)
@@ -363,11 +362,8 @@ impl Worker for ShelfFillWorker {
         let now = self.state.clock.now();
         match shelves::get_shelf(&self.state.db, shelf_id).await {
             Ok(Some(shelf)) => {
-                let declared = shelves::get_declared(
-                    service.registry(),
-                    &shelf.plugin_slug,
-                    &shelf.shelf_key,
-                );
+                let declared =
+                    shelves::get_declared(service.registry(), &shelf.plugin_slug, &shelf.shelf_key);
                 let Some(declared) = declared else {
                     return Outcome::Ok;
                 };
@@ -385,13 +381,8 @@ impl Worker for ShelfFillWorker {
                         if let Ok(Some(current)) =
                             shelves::get_shelf(&self.state.db, shelf_id).await
                         {
-                            let _ = shelves::record_crash(
-                                &service,
-                                &current,
-                                &declared,
-                                &clipped,
-                            )
-                            .await;
+                            let _ = shelves::record_crash(&service, &current, &declared, &clipped)
+                                .await;
                         }
                         Outcome::Ok
                     }
@@ -501,4 +492,3 @@ mod tests {
         assert_eq!(effective_interval(5, 9), 80);
     }
 }
-

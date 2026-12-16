@@ -11,10 +11,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Once;
 use std::time::{Duration, Instant};
 
-use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_events::EventBus;
+use mydia_events::activity::{ActivityRecord, Severity};
 use reqwest::redirect::Policy;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::error::{PluginError, PluginErrorType};
 
@@ -41,11 +41,7 @@ impl Endpoint {
             return None;
         }
         let port = parsed.port_or_known_default()?;
-        Some(Self {
-            scheme,
-            host,
-            port,
-        })
+        Some(Self { scheme, host, port })
     }
 
     pub fn label(&self) -> String {
@@ -62,8 +58,7 @@ impl Endpoint {
         if host == "localhost" {
             return true;
         }
-        host.parse::<IpAddr>()
-            .is_ok_and(|ip| !public_ip(ip))
+        host.parse::<IpAddr>().is_ok_and(|ip| !public_ip(ip))
     }
 }
 
@@ -183,10 +178,7 @@ fn raw_authority_host(url: &str) -> String {
     let Some((_, rest)) = url.split_once("://") else {
         return String::new();
     };
-    let authority = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host_port = authority.rsplit('@').next().unwrap_or(authority);
     if let Some(rest) = host_port.strip_prefix('[') {
         return rest.split(']').next().unwrap_or_default().to_owned();
@@ -210,10 +202,7 @@ fn approved_endpoint(parsed: &url::Url, endpoints: &[Endpoint]) -> bool {
 
 fn check_allowlist(host: &str, allowed: &[String]) -> Result<(), PluginError> {
     let host_down = host.to_ascii_lowercase();
-    if allowed
-        .iter()
-        .any(|h| h.eq_ignore_ascii_case(&host_down))
-    {
+    if allowed.iter().any(|h| h.eq_ignore_ascii_case(&host_down)) {
         Ok(())
     } else {
         Err(PluginError::capability_denied(format!(
@@ -286,9 +275,7 @@ pub fn never_approvable(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let octets = v4.octets();
-            octets[0] == 0
-                || octets[0] >= 224
-                || (octets[0] == 169 && octets[1] == 254)
+            octets[0] == 0 || octets[0] >= 224 || (octets[0] == 169 && octets[1] == 254)
         }
         IpAddr::V6(v6) => {
             let segs = v6.segments();
@@ -426,8 +413,9 @@ async fn perform_request(
     for (name, value) in &opts.headers {
         let header_name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
             .map_err(|_| PluginError::invalid_request(format!("invalid header name {name}")))?;
-        let header_value = reqwest::header::HeaderValue::from_str(value)
-            .map_err(|_| PluginError::invalid_request(format!("invalid header value for {name}")))?;
+        let header_value = reqwest::header::HeaderValue::from_str(value).map_err(|_| {
+            PluginError::invalid_request(format!("invalid header value for {name}"))
+        })?;
         request = request.header(header_name, header_value);
     }
     // The Host header keeps the original authority even when the connection
@@ -488,10 +476,7 @@ async fn perform_request(
 
 fn map_reqwest_error(error: reqwest::Error) -> PluginError {
     if error.is_timeout() {
-        PluginError::new(
-            PluginErrorType::Timeout,
-            "connection or receive timed out",
-        )
+        PluginError::new(PluginErrorType::Timeout, "connection or receive timed out")
     } else {
         PluginError::new(
             PluginErrorType::NetworkError,
@@ -563,7 +548,13 @@ fn audit(
 }
 
 /// Keep the `Value` import used for tests/future audit metadata.
-pub fn metadata_value(slug: &str, url: &str, method: &str, status: Option<u16>, bytes: usize) -> Value {
+pub fn metadata_value(
+    slug: &str,
+    url: &str,
+    method: &str,
+    status: Option<u16>,
+    bytes: usize,
+) -> Value {
     json!({
         "slug": slug,
         "method": method.to_ascii_uppercase(),
@@ -630,12 +621,7 @@ mod tests {
         assert_eq!(validate_resolved(&[public], false, false).unwrap(), public);
         assert!(validate_resolved(&[public, private], false, false).is_err());
         assert_eq!(validate_resolved(&[private], false, true).unwrap(), private);
-        assert!(validate_resolved(
-            &["169.254.169.254".parse().unwrap()],
-            false,
-            true
-        )
-        .is_err());
+        assert!(validate_resolved(&["169.254.169.254".parse().unwrap()], false, true).is_err());
         assert_eq!(validate_resolved(&[private], true, false).unwrap(), private);
     }
 

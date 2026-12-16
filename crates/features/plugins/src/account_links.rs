@@ -50,7 +50,10 @@ impl fmt::Debug for LinkRecord {
             .field("role", &self.role)
             .field("source", &self.source)
             .field("status", &self.status)
-            .field("access_token", &self.access_token.as_ref().map(|_| "<redacted>"))
+            .field(
+                "access_token",
+                &self.access_token.as_ref().map(|_| "<redacted>"),
+            )
             .field("external_user_id", &self.external_user_id)
             .field("external_username", &self.external_username)
             .field("last_error", &self.last_error)
@@ -332,9 +335,9 @@ pub async fn replace_user_links(
     let mut links = Vec::new();
     for mapping in mappings {
         let existing_link = user_link(db, instance_id, mapping.user_id).await?;
-        let same_account = existing_link
-            .as_ref()
-            .is_some_and(|l| l.external_user_id.as_deref() == Some(mapping.remote_account_id.as_str()));
+        let same_account = existing_link.as_ref().is_some_and(|l| {
+            l.external_user_id.as_deref() == Some(mapping.remote_account_id.as_str())
+        });
         let saved = match existing_link {
             Some(link) => {
                 let model = plugin_account_links::Entity::find_by_id(DbUuid(link.id))

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use mydia_accounts::Accounts;
 use mydia_core::auth::Role;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 use crate::account_links::{self, Mapping, UserLinkAttrs};
@@ -94,9 +94,7 @@ impl PluginsService {
         name: Option<String>,
     ) -> Result<Value, PluginError> {
         let instance = match instance_id {
-            Some(id) => self
-                .fetch_instance_for_setup(slug, id)
-                .await?,
+            Some(id) => self.fetch_instance_for_setup(slug, id).await?,
             None => {
                 let name = match name {
                     Some(name) if !name.trim().is_empty() => name,
@@ -253,11 +251,8 @@ impl PluginsService {
                 .ok_or_else(|| "Choose one of the options.".to_owned())?;
             let wanted = parse_endpoints(option.get("endpoints"));
             self.setup_approve(session, wanted).await?;
-            self.setup_store_credentials(
-                session,
-                parse_credentials(option.get("credentials")),
-            )
-            .await;
+            self.setup_store_credentials(session, parse_credentials(option.get("credentials")))
+                .await;
             let mut guest = Map::new();
             guest.insert("option_id".into(), Value::String(option_id.to_owned()));
             return Ok(guest);
@@ -288,10 +283,7 @@ impl PluginsService {
                 if required && empty {
                     Some(format!(
                         "{} is required.",
-                        field
-                            .get("label")
-                            .and_then(Value::as_str)
-                            .unwrap_or(key)
+                        field.get("label").and_then(Value::as_str).unwrap_or(key)
                     ))
                 } else {
                     None
@@ -312,7 +304,8 @@ impl PluginsService {
                 }
             }
             self.setup_approve(session, url_endpoints).await?;
-            self.setup_persist_declared_settings(session, &values).await?;
+            self.setup_persist_declared_settings(session, &values)
+                .await?;
             return Ok(values);
         }
         if let Some(mapping) = obj.get("mapping").and_then(Value::as_object) {
@@ -529,8 +522,11 @@ impl PluginsService {
                     .get("error")
                     .and_then(Value::as_str)
                     .map(str::to_owned);
-                self.setup_store_credentials(&session, parse_credentials(screen.get("credentials")))
-                    .await;
+                self.setup_store_credentials(
+                    &session,
+                    parse_credentials(screen.get("credentials")),
+                )
+                .await;
                 let mut stored = screen;
                 if let Value::Object(map) = &mut stored {
                     map.insert("credentials".into(), json!([]));
@@ -620,11 +616,8 @@ impl PluginsService {
             .filter(|l| l.role == "user" && l.user_id.is_some() && l.external_user_id.is_some())
             .filter_map(|l| Some((l.external_user_id, l.user_id?)))
             .collect();
-        let accounts_service = Accounts::new(
-            self.db.clone(),
-            self.clock.clone(),
-            self.events.clone(),
-        );
+        let accounts_service =
+            Accounts::new(self.db.clone(), self.clock.clone(), self.events.clone());
         let users = accounts_service
             .list_users(None, None)
             .await
@@ -657,11 +650,7 @@ impl PluginsService {
             let candidates = [
                 linked.get(&Some(account.id.clone())).copied(),
                 username_index.get(&account.name.to_lowercase()).copied(),
-                if account.admin {
-                    sole_admin
-                } else {
-                    None
-                },
+                if account.admin { sole_admin } else { None },
             ];
             let candidate = candidates
                 .into_iter()
@@ -714,7 +703,13 @@ fn parse_credentials(value: Option<&Value>) -> Vec<(String, String)> {
 /// Normalizes a screen body into the shape the setup driver expects. Kept
 /// public for runtime implementations that marshal WIT `setup-screen`
 /// records.
-pub fn normalize_setup_screen(step: &str, body: Value, credentials: Vec<(String, String)>, next_state_json: &str, error: Option<&str>) -> Value {
+pub fn normalize_setup_screen(
+    step: &str,
+    body: Value,
+    credentials: Vec<(String, String)>,
+    next_state_json: &str,
+    error: Option<&str>,
+) -> Value {
     json!({
         "step": step,
         "body": body,

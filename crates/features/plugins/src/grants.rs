@@ -5,9 +5,7 @@ use chrono::{DateTime, Utc};
 use mydia_db::Db;
 use mydia_db::types::{DbUuid, UtcSeconds};
 use sea_orm::sea_query::OnConflict;
-use sea_orm::{
-    ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, Set,
-};
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _, Set};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 

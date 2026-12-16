@@ -197,18 +197,16 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
 
     // YAML plugin_instances
     if let Some(raw) = config.yaml_raw("plugin_instances") {
-        let list = raw.as_array().ok_or_else(|| {
-            PluginError::invalid_config("plugin_instances must be a list")
-        })?;
+        let list = raw
+            .as_array()
+            .ok_or_else(|| PluginError::invalid_config("plugin_instances must be a list"))?;
         for entry in list {
-            let plugin = entry
-                .get("plugin")
-                .and_then(Value::as_str)
-                .ok_or_else(|| PluginError::invalid_config("plugin_instances entry requires plugin"))?;
-            let name = entry
-                .get("name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| PluginError::invalid_config("plugin_instances entry requires name"))?;
+            let plugin = entry.get("plugin").and_then(Value::as_str).ok_or_else(|| {
+                PluginError::invalid_config("plugin_instances entry requires plugin")
+            })?;
+            let name = entry.get("name").and_then(Value::as_str).ok_or_else(|| {
+                PluginError::invalid_config("plugin_instances entry requires name")
+            })?;
             validate_instance_slug(plugin)?;
             let settings = entry
                 .get("settings")
@@ -253,7 +251,8 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
     }
 
     // Env plugin_instances: PLUGIN_<SLUG>_<N>_<KEY>
-    let instance_re = Regex::new(INSTANCE_ENV_RE).map_err(|e| PluginError::internal(e.to_string()))?;
+    let instance_re =
+        Regex::new(INSTANCE_ENV_RE).map_err(|e| PluginError::internal(e.to_string()))?;
     let mut instances: BTreeMap<(String, u32), Map<String, Value>> = BTreeMap::new();
     let mut instance_fields: BTreeMap<(String, u32), Vec<(String, String)>> = BTreeMap::new();
     for (key, value) in &env {
@@ -289,17 +288,14 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
             }
         }
         validate_instance_slug(&slug)?;
-        instances.insert(
-            (slug.clone(), index),
-            {
-                let mut entry = Map::new();
-                entry.insert("name".to_owned(), Value::String(name));
-                entry.insert("enabled".to_owned(), Value::Bool(enabled));
-                entry.insert("settings".to_owned(), Value::Object(settings_map));
-                let _ = instances;
-                entry
-            },
-        );
+        instances.insert((slug.clone(), index), {
+            let mut entry = Map::new();
+            entry.insert("name".to_owned(), Value::String(name));
+            entry.insert("enabled".to_owned(), Value::Bool(enabled));
+            entry.insert("settings".to_owned(), Value::Object(settings_map));
+            let _ = instances;
+            entry
+        });
     }
     for ((slug, _index), entry) in instances {
         let name = entry
@@ -348,8 +344,14 @@ pub fn load_declared(config: &Config) -> Result<PluginsRuntime, PluginError> {
     }
     indices.sort_by_key(|(i, _)| *i);
     for (index, _key) in indices {
-        let slug = env.get(&format!("PLUGIN_{index}_SLUG")).cloned().unwrap_or_default();
-        let raw = env.get(&format!("PLUGIN_{index}_SETTINGS")).cloned().unwrap_or_default();
+        let slug = env
+            .get(&format!("PLUGIN_{index}_SLUG"))
+            .cloned()
+            .unwrap_or_default();
+        let raw = env
+            .get(&format!("PLUGIN_{index}_SETTINGS"))
+            .cloned()
+            .unwrap_or_default();
         if slug.is_empty() || raw.is_empty() {
             continue;
         }
@@ -428,7 +430,10 @@ pub fn validate_source_decl(url: &str, public_key: &str) -> Result<(), PluginErr
         ));
     }
     crate::signature::parse_public_key(public_key).map_err(|e| {
-        PluginError::invalid_config(format!("plugin source public_key is invalid: {}", e.message))
+        PluginError::invalid_config(format!(
+            "plugin source public_key is invalid: {}",
+            e.message
+        ))
     })?;
     Ok(())
 }
@@ -519,7 +524,10 @@ mod tests {
         assert!(validate_url_settings(&schema, &settings).is_ok());
         settings.insert("base_url".into(), Value::String("http://x.lan:8080".into()));
         assert!(validate_url_settings(&schema, &settings).is_ok());
-        settings.insert("base_url".into(), Value::String("ntfy.example.com/x".into()));
+        settings.insert(
+            "base_url".into(),
+            Value::String("ntfy.example.com/x".into()),
+        );
         assert_eq!(
             validate_url_settings(&schema, &settings),
             Err("Server URL must be a full URL including https://".to_owned())

@@ -115,8 +115,11 @@ mod tests {
 
     #[test]
     fn narrowed_payload_and_operator_widened_grant_are_not_reported() {
-        let requested = caps(json!({"net:http": ["a.test"], "events:subscribe": ["media_item.added"]}));
-        let granted = caps(json!({"net:http": ["a.test", "b.test"], "events:subscribe": ["media_item.added", "download.completed"]}));
+        let requested =
+            caps(json!({"net:http": ["a.test"], "events:subscribe": ["media_item.added"]}));
+        let granted = caps(
+            json!({"net:http": ["a.test", "b.test"], "events:subscribe": ["media_item.added", "download.completed"]}),
+        );
         assert!(covered(&requested, &granted));
     }
 

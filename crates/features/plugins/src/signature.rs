@@ -3,8 +3,8 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use blake2::Digest as _;
 use blake2::Blake2b512;
+use blake2::Digest as _;
 
 use crate::error::PluginError;
 
@@ -40,9 +40,7 @@ pub fn parse_public_key(text: &str) -> Result<PublicKey, PluginError> {
                 encoded: line.to_owned(),
             })
         }
-        _ => Err(PluginError::invalid_config(
-            "not a minisign public key",
-        )),
+        _ => Err(PluginError::invalid_config("not a minisign public key")),
     }
 }
 
@@ -50,10 +48,7 @@ pub fn parse_public_key(text: &str) -> Result<PublicKey, PluginError> {
 pub fn fingerprint(key: &PublicKey) -> String {
     let mut bytes = key.key_id;
     bytes.reverse();
-    bytes
-        .iter()
-        .map(|b| format!("{b:02X}"))
-        .collect::<String>()
+    bytes.iter().map(|b| format!("{b:02X}")).collect::<String>()
 }
 
 /// Verifies a catalog body against a minisign signature file and a pinned
@@ -125,10 +120,7 @@ fn verify_ed25519(message: &[u8], signature: &[u8; 64], key: &[u8; 32]) -> Resul
 }
 
 fn signature_invalid(reason: &str) -> PluginError {
-    PluginError::new(
-        crate::error::PluginErrorType::SignatureInvalid,
-        reason,
-    )
+    PluginError::new(crate::error::PluginErrorType::SignatureInvalid, reason)
 }
 
 #[cfg(test)]
@@ -136,8 +128,7 @@ mod tests {
     #![allow(clippy::unwrap_used, reason = "tests may unwrap")]
     use super::*;
 
-    const OFFICIAL_PUB: &str =
-        "untrusted comment: minisign public key DE63E0C2E48917D0\nRWTQF4nkwuBj3jnh/Kt69Uf10v6bJC0eML+06L6fhCsXZpvhF3jYJtNg\n";
+    const OFFICIAL_PUB: &str = "untrusted comment: minisign public key DE63E0C2E48917D0\nRWTQF4nkwuBj3jnh/Kt69Uf10v6bJC0eML+06L6fhCsXZpvhF3jYJtNg\n";
 
     #[test]
     fn parses_official_key_and_fingerprint() {
@@ -186,15 +177,23 @@ wHp9OVNhUrQKM/Wr1VmGrIYOVy0isYbI3sDKq6KGS2klvmiQfr4wvOILb5f/2Er7u5WqsW4GohsZjc4z
     #[test]
     fn rejects_malformed_and_wrong_key_signatures() {
         let key = parse_public_key(OFFICIAL_PUB).unwrap();
-        for bad in ["", "untrusted comment: x\n@@@", "untrusted comment: x\nRWTQF4nkwuBj3jnh/Kt69Uf10v6bJC0eML+06L6fhCsXZpvhF3jYJtNg\n"] {
+        for bad in [
+            "",
+            "untrusted comment: x\n@@@",
+            "untrusted comment: x\nRWTQF4nkwuBj3jnh/Kt69Uf10v6bJC0eML+06L6fhCsXZpvhF3jYJtNg\n",
+        ] {
             assert!(verify(b"{}", bad, &key).is_err());
         }
         // A malformed signature with wrong key id is rejected before verification.
-        let sig_line = STANDARD.encode([b'E', b'd', 0, 0, 0, 0, 0, 0, 0, 0].iter().copied().chain([0u8; 64]).collect::<Vec<_>>());
-        let global = STANDARD.encode([0u8; 64]);
-        let minisig = format!(
-            "untrusted comment: x\n{sig_line}\ntrusted comment: t\n{global}"
+        let sig_line = STANDARD.encode(
+            [b'E', b'd', 0, 0, 0, 0, 0, 0, 0, 0]
+                .iter()
+                .copied()
+                .chain([0u8; 64])
+                .collect::<Vec<_>>(),
         );
+        let global = STANDARD.encode([0u8; 64]);
+        let minisig = format!("untrusted comment: x\n{sig_line}\ntrusted comment: t\n{global}");
         assert_eq!(
             verify(b"{}", &minisig, &key).unwrap_err().message,
             "signed by a different key"

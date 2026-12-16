@@ -99,8 +99,14 @@ mod tests {
         assert_eq!(selected(&p, None), vec!["media_item.added"]);
         let map = Map::from_iter([("events".into(), json!(["download.completed"]))]);
         assert_eq!(selected(&p, Some(&map)), vec!["download.completed"]);
-        let map = Map::from_iter([("events".into(), json!("download.completed, media_item.added"))]);
-        assert_eq!(selected(&p, Some(&map)), vec!["media_item.added", "download.completed"]);
+        let map = Map::from_iter([(
+            "events".into(),
+            json!("download.completed, media_item.added"),
+        )]);
+        assert_eq!(
+            selected(&p, Some(&map)),
+            vec!["media_item.added", "download.completed"]
+        );
         let map = Map::from_iter([("events".into(), json!([]))]);
         assert!(selected(&p, Some(&map)).is_empty());
     }
@@ -112,7 +118,10 @@ mod tests {
             "capabilities": {"events:subscribe": ["media_item.added", "download.completed"]}
         });
         let seeded = seed(&manifest, Map::new());
-        assert_eq!(seeded["events"], json!(["media_item.added", "download.completed"]));
+        assert_eq!(
+            seeded["events"],
+            json!(["media_item.added", "download.completed"])
+        );
         let existing = Map::from_iter([("events".into(), json!([]))]);
         let kept = seed(&manifest, existing.clone());
         assert_eq!(kept, existing);
