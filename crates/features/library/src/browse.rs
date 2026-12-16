@@ -1,0 +1,329 @@
+//! The reads behind the player's browse API (Elixir `BrowseResolver` and
+//! `MediaResolver`): items, episodes and seasons as a principal may see
+//! them, a show's episodes and files for the watch rollups, and files and
+//! segments by owner. The GraphQL layer (`crate::graphql`) only shapes them.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use mydia_core::auth::Principal;
+use mydia_db::types::DbUuid;
+use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+use uuid::Uuid;
+
+use crate::entities::{episodes, media_files, media_items, media_segments};
+use crate::files::versions;
+use crate::watch::EpisodeRef;
+use crate::{Library, LibraryError, scope};
+
+/// Segments below this confidence are kept for the operator but never
+/// shown to players (`MediaResolver`'s `@segment_confidence_floor`).
+const SEGMENT_CONFIDENCE_FLOOR: f64 = 0.4;
+
+/// A season, which has no row of its own: a show's visible episodes with
+/// one season number (Elixir's virtual season map).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeasonData {
+    pub show_id: Uuid,
+    pub season_number: i32,
+    /// In episode order.
+    pub episodes: Vec<episodes::Model>,
+    /// Episodes aired on or before today (UTC, `Date.utc_today/0`).
+    pub aired_episode_count: i64,
+    /// Whether any episode has a version file (by `media_files.episode_id`).
+    pub has_files: bool,
+}
+
+/// What the show rollups need (Elixir `WatchStatus.load_shows/2`): every
+/// episode, in season and episode order, and those with a version file
+/// named by `media_files.episode_id`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShowBundle {
+    pub episodes: Vec<EpisodeRef>,
+    pub with_files: HashSet<Uuid>,
+}
+
+impl ShowBundle {
+    /// The episodes with a version file, in order (`get_next_episode/2`'s
+    /// candidates).
+    pub fn playable_episodes(&self) -> Vec<Uuid> {
+        self.episodes
+            .iter()
+            .filter(|e| self.with_files.contains(&e.id))
+            .map(|e| e.id)
+            .collect()
+    }
+}
+
+/// A skippable segment shown to players.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SegmentData {
+    /// `intro`, `credits` or `commercial`.
+    pub kind: String,
+    pub start_ms: i32,
+    pub end_ms: i32,
+}
+
+fn count(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+impl Library {
+    /// The episode `id` as `p` may see it (its show visible), or `NotFound`.
+    pub(crate) async fn visible_episode(
+        &self,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<episodes::Model, LibraryError> {
+        scope::restrict_episodes(episodes::Entity::find_by_id(DbUuid(id)), p)
+            .one(self.db.conn())
+            .await?
+            .ok_or(LibraryError::NotFound)
+    }
+
+    /// The item `id` when `p` may see it.
+    pub async fn item_for(
+        &self,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<media_items::Model, LibraryError> {
+        self.visible_item(p, id).await
+    }
+
+    /// The episode `id` when `p` may see it.
+    pub async fn episode_for(
+        &self,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<episodes::Model, LibraryError> {
+        self.visible_episode(p, id).await
+    }
+
+    /// `Media.list_episodes/2`: the show's episodes `p` may see, in season
+    /// and episode order (none when the show is hidden).
+    pub async fn episodes_of(
+        &self,
+        p: &Principal,
+        show: Uuid,
+    ) -> Result<Vec<episodes::Model>, LibraryError> {
+        Ok(scope::restrict_episodes(episodes::Entity::find(), p)
+            .filter(episodes::Column::MediaItemId.eq(DbUuid(show)))
+            .order_by_asc(episodes::Column::SeasonNumber)
+            .order_by_asc(episodes::Column::EpisodeNumber)
+            .all(self.db.conn())
+            .await?)
+    }
+
+    /// Of `ids`, the episodes with a version file named by
+    /// `media_files.episode_id` (`get_media_files_for_episode/1 != []`).
+    pub async fn episodes_with_files(&self, ids: &[Uuid]) -> Result<HashSet<Uuid>, LibraryError> {
+        if ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let keys: Vec<DbUuid> = ids.iter().copied().map(DbUuid).collect();
+        let rows = versions()
+            .filter(media_files::Column::EpisodeId.is_in(keys))
+            .all(self.db.conn())
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|f| f.episode_id.map(|u| u.0))
+            .collect())
+    }
+
+    /// `MediaResolver.resolve_seasons/3`: the show's seasons as `p` sees
+    /// them, by season number.
+    pub async fn seasons_of(
+        &self,
+        p: &Principal,
+        show: Uuid,
+    ) -> Result<Vec<SeasonData>, LibraryError> {
+        let eps = self.episodes_of(p, show).await?;
+        let ids: Vec<Uuid> = eps.iter().map(|e| e.id.0).collect();
+        let with_files = self.episodes_with_files(&ids).await?;
+        let today = self.clock.now().date_naive();
+        let mut by_season: BTreeMap<i32, Vec<episodes::Model>> = BTreeMap::new();
+        for e in eps {
+            by_season.entry(e.season_number).or_default().push(e);
+        }
+        Ok(by_season
+            .into_iter()
+            .map(|(season_number, mut episodes)| {
+                episodes.sort_by_key(|e| e.episode_number);
+                SeasonData {
+                    show_id: show,
+                    season_number,
+                    aired_episode_count: count(
+                        episodes
+                            .iter()
+                            .filter(|e| e.air_date.is_some_and(|d| d.0 <= today))
+                            .count(),
+                    ),
+                    has_files: episodes.iter().any(|e| with_files.contains(&e.id.0)),
+                    episodes,
+                }
+            })
+            .collect())
+    }
+
+    /// `BrowseResolver.get_season/3`: `NotFound` when the show is hidden or
+    /// missing, `Ok(None)` when it has no such season.
+    pub async fn season_of(
+        &self,
+        p: &Principal,
+        show: Uuid,
+        season_number: i32,
+    ) -> Result<Option<SeasonData>, LibraryError> {
+        self.visible_item(p, show).await?;
+        Ok(self
+            .seasons_of(p, show)
+            .await?
+            .into_iter()
+            .find(|s| s.season_number == season_number))
+    }
+
+    /// `WatchStatus.load_shows/2`, without the progress (the caller reads
+    /// it through the `WatchState` hook). Unrestricted: the caller holds
+    /// visible shows.
+    pub async fn show_bundles(
+        &self,
+        shows: &[Uuid],
+    ) -> Result<HashMap<Uuid, ShowBundle>, LibraryError> {
+        let mut out: HashMap<Uuid, ShowBundle> =
+            shows.iter().map(|s| (*s, ShowBundle::default())).collect();
+        if shows.is_empty() {
+            return Ok(out);
+        }
+        let keys: Vec<DbUuid> = shows.iter().copied().map(DbUuid).collect();
+        let eps = episodes::Entity::find()
+            .filter(episodes::Column::MediaItemId.is_in(keys))
+            .order_by_asc(episodes::Column::SeasonNumber)
+            .order_by_asc(episodes::Column::EpisodeNumber)
+            .all(self.db.conn())
+            .await?;
+        let ids: Vec<Uuid> = eps.iter().map(|e| e.id.0).collect();
+        let with_files = self.episodes_with_files(&ids).await?;
+        for e in eps {
+            if let Some(bundle) = out.get_mut(&e.media_item_id.0) {
+                if with_files.contains(&e.id.0) {
+                    bundle.with_files.insert(e.id.0);
+                }
+                bundle.episodes.push(EpisodeRef {
+                    id: e.id.0,
+                    season_number: e.season_number,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Version files by `media_files.media_item_id` (a movie's files,
+    /// `get_media_files_for_item/1`), ordered by id.
+    pub(crate) async fn item_files(
+        &self,
+        items: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<media_files::Model>>, LibraryError> {
+        let keys: Vec<DbUuid> = items.iter().copied().map(DbUuid).collect();
+        let rows = versions()
+            .filter(media_files::Column::MediaItemId.is_in(keys))
+            .order_by_asc(media_files::Column::Id)
+            .all(self.db.conn())
+            .await?;
+        let mut out: HashMap<Uuid, Vec<media_files::Model>> = HashMap::new();
+        for f in rows {
+            if let Some(item) = f.media_item_id {
+                out.entry(item.0).or_default().push(f);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Version files by `media_files.episode_id`
+    /// (`get_media_files_for_episode/1`), ordered by id.
+    pub(crate) async fn episode_files_by_id(
+        &self,
+        eps: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<media_files::Model>>, LibraryError> {
+        let keys: Vec<DbUuid> = eps.iter().copied().map(DbUuid).collect();
+        let rows = versions()
+            .filter(media_files::Column::EpisodeId.is_in(keys))
+            .order_by_asc(media_files::Column::Id)
+            .all(self.db.conn())
+            .await?;
+        let mut out: HashMap<Uuid, Vec<media_files::Model>> = HashMap::new();
+        for f in rows {
+            if let Some(ep) = f.episode_id {
+                out.entry(ep.0).or_default().push(f);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Files by id, trashed and extras included (for loaders that already
+    /// hold visible file ids).
+    pub(crate) async fn files_by_id(
+        &self,
+        ids: &[Uuid],
+    ) -> Result<Vec<media_files::Model>, LibraryError> {
+        let keys: Vec<DbUuid> = ids.iter().copied().map(DbUuid).collect();
+        Ok(media_files::Entity::find()
+            .filter(media_files::Column::Id.is_in(keys))
+            .all(self.db.conn())
+            .await?)
+    }
+
+    /// Each file's segments at or above the confidence floor, by start
+    /// (`MediaResolver.visible_segments/1`).
+    pub async fn segments(
+        &self,
+        files: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<SegmentData>>, LibraryError> {
+        let keys: Vec<DbUuid> = files.iter().copied().map(DbUuid).collect();
+        let rows = media_segments::Entity::find()
+            .filter(media_segments::Column::MediaFileId.is_in(keys))
+            .order_by_asc(media_segments::Column::StartMs)
+            .all(self.db.conn())
+            .await?;
+        let mut out: HashMap<Uuid, Vec<SegmentData>> = HashMap::new();
+        for s in rows
+            .into_iter()
+            .filter(|s| s.confidence.0 >= SEGMENT_CONFIDENCE_FLOOR)
+        {
+            out.entry(s.media_file_id.0).or_default().push(SegmentData {
+                kind: s.r#type,
+                start_ms: s.start_ms,
+                end_ms: s.end_ms,
+            });
+        }
+        Ok(out)
+    }
+
+    /// `MediaResolver.resolve_similar/3`: the recommended TMDB ids that are
+    /// items of the same type `p` may see, in recommendation order.
+    pub async fn similar(
+        &self,
+        p: &Principal,
+        kind: &str,
+        tmdb_ids: &[i64],
+    ) -> Result<Vec<media_items::Model>, LibraryError> {
+        let ids: Vec<i32> = tmdb_ids
+            .iter()
+            .filter_map(|id| i32::try_from(*id).ok())
+            .collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = scope::restrict(media_items::Entity::find(), p)
+            .filter(media_items::Column::Type.eq(kind))
+            .filter(media_items::Column::TmdbId.is_in(ids.clone()))
+            .all(self.db.conn())
+            .await?;
+        let by_tmdb: HashMap<i32, media_items::Model> = rows
+            .into_iter()
+            .filter_map(|m| Some((m.tmdb_id?, m)))
+            .collect();
+        Ok(ids
+            .iter()
+            .filter_map(|id| by_tmdb.get(id).cloned())
+            .collect())
+    }
+}

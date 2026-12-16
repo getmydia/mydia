@@ -214,12 +214,7 @@ impl App {
     /// Runs `query` as `principal` (anonymous when `None`) over HTTP and
     /// returns the JSON body as `/api/graphql` writes it.
     async fn run(&self, query: &str, principal: Option<Principal>) -> Value {
-        let ctx = GqlCtx {
-            state: self.state.clone(),
-            principal,
-            source: Source::Http { ip: IP },
-            device_profile: None,
-        };
+        let ctx = GqlCtx::new(self.state.clone(), principal, Source::Http { ip: IP }, None);
         let mut resp = self
             .schema
             .execute(async_graphql::Request::new(query).data(ctx))

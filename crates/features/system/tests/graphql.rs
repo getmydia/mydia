@@ -63,15 +63,15 @@ async fn run(backend: mydia_db::Backend, identity: bool) -> Value {
         services: services.build(),
         settings: Arc::new(SettingsRegistry::new(vec![]).unwrap()),
     };
-    let ctx = GqlCtx {
+    // Anonymous: the field is public.
+    let ctx = GqlCtx::new(
         state,
-        // Anonymous: the field is public.
-        principal: None,
-        source: Source::Http {
+        None,
+        Source::Http {
             ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
         },
-        device_profile: None,
-    };
+        None,
+    );
     let query =
         "{ serverCompatibility { version minPlayerVersion recommendedPlayerVersion instanceId } }";
     let mut resp = schema()

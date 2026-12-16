@@ -1,21 +1,26 @@
 //! The `library` feature slice. See `AGENTS.md` for what it owns.
 
 mod api;
+pub mod browse;
 pub mod calendar;
 pub mod detail;
 pub mod edits;
 pub mod entities;
+pub mod files;
 pub mod graphql;
 pub mod home;
 pub mod hooks;
 pub mod ics;
 mod legacy;
 pub mod listing;
+mod ranking;
 pub mod scope;
 mod service;
 pub mod settings;
+pub mod watch;
 
 pub use edits::ItemUpdated;
+pub use files::{FileRef, PlayableFile, StreamInfo, StreamKind};
 pub use service::{Library, LibraryError};
 
 use axum::Router;

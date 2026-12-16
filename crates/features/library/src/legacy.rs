@@ -28,11 +28,16 @@ const TMDB: &str = "https://image.tmdb.org/t/p";
 /// Elixir `ImageUrl.image_url/2`: `nil` and `""` are `nil`, full URLs and
 /// hosted `/generated/` paths pass through, anything else is a TMDB path.
 pub(crate) fn image_url(path: Option<&str>, size: &str) -> Value {
+    image_url_opt(path, size).map_or(Value::Null, Value::String)
+}
+
+/// [`image_url`] as an optional string.
+pub(crate) fn image_url_opt(path: Option<&str>, size: &str) -> Option<String> {
     match path {
-        None | Some("") => Value::Null,
-        Some(p) if p.starts_with("http") || p.starts_with("/generated/") => json!(p),
-        Some(p) if p.starts_with('/') => json!(format!("{TMDB}/{size}{p}")),
-        Some(p) => json!(format!("{TMDB}/{size}/{p}")),
+        None | Some("") => None,
+        Some(p) if p.starts_with("http") || p.starts_with("/generated/") => Some(p.to_owned()),
+        Some(p) if p.starts_with('/') => Some(format!("{TMDB}/{size}{p}")),
+        Some(p) => Some(format!("{TMDB}/{size}/{p}")),
     }
 }
 

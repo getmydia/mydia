@@ -93,6 +93,10 @@ pub struct File {
     pub trashed: bool,
     pub extra_kind: Option<String>,
     pub inserted_at: Option<String>,
+    pub bitrate: Option<i32>,
+    pub codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub metadata: Option<Value>,
 }
 
 impl File {
@@ -127,6 +131,22 @@ impl File {
 
     pub fn inserted_at(mut self, ts: &str) -> File {
         self.inserted_at = Some(ts.to_owned());
+        self
+    }
+
+    pub fn bitrate(mut self, b: i32) -> File {
+        self.bitrate = Some(b);
+        self
+    }
+
+    pub fn codecs(mut self, video: &str, audio: &str) -> File {
+        self.codec = Some(video.to_owned());
+        self.audio_codec = Some(audio.to_owned());
+        self
+    }
+
+    pub fn metadata(mut self, m: Value) -> File {
+        self.metadata = Some(m);
         self
     }
 }
@@ -289,10 +309,12 @@ impl Fixture<'_> {
     ) -> Uuid {
         let id = Uuid::new_v4();
         let trashed = file.trashed.then_some(TS);
+        let metadata = file.metadata.as_ref().map(Value::to_string);
         self.exec(&format!(
             "INSERT INTO media_files (id, media_item_id, episode_id, library_path_id, \
-             relative_path, resolution, size, trashed_at, extra_kind, inserted_at, updated_at) \
-             VALUES ('{id}', {}, {}, {}, 'f/{id}.mkv', {}, {}, {}, {}, '{}', '{TS}')",
+             relative_path, resolution, size, trashed_at, extra_kind, bitrate, codec, \
+             audio_codec, metadata, inserted_at, updated_at) \
+             VALUES ('{id}', {}, {}, {}, 'f/{id}.mkv', {}, {}, {}, {}, {}, {}, {}, {}, '{}', '{TS}')",
             uuid(item),
             uuid(episode),
             uuid(file.library_path_id),
@@ -300,6 +322,10 @@ impl Fixture<'_> {
             num(file.size),
             text(trashed),
             text(file.extra_kind.as_deref()),
+            num(file.bitrate),
+            text(file.codec.as_deref()),
+            text(file.audio_codec.as_deref()),
+            text(metadata.as_deref()),
             file.inserted_at.as_deref().unwrap_or(TS),
         ))
         .await;
@@ -332,5 +358,25 @@ impl Fixture<'_> {
     /// `media_file_episodes` link (rows written before the link table).
     pub async fn insert_primary_episode_file(&self, episode: Uuid, file: File) -> Uuid {
         self.insert_file_row(None, Some(episode), &file).await
+    }
+
+    /// A detected segment of `file`.
+    pub async fn insert_segment(
+        &self,
+        file: Uuid,
+        kind: &str,
+        start_ms: i32,
+        end_ms: i32,
+        confidence: f64,
+    ) -> Uuid {
+        let id = Uuid::new_v4();
+        self.exec(&format!(
+            "INSERT INTO media_segments (id, media_file_id, type, start_ms, end_ms, source, \
+             confidence, inserted_at, updated_at) \
+             VALUES ('{id}', '{file}', '{kind}', {start_ms}, {end_ms}, 'chapter', {confidence}, \
+             '{TS}', '{TS}')"
+        ))
+        .await;
+        id
     }
 }

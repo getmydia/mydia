@@ -398,10 +398,12 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "fnv",
+ "futures-channel",
  "futures-util",
  "handlebars",
  "http",
  "indexmap",
+ "lru 0.16.4",
  "mime",
  "multer",
  "num-traits",
@@ -2835,6 +2837,15 @@ dependencies = [
 
 [[package]]
 name = "lru"
+version = "0.16.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
+dependencies = [
+ "hashbrown 0.16.1",
+]
+
+[[package]]
+name = "lru"
 version = "0.18.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
@@ -3230,6 +3241,7 @@ dependencies = [
  "mydia-core",
  "mydia-db",
  "mydia-events",
+ "mydia-graphql",
  "mydia-http",
  "regex",
  "sea-orm",
@@ -3441,6 +3453,7 @@ dependencies = [
 name = "mydia-settings"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "mydia-config",

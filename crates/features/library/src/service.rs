@@ -1,6 +1,6 @@
 //! The `Library` service: the library slice's public API for other slices.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use mydia_core::clock::Clock;
@@ -8,13 +8,15 @@ use mydia_core::error::{Classify, ErrorKind};
 use mydia_db::types::DbUuid;
 use mydia_db::{Db, DbError};
 use mydia_events::EventBus;
+use mydia_http::AppState;
 use sea_orm::{
     ColumnTrait as _, EntityTrait as _, PaginatorTrait as _, QueryFilter as _, QuerySelect as _,
 };
 use uuid::Uuid;
 
 use crate::entities::{media_files, storage_backends};
-use crate::hooks::DownloadActivity;
+use crate::files::generated_media_base;
+use crate::hooks::{DownloadActivity, LibraryPathDirectory};
 
 /// Errors from the `library` service API.
 #[derive(Debug, thiserror::Error)]
@@ -25,9 +27,15 @@ pub enum LibraryError {
     /// The download activity hook failed.
     #[error("download activity: {0}")]
     DownloadActivity(String),
+    /// The library paths hook failed.
+    #[error("library paths: {0}")]
+    LibraryPaths(String),
     /// No such item or episode, or the principal may not see it.
     #[error("Media item not found")]
     NotFound,
+    /// The movie or episode is visible but has no version file to play.
+    #[error("No media files available")]
+    NoFiles,
     /// The principal may not edit media.
     #[error("You do not have permission to edit media")]
     Forbidden,
@@ -46,8 +54,10 @@ impl Classify for LibraryError {
     fn kind(&self) -> ErrorKind {
         match self {
             LibraryError::Db(err) => err.kind(),
-            LibraryError::DownloadActivity(_) => ErrorKind::Internal,
-            LibraryError::NotFound => ErrorKind::NotFound,
+            LibraryError::DownloadActivity(_) | LibraryError::LibraryPaths(_) => {
+                ErrorKind::Internal
+            }
+            LibraryError::NotFound | LibraryError::NoFiles => ErrorKind::NotFound,
             LibraryError::Forbidden => ErrorKind::Forbidden,
             LibraryError::Invalid(_) => ErrorKind::Invalid,
         }
@@ -60,7 +70,9 @@ pub struct Library {
     pub(crate) db: Db,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) activity: Option<Arc<dyn DownloadActivity>>,
+    pub(crate) paths: Option<Arc<dyn LibraryPathDirectory>>,
     pub(crate) events: EventBus,
+    pub(crate) generated_base: PathBuf,
 }
 
 impl Library {
@@ -71,8 +83,35 @@ impl Library {
             db,
             clock,
             activity: None,
+            paths: None,
             events,
+            generated_base: generated_media_base(),
         }
+    }
+
+    /// The service over the server's state, with every hook registered in
+    /// `state.services` ([`DownloadActivity`], [`LibraryPathDirectory`]).
+    pub fn from_state(state: &AppState) -> Self {
+        let mut lib = Library::new(state.db.clone(), state.clock.clone(), state.events.clone());
+        lib.activity = state.services.get::<dyn DownloadActivity>();
+        lib.paths = state.services.get::<dyn LibraryPathDirectory>();
+        lib
+    }
+
+    /// Uses `paths` for library roots and the GraphQL libraries. Without
+    /// one, no file has a local path and there are no libraries.
+    #[must_use]
+    pub fn with_library_paths(mut self, paths: Arc<dyn LibraryPathDirectory>) -> Self {
+        self.paths = Some(paths);
+        self
+    }
+
+    /// Reads generated media (hosted posters, trickplay files) under `base`
+    /// instead of [`generated_media_base`].
+    #[must_use]
+    pub fn with_generated_media_base(mut self, base: PathBuf) -> Self {
+        self.generated_base = base;
+        self
     }
 
     /// Uses `activity` for download state (the listing's `downloading`

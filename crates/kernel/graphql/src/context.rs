@@ -1,6 +1,9 @@
 //! The per-request context every resolver reads (`MydiaWeb.Plugs.AbsintheContext`).
 
+use std::any::{Any, TypeId};
+use std::collections::HashMap;
 use std::net::IpAddr;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_graphql::{Context, Error};
 use mydia_core::auth::Principal;
@@ -18,6 +21,46 @@ pub struct GqlCtx {
     /// The raw `X-Mydia-Device-Profile` header value (p2p: the request's
     /// own field), parsed by the streaming slice.
     pub device_profile: Option<String>,
+    /// Per-request values slices create on first use, such as their
+    /// `DataLoader`s. Starts empty.
+    pub loaders: Loaders,
+}
+
+impl GqlCtx {
+    /// A context with no loaders yet.
+    pub fn new(
+        state: AppState,
+        principal: Option<Principal>,
+        source: Source,
+        device_profile: Option<String>,
+    ) -> Self {
+        Self {
+            state,
+            principal,
+            source,
+            device_profile,
+            loaders: Loaders::default(),
+        }
+    }
+}
+
+/// A per-request type map: each slice keeps its `DataLoader`s here, built
+/// the first time a resolver asks, so the server needs to know none of them.
+#[derive(Clone, Default)]
+pub struct Loaders(Arc<Mutex<HashMap<TypeId, Box<dyn Any + Send + Sync>>>>);
+
+impl Loaders {
+    /// The request's `T`, built with `init` on first use.
+    pub fn get_or_init<T: Any + Send + Sync>(&self, init: impl FnOnce() -> T) -> Arc<T> {
+        let mut map = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = TypeId::of::<T>();
+        if let Some(value) = map.get(&key).and_then(|v| v.downcast_ref::<Arc<T>>()) {
+            return Arc::clone(value);
+        }
+        let value = Arc::new(init());
+        map.insert(key, Box::new(Arc::clone(&value)));
+        value
+    }
 }
 
 /// Where the request came from (Elixir's `context.source`).

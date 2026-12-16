@@ -209,7 +209,7 @@ impl Meta {
             .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
     }
 
-    fn list(&self, key: &str) -> &[Value] {
+    pub(crate) fn list(&self, key: &str) -> &[Value] {
         self.0
             .get(key)
             .and_then(Value::as_array)

@@ -15,7 +15,7 @@ pub mod node_id;
 pub mod scalars;
 pub mod sdl;
 
-pub use context::{CtxExt, GqlCtx, PeerConnection, Source};
+pub use context::{CtxExt, GqlCtx, Loaders, PeerConnection, Source};
 pub use executor::{GraphqlExecutor, GraphqlHandle};
 pub use guard::RequireAuth;
 pub use scalars::{GqlDate, GqlDateTime};

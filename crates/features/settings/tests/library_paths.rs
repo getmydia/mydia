@@ -638,3 +638,59 @@ async fn options_are_slim_and_disambiguated() {
         );
     }
 }
+
+#[tokio::test]
+async fn get_and_roots_include_disabled_and_declared_paths() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let shown = insert_row(db, "/db/shown", "movies", true, false).await;
+        let hidden = insert_row(db, "/db/hidden", "series", true, true).await;
+        let f = fixture(
+            db,
+            &[
+                ("LIBRARY_PATH_1_PATH", "/env/one"),
+                ("LIBRARY_PATH_1_TYPE", "series"),
+            ],
+            "",
+        )
+        .await;
+
+        let got = f.service.get(&hidden.to_string()).await.unwrap().unwrap();
+        assert_eq!(
+            (got.path.as_str(), got.r#type.as_str()),
+            ("/db/hidden", "series")
+        );
+        let got = f
+            .service
+            .get("runtime::library_path::/env/one")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(got.id, "runtime::library_path::/env/one");
+        for missing in [
+            Uuid::new_v4().to_string(),
+            "runtime::library_path::/nope".to_owned(),
+            "not-a-uuid".to_owned(),
+        ] {
+            assert!(
+                f.service.get(&missing).await.unwrap().is_none(),
+                "{missing}"
+            );
+        }
+
+        let mut roots = f
+            .service
+            .roots(&[shown, hidden, Uuid::new_v4()])
+            .await
+            .unwrap();
+        roots.sort();
+        let mut want = vec![
+            (shown, "/db/shown".to_owned()),
+            (hidden, "/db/hidden".to_owned()),
+        ];
+        want.sort();
+        assert_eq!(roots, want, "{backend:?}");
+        assert!(f.service.roots(&[]).await.unwrap().is_empty());
+    }
+}

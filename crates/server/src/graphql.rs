@@ -105,12 +105,7 @@ where
         source: Source,
         device_profile: Option<String>,
     ) -> async_graphql::Response {
-        let ctx = GqlCtx {
-            state: self.state.clone(),
-            principal,
-            source,
-            device_profile,
-        };
+        let ctx = GqlCtx::new(self.state.clone(), principal, source, device_profile);
         let mut resp = self.schema.execute(req.data(ctx)).await;
         errors::absinthe_compat(&mut resp);
         resp

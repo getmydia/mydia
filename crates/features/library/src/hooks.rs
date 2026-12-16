@@ -1,12 +1,26 @@
 //! Hooks other slices implement for the library. The library depends on no
-//! slice: `downloads` implements [`DownloadActivity`] and registers it in the
-//! kernel `Services` registry; handlers look it up per request. With no hook
-//! registered, the library treats every set as empty.
+//! slice: each hook's slice registers it in the kernel `Services` registry
+//! (`services.insert::<dyn Hook>(Arc)`), and the library looks it up per
+//! request. Without a hook, the library answers as each trait states.
+//!
+//! - `downloads` implements [`DownloadActivity`].
+//! - `streaming` implements [`WatchState`] and [`MediaPreferences`].
+//! - `subtitles` implements [`SubtitleTracks`].
+//! - `collections` implements [`FavoriteState`].
+//! - `settings`, which owns `library_paths`, implements
+//!   [`LibraryPathDirectory`].
+//!
+//! The player GraphQL types call the batch methods through `DataLoader`s
+//! kept in the request context, so a page of items costs one call per hook.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
+use mydia_core::auth::Principal;
 use uuid::Uuid;
+
+use crate::files::PlayableFile;
 
 /// Items and episodes with an active download (Elixir's
 /// `download_active?/1`: `completed_at IS NULL AND error_message IS NULL`).
@@ -37,4 +51,185 @@ pub trait DownloadActivity: Send + Sync {
     /// rule as [`DownloadActivity::in_flight_episodes`], matched on
     /// `downloads.media_item_id`. For the calendar's movies.
     async fn in_flight_items(&self, media_item_ids: &[Uuid]) -> Result<HashSet<Uuid>, String>;
+}
+
+/// A movie or an episode: what a playback progress row is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ItemKey {
+    /// A movie's `media_items.id`.
+    Movie(Uuid),
+    /// An `episodes.id`.
+    Episode(Uuid),
+}
+
+/// One `playback_progress` row, as the GraphQL `Progress` shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProgressData {
+    /// `position_seconds`, `0` when NULL.
+    pub position_seconds: i32,
+    pub duration_seconds: Option<i32>,
+    pub completion_percentage: Option<f64>,
+    /// `watched`, `false` when NULL.
+    pub watched: bool,
+    pub last_watched_at: Option<DateTime<Utc>>,
+}
+
+/// A viewer's playback progress, provided by `streaming`.
+///
+/// The library rolls shows and seasons up itself (`crate::watch`, Elixir's
+/// `Playback.WatchStatus` and `NextEpisode`), since only it can read the
+/// episodes and files; the hook only reads progress rows. Without a hook
+/// nobody has progress: `progress` is null, everything is unwatched, and
+/// the next episode is the first one with a file.
+#[async_trait]
+pub trait WatchState: Send + Sync {
+    /// `user`'s progress rows for `keys`; a key without a row is absent.
+    async fn progress(
+        &self,
+        user: &Principal,
+        keys: &[ItemKey],
+    ) -> Result<HashMap<ItemKey, ProgressData>, String>;
+}
+
+/// Whether a remembered subtitle choice names a track or turns subtitles
+/// off (`SubtitlePreferenceMode`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubtitleMode {
+    Off,
+    Track,
+}
+
+/// The subtitle a viewer should get for a file (`SubtitlePreference`). For
+/// [`SubtitleMode::Off`] the other fields are `None`/`false`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubtitlePrefData {
+    pub mode: SubtitleMode,
+    pub language: Option<String>,
+    pub forced: bool,
+    pub hearing_impaired: bool,
+    pub track_title: Option<String>,
+}
+
+/// A viewer's audio and subtitle choices and the device profile's verdict,
+/// provided by `streaming`. Without a hook there are no preferences and
+/// every file is direct-playable (`MediaFile.directPlaySupported` with no
+/// profile).
+#[async_trait]
+pub trait MediaPreferences: Send + Sync {
+    /// `user`'s preferred audio languages per media item (movie or show),
+    /// most preferred first. An item without a preference is absent.
+    async fn audio(
+        &self,
+        user: &Principal,
+        media_item_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<String>>, String>;
+
+    /// The subtitle `user` should get per file (Elixir
+    /// `SubtitlePreferences.resolve/2`: their per-show choice over the
+    /// operator's `streaming.subtitle_language`). A file with no opinion is
+    /// absent.
+    async fn subtitle(
+        &self,
+        user: &Principal,
+        files: &[PlayableFile],
+    ) -> Result<HashMap<Uuid, SubtitlePrefData>, String>;
+
+    /// Whether a client with this raw `X-Mydia-Device-Profile` value can
+    /// play `file` untouched (`Compatibility.check_compatibility/2 ==
+    /// :direct_play`).
+    fn direct_play_supported(&self, device_profile: &str, file: &PlayableFile) -> bool;
+}
+
+/// One subtitle track of a media file (`SubtitleTrack`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the flags are `SubtitleTrack`'s Boolean fields"
+)]
+pub struct SubtitleTrackData {
+    /// The stream index for an embedded track, the `subtitles.id` UUID for
+    /// an external one.
+    pub track_id: String,
+    pub language: String,
+    pub title: String,
+    pub format: String,
+    pub embedded: bool,
+    /// False for image subtitles (PGS, `VobSub`).
+    pub deliverable: bool,
+    pub forced: bool,
+    pub hearing_impaired: bool,
+}
+
+/// Subtitle tracks and their bodies, provided by `subtitles`. Without a
+/// hook every list is empty and no body is available.
+#[async_trait]
+pub trait SubtitleTracks: Send + Sync {
+    /// Each file's tracks, embedded then external (`Extractor.list_subtitle_tracks/1`).
+    async fn tracks(
+        &self,
+        files: &[PlayableFile],
+    ) -> Result<HashMap<Uuid, Vec<SubtitleTrackData>>, String>;
+
+    /// Each file's external subtitle files only, without probing the file
+    /// (`Extractor.list_external_subtitle_tracks/1`).
+    async fn external(
+        &self,
+        media_file_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, Vec<SubtitleTrackData>>, String>;
+
+    /// A track's body in `format` (`vtt`, `srt`, `ass`, ...), or `None` when
+    /// the track is missing, not deliverable or fails (`SubtitleResolver.content/3`).
+    async fn content(&self, file: &PlayableFile, track_id: &str, format: &str) -> Option<String>;
+}
+
+/// The viewer's favorites, provided by `collections`. Without a hook
+/// nothing is a favorite.
+#[async_trait]
+pub trait FavoriteState: Send + Sync {
+    /// Of `media_item_ids`, those in `user`'s favorites.
+    async fn is_favorite(
+        &self,
+        user: &Principal,
+        media_item_ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, String>;
+}
+
+/// A library path (`LibraryPath`), stored or declared in the environment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the flags are the `library_paths` table's columns"
+)]
+pub struct LibraryPathData {
+    /// A UUID, or `runtime::library_path::<path>` for a declared one.
+    pub id: String,
+    pub path: String,
+    /// `movies`, `series` or `mixed`.
+    pub r#type: String,
+    pub monitored: bool,
+    pub scan_interval: Option<i32>,
+    pub last_scan_at: Option<DateTime<Utc>>,
+    pub auto_organize: bool,
+    pub auto_import: bool,
+    pub write_nfo: bool,
+    pub auto_rename: bool,
+    pub tv_metadata_source: Option<String>,
+}
+
+/// The `library_paths` table, provided by `settings` (which depends on this
+/// slice). Without a hook there are no libraries and no file has a local
+/// path.
+#[async_trait]
+pub trait LibraryPathDirectory: Send + Sync {
+    /// Enabled stored libraries, then declared ones
+    /// (`Settings.list_library_paths/0`).
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String>;
+
+    /// One library by id, stored (disabled ones too) or declared
+    /// (`Settings.get_library_path!/1`).
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String>;
+
+    /// The root path of each stored library in `ids` (a local directory or
+    /// `s3://<backend>/<prefix>`), disabled ones included.
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String>;
 }
