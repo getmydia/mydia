@@ -29,14 +29,25 @@ pattern = 'LOG-[0-9A-HJKMNP-TV-Z]{6}'
 replace = "LOG-CODE"
 reason = "PlayerLogs.new_report_code is random"
 
+[[normalise]]
+pattern = '"host":"127\.0\.0\.1:[0-9]+"'
+replace = '"host":"127.0.0.1:PORT"'
+reason = "each relay listens on its own port, and ErrorTracker stores the request's Host header in the occurrence context"
+
 [table.schema_migrations]
 ignore = { inserted_at = "when the migration ran (mydia-relay writes its baseline's own time)" }
 
 [table.error_tracker_errors]
 ignore = { inserted_at = "server clock", updated_at = "server clock", last_occurrence_at = "server clock" }
+exclude_rows = [
+  { column = "kind", pattern = '^Elixir\.', reason = "R29: Elixir records its own exceptions (e.g. Plug.Parsers.UnsupportedMediaTypeError); mydia-relay answers the same status but stores nothing" },
+]
 
 [table.error_tracker_occurrences]
 ignore = { inserted_at = "server clock" }
+exclude_rows = [
+  { column = "stacktrace", pattern = '"application":"(plug|phoenix|bandit|metadata_relay)"', reason = "R29: occurrences of Elixir's own exceptions carry BEAM frames; client crash reports never name an application" },
+]
 
 [table.feedback_submissions]
 ignore = { id = "random UUID (Ecto autogenerate / Uuid::new_v4)", inserted_at = "server clock", updated_at = "server clock" }

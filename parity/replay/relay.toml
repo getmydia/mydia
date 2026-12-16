@@ -1,0 +1,1179 @@
+# Differential replay of the metadata relay (spec §8.2): the Elixir relay
+# (left) and mydia-relay (right), run by scripts/relay-replay.sh against the
+# fake upstream in parity/relay/upstream (built by hand from the Elixir
+# suite's fixtures, R36).
+#
+# Requests run in file order on both sides; later sections read state the
+# earlier ones made (dashboards after uploads, cache hits after misses). Each
+# group sets its own `x-forwarded-for` (the replay connects from loopback, a
+# trusted proxy) so per-address rate limits stay apart.
+#
+# Every `ignore` and `ignore_body` names the deviation it covers.
+
+auth = false
+compare_headers = [
+  "cache-control",
+  "content-type",
+  "content-disposition",
+  "retry-after",
+  "access-control-allow-origin",
+  "access-control-allow-methods",
+  "access-control-allow-headers",
+  "access-control-expose-headers",
+  "access-control-max-age",
+  "vary",
+  "etag",
+  "location",
+]
+
+# ---- ops ----------------------------------------------------------------------
+
+[[request]]
+name = "health"
+method = "GET"
+path = "/health"
+ignore = ["$.version"] # R16: the Rust relay reports its own version
+
+[[request]]
+name = "health HEAD"
+method = "HEAD"
+path = "/health"
+
+[[request]]
+name = "client-config"
+method = "GET"
+path = "/client-config"
+
+[[request]]
+name = "ip from the peer"
+method = "GET"
+path = "/ip"
+
+[[request]]
+name = "ip from a trusted x-forwarded-for"
+method = "GET"
+path = "/ip"
+headers = { x-forwarded-for = "203.0.113.7" }
+
+[[request]]
+name = "ip from cf-connecting-ip"
+method = "GET"
+path = "/ip"
+headers = { cf-connecting-ip = " 198.51.100.4 " }
+
+[[request]]
+name = "ip with a garbage cf-connecting-ip"
+method = "GET"
+path = "/ip"
+headers = { cf-connecting-ip = "not-an-ip" }
+
+[[request]]
+name = "unknown path"
+method = "GET"
+path = "/nope"
+
+[[request]]
+name = "unknown POST"
+method = "POST"
+path = "/nope"
+body = { a = 1 }
+
+# Not replayed, R31: a proxy path id with a malformed escape (`/tmdb/movies/%zz`)
+# or an escaped space (`/tmdb/movies/55%200`) reaches Req unescaped in Elixir,
+# which answers 500 with `%Req.HTTPError{.. invalid_request_target ..}` and the
+# TMDB API key in the body; mydia-relay escapes the id and relays TMDB's
+# answer. A malformed escape elsewhere is answered alike (below).
+
+[[request]]
+name = "malformed percent escape on an unknown path"
+method = "GET"
+path = "/nope/%e0%a"
+
+[[request]]
+name = "CORS preflight on an API route"
+method = "OPTIONS"
+path = "/tmdb/movies/550"
+headers = { origin = "https://app.example.test", access-control-request-method = "GET" }
+
+[[request]]
+name = "CORS simple request"
+method = "GET"
+path = "/health"
+headers = { origin = "https://app.example.test" }
+ignore = ["$.version"] # R16
+
+[[request]]
+name = "gzip negotiated on a large body"
+method = "GET"
+path = "/client-config"
+headers = { accept-encoding = "gzip" }
+compare_headers = ["content-encoding"]
+
+# ---- TMDB ---------------------------------------------------------------------
+
+[[request]]
+name = "tmdb configuration"
+method = "GET"
+path = "/configuration"
+
+[[request]]
+name = "tmdb movie search (miss)"
+method = "GET"
+path = "/tmdb/movies/search?query=fight+club&year=1999"
+
+[[request]]
+name = "tmdb movie search (hit)"
+method = "GET"
+path = "/tmdb/movies/search?query=fight+club&year=1999"
+
+[[request]]
+name = "tmdb movie search with the caller's api_key dropped"
+method = "GET"
+path = "/tmdb/movies/search?query=fight+club&year=1999&api_key=caller"
+
+[[request]]
+name = "tmdb tv search"
+method = "GET"
+path = "/tmdb/tv/search?query=breaking+bad"
+
+[[request]]
+name = "tmdb movie trending"
+method = "GET"
+path = "/tmdb/movies/trending"
+
+[[request]]
+name = "tmdb tv trending"
+method = "GET"
+path = "/tmdb/tv/trending"
+
+[[request]]
+name = "tmdb movie popular"
+method = "GET"
+path = "/tmdb/movies/popular?page=2"
+
+[[request]]
+name = "tmdb tv popular"
+method = "GET"
+path = "/tmdb/tv/popular"
+
+[[request]]
+name = "tmdb movie upcoming"
+method = "GET"
+path = "/tmdb/movies/upcoming"
+
+[[request]]
+name = "tmdb movie now playing"
+method = "GET"
+path = "/tmdb/movies/now_playing"
+
+[[request]]
+name = "tmdb tv on the air"
+method = "GET"
+path = "/tmdb/tv/on_the_air"
+
+[[request]]
+name = "tmdb tv airing today"
+method = "GET"
+path = "/tmdb/tv/airing_today"
+
+[[request]]
+name = "tmdb movie discover"
+method = "GET"
+path = "/tmdb/movies/discover?with_genres=18&sort_by=popularity.desc"
+
+[[request]]
+name = "tmdb tv discover"
+method = "GET"
+path = "/tmdb/tv/discover?with_genres=18"
+
+[[request]]
+name = "tmdb movie genres"
+method = "GET"
+path = "/tmdb/genre/movie"
+
+[[request]]
+name = "tmdb tv genres"
+method = "GET"
+path = "/tmdb/genre/tv"
+
+[[request]]
+name = "tmdb person search"
+method = "GET"
+path = "/tmdb/person/search?query=brad+pitt"
+
+[[request]]
+name = "tmdb person popular"
+method = "GET"
+path = "/tmdb/person/popular"
+
+[[request]]
+name = "tmdb person"
+method = "GET"
+path = "/tmdb/person/287"
+
+[[request]]
+name = "tmdb list"
+method = "GET"
+path = "/tmdb/list/8204859"
+
+[[request]]
+name = "tmdb collection"
+method = "GET"
+path = "/tmdb/collections/10"
+
+[[request]]
+name = "tmdb movie (miss)"
+method = "GET"
+path = "/tmdb/movies/550?append_to_response=credits,videos"
+
+[[request]]
+name = "tmdb movie (hit)"
+method = "GET"
+path = "/tmdb/movies/550?append_to_response=credits,videos"
+
+[[request]]
+name = "tmdb movie (HEAD hit)"
+method = "HEAD"
+path = "/tmdb/movies/550?append_to_response=credits,videos"
+
+[[request]]
+name = "tmdb movie images"
+method = "GET"
+path = "/tmdb/movies/550/images"
+
+[[request]]
+name = "tmdb tv show"
+method = "GET"
+path = "/tmdb/tv/shows/1396"
+
+[[request]]
+name = "tmdb tv show images"
+method = "GET"
+path = "/tmdb/tv/shows/1396/images"
+
+[[request]]
+name = "tmdb tv season"
+method = "GET"
+path = "/tmdb/tv/shows/1396/1"
+
+[[request]]
+name = "tmdb watch providers movie"
+method = "GET"
+path = "/tmdb/watch/providers/movie?watch_region=US"
+
+[[request]]
+name = "tmdb watch providers tv"
+method = "GET"
+path = "/tmdb/watch/providers/tv"
+
+[[request]]
+name = "tmdb watch providers of an unknown type"
+method = "GET"
+path = "/tmdb/watch/providers/books"
+
+[[request]]
+name = "tmdb upstream 404"
+method = "GET"
+path = "/tmdb/movies/999999999"
+
+[[request]]
+name = "tmdb upstream 401"
+method = "GET"
+path = "/tmdb/movies/401"
+
+[[request]]
+name = "tmdb upstream 500 after retries"
+method = "GET"
+path = "/tmdb/movies/500"
+
+[[request]]
+name = "tmdb non-JSON body"
+method = "GET"
+path = "/tmdb/movies/12"
+
+[[request]]
+name = "tmdb invalid JSON with a JSON content type"
+method = "GET"
+path = "/tmdb/movies/13"
+
+[[request]]
+name = "tmdb empty body"
+method = "GET"
+path = "/tmdb/movies/14"
+
+# ---- TVDB ---------------------------------------------------------------------
+
+[[request]]
+name = "tvdb search (miss)"
+method = "GET"
+path = "/tvdb/search?query=breaking+bad&type=series"
+
+[[request]]
+name = "tvdb search (hit)"
+method = "GET"
+path = "/tvdb/search?query=breaking+bad&type=series"
+
+[[request]]
+name = "tvdb series"
+method = "GET"
+path = "/tvdb/series/81189"
+
+[[request]]
+name = "tvdb series extended"
+method = "GET"
+path = "/tvdb/series/81189/extended?meta=episodes&short=true"
+
+[[request]]
+name = "tvdb series episodes"
+method = "GET"
+path = "/tvdb/series/81189/episodes"
+
+[[request]]
+name = "tvdb series episodes page 1"
+method = "GET"
+path = "/tvdb/series/81189/episodes?page=1"
+
+[[request]]
+name = "tvdb season"
+method = "GET"
+path = "/tvdb/seasons/30272"
+
+[[request]]
+name = "tvdb season extended"
+method = "GET"
+path = "/tvdb/seasons/30272/extended"
+
+[[request]]
+name = "tvdb episode"
+method = "GET"
+path = "/tvdb/episodes/349232"
+
+[[request]]
+name = "tvdb episode extended"
+method = "GET"
+path = "/tvdb/episodes/349232/extended"
+
+[[request]]
+name = "tvdb artwork"
+method = "GET"
+path = "/tvdb/artwork/62030"
+
+[[request]]
+name = "tvdb upstream 404"
+method = "GET"
+path = "/tvdb/series/404"
+
+[[request]]
+name = "tvdb upstream 400"
+method = "GET"
+path = "/tvdb/episodes/401"
+
+[[request]]
+name = "tvdb HEAD of a cached route"
+method = "HEAD"
+path = "/tvdb/series/81189"
+
+# ---- MusicBrainz and Cover Art Archive ----------------------------------------
+
+[[request]]
+name = "music search"
+method = "GET"
+path = "/music/search?query=radiohead&type=artist"
+
+[[request]]
+name = "music search without type"
+method = "GET"
+path = "/music/search?query=radiohead"
+
+[[request]]
+name = "music artist"
+method = "GET"
+path = "/music/artist/a74b1b7f-71a5-4011-9441-d0b5e4122711"
+
+[[request]]
+name = "music release"
+method = "GET"
+path = "/music/release/b1392450-e666-3926-a536-22c65f834433"
+
+[[request]]
+name = "music release group"
+method = "GET"
+path = "/music/release-group/b1392450-e666-3926-a536-22c65f834433"
+
+[[request]]
+name = "music recording"
+method = "GET"
+path = "/music/recording/6b9a509f-7e5e-4a8a-a1b8-6c5c3e0a8e60"
+
+[[request]]
+name = "music artist upstream 404"
+method = "GET"
+path = "/music/artist/00000000-0000-0000-0000-000000000000"
+
+[[request]]
+name = "music cover (front-500)"
+method = "GET"
+path = "/music/cover/b1392450-e666-3926-a536-22c65f834433"
+
+[[request]]
+name = "music cover falls back to front"
+method = "GET"
+path = "/music/cover/c0000000-0000-0000-0000-000000000001"
+
+[[request]]
+name = "music cover not found"
+method = "GET"
+path = "/music/cover/00000000-0000-0000-0000-000000000000"
+
+[[request]]
+name = "music cover upstream 403"
+method = "GET"
+path = "/music/cover/d0000000-0000-0000-0000-000000000403"
+
+# ---- Open Library -------------------------------------------------------------
+
+[[request]]
+name = "openlibrary isbn"
+method = "GET"
+path = "/openlibrary/isbn/9780140328721"
+
+[[request]]
+name = "openlibrary search"
+method = "GET"
+path = "/openlibrary/search?q=fantastic+mr+fox&limit=5"
+
+[[request]]
+name = "openlibrary work"
+method = "GET"
+path = "/openlibrary/works/OL45804W"
+
+[[request]]
+name = "openlibrary author"
+method = "GET"
+path = "/openlibrary/authors/OL34184A"
+
+[[request]]
+name = "openlibrary work upstream 404"
+method = "GET"
+path = "/openlibrary/works/OL0W"
+
+# ---- subtitles (SubDL) --------------------------------------------------------
+
+[[request]]
+name = "subtitle search by tmdb id (miss)"
+method = "POST"
+path = "/api/v1/subtitles/search"
+body = { tmdb_id = 550, languages = "en,es", media_type = "movie" }
+
+[[request]]
+name = "subtitle search by tmdb id (hit)"
+method = "POST"
+path = "/api/v1/subtitles/search"
+body = { media_type = "movie", languages = "en,es", tmdb_id = 550 }
+
+[[request]]
+name = "subtitle search for an episode by imdb id"
+method = "POST"
+path = "/api/v1/subtitles/search"
+body = { imdb_id = "0903747", media_type = "episode", season_number = 1, episode_number = 2 }
+
+[[request]]
+name = "subtitle search that finds nothing"
+method = "POST"
+path = "/api/v1/subtitles/search"
+body = { query = "no such film" }
+
+[[request]]
+name = "subtitle search without criteria"
+method = "POST"
+path = "/api/v1/subtitles/search"
+body = { languages = "en" }
+
+[[request]]
+name = "subtitle search with an upstream anomaly"
+method = "POST"
+path = "/api/v1/subtitles/search"
+body = { tmdb_id = 777 }
+
+[[request]]
+name = "subtitle search as a form"
+method = "POST"
+path = "/api/v1/subtitles/search"
+content_type = "application/x-www-form-urlencoded"
+body = "tmdb_id=550&languages=en%2Ces&media_type=movie"
+
+[[request]]
+name = "subtitle download url"
+method = "GET"
+path = "/api/v1/subtitles/download-url/L3N1YnRpdGxlLzMxOTc2NTEtMzIxMzk0NC56aXA"
+
+[[request]]
+name = "subtitle download url of a bad id"
+method = "GET"
+path = "/api/v1/subtitles/download-url/L2V0Yy9wYXNzd2Q"
+
+[[request]]
+name = "subtitle download"
+method = "GET"
+path = "/api/v1/subtitles/download/L3N1YnRpdGxlLzMxOTc2NTEtMzIxMzk0NC56aXA"
+
+[[request]]
+name = "subtitle download of a bad id"
+method = "GET"
+path = "/api/v1/subtitles/download/L2V0Yy9wYXNzd2Q"
+
+[[request]]
+name = "subtitle download of a missing archive"
+method = "GET"
+path = "/api/v1/subtitles/download/L3N1YnRpdGxlLzk5OS00MDQuemlw"
+
+[[request]]
+name = "subtitle search rate limited upstream"
+method = "POST"
+path = "/api/v1/subtitles/search"
+body = { tmdb_id = 429 }
+
+[[request]]
+name = "subtitle download of a corrupt archive"
+method = "GET"
+path = "/api/v1/subtitles/download/L3N1YnRpdGxlLzEwMDAtMS56aXA"
+
+# ---- update check -------------------------------------------------------------
+
+[[request]]
+name = "update check (stable)"
+method = "POST"
+path = "/update-check"
+body = { install_id = "7d9c1a2e4b5f4c6d8e9f0a1b2c3d4e5f7d9c1a2e4b5f4c6d8e9f0a1b2c3d4e5f", version = "0.25.0", arch = "x86_64", db = "sqlite" }
+
+[[request]]
+name = "update check (prerelease)"
+method = "POST"
+path = "/update-check"
+body = { install_id = "8e0d2b3f5c6a4d7e9f0a1b2c3d4e5f608e0d2b3f5c6a4d7e9f0a1b2c3d4e5f60", version = "0.27.0-rc.0", arch = "aarch64", db = "postgres" }
+
+[[request]]
+name = "update check (invalid)"
+method = "POST"
+path = "/update-check"
+body = { install_id = "nope", version = "x", arch = "sparc", db = "mysql" }
+
+[[request]]
+name = "update check (missing fields)"
+method = "POST"
+path = "/update-check"
+body = {}
+
+# ---- pairing v1 ---------------------------------------------------------------
+
+[[request]]
+name = "pairing create claim"
+method = "POST"
+path = "/pairing/claim"
+headers = { x-forwarded-for = "198.51.100.10" }
+body = { node_addr = '{"node_id":"abc","relay_url":"https://relay.example.test"}' }
+capture = { claim_code = "$.claim_code" }
+ignore = ["$.claim_code"] # random per side; captured
+
+[[request]]
+name = "pairing get claim"
+method = "GET"
+path = "/pairing/claim/{claim_code}"
+headers = { x-forwarded-for = "198.51.100.10" }
+
+[[request]]
+name = "pairing preflight"
+method = "OPTIONS"
+path = "/pairing/claim/{claim_code}"
+headers = { x-forwarded-for = "198.51.100.10", origin = "https://player.example.test", access-control-request-method = "GET" }
+
+[[request]]
+name = "pairing delete claim"
+method = "DELETE"
+path = "/pairing/claim/{claim_code}"
+headers = { x-forwarded-for = "198.51.100.10" }
+
+[[request]]
+name = "pairing get deleted claim"
+method = "GET"
+path = "/pairing/claim/{claim_code}"
+headers = { x-forwarded-for = "198.51.100.10" }
+
+[[request]]
+name = "pairing create claim without node_addr"
+method = "POST"
+path = "/pairing/claim"
+headers = { x-forwarded-for = "198.51.100.10" }
+body = {}
+
+[[request]]
+name = "pairing create claim with bad JSON"
+method = "POST"
+path = "/pairing/claim"
+headers = { x-forwarded-for = "198.51.100.10" }
+body = { node_addr = "{not json" }
+
+[[request]]
+name = "pairing create claim with a non-string"
+method = "POST"
+path = "/pairing/claim"
+headers = { x-forwarded-for = "198.51.100.10" }
+body = { node_addr = 5 }
+
+# ---- pairing v2 ---------------------------------------------------------------
+
+[[request]]
+name = "pairing v2 store"
+method = "POST"
+path = "/pairing/v2/claim"
+headers = { x-forwarded-for = "198.51.100.11" }
+body = { lookup_key = "aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999", sealed = "c2VhbGVkIGJveA" }
+
+[[request]]
+name = "pairing v2 get"
+method = "GET"
+path = "/pairing/v2/claim/aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+headers = { x-forwarded-for = "198.51.100.11" }
+
+[[request]]
+name = "pairing v2 preflight"
+method = "OPTIONS"
+path = "/pairing/v2/claim/aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+headers = { x-forwarded-for = "198.51.100.11", origin = "https://player.example.test", access-control-request-method = "DELETE" }
+
+[[request]]
+name = "pairing v2 delete"
+method = "DELETE"
+path = "/pairing/v2/claim/aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+headers = { x-forwarded-for = "198.51.100.11" }
+
+[[request]]
+name = "pairing v2 get deleted"
+method = "GET"
+path = "/pairing/v2/claim/aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999"
+headers = { x-forwarded-for = "198.51.100.11" }
+
+[[request]]
+name = "pairing v2 bad lookup key"
+method = "GET"
+path = "/pairing/v2/claim/ABC"
+headers = { x-forwarded-for = "198.51.100.11" }
+
+[[request]]
+name = "pairing v2 delete with a bad lookup key"
+method = "DELETE"
+path = "/pairing/v2/claim/xyz"
+headers = { x-forwarded-for = "198.51.100.11" }
+
+[[request]]
+name = "pairing v2 store without sealed"
+method = "POST"
+path = "/pairing/v2/claim"
+headers = { x-forwarded-for = "198.51.100.11" }
+body = { lookup_key = "aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999" }
+
+[[request]]
+name = "pairing v2 store with an oversized sealed blob"
+method = "POST"
+path = "/pairing/v2/claim"
+headers = { x-forwarded-for = "198.51.100.11" }
+body = { lookup_key = "aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999", sealed = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
+
+# ---- crash reports ------------------------------------------------------------
+
+[[request]]
+name = "crash report"
+method = "POST"
+path = "/crashes/report"
+headers = { x-forwarded-for = "198.51.100.20" }
+body = '''{"error_type":"RuntimeError","error_message":"boom","stacktrace":[{"module":"Mydia.Library","function":"scan/1","file":"lib/mydia/library.ex","line":42},{"module":"Mydia.Worker","function":"perform/1","file":"lib/mydia/worker.ex","line":7}],"version":"0.25.0","environment":"prod","occurred_at":"2026-12-15T10:00:00Z","metadata":{"instance":"replay"}}'''
+
+[[request]]
+name = "crash report again (same error)"
+method = "POST"
+path = "/crashes/report"
+headers = { x-forwarded-for = "198.51.100.20" }
+body = '''{"error_type":"RuntimeError","error_message":"boom","stacktrace":[{"module":"Mydia.Library","function":"scan/1","file":"lib/mydia/library.ex","line":42},{"module":"Mydia.Worker","function":"perform/1","file":"lib/mydia/worker.ex","line":7}],"version":"0.25.1","environment":"prod","occurred_at":"2026-12-15T11:00:00Z","metadata":{"instance":"replay"}}'''
+
+[[request]]
+name = "player crash report"
+method = "POST"
+path = "/crashes/report"
+headers = { x-forwarded-for = "198.51.100.20" }
+body = '''{"source":"player","error_type":"StateError","error_message":"Bad state: no element","stacktrace":[],"version":"0.15.0","environment":"release","occurred_at":"2026-12-15T12:00:00Z","metadata":{"platform":"android","stack":"#0 main (package:player/main.dart:10:3)"}}'''
+
+[[request]]
+name = "crash report missing fields"
+method = "POST"
+path = "/crashes/report"
+headers = { x-forwarded-for = "198.51.100.20" }
+body = { error_type = "X", stacktrace = "nope" }
+
+# ---- feedback -----------------------------------------------------------------
+
+[[request]]
+name = "feedback"
+method = "POST"
+path = "/feedback"
+headers = { x-forwarded-for = "198.51.100.30" }
+body = { type = "bug", message = "The calendar shows the wrong day", contact = " me@example.test ", instance_id = "replay-instance", mydia_version = "0.25.0" }
+ignore = ["$.id"] # random UUID per side
+
+[[request]]
+name = "feedback (idea, minimal)"
+method = "POST"
+path = "/feedback"
+headers = { x-forwarded-for = "198.51.100.30" }
+body = { type = "idea", message = "Dark mode for the calendar" }
+ignore = ["$.id"] # random UUID per side
+
+[[request]]
+name = "feedback invalid"
+method = "POST"
+path = "/feedback"
+headers = { x-forwarded-for = "198.51.100.30" }
+body = { type = "rant", contact = 5 }
+
+[[request]]
+name = "feedback as a form"
+method = "POST"
+path = "/feedback"
+headers = { x-forwarded-for = "198.51.100.30" }
+content_type = "application/x-www-form-urlencoded"
+body = "type=question&message=sent+as+a+form"
+ignore = ["$.id"] # random UUID per side
+
+# ---- player logs --------------------------------------------------------------
+
+[[request]]
+name = "player logs stream batch"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.40" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/logs-stream.ndjson.gz"
+
+[[request]]
+name = "player logs stream batch with dropped records"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.40" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/logs-stream-dropped.ndjson.gz"
+
+[[request]]
+name = "player logs report"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.40" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/logs-report.ndjson.gz"
+capture = { report_code = "$.code" }
+ignore = ["$.code"] # random LOG- code per side; captured
+
+[[request]]
+name = "player logs report over the address budget"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.40" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/logs-report-2.ndjson.gz"
+
+[[request]]
+name = "player logs bad meta"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.41" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/logs-bad-meta.ndjson.gz"
+
+[[request]]
+name = "player logs no records"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.41" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/logs-no-records.ndjson.gz"
+
+[[request]]
+name = "player logs not gzip"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.41" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/not-gzip.bin"
+
+[[request]]
+name = "player logs unknown report code"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.41" }
+content_type = "application/x-ndjson"
+raw_body_file = "parity/relay/requests/logs-unknown-report.ndjson.gz"
+
+[[request]]
+name = "player logs as octet-stream"
+method = "POST"
+path = "/player-logs"
+headers = { x-forwarded-for = "198.51.100.42" }
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/logs-stream.ndjson.gz"
+
+# ---- backup -------------------------------------------------------------------
+
+[[request]]
+name = "backup create vault"
+method = "POST"
+path = "/backup/v1/vaults"
+content_type = "application/vnd.mydia.backup"
+body = '''{"vault_id":"0123456789abcdef0123456789abcdef","signer":"{key_alice}","envelope":"d3JhcHBlZCBrZXkgZm9yIGFsaWNl","box_pub":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE","recovery_signer":"{key_recovery}","recovery_envelope":"d3JhcHBlZCBrZXkgZm9yIHJlY292ZXJ5","recovery_box_pub":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI","slot_id":"a000000000000001","recovery_slot_id":"f000000000000001","lookup_hash":"0d6cfbe5f2f24229c8b44fecd4198766f9daf5763af3b6d21aeb324e97a8ff81"}'''
+
+[[request]]
+name = "backup create the same vault again"
+method = "POST"
+path = "/backup/v1/vaults"
+content_type = "application/vnd.mydia.backup"
+body = '''{"vault_id":"0123456789abcdef0123456789abcdef","signer":"{key_alice}","envelope":"d3JhcHBlZCBrZXkgZm9yIGFsaWNl","box_pub":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE","recovery_signer":"{key_recovery}","recovery_envelope":"d3JhcHBlZCBrZXkgZm9yIHJlY292ZXJ5","recovery_box_pub":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI","slot_id":"a000000000000001","recovery_slot_id":"f000000000000001","lookup_hash":"0d6cfbe5f2f24229c8b44fecd4198766f9daf5763af3b6d21aeb324e97a8ff81"}'''
+
+[[request]]
+name = "backup create with an invalid body"
+method = "POST"
+path = "/backup/v1/vaults"
+content_type = "application/vnd.mydia.backup"
+body = '''{"vault_id":"short"}'''
+
+[[request]]
+name = "backup create sent as application/json"
+method = "POST"
+path = "/backup/v1/vaults"
+content_type = "application/json"
+body = '''{"vault_id":"1123456789abcdef0123456789abcdef"}'''
+
+[[request]]
+name = "backup create sent as text/plain"
+method = "POST"
+path = "/backup/v1/vaults"
+content_type = "text/plain"
+body = '''{"vault_id":"2123456789abcdef0123456789abcdef"}'''
+
+[[request]]
+name = "backup lookup"
+method = "POST"
+path = "/backup/v1/lookup"
+content_type = "application/vnd.mydia.backup"
+body = '''{"handle":"cmVwbGF5IGxvb2t1cCBoYW5kbGUgMzIgYnl0ZXMhISE"}'''
+
+[[request]]
+name = "backup lookup miss"
+method = "POST"
+path = "/backup/v1/lookup"
+content_type = "application/vnd.mydia.backup"
+body = '''{"handle":"bm8gc3VjaCBoYW5kbGU"}'''
+
+[[request]]
+name = "backup manifest"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+sign = "alice"
+capture = { epoch = "$.epoch", manifest_etag = "header:etag" }
+
+[[request]]
+name = "backup manifest not modified"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+sign = "alice"
+headers = { if-none-match = "{manifest_etag}" }
+
+[[request]]
+name = "backup manifest unsigned"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+
+[[request]]
+name = "backup manifest malformed authorization"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+headers = { authorization = "MydiaSig nonsense" }
+
+[[request]]
+name = "backup manifest by a stranger"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+sign = "carol"
+
+[[request]]
+name = "backup manifest of a missing vault"
+method = "GET"
+path = "/backup/v1/vaults/ffffffffffffffffffffffffffffffff"
+sign = "alice"
+
+[[request]]
+name = "backup put slot"
+method = "PUT"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/a000000000000001"
+sign = "alice"
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/slot-a.bin"
+headers = { x-backup-epoch = "{epoch}" }
+
+[[request]]
+name = "backup put slot with a stale If-Match"
+method = "PUT"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/a000000000000001"
+sign = "alice"
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/slot-a2.bin"
+headers = { x-backup-epoch = "{epoch}", if-match = "\"0\"" }
+
+[[request]]
+name = "backup put slot with If-Match"
+method = "PUT"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/a000000000000001"
+sign = "alice"
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/slot-a2.bin"
+headers = { x-backup-epoch = "{epoch}", if-match = "\"1\"" }
+
+[[request]]
+name = "backup put slot without an epoch"
+method = "PUT"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/a000000000000001"
+sign = "alice"
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/slot-a2.bin"
+
+[[request]]
+name = "backup put someone else's slot"
+method = "PUT"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/f000000000000001"
+sign = "alice"
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/slot-b.bin"
+headers = { x-backup-epoch = "{epoch}" }
+
+[[request]]
+name = "backup get slot"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/a000000000000001"
+sign = "alice"
+
+[[request]]
+name = "backup get slot not modified"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/a000000000000001"
+sign = "alice"
+headers = { if-none-match = "W/\"2\"" }
+
+[[request]]
+name = "backup get a missing slot"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/b000000000000001"
+sign = "alice"
+
+[[request]]
+name = "backup add member"
+method = "POST"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/members"
+sign = "alice"
+content_type = "application/vnd.mydia.backup"
+body = '''{"expected_epoch":{epoch},"add":[{"signer":"{key_bob}","box_pub":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","slot_id":"b000000000000001"}],"envelopes":{"{key_bob}":"d3JhcHBlZCBrZXkgZm9yIGJvYg"}}'''
+
+[[request]]
+name = "backup add member with a stale epoch"
+method = "POST"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/members"
+sign = "alice"
+content_type = "application/vnd.mydia.backup"
+body = '''{"expected_epoch":999,"add":[]}'''
+
+[[request]]
+name = "backup member put slot"
+method = "PUT"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/b000000000000001"
+sign = "bob"
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/slot-b.bin"
+headers = { x-backup-epoch = "{epoch}" }
+
+[[request]]
+name = "backup manifest with members and slots"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+sign = "bob"
+ignore = ["$.slots[*].updated_at"] # server clock
+ignore_headers = ["etag"] # embeds the newest slot's updated_at in microseconds (server clock)
+
+[[request]]
+name = "backup member reads another slot"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef/slots/a000000000000001"
+sign = "bob"
+
+[[request]]
+name = "backup unknown route"
+method = "GET"
+path = "/backup/v1/nope"
+
+[[request]]
+name = "backup malformed percent escape"
+method = "GET"
+path = "/backup/v1/vaults/%zz"
+sign = "alice"
+
+[[request]]
+name = "backup delete vault"
+method = "DELETE"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+sign = "alice"
+
+[[request]]
+name = "backup manifest after delete"
+method = "GET"
+path = "/backup/v1/vaults/0123456789abcdef0123456789abcdef"
+sign = "alice"
+
+[[request]]
+name = "backup second vault for the state check"
+method = "POST"
+path = "/backup/v1/vaults"
+content_type = "application/vnd.mydia.backup"
+body = '''{"vault_id":"abcdef0123456789abcdef0123456789","signer":"{key_bob}","envelope":"d3JhcHBlZCBrZXkgZm9yIGJvYg","box_pub":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM","recovery_signer":"{key_recovery}","recovery_envelope":"d3JhcHBlZCBrZXkgZm9yIHJlY292ZXJ5","recovery_box_pub":"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI","slot_id":"b000000000000002","recovery_slot_id":"f000000000000002","lookup_hash":"1d6cfbe5f2f24229c8b44fecd4198766f9daf5763af3b6d21aeb324e97a8ff81"}'''
+
+[[request]]
+name = "backup second vault manifest"
+method = "GET"
+path = "/backup/v1/vaults/abcdef0123456789abcdef0123456789"
+sign = "bob"
+capture = { epoch2 = "$.epoch" }
+
+[[request]]
+name = "backup second vault put slot"
+method = "PUT"
+path = "/backup/v1/vaults/abcdef0123456789abcdef0123456789/slots/b000000000000002"
+sign = "bob"
+content_type = "application/octet-stream"
+raw_body_file = "parity/relay/requests/slot-b.bin"
+headers = { x-backup-epoch = "{epoch2}" }
+
+# ---- caches and counters, after everything above ------------------------------
+
+[[request]]
+name = "stats"
+method = "GET"
+path = "/stats"
+ignore = ["$.version", "$.cache"] # R16 (version); cache stats are adapter-internal (Redis INFO, key counts)
+
+[[request]]
+name = "metrics"
+method = "GET"
+path = "/metrics"
+sort_lines = true # series order within a family: Elixir's follows Erlang map order (hashed past 32 keys), Rust's is sorted
+
+# ---- dashboards (HTML compared by status and headers only, spec §8.2) --------
+
+[[request]]
+name = "dashboard without credentials"
+method = "GET"
+path = "/feedback"
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard feedback"
+method = "GET"
+path = "/feedback"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard feedback filtered"
+method = "GET"
+path = "/feedback?state=unread&type=bug"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard installs"
+method = "GET"
+path = "/installs"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard logs"
+method = "GET"
+path = "/logs"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard logs device"
+method = "GET"
+path = "/logs/devices/6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard errors"
+method = "GET"
+path = "/errors"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard error"
+method = "GET"
+path = "/errors/1"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "dashboard error occurrence"
+method = "GET"
+path = "/errors/1/1"
+basic_auth = true
+headers = { accept = "text/html" }
+ignore_body = true # dashboard HTML is covered by tests
+
+[[request]]
+name = "logs raw by device"
+method = "GET"
+path = "/logs/raw?device=6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f"
+basic_auth = true
+
+[[request]]
+name = "logs raw by report code"
+method = "GET"
+path = "/logs/raw?code={report_code}"
+basic_auth = true
+unfill = ["report_code"] # the header line names each side's own random code
+
+[[request]]
+name = "logs raw filtered by level"
+method = "GET"
+path = "/logs/raw?device=6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f&level=error"
+basic_auth = true
+
+[[request]]
+name = "logs raw without a device"
+method = "GET"
+path = "/logs/raw"
+basic_auth = true
+
+[[request]]
+name = "logs raw unknown device"
+method = "GET"
+path = "/logs/raw?device=00000000-0000-0000-0000-000000000000"
+basic_auth = true
+
+[[request]]
+name = "logs raw unauthenticated"
+method = "GET"
+path = "/logs/raw?device=6f1c2a4e-9b3d-4c1e-8a2f-0d5e7b9c1a3f"
