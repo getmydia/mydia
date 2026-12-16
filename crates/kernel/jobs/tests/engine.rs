@@ -237,25 +237,47 @@ async fn cancel_discard_and_panic_outcomes() {
 }
 
 #[tokio::test]
-async fn unknown_workers_are_discarded_with_an_error() {
+async fn unknown_workers_are_left_alone() {
     for backend in backends() {
         let e = env(backend).await;
-        let engine = engine(&e, vec![]);
-        let id = e
+        let worker = TestWorker::new(OK, |_| Outcome::Ok);
+        let busy = engine(&e, vec![worker.clone()]);
+        // An unported worker's job ahead of a registered one in the queue
+        // order: the fetch skips it and claims the registered one.
+        let gone = e
             .jobs
-            .insert(WorkerDef::new("Mydia.Jobs.Gone").new_job(json!({})))
+            .insert(
+                WorkerDef::new("Mydia.Jobs.Gone")
+                    .new_job(json!({}))
+                    .priority(0),
+            )
+            .await
+            .unwrap()
+            .job
+            .id;
+        let ok = e
+            .jobs
+            .insert(OK.new_job(json!({})).priority(1))
             .await
             .unwrap()
             .job
             .id;
         assert_eq!(
-            engine.drain("default").await.unwrap(),
-            [(id, JobState::Discarded)]
+            busy.drain("default").await.unwrap(),
+            [(ok, JobState::Completed)]
         );
-        let row = e.jobs.get(id).await.unwrap().unwrap();
+        let row = e.jobs.get(gone).await.unwrap().unwrap();
+        assert_eq!(row.state, JobState::Available);
+        assert_eq!(row.attempt, 0);
+        assert!(row.attempted_at.is_none());
+        assert!(row.errors.is_empty());
+
+        // An engine with no workers claims nothing.
+        let idle = engine(&e, vec![]);
+        assert!(idle.drain("default").await.unwrap().is_empty());
         assert_eq!(
-            row.error_entries()[0].error,
-            "** (RuntimeError) unknown worker: Mydia.Jobs.Gone"
+            e.jobs.get(gone).await.unwrap().unwrap().state,
+            JobState::Available
         );
     }
 }

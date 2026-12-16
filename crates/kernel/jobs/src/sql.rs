@@ -311,15 +311,21 @@ pub(crate) async fn insert_rows<C: ConnectionTrait>(
     jobs_by_ids(conn, &ids).await
 }
 
-/// Marks up to `demand` available jobs of `queue` executing and returns
-/// them (Oban's `fetch_jobs`). Run inside a write transaction.
+/// Marks up to `demand` available jobs of `queue` whose worker is one of
+/// `workers` executing and returns them (Oban's `fetch_jobs`). Rows of any
+/// other worker are never claimed, so jobs of workers not ported yet stay
+/// as they are in an adopted database. Run inside a write transaction.
 pub(crate) async fn fetch_available<C: ConnectionTrait>(
     conn: &C,
     queue: &str,
+    workers: &[String],
     demand: usize,
     now: DateTime<Utc>,
     attempted_by: &[String],
 ) -> Result<Vec<Job>, DbErr> {
+    if workers.is_empty() || demand == 0 {
+        return Ok(Vec::new());
+    }
     let backend = backend_of(conn);
     let mut select = Query::select();
     select
@@ -327,6 +333,7 @@ pub(crate) async fn fetch_available<C: ConnectionTrait>(
         .column("id")
         .and_where(state_col().eq(JobState::Available.value()))
         .and_where(Expr::col("queue").eq(queue))
+        .and_where(Expr::col("worker").is_in(workers.iter().cloned()))
         .and_where(Expr::col("attempt").lt(Expr::col("max_attempts")))
         .order_by("priority", Order::Asc)
         .order_by("scheduled_at", Order::Asc)
