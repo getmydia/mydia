@@ -8,6 +8,7 @@ pub mod detail;
 pub mod edits;
 pub mod entities;
 pub mod files;
+pub mod filter;
 pub mod graphql;
 pub mod home;
 pub mod hooks;
@@ -21,6 +22,7 @@ pub mod scope;
 pub mod search;
 mod service;
 pub mod settings;
+pub mod show_files;
 pub mod storage;
 pub mod subtitle_subject;
 #[cfg(feature = "test-support")]

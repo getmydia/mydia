@@ -6,7 +6,8 @@
 //! - `downloads` implements [`DownloadActivity`].
 //! - `streaming` implements [`WatchState`] and [`MediaPreferences`].
 //! - `subtitles` implements [`SubtitleTracks`].
-//! - `collections` implements [`FavoriteState`] and [`SearchExtras`].
+//! - `collections` implements [`FavoriteState`], [`SearchExtras`] and
+//!   [`SectionExclusions`].
 //! - `metadata` implements [`CuratedLists`].
 //! - `settings`, which owns `library_paths`, implements
 //!   [`LibraryPathDirectory`].
@@ -22,6 +23,7 @@ use mydia_core::auth::Principal;
 use uuid::Uuid;
 
 use crate::files::PlayableFile;
+use crate::filter::ItemPredicate;
 use crate::search::{Normalized, SearchSection};
 
 /// Items and episodes with an active download (Elixir's
@@ -298,4 +300,24 @@ pub trait CuratedLists: Send + Sync {
         kind: &str,
         page: u32,
     ) -> Result<CuratedPage, String>;
+}
+
+/// What a viewer's exclusive sidebar sections claim away from the built-in
+/// `/movies` and `/tv` listings and their counts (Elixir's
+/// `Collections.claimed_categories/1` and `excluded_queries/1`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SectionClaims {
+    /// Categories dropped from the pages; an unclassified item stays.
+    pub categories: Vec<String>,
+    /// Items any of these match are dropped (`id NOT IN (... WHERE p)`).
+    pub predicates: Vec<ItemPredicate>,
+}
+
+/// The viewer's exclusive sections, provided by `collections` (sections
+/// are pinned smart collections). Without a hook nothing is claimed.
+#[async_trait]
+pub trait SectionExclusions: Send + Sync {
+    /// What `user`'s own exclusive sections claim. Sections whose rules
+    /// cannot be read claim nothing (fail open).
+    async fn claims(&self, user: &Principal) -> Result<SectionClaims, String>;
 }

@@ -421,3 +421,50 @@ impl Playback {
         Ok(())
     }
 }
+
+/// One episode progress row, any user (`SmartSpace.Loader`'s watches).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EpisodeWatch {
+    pub user_id: Uuid,
+    pub episode_id: Uuid,
+    /// `watched`, `false` when NULL.
+    pub watched: bool,
+    pub last_watched_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl Playback {
+    /// Every user's progress rows on `episode_ids`, by insertion time then
+    /// id.
+    pub async fn episode_watches(
+        &self,
+        episode_ids: &[Uuid],
+    ) -> Result<Vec<EpisodeWatch>, PlaybackError> {
+        let mut rows = Vec::new();
+        for chunk in episode_ids.chunks(500) {
+            rows.extend(
+                playback_progress::Entity::find()
+                    .filter(
+                        playback_progress::Column::EpisodeId
+                            .is_in(chunk.iter().copied().map(DbUuid)),
+                    )
+                    .all(self.db.conn())
+                    .await?,
+            );
+        }
+        rows.sort_by(|a, b| {
+            (a.inserted_at.get(), a.id.0.to_string())
+                .cmp(&(b.inserted_at.get(), b.id.0.to_string()))
+        });
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                Some(EpisodeWatch {
+                    user_id: r.user_id.0,
+                    episode_id: r.episode_id?.0,
+                    watched: r.watched == Some(true),
+                    last_watched_at: r.last_watched_at.map(UtcSeconds::get),
+                })
+            })
+            .collect())
+    }
+}

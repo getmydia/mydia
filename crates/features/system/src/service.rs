@@ -40,3 +40,23 @@ impl System {
         Self { db, clock }
     }
 }
+
+impl System {
+    /// When an activity entry of one of `types` was last recorded (Elixir
+    /// `SmartSpace.last_run_at/0`'s `max(inserted_at)`), or `None`.
+    pub async fn last_event_at(
+        &self,
+        types: &[&str],
+    ) -> Result<Option<chrono::DateTime<chrono::Utc>>, SystemError> {
+        use sea_orm::{ColumnTrait as _, EntityTrait as _, QueryFilter as _, QueryOrder as _};
+
+        use crate::entities::events;
+
+        let row = events::Entity::find()
+            .filter(events::Column::Type.is_in(types.iter().copied()))
+            .order_by_desc(events::Column::InsertedAt)
+            .one(self.db.conn())
+            .await?;
+        Ok(row.map(|r| r.inserted_at.get()))
+    }
+}

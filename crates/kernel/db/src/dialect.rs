@@ -29,6 +29,26 @@ pub fn json_text(backend: Backend, column: impl Into<SimpleExpr>, path: &[&str])
     Expr::cust_with_exprs(template, [column.into(), Expr::Constant(Value::from(path))])
 }
 
+/// The number at `path` inside the JSON in `column`, or `NULL` when absent
+/// (Elixir's `json_extract_numeric`).
+///
+/// - SQLite: `json_extract(column, '$.a')`, which yields a JSON number as a
+///   number (and a string as text, compared by SQLite's type rules).
+/// - Postgres: `(column::jsonb #>> '{a}')::numeric`. A value that is not a
+///   number makes the statement fail, as in Elixir.
+pub fn json_number(backend: Backend, column: impl Into<SimpleExpr>, path: &[&str]) -> SimpleExpr {
+    match backend {
+        Backend::Sqlite => json_text(backend, column, path),
+        Backend::Postgres => Expr::cust_with_exprs(
+            "(($1::jsonb #>> $2)::numeric)",
+            [
+                column.into(),
+                Expr::Constant(Value::from(postgres_path(path))),
+            ],
+        ),
+    }
+}
+
 /// Serializes inserts into `table` with other callers of this function for
 /// the rest of the current transaction, so a "count, then insert if none"
 /// check cannot race. Call it first thing inside [`crate::Db::write_txn`].

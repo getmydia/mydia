@@ -343,6 +343,394 @@ export interface paths {
         patch: operations["accounts_set_role"];
         trace?: never;
     };
+    "/api/v1/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own and every shared collection (system ones included), by
+         *     position then name.
+         */
+        get: operations["collections_list_collections"];
+        put?: never;
+        /**
+         * Creates a collection (`create_collection`). A smart collection's rules
+         *     come from the editor's form; changeset errors are 422 with the message
+         *     Elixir flashes, sharing as a non-admin 403.
+         */
+        post: operations["collections_create_collection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/for-item/{media_item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own and shared manual collections holding the item. */
+        get: operations["collections_list_for_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The preset gallery, in Elixir's order and groups. */
+        get: operations["collections_list_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/presets/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds a catalog preset as a private smart collection (`add_preset`). */
+        post: operations["collections_add_preset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/rules/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Field definitions, operator labels and each field's value options
+         *     (`SmartRulesFields`).
+         */
+        get: operations["collections_get_rule_fields"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Previews the editor's rules for the caller (`preview_smart_rules`). */
+        post: operations["collections_preview_rules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's pinned sections with their counts (the sidebar). */
+        get: operations["collections_list_sections"];
+        put?: never;
+        /**
+         * Adds a section from a preset, or returns the caller's pinned section of
+         *     that name (`SectionLive.New`).
+         */
+        post: operations["collections_add_section"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/sections/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The section presets. */
+        get: operations["collections_list_section_presets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/sections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A smart collection the caller can see, as a section page. A manual or
+         *     unknown one is 404 ("That section is no longer available.").
+         */
+        get: operations["collections_get_section"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Saves a section's name, icon and exclusivity (only when eligible). */
+        patch: operations["collections_update_section"];
+        trace?: never;
+    };
+    "/api/v1/collections/sections/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The section's items: the `/movies` listing over its rules, movies and
+         *     shows together, never excluding what exclusive sections claim.
+         */
+        get: operations["collections_list_section_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Smart Space will move to the trash in the next 30 days, and the
+         *     keeps.
+         */
+        get: operations["collections_get_smart_space"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/keeps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keeps a show, season or episode (`Rules.keep/2`, idempotent). A target
+         *     that is not a TV show, or not its season or episode, is 422 "Could not
+         *     keep that.".
+         */
+        post: operations["collections_add_smart_space_keep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/keeps/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a keep; an unknown id is fine. */
+        delete: operations["collections_delete_smart_space_keep"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/shows/{media_item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A TV show's effective rule, override, cleanups due within 30 days and
+         *     keeps.
+         */
+        get: operations["collections_get_show_smart_space"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/smart-space/shows/{media_item_id}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets a TV show's override (`Rules.put_override/2`); `inherit` removes it
+         *     and answers null.
+         */
+        put: operations["collections_put_smart_space_override"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One collection the caller owns or that is shared. */
+        get: operations["collections_get_collection"];
+        put?: never;
+        post?: never;
+        /** Deletes a collection the caller owns (never a system one). */
+        delete: operations["collections_delete_collection"];
+        options?: never;
+        head?: never;
+        /**
+         * Edits a collection the caller owns (`update_collection`): rules that
+         *     fail `SmartRules.validate/1` are 422 before anything is saved.
+         */
+        patch: operations["collections_update_collection"];
+        trace?: never;
+    };
+    "/api/v1/collections/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A page of the collection's items the caller may see: a manual one by
+         *     position, a smart one by its rules (sort and `limit`).
+         */
+        get: operations["collections_list_items"];
+        put?: never;
+        /**
+         * Appends items to a manual collection the caller owns (`add_items`);
+         *     ones already there are skipped. An unknown id is 404 and adds nothing.
+         */
+        post: operations["collections_add_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{id}/items/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Reorders a manual collection: each id's position becomes its index. */
+        put: operations["collections_reorder_items"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{id}/items/{media_item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes an item from a manual collection the caller owns. */
+        delete: operations["collections_remove_item"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/collections/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pins a smart collection the caller owns to their sidebar. */
+        post: operations["collections_pin_section"];
+        /** Removes a collection from the caller's sidebar (it stays a collection). */
+        delete: operations["collections_unpin_section"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -1886,6 +2274,11 @@ export interface components {
             severity: string;
             type: string;
         };
+        /** @description How many items were added. */
+        Added: {
+            /** Format: int64 */
+            added: number;
+        };
         /** @description One row of the admin user list. */
         AdminUser: {
             auth_type: components["schemas"]["AuthType"];
@@ -2063,6 +2456,35 @@ export interface components {
             /** @description False: the relay was unreachable, so only the QR code works. */
             relay_registered: boolean;
         };
+        /** @description A cleanup due within the window. */
+        CleanupBody: {
+            /** Format: int64 */
+            bytes: number;
+            /**
+             * Format: date-time
+             * @description When it becomes eligible; at or before now means the next run.
+             */
+            eligible_at: string;
+            /**
+             * Format: uuid
+             * @description The first episode (an episode-unit row's episode).
+             */
+            episode_id?: string | null;
+            episode_ids: string[];
+            /**
+             * Format: int32
+             * @description That episode's number, for an episode-unit row's `SxxEyy`.
+             */
+            episode_number?: number | null;
+            file_count: number;
+            /** Format: uuid */
+            media_item_id: string;
+            /** Format: int32 */
+            season_number: number;
+            title?: string | null;
+            /** @description `season` or `episode`. */
+            unit: string;
+        };
         /** @description `{"deleted": n}`. */
         ClearedDevices: {
             /**
@@ -2074,6 +2496,38 @@ export interface components {
         CodeRequest: {
             /** @description A six-digit TOTP code or a recovery code (`xxxxx-xxxxx`). */
             code: string;
+        };
+        /** @description A collection as the pages show it. */
+        CollectionBody: {
+            description?: string | null;
+            exclusive: boolean;
+            /** @description Whether it may be made exclusive (`exclusive_eligible?/1`). */
+            exclusive_eligible: boolean;
+            /** Format: uuid */
+            id: string;
+            is_system: boolean;
+            /**
+             * Format: int64
+             * @description Items the caller may see.
+             */
+            item_count: number;
+            name: string;
+            /** @description Whether the caller owns it (and so may edit it). */
+            owned: boolean;
+            pinned: boolean;
+            /** @description Raw poster paths of the first (up to four) items that have one. */
+            poster_paths: string[];
+            /**
+             * @description The stored smart rules (null for manual collections or rules that
+             *     are not JSON).
+             */
+            rules?: Record<string, never> | null;
+            sidebar_icon?: string | null;
+            sort_order: string;
+            /** @description `manual` or `smart`. */
+            type: string;
+            /** @description `private` or `shared`. */
+            visibility: string;
         };
         /** @description `PUT /config` body; absent fields are left alone. */
         ConfigUpdate: {
@@ -2110,6 +2564,16 @@ export interface components {
             error?: string | null;
             name: string;
             ok: boolean;
+        };
+        /** @description A new collection. */
+        CreateBody: {
+            description?: string | null;
+            name?: string | null;
+            rules?: null | components["schemas"]["RulesForm"];
+            /** @description `manual` (default) or `smart`. */
+            type?: string | null;
+            /** @description `private` (default) or `shared` (admins only). */
+            visibility?: string | null;
         };
         CreateKeyRequest: {
             /**
@@ -2297,6 +2761,29 @@ export interface components {
             /** @description The feed URL, shown once. */
             url: string;
         };
+        /** @description One field of `field_definitions/0`. */
+        FieldDef: {
+            group: string;
+            /** @description Whether the field has a value provider (see `value_options`). */
+            has_values: boolean;
+            input_opts?: null | components["schemas"]["InputOpts"];
+            label: string;
+            name: string;
+            operators: string[];
+            /** @description `enum`, `number`, `text`, `boolean` or `date`. */
+            type: string;
+        };
+        /** @description One condition row of the editor. */
+        FormCondition: {
+            field: string;
+            operator: string;
+            value?: null | components["schemas"]["FormValue"];
+        };
+        /**
+         * @description A condition value as typed: one string, or several for `in`, `not_in`
+         *     and `contains_any`.
+         */
+        FormValue: string | string[];
         /** @description The general settings page. */
         GeneralSettings: {
             categories: components["schemas"]["SettingsCategory"][];
@@ -2331,6 +2818,10 @@ export interface components {
             /** @description `terminated`, or `not_found` when there was no such session. */
             status: string;
         };
+        /** @description Media item ids. */
+        IdsBody: {
+            media_item_ids: string[];
+        };
         /** @description One ignored title. */
         IgnoredTitle: {
             /** @description `movie` or `tv_show`. */
@@ -2338,11 +2829,42 @@ export interface components {
             /** @description `tmdb:<id>` or `tvdb:<id>`. */
             ref: string;
         };
+        /** @description A number input's bounds. */
+        InputOpts: {
+            /** Format: double */
+            max: number;
+            /** Format: double */
+            min: number;
+            /** Format: double */
+            step: number;
+        };
         InvalidSetting: {
             /** Format: uuid */
             id: string;
             key: string;
             reason: string;
+        };
+        /** @description A media item card. */
+        ItemCard: {
+            category?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The effective poster path. */
+            poster_path?: string | null;
+            title: string;
+            /** @description `movie` or `tv_show`. */
+            type: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description A page of a collection's items. */
+        ItemsPage: {
+            items: components["schemas"]["ItemCard"][];
+            /**
+             * Format: int64
+             * @description Every item the caller may see.
+             */
+            total: number;
         };
         JobStatusBody: {
             error?: string | null;
@@ -2377,6 +2899,44 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             user?: null | components["schemas"]["DashboardUser"];
+        };
+        /** @description A keep. */
+        KeepBody: {
+            /**
+             * Format: uuid
+             * @description Set for an episode keep.
+             */
+            episode_id?: string | null;
+            /** Format: int32 */
+            episode_number?: number | null;
+            /**
+             * Format: int32
+             * @description The kept episode's season and number.
+             */
+            episode_season?: number | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            inserted_at: string;
+            /** Format: uuid */
+            media_item_id: string;
+            /**
+             * Format: int32
+             * @description Set for a season keep.
+             */
+            season_number?: number | null;
+            title?: string | null;
+        };
+        /** @description A keep to add. */
+        KeepRequest: {
+            /** Format: uuid */
+            episode_id?: string | null;
+            /** Format: uuid */
+            media_item_id: string;
+            /** Format: int32 */
+            season_number?: number | null;
+            /** @description `show`, `season` or `episode`. */
+            unit: string;
         };
         KeyList: {
             /** @description Whether the `LIBRARY_API_KEY` environment variable is set. */
@@ -3003,9 +3563,30 @@ export interface components {
          * @enum {string}
          */
         NextUpKind: "continue" | "next" | "start";
+        /** @description An operator and its label. */
+        OperatorLabel: {
+            label: string;
+            operator: string;
+        };
         /** @description `{"options": [...]}`. */
         OptionsBody: {
             options: components["schemas"]["DownloadOption"][];
+        };
+        /** @description A show's override row. */
+        OverrideBody: {
+            /** Format: int32 */
+            grace_days?: number | null;
+            /** @description `off` or `custom`. */
+            mode: string;
+            unit?: string | null;
+        };
+        /** @description The override form. */
+        OverrideRequest: {
+            /** Format: int64 */
+            grace_days?: number | null;
+            /** @description `inherit`, `off` or `custom`. */
+            mode: string;
+            unit?: string | null;
         };
         /** @enum {string} */
         PasswordMode: "custom" | "random";
@@ -3015,6 +3596,12 @@ export interface components {
             current_password: string;
             password: string;
             password_confirmation: string;
+        };
+        /** @description Pin options. */
+        PinBody: {
+            /** @description Claim its items away from `/movies` and `/tv` (only if eligible). */
+            exclusive?: boolean;
+            sidebar_icon?: string | null;
         };
         /** @description What the session's ffmpeg does (`StreamPlan`). */
         PlanView: {
@@ -3084,6 +3671,42 @@ export interface components {
             /** @description `original`, `1080p`, `720p` (default) or `480p`. */
             resolution?: string | null;
         };
+        /** @description A catalog entry (`%Preset{}`). */
+        Preset: {
+            description: string;
+            group: string;
+            icon: string;
+            key: string;
+            name: string;
+            rules: Record<string, never>;
+        };
+        /** @description A catalog preset with its match count. */
+        PresetCard: components["schemas"]["Preset"] & {
+            /** @description Whether a collection the caller can see already has its name. */
+            added: boolean;
+            /**
+             * Format: int64
+             * @description Items it would hold, over the whole library (Elixir counts
+             *     unscoped).
+             */
+            count: number;
+        };
+        /** @description The preset gallery. */
+        PresetCatalog: {
+            groups: string[];
+            presets: components["schemas"]["PresetCard"][];
+        };
+        /** @description What a rule set would hold. */
+        Preview: {
+            /** Format: int64 */
+            count: number;
+            /** @description `SmartRules.validate/1`'s messages; empty when valid. */
+            errors: string[];
+            /** @description The first ten matches. */
+            items: components["schemas"]["ItemCard"][];
+            /** @description The rules as they would be stored. */
+            rules: Record<string, never>;
+        };
         /** @description Profile fields; an absent field is left unchanged, a blank one cleared. */
         ProfileRequest: {
             avatar_url?: string | null;
@@ -3144,6 +3767,37 @@ export interface components {
         RoleRequest: {
             role: components["schemas"]["Role"];
         };
+        /** @description An effective rule. */
+        RuleBody: {
+            /** Format: int64 */
+            grace_days: number;
+            /** @description `season` or `episode`. */
+            unit: string;
+        };
+        /** @description The rules editor's vocabulary. */
+        RuleFields: {
+            fields: components["schemas"]["FieldDef"][];
+            operators: components["schemas"]["OperatorLabel"][];
+            /** @description Icons a section may use. */
+            sidebar_icons: string[];
+            sort_fields: string[];
+            /** @description Options per field with a value provider. */
+            values: {
+                [key: string]: components["schemas"]["ValueOption"][];
+            };
+        };
+        /** @description The rules editor's fields (the `LiveView` form's params). */
+        RulesForm: {
+            conditions?: components["schemas"]["FormCondition"][];
+            /** @description Digits, or empty for none. */
+            limit?: string | null;
+            /** @description `all` (default) or `any`. */
+            match_type?: string | null;
+            /** @description Default `desc`. */
+            sort_direction?: string | null;
+            /** @description Empty for none. */
+            sort_field?: string | null;
+        };
         /** @enum {string} */
         ScopeBody: "library" | "player";
         /** @description A search or list hit (`SearchResult`). */
@@ -3191,6 +3845,44 @@ export interface components {
         };
         SecondFactorResponse: {
             user: components["schemas"]["User"];
+        };
+        /** @description A sidebar section. */
+        SectionBody: {
+            /**
+             * Format: int64
+             * @description Items the caller may see (no `limit` cap).
+             */
+            count: number;
+            exclusive: boolean;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sidebar_icon?: string | null;
+        };
+        /** @description A section preset to add. */
+        SectionCreate: {
+            preset: string;
+        };
+        /** @description A section page's header. */
+        SectionPage: {
+            collection: components["schemas"]["CollectionBody"];
+            /** @description The rules cannot be read: the page shows an editable error state. */
+            rules_error: boolean;
+        };
+        /** @description The section settings form. */
+        SectionPatch: {
+            exclusive?: boolean;
+            name: string;
+            sidebar_icon?: string | null;
+        };
+        /** @description A ready-made sidebar section (`SectionPresets`). */
+        SectionPreset: {
+            description: string;
+            exclusive: boolean;
+            icon: string;
+            key: string;
+            name: string;
+            rules: Record<string, never>;
         };
         /** @description Where the viewer is in the title (their saved progress). */
         SessionProgress: {
@@ -3287,11 +3979,35 @@ export interface components {
             episode_id: string;
             state: components["schemas"]["NextUpKind"];
         };
+        /** @description A TV show's Smart Space card. */
+        ShowSmartSpace: {
+            /** @description Its cleanups due within 30 days. */
+            due: components["schemas"]["CleanupBody"][];
+            keeps: components["schemas"]["KeepBody"][];
+            override?: null | components["schemas"]["OverrideBody"];
+            rule?: null | components["schemas"]["RuleBody"];
+        };
         /**
          * @description A TV show's normalized airing status (Elixir `Mydia.Media.ShowStatus`).
          * @enum {string}
          */
         ShowStatus: "continuing" | "ended" | "canceled" | "upcoming";
+        /** @description The admin page. */
+        SmartSpaceOverview: {
+            /**
+             * Format: int64
+             * @description Bytes of everything upcoming.
+             */
+            bytes_due: number;
+            /** @description The global rule is on, or a show has a custom override. */
+            enabled: boolean;
+            /** @description Keeps, oldest first. */
+            keeps: components["schemas"]["KeepBody"][];
+            /** Format: date-time */
+            last_run_at?: string | null;
+            /** @description Cleanups due within 30 days, soonest first. */
+            upcoming: components["schemas"]["CleanupBody"][];
+        };
         /** @enum {string} */
         StateBody: "active" | "revoked" | "expired";
         /** @description Remote access status for the devices page. */
@@ -3559,6 +4275,13 @@ export interface components {
             /** @description `null` when unknown. */
             trashed_reason?: string | null;
         };
+        /** @description The edit form. */
+        UpdateBody: {
+            description?: string | null;
+            name?: string | null;
+            rules?: null | components["schemas"]["RulesForm"];
+            visibility?: string | null;
+        };
         UpdateSettingRequest: {
             /** @description The raw value, as Elixir stores it (`"true"`, `"42"`, `"a,b"`). */
             value: string;
@@ -3584,6 +4307,11 @@ export interface components {
             };
             role: components["schemas"]["Role"];
             username?: string | null;
+        };
+        /** @description One `{value, label}` option. */
+        ValueOption: {
+            label: string;
+            value: string;
         };
         /** @description A trailer or teaser (`Video`). */
         Video: {
@@ -4501,6 +5229,837 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+        };
+    };
+    collections_list_collections: {
+        parameters: {
+            query?: {
+                /** @description `manual` or `smart`. */
+                type?: string;
+                /** @description `private` or `shared`. */
+                visibility?: string;
+                /** @description Name search. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_create_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBody"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Only admins may share */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_list_for_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"][];
+                };
+            };
+        };
+    };
+    collections_list_presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PresetCatalog"];
+                };
+            };
+        };
+    };
+    collections_add_preset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Unknown preset */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_get_rule_fields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleFields"];
+                };
+            };
+        };
+    };
+    collections_preview_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulesForm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+        };
+    };
+    collections_list_sections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionBody"][];
+                };
+            };
+        };
+    };
+    collections_add_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionCreate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Unknown preset */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_list_section_presets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionPreset"][];
+                };
+            };
+        };
+    };
+    collections_get_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionPage"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_update_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionPatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_list_section_items: {
+        parameters: {
+            query?: {
+                q?: string;
+                progress?: components["schemas"]["LibraryStatus"];
+                monitored?: boolean;
+                quality?: components["schemas"]["LibraryQuality"];
+                sort?: components["schemas"]["LibrarySortKey"];
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingPage"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_get_smart_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmartSpaceOverview"];
+                };
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_add_smart_space_keep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeepBody"];
+                };
+            };
+            /** @description Invalid target */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_delete_smart_space_keep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_get_show_smart_space: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShowSmartSpace"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_put_smart_space_override: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrideRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["OverrideBody"];
+                };
+            };
+            /** @description Invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_get_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_delete_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the owner, or a system collection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_update_collection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Not the owner, or a system collection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_list_items: {
+        parameters: {
+            query?: {
+                /** @description Items to skip (default 0). */
+                offset?: number;
+                /** @description Items to return (default 50). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemsPage"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_add_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Added"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A smart collection */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_reorder_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_remove_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                media_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_pin_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a smart collection */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    collections_unpin_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionBody"];
+                };
+            };
+            /** @description Not the owner */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

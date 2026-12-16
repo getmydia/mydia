@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use mydia_core::auth::Principal;
-use mydia_db::Db;
 use mydia_db::types::{DbDate, DbUuid, UtcSeconds};
+use mydia_db::{Backend, Db};
 use sea_orm::sea_query::{Alias, Expr, SelectStatement};
 use sea_orm::{
     ColumnTrait as _, Condition, EntityTrait as _, JoinType, PaginatorTrait as _, QueryFilter as _,
@@ -20,6 +20,8 @@ use super::status::EpisodeCounts;
 use super::{ListingQuery, MediaKind};
 use crate::LibraryError;
 use crate::entities::{episodes, media_file_episodes, media_files, media_items};
+use crate::filter;
+use crate::hooks::SectionClaims;
 use crate::scope;
 
 /// A file with its episode's show, its own item, its episode and when it
@@ -63,10 +65,21 @@ fn episode_file_links() -> sea_orm::Select<media_file_episodes::Entity> {
         .filter(versions())
 }
 
-/// The SQL part of the listing filter: type, restrictions, monitored and
-/// library.
-pub(super) fn item_filter(p: &Principal, q: &ListingQuery) -> Condition {
-    let mut cond = Condition::all().add(media_items::Column::Type.eq(q.kind.as_str()));
+/// The SQL part of the listing filter: section rules or the claims of the
+/// viewer's exclusive sections, type, restrictions, monitored and library.
+pub(super) fn item_filter(
+    backend: Backend,
+    p: &Principal,
+    q: &ListingQuery,
+    claims: &SectionClaims,
+) -> Condition {
+    let mut cond = claimed(backend, claims);
+    if let Some(rules) = &q.section {
+        cond = cond.add(filter::condition(backend, rules));
+    }
+    if let Some(kind) = q.kind {
+        cond = cond.add(media_items::Column::Type.eq(kind.as_str()));
+    }
     if let Some(r) = scope::condition(p) {
         cond = cond.add(r);
     }
@@ -136,8 +149,28 @@ pub(super) fn ids_query(filter: Condition) -> SelectStatement {
         .into_query()
 }
 
-pub(super) async fn count(db: &Db, p: &Principal, kind: MediaKind) -> Result<u64, LibraryError> {
-    let select = media_items::Entity::find().filter(media_items::Column::Type.eq(kind.as_str()));
+/// Drops what exclusive sections claim (Elixir's `:exclude_categories` and
+/// `:exclude_queries`).
+fn claimed(backend: Backend, claims: &SectionClaims) -> Condition {
+    let mut cond = Condition::all();
+    if let Some(c) = filter::exclude_categories(&claims.categories) {
+        cond = cond.add(c);
+    }
+    for predicate in &claims.predicates {
+        cond = cond.add(filter::exclude(backend, predicate));
+    }
+    cond
+}
+
+pub(super) async fn count(
+    db: &Db,
+    p: &Principal,
+    kind: MediaKind,
+    claims: &SectionClaims,
+) -> Result<u64, LibraryError> {
+    let select = media_items::Entity::find()
+        .filter(claimed(db.backend(), claims))
+        .filter(media_items::Column::Type.eq(kind.as_str()));
     Ok(scope::restrict(select, p).count(db.conn()).await?)
 }
 

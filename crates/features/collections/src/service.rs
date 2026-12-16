@@ -22,6 +22,7 @@ use sea_orm::{
 use uuid::Uuid;
 
 use crate::entities::{collection_items, collections};
+use crate::rules;
 
 /// `Collections.poster_paths/3`'s count in the player's collection cards.
 const POSTER_COUNT: usize = 4;
@@ -41,9 +42,39 @@ pub enum CollectionsError {
     /// No such media item, or the viewer's restrictions hide it.
     #[error("Media item not found")]
     ItemNotFound,
-    /// Smart collections need the rule engine, which lands in Phase 3.
-    #[error("Smart collections are not available yet")]
-    SmartNotAvailable,
+    /// The caller does not own the collection, or may not share it.
+    #[error("unauthorized")]
+    Unauthorized,
+    /// System collections (Favorites) cannot be edited or deleted.
+    #[error("System collections cannot be edited")]
+    SystemCollection,
+    /// Items cannot be added to, removed from or reordered in a smart
+    /// collection.
+    #[error("smart collection")]
+    SmartCollection,
+    /// Only smart collections can be pinned as sections.
+    #[error("only smart collections can be pinned")]
+    NotSmart,
+    /// No preset with that key.
+    #[error("unknown preset")]
+    UnknownPreset,
+    /// A media item id does not exist.
+    #[error("Media item not found")]
+    MissingItems,
+    /// Changeset errors, `(field, message)` in Ecto's order (the first is
+    /// the one Elixir flashes); the message is the first one's.
+    #[error("{}", .0.first().map_or("is invalid", |e| e.1.as_str()))]
+    Validation(Vec<(String, String)>),
+    /// Smart rules failed validation (`SmartRules.validate/1`'s messages).
+    #[error("Invalid rules: {}", .0.join(", "))]
+    InvalidRules(Vec<String>),
+    /// A Smart Space keep names no TV show, or a season or episode that is
+    /// not the show's.
+    #[error("Could not keep that.")]
+    InvalidTarget,
+    /// Another slice's read failed (Smart Space's inputs).
+    #[error("{0}")]
+    Upstream(String),
 }
 
 impl From<sea_orm::DbErr> for CollectionsError {
@@ -57,8 +88,19 @@ impl Classify for CollectionsError {
         match self {
             CollectionsError::Db(err) => err.kind(),
             CollectionsError::Library(err) => err.kind(),
-            CollectionsError::NotFound | CollectionsError::ItemNotFound => ErrorKind::NotFound,
-            CollectionsError::SmartNotAvailable => ErrorKind::Unavailable,
+            CollectionsError::Upstream(_) => ErrorKind::Internal,
+            CollectionsError::NotFound
+            | CollectionsError::ItemNotFound
+            | CollectionsError::MissingItems => ErrorKind::NotFound,
+            CollectionsError::Unauthorized | CollectionsError::SystemCollection => {
+                ErrorKind::Forbidden
+            }
+            CollectionsError::SmartCollection
+            | CollectionsError::NotSmart
+            | CollectionsError::UnknownPreset
+            | CollectionsError::Validation(_)
+            | CollectionsError::InvalidRules(_)
+            | CollectionsError::InvalidTarget => ErrorKind::Invalid,
         }
     }
 }
@@ -75,8 +117,17 @@ pub struct CollectionView {
     pub visibility: String,
     pub is_system: bool,
     pub owner: Uuid,
-    /// Items the viewer may see. A smart collection counts `0` until its
-    /// rules are ported (Phase 3).
+    /// `position`, `title`, `year`, `added_date` or `rating`.
+    pub sort_order: String,
+    /// The stored rules JSON text of a smart collection.
+    pub smart_rules: Option<String>,
+    /// Set when pinned to the owner's sidebar.
+    pub pinned_position: Option<i32>,
+    pub sidebar_icon: Option<String>,
+    /// A pinned section that claims its items away from `/movies` and `/tv`.
+    pub exclusive: bool,
+    /// Items the viewer may see (a smart collection: its rules' matches,
+    /// capped by the rules' `limit`; 0 when the rules are unusable).
     pub item_count: u64,
     /// Raw poster paths of the first (up to four) visible items that have
     /// one; feed them to `mydia_library::poster_url`.
@@ -157,8 +208,9 @@ impl Collections {
 
     /// The viewer's visible items of collection `id` by position, skipping
     /// `after` and taking `first` (`Collections.list_collection_items/3`).
-    /// Smart collections fail with [`CollectionsError::SmartNotAvailable`]
-    /// and an unknown or private one with [`CollectionsError::NotFound`].
+    /// A smart collection lists its rules' matches (`first` replaces the
+    /// rules' own `limit`; unusable rules list nothing); an unknown or
+    /// private one is [`CollectionsError::NotFound`].
     pub async fn items(
         &self,
         p: &Principal,
@@ -171,13 +223,22 @@ impl Collections {
             .await?
             .ok_or(CollectionsError::NotFound)?;
         if row.r#type == "smart" {
-            return Err(CollectionsError::SmartNotAvailable);
+            let first = u64::try_from(first).unwrap_or(u64::MAX);
+            let after = u64::try_from(after).unwrap_or(u64::MAX);
+            return self
+                .smart_ids(
+                    Some(p),
+                    row.smart_rules.as_deref(),
+                    Some(first),
+                    Some(after),
+                )
+                .await;
         }
         self.visible_members(p, id, first, after).await
     }
 
     /// A collection the viewer owns or that is shared.
-    async fn visible(
+    pub(crate) async fn visible(
         &self,
         p: &Principal,
         id: Uuid,
@@ -193,16 +254,21 @@ impl Collections {
         p: &Principal,
         row: collections::Model,
     ) -> Result<CollectionView, CollectionsError> {
-        let (item_count, poster_paths) = if row.r#type == "smart" {
-            (0, Vec::new())
+        let (item_count, first) = if row.r#type == "smart" {
+            let rules = row.smart_rules.as_deref();
+            let count = self.smart_count(Some(p), rules).await?;
+            let first = self
+                .smart_ids(Some(p), rules, Some(POSTER_COUNT as u64), None)
+                .await?;
+            (count, first)
         } else {
             let ids = self.member_ids(row.id.0).await?;
             let visible = self.library.visible_item_ids(p, &ids).await?;
             let first: Vec<Uuid> = visible.iter().copied().take(POSTER_COUNT).collect();
-            let mut paths = self.library.poster_paths(&first).await?;
-            let posters = first.iter().filter_map(|id| paths.remove(id)).collect();
-            (visible.len() as u64, posters)
+            (visible.len() as u64, first)
         };
+        let mut paths = self.library.poster_paths(&first).await?;
+        let poster_paths = first.iter().filter_map(|id| paths.remove(id)).collect();
         Ok(CollectionView {
             id: row.id.0,
             name: row.name,
@@ -211,6 +277,11 @@ impl Collections {
             visibility: row.visibility,
             is_system: row.is_system,
             owner: row.user_id.0,
+            sort_order: row.sort_order,
+            smart_rules: row.smart_rules,
+            pinned_position: row.pinned_position,
+            sidebar_icon: row.sidebar_icon,
+            exclusive: row.exclusive,
             item_count,
             poster_paths,
         })
@@ -242,6 +313,44 @@ impl Collections {
         let ids = self.member_ids(collection).await?;
         let visible = self.library.visible_item_ids(p, &ids).await?;
         Ok(visible.into_iter().skip(after).take(first).collect())
+    }
+}
+
+impl Collections {
+    /// `SmartRules.execute_query!/3`: the ids matching `rules` (`None` is
+    /// `"{}"`, every item) for `p` (`None`: unrestricted), sorted and cut
+    /// by the rules; `limit` replaces the rules' own. Unusable rules match
+    /// nothing.
+    pub async fn smart_ids(
+        &self,
+        p: Option<&Principal>,
+        rules: Option<&str>,
+        limit: Option<u64>,
+        offset: Option<u64>,
+    ) -> Result<Vec<Uuid>, CollectionsError> {
+        match rules::compile_text(rules.unwrap_or("{}"), self.clock.now()) {
+            Ok(compiled) => Ok(self
+                .library
+                .filter_item_ids(p, &compiled.query(limit, offset))
+                .await?),
+            Err(_) => Ok(Vec::new()),
+        }
+    }
+
+    /// `SmartRules.execute_count/2`: how many items match, capped by the
+    /// rules' `limit`; 0 for unusable rules.
+    pub async fn smart_count(
+        &self,
+        p: Option<&Principal>,
+        rules: Option<&str>,
+    ) -> Result<u64, CollectionsError> {
+        match rules::compile_text(rules.unwrap_or("{}"), self.clock.now()) {
+            Ok(compiled) => Ok(self
+                .library
+                .count_filtered(p, &compiled.predicate, compiled.limit)
+                .await?),
+            Err(_) => Ok(0),
+        }
     }
 }
 

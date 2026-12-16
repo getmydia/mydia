@@ -483,37 +483,59 @@ async fn private_collection_hidden_from_other_user() {
 }
 
 #[tokio::test]
-async fn smart_collection_items_error_text() {
+async fn smart_collection_items_follow_rules() {
     for backend in backends() {
         let env = Env::new(backend).await;
-        let me = user();
+        let me = restricted(&["movie"]);
         env.add_user(&me).await;
+        let arrival = env.add_movie("Arrival", 2016, "movie").await;
+        let blade = env.add_movie("Blade", 1998, "movie").await;
+        let dune = env.add_movie("Dune", 2021, "movie").await;
+        env.add_movie("Akira", 2020, "anime").await;
         let smart = env
-            .add_collection(&me, "Old movies", "smart", "private", false, 1)
+            .add_collection(&me, "Recent", "smart", "private", false, 1)
             .await;
+        let rules = r#"{"conditions":[{"field":"year","operator":"gte","value":2000}],"sort":{"field":"title","direction":"desc"}}"#;
+        env.sql(&[format!(
+            "UPDATE collections SET smart_rules = '{rules}' WHERE id = '{smart}'"
+        )])
+        .await;
         let svc = env.service();
-        let err = svc.items(&me, smart, 50, 0).await.unwrap_err();
-        assert!(matches!(err, CollectionsError::SmartNotAvailable));
-        assert_eq!(err.to_string(), "Smart collections are not available yet");
+        // Restricted to movies: the anime match is hidden.
+        assert_eq!(
+            svc.items(&me, smart, 50, 0).await.unwrap(),
+            vec![dune, arrival]
+        );
+        assert_eq!(svc.items(&me, smart, 1, 1).await.unwrap(), vec![arrival]);
+        let _ = blade;
 
         let body = env
             .run(
                 &me,
-                &format!("{{ collectionItems(collectionId: \"{smart}\") {{ id }} }}"),
+                &format!("{{ collectionItems(collectionId: \"{smart}\") {{ title }} }}"),
             )
             .await;
         assert_eq!(
-            body["errors"][0]["message"],
-            "Smart collections are not available yet"
+            body["data"]["collectionItems"],
+            json!([{"title": "Dune"}, {"title": "Arrival"}])
         );
-        // The collection itself is listed, with no count yet.
         let body = env
-            .run(&me, "{ collections { name type itemCount } }")
+            .run(&me, "{ collections { name type itemCount posterPaths } }")
             .await;
         assert_eq!(
-            body["data"]["collections"],
-            json!([{"name": "Old movies", "type": "smart", "itemCount": 0}])
+            body["data"]["collections"][0]["itemCount"],
+            json!(2),
+            "{body}"
         );
+
+        // Unusable rules list nothing and count 0, as Elixir's rescue does.
+        env.sql(&[format!(
+            "UPDATE collections SET smart_rules = 'not json' WHERE id = '{smart}'"
+        )])
+        .await;
+        assert!(svc.items(&me, smart, 50, 0).await.unwrap().is_empty());
+        let body = env.run(&me, "{ collections { itemCount } }").await;
+        assert_eq!(body["data"]["collections"], json!([{"itemCount": 0}]));
     }
 }
 
