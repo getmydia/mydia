@@ -45,7 +45,7 @@ The slice registers `plugins.*` definitions (category `plugins`): `fuel_enabled`
 - `SIMPLIFIED(plugins)`: a page write and its journal row are not one cross-slice DB transaction (other slices' service APIs do not accept our transaction); journal failure returns an error after the write executed.
 - `SIMPLIFIED(plugins)`: page-session credential fingerprint uses the account's `updated_at`/auth flags (Accounts exposes no password-hash fingerprint); frame tokens are single-host signed and short-lived. `data-list` pagination for `media_item`/`library_item`/`playback_progress`, `watch_history`, `report_sync_run`, and `media:add` are hook seams whose default implementation returns unsupported; `DefaultHooks` implements available public APIs.
 - Bundled plugins scan `MYDIA_BUNDLED_PLUGINS_DIR` or `priv/plugins` when present; no bundled manifests ship in this repo yet.
-- `config:plugin_instances.legacy_source` (deprecated Plex `MEDIA_SERVER_*` translation) is still `todo`.
+- Declared instances include translated deprecated Plex `MEDIA_SERVER_<N>_*` / `media_servers:` entries (`legacy_source = "media_servers"`, plugin `plex`, appended after YAML/env `plugin_instances`, warning logged once per boot). `media_servers` entries of type `plex` are read through `mydia-media-servers::settings::declared_servers` and excluded from that slice's runtime servers.
 
 ## Tests and ledger
 

@@ -1496,3 +1496,250 @@ async fn index_entries_browse_detects_update_only_from_same_origin() {
     );
     assert!(updates.is_empty());
 }
+
+#[derive(Clone, Default)]
+struct WarningCapture {
+    messages: Arc<Mutex<Vec<String>>>,
+}
+
+impl tracing::Subscriber for WarningCapture {
+    fn enabled(&self, _meta: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        struct Capture(Arc<Mutex<Vec<String>>>);
+        impl tracing::field::Visit for Capture {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(format!("{}={value:?}", field.name()));
+            }
+        }
+        let mut capture = Capture(self.messages.clone());
+        event.record(&mut capture);
+    }
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+
+    fn clone_span(&self, id: &tracing::span::Id) -> tracing::span::Id {
+        id.clone()
+    }
+
+    fn try_close(&self, _id: tracing::span::Id) -> bool {
+        true
+    }
+}
+
+fn capture_warnings<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+    let capture = WarningCapture::default();
+    let sink = capture.messages.clone();
+    let result = tracing::subscriber::with_default(capture, f);
+    let messages = sink.lock().unwrap().clone();
+    (result, messages)
+}
+
+#[tokio::test]
+async fn legacy_plex_media_servers_translate_to_plex_plugin_instances() {
+    let yaml = r"media_servers:
+  - name: Legacy YAML Plex
+    type: plex
+    url: http://10.0.0.4:32400
+    token: yaml-token
+  - name: Legacy Disabled Plex
+    type: plex
+    url: http://10.0.0.5:32400
+    enabled: false
+  - name: Jellyfin YAML
+    type: jellyfin
+    url: http://10.0.0.6:8096
+plugin_instances:
+  - plugin: plex
+    name: Explicit Plex
+    settings:
+      url: http://10.0.0.7:32400
+";
+    let env = [
+        ("MEDIA_SERVER_0_NAME", "Legacy YAML Plex"),
+        ("MEDIA_SERVER_0_TYPE", "plex"),
+        ("MEDIA_SERVER_0_URL", "http://10.0.0.9:32400"),
+        ("MEDIA_SERVER_0_TOKEN", "duplicate-token"),
+        ("MEDIA_SERVER_1_NAME", "Legacy Env Plex"),
+        ("MEDIA_SERVER_1_TYPE", "plex"),
+        ("MEDIA_SERVER_1_ENABLED", "false"),
+        ("MEDIA_SERVER_1_URL", "http://10.0.0.8:32400"),
+        ("MEDIA_SERVER_1_TOKEN", "env-token"),
+        ("MEDIA_SERVER_2_NAME", "Env Jellyfin"),
+        ("MEDIA_SERVER_2_TYPE", "jellyfin"),
+        ("MEDIA_SERVER_2_URL", "http://10.0.0.10:8096"),
+    ];
+    for (index, backend) in backends().into_iter().enumerate() {
+        let f = fixture_env(backend, Some(yaml), &env).await;
+        let declarations = if index == 0 {
+            let (first, first_logs) = capture_warnings(|| {
+                mydia_plugins::runtime_config::load_declared(&f.config.current()).unwrap()
+            });
+            let (second, second_logs) = capture_warnings(|| {
+                mydia_plugins::runtime_config::load_declared(&f.config.current()).unwrap()
+            });
+            assert!(
+                first_logs
+                    .iter()
+                    .any(|line| line.contains("PLUGIN_PLEX_<N>_URL")
+                        && line.contains("Legacy YAML Plex")),
+                "{first_logs:?}"
+            );
+            assert!(
+                second_logs
+                    .iter()
+                    .all(|line| !line.contains("PLUGIN_PLEX_<N>_URL")),
+                "{second_logs:?}"
+            );
+            assert_eq!(first.plugin_instances, second.plugin_instances);
+            second
+        } else {
+            mydia_plugins::runtime_config::load_declared(&f.config.current()).unwrap()
+        };
+        let decls = &declarations.plugin_instances;
+        assert_eq!(decls.len(), 5, "{decls:?}");
+        let explicit = decls.iter().find(|d| d.name == "Explicit Plex").unwrap();
+        assert_eq!(explicit.plugin, "plex");
+        assert_eq!(explicit.legacy_source, None);
+        let legacy_yaml = decls
+            .iter()
+            .find(|d| {
+                d.name == "Legacy YAML Plex"
+                    && d.settings.get("url") == Some(&json!("http://10.0.0.4:32400"))
+            })
+            .unwrap();
+        assert_eq!(legacy_yaml.plugin, "plex");
+        assert_eq!(legacy_yaml.legacy_source.as_deref(), Some("media_servers"));
+        assert!(legacy_yaml.enabled);
+        assert_eq!(
+            legacy_yaml.settings.get("token"),
+            Some(&json!("yaml-token"))
+        );
+        let duplicate = decls
+            .iter()
+            .find(|d| {
+                d.name == "Legacy YAML Plex"
+                    && d.settings.get("url") == Some(&json!("http://10.0.0.9:32400"))
+            })
+            .unwrap();
+        assert_eq!(duplicate.legacy_source.as_deref(), Some("media_servers"));
+        let disabled = decls
+            .iter()
+            .find(|d| d.name == "Legacy Disabled Plex")
+            .unwrap();
+        assert!(!disabled.enabled);
+        assert_eq!(
+            disabled.settings.get("url"),
+            Some(&json!("http://10.0.0.5:32400"))
+        );
+        assert_eq!(disabled.settings.get("token"), None);
+        let env_plex = decls.iter().find(|d| d.name == "Legacy Env Plex").unwrap();
+        assert!(!env_plex.enabled);
+        assert_eq!(env_plex.legacy_source.as_deref(), Some("media_servers"));
+        assert_eq!(
+            env_plex.settings.get("url"),
+            Some(&json!("http://10.0.0.8:32400"))
+        );
+        assert_eq!(env_plex.settings.get("token"), Some(&json!("env-token")));
+        assert!(
+            decls
+                .iter()
+                .all(|d| d.name != "Jellyfin YAML" && d.name != "Env Jellyfin")
+        );
+
+        // Non-plex declarations remain media servers and are not translated.
+        let media_servers = mydia_media_servers::settings::runtime_servers(&f.config.current());
+        let media_names: Vec<&str> = media_servers.iter().map(|s| s.name.as_str()).collect();
+        assert!(media_names.contains(&"Jellyfin YAML"), "{media_names:?}");
+        assert!(media_names.contains(&"Env Jellyfin"), "{media_names:?}");
+        assert!(media_names.iter().all(|name| !name.contains("Plex")));
+        assert!(media_servers.iter().all(|s| s.server_type == "jellyfin"));
+
+        // Only translated entries are legacy declarations.
+        let legacy = f.service.legacy_declarations();
+        assert_eq!(legacy.len(), 4);
+        assert!(
+            legacy
+                .iter()
+                .all(|d| d.plugin == "plex" && d.legacy_source.as_deref() == Some("media_servers"))
+        );
+        assert!(legacy.iter().all(|d| d.name != "Explicit Plex"));
+
+        // Translated declarations sync like declared instances, deduping the
+        // repeated (plex, name) declaration with the first one winning.
+        f.service.sync_declarations().await.unwrap();
+        let rows = instances::list(f.db_conn(), "plex").await.unwrap();
+        let names: HashSet<&str> = rows.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(
+            names,
+            HashSet::from([
+                "Explicit Plex",
+                "Legacy YAML Plex",
+                "Legacy Disabled Plex",
+                "Legacy Env Plex",
+            ])
+        );
+        let yaml_row = rows.iter().find(|i| i.name == "Legacy YAML Plex").unwrap();
+        assert_eq!(yaml_row.runtime_key.as_deref(), Some("Legacy YAML Plex"));
+        assert!(yaml_row.enabled);
+        assert_eq!(
+            yaml_row.settings.get("url"),
+            Some(&json!("http://10.0.0.4:32400")),
+            "the first declaration wins over the duplicate env entry"
+        );
+        assert_eq!(yaml_row.settings.get("token"), None);
+        assert_eq!(
+            yaml_row.approved_endpoints,
+            vec![mydia_plugins::net_gate::Endpoint {
+                scheme: "http".into(),
+                host: "10.0.0.4".into(),
+                port: 32400,
+            }]
+        );
+        let credential =
+            mydia_plugins::account_links::credential(f.db_conn(), yaml_row.id, "owner")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(credential.access_token.as_deref(), Some("yaml-token"));
+        let disabled_row = rows
+            .iter()
+            .find(|i| i.name == "Legacy Disabled Plex")
+            .unwrap();
+        assert!(!disabled_row.enabled);
+        let env_row = rows.iter().find(|i| i.name == "Legacy Env Plex").unwrap();
+        assert_eq!(env_row.runtime_key.as_deref(), Some("Legacy Env Plex"));
+        assert!(!env_row.enabled);
+        let env_credential =
+            mydia_plugins::account_links::credential(f.db_conn(), env_row.id, "owner")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(env_credential.access_token.as_deref(), Some("env-token"));
+        let explicit_row = rows.iter().find(|i| i.name == "Explicit Plex").unwrap();
+        assert_eq!(explicit_row.runtime_key.as_deref(), Some("Explicit Plex"));
+        let ids_before: HashSet<Uuid> = rows.iter().map(|i| i.id).collect();
+
+        // Repeating the sync does not duplicate rows or change their ids.
+        f.service.sync_declarations().await.unwrap();
+        let again = instances::list(f.db_conn(), "plex").await.unwrap();
+        assert_eq!(again.len(), 4);
+        let ids_after: HashSet<Uuid> = again.iter().map(|i| i.id).collect();
+        assert_eq!(ids_before, ids_after);
+    }
+}

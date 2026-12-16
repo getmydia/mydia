@@ -38,7 +38,7 @@ evidence = [
     "mydia-media-servers::config_links::config_crud_validation_and_runtime_merge",
     "mydia-media-servers::config_links::yaml_media_servers_are_loaded_after_schema_casts",
 ]
-notes = "SIMPLIFIED: only `jellyfin` is accepted; an invalid declared type is skipped with a warning instead of refusing boot."
+notes = "SIMPLIFIED: only `jellyfin` is accepted; an invalid declared type is skipped with a warning instead of refusing boot. Deprecated `plex` entries are translated into Plex plugin instances by the plugins slice (config:plugin_instances.legacy_source) and excluded here without a warning."
 
 [[entry]]
 id = "config:media_servers.url"

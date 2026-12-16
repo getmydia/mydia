@@ -3710,6 +3710,7 @@ dependencies = [
  "mydia-http",
  "mydia-jobs",
  "mydia-library",
+ "mydia-media-servers",
  "mydia-metadata",
  "mydia-net",
  "mydia-requests",
