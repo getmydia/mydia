@@ -100,6 +100,20 @@ mod tests {
                 "general",
             ),
             (
+                "oban.poll_interval",
+                &["OBAN_POLL_INTERVAL"],
+                "int",
+                Some("1000"),
+                "oban",
+            ),
+            (
+                "oban.max_age_days",
+                &["OBAN_MAX_AGE_DAYS"],
+                "int",
+                Some("7"),
+                "oban",
+            ),
+            (
                 "auth.local_enabled",
                 &["LOCAL_AUTH_ENABLED"],
                 "bool",

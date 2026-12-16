@@ -26,6 +26,9 @@ pub use features::features;
 /// Capacity of each event-bus channel.
 const EVENT_BUS_CAPACITY: usize = 1024;
 
+/// How long shutdown waits for running jobs (Oban's `shutdown_grace_period`).
+pub const JOBS_SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
+
 /// Shortest accepted `server.guardian_secret_key`, after trimming.
 const MIN_GUARDIAN_SECRET_LEN: usize = 32;
 
@@ -90,12 +93,14 @@ where
         .layer(mydia_streaming::player_switch::layer())
 }
 
-/// Every setting definition: the kernel's (`mydia_http::kernel_settings`),
-/// then each feature's, in registration order.
+/// Every setting definition: the kernel's (`mydia_http::kernel_settings`,
+/// then the jobs kernel's `oban.*`), then each feature's, in registration
+/// order.
 pub fn settings_registry(features: &[Arc<dyn Feature>]) -> Result<SettingsRegistry, ConfigError> {
     SettingsRegistry::new(
         mydia_http::kernel_settings()
             .into_iter()
+            .chain(mydia_jobs::settings())
             .chain(features.iter().flat_map(|f| f.settings()))
             .collect(),
     )
@@ -112,8 +117,10 @@ pub async fn run(
 /// Boots the server with `features`: bootstrap config (refusing a missing or
 /// short guardian secret), database and migrations, full config, settings
 /// registry, each feature's `provide`, state, each feature's `start` and
-/// `after_start`, router, bind. Serves until `shutdown` resolves, then runs
-/// each feature's `stop` (in reverse order) before the handle completes.
+/// `after_start`, the job engine (every feature's `workers` and `cron`; boot
+/// reset, then the queues), router, bind. Serves until `shutdown` resolves,
+/// then stops the job engine ([`JOBS_SHUTDOWN_GRACE`]) and runs each
+/// feature's `stop` (in reverse order) before the handle completes.
 pub async fn run_with(
     opts: LoadOptions,
     features: Vec<Arc<dyn Feature>>,
@@ -145,6 +152,15 @@ pub async fn run_with(
             feature: "graphql",
             message,
         })?;
+    // The job engine started below shares this handle, so inserts through
+    // it wake the queues.
+    let jobs = mydia_jobs::Jobs::new(ctx.db.clone(), ctx.clock.clone());
+    services
+        .insert(Arc::new(jobs.clone()))
+        .map_err(|message| BootError::Feature {
+            feature: "jobs",
+            message,
+        })?;
     for feature in &features {
         feature
             .provide(&ctx, &mut services)
@@ -168,6 +184,7 @@ pub async fn run_with(
     for feature in &features {
         feature.after_start(&state).await;
     }
+    let engine = start_jobs(jobs, &state, &features).await?;
     let router = app(state.clone(), &features);
 
     let target = format!("{}:{}", bootstrap.server.host, bootstrap.server.port);
@@ -196,12 +213,35 @@ pub async fn run_with(
         )
         .with_graceful_shutdown(shutdown)
         .await;
+        engine.shutdown(JOBS_SHUTDOWN_GRACE).await;
         for feature in features.iter().rev() {
             feature.stop(&state).await;
         }
         served
     });
     Ok(BoundServer { addr, handle })
+}
+
+/// Builds the job engine from every feature's workers and cron entries
+/// and starts it (boot reset of stale `executing` rows, then the queues).
+async fn start_jobs(
+    jobs: mydia_jobs::Jobs,
+    state: &AppState,
+    features: &[Arc<dyn Feature>],
+) -> Result<mydia_jobs::Engine, BootError> {
+    let fail = |err: mydia_jobs::JobsError| BootError::Feature {
+        feature: "jobs",
+        message: err.to_string(),
+    };
+    let engine = mydia_jobs::Engine::builder(jobs)
+        .config(mydia_jobs::JobsConfig::from_config(&state.config.current()))
+        .events(state.events.clone())
+        .workers(features.iter().flat_map(|f| f.workers(state)))
+        .cron(features.iter().flat_map(|f| f.cron()))
+        .build()
+        .map_err(fail)?;
+    engine.start().await.map_err(fail)?;
+    Ok(engine)
 }
 
 /// Elixir refuses to start in production without a guardian secret of at

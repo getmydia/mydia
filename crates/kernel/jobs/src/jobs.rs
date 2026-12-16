@@ -1,0 +1,225 @@
+//! [`Jobs`]: inserting and cancelling jobs, usable from anywhere.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use chrono::{DateTime, Utc};
+use mydia_core::clock::Clock;
+use mydia_db::{Db, DbError, dialect};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbErr};
+use tokio::sync::Notify;
+use tokio::task::AbortHandle;
+
+use crate::{Job, JobsError, NewJob, sql};
+
+/// The result of [`Jobs::insert`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Inserted {
+    /// The new row, or on a conflict the existing row it duplicates.
+    pub job: Job,
+    /// `true` when a unique check found a matching job and nothing was
+    /// inserted (Oban's `conflict?`).
+    pub conflict: bool,
+}
+
+/// State shared by a [`Jobs`] handle and the engine running its queues.
+#[derive(Default)]
+pub(crate) struct Shared {
+    wake: Mutex<HashMap<String, Arc<Notify>>>,
+    running: Mutex<HashMap<i64, AbortHandle>>,
+}
+
+impl Shared {
+    pub(crate) fn notifier(&self, queue: &str) -> Arc<Notify> {
+        let mut wake = self.wake.lock().unwrap_or_else(PoisonError::into_inner);
+        wake.entry(queue.to_owned()).or_default().clone()
+    }
+
+    pub(crate) fn wake(&self, queue: &str) {
+        self.notifier(queue).notify_one();
+    }
+
+    pub(crate) fn track(&self, id: i64, handle: AbortHandle) {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(id, handle);
+    }
+
+    pub(crate) fn untrack(&self, id: i64) {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+    }
+
+    fn abort(&self, id: i64) {
+        if let Some(handle) = self
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id)
+        {
+            handle.abort();
+        }
+    }
+}
+
+/// Inserts, cancels and reads jobs. Cheap to clone.
+///
+/// The server provides one in `Services` (`state.services.get::<Jobs>()`),
+/// wired to the running engine so an insert wakes its queue at once. A slice
+/// may also build its own with [`Jobs::new`] (in `Feature::provide`, from
+/// `ProvideCtx`'s `db` and `clock`); its inserts are then picked up at the
+/// next poll (`oban.poll_interval`, 1 s by default).
+#[derive(Clone)]
+pub struct Jobs {
+    db: Db,
+    clock: Arc<dyn Clock>,
+    pub(crate) shared: Arc<Shared>,
+}
+
+impl std::fmt::Debug for Jobs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Jobs").finish_non_exhaustive()
+    }
+}
+
+impl Jobs {
+    pub fn new(db: Db, clock: Arc<dyn Clock>) -> Self {
+        Jobs {
+            db,
+            clock,
+            shared: Arc::default(),
+        }
+    }
+
+    pub fn db(&self) -> &Db {
+        &self.db
+    }
+
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
+    pub(crate) fn now(&self) -> DateTime<Utc> {
+        self.clock.now()
+    }
+
+    /// Inserts `job` in its own write transaction (Oban's `insert/1`).
+    ///
+    /// With unique options, an existing matching job is returned instead
+    /// with `conflict: true`. The check and the insert are serialized per
+    /// unique key: SQLite's `BEGIN IMMEDIATE` writer lock, a transaction
+    /// advisory lock on Postgres, so two concurrent inserts never both
+    /// succeed.
+    pub async fn insert(&self, job: NewJob) -> Result<Inserted, JobsError> {
+        let now = self.now();
+        let inserted = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move { insert_with(txn, &job, now).await.map_err(DbError::from) })
+            })
+            .await?;
+        self.shared.wake(&inserted.job.queue);
+        Ok(inserted)
+    }
+
+    /// Inserts `job` inside the caller's transaction, so it commits or
+    /// rolls back with the caller's own writes (Elixir's `Oban.insert` inside
+    /// `Repo.transaction`). `txn` must come from [`Db::write_txn`], whose
+    /// `BEGIN IMMEDIATE` the SQLite unique check relies on. Callers that roll
+    /// back on a conflict (`removal.ex`, `library_move/enqueue.ex`) return an
+    /// error from their closure when `conflict` is `true`.
+    pub async fn insert_in(
+        &self,
+        txn: &DatabaseTransaction,
+        job: NewJob,
+    ) -> Result<Inserted, JobsError> {
+        let inserted = insert_with(txn, &job, self.now()).await?;
+        // Waking before the commit is harmless: the queue finds nothing yet
+        // and the next poll picks the job up.
+        self.shared.wake(&inserted.job.queue);
+        Ok(inserted)
+    }
+
+    /// Inserts every job in one statement, **ignoring unique options**
+    /// (Oban's `insert_all/1`, which `segment_detection_scheduler.ex`
+    /// relies on). Returns the new rows in order.
+    pub async fn insert_all(&self, jobs: Vec<NewJob>) -> Result<Vec<Job>, JobsError> {
+        let now = self.now();
+        let rows = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    sql::insert_rows(txn, &jobs, now)
+                        .await
+                        .map_err(DbError::from)
+                })
+            })
+            .await?;
+        self.wake_all(&rows);
+        Ok(rows)
+    }
+
+    /// [`Jobs::insert_all`] inside the caller's transaction.
+    pub async fn insert_all_in(
+        &self,
+        txn: &DatabaseTransaction,
+        jobs: Vec<NewJob>,
+    ) -> Result<Vec<Job>, JobsError> {
+        let rows = sql::insert_rows(txn, &jobs, self.now()).await?;
+        self.wake_all(&rows);
+        Ok(rows)
+    }
+
+    fn wake_all(&self, rows: &[Job]) {
+        let mut queues: Vec<&str> = rows.iter().map(|j| j.queue.as_str()).collect();
+        queues.sort_unstable();
+        queues.dedup();
+        for queue in queues {
+            self.shared.wake(queue);
+        }
+    }
+
+    /// Cancels the job unless it is already `completed`, `discarded` or
+    /// `cancelled` (Oban's `cancel_job/1`, used by `/admin/jobs`). A job
+    /// running in this process is stopped. Returns whether it was cancelled.
+    pub async fn cancel(&self, id: i64) -> Result<bool, JobsError> {
+        let cancelled = sql::cancel(self.db.conn(), id, self.now()).await?;
+        if cancelled {
+            self.shared.abort(id);
+        }
+        Ok(cancelled)
+    }
+
+    /// One job by id.
+    pub async fn get(&self, id: i64) -> Result<Option<Job>, JobsError> {
+        Ok(sql::get(self.db.conn(), id).await?)
+    }
+}
+
+/// The unique check and insert, on a connection inside a transaction.
+async fn insert_with<C: ConnectionTrait>(
+    conn: &C,
+    job: &NewJob,
+    now: DateTime<Utc>,
+) -> Result<Inserted, DbErr> {
+    if let Some(unique) = &job.unique {
+        dialect::advisory_xact_lock(conn, sql::unique_key(job, unique)).await?;
+        if let Some(existing) = sql::find_unique(conn, job, unique, now).await? {
+            return Ok(Inserted {
+                job: existing,
+                conflict: true,
+            });
+        }
+    }
+    let row = sql::insert_rows(conn, std::slice::from_ref(job), now)
+        .await?
+        .pop()
+        .ok_or_else(|| DbErr::RecordNotInserted)?;
+    Ok(Inserted {
+        job: row,
+        conflict: false,
+    })
+}

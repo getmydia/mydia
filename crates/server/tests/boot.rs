@@ -287,3 +287,78 @@ async fn boot_refuses_short_guardian_secret() {
         }
     }
 }
+
+const JOB_WORKER: mydia_jobs::WorkerDef = mydia_jobs::WorkerDef::new("Mydia.Jobs.BootProbe");
+
+/// Registers a worker that reports each job it runs, and enqueues one job
+/// through the `Jobs` service in `after_start`.
+struct JobsProbe(tokio::sync::mpsc::UnboundedSender<i64>);
+
+struct ProbeWorker(tokio::sync::mpsc::UnboundedSender<i64>);
+
+#[mydia_jobs::async_trait]
+impl mydia_jobs::Worker for ProbeWorker {
+    fn def(&self) -> &mydia_jobs::WorkerDef {
+        &JOB_WORKER
+    }
+
+    async fn perform(&self, job: &mydia_jobs::Job) -> mydia_jobs::Outcome {
+        let _ = self.0.send(job.id);
+        mydia_jobs::Outcome::Ok
+    }
+}
+
+impl Feature for JobsProbe {
+    fn name(&self) -> &'static str {
+        "jobs_probe"
+    }
+
+    fn workers(&self, _state: &AppState) -> Vec<Arc<dyn mydia_jobs::Worker>> {
+        vec![Arc::new(ProbeWorker(self.0.clone()))]
+    }
+
+    fn cron(&self) -> Vec<mydia_jobs::CronEntry> {
+        vec![mydia_jobs::CronEntry::new("* * * * *", JOB_WORKER)]
+    }
+
+    fn after_start(&self, state: &AppState) -> mydia_http::BoxedFuture {
+        let jobs = state.services.get::<mydia_jobs::Jobs>().unwrap();
+        Box::pin(async move {
+            jobs.insert(JOB_WORKER.new_job(serde_json::json!({"probe": 1})))
+                .await
+                .unwrap();
+        })
+    }
+}
+
+#[tokio::test]
+async fn boot_starts_the_job_engine_with_feature_workers() {
+    for backend in backends() {
+        let db = TestDb::empty(backend).await;
+        let (tx, mut ran) = tokio::sync::mpsc::unbounded_channel();
+        let (stop, rx) = tokio::sync::oneshot::channel::<()>();
+        let features: Vec<Arc<dyn Feature>> = vec![Arc::new(JobsProbe(tx))];
+        let server = run_with(options(&db), features, async move {
+            let _ = rx.await;
+        })
+        .await
+        .unwrap();
+        let id = tokio::time::timeout(std::time::Duration::from_secs(10), ran.recv())
+            .await
+            .unwrap_or_else(|_| panic!("{backend:?}: the job never ran"))
+            .unwrap();
+        let _ = stop.send(());
+        server.handle.await.unwrap().unwrap();
+        let conn = db.db().conn();
+        let row = conn
+            .query_one_raw(Statement::from_string(
+                conn.get_database_backend(),
+                format!("SELECT CAST(state AS TEXT) FROM oban_jobs WHERE id = {id}"),
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let state: String = row.try_get_by_index(0).unwrap();
+        assert_eq!(state, "completed", "{backend:?}");
+    }
+}

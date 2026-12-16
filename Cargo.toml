@@ -26,6 +26,7 @@ members = [
     "crates/kernel/events",
     "crates/kernel/graphql",
     "crates/kernel/http",
+    "crates/kernel/jobs",
     "crates/kernel/media",
     "crates/kernel/net",
     "crates/server",

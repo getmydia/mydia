@@ -9,6 +9,7 @@
 //! | [`JsonMap`]      | `map`               | compact JSON text             | `jsonb`        |
 //! | [`DbDate`]       | `date`              | `2026-08-18`                  | `date`         |
 //! | [`TextArray`]    | `{:array, :string}` | JSON array text `["a","b"]`   | `text[]`/`varchar[]` |
+//! | [`JsonArray`]    | `{:array, :map}`    | JSON array text `[{..}]`      | `jsonb[]`      |
 //! | [`DbFloat`]      | `float`             | REAL, or INTEGER (see below)  | `double precision` |
 //!
 //! Booleans need no codec: SeaORM's `bool` is INTEGER 0/1 on SQLite already.
@@ -76,6 +77,9 @@
 //! - built with [`TextArray::new`]: JSON (SQLite). Entities with array columns
 //!   re-encode set values in `ActiveModelBehavior::before_save` with
 //!   [`encode_for_backend`], which covers `insert`, `update` and `save`.
+//!
+//! [`JsonArray`] works the same way (`jsonb[]`, type name `_jsonb`, an
+//! array literal of JSON texts).
 //!
 //! Writes that bypass `before_save` (`Entity::insert`, `insert_many`,
 //! `update_many`) and filters on an array column bind JSON, which Postgres
@@ -224,6 +228,55 @@ impl ArrayColumn for Option<TextArray> {
         if let Some(v) = self {
             v.encode_for(backend);
         }
+    }
+}
+
+/// Ecto `{:array, :map}` (Oban's `errors`): a JSON array on SQLite,
+/// `jsonb[]` on Postgres. Like [`TextArray`] it carries the encoding it binds
+/// with: read from a row, the row's backend; built with [`JsonArray::new`],
+/// JSON (SQLite) until [`JsonArray::for_backend`].
+#[derive(Clone, Debug, Default)]
+pub struct JsonArray {
+    items: Vec<serde_json::Value>,
+    postgres: bool,
+}
+
+impl JsonArray {
+    /// An array that binds as JSON until [`JsonArray::for_backend`].
+    pub fn new(items: Vec<serde_json::Value>) -> Self {
+        JsonArray {
+            items,
+            postgres: false,
+        }
+    }
+
+    /// The elements.
+    pub fn items(&self) -> &[serde_json::Value] {
+        &self.items
+    }
+
+    /// The elements, by value.
+    pub fn into_items(self) -> Vec<serde_json::Value> {
+        self.items
+    }
+
+    /// The same elements, bound in `backend`'s encoding.
+    #[must_use]
+    pub fn for_backend(mut self, backend: DbBackend) -> Self {
+        self.postgres = backend == DbBackend::Postgres;
+        self
+    }
+}
+
+impl PartialEq for JsonArray {
+    fn eq(&self, other: &Self) -> bool {
+        self.items == other.items
+    }
+}
+
+impl ArrayColumn for JsonArray {
+    fn encode_for(&mut self, backend: DbBackend) {
+        self.postgres = backend == DbBackend::Postgres;
     }
 }
 
@@ -408,6 +461,49 @@ impl TextCodec for TextArray {
     }
 }
 
+impl TextCodec for JsonArray {
+    const PG_TYPE: &'static str = "_jsonb";
+    fn column_type() -> ColumnType {
+        ColumnType::Array(std::sync::Arc::new(ColumnType::JsonBinary))
+    }
+    fn encode(&self) -> String {
+        if self.postgres {
+            let texts: Vec<String> = self.items.iter().map(ToString::to_string).collect();
+            pg_array_literal(&texts)
+        } else {
+            serde_json::Value::from(self.items.clone()).to_string()
+        }
+    }
+    fn decode(text: &str) -> Option<Self> {
+        if let Ok(items) = serde_json::from_str::<Vec<serde_json::Value>>(text) {
+            return Some(JsonArray::new(items));
+        }
+        let items = parse_pg_array_literal(text)?
+            .iter()
+            .map(|t| serde_json::from_str(t).ok())
+            .collect::<Option<Vec<_>>>()?;
+        Some(JsonArray {
+            items,
+            postgres: true,
+        })
+    }
+    fn get_pg<I: ColIdx>(res: &QueryResult, idx: I) -> Result<Self, TryGetError> {
+        let Some(row) = res.try_as_pg_row() else {
+            return Err(TryGetError::DbErr(DbErr::Type("not a Postgres row".into())));
+        };
+        match row.try_get::<Option<Vec<serde_json::Value>>, _>(idx.as_sqlx_postgres_index()) {
+            Ok(Some(items)) => Ok(JsonArray {
+                items,
+                postgres: true,
+            }),
+            Ok(None) => Err(TryGetError::Null(format!("{idx:?}"))),
+            Err(err) => Err(TryGetError::DbErr(DbErr::Type(format!(
+                "column {idx:?}: cannot decode as JsonArray: {err}"
+            )))),
+        }
+    }
+}
+
 /// `{"a","b \"c\""}`: every element quoted, `\` and `"` backslash-escaped.
 fn pg_array_literal(items: &[String]) -> String {
     let quoted: Vec<String> = items
@@ -549,6 +645,7 @@ impl_codec!(
     JsonMap,
     DbDate,
     TextArray,
+    JsonArray,
 );
 
 /// Ecto `:float` on a column SQLite declares `NUMERIC`. See the module docs.

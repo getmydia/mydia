@@ -29,6 +29,7 @@ mydia-graphql = { path = "../kernel/graphql" }
 mydia-http = { path = "../kernel/http" }
 mydia-import-lists = { path = "../features/import_lists" }
 mydia-indexers = { path = "../features/indexers" }
+mydia-jobs = { path = "../kernel/jobs" }
 mydia-library = { path = "../features/library" }
 mydia-library-api = { path = "../features/library_api" }
 mydia-media-servers = { path = "../features/media_servers" }
