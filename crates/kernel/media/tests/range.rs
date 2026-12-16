@@ -2,7 +2,7 @@
 
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use http_body_util::BodyExt;
-use mydia_media::range::{RangeSpec, parse, respond};
+use mydia_media::range::{READ_CHUNK, RangeSpec, parse, respond};
 
 #[test]
 fn range_edge_cases_match_elixir() {
@@ -135,4 +135,21 @@ async fn respond_missing_file_is_404() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let body: serde_json::Value = serde_json::from_slice(&body_of(response).await).unwrap();
     assert_eq!(body, serde_json::json!({"error": "File not found"}));
+}
+
+#[tokio::test]
+async fn respond_streams_in_64_kib_chunks() {
+    let (_dir, path, bytes) = file(200 * 1024);
+    let res = respond(&path, &Method::GET, &HeaderMap::new(), HeaderMap::new()).await;
+    let mut body = res.into_body();
+    let mut sizes = Vec::new();
+    let mut got = Vec::new();
+    while let Some(frame) = body.frame().await {
+        let data = frame.unwrap().into_data().unwrap();
+        sizes.push(data.len());
+        got.extend_from_slice(&data);
+    }
+    assert_eq!(got, bytes);
+    assert_eq!(READ_CHUNK, 64 * 1024);
+    assert_eq!(sizes[0], READ_CHUNK, "{sizes:?}");
 }

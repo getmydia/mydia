@@ -21,6 +21,10 @@ pub enum RangeSpec {
     Unsatisfiable,
 }
 
+/// How much of the file each body chunk carries (`ReaderStream`'s 4 KiB
+/// default means a syscall and a frame per 4 KiB of video).
+pub const READ_CHUNK: usize = 64 * 1024;
+
 /// Parses a `Range` header against a file of `size` bytes. Only a single
 /// range is supported: `bytes=a-b` (`b` clamped to EOF), `bytes=a-` and
 /// `bytes=-N` (the last N bytes, the whole file when N exceeds it). Anything
@@ -137,7 +141,7 @@ pub async fn respond(
         if start > 0 && file.seek(SeekFrom::Start(start)).await.is_err() {
             return json_error(StatusCode::INTERNAL_SERVER_ERROR, "File could not be read");
         }
-        Body::from_stream(ReaderStream::new(file.take(len)))
+        Body::from_stream(ReaderStream::with_capacity(file.take(len), READ_CHUNK))
     };
 
     let mut response = Response::new(body);
