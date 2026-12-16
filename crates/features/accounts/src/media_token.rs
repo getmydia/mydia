@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::Accounts;
 use crate::authn::AccountsAuthenticator;
 use crate::crypto::jwt::{ACCESS, ACCESS_TTL, Issuer, JwtError};
+use crate::hooks::DeviceStatus;
 
 /// The `typ` of a media token.
 pub const MEDIA_ACCESS: &str = "media_access";
@@ -83,8 +84,9 @@ impl Accounts {
 impl AccountsAuthenticator {
     /// `MediaAuth.authenticate_with_media_token/3`, in Elixir's order:
     /// remote access must be on (before the token is read), then the token
-    /// must verify, then its device must be active, then its user must
-    /// exist, then it must carry `permission`. A valid request touches the
+    /// must verify, then the user's device must exist (401 `Invalid
+    /// device`, also when the user is gone) and not be revoked (403), then
+    /// it must carry `permission`. A valid request touches the
     /// device.
     pub(crate) async fn verify_media_token(
         &self,
@@ -108,14 +110,17 @@ impl AccountsAuthenticator {
             .as_deref()
             .and_then(|id| Uuid::parse_str(id).ok())
             .ok_or(MediaAuthFailure::Invalid)?;
-        match devices.device_active(device_id).await {
-            Ok(true) => {}
-            Ok(false) => return Err(MediaAuthFailure::DeviceRevoked),
+        match devices.device_status(device_id, user_id).await {
+            Ok(DeviceStatus::Active) => {}
+            Ok(DeviceStatus::Revoked) => return Err(MediaAuthFailure::DeviceRevoked),
+            Ok(DeviceStatus::NotFound) => return Err(MediaAuthFailure::InvalidDevice),
             Err(error) => {
                 tracing::error!(%error, "could not check a media token's device");
                 return Err(MediaAuthFailure::Internal);
             }
         }
+        // A device's user cannot be missing (`remote_devices.user_id` is
+        // `ON DELETE CASCADE`); if it is, the device is as good as gone.
         let principal = self
             .principal(user_id, AuthMethod::MediaToken)
             .await
@@ -123,7 +128,7 @@ impl AccountsAuthenticator {
                 tracing::error!(%error, "could not load a media token's user");
                 MediaAuthFailure::Internal
             })?
-            .ok_or(MediaAuthFailure::Invalid)?;
+            .ok_or(MediaAuthFailure::InvalidDevice)?;
         let granted = claims
             .permissions
             .iter()

@@ -19,7 +19,7 @@ use base64::Engine as _;
 use chrono::{DateTime, TimeDelta, Utc};
 use mydia_accounts::crypto::jwt::{Issuer, JwtError};
 use mydia_accounts::entities::users;
-use mydia_accounts::hooks::DeviceDirectory;
+use mydia_accounts::hooks::{DeviceDirectory, DeviceStatus};
 use mydia_accounts::media_token::{ALL_PERMISSIONS, MEDIA_ACCESS};
 use mydia_accounts::{Accounts, AccountsFeature};
 use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
@@ -67,12 +67,12 @@ fn payload(token: &str) -> Map<String, Value> {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-/// The `remote_devices` the tests know: active or revoked.
+/// The `remote_devices` the tests know: owner and whether active.
 #[derive(Default)]
 struct FakeDevices {
     enabled: AtomicBool,
     broken: AtomicBool,
-    active: Mutex<HashMap<Uuid, bool>>,
+    active: Mutex<HashMap<Uuid, (Uuid, bool)>>,
     touched: Mutex<Vec<Uuid>>,
 }
 
@@ -80,7 +80,11 @@ impl FakeDevices {
     fn with(device: Uuid, active: bool) -> Self {
         let devices = Self::default();
         devices.enabled.store(true, Ordering::SeqCst);
-        devices.active.lock().unwrap().insert(device, active);
+        devices
+            .active
+            .lock()
+            .unwrap()
+            .insert(device, (fx_uuid("user_id"), active));
         devices
     }
 
@@ -110,8 +114,18 @@ impl DeviceDirectory for FakeDevices {
             .lock()
             .unwrap()
             .get(&device_id)
-            .copied()
-            .unwrap_or(false))
+            .is_some_and(|(_, active)| *active))
+    }
+
+    async fn device_status(&self, device_id: Uuid, user_id: Uuid) -> Result<DeviceStatus, String> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err("database is down".to_owned());
+        }
+        Ok(match self.active.lock().unwrap().get(&device_id) {
+            Some((owner, true)) if *owner == user_id => DeviceStatus::Active,
+            Some((owner, false)) if *owner == user_id => DeviceStatus::Revoked,
+            _ => DeviceStatus::NotFound,
+        })
     }
 
     async fn verify_device_token(&self, _token: &str) -> Result<Option<(Uuid, Uuid)>, String> {
@@ -429,7 +443,7 @@ async fn media_token_refusals_match_media_auth() {
         let user = app.insert_fixture_user().await;
         let stream = MediaPermission::Stream;
 
-        // Revoked, then deleted (unknown) device.
+        // Revoked: 403. Deleted (unknown) device: 401 `Invalid device`.
         assert_eq!(
             app.media(&fx("media_token"), stream).await,
             Err(MediaAuthFailure::DeviceRevoked)
@@ -439,17 +453,38 @@ async fn media_token_refusals_match_media_auth() {
             .issue_media_token(Uuid::new_v4(), user, &ALL_PERMISSIONS);
         assert_eq!(
             app.media(&other, stream).await,
-            Err(MediaAuthFailure::DeviceRevoked)
+            Err(MediaAuthFailure::InvalidDevice)
         );
 
-        // An active device whose user is gone.
-        app.devices().active.lock().unwrap().insert(device, true);
+        // A deleted user takes its devices with it (ON DELETE CASCADE), so
+        // its token names no device of that user: `Invalid device` too.
+        app.devices()
+            .active
+            .lock()
+            .unwrap()
+            .insert(device, (user, true));
         let (orphan, _) =
             app.accounts()
                 .issue_media_token(device, Uuid::new_v4(), &ALL_PERMISSIONS);
         assert_eq!(
             app.media(&orphan, stream).await,
-            Err(MediaAuthFailure::Invalid)
+            Err(MediaAuthFailure::InvalidDevice)
+        );
+        // Even if the directory still listed the device, a missing user is
+        // the same refusal.
+        let ghost_user = Uuid::new_v4();
+        let ghost_device = Uuid::new_v4();
+        app.devices()
+            .active
+            .lock()
+            .unwrap()
+            .insert(ghost_device, (ghost_user, true));
+        let (ghost, _) =
+            app.accounts()
+                .issue_media_token(ghost_device, ghost_user, &ALL_PERMISSIONS);
+        assert_eq!(
+            app.media(&ghost, stream).await,
+            Err(MediaAuthFailure::InvalidDevice)
         );
 
         assert_eq!(

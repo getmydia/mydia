@@ -6,6 +6,18 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
+/// A device as a media token sees it (`MediaToken.resource_from_claims/1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceStatus {
+    /// No device with that id belongs to that user (never paired, deleted,
+    /// or gone with its user).
+    NotFound,
+    /// The device exists but `revoked_at` is set.
+    Revoked,
+    /// The device exists and is not revoked.
+    Active,
+}
+
 /// The paired devices (`remote_devices`), implemented by `remote_access`.
 ///
 /// With no directory registered, sign-in issues access tokens without a
@@ -26,6 +38,10 @@ pub trait DeviceDirectory: Send + Sync {
 
     /// True when the device exists and is not revoked (`revoked_at IS NULL`).
     async fn device_active(&self, device_id: Uuid) -> Result<bool, String>;
+
+    /// The device `device_id` of `user_id` (Elixir matches both columns), as
+    /// a media token sees it.
+    async fn device_status(&self, device_id: Uuid, user_id: Uuid) -> Result<DeviceStatus, String>;
 
     /// The `(device, user)` of a non-revoked device whose device token this
     /// is, or `None`.

@@ -22,9 +22,11 @@ use crate::auth::{
 /// Why a media token was refused. The responses are `MediaAuth`'s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaAuthFailure {
-    /// Malformed, badly signed, not a media token, or its user is gone:
-    /// 401 `Invalid token`.
+    /// Malformed, badly signed or not a media token: 401 `Invalid token`.
     Invalid,
+    /// No such device for the token's user (deleted, or gone with its
+    /// user): 401 `Invalid device`.
+    InvalidDevice,
     /// Past `exp`: 401 `Token expired`.
     Expired,
     /// Remote access is off (or no device directory is registered), checked
@@ -32,7 +34,7 @@ pub enum MediaAuthFailure {
     RemoteAccessDisabled,
     /// The token lacks the route's permission: 403 `Insufficient permissions`.
     InsufficientPermissions,
-    /// The device is revoked or deleted: 403 `Device access revoked`.
+    /// The device is revoked: 403 `Device access revoked`.
     DeviceRevoked,
     /// The token could not be checked (a database error): a 500 in the
     /// kernel `ApiError` shape, as [`AuthFailure::Internal`].
@@ -44,6 +46,7 @@ impl IntoResponse for MediaAuthFailure {
         let (status, error, message) = match self {
             Self::Invalid => (StatusCode::UNAUTHORIZED, "Unauthorized", "Invalid token"),
             Self::Expired => (StatusCode::UNAUTHORIZED, "Unauthorized", "Token expired"),
+            Self::InvalidDevice => (StatusCode::UNAUTHORIZED, "Unauthorized", "Invalid device"),
             Self::RemoteAccessDisabled => (
                 StatusCode::FORBIDDEN,
                 "Forbidden",

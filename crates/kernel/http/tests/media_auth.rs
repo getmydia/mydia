@@ -90,6 +90,7 @@ impl Authenticator for Fake {
             ],
             "m-stream" => &[MediaPermission::Stream],
             "m-revoked" => return Err(MediaAuthFailure::DeviceRevoked),
+            "m-deleted" => return Err(MediaAuthFailure::InvalidDevice),
             "m-off" => return Err(MediaAuthFailure::RemoteAccessDisabled),
             "m-expired" => return Err(MediaAuthFailure::Expired),
             _ => return Err(MediaAuthFailure::Invalid),
@@ -290,6 +291,16 @@ async fn revoked_device_is_403() {
     assert_eq!(
         res.json(),
         json!({"error":"Forbidden","message":"Device access revoked"})
+    );
+}
+
+#[tokio::test]
+async fn deleted_device_is_401_invalid_device() {
+    let res = get_with("/api/v1/demo/stream?token=m-deleted", &[]).await;
+    assert_eq!(res.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        res.json(),
+        json!({"error":"Unauthorized","message":"Invalid device"})
     );
 }
 
