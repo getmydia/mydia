@@ -168,7 +168,7 @@ Behaviour follows the Elixir module named; these are the points most likely to b
 - **Crash reports**: written into ErrorTracker's tables the way `ErrorTracker.report/3` writes them: the fingerprint computed from the kind, reason and first stack frame by ErrorTracker's hashing, an upsert of `error_tracker_errors` following the pinned ErrorTracker version's rules for `status`, `muted` and `last_occurrence_at` and an `error_tracker_occurrences` insert with context, breadcrumbs and the stacktrace JSON. The router's own steps stay: rate limit, the reported error type as kind, and the module position as `nil`.
 - **Feedback**: insert, then email through lettre over SMTP with the `Notifier`'s subject and body, STARTTLS/TLS verified against system roots, 2 retries. A mail failure never fails the request.
 - **Update check**: weekly upsert per `install_id`, answer with the newest non-prerelease from the poller.
-- **Pairing**: v1 codes upper-cased; v2 lookup keys sealed with `RENDEZVOUS_MASTER_PEPPER` as `Pairing` does.
+- **Pairing**: v1 codes upper-cased; v2 lookup keys are derived by clients; the relay only validates them as `Pairing` does. `RENDEZVOUS_MASTER_PEPPER` is required in prod at boot but unused at the pin.
 
 ## 7. Dashboards
 
