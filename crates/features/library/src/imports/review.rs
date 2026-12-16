@@ -1,0 +1,1736 @@
+//! Import candidate review, filtering, grouping, editing, and bulk queueing
+//! (`Mydia.ImportCandidates`, `Review`, `Edits`, `AcceptQueue`, `Rematch`, `Deletion`,
+//! `LocalShows`, `SelectionScope`).
+
+use std::collections::{BTreeMap, HashSet};
+
+use chrono::{DateTime, Utc};
+use mydia_core::auth::Principal;
+use mydia_db::DbError;
+use mydia_db::types::{DbFloat, DbUuid, UtcSeconds};
+use mydia_jobs::{JobState, Jobs, JobsError, Unique, UniqueStates, WorkerDef};
+use sea_orm::sea_query::Expr;
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, Condition, EntityTrait as _, IntoActiveModel as _,
+    QueryFilter as _, QueryOrder as _, QuerySelect as _, Set,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use super::runs::{ImportCandidatesChanged, importable_type, require_editor};
+use crate::entities::{episodes, import_candidates, media_file_episodes, media_files, media_items};
+use crate::search::escape_like;
+use crate::{Library, LibraryError};
+
+/// Confidence threshold at or above which a candidate group is `ready`.
+pub const AUTO_ACCEPT_THRESHOLD: f64 = 0.85;
+const ID_CHUNK: usize = 500;
+const DEFAULT_LIMIT: u64 = 50;
+const MAX_LIMIT: u64 = 500;
+
+/// `use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 300,
+/// keys: [:library_path_id], states: [:available, :scheduled, :retryable]]`.
+pub const APPLY_IMPORT_CANDIDATES: WorkerDef = WorkerDef::new("Mydia.Jobs.ApplyImportCandidates")
+    .queue("default")
+    .max_attempts(3)
+    .unique(
+        Unique::new()
+            .period(300)
+            .keys(&["library_path_id"])
+            .states(UniqueStates::List(&[
+                JobState::Available,
+                JobState::Scheduled,
+                JobState::Retryable,
+            ])),
+    );
+
+/// `use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 300,
+/// keys: [:library_path_id], states: [:available, :scheduled, :retryable]]`.
+pub const DELETE_IMPORT_CANDIDATES: WorkerDef = WorkerDef::new("Mydia.Jobs.DeleteImportCandidates")
+    .queue("default")
+    .max_attempts(3)
+    .unique(
+        Unique::new()
+            .period(300)
+            .keys(&["library_path_id"])
+            .states(UniqueStates::List(&[
+                JobState::Available,
+                JobState::Scheduled,
+                JobState::Retryable,
+            ])),
+    );
+
+/// `use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 300,
+/// keys: [:library_path_id], states: [:available, :scheduled, :retryable]]`.
+pub const REMATCH_IMPORT_CANDIDATES: WorkerDef =
+    WorkerDef::new("Mydia.Jobs.RematchImportCandidates")
+        .queue("default")
+        .max_attempts(3)
+        .unique(
+            Unique::new()
+                .period(300)
+                .keys(&["library_path_id"])
+                .states(UniqueStates::List(&[
+                    JobState::Available,
+                    JobState::Scheduled,
+                    JobState::Retryable,
+                ])),
+        );
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = LibraryCandidateStatus)]
+pub enum CandidateStatus {
+    #[default]
+    Pending,
+    Queued,
+    Ignored,
+    All,
+}
+
+impl CandidateStatus {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "pending" => Some(Self::Pending),
+            "queued" => Some(Self::Queued),
+            "ignored" | "dismissed" => Some(Self::Ignored),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = LibraryReviewBand)]
+pub enum ReviewBand {
+    #[default]
+    All,
+    Ready,
+    NeedsAttention,
+    NoMatch,
+}
+
+impl ReviewBand {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "all" => Some(Self::All),
+            "ready" => Some(Self::Ready),
+            "needs_attention" => Some(Self::NeedsAttention),
+            "no_match" => Some(Self::NoMatch),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryBandCounts)]
+pub struct BandCounts {
+    pub ready: u64,
+    pub needs_attention: u64,
+    pub no_match: u64,
+    pub queued: u64,
+    pub ignored: u64,
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = LibraryImportCandidate)]
+pub struct ImportCandidateView {
+    pub id: Uuid,
+    pub library_path_id: Uuid,
+    pub relative_path: String,
+    pub anchor_key: String,
+    pub size: Option<i64>,
+    pub mtime: Option<DateTime<Utc>>,
+    pub parsed_info: Value,
+    pub season_number: Option<i32>,
+    pub episode_number: Option<i32>,
+    pub episodes: Vec<i32>,
+    pub provider_type: Option<String>,
+    pub provider_id: Option<String>,
+    pub tmdb_id: Option<i32>,
+    pub tvdb_id: Option<i32>,
+    pub title: Option<String>,
+    pub year: Option<i32>,
+    pub media_type: Option<String>,
+    pub confidence: Option<f64>,
+    pub attempts: i32,
+    pub last_error: Option<String>,
+    pub next_retry_at: Option<DateTime<Utc>>,
+    pub dismissed_at: Option<DateTime<Utc>>,
+    pub discovered_at: DateTime<Utc>,
+    pub queued_op: Option<String>,
+    pub queued_at: Option<DateTime<Utc>>,
+    pub queue_error: Option<String>,
+    pub returned_at: Option<DateTime<Utc>>,
+    pub inserted_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+impl From<import_candidates::Model> for ImportCandidateView {
+    fn from(m: import_candidates::Model) -> Self {
+        let parsed_info: Value = m
+            .parsed_info
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok())
+            .unwrap_or_else(|| json!({}));
+        let season_number = parsed_info
+            .get("season")
+            .and_then(Value::as_i64)
+            .and_then(|n| i32::try_from(n).ok());
+        let episodes: Vec<i32> = parsed_info
+            .get("episodes")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_i64().and_then(|n| i32::try_from(n).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let episode_number = episodes.first().copied();
+        let tmdb_id = (m.provider_type.as_deref() == Some("tmdb"))
+            .then(|| m.provider_id.as_deref().and_then(|s| s.parse::<i32>().ok()))
+            .flatten();
+        let tvdb_id = (m.provider_type.as_deref() == Some("tvdb"))
+            .then(|| m.provider_id.as_deref().and_then(|s| s.parse::<i32>().ok()))
+            .flatten();
+        Self {
+            id: m.id.0,
+            library_path_id: m.library_path_id.0,
+            relative_path: m.relative_path,
+            anchor_key: m.anchor_key,
+            size: m.size,
+            mtime: m.mtime.map(UtcSeconds::get),
+            parsed_info,
+            season_number,
+            episode_number,
+            episodes,
+            provider_type: m.provider_type,
+            provider_id: m.provider_id,
+            tmdb_id,
+            tvdb_id,
+            title: m.title,
+            year: m.year,
+            media_type: m.media_type,
+            confidence: m.confidence.map(|c| c.0),
+            attempts: m.attempts,
+            last_error: m.last_error,
+            next_retry_at: m.next_retry_at.map(UtcSeconds::get),
+            dismissed_at: m.dismissed_at.map(UtcSeconds::get),
+            discovered_at: m.discovered_at.get(),
+            queued_op: m.queued_op,
+            queued_at: m.queued_at.map(UtcSeconds::get),
+            queue_error: m.queue_error,
+            returned_at: m.returned_at.map(UtcSeconds::get),
+            inserted_at: m.inserted_at.get(),
+            updated_at: m.updated_at.get(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = LibraryImportCandidateGroup)]
+pub struct ImportCandidateGroupView {
+    pub anchor_key: String,
+    pub library_path_id: Uuid,
+    pub display_title: String,
+    pub file_count: u64,
+    pub provider_type: Option<String>,
+    pub provider_id: Option<String>,
+    pub suggested_title: Option<String>,
+    pub suggested_year: Option<i32>,
+    pub media_type: Option<String>,
+    pub min_confidence: Option<f64>,
+    pub provider_count: u64,
+    pub band: ReviewBand,
+    pub dismissed: bool,
+    pub queued: bool,
+    pub queue_error: Option<String>,
+    pub error_count: u64,
+    pub distinct_error_count: u64,
+    pub returned_count: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CandidateFilter {
+    pub library_path_id: Option<Uuid>,
+    pub status: CandidateStatus,
+    pub band: ReviewBand,
+    pub anchor_key: Option<String>,
+    pub q: Option<String>,
+    pub offset: u64,
+    pub limit: u64,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(as = LibraryCandidatePage)]
+pub struct CandidatePage {
+    pub candidates: Vec<ImportCandidateView>,
+    pub groups: Vec<ImportCandidateGroupView>,
+    pub total: u64,
+    pub band_counts: BandCounts,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[schema(as = LibraryCandidatePatch)]
+pub struct CandidatePatch {
+    pub tmdb_id: Option<i32>,
+    pub tvdb_id: Option<i32>,
+    pub provider_type: Option<String>,
+    pub provider_id: Option<String>,
+    pub season_number: Option<i32>,
+    pub episode_number: Option<i32>,
+    pub episodes: Option<Vec<i32>>,
+    pub title: Option<String>,
+    pub media_type: Option<String>,
+    pub year: Option<i32>,
+    pub confidence: Option<f64>,
+    pub dismissed: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[schema(as = LibraryGroupMatchInput)]
+pub struct GroupMatchInput {
+    pub provider_type: String,
+    pub provider_id: String,
+    pub title: Option<String>,
+    pub year: Option<i32>,
+    pub media_type: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[schema(as = LibraryCandidateBulkSelection)]
+pub struct BulkSelection {
+    #[serde(default)]
+    pub candidate_ids: Vec<Uuid>,
+    pub library_path_id: Option<Uuid>,
+    #[serde(default)]
+    pub anchor_keys: Vec<String>,
+    #[serde(default)]
+    pub all_matching: bool,
+    pub status: Option<CandidateStatus>,
+    pub band: Option<ReviewBand>,
+    pub q: Option<String>,
+    #[serde(default)]
+    pub excluded_anchor_keys: Vec<String>,
+    #[serde(default)]
+    pub exclude_returned: bool,
+    pub expected_files: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryQueueApplyResult)]
+pub struct QueueApplyResult {
+    pub queued: u64,
+    pub skipped: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryQueueDeleteResult)]
+pub struct QueueDeleteResult {
+    pub files: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = LibraryQueueRematchResult)]
+pub struct QueueRematchResult {
+    pub queued: u64,
+}
+
+pub(crate) fn parse_parsed_info(raw: Option<&str>) -> Map<String, Value> {
+    raw.and_then(|s| serde_json::from_str::<Value>(s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+pub(crate) fn group_band(
+    provider_id: Option<&str>,
+    provider_type: Option<&str>,
+    provider_count: u64,
+    min_confidence: Option<f64>,
+    returned_count: u64,
+) -> ReviewBand {
+    if provider_id.is_none() {
+        return ReviewBand::NoMatch;
+    }
+    if provider_type == Some("local") || returned_count > 0 || provider_count != 1 {
+        return ReviewBand::NeedsAttention;
+    }
+    match min_confidence {
+        Some(c) if c >= AUTO_ACCEPT_THRESHOLD => ReviewBand::Ready,
+        _ => ReviewBand::NeedsAttention,
+    }
+}
+
+fn humanize_anchor(key: &str) -> String {
+    key.split_whitespace()
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                None => String::new(),
+                Some(first) => {
+                    let up: String = first.to_uppercase().collect();
+                    let rest: String = chars.as_str().to_lowercase();
+                    format!("{up}{rest}")
+                }
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn display_title(anchor_key: &str, suggested_title: Option<&str>) -> String {
+    if anchor_key == "__root__" {
+        return "Loose files".to_owned();
+    }
+    if let Some(t) = suggested_title.filter(|s| !s.is_empty()) {
+        return t.to_owned();
+    }
+    humanize_anchor(anchor_key)
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "mirrors Elixir's candidate grouping in one fold"
+)]
+pub(crate) fn build_groups(
+    rows: &[import_candidates::Model],
+    status: CandidateStatus,
+) -> Vec<ImportCandidateGroupView> {
+    struct Acc<'a> {
+        library_path_id: Uuid,
+        anchor_key: String,
+        rows: Vec<&'a import_candidates::Model>,
+    }
+    let mut by_key: BTreeMap<(Uuid, String), Acc<'_>> = BTreeMap::new();
+    for r in rows {
+        let key = (r.library_path_id.0, r.anchor_key.clone());
+        by_key
+            .entry(key)
+            .or_insert_with(|| Acc {
+                library_path_id: r.library_path_id.0,
+                anchor_key: r.anchor_key.clone(),
+                rows: Vec::new(),
+            })
+            .rows
+            .push(r);
+    }
+
+    let mut groups: Vec<ImportCandidateGroupView> = by_key
+        .into_values()
+        .map(|acc| {
+            let mut providers: HashSet<&str> = HashSet::new();
+            let mut errors: HashSet<&str> = HashSet::new();
+            let mut min_conf: Option<f64> = None;
+            let mut max_pid: Option<&str> = None;
+            let mut max_ptype: Option<&str> = None;
+            let mut max_title: Option<&str> = None;
+            let mut max_year: Option<i32> = None;
+            let mut max_media_type: Option<&str> = None;
+            let mut max_qerr: Option<&str> = None;
+            let mut error_count = 0u64;
+            let mut returned_count = 0u64;
+
+            for r in &acc.rows {
+                if let Some(pid) = r.provider_id.as_deref() {
+                    providers.insert(pid);
+                    if max_pid.is_none_or(|cur| pid > cur) {
+                        max_pid = Some(pid);
+                    }
+                }
+                if let Some(pt) = r.provider_type.as_deref()
+                    && max_ptype.is_none_or(|cur| pt > cur)
+                {
+                    max_ptype = Some(pt);
+                }
+                if let Some(t) = r.title.as_deref()
+                    && max_title.is_none_or(|cur| t > cur)
+                {
+                    max_title = Some(t);
+                }
+                if let Some(y) = r.year
+                    && max_year.is_none_or(|cur| y > cur)
+                {
+                    max_year = Some(y);
+                }
+                if let Some(mt) = r.media_type.as_deref()
+                    && max_media_type.is_none_or(|cur| mt > cur)
+                {
+                    max_media_type = Some(mt);
+                }
+                if let Some(c) = r.confidence.map(|c| c.0) {
+                    min_conf = Some(min_conf.map_or(c, |cur| cur.min(c)));
+                }
+                if let Some(qe) = r.queue_error.as_deref() {
+                    error_count += 1;
+                    errors.insert(qe);
+                    if max_qerr.is_none_or(|cur| qe > cur) {
+                        max_qerr = Some(qe);
+                    }
+                }
+                if r.returned_at.is_some() {
+                    returned_count += 1;
+                }
+            }
+
+            let provider_count = u64::try_from(providers.len()).unwrap_or(u64::MAX);
+            let min_confidence = if provider_count > 1 { None } else { min_conf };
+            let band = group_band(
+                max_pid,
+                max_ptype,
+                provider_count,
+                min_confidence,
+                returned_count,
+            );
+            ImportCandidateGroupView {
+                display_title: display_title(&acc.anchor_key, max_title),
+                anchor_key: acc.anchor_key,
+                library_path_id: acc.library_path_id,
+                file_count: u64::try_from(acc.rows.len()).unwrap_or(u64::MAX),
+                provider_type: max_ptype.map(str::to_owned),
+                provider_id: max_pid.map(str::to_owned),
+                suggested_title: max_title.map(str::to_owned),
+                suggested_year: max_year,
+                media_type: max_media_type.map(str::to_owned),
+                min_confidence,
+                provider_count,
+                band,
+                dismissed: status == CandidateStatus::Ignored,
+                queued: status == CandidateStatus::Queued,
+                queue_error: max_qerr.map(str::to_owned),
+                error_count,
+                distinct_error_count: u64::try_from(errors.len()).unwrap_or(u64::MAX),
+                returned_count,
+            }
+        })
+        .collect();
+
+    groups.sort_by(|a, b| {
+        b.file_count
+            .cmp(&a.file_count)
+            .then_with(|| a.anchor_key.cmp(&b.anchor_key))
+            .then_with(|| a.library_path_id.cmp(&b.library_path_id))
+    });
+    groups
+}
+
+fn filter_status_cond(status: CandidateStatus) -> Condition {
+    match status {
+        CandidateStatus::Pending => Condition::all()
+            .add(import_candidates::Column::DismissedAt.is_null())
+            .add(import_candidates::Column::QueuedOp.is_null()),
+        CandidateStatus::Queued => Condition::all()
+            .add(import_candidates::Column::DismissedAt.is_null())
+            .add(import_candidates::Column::QueuedOp.is_not_null()),
+        CandidateStatus::Ignored => {
+            Condition::all().add(import_candidates::Column::DismissedAt.is_not_null())
+        }
+        CandidateStatus::All => Condition::all(),
+    }
+}
+
+pub(crate) fn apply_q_filter(
+    q: sea_orm::Select<import_candidates::Entity>,
+    term: Option<&str>,
+) -> sea_orm::Select<import_candidates::Entity> {
+    let Some(term) = term.map(str::trim).filter(|s| !s.is_empty()) else {
+        return q;
+    };
+    let like = format!("%{}%", escape_like(&term.to_lowercase()));
+    q.filter(
+        Condition::any()
+            .add(Expr::cust_with_exprs(
+                "LOWER(?) LIKE ? ESCAPE '!'",
+                [
+                    Expr::col((
+                        import_candidates::Entity,
+                        import_candidates::Column::AnchorKey,
+                    )),
+                    Expr::val(like.clone()),
+                ],
+            ))
+            .add(Expr::cust_with_exprs(
+                "LOWER(COALESCE(?, '')) LIKE ? ESCAPE '!'",
+                [
+                    Expr::col((
+                        import_candidates::Entity,
+                        import_candidates::Column::RelativePath,
+                    )),
+                    Expr::val(like.clone()),
+                ],
+            ))
+            .add(Expr::cust_with_exprs(
+                "LOWER(COALESCE(?, '')) LIKE ? ESCAPE '!'",
+                [
+                    Expr::col((import_candidates::Entity, import_candidates::Column::Title)),
+                    Expr::val(like),
+                ],
+            )),
+    )
+}
+
+impl Library {
+    /// Lists import candidates and group rollups with band counts.
+    pub async fn list_import_candidates(
+        &self,
+        p: &Principal,
+        filter: CandidateFilter,
+    ) -> Result<CandidatePage, LibraryError> {
+        require_editor(p)?;
+        let mut q = import_candidates::Entity::find().filter(filter_status_cond(filter.status));
+        if let Some(lp_id) = filter.library_path_id {
+            q = q.filter(import_candidates::Column::LibraryPathId.eq(DbUuid(lp_id)));
+        }
+        if let Some(anchor) = filter.anchor_key.as_deref() {
+            q = q.filter(import_candidates::Column::AnchorKey.eq(anchor));
+        }
+        q = apply_q_filter(q, filter.q.as_deref());
+        let rows = q
+            .order_by_asc(import_candidates::Column::RelativePath)
+            .order_by_asc(import_candidates::Column::Id)
+            .all(self.db.conn())
+            .await?;
+
+        let all_groups = build_groups(&rows, filter.status);
+        let matching_anchors: HashSet<(Uuid, String)> = all_groups
+            .iter()
+            .filter(|g| filter.band == ReviewBand::All || g.band == filter.band)
+            .map(|g| (g.library_path_id, g.anchor_key.clone()))
+            .collect();
+
+        let filtered_groups: Vec<ImportCandidateGroupView> = all_groups
+            .into_iter()
+            .filter(|g| matching_anchors.contains(&(g.library_path_id, g.anchor_key.clone())))
+            .collect();
+
+        let filtered_rows: Vec<import_candidates::Model> = if filter.band == ReviewBand::All {
+            rows
+        } else {
+            rows.into_iter()
+                .filter(|r| matching_anchors.contains(&(r.library_path_id.0, r.anchor_key.clone())))
+                .collect()
+        };
+
+        let total = u64::try_from(filtered_rows.len()).unwrap_or(u64::MAX);
+        let limit = if filter.limit == 0 {
+            DEFAULT_LIMIT
+        } else {
+            filter.limit.min(MAX_LIMIT)
+        };
+        let offset = usize::try_from(filter.offset).unwrap_or(usize::MAX);
+        let limit_usize = usize::try_from(limit).unwrap_or(usize::MAX);
+        let page_candidates = filtered_rows
+            .into_iter()
+            .skip(offset)
+            .take(limit_usize)
+            .map(ImportCandidateView::from)
+            .collect();
+
+        let band_counts = self.band_counts(filter.library_path_id).await?;
+        Ok(CandidatePage {
+            candidates: page_candidates,
+            groups: filtered_groups,
+            total,
+            band_counts,
+        })
+    }
+
+    /// Computes pending band counts + queued/ignored group counts.
+    pub async fn band_counts(
+        &self,
+        library_path_id: Option<Uuid>,
+    ) -> Result<BandCounts, LibraryError> {
+        let mut q = import_candidates::Entity::find();
+        if let Some(lp_id) = library_path_id {
+            q = q.filter(import_candidates::Column::LibraryPathId.eq(DbUuid(lp_id)));
+        }
+        let rows = q.all(self.db.conn()).await?;
+        let mut pending = Vec::new();
+        let mut queued_keys: HashSet<(Uuid, String)> = HashSet::new();
+        let mut ignored_keys: HashSet<(Uuid, String)> = HashSet::new();
+        for r in rows {
+            if r.dismissed_at.is_some() {
+                ignored_keys.insert((r.library_path_id.0, r.anchor_key));
+            } else if r.queued_op.is_some() {
+                queued_keys.insert((r.library_path_id.0, r.anchor_key));
+            } else {
+                pending.push(r);
+            }
+        }
+        let groups = build_groups(&pending, CandidateStatus::Pending);
+        let mut counts = BandCounts::default();
+        for g in groups {
+            match g.band {
+                ReviewBand::Ready => counts.ready += 1,
+                ReviewBand::NeedsAttention => counts.needs_attention += 1,
+                ReviewBand::NoMatch => counts.no_match += 1,
+                ReviewBand::All => {}
+            }
+        }
+        counts.queued = u64::try_from(queued_keys.len()).unwrap_or(u64::MAX);
+        counts.ignored = u64::try_from(ignored_keys.len()).unwrap_or(u64::MAX);
+        counts.total = counts.ready + counts.needs_attention + counts.no_match;
+        Ok(counts)
+    }
+
+    /// Total pending groups across every importable library path (`ImportCandidates.count_pending/0`).
+    pub async fn count_pending_candidates(&self) -> Result<u64, LibraryError> {
+        let importable_ids: Option<HashSet<Uuid>> = match &self.paths {
+            Some(paths) => Some(
+                paths
+                    .list()
+                    .await
+                    .map_err(LibraryError::LibraryPaths)?
+                    .into_iter()
+                    .filter(|lp| importable_type(&lp.r#type))
+                    .filter_map(|lp| Uuid::parse_str(&lp.id).ok())
+                    .collect(),
+            ),
+            None => None,
+        };
+        let rows: Vec<(DbUuid, String)> = import_candidates::Entity::find()
+            .select_only()
+            .column(import_candidates::Column::LibraryPathId)
+            .column(import_candidates::Column::AnchorKey)
+            .filter(import_candidates::Column::DismissedAt.is_null())
+            .filter(import_candidates::Column::QueuedOp.is_null())
+            .into_tuple()
+            .all(self.db.conn())
+            .await?;
+        let groups: HashSet<(Uuid, String)> = rows
+            .into_iter()
+            .filter(|(lp_id, _)| {
+                importable_ids
+                    .as_ref()
+                    .is_none_or(|allowed| allowed.contains(&lp_id.0))
+            })
+            .map(|(lp_id, key)| (lp_id.0, key))
+            .collect();
+        Ok(u64::try_from(groups.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Fetches a single import candidate by id.
+    pub async fn get_import_candidate(
+        &self,
+        p: &Principal,
+        id: Uuid,
+    ) -> Result<ImportCandidateView, LibraryError> {
+        require_editor(p)?;
+        let row = import_candidates::Entity::find_by_id(DbUuid(id))
+            .one(self.db.conn())
+            .await?
+            .ok_or(LibraryError::NotFound)?;
+        Ok(ImportCandidateView::from(row))
+    }
+
+    /// Updates a candidate's assignment (`tmdb_id`, `tvdb_id`, `season_number`,
+    /// `episode_number`, `episodes`, `title`, `media_type`, `year`, `dismissed`).
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one transactional port of the candidate change"
+    )]
+    pub async fn update_import_candidate(
+        &self,
+        p: &Principal,
+        id: Uuid,
+        patch: CandidatePatch,
+    ) -> Result<ImportCandidateView, LibraryError> {
+        require_editor(p)?;
+        if let Some(mt) = patch.media_type.as_deref()
+            && !matches!(mt, "movie" | "tv_show" | "unknown")
+        {
+            return Err(LibraryError::Invalid(
+                "media_type must be 'movie', 'tv_show', or 'unknown'".into(),
+            ));
+        }
+        if let Some(c) = patch.confidence
+            && !(0.0..=1.0).contains(&c)
+        {
+            return Err(LibraryError::Invalid(
+                "confidence must be between 0.0 and 1.0".into(),
+            ));
+        }
+        if let Some(pt) = patch.provider_type.as_deref()
+            && !matches!(pt, "tmdb" | "tvdb" | "local")
+        {
+            return Err(LibraryError::Invalid(
+                "provider_type must be 'tmdb', 'tvdb', or 'local'".into(),
+            ));
+        }
+        if let Some(tmdb) = patch.tmdb_id
+            && tmdb <= 0
+        {
+            return Err(LibraryError::Invalid("tmdb_id must be positive".into()));
+        }
+        if let Some(tvdb) = patch.tvdb_id
+            && tvdb <= 0
+        {
+            return Err(LibraryError::Invalid("tvdb_id must be positive".into()));
+        }
+
+        let now = UtcSeconds::new(self.clock.now());
+        let updated = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let Some(row) = import_candidates::Entity::find_by_id(DbUuid(id))
+                        .one(txn)
+                        .await?
+                    else {
+                        return Ok(None);
+                    };
+                    let mut parsed = parse_parsed_info(row.parsed_info.as_deref());
+                    let mut parsed_changed = false;
+                    if let Some(season) = patch.season_number {
+                        parsed.insert("season".into(), json!(season));
+                        parsed_changed = true;
+                    }
+                    if let Some(eps) = patch.episodes {
+                        parsed.insert("episodes".into(), json!(eps));
+                        parsed_changed = true;
+                    } else if let Some(ep) = patch.episode_number {
+                        parsed.insert("episodes".into(), json!([ep]));
+                        parsed_changed = true;
+                    }
+                    if let Some(mt) = &patch.media_type {
+                        parsed.insert("type".into(), json!(mt));
+                        parsed_changed = true;
+                    }
+
+                    let mut am = row.into_active_model();
+                    let mut provider_assigned = false;
+                    if let Some(tmdb) = patch.tmdb_id {
+                        am.provider_type = Set(Some("tmdb".to_owned()));
+                        am.provider_id = Set(Some(tmdb.to_string()));
+                        provider_assigned = true;
+                    } else if let Some(tvdb) = patch.tvdb_id {
+                        am.provider_type = Set(Some("tvdb".to_owned()));
+                        am.provider_id = Set(Some(tvdb.to_string()));
+                        provider_assigned = true;
+                    } else {
+                        if let Some(pt) = patch.provider_type {
+                            am.provider_type = Set(Some(pt));
+                            provider_assigned = true;
+                        }
+                        if let Some(pid) = patch.provider_id {
+                            am.provider_id = Set(Some(pid));
+                            provider_assigned = true;
+                        }
+                    }
+
+                    if provider_assigned {
+                        am.confidence = Set(Some(DbFloat(patch.confidence.unwrap_or(1.0))));
+                        am.last_error = Set(None);
+                        am.attempts = Set(0);
+                        am.next_retry_at = Set(None);
+                    } else if let Some(c) = patch.confidence {
+                        am.confidence = Set(Some(DbFloat(c)));
+                    }
+
+                    if let Some(title) = patch.title {
+                        am.title = Set(Some(title));
+                    }
+                    if let Some(year) = patch.year {
+                        am.year = Set(Some(year));
+                    }
+                    if let Some(mt) = patch.media_type {
+                        am.media_type = Set(Some(mt));
+                    }
+                    if parsed_changed {
+                        let serialized = serde_json::to_string(&Value::Object(parsed))
+                            .unwrap_or_else(|_| "{}".to_owned());
+                        am.parsed_info = Set(Some(serialized));
+                    }
+                    if let Some(dismissed) = patch.dismissed {
+                        if dismissed {
+                            am.dismissed_at = Set(Some(now));
+                        } else {
+                            am.dismissed_at = Set(None);
+                        }
+                    }
+                    am.updated_at = Set(now);
+                    let saved = am.update(txn).await?;
+                    Ok(Some(saved))
+                })
+            })
+            .await?
+            .ok_or(LibraryError::NotFound)?;
+
+        self.events.publish(ImportCandidatesChanged {
+            library_path_id: updated.library_path_id.0,
+        });
+        Ok(ImportCandidateView::from(updated))
+    }
+
+    /// `ImportCandidates.change_match/3`: updates every undismissed candidate in
+    /// `(library_path_id, anchor_key)` to a human-picked match with confidence 1.0.
+    pub async fn change_group_match(
+        &self,
+        p: &Principal,
+        library_path_id: Uuid,
+        anchor_key: &str,
+        match_input: GroupMatchInput,
+    ) -> Result<u64, LibraryError> {
+        require_editor(p)?;
+        if !matches!(match_input.provider_type.as_str(), "tmdb" | "tvdb") {
+            return Err(LibraryError::Invalid(
+                "provider_type must be 'tmdb' or 'tvdb'".into(),
+            ));
+        }
+        if !matches!(match_input.media_type.as_str(), "movie" | "tv_show") {
+            return Err(LibraryError::Invalid(
+                "media_type must be 'movie' or 'tv_show'".into(),
+            ));
+        }
+        let now = UtcSeconds::new(self.clock.now());
+        let anchor_owned = anchor_key.to_owned();
+        let rows = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let res = import_candidates::Entity::update_many()
+                        .col_expr(
+                            import_candidates::Column::ProviderId,
+                            Expr::value(match_input.provider_id),
+                        )
+                        .col_expr(
+                            import_candidates::Column::ProviderType,
+                            Expr::value(match_input.provider_type),
+                        )
+                        .col_expr(
+                            import_candidates::Column::Title,
+                            Expr::value(match_input.title),
+                        )
+                        .col_expr(
+                            import_candidates::Column::Year,
+                            Expr::value(match_input.year),
+                        )
+                        .col_expr(
+                            import_candidates::Column::MediaType,
+                            Expr::value(match_input.media_type),
+                        )
+                        .col_expr(
+                            import_candidates::Column::Confidence,
+                            Expr::value(DbFloat(1.0)),
+                        )
+                        .col_expr(
+                            import_candidates::Column::LastError,
+                            Expr::value(Option::<String>::None),
+                        )
+                        .col_expr(import_candidates::Column::Attempts, Expr::value(0))
+                        .col_expr(
+                            import_candidates::Column::NextRetryAt,
+                            Expr::value(Option::<UtcSeconds>::None),
+                        )
+                        .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                        .filter(
+                            import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)),
+                        )
+                        .filter(import_candidates::Column::AnchorKey.eq(anchor_owned))
+                        .filter(import_candidates::Column::DismissedAt.is_null())
+                        .exec(txn)
+                        .await?;
+                    Ok(res.rows_affected)
+                })
+            })
+            .await?;
+
+        if rows == 0 {
+            return Err(LibraryError::NotFound);
+        }
+        self.events
+            .publish(ImportCandidatesChanged { library_path_id });
+        Ok(rows)
+    }
+
+    /// Resolves candidate IDs matching a [`BulkSelection`], grouped by `library_path_id`.
+    async fn resolve_selection(
+        &self,
+        sel: &BulkSelection,
+        default_status: CandidateStatus,
+    ) -> Result<Vec<import_candidates::Model>, LibraryError> {
+        if !sel.candidate_ids.is_empty() {
+            let mut out = Vec::new();
+            for chunk in sel.candidate_ids.chunks(ID_CHUNK) {
+                let ids: Vec<DbUuid> = chunk.iter().copied().map(DbUuid).collect();
+                let mut rows = import_candidates::Entity::find()
+                    .filter(import_candidates::Column::Id.is_in(ids))
+                    .all(self.db.conn())
+                    .await?;
+                out.append(&mut rows);
+            }
+            return Ok(out);
+        }
+
+        let Some(lp_id) = sel.library_path_id else {
+            return Ok(Vec::new());
+        };
+        let status = sel.status.unwrap_or(default_status);
+        let mut q = import_candidates::Entity::find()
+            .filter(import_candidates::Column::LibraryPathId.eq(DbUuid(lp_id)))
+            .filter(filter_status_cond(status));
+
+        if !sel.all_matching {
+            if sel.anchor_keys.is_empty() {
+                return Ok(Vec::new());
+            }
+            let mut out = Vec::new();
+            for chunk in sel.anchor_keys.chunks(ID_CHUNK) {
+                let mut rows = q
+                    .clone()
+                    .filter(import_candidates::Column::AnchorKey.is_in(chunk.to_vec()))
+                    .all(self.db.conn())
+                    .await?;
+                out.append(&mut rows);
+            }
+            return Ok(out);
+        }
+
+        q = apply_q_filter(q, sel.q.as_deref());
+        let rows = q.all(self.db.conn()).await?;
+        let excluded: HashSet<&str> = sel
+            .excluded_anchor_keys
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let rows: Vec<import_candidates::Model> = rows
+            .into_iter()
+            .filter(|r| !excluded.contains(r.anchor_key.as_str()))
+            .collect();
+
+        let band = sel.band.unwrap_or(ReviewBand::All);
+        if band == ReviewBand::All {
+            return Ok(rows);
+        }
+        let matching_keys: HashSet<String> = build_groups(&rows, status)
+            .into_iter()
+            .filter(|g| g.band == band)
+            .map(|g| g.anchor_key)
+            .collect();
+        Ok(rows
+            .into_iter()
+            .filter(|r| matching_keys.contains(&r.anchor_key))
+            .collect())
+    }
+
+    /// Dismisses a selection (`dismissed_at = now` on pending rows). Files stay on disk.
+    pub async fn dismiss_candidates(
+        &self,
+        p: &Principal,
+        sel: BulkSelection,
+    ) -> Result<u64, LibraryError> {
+        require_editor(p)?;
+        let rows = self
+            .resolve_selection(&sel, CandidateStatus::Pending)
+            .await?;
+        let ids: Vec<DbUuid> = rows
+            .iter()
+            .filter(|r| r.dismissed_at.is_none() && r.queued_op.is_none())
+            .map(|r| r.id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let lps: HashSet<Uuid> = rows.iter().map(|r| r.library_path_id.0).collect();
+        let now = UtcSeconds::new(self.clock.now());
+        let updated = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut count = 0u64;
+                    for chunk in ids.chunks(ID_CHUNK) {
+                        count += import_candidates::Entity::update_many()
+                            .col_expr(import_candidates::Column::DismissedAt, Expr::value(now))
+                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
+                            .filter(import_candidates::Column::DismissedAt.is_null())
+                            .filter(import_candidates::Column::QueuedOp.is_null())
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    Ok(count)
+                })
+            })
+            .await?;
+
+        if updated > 0 {
+            for lp in lps {
+                self.events.publish(ImportCandidatesChanged {
+                    library_path_id: lp,
+                });
+            }
+        }
+        Ok(updated)
+    }
+
+    /// Restores dismissed candidates (`dismissed_at = NULL`).
+    pub async fn restore_candidates(
+        &self,
+        p: &Principal,
+        sel: BulkSelection,
+    ) -> Result<u64, LibraryError> {
+        require_editor(p)?;
+        let rows = self
+            .resolve_selection(&sel, CandidateStatus::Ignored)
+            .await?;
+        let ids: Vec<DbUuid> = rows
+            .iter()
+            .filter(|r| r.dismissed_at.is_some())
+            .map(|r| r.id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let lps: HashSet<Uuid> = rows.iter().map(|r| r.library_path_id.0).collect();
+        let now = UtcSeconds::new(self.clock.now());
+        let updated = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut count = 0u64;
+                    for chunk in ids.chunks(ID_CHUNK) {
+                        count += import_candidates::Entity::update_many()
+                            .col_expr(
+                                import_candidates::Column::DismissedAt,
+                                Expr::value(Option::<UtcSeconds>::None),
+                            )
+                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
+                            .filter(import_candidates::Column::DismissedAt.is_not_null())
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    Ok(count)
+                })
+            })
+            .await?;
+
+        if updated > 0 {
+            for lp in lps {
+                self.events.publish(ImportCandidatesChanged {
+                    library_path_id: lp,
+                });
+            }
+        }
+        Ok(updated)
+    }
+
+    /// Queues eligible candidates in `sel` for promotion (`queued_op = "accept"`)
+    /// and enqueues `Mydia.Jobs.ApplyImportCandidates` per library path.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one transactional port of the accept queue"
+    )]
+    pub async fn queue_apply_candidates(
+        &self,
+        p: &Principal,
+        sel: BulkSelection,
+        jobs: Option<&Jobs>,
+    ) -> Result<QueueApplyResult, LibraryError> {
+        require_editor(p)?;
+        let rows = self
+            .resolve_selection(&sel, CandidateStatus::Pending)
+            .await?;
+        let pending_rows: Vec<import_candidates::Model> = rows
+            .into_iter()
+            .filter(|r| r.dismissed_at.is_none() && r.queued_op.is_none())
+            .collect();
+        if pending_rows.is_empty() {
+            return Ok(QueueApplyResult::default());
+        }
+
+        // Check group eligibility (unless explicit candidate_ids were passed with direct matches,
+        // still require provider_id present, single distinct provider_id per group, not "local").
+        let groups = build_groups(&pending_rows, CandidateStatus::Pending);
+        let eligible_anchors: HashSet<(Uuid, String)> = groups
+            .iter()
+            .filter(|g| {
+                g.provider_id.is_some()
+                    && g.provider_count == 1
+                    && g.provider_type.as_deref() != Some("local")
+                    && (!sel.exclude_returned || g.returned_count == 0)
+            })
+            .map(|g| (g.library_path_id, g.anchor_key.clone()))
+            .collect();
+
+        let total_groups = u64::try_from(groups.len()).unwrap_or(u64::MAX);
+        let eligible_groups = u64::try_from(eligible_anchors.len()).unwrap_or(u64::MAX);
+        let eligible_ids: Vec<DbUuid> = pending_rows
+            .iter()
+            .filter(|r| eligible_anchors.contains(&(r.library_path_id.0, r.anchor_key.clone())))
+            .map(|r| r.id)
+            .collect();
+        if eligible_ids.is_empty() {
+            return Ok(QueueApplyResult {
+                queued: 0,
+                skipped: total_groups,
+            });
+        }
+
+        let lps: Vec<Uuid> = eligible_anchors
+            .iter()
+            .map(|(lp, _)| *lp)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let now = UtcSeconds::new(self.clock.now());
+        let jobs_cloned = jobs.cloned();
+        let lps_for_txn = lps.clone();
+
+        let marked = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut updated = 0u64;
+                    for chunk in eligible_ids.chunks(ID_CHUNK) {
+                        updated += import_candidates::Entity::update_many()
+                            .col_expr(import_candidates::Column::QueuedOp, Expr::value("accept"))
+                            .col_expr(import_candidates::Column::QueuedAt, Expr::value(now))
+                            .col_expr(
+                                import_candidates::Column::QueueError,
+                                Expr::value(Option::<String>::None),
+                            )
+                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
+                            .filter(import_candidates::Column::DismissedAt.is_null())
+                            .filter(import_candidates::Column::QueuedOp.is_null())
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    if updated > 0
+                        && let Some(jobs) = &jobs_cloned
+                    {
+                        for lp in lps_for_txn {
+                            jobs.insert_in(
+                                txn,
+                                APPLY_IMPORT_CANDIDATES
+                                    .new_job(json!({ "library_path_id": lp.to_string() })),
+                            )
+                            .await
+                            .map_err(|e| match e {
+                                JobsError::Db(db) => db,
+                                other => DbError::Query(sea_orm::DbErr::Custom(other.to_string())),
+                            })?;
+                        }
+                    }
+                    Ok(updated)
+                })
+            })
+            .await?;
+
+        if marked > 0 {
+            for lp in lps {
+                self.events.publish(ImportCandidatesChanged {
+                    library_path_id: lp,
+                });
+            }
+            Ok(QueueApplyResult {
+                queued: eligible_groups,
+                skipped: total_groups.saturating_sub(eligible_groups),
+            })
+        } else {
+            Ok(QueueApplyResult {
+                queued: 0,
+                skipped: total_groups,
+            })
+        }
+    }
+
+    /// Cancels `queued_op = "accept"` back to pending review (`AcceptQueue.cancel_accept/1`).
+    pub async fn cancel_queued_accept(
+        &self,
+        p: &Principal,
+        sel: BulkSelection,
+    ) -> Result<u64, LibraryError> {
+        require_editor(p)?;
+        let rows = self
+            .resolve_selection(&sel, CandidateStatus::Queued)
+            .await?;
+        let accept_rows: Vec<import_candidates::Model> = rows
+            .into_iter()
+            .filter(|r| r.queued_op.as_deref() == Some("accept"))
+            .collect();
+        if accept_rows.is_empty() {
+            return Ok(0);
+        }
+        let ids: Vec<DbUuid> = accept_rows.iter().map(|r| r.id).collect();
+        let lps: HashSet<Uuid> = accept_rows.iter().map(|r| r.library_path_id.0).collect();
+        let now = UtcSeconds::new(self.clock.now());
+        let updated = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut count = 0u64;
+                    for chunk in ids.chunks(ID_CHUNK) {
+                        count += import_candidates::Entity::update_many()
+                            .col_expr(
+                                import_candidates::Column::QueuedOp,
+                                Expr::value(Option::<String>::None),
+                            )
+                            .col_expr(
+                                import_candidates::Column::QueuedAt,
+                                Expr::value(Option::<UtcSeconds>::None),
+                            )
+                            .col_expr(
+                                import_candidates::Column::QueueError,
+                                Expr::value(Option::<String>::None),
+                            )
+                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
+                            .filter(import_candidates::Column::QueuedOp.eq("accept"))
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    Ok(count)
+                })
+            })
+            .await?;
+
+        if updated > 0 {
+            for lp in lps {
+                self.events.publish(ImportCandidatesChanged {
+                    library_path_id: lp,
+                });
+            }
+        }
+        Ok(updated)
+    }
+
+    /// Queues candidates in `sel` for permanent deletion from disk (`queued_op = "delete"`),
+    /// validating `expected_files` if given and enqueuing `Mydia.Jobs.DeleteImportCandidates`.
+    pub async fn queue_delete_candidates(
+        &self,
+        p: &Principal,
+        sel: BulkSelection,
+        jobs: Option<&Jobs>,
+    ) -> Result<QueueDeleteResult, LibraryError> {
+        require_editor(p)?;
+        let rows = self
+            .resolve_selection(&sel, CandidateStatus::Pending)
+            .await?;
+        let ids: Vec<DbUuid> = rows
+            .iter()
+            .filter(|r| r.queued_op.is_none())
+            .map(|r| r.id)
+            .collect();
+        let lps: Vec<Uuid> = rows
+            .iter()
+            .filter(|r| r.queued_op.is_none())
+            .map(|r| r.library_path_id.0)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+
+        let now = UtcSeconds::new(self.clock.now());
+        let expected = sel.expected_files;
+        let jobs_cloned = jobs.cloned();
+        let lps_for_txn = lps.clone();
+
+        let files = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut updated = 0u64;
+                    for chunk in ids.chunks(ID_CHUNK) {
+                        updated += import_candidates::Entity::update_many()
+                            .col_expr(import_candidates::Column::QueuedOp, Expr::value("delete"))
+                            .col_expr(import_candidates::Column::QueuedAt, Expr::value(now))
+                            .col_expr(
+                                import_candidates::Column::QueueError,
+                                Expr::value(Option::<String>::None),
+                            )
+                            .col_expr(
+                                import_candidates::Column::DismissedAt,
+                                Expr::value(Option::<UtcSeconds>::None),
+                            )
+                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
+                            .filter(import_candidates::Column::QueuedOp.is_null())
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    if let Some(exp) = expected
+                        && updated != exp
+                    {
+                        return Err(DbError::Query(sea_orm::DbErr::Custom(format!(
+                            "__COUNT_CHANGED__:{updated}"
+                        ))));
+                    }
+                    if updated > 0
+                        && let Some(jobs) = &jobs_cloned
+                    {
+                        for lp in lps_for_txn {
+                            jobs.insert_in(
+                                txn,
+                                DELETE_IMPORT_CANDIDATES
+                                    .new_job(json!({ "library_path_id": lp.to_string() })),
+                            )
+                            .await
+                            .map_err(|e| match e {
+                                JobsError::Db(db) => db,
+                                other => DbError::Query(sea_orm::DbErr::Custom(other.to_string())),
+                            })?;
+                        }
+                    }
+                    Ok(updated)
+                })
+            })
+            .await
+            .map_err(|e| {
+                let msg = e.to_string();
+                if let Some(rest) = msg.split("__COUNT_CHANGED__:").nth(1) {
+                    LibraryError::Conflict(format!("Selection file count changed ({rest})"))
+                } else {
+                    LibraryError::Db(e)
+                }
+            })?;
+
+        if files > 0 {
+            for lp in lps {
+                self.events.publish(ImportCandidatesChanged {
+                    library_path_id: lp,
+                });
+            }
+        }
+        Ok(QueueDeleteResult { files })
+    }
+
+    /// Queues candidates in `sel` for rematching (`queued_op = "rematch"`) and
+    /// enqueues `Mydia.Jobs.RematchImportCandidates`.
+    pub async fn queue_rematch_candidates(
+        &self,
+        p: &Principal,
+        sel: BulkSelection,
+        jobs: Option<&Jobs>,
+    ) -> Result<QueueRematchResult, LibraryError> {
+        require_editor(p)?;
+        let rows = self
+            .resolve_selection(&sel, CandidateStatus::Pending)
+            .await?;
+        let pending_rows: Vec<import_candidates::Model> = rows
+            .into_iter()
+            .filter(|r| r.dismissed_at.is_none() && r.queued_op.is_none())
+            .collect();
+        if pending_rows.is_empty() {
+            return Ok(QueueRematchResult::default());
+        }
+
+        let group_count = u64::try_from(
+            pending_rows
+                .iter()
+                .map(|r| (r.library_path_id.0, r.anchor_key.clone()))
+                .collect::<HashSet<_>>()
+                .len(),
+        )
+        .unwrap_or(u64::MAX);
+        let ids: Vec<DbUuid> = pending_rows.iter().map(|r| r.id).collect();
+        let lps: Vec<Uuid> = pending_rows
+            .iter()
+            .map(|r| r.library_path_id.0)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let now = UtcSeconds::new(self.clock.now());
+        let jobs_cloned = jobs.cloned();
+        let lps_for_txn = lps.clone();
+
+        let marked = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let mut updated = 0u64;
+                    for chunk in ids.chunks(ID_CHUNK) {
+                        updated += import_candidates::Entity::update_many()
+                            .col_expr(import_candidates::Column::QueuedOp, Expr::value("rematch"))
+                            .col_expr(import_candidates::Column::QueuedAt, Expr::value(now))
+                            .col_expr(
+                                import_candidates::Column::QueueError,
+                                Expr::value(Option::<String>::None),
+                            )
+                            .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                            .filter(import_candidates::Column::Id.is_in(chunk.to_vec()))
+                            .filter(import_candidates::Column::DismissedAt.is_null())
+                            .filter(import_candidates::Column::QueuedOp.is_null())
+                            .exec(txn)
+                            .await?
+                            .rows_affected;
+                    }
+                    if updated > 0
+                        && let Some(jobs) = &jobs_cloned
+                    {
+                        for lp in lps_for_txn {
+                            jobs.insert_in(
+                                txn,
+                                REMATCH_IMPORT_CANDIDATES
+                                    .new_job(json!({ "library_path_id": lp.to_string() })),
+                            )
+                            .await
+                            .map_err(|e| match e {
+                                JobsError::Db(db) => db,
+                                other => DbError::Query(sea_orm::DbErr::Custom(other.to_string())),
+                            })?;
+                        }
+                    }
+                    Ok(updated)
+                })
+            })
+            .await?;
+
+        if marked > 0 {
+            for lp in lps {
+                self.events.publish(ImportCandidatesChanged {
+                    library_path_id: lp,
+                });
+            }
+            Ok(QueueRematchResult {
+                queued: group_count,
+            })
+        } else {
+            Ok(QueueRematchResult { queued: 0 })
+        }
+    }
+
+    /// `LocalShows.create_local_show/2`: creates a synthetic local TV show from an
+    /// anchor folder's pending candidates without an external metadata provider.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one transactional port of `LocalShows.create_local_show/2`"
+    )]
+    pub async fn create_local_show(
+        &self,
+        p: &Principal,
+        library_path_id: Uuid,
+        anchor_key: &str,
+    ) -> Result<Uuid, LibraryError> {
+        enum LocalShowOutcome {
+            Missing,
+            AlreadyCreated,
+            Created(Uuid),
+        }
+
+        require_editor(p)?;
+        let anchor_owned = anchor_key.to_owned();
+        let now = UtcSeconds::new(self.clock.now());
+        let show_title = humanize_anchor(anchor_key);
+        let show_id = Uuid::new_v4();
+
+        let outcome = self
+            .db
+            .write_txn(move |txn| {
+                Box::pin(async move {
+                    let candidates = import_candidates::Entity::find()
+                        .filter(
+                            import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)),
+                        )
+                        .filter(import_candidates::Column::AnchorKey.eq(&anchor_owned))
+                        .filter(import_candidates::Column::DismissedAt.is_null())
+                        .filter(import_candidates::Column::QueuedOp.is_null())
+                        .order_by_asc(import_candidates::Column::RelativePath)
+                        .all(txn)
+                        .await?;
+                    if candidates.is_empty() {
+                        return Ok(LocalShowOutcome::Missing);
+                    }
+                    if candidates
+                        .iter()
+                        .all(|c| c.provider_type.as_deref() == Some("local"))
+                    {
+                        return Ok(LocalShowOutcome::AlreadyCreated);
+                    }
+
+                    let show = media_items::ActiveModel {
+                        id: Set(DbUuid(show_id)),
+                        r#type: Set("tv_show".to_owned()),
+                        title: Set(show_title),
+                        original_title: Set(None),
+                        year: Set(None),
+                        tmdb_id: Set(None),
+                        imdb_id: Set(None),
+                        metadata: Set(None),
+                        monitored: Set(Some(false)),
+                        inserted_at: Set(now),
+                        updated_at: Set(now),
+                        quality_profile_id: Set(None),
+                        category: Set(Some("tv_show".to_owned())),
+                        category_override: Set(false),
+                        seasons_refreshed_at: Set(None),
+                        tvdb_id: Set(None),
+                        metadata_source: Set(None),
+                        last_upgrade_check_at: Set(None),
+                        library_path_id: Set(Some(DbUuid(library_path_id))),
+                        monitor_new_seasons: Set(None),
+                        season_order: Set(None),
+                        content_rating_age: Set(None),
+                        last_language_check_at: Set(None),
+                        download_audio_language: Set(None),
+                        metadata_source_pinned: Set(false),
+                        poster_override: Set(None),
+                        minimum_availability: Set(None),
+                    }
+                    .insert(txn)
+                    .await?;
+
+                    for cand in candidates {
+                        let parsed = parse_parsed_info(cand.parsed_info.as_deref());
+                        let season = parsed
+                            .get("season")
+                            .and_then(Value::as_i64)
+                            .and_then(|v| i32::try_from(v).ok());
+                        let ep_num = parsed
+                            .get("episodes")
+                            .and_then(Value::as_array)
+                            .and_then(|a| a.first())
+                            .and_then(Value::as_i64)
+                            .and_then(|v| i32::try_from(v).ok());
+                        let (Some(season_num), Some(episode_num)) = (season, ep_num) else {
+                            continue;
+                        };
+                        let existing_ep = episodes::Entity::find()
+                            .filter(episodes::Column::MediaItemId.eq(show.id))
+                            .filter(episodes::Column::SeasonNumber.eq(season_num))
+                            .filter(episodes::Column::EpisodeNumber.eq(episode_num))
+                            .one(txn)
+                            .await?;
+                        let ep_id = if let Some(ep) = existing_ep {
+                            ep.id
+                        } else {
+                            let base_title = std::path::Path::new(&cand.relative_path)
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .map(str::to_owned);
+                            episodes::ActiveModel {
+                                id: Set(DbUuid(Uuid::new_v4())),
+                                media_item_id: Set(show.id),
+                                season_number: Set(season_num),
+                                episode_number: Set(episode_num),
+                                title: Set(base_title),
+                                air_date: Set(None),
+                                metadata: Set(None),
+                                monitored: Set(Some(false)),
+                                inserted_at: Set(now),
+                                updated_at: Set(now),
+                                last_upgrade_check_at: Set(None),
+                                absolute_number: Set(None),
+                                provider_episode_id: Set(None),
+                                last_language_check_at: Set(None),
+                            }
+                            .insert(txn)
+                            .await?
+                            .id
+                        };
+
+                        let dup = media_files::Entity::find()
+                            .filter(media_files::Column::LibraryPathId.eq(cand.library_path_id))
+                            .filter(media_files::Column::RelativePath.eq(&cand.relative_path))
+                            .one(txn)
+                            .await?;
+                        if dup.is_some() {
+                            continue;
+                        }
+                        let mf = media_files::ActiveModel {
+                            id: Set(DbUuid(Uuid::new_v4())),
+                            media_item_id: Set(None),
+                            episode_id: Set(Some(ep_id)),
+                            path: Set(None),
+                            size: Set(cand.size),
+                            quality_profile_id: Set(None),
+                            resolution: Set(None),
+                            codec: Set(None),
+                            hdr_format: Set(None),
+                            audio_codec: Set(None),
+                            bitrate: Set(None),
+                            verified_at: Set(Some(now)),
+                            metadata: Set(None),
+                            inserted_at: Set(now),
+                            updated_at: Set(now),
+                            library_path_id: Set(Some(cand.library_path_id)),
+                            relative_path: Set(Some(cand.relative_path.clone())),
+                            cover_blob: Set(None),
+                            sprite_blob: Set(None),
+                            vtt_blob: Set(None),
+                            preview_blob: Set(None),
+                            phash: Set(None),
+                            generated_at: Set(None),
+                            trashed_at: Set(None),
+                            analyzed_at: Set(None),
+                            analysis_attempts: Set(0),
+                            last_analysis_error: Set(None),
+                            supersedes_media_file_id: Set(None),
+                            segment_analysis_state: Set("pending".to_owned()),
+                            segments_analyzed_at: Set(None),
+                            segment_analysis_attempts: Set(0),
+                            last_segment_analysis_error: Set(None),
+                            fingerprint_blob: Set(None),
+                            dolby_vision_profile: Set(None),
+                            dolby_vision_bl_compat_id: Set(None),
+                            hdr_backfilled_at: Set(None),
+                            extra_kind: Set(None),
+                            extra_source: Set(None),
+                            extra_checked_at: Set(None),
+                            trashed_reason: Set(None),
+                        }
+                        .insert(txn)
+                        .await?;
+
+                        media_file_episodes::ActiveModel {
+                            id: Set(DbUuid(Uuid::new_v4())),
+                            media_file_id: Set(mf.id),
+                            episode_id: Set(ep_id),
+                            inserted_at: Set(now),
+                            updated_at: Set(now),
+                        }
+                        .insert(txn)
+                        .await?;
+
+                        import_candidates::Entity::delete_by_id(cand.id)
+                            .exec(txn)
+                            .await?;
+                    }
+
+                    // Mark any leftover unnumbered pending candidates as local
+                    import_candidates::Entity::update_many()
+                        .col_expr(
+                            import_candidates::Column::ProviderType,
+                            Expr::value("local"),
+                        )
+                        .col_expr(
+                            import_candidates::Column::ProviderId,
+                            Expr::value(show.id.0.to_string()),
+                        )
+                        .col_expr(import_candidates::Column::UpdatedAt, Expr::value(now))
+                        .filter(
+                            import_candidates::Column::LibraryPathId.eq(DbUuid(library_path_id)),
+                        )
+                        .filter(import_candidates::Column::AnchorKey.eq(&anchor_owned))
+                        .filter(import_candidates::Column::DismissedAt.is_null())
+                        .filter(import_candidates::Column::QueuedOp.is_null())
+                        .exec(txn)
+                        .await?;
+
+                    Ok(LocalShowOutcome::Created(show.id.0))
+                })
+            })
+            .await?;
+
+        match outcome {
+            LocalShowOutcome::Missing => Err(LibraryError::NotFound),
+            LocalShowOutcome::AlreadyCreated => {
+                Err(LibraryError::Conflict("Local show already created".into()))
+            }
+            LocalShowOutcome::Created(id) => {
+                self.events
+                    .publish(ImportCandidatesChanged { library_path_id });
+                Ok(id)
+            }
+        }
+    }
+}

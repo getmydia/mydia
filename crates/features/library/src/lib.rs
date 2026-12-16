@@ -16,6 +16,7 @@ pub mod graphql;
 pub mod home;
 pub mod hooks;
 pub mod ics;
+pub mod imports;
 mod items;
 mod jobs;
 mod legacy;

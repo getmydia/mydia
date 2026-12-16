@@ -16,7 +16,8 @@ use uuid::Uuid;
 use crate::entities::media_files;
 use crate::files::{PlayableFile, generated_media_base};
 use crate::hooks::{
-    DownloadActivity, LibraryPathDirectory, SectionExclusions, SubtitleTracks, WatchState,
+    DownloadActivity, DownloadImporter, LibraryPathDirectory, MetadataLookup, SectionExclusions,
+    SubtitleTracks, WatchState,
 };
 use crate::storage::backends::{BackendError, runtime_backends};
 use crate::storage::{
@@ -53,6 +54,12 @@ pub enum LibraryError {
     /// A value was refused (the message says why).
     #[error("{0}")]
     Invalid(String),
+    /// A conflicting resource or state (e.g. an import run already active).
+    #[error("{0}")]
+    Conflict(String),
+    /// An external dependency or provider is unavailable.
+    #[error("{0}")]
+    Unavailable(String),
 }
 
 impl From<sea_orm::DbErr> for LibraryError {
@@ -72,6 +79,8 @@ impl Classify for LibraryError {
             LibraryError::NotFound | LibraryError::NoFiles => ErrorKind::NotFound,
             LibraryError::Forbidden => ErrorKind::Forbidden,
             LibraryError::Invalid(_) => ErrorKind::Invalid,
+            LibraryError::Conflict(_) => ErrorKind::Conflict,
+            LibraryError::Unavailable(_) => ErrorKind::Unavailable,
         }
     }
 }
@@ -93,12 +102,17 @@ pub struct Library {
     pub(crate) sections: Option<Arc<dyn SectionExclusions>>,
     pub(crate) quality: Option<Arc<dyn QualityDirectory>>,
     pub(crate) subtitles: Option<Arc<dyn SubtitleTracks>>,
+    pub(crate) metadata: Option<Arc<dyn MetadataLookup>>,
+    pub(crate) download_importer: Option<Arc<dyn DownloadImporter>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
     /// Storage backends declared by YAML or the environment.
     pub(crate) runtime_backends: Arc<Vec<BackendConfig>>,
     /// `MYDIA_TRASH_DIR`: one trash root for every local library.
     pub(crate) trash_dir: Option<PathBuf>,
+    /// Default `media.movies_path` and `media.tv_path` from config.
+    pub(crate) default_movies_path: Option<String>,
+    pub(crate) default_tv_path: Option<String>,
 }
 
 impl Library {
@@ -114,10 +128,14 @@ impl Library {
             sections: None,
             quality: None,
             subtitles: None,
+            metadata: None,
+            download_importer: None,
             events,
             generated_base: generated_media_base(),
             runtime_backends: Arc::new(Vec::new()),
             trash_dir: None,
+            default_movies_path: None,
+            default_tv_path: None,
         }
     }
 
@@ -132,6 +150,8 @@ impl Library {
         lib.sections = state.services.get::<dyn SectionExclusions>();
         lib.quality = state.services.get::<dyn QualityDirectory>();
         lib.subtitles = state.services.get::<dyn SubtitleTracks>();
+        lib.metadata = state.services.get::<dyn MetadataLookup>();
+        lib.download_importer = state.services.get::<dyn DownloadImporter>();
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
             lib.generated_base.clone_from(&base.0);
         }
@@ -142,6 +162,14 @@ impl Library {
             .get("MYDIA_TRASH_DIR")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from);
+        lib.default_movies_path = match config.typed(&crate::settings::MOVIES_PATH) {
+            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s),
+            _ => None,
+        };
+        lib.default_tv_path = match config.typed(&crate::settings::TV_PATH) {
+            Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s),
+            _ => None,
+        };
         lib
     }
 
@@ -238,6 +266,20 @@ impl Library {
     #[must_use]
     pub fn with_download_activity(mut self, activity: Arc<dyn DownloadActivity>) -> Self {
         self.activity = Some(activity);
+        self
+    }
+
+    /// Uses `metadata` for external provider lookups and candidate matching.
+    #[must_use]
+    pub fn with_metadata_lookup(mut self, metadata: Arc<dyn MetadataLookup>) -> Self {
+        self.metadata = Some(metadata);
+        self
+    }
+
+    /// Uses `importer` for `Mydia.Jobs.MediaImport` and `Mydia.Jobs.MediaRematch`.
+    #[must_use]
+    pub fn with_download_importer(mut self, importer: Arc<dyn DownloadImporter>) -> Self {
+        self.download_importer = Some(importer);
         self
     }
 

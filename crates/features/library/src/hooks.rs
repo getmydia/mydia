@@ -18,12 +18,14 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use mydia_core::auth::Principal;
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::files::PlayableFile;
 use crate::filter::ItemPredicate;
+use crate::scan::OutstandingCandidate;
 use crate::search::{Normalized, SearchSection};
 
 /// Items and episodes with an active download (Elixir's
@@ -366,4 +368,188 @@ pub trait SectionExclusions: Send + Sync {
     /// What `user`'s own exclusive sections claim. Sections whose rules
     /// cannot be read claim nothing (fail open).
     async fn claims(&self, user: &Principal) -> Result<SectionClaims, String>;
+}
+
+/// Match verdict returned by [`MetadataLookup::match_candidates`]
+/// (`Mydia.Library.Structs.MatchResult`).
+#[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror Elixir MatchResult + ParsedFileInfo flags"
+)]
+pub struct CandidateMatchResult {
+    pub candidate_id: Uuid,
+    /// `"tmdb"` or `"tvdb"`.
+    pub provider_type: String,
+    pub provider_id: String,
+    pub title: String,
+    pub year: Option<i32>,
+    /// `"movie"` or `"tv_show"`.
+    pub media_type: String,
+    pub confidence: f64,
+    pub from_local_db: bool,
+    pub season: Option<i32>,
+    pub episodes: Vec<i32>,
+    pub is_sample: bool,
+    pub is_trailer: bool,
+    pub is_extra: bool,
+}
+
+/// Outcome for one candidate returned by [`MetadataLookup::match_candidates`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum CandidateMatchOutcome {
+    Matched(CandidateMatchResult),
+    NoMatch,
+    Error(String),
+}
+
+/// An episode returned by [`MetadataLookup::fetch_by_ref`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderEpisode {
+    pub season_number: i32,
+    pub episode_number: i32,
+    pub title: Option<String>,
+    pub air_date: Option<NaiveDate>,
+    pub absolute_number: Option<i32>,
+    pub provider_episode_id: Option<String>,
+    pub metadata_json: Option<String>,
+}
+
+/// Full metadata returned by [`MetadataLookup::fetch_by_ref`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderMetadata {
+    /// `"tmdb"` or `"tvdb"`.
+    pub provider_type: String,
+    pub provider_id: i64,
+    /// `"movie"` or `"tv_show"`.
+    pub media_type: String,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub year: Option<i32>,
+    pub tmdb_id: Option<i32>,
+    pub tvdb_id: Option<i32>,
+    pub imdb_id: Option<String>,
+    /// Serialized `MediaMetadata` JSON for `media_items.metadata`.
+    pub metadata_json: Option<String>,
+    pub episodes: Vec<ProviderEpisode>,
+}
+
+/// Errors from [`MetadataLookup::fetch_by_ref`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MetadataFetchError {
+    NotFound,
+    Invalid(String),
+    Unavailable(String),
+}
+
+impl std::fmt::Display for MetadataFetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            MetadataFetchError::NotFound => f.write_str("not_found"),
+            MetadataFetchError::Invalid(msg) | MetadataFetchError::Unavailable(msg) => {
+                f.write_str(msg)
+            }
+        }
+    }
+}
+
+/// External metadata lookup and candidate matching, provided by `metadata`
+/// (`Metadata.fetch_by_ref/3`, `BatchMatcher.match_paths/2`). Without a hook,
+/// manual match reports the provider unavailable and import runs / rematch
+/// defer matching.
+#[async_trait]
+pub trait MetadataLookup: Send + Sync {
+    async fn fetch_by_ref(
+        &self,
+        provider_type: &str,
+        provider_id: i64,
+        media_type: &str,
+        fetch_episodes: bool,
+        season_order: Option<&str>,
+    ) -> Result<ProviderMetadata, MetadataFetchError>;
+
+    async fn match_candidates(
+        &self,
+        library_path: &LibraryPathData,
+        candidates: &[OutstandingCandidate],
+    ) -> Result<HashMap<Uuid, CandidateMatchOutcome>, String>;
+}
+
+/// Download row data needed by [`DownloadImporter`] consumers
+/// (`Mydia.Jobs.MediaImport` and `Mydia.Jobs.MediaRematch`).
+#[derive(Debug, Clone)]
+pub struct DownloadRecord {
+    pub id: Uuid,
+    pub media_item_id: Option<Uuid>,
+    pub episode_id: Option<Uuid>,
+    pub library_path_id: Option<Uuid>,
+    pub title: String,
+    pub download_client: Option<String>,
+    pub download_client_id: Option<String>,
+    pub completed_at: Option<DateTime<Utc>>,
+    pub imported_at: Option<DateTime<Utc>>,
+    pub removal_requested_at: Option<DateTime<Utc>>,
+    pub match_status: Option<String>,
+    pub metadata: Option<Value>,
+    pub path_mapping_remote_prefix: Option<String>,
+    pub path_mapping_local_prefix: Option<String>,
+}
+
+/// One source file belonging to a download.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadSourceFile {
+    pub path: String,
+    pub size: Option<i64>,
+}
+
+/// Completion update recorded back on a download row after `MediaImport`.
+#[derive(Debug, Clone)]
+pub struct DownloadImportComplete {
+    pub imported_at: DateTime<Utc>,
+    pub match_status: Option<String>,
+    pub metadata: Option<Value>,
+    pub clear_retry: bool,
+}
+
+/// Download state and client file access for `Mydia.Jobs.MediaImport` and
+/// `Mydia.Jobs.MediaRematch`, provided by `downloads`.
+#[async_trait]
+pub trait DownloadImporter: Send + Sync {
+    async fn get_download(&self, download_id: Uuid) -> Result<Option<DownloadRecord>, String>;
+
+    async fn list_download_files(
+        &self,
+        download: &DownloadRecord,
+        save_path: Option<&str>,
+    ) -> Result<Vec<DownloadSourceFile>, String>;
+
+    async fn consumes_source(&self, _download: &DownloadRecord) -> bool {
+        false
+    }
+
+    async fn record_import_success(
+        &self,
+        download_id: Uuid,
+        update: DownloadImportComplete,
+    ) -> Result<(), String>;
+
+    async fn record_import_failure(
+        &self,
+        download_id: Uuid,
+        error: &str,
+        attempt: i32,
+        terminal: bool,
+    ) -> Result<(), String>;
+
+    async fn remove_from_client(&self, _download: &DownloadRecord) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn update_rematch_metadata(
+        &self,
+        download_id: Uuid,
+        metadata: Value,
+    ) -> Result<(), String>;
+
+    async fn record_rematch_failure(&self, download_id: Uuid, error: &str) -> Result<(), String>;
 }

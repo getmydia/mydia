@@ -2572,10 +2572,12 @@ evidence = [
 [[entry]]
 id = "job:Mydia.Jobs.ApplyImportCandidates"
 status = "todo"
+notes = "Enqueue side only (`library::imports::review`): `queue_apply_candidates` marks eligible pending groups `queued_op = \"accept\"` and enqueues per library path with Elixir's options (queue `default`, max_attempts 3, unique 300 s on `library_path_id` over available/scheduled/retryable). The worker `perform` and the `/review` routes are pending."
 
 [[entry]]
 id = "job:Mydia.Jobs.DeleteImportCandidates"
 status = "todo"
+notes = "Enqueue side only (`library::imports::review`): `queue_delete_candidates` marks candidates `queued_op = \"delete\"` and enqueues per library path with Elixir's options. The worker `perform` and the `/review` routes are pending."
 
 [[entry]]
 id = "job:Mydia.Jobs.ExtraClassification"
@@ -2608,6 +2610,7 @@ notes = "Batch re-probe, stamping and the 5 s self-reschedule (unique across sus
 [[entry]]
 id = "job:Mydia.Jobs.ImportRun"
 status = "todo"
+notes = "Service lifecycle only (`library::imports::runs`): `start/list/get/active/last/stop_import_run`, `reconcile_interrupted_runs` on boot, `clear_library_import_state`, `library.import_run_updated`/`library.import_candidates_changed` events, and the `WorkerDef` (queue `imports`, max_attempts 3, unique forever on `import_run_id`). The worker `perform` (scan, match, link) and the `/import` routes are pending."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryMove"
@@ -2675,6 +2678,7 @@ notes = "One-shot boot job (queue maintenance, max_attempts 3, unique 300s) rest
 [[entry]]
 id = "job:Mydia.Jobs.RematchImportCandidates"
 status = "todo"
+notes = "Enqueue side only (`library::imports::review`): `queue_rematch_candidates` marks candidates `queued_op = \"rematch\"` and enqueues per library path with Elixir's options. The worker `perform` and the `/review` routes are pending."
 
 [[entry]]
 id = "job:Mydia.Jobs.SegmentDetection"
@@ -2915,11 +2919,12 @@ notes = "Read, and written only by monitoring edits in Phase 1; scanning and met
 id = "table:import_candidates"
 status = "ported"
 evidence = ["mydia-library::scan::auto_import_discovers_candidates_and_reaps_missing_ones"]
-notes = "Written by the library scan's discovery (upsert by library path and relative path, reaping of vanished paths). SIMPLIFIED: parsed_info and media_type come from the shared `mydia_media_names` parser (see job:Mydia.Jobs.LibraryScanner). The review/import flows that read and edit candidates (`/import`, `/review`, ImportRun, accept/rematch/delete queues) are not ported."
+notes = "Written by the library scan's discovery (upsert by library path and relative path, reaping of vanished paths). SIMPLIFIED: parsed_info and media_type come from the shared `mydia_media_names` parser (see job:Mydia.Jobs.LibraryScanner). The review flows that read and edit candidates are ported at the service level (`library::imports::review`: list/filter/search, band counts, patch, dismiss/restore, queue accept/delete/rematch, `LocalShows.create_local_show`), but the `/import` and `/review` routes and the queued-op workers are pending, so nothing mounted reaches them yet."
 
 [[entry]]
 id = "table:import_runs"
 status = "todo"
+notes = "Read and written by the service lifecycle (`library::imports::runs`): start/stop rows, counters, `library.import_run_updated` and `reconcile_interrupted_runs` on boot. The `Mydia.Jobs.ImportRun` worker that advances phases and file counters is pending."
 
 [[entry]]
 id = "table:media_file_episodes"
