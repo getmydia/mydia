@@ -15,7 +15,7 @@
 //! The player GraphQL types call the batch methods through `DataLoader`s
 //! kept in the request context, so a page of items costs one call per hook.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -184,6 +184,23 @@ pub trait SubtitleTracks: Send + Sync {
     /// A track's body in `format` (`vtt`, `srt`, `ass`, ...), or `None` when
     /// the track is missing, not deliverable or fails (`SubtitleResolver.content/3`).
     async fn content(&self, file: &PlayableFile, track_id: &str, format: &str) -> Option<String>;
+
+    /// Subset of `paths` currently tracked in `subtitles.file_path`
+    /// (`SidecarCleanup.tracked_subtitles/1`).
+    async fn tracked_paths(&self, _paths: &[String]) -> Result<HashSet<String>, String> {
+        Ok(HashSet::new())
+    }
+
+    /// Rewrites `subtitles.file_path` from `from_path` to `to_path`
+    /// (scoped to `media_file_id` when `Some`).
+    async fn repoint_paths(
+        &self,
+        _media_file_id: Option<Uuid>,
+        _from_path: &str,
+        _to_path: &str,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// The viewer's favorites, provided by `collections`. Without a hook
@@ -257,6 +274,16 @@ pub trait LibraryPathDirectory: Send + Sync {
     /// nothing is recorded.
     async fn record_scan(&self, _id: Uuid, _record: ScanRecord) -> Result<(), String> {
         Ok(())
+    }
+
+    /// Category subdirectory mappings (`library_paths.category_paths`).
+    async fn category_paths(&self, _id: &str) -> Result<BTreeMap<String, String>, String> {
+        Ok(BTreeMap::new())
+    }
+
+    /// Display name (`LibraryPath.display_name/1`), defaulting to path.
+    async fn display_name(&self, id: &str) -> Result<Option<String>, String> {
+        Ok(self.get(id).await?.map(|p| p.path))
     }
 }
 

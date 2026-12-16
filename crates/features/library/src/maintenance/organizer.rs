@@ -1,0 +1,537 @@
+//! Category-based file organization and shared file placement
+//! (`Mydia.Library.FileOrganizer`).
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::sync::LazyLock;
+
+use mydia_db::types::{DbUuid, UtcSeconds};
+use regex::Regex;
+use sea_orm::{
+    ActiveModelTrait as _, ColumnTrait as _, EntityTrait as _, IntoActiveModel as _,
+    QueryFilter as _, Set,
+};
+use uuid::Uuid;
+
+use super::dirs;
+use crate::entities::{episodes, media_files, media_items};
+use crate::hooks::LibraryPathData;
+use crate::storage::{self, Storage, StorageErrorKind, is_s3_path};
+use crate::{Library, LibraryError};
+
+#[allow(clippy::expect_used, reason = "static regex patterns")]
+static INVALID_FOLDER_CHARS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"[<>:"/\\|?*]"#).expect("invalid folder chars regex"));
+#[allow(clippy::expect_used, reason = "static regex patterns")]
+static MULTI_SPACE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s+").expect("multi-space regex"));
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FallbackMode {
+    Move,
+    Copy,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PlaceOpts<'a> {
+    pub use_hardlinks: bool,
+    pub fallback: FallbackMode,
+    pub remove_source_after_hardlink: bool,
+    pub confine_to: Option<&'a str>,
+    pub expected_size: Option<u64>,
+}
+
+impl Default for PlaceOpts<'_> {
+    fn default() -> Self {
+        Self {
+            use_hardlinks: true,
+            fallback: FallbackMode::Copy,
+            remove_source_after_hardlink: false,
+            confine_to: None,
+            expected_size: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlacedKind {
+    Hardlink,
+    Move,
+    Copy,
+    Skip,
+    Exists,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrganizeOpts {
+    pub dry_run: bool,
+    pub use_hardlinks: bool,
+    pub force_move: bool,
+}
+
+impl Default for OrganizeOpts {
+    fn default() -> Self {
+        Self {
+            dry_run: false,
+            use_hardlinks: true,
+            force_move: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrganizeAction {
+    Move,
+    Copy,
+    Hardlink,
+    Skip,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrganizeDetail {
+    pub source: Option<String>,
+    pub destination: Option<String>,
+    pub action: OrganizeAction,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReorganizeSummary {
+    pub total: usize,
+    pub moved: usize,
+    pub skipped: usize,
+    pub errors: usize,
+    pub details: Vec<OrganizeDetail>,
+}
+
+/// Sanitizes a media title for a folder name (`FileOrganizer.sanitize_filename/1`).
+pub fn sanitize_folder_name(name: &str) -> String {
+    let s = INVALID_FOLDER_CHARS.replace_all(name, "");
+    let s = MULTI_SPACE.replace_all(&s, " ");
+    s.trim().to_owned()
+}
+
+/// Builds the folder name for an item (`FileOrganizer.build_media_folder/1`).
+pub fn build_media_folder(item: &media_items::Model) -> String {
+    let raw = if item.r#type == "movie" {
+        if let Some(y) = item.year {
+            format!("{} ({y})", item.title)
+        } else {
+            item.title.clone()
+        }
+    } else {
+        item.title.clone()
+    };
+    let s = sanitize_folder_name(&raw);
+    if s.is_empty() {
+        "Unknown".to_owned()
+    } else {
+        s
+    }
+}
+
+/// `LibraryPath.resolve_category_path/3` + `FileOrganizer.destination_path/2`.
+pub fn destination_path(
+    item: &media_items::Model,
+    lp: &LibraryPathData,
+    category_paths: &BTreeMap<String, String>,
+) -> String {
+    let folder = build_media_folder(item);
+    let subpath = if lp.auto_organize {
+        item.category
+            .as_deref()
+            .and_then(|cat| category_paths.get(cat))
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+    match subpath {
+        Some(sub) => dirs::join_storage(&dirs::join_storage(&lp.path, sub), &folder),
+        None => dirs::join_storage(&lp.path, &folder),
+    }
+}
+
+/// Whether two local paths refer to the same inode (`FileMove.same_file?/2`).
+#[cfg(unix)]
+pub async fn same_file(a: &str, b: &str) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let Ok(ma) = tokio::fs::metadata(a).await else {
+        return false;
+    };
+    let Ok(mb) = tokio::fs::metadata(b).await else {
+        return false;
+    };
+    ma.dev() == mb.dev() && ma.ino() == mb.ino()
+}
+
+#[cfg(not(unix))]
+pub async fn same_file(_a: &str, _b: &str) -> bool {
+    false
+}
+
+/// Places a file at `dest` from `source` (`FileOrganizer.place_file/3`).
+pub async fn place_file(
+    storage: &Storage,
+    source: &str,
+    dest: &str,
+    opts: PlaceOpts<'_>,
+) -> Result<PlacedKind, String> {
+    dirs::confine(dest, opts.confine_to)?;
+    if source == dest {
+        return Ok(PlacedKind::Skip);
+    }
+    if is_s3_path(dest) || is_s3_path(source) {
+        return place_via_storage(storage, source, dest, opts).await;
+    }
+
+    if let Some(expected_size) = opts.expected_size
+        && tokio::fs::try_exists(dest).await.unwrap_or(false)
+    {
+        let dest_size = tokio::fs::metadata(dest).await.ok().map(|m| m.len());
+        if dest_size == Some(expected_size) {
+            return Ok(PlacedKind::Exists);
+        }
+        if !tokio::fs::try_exists(source).await.unwrap_or(false) {
+            return Err(format!("size_mismatch_no_source:{dest}"));
+        }
+        tokio::fs::remove_file(dest)
+            .await
+            .map_err(|e| format!("rm_failed:{dest}:{e}"))?;
+    }
+
+    do_place_local(source, dest, opts).await
+}
+
+async fn place_via_storage(
+    storage: &Storage,
+    source: &str,
+    dest: &str,
+    opts: PlaceOpts<'_>,
+) -> Result<PlacedKind, String> {
+    let from = storage.at(source).await.map_err(|e| e.to_string())?;
+    let to = storage.at(dest).await.map_err(|e| e.to_string())?;
+    let s3_dest = is_s3_path(dest);
+    let dest_stat = to.stat().await;
+    match (opts.expected_size, dest_stat) {
+        (Some(expected), Ok(entry)) if entry.size == expected => Ok(PlacedKind::Exists),
+        (_, Ok(_)) if s3_dest => Err(format!("destination_exists:{dest}")),
+        (Some(_), Ok(_)) => {
+            if from.stat().await.is_ok() {
+                transfer(&from, &to, opts).await
+            } else {
+                Err(format!("size_mismatch_no_source:{dest}"))
+            }
+        }
+        (_, Err(err)) if err.kind == StorageErrorKind::NotFound => transfer(&from, &to, opts).await,
+        (_, Err(err)) => Err(err.to_string()),
+        (None, Ok(_)) => transfer(&from, &to, opts).await,
+    }
+}
+
+async fn transfer(
+    from: &storage::Source,
+    to: &storage::Source,
+    opts: PlaceOpts<'_>,
+) -> Result<PlacedKind, String> {
+    let move_file = opts.fallback == FallbackMode::Move || opts.remove_source_after_hardlink;
+    if move_file {
+        storage::rename(from, to).await.map_err(|e| e.to_string())?;
+        Ok(PlacedKind::Move)
+    } else {
+        storage::copy(from, to).await.map_err(|e| e.to_string())?;
+        Ok(PlacedKind::Copy)
+    }
+}
+
+async fn do_place_local(
+    source: &str,
+    dest: &str,
+    opts: PlaceOpts<'_>,
+) -> Result<PlacedKind, String> {
+    let dest_path = Path::new(dest);
+    if let Some(parent) = dest_path.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("mkdir_failed:{e}"))?;
+    }
+    if opts.use_hardlinks && same_filesystem(source, dest).await {
+        match tokio::fs::hard_link(source, dest).await {
+            Ok(()) => {
+                if opts.remove_source_after_hardlink {
+                    tokio::fs::remove_file(source)
+                        .await
+                        .map_err(|e| format!("source_rm_failed:{source}:{e}"))?;
+                }
+                return Ok(PlacedKind::Hardlink);
+            }
+            Err(error) => {
+                tracing::warn!(source, dest, %error, "Hardlink failed, falling back");
+            }
+        }
+    }
+    match opts.fallback {
+        FallbackMode::Move => do_move_local(source, dest).await,
+        FallbackMode::Copy => {
+            atomic_copy_local(source, dest).await?;
+            Ok(PlacedKind::Copy)
+        }
+    }
+}
+
+async fn do_move_local(source: &str, dest: &str) -> Result<PlacedKind, String> {
+    if tokio::fs::rename(source, dest).await.is_ok() {
+        Ok(PlacedKind::Move)
+    } else {
+        atomic_copy_local(source, dest).await?;
+        tokio::fs::remove_file(source)
+            .await
+            .map_err(|e| format!("cross_device_rm_failed:{e}"))?;
+        Ok(PlacedKind::Move)
+    }
+}
+
+async fn atomic_copy_local(source: &str, dest: &str) -> Result<(), String> {
+    let dest_path = Path::new(dest);
+    let dir = dest_path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp = dir.join(format!(".mydia-partial-{}", Uuid::new_v4().simple()));
+    let result: Result<(), String> = async {
+        tokio::fs::copy(source, &tmp)
+            .await
+            .map_err(|e| format!("copy_failed:{e}"))?;
+        let src_len = tokio::fs::metadata(source)
+            .await
+            .map_err(|e| format!("stat_source:{e}"))?
+            .len();
+        let tmp_len = tokio::fs::metadata(&tmp)
+            .await
+            .map_err(|e| format!("stat_tmp:{e}"))?
+            .len();
+        if src_len != tmp_len {
+            return Err("copy_size_mismatch".to_owned());
+        }
+        if tokio::fs::hard_link(&tmp, dest_path).await.is_ok() {
+            let _ = tokio::fs::remove_file(&tmp).await;
+        } else {
+            tokio::fs::rename(&tmp, dest_path)
+                .await
+                .map_err(|e| format!("publish_failed:{e}"))?;
+        }
+        Ok(())
+    }
+    .await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    result
+}
+
+#[cfg(unix)]
+async fn same_filesystem(source: &str, dest: &str) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let Ok(m1) = tokio::fs::metadata(source).await else {
+        return false;
+    };
+    let Some(parent) = Path::new(dest).parent() else {
+        return false;
+    };
+    let Ok(m2) = tokio::fs::metadata(parent).await else {
+        return false;
+    };
+    m1.dev() == m2.dev()
+}
+
+#[cfg(not(unix))]
+async fn same_filesystem(_source: &str, _dest: &str) -> bool {
+    false
+}
+
+impl Library {
+    /// Reorganizes every file in `lp` according to category paths
+    /// (`FileOrganizer.reorganize_library/2`).
+    pub async fn reorganize_library(
+        &self,
+        lp: &LibraryPathData,
+        opts: OrganizeOpts,
+    ) -> Result<ReorganizeSummary, LibraryError> {
+        let Ok(lp_uuid) = Uuid::parse_str(&lp.id) else {
+            return Ok(ReorganizeSummary::default());
+        };
+        let category_paths = match &self.paths {
+            Some(paths) => paths
+                .category_paths(&lp.id)
+                .await
+                .map_err(LibraryError::LibraryPaths)?,
+            None => BTreeMap::new(),
+        };
+        let files = media_files::Entity::find()
+            .filter(media_files::Column::LibraryPathId.eq(DbUuid(lp_uuid)))
+            .filter(media_files::Column::TrashedAt.is_null())
+            .all(self.db.conn())
+            .await?;
+
+        let (items_map, eps_map) = self.load_file_owners(&files).await?;
+        let storage = self.storage();
+        let mut summary = ReorganizeSummary::default();
+
+        for mf in files {
+            let item = mf
+                .media_item_id
+                .and_then(|id| items_map.get(&id.0))
+                .or_else(|| {
+                    mf.episode_id
+                        .and_then(|eid| eps_map.get(&eid.0))
+                        .and_then(|item_id| items_map.get(item_id))
+                });
+            let detail = self
+                .organize_one(&storage, &mf, item, lp, &category_paths, &opts)
+                .await;
+            summary.total += 1;
+            match detail.action {
+                OrganizeAction::Skip => summary.skipped += 1,
+                OrganizeAction::Move | OrganizeAction::Hardlink | OrganizeAction::Copy => {
+                    summary.moved += 1;
+                }
+                OrganizeAction::Error => summary.errors += 1,
+            }
+            summary.details.push(detail);
+        }
+
+        Ok(summary)
+    }
+
+    async fn load_file_owners(
+        &self,
+        files: &[media_files::Model],
+    ) -> Result<(HashMap<Uuid, media_items::Model>, HashMap<Uuid, Uuid>), LibraryError> {
+        let ep_ids: Vec<DbUuid> = files.iter().filter_map(|f| f.episode_id).collect();
+        let mut eps_map: HashMap<Uuid, Uuid> = HashMap::new();
+        if !ep_ids.is_empty() {
+            for ep in episodes::Entity::find()
+                .filter(episodes::Column::Id.is_in(ep_ids))
+                .all(self.db.conn())
+                .await?
+            {
+                eps_map.insert(ep.id.0, ep.media_item_id.0);
+            }
+        }
+        let mut item_ids: Vec<DbUuid> = files.iter().filter_map(|f| f.media_item_id).collect();
+        item_ids.extend(eps_map.values().copied().map(DbUuid));
+        let mut items_map: HashMap<Uuid, media_items::Model> = HashMap::new();
+        if !item_ids.is_empty() {
+            for item in media_items::Entity::find()
+                .filter(media_items::Column::Id.is_in(item_ids))
+                .all(self.db.conn())
+                .await?
+            {
+                items_map.insert(item.id.0, item);
+            }
+        }
+        Ok((items_map, eps_map))
+    }
+
+    async fn organize_one(
+        &self,
+        storage: &Storage,
+        mf: &media_files::Model,
+        item: Option<&media_items::Model>,
+        lp: &LibraryPathData,
+        category_paths: &BTreeMap<String, String>,
+        opts: &OrganizeOpts,
+    ) -> OrganizeDetail {
+        let Some(item) = item else {
+            return error_detail(None, None, "no_media_item");
+        };
+        let Some(rel) = mf.relative_path.as_deref() else {
+            return error_detail(None, None, "no_source_path");
+        };
+        let source_path = dirs::join_storage(&lp.path, rel);
+        let filename = Path::new(rel)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(rel);
+        let dest_folder = destination_path(item, lp, category_paths);
+        let dest_path = dirs::join_storage(&dest_folder, filename);
+
+        if source_path == dest_path {
+            return OrganizeDetail {
+                source: Some(source_path),
+                destination: Some(dest_path),
+                action: OrganizeAction::Skip,
+                reason: Some("already in correct location".to_owned()),
+            };
+        }
+        if opts.dry_run {
+            return OrganizeDetail {
+                source: Some(source_path),
+                destination: Some(dest_path),
+                action: OrganizeAction::Move,
+                reason: None,
+            };
+        }
+        let place_opts = PlaceOpts {
+            use_hardlinks: opts.use_hardlinks,
+            fallback: if opts.force_move {
+                FallbackMode::Move
+            } else {
+                FallbackMode::Copy
+            },
+            remove_source_after_hardlink: true,
+            confine_to: Some(&lp.path),
+            expected_size: None,
+        };
+        let placed = match place_file(storage, &source_path, &dest_path, place_opts).await {
+            Ok(p) => p,
+            Err(e) => {
+                return error_detail(
+                    Some(source_path),
+                    Some(dest_path),
+                    &format!("file operation failed: {e}"),
+                );
+            }
+        };
+        let new_rel = dirs::relative_to(&dest_path, &lp.path);
+        let mut active = mf.clone().into_active_model();
+        active.relative_path = Set(Some(new_rel));
+        active.updated_at = Set(UtcSeconds::new(self.clock.now()));
+        if let Err(db_err) = active.update(self.db.conn()).await {
+            if let (Ok(from), Ok(to)) =
+                (storage.at(&dest_path).await, storage.at(&source_path).await)
+            {
+                let _ = storage::rename(&from, &to).await;
+            }
+            return error_detail(
+                Some(source_path),
+                Some(dest_path),
+                &format!("database update failed: {db_err}"),
+            );
+        }
+        if let Some(parent) = Path::new(&source_path).parent() {
+            dirs::prune_empty(&parent.to_string_lossy(), &lp.path).await;
+        }
+        let action = match placed {
+            PlacedKind::Hardlink => OrganizeAction::Hardlink,
+            PlacedKind::Copy => OrganizeAction::Copy,
+            PlacedKind::Move | PlacedKind::Skip | PlacedKind::Exists => OrganizeAction::Move,
+        };
+        OrganizeDetail {
+            source: Some(source_path),
+            destination: Some(dest_path),
+            action,
+            reason: None,
+        }
+    }
+}
+
+fn error_detail(
+    source: Option<String>,
+    destination: Option<String>,
+    reason: &str,
+) -> OrganizeDetail {
+    OrganizeDetail {
+        source,
+        destination,
+        action: OrganizeAction::Error,
+        reason: Some(reason.to_owned()),
+    }
+}

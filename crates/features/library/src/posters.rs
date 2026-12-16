@@ -18,10 +18,7 @@ use crate::{Library, LibraryError};
 const MAX_CANDIDATE_BYTES: u64 = 10_000_000;
 const PREFERRED_NAMES: [&str; 3] = ["poster", "folder", "cover"];
 
-#[allow(
-    clippy::expect_used,
-    reason = "static pattern, exercised by tests"
-)]
+#[allow(clippy::expect_used, reason = "static pattern, exercised by tests")]
 static SEASON_DIR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^(?:(?:season|series|staffel|saison)[\s._-]*\d+|specials|s\d+)$")
         .expect("static pattern")
@@ -285,7 +282,10 @@ async fn collect_folder_candidates(
         if name.contains('/') || entry.size == 0 || !is_image_ext(&name) {
             continue;
         }
-        if let Location::Local { root: ref child_root } = child {
+        if let Location::Local {
+            root: ref child_root,
+        } = child
+        {
             let is_real_file = tokio::fs::symlink_metadata(Path::new(child_root).join(&name))
                 .await
                 .is_ok_and(|m| m.file_type().is_file());

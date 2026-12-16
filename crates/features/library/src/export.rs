@@ -243,7 +243,10 @@ fn collect_episode_links(
         }
         if let Some(&(item_id, season, episode)) = episode_info.get(&ep_id.0) {
             covered_episodes.entry(item_id).or_default().insert(ep_id.0);
-            file_links.entry(mf_id.0).or_default().push((season, episode));
+            file_links
+                .entry(mf_id.0)
+                .or_default()
+                .push((season, episode));
         }
     }
     (covered_episodes, file_links)
@@ -259,7 +262,9 @@ fn group_export_files(
     let mut files_by_owner: HashMap<Uuid, Vec<ExportFileRow>> = HashMap::new();
     let mut totals_by_owner: HashMap<Uuid, (u64, u64)> = HashMap::new();
     for mf in version_files {
-        let ep_meta = mf.episode_id.and_then(|eid| episode_info.get(&eid.0).copied());
+        let ep_meta = mf
+            .episode_id
+            .and_then(|eid| episode_info.get(&eid.0).copied());
         let Some(owner_id) = mf
             .media_item_id
             .map(|id| id.0)
@@ -273,9 +278,7 @@ fn group_export_files(
         entry.1 += u64::try_from(mf.size.unwrap_or(0)).unwrap_or(0);
 
         if include_files {
-            let lp = mf
-                .library_path_id
-                .and_then(|id| roots.get(&id.0).cloned());
+            let lp = mf.library_path_id.and_then(|id| roots.get(&id.0).cloned());
             let row = build_file_row(&mf, lp, ep_meta, file_links.get(&mf.id.0));
             files_by_owner.entry(owner_id).or_default().push(row);
         }
@@ -465,7 +468,11 @@ fn file_sort_key(f: &ExportFileRow) -> (i32, i32, &str) {
 }
 
 /// Encodes the export as JSON (`to_json/1`).
-pub fn to_json(rows: &[ExportRow], now: DateTime<Utc>, mydia_version: &str) -> Result<Vec<u8>, serde_json::Error> {
+pub fn to_json(
+    rows: &[ExportRow],
+    now: DateTime<Utc>,
+    mydia_version: &str,
+) -> Result<Vec<u8>, serde_json::Error> {
     let envelope = JsonEnvelope {
         format: FORMAT,
         version: VERSION,

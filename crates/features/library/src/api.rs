@@ -20,10 +20,11 @@ use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::NaiveDate;
 use mydia_config::ServerConfig;
-use mydia_http::auth::{AtLeast, AuthFailure, Authenticator, CurrentUser, EditorUser};
+use mydia_core::error::ErrorKind;
+use mydia_http::auth::{AdminUser, AtLeast, AuthFailure, Authenticator, CurrentUser, EditorUser};
 use mydia_http::{ApiError, AppState, ClientIp, public_origin, request_origin};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
@@ -58,6 +59,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/calendar", get(calendar))
         .route("/calendar/missing", get(calendar_missing))
         .route("/home", get(home))
+        .route("/scan", post(trigger_scan))
+        .route("/paths/{id}/reorganize", post(reorganize_path))
+        .route("/paths/{id}/rename", post(rename_path))
+        .route("/paths/{id}/sidecar-cleanup", post(sidecar_cleanup_path))
         .merge(crate::duplicates::api::routes())
 }
 
@@ -85,7 +90,11 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         batch_monitored,
         calendar,
         calendar_missing,
-        home
+        home,
+        trigger_scan,
+        reorganize_path,
+        rename_path,
+        sidecar_cleanup_path
     ),
     components(schemas(
         MediaDetail,
@@ -120,7 +129,10 @@ pub(crate) fn browser_routes() -> Router<AppState> {
         Home,
         HomeStats,
         RecentlyAdded,
-        LatestEpisode
+        LatestEpisode,
+        ScanRequest,
+        SidecarCleanupRequest,
+        JobEnqueued
     )),
     tags((name = "library", description = "Library listing"))
 )]
@@ -574,6 +586,221 @@ pub(crate) async fn home(
     CurrentUser(p): CurrentUser,
 ) -> Result<Json<Home>, ApiError> {
     Ok(Json(library(&state).home(&p).await?))
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[schema(as = LibraryScanRequest)]
+pub(crate) struct ScanRequest {
+    /// Scan one specific library path id.
+    library_path_id: Option<String>,
+    /// Scan every library of this type (`movies`, `series`, `mixed`).
+    library_type: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[schema(as = LibrarySidecarCleanupRequest)]
+pub(crate) struct SidecarCleanupRequest {
+    /// Optional explicit orphan paths; when omitted, scans the library for orphans.
+    paths: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = LibraryJobEnqueued)]
+pub(crate) struct JobEnqueued {
+    job_id: i64,
+    conflict: bool,
+}
+
+fn require_jobs(state: &AppState) -> Result<std::sync::Arc<mydia_jobs::Jobs>, ApiError> {
+    state.services.get::<mydia_jobs::Jobs>().ok_or_else(|| {
+        ApiError::new(
+            ErrorKind::Internal,
+            "internal_error",
+            "jobs service unavailable",
+        )
+    })
+}
+
+async fn require_library_path(
+    lib: &Library,
+    id: &str,
+) -> Result<crate::hooks::LibraryPathData, ApiError> {
+    let Some(paths) = &lib.paths else {
+        return Err(ApiError::not_found("Library path not found"));
+    };
+    paths
+        .get(id)
+        .await
+        .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e))?
+        .ok_or_else(|| ApiError::not_found("Library path not found"))
+}
+
+/// Enqueues a library scan (`Mydia.Jobs.LibraryScanner`) for one library path,
+/// one library type, or all monitored paths. Admin only.
+#[utoipa::path(
+    post,
+    path = "/scan",
+    operation_id = "library_trigger_scan",
+    tag = "library",
+    request_body = Option<ScanRequest>,
+    responses(
+        (status = 202, description = "Scan enqueued", body = JobEnqueued),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found"),
+        (status = 422, description = "Invalid library_type")
+    )
+)]
+pub(crate) async fn trigger_scan(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    body: Option<Json<ScanRequest>>,
+) -> Result<(StatusCode, Json<JobEnqueued>), ApiError> {
+    let jobs = require_jobs(&state)?;
+    let req = body.map(|Json(b)| b).unwrap_or_default();
+    let inserted = if let Some(lp_id) = req.library_path_id.as_deref() {
+        let lib = library(&state);
+        require_library_path(&lib, lp_id).await?;
+        crate::scan::trigger_library_scan(&jobs, lp_id)
+            .await
+            .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?
+    } else if let Some(kind) = req.library_type.as_deref() {
+        if !matches!(kind, "movies" | "series" | "mixed") {
+            return Err(LibraryError::Invalid(
+                "library_type must be movies, series or mixed".to_owned(),
+            )
+            .into());
+        }
+        crate::scan::trigger_library_type_scan(&jobs, kind)
+            .await
+            .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?
+    } else {
+        crate::scan::trigger_full_library_scan(&jobs, None)
+            .await
+            .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?
+    };
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(JobEnqueued {
+            job_id: inserted.job.id,
+            conflict: inserted.conflict,
+        }),
+    ))
+}
+
+/// Enqueues `Mydia.Jobs.LibraryReorganize` for one library path. Admin only.
+#[utoipa::path(
+    post,
+    path = "/paths/{id}/reorganize",
+    operation_id = "library_reorganize_path",
+    tag = "library",
+    params(("id" = String, Path, description = "Library path id")),
+    responses(
+        (status = 202, description = "Reorganization enqueued", body = JobEnqueued),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found")
+    )
+)]
+pub(crate) async fn reorganize_path(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<JobEnqueued>), ApiError> {
+    let jobs = require_jobs(&state)?;
+    let lib = library(&state);
+    require_library_path(&lib, &id).await?;
+    let inserted = jobs
+        .insert(crate::maintenance::LIBRARY_REORGANIZE.new_job(json!({ "library_path_id": id })))
+        .await
+        .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(JobEnqueued {
+            job_id: inserted.job.id,
+            conflict: inserted.conflict,
+        }),
+    ))
+}
+
+/// Enqueues `Mydia.Jobs.LibraryRename` for one library path. Admin only.
+#[utoipa::path(
+    post,
+    path = "/paths/{id}/rename",
+    operation_id = "library_rename_path",
+    tag = "library",
+    params(("id" = String, Path, description = "Library path id")),
+    responses(
+        (status = 202, description = "Rename enqueued", body = JobEnqueued),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found")
+    )
+)]
+pub(crate) async fn rename_path(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<(StatusCode, Json<JobEnqueued>), ApiError> {
+    let jobs = require_jobs(&state)?;
+    let lib = library(&state);
+    require_library_path(&lib, &id).await?;
+    let inserted = jobs
+        .insert(crate::maintenance::LIBRARY_RENAME.new_job(json!({ "library_path_id": id })))
+        .await
+        .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(JobEnqueued {
+            job_id: inserted.job.id,
+            conflict: inserted.conflict,
+        }),
+    ))
+}
+
+/// Enqueues `Mydia.Jobs.SidecarCleanup` for one library path. Admin only.
+#[utoipa::path(
+    post,
+    path = "/paths/{id}/sidecar-cleanup",
+    operation_id = "library_cleanup_path_sidecars",
+    tag = "library",
+    params(("id" = String, Path, description = "Library path id")),
+    request_body = Option<SidecarCleanupRequest>,
+    responses(
+        (status = 202, description = "Sidecar cleanup enqueued", body = JobEnqueued),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Library path not found"),
+        (status = 422, description = "S3 or unavailable library")
+    )
+)]
+pub(crate) async fn sidecar_cleanup_path(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+    body: Option<Json<SidecarCleanupRequest>>,
+) -> Result<(StatusCode, Json<JobEnqueued>), ApiError> {
+    let jobs = require_jobs(&state)?;
+    let lib = library(&state);
+    let lp = require_library_path(&lib, &id).await?;
+    let paths = if let Some(paths) = body.and_then(|Json(b)| b.paths) {
+        paths
+    } else {
+        let preview = crate::maintenance::sidecars::preview_orphans(&lib, &lp)
+            .await
+            .map_err(|e| LibraryError::Invalid(e.to_string()))?;
+        preview.folders.into_iter().flat_map(|(_, ps)| ps).collect()
+    };
+    let inserted = jobs
+        .insert(
+            crate::maintenance::SIDECAR_CLEANUP
+                .new_job(json!({ "library_path_id": id, "paths": paths })),
+        )
+        .await
+        .map_err(|e| ApiError::new(ErrorKind::Internal, "internal_error", e.to_string()))?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(JobEnqueued {
+            job_id: inserted.job.id,
+            conflict: inserted.conflict,
+        }),
+    ))
 }
 
 /// `GET /calendar/feed/{token}` (`CalendarFeedController.show/2`): the

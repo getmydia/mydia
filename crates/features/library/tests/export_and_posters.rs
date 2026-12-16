@@ -317,15 +317,9 @@ async fn export_builds_json_csv_and_files_csv_across_backends() {
             )],
         )
         .await;
-        let ep1 = fx
-            .insert_episode_with(show_id, &Episode::new(1, 1))
-            .await;
-        let ep2 = fx
-            .insert_episode_with(show_id, &Episode::new(1, 2))
-            .await;
-        let _ep3 = fx
-            .insert_episode_with(show_id, &Episode::new(1, 3))
-            .await;
+        let ep1 = fx.insert_episode_with(show_id, &Episode::new(1, 1)).await;
+        let ep2 = fx.insert_episode_with(show_id, &Episode::new(1, 2)).await;
+        let _ep3 = fx.insert_episode_with(show_id, &Episode::new(1, 3)).await;
         let ep_file = fx
             .insert_episode_file(
                 &[ep1, ep2],
@@ -382,7 +376,10 @@ async fn export_builds_json_csv_and_files_csv_across_backends() {
         assert_eq!(rows[0].size_bytes, 2_048);
         assert_eq!(rows[0].files[0].video_profile.as_deref(), Some("Main 10"));
         assert_eq!(rows[0].files[0].bit_depth, Some(10));
-        assert_eq!(rows[0].files[0].audio_channels.as_deref(), Some("5.1(side)"));
+        assert_eq!(
+            rows[0].files[0].audio_channels.as_deref(),
+            Some("5.1(side)")
+        );
         assert_eq!(rows[0].files[0].container.as_deref(), Some("mkv"));
 
         assert_eq!(rows[1].r#type, "tv_show");
@@ -599,7 +596,10 @@ async fn poster_candidates_lists_sorts_and_serves_local_and_s3() {
             .await
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
-        assert_eq!(res.headers().get(header::CONTENT_TYPE).unwrap(), "image/png");
+        assert_eq!(
+            res.headers().get(header::CONTENT_TYPE).unwrap(),
+            "image/png"
+        );
         assert_eq!(
             res.headers().get(header::CACHE_CONTROL).unwrap(),
             "private, max-age=60"
@@ -625,12 +625,16 @@ async fn poster_candidates_lists_sorts_and_serves_local_and_s3() {
         )
         .await;
         fake.put("movies/S3 Movie (2025)/folder.jpg", jpg_bytes.to_vec());
-        let s3_lib = Library::new(db.db().clone(), Arc::new(FixedClock::new(now)), EventBus::new(16))
-            .with_library_paths(Arc::new(Roots(HashMap::from([(
-                s3_lp,
-                "s3://media/movies".to_owned(),
-            )]))))
-            .with_storage_backends(vec![fake.backend("media")]);
+        let s3_lib = Library::new(
+            db.db().clone(),
+            Arc::new(FixedClock::new(now)),
+            EventBus::new(16),
+        )
+        .with_library_paths(Arc::new(Roots(HashMap::from([(
+            s3_lp,
+            "s3://media/movies".to_owned(),
+        )]))))
+        .with_storage_backends(vec![fake.backend("media")]);
         let (bytes, ct) = s3_lib
             .read_poster_candidate(
                 &principal(Role::Admin, None),

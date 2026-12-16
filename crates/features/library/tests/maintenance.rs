@@ -1,0 +1,707 @@
+//! Maintenance jobs (`LibraryMove`, `LibraryRename`, `LibraryReorganize`,
+//! `SidecarCleanup`) and scan/maintenance REST triggers on both SQLite and
+//! Postgres.
+#![allow(
+    clippy::unwrap_used,
+    clippy::too_many_lines,
+    reason = "test: a setup failure or an unexpected result must fail the test"
+)]
+
+mod common;
+
+use std::collections::{BTreeMap, HashMap};
+use std::net::IpAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
+use chrono::Utc;
+use common::{Fixture, Item};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
+use mydia_core::auth::{AuthMethod, MediaPermission, Principal, Restrictions, Role};
+use mydia_core::clock::FixedClock;
+use mydia_db::Db;
+use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_db::types::DbUuid;
+use mydia_events::EventBus;
+use mydia_events::activity::ActivityRecord;
+use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
+use mydia_http::media_auth::MediaAuthFailure;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _};
+use mydia_jobs::{Engine, HistoryFilter, Jobs};
+use mydia_library::entities::{media_files, media_items};
+use mydia_library::hooks::{LibraryPathData, LibraryPathDirectory};
+use mydia_library::maintenance::move_item;
+use mydia_library::maintenance::sidecars;
+use mydia_library::maintenance::{
+    LIBRARY_MOVE, LIBRARY_RENAME, LIBRARY_REORGANIZE, LibraryRenameCompleted, LibraryRenameStarted,
+    LibraryReorganizeCompleted, LibraryReorganizeStarted, SIDECAR_CLEANUP, SidecarCleanupCompleted,
+    SidecarCleanupStarted,
+};
+use mydia_library::{Library, LibraryFeature};
+use sea_orm::{ActiveModelTrait as _, EntityTrait as _, IntoActiveModel as _, Set};
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use uuid::Uuid;
+
+struct TestPaths {
+    paths: Vec<LibraryPathData>,
+    categories: HashMap<String, BTreeMap<String, String>>,
+}
+
+impl TestPaths {
+    fn new(paths: Vec<LibraryPathData>) -> Self {
+        Self {
+            paths,
+            categories: HashMap::new(),
+        }
+    }
+
+    fn with_categories(mut self, lp_id: &str, cats: BTreeMap<String, String>) -> Self {
+        self.categories.insert(lp_id.to_owned(), cats);
+        self
+    }
+
+    fn lp(id: Uuid, path: &str, auto_rename: bool, auto_organize: bool) -> LibraryPathData {
+        LibraryPathData {
+            id: id.to_string(),
+            path: path.to_owned(),
+            r#type: "mixed".to_owned(),
+            monitored: true,
+            scan_interval: None,
+            last_scan_at: None,
+            auto_organize,
+            auto_import: true,
+            write_nfo: false,
+            auto_rename,
+            tv_metadata_source: None,
+        }
+    }
+}
+
+#[async_trait]
+impl LibraryPathDirectory for TestPaths {
+    async fn list(&self) -> Result<Vec<LibraryPathData>, String> {
+        Ok(self.paths.iter().filter(|p| p.monitored).cloned().collect())
+    }
+
+    async fn get(&self, id: &str) -> Result<Option<LibraryPathData>, String> {
+        Ok(self.paths.iter().find(|p| p.id == id).cloned())
+    }
+
+    async fn roots(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, String>, String> {
+        Ok(ids
+            .iter()
+            .filter_map(|id| {
+                let s = id.to_string();
+                self.paths
+                    .iter()
+                    .find(|p| p.id == s)
+                    .map(|p| (*id, p.path.clone()))
+            })
+            .collect())
+    }
+
+    async fn category_paths(&self, id: &str) -> Result<BTreeMap<String, String>, String> {
+        Ok(self.categories.get(id).cloned().unwrap_or_default())
+    }
+}
+
+struct TestAuth;
+
+#[async_trait]
+impl Authenticator for TestAuth {
+    async fn authenticate(&self, creds: &Credentials) -> Result<Option<Principal>, AuthFailure> {
+        let Some(token) = creds.bearer.as_deref() else {
+            return Ok(None);
+        };
+        let role = match token {
+            "admin" => Role::Admin,
+            "user" => Role::User,
+            _ => return Ok(None),
+        };
+        Ok(Some(Principal::new(
+            Uuid::new_v4(),
+            role,
+            Restrictions::default(),
+            None,
+            AuthMethod::Bearer,
+        )))
+    }
+
+    async fn calendar_feed(
+        &self,
+        _token: &str,
+        _ip: IpAddr,
+    ) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+
+    async fn media_token(
+        &self,
+        _token: &str,
+        _perm: MediaPermission,
+    ) -> Result<Principal, MediaAuthFailure> {
+        Err(MediaAuthFailure::Invalid)
+    }
+
+    async fn stream_link(&self, _user_id: Uuid) -> Result<Option<Principal>, AuthFailure> {
+        Ok(None)
+    }
+}
+
+async fn make_state(
+    tdb: &TestDb,
+    trash_dir: Option<&str>,
+    paths: Arc<dyn LibraryPathDirectory>,
+) -> (AppState, Jobs, Engine) {
+    let mut env = HashMap::new();
+    if let Some(dir) = trash_dir {
+        env.insert("MYDIA_TRASH_DIR".to_owned(), dir.to_owned());
+    }
+    let opts = LoadOptions {
+        config_file: PathBuf::from("/nonexistent/mydia-config.yml"),
+        env,
+    };
+    let config = ConfigHandle::new(load(&opts, tdb.db()).await.unwrap(), opts);
+    let clock: Arc<dyn mydia_core::clock::Clock> = Arc::new(FixedClock::new(Utc::now()));
+    let events = EventBus::new(128);
+    let jobs = Jobs::new(tdb.db().clone(), clock.clone());
+    let mut builder = ServicesBuilder::default();
+    builder.insert::<dyn LibraryPathDirectory>(paths).unwrap();
+    builder.insert::<Jobs>(Arc::new(jobs.clone())).unwrap();
+    builder
+        .insert::<dyn Authenticator>(Arc::new(TestAuth))
+        .unwrap();
+    let state = AppState {
+        db: tdb.db().clone(),
+        config,
+        clock: clock.clone(),
+        events: events.clone(),
+        services: builder.build(),
+        settings: Arc::new(SettingsRegistry::default()),
+    };
+    let workers = LibraryFeature.workers(&state);
+    let engine = Engine::builder(jobs.clone())
+        .workers(workers)
+        .node("test-node")
+        .manual()
+        .build()
+        .unwrap();
+    (state, jobs, engine)
+}
+
+async fn insert_lp_row(db: &Db, id: Uuid, path: &str) {
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO library_paths (id, path, type, inserted_at, updated_at) \
+             VALUES ('{id}', '{}', 'mixed', '{}', '{}')",
+            path.replace('\'', "''"),
+            common::TS,
+            common::TS,
+        )],
+    )
+    .await;
+}
+
+async fn insert_movie_file_with_rel(
+    db: &Db,
+    item_id: Uuid,
+    lp_id: Uuid,
+    rel_path: &str,
+    size: Option<i64>,
+    resolution: Option<&str>,
+    codec: Option<&str>,
+) -> Uuid {
+    let file_id = Uuid::new_v4();
+    let res_sql = resolution.map_or_else(|| "NULL".to_owned(), |r| format!("'{r}'"));
+    let codec_sql = codec.map_or_else(|| "NULL".to_owned(), |c| format!("'{c}'"));
+    let size_sql = size.map_or_else(|| "NULL".to_owned(), |s| s.to_string());
+    let meta_sql = if resolution.is_some() {
+        r#"'{"source":"BluRay"}'"#
+    } else {
+        "NULL"
+    };
+    execute_all(
+        db,
+        &[&format!(
+            "INSERT INTO media_files (id, media_item_id, library_path_id, relative_path, \
+             size, resolution, codec, metadata, inserted_at, updated_at) \
+             VALUES ('{file_id}', '{item_id}', '{lp_id}', '{}', {size_sql}, {res_sql}, {codec_sql}, {meta_sql}, '{}', '{}')",
+            rel_path.replace('\'', "''"),
+            common::TS,
+            common::TS,
+        )],
+    )
+    .await;
+    file_id
+}
+
+fn drain_rx<E: mydia_events::Event + Clone>(
+    rx: &mut tokio::sync::broadcast::Receiver<E>,
+) -> Vec<E> {
+    let mut out = Vec::new();
+    while let Ok(ev) = rx.try_recv() {
+        out.push(ev);
+    }
+    out
+}
+
+#[tokio::test]
+async fn library_move_plans_previews_executes_and_handles_cancel() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let src_dir = tmp.path().join("src_lib");
+        let dst_dir = tmp.path().join("dst_lib");
+        let trash_dir = tmp.path().join("trash");
+        std::fs::create_dir_all(src_dir.join("The Matrix (1999)")).unwrap();
+        std::fs::create_dir_all(&dst_dir).unwrap();
+
+        let video_rel = "The Matrix (1999)/The Matrix (1999).mkv";
+        let video_abs = src_dir.join(video_rel);
+        let sidecar_abs = src_dir.join("The Matrix (1999)/The Matrix (1999).en.srt");
+        let leftover_abs = src_dir.join("The Matrix (1999)/extras/behind.txt");
+        std::fs::create_dir_all(leftover_abs.parent().unwrap()).unwrap();
+        std::fs::write(&video_abs, b"fake-video-payload-12345").unwrap();
+        std::fs::write(&sidecar_abs, b"1\n00:00:01,000 --> 00:00:02,000\nHi\n").unwrap();
+        std::fs::write(&leftover_abs, b"behind the scenes").unwrap();
+
+        let src_lp_id = Uuid::new_v4();
+        let dst_lp_id = Uuid::new_v4();
+        insert_lp_row(tdb.db(), src_lp_id, src_dir.to_str().unwrap()).await;
+        insert_lp_row(tdb.db(), dst_lp_id, dst_dir.to_str().unwrap()).await;
+
+        let item_id = Uuid::new_v4();
+        Fixture::new(tdb.db())
+            .insert_movie(
+                Item::new("The Matrix")
+                    .id(item_id)
+                    .year(1999)
+                    .library(src_lp_id),
+            )
+            .await;
+        let file_id = insert_movie_file_with_rel(
+            tdb.db(),
+            item_id,
+            src_lp_id,
+            video_rel,
+            Some(24),
+            None,
+            None,
+        )
+        .await;
+
+        let dst_lp = TestPaths::lp(dst_lp_id, dst_dir.to_str().unwrap(), false, false);
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![
+            TestPaths::lp(src_lp_id, src_dir.to_str().unwrap(), false, false),
+            dst_lp.clone(),
+        ]));
+        let (state, jobs, engine) =
+            make_state(&tdb, Some(trash_dir.to_str().unwrap()), paths).await;
+        let lib = Library::from_state(&state);
+
+        let item = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+
+        let prev = move_item::preview(&lib, &item, &dst_lp).await.unwrap();
+        assert_eq!(prev.files, 1);
+        assert_eq!(prev.skipped, 0);
+        assert_eq!(prev.bytes, 24);
+        assert_eq!(prev.examples.len(), 1);
+
+        // Retarget item's library_path_id to dst_lp as Elixir LibraryMove.move_item/3 does
+        let mut active = item.into_active_model();
+        active.library_path_id = Set(Some(DbUuid(dst_lp_id)));
+        active.update(tdb.db().conn()).await.unwrap();
+
+        let mut activity_rx = state.events.subscribe::<ActivityRecord>();
+
+        jobs.insert(LIBRARY_MOVE.new_job(json!({
+            "media_item_id": item_id.to_string(),
+            "target_library_path_id": dst_lp_id.to_string(),
+            "from_library_path_id": src_lp_id.to_string(),
+        })))
+        .await
+        .unwrap();
+
+        engine.drain("default").await.unwrap();
+
+        let moved_file = media_files::Entity::find_by_id(DbUuid(file_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(moved_file.library_path_id, Some(DbUuid(dst_lp_id)));
+        let new_rel = moved_file.relative_path.unwrap();
+        assert!(dst_dir.join(&new_rel).exists(), "dest video missing");
+        let new_sidecar = dst_dir.join("The Matrix (1999)/The Matrix (1999).en.srt");
+        assert!(new_sidecar.exists(), "dest sidecar missing");
+        let new_leftover = dst_dir.join("The Matrix (1999)/extras/behind.txt");
+        assert!(new_leftover.exists(), "dest leftover missing");
+        assert!(!video_abs.exists(), "source video should be removed");
+        assert!(!sidecar_abs.exists(), "source sidecar should be removed");
+
+        // Now test cancel / rollback when target library path is missing/disabled.
+        let missing_lp = Uuid::new_v4();
+        insert_lp_row(tdb.db(), missing_lp, "/nonexistent/missing_lp").await;
+        let mut active2 = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap()
+            .into_active_model();
+        active2.library_path_id = Set(Some(DbUuid(missing_lp)));
+        active2.update(tdb.db().conn()).await.unwrap();
+
+        jobs.insert(LIBRARY_MOVE.new_job(json!({
+            "media_item_id": item_id.to_string(),
+            "target_library_path_id": missing_lp.to_string(),
+            "from_library_path_id": dst_lp_id.to_string(),
+        })))
+        .await
+        .unwrap();
+
+        engine.drain("default").await.unwrap();
+
+        let restored = media_items::Entity::find_by_id(DbUuid(item_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored.library_path_id, Some(DbUuid(dst_lp_id)));
+
+        let activities = drain_rx(&mut activity_rx);
+        let kinds: Vec<&str> = activities.iter().map(|a| a.kind.as_str()).collect();
+        assert!(kinds.contains(&"media_item.library_moved"), "{kinds:?}");
+        assert!(
+            kinds.contains(&"media_item.library_move_failed"),
+            "{kinds:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn library_rename_renames_files_sidecars_and_emits_events() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("movies");
+        let trash = tmp.path().join("trash");
+        std::fs::create_dir_all(root.join("The Matrix (1999)")).unwrap();
+
+        let old_rel = "The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GROUP.mkv";
+        let old_abs = root.join(old_rel);
+        let old_srt = root.join("The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GROUP.en.srt");
+        std::fs::write(&old_abs, b"video").unwrap();
+        std::fs::write(&old_srt, b"sub").unwrap();
+
+        let lp_id = Uuid::new_v4();
+        insert_lp_row(tdb.db(), lp_id, root.to_str().unwrap()).await;
+        let item_id = Uuid::new_v4();
+        Fixture::new(tdb.db())
+            .insert_movie(Item::new("The Matrix").id(item_id).year(1999))
+            .await;
+        let file_id = insert_movie_file_with_rel(
+            tdb.db(),
+            item_id,
+            lp_id,
+            old_rel,
+            None,
+            Some("1080p"),
+            Some("x264"),
+        )
+        .await;
+
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![TestPaths::lp(
+            lp_id,
+            root.to_str().unwrap(),
+            true,
+            false,
+        )]));
+        let (state, jobs, engine) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
+
+        let mut started_rx = state.events.subscribe::<LibraryRenameStarted>();
+        let mut completed_rx = state.events.subscribe::<LibraryRenameCompleted>();
+
+        jobs.insert(LIBRARY_RENAME.new_job(json!({ "library_path_id": lp_id.to_string() })))
+            .await
+            .unwrap();
+        engine.drain("media").await.unwrap();
+
+        let updated = media_files::Entity::find_by_id(DbUuid(file_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        let new_rel = updated.relative_path.unwrap();
+        assert_eq!(
+            new_rel,
+            "The Matrix (1999)/The Matrix (1999) [BluRay-1080p] [x264]-GROUP.mkv"
+        );
+        assert!(root.join(&new_rel).exists());
+        assert!(!old_abs.exists());
+        assert!(
+            root.join("The Matrix (1999)/The Matrix (1999) [BluRay-1080p] [x264]-GROUP.en.srt")
+                .exists()
+        );
+        assert!(!old_srt.exists());
+
+        let started = drain_rx(&mut started_rx);
+        let completed = drain_rx(&mut completed_rx);
+        assert_eq!(started.len(), 1);
+        assert_eq!(completed.len(), 1);
+        assert_eq!(completed[0].renamed, 1);
+        assert_eq!(completed[0].errors, 0);
+    }
+}
+
+#[tokio::test]
+async fn library_reorganize_moves_category_paths_and_prunes_empty_dirs() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("library");
+        let anime_dir = root.join("anime_movies");
+        let trash = tmp.path().join("trash");
+        std::fs::create_dir_all(root.join("unsorted")).unwrap();
+        std::fs::create_dir_all(&anime_dir).unwrap();
+
+        let old_rel = "unsorted/Akira (1988).mkv";
+        std::fs::write(root.join(old_rel), b"akira-bytes").unwrap();
+
+        let lp_id = Uuid::new_v4();
+        insert_lp_row(tdb.db(), lp_id, root.to_str().unwrap()).await;
+        let item_id = Uuid::new_v4();
+        Fixture::new(tdb.db())
+            .insert_movie(
+                Item::new("Akira")
+                    .id(item_id)
+                    .year(1988)
+                    .category("anime_movie")
+                    .library(lp_id),
+            )
+            .await;
+        let file_id =
+            insert_movie_file_with_rel(tdb.db(), item_id, lp_id, old_rel, None, None, None).await;
+
+        let mut cats = BTreeMap::new();
+        cats.insert("anime_movie".to_owned(), "anime_movies".to_owned());
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(
+            TestPaths::new(vec![TestPaths::lp(
+                lp_id,
+                root.to_str().unwrap(),
+                false,
+                true,
+            )])
+            .with_categories(&lp_id.to_string(), cats),
+        );
+        let (state, jobs, engine) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
+
+        let mut started_rx = state.events.subscribe::<LibraryReorganizeStarted>();
+        let mut completed_rx = state.events.subscribe::<LibraryReorganizeCompleted>();
+
+        jobs.insert(LIBRARY_REORGANIZE.new_job(json!({ "library_path_id": lp_id.to_string() })))
+            .await
+            .unwrap();
+        engine.drain("media").await.unwrap();
+
+        let updated = media_files::Entity::find_by_id(DbUuid(file_id))
+            .one(tdb.db().conn())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            updated.relative_path.as_deref(),
+            Some("anime_movies/Akira (1988)/Akira (1988).mkv")
+        );
+        assert!(anime_dir.join("Akira (1988)/Akira (1988).mkv").exists());
+        assert!(
+            !root.join("unsorted").exists(),
+            "empty source dir should be pruned"
+        );
+
+        assert_eq!(drain_rx(&mut started_rx).len(), 1);
+        let completed = drain_rx(&mut completed_rx);
+        assert_eq!(completed.len(), 1);
+        assert_eq!(completed[0].moved, 1);
+    }
+}
+
+#[tokio::test]
+async fn sidecar_cleanup_previews_and_moves_only_orphans() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("movies");
+        let trash = tmp.path().join("trash");
+        let folder = root.join("Dune (2021)");
+        std::fs::create_dir_all(&folder).unwrap();
+
+        let live_rel = "Dune (2021)/Dune (2021).mkv";
+        std::fs::write(root.join(live_rel), b"dune").unwrap();
+        std::fs::write(folder.join("Dune (2021).en.srt"), b"owned").unwrap();
+        let orphan_srt = folder.join("OldRelease.en.srt");
+        std::fs::write(&orphan_srt, b"orphan-sub").unwrap();
+        let poster = folder.join("poster.jpg");
+        std::fs::write(&poster, b"poster").unwrap();
+        let movie_nfo = folder.join("movie.nfo");
+        std::fs::write(&movie_nfo, b"<movie/>").unwrap();
+
+        let lp_id = Uuid::new_v4();
+        insert_lp_row(tdb.db(), lp_id, root.to_str().unwrap()).await;
+        let item_id = Uuid::new_v4();
+        Fixture::new(tdb.db())
+            .insert_movie(Item::new("Dune").id(item_id).year(2021))
+            .await;
+        insert_movie_file_with_rel(tdb.db(), item_id, lp_id, live_rel, None, None, None).await;
+
+        let lp = TestPaths::lp(lp_id, root.to_str().unwrap(), false, false);
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![lp.clone()]));
+        let (state, jobs, engine) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
+        let lib = Library::from_state(&state);
+
+        let preview = sidecars::preview_orphans(&lib, &lp).await.unwrap();
+        assert_eq!(preview.count, 1);
+        assert_eq!(preview.bytes, 10);
+        let found_paths: Vec<String> = preview.folders.into_iter().flat_map(|(_, ps)| ps).collect();
+        assert_eq!(found_paths, vec![orphan_srt.to_string_lossy().into_owned()]);
+
+        let mut started_rx = state.events.subscribe::<SidecarCleanupStarted>();
+        let mut completed_rx = state.events.subscribe::<SidecarCleanupCompleted>();
+
+        jobs.insert(SIDECAR_CLEANUP.new_job(json!({
+            "library_path_id": lp_id.to_string(),
+            "paths": found_paths,
+        })))
+        .await
+        .unwrap();
+        engine.drain("media").await.unwrap();
+
+        assert!(!orphan_srt.exists(), "orphan should be moved to container");
+        assert!(folder.join("Dune (2021).en.srt").exists());
+        assert!(poster.exists());
+        assert!(movie_nfo.exists());
+
+        assert_eq!(drain_rx(&mut started_rx).len(), 1);
+        let completed = drain_rx(&mut completed_rx);
+        assert_eq!(completed.len(), 1);
+        assert_eq!(completed[0].moved, 1);
+        assert!(completed[0].container.is_some());
+    }
+}
+
+#[tokio::test]
+async fn scan_and_maintenance_routes_enqueue_jobs_with_admin_auth() {
+    for backend in backends() {
+        let tdb = TestDb::migrated(backend).await;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("lib");
+        let trash = tmp.path().join("trash");
+        std::fs::create_dir_all(&root).unwrap();
+        let lp_id = Uuid::new_v4();
+
+        let paths: Arc<dyn LibraryPathDirectory> = Arc::new(TestPaths::new(vec![TestPaths::lp(
+            lp_id,
+            root.to_str().unwrap(),
+            true,
+            true,
+        )]));
+        let (state, jobs, _engine) = make_state(&tdb, Some(trash.to_str().unwrap()), paths).await;
+        let app = LibraryFeature.routes().with_state(state);
+
+        // Non-admin rejected with 403
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/scan")
+                    .header(header::AUTHORIZATION, "Bearer user")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{}"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+        // Admin scan trigger enqueues LibraryScanner
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/scan")
+                    .header(header::AUTHORIZATION, "Bearer admin")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({ "library_path_id": lp_id.to_string() }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::ACCEPTED);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(resp.into_body(), usize::MAX).await.unwrap()).unwrap();
+        assert!(body.get("job_id").and_then(Value::as_i64).is_some());
+
+        // Maintenance triggers
+        for (suffix, worker_name, req_body) in [
+            ("reorganize", LIBRARY_REORGANIZE.name, ""),
+            ("rename", LIBRARY_RENAME.name, ""),
+            ("sidecar-cleanup", SIDECAR_CLEANUP.name, r#"{"paths":[]}"#),
+        ] {
+            let uri = format!("/paths/{lp_id}/{suffix}");
+            let mut builder = Request::builder()
+                .method("POST")
+                .uri(&uri)
+                .header(header::AUTHORIZATION, "Bearer admin");
+            let body = if req_body.is_empty() {
+                Body::empty()
+            } else {
+                builder = builder.header(header::CONTENT_TYPE, "application/json");
+                Body::from(req_body)
+            };
+            let resp = app
+                .clone()
+                .oneshot(builder.body(body).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::ACCEPTED, "failed for {uri}");
+
+            let hist = jobs
+                .history(&HistoryFilter {
+                    worker: Some(worker_name.to_owned()),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            assert_eq!(hist.len(), 1, "missing job for {worker_name}");
+        }
+
+        // Unknown library path -> 404
+        let missing = Uuid::new_v4();
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/paths/{missing}/rename"))
+                    .header(header::AUTHORIZATION, "Bearer admin")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    }
+}

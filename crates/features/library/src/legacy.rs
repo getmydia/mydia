@@ -189,9 +189,13 @@ pub(crate) async fn export_catalog(
     let now = state.clock.now();
     let version = mydia_system::compat::server_version();
     let body: Vec<u8> = match format {
-        ExportFormat::Json => {
-            to_json(&rows, now, &version).map_err(|e| ApiError::new(mydia_core::error::ErrorKind::Internal, "internal_error", e.to_string()))?
-        }
+        ExportFormat::Json => to_json(&rows, now, &version).map_err(|e| {
+            ApiError::new(
+                mydia_core::error::ErrorKind::Internal,
+                "internal_error",
+                e.to_string(),
+            )
+        })?,
         ExportFormat::Csv => to_csv(&rows).into_bytes(),
         ExportFormat::FilesCsv => to_files_csv(&rows).into_bytes(),
     };

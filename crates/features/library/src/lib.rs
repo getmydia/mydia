@@ -21,6 +21,7 @@ mod jobs;
 mod legacy;
 mod library_status;
 pub mod listing;
+pub mod maintenance;
 pub mod posters;
 mod ranking;
 pub mod scan;

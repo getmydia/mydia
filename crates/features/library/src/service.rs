@@ -15,7 +15,9 @@ use uuid::Uuid;
 
 use crate::entities::media_files;
 use crate::files::{PlayableFile, generated_media_base};
-use crate::hooks::{DownloadActivity, LibraryPathDirectory, SectionExclusions, WatchState};
+use crate::hooks::{
+    DownloadActivity, LibraryPathDirectory, SectionExclusions, SubtitleTracks, WatchState,
+};
 use crate::storage::backends::{BackendError, runtime_backends};
 use crate::storage::{
     BackendConfig, Source, Storage, StorageBackends, StorageError, StorageErrorKind,
@@ -90,6 +92,7 @@ pub struct Library {
     pub(crate) watch: Option<Arc<dyn WatchState>>,
     pub(crate) sections: Option<Arc<dyn SectionExclusions>>,
     pub(crate) quality: Option<Arc<dyn QualityDirectory>>,
+    pub(crate) subtitles: Option<Arc<dyn SubtitleTracks>>,
     pub(crate) events: EventBus,
     pub(crate) generated_base: PathBuf,
     /// Storage backends declared by YAML or the environment.
@@ -110,6 +113,7 @@ impl Library {
             watch: None,
             sections: None,
             quality: None,
+            subtitles: None,
             events,
             generated_base: generated_media_base(),
             runtime_backends: Arc::new(Vec::new()),
@@ -127,6 +131,7 @@ impl Library {
         lib.watch = state.services.get::<dyn WatchState>();
         lib.sections = state.services.get::<dyn SectionExclusions>();
         lib.quality = state.services.get::<dyn QualityDirectory>();
+        lib.subtitles = state.services.get::<dyn SubtitleTracks>();
         if let Some(base) = state.services.get::<GeneratedMediaBase>() {
             lib.generated_base.clone_from(&base.0);
         }
@@ -218,6 +223,13 @@ impl Library {
     #[must_use]
     pub fn with_quality_directory(mut self, quality: Arc<dyn QualityDirectory>) -> Self {
         self.quality = Some(quality);
+        self
+    }
+
+    /// Uses `subtitles` for sidecar subtitle path tracking and repointing.
+    #[must_use]
+    pub fn with_subtitle_tracks(mut self, subtitles: Arc<dyn SubtitleTracks>) -> Self {
+        self.subtitles = Some(subtitles);
         self
     }
 
