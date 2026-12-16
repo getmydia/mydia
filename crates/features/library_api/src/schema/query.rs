@@ -1,19 +1,23 @@
 //! Root query fields (`MydiaWeb.LibrarySchema.QueryTypes` and resolvers).
 
+use std::collections::HashMap;
+
 use async_graphql::{Context, Error, ID, Object, Result};
 use chrono::{DurationRound as _, TimeDelta};
 use mydia_graphql::GqlDateTime;
 use mydia_library::api_items::ExternalId;
 use mydia_library::hooks::LibraryPathDirectory;
+use mydia_metadata::image_url::poster_url;
+use mydia_metadata::{MediaKind, Metadata, Provider, SearchOptions, SearchResult};
 use mydia_system::System;
 use uuid::Uuid;
 
 use super::types::{
     DownloadFilter, Event, EventConnection, EventEdge, Json, LibraryPath, LibraryPathType,
     LookupResult, MediaItem, MediaItemChange, MediaItemChangeConnection, MediaItemChangeEdge,
-    MediaType, PageInfo, QualityProfile, Severity,
+    MediaType, MetadataProvider, PageInfo, QualityProfile, Severity,
 };
-use super::{Action, LibCtx, internal, invalid_input, non_null, not_available};
+use super::{Action, LibCtx, coded, internal, invalid_input, non_null, not_available};
 use crate::event_feed::{self, TypesError};
 use crate::revisions;
 
@@ -97,10 +101,28 @@ impl Query {
         #[graphql(name = "type")] r#type: MediaType,
         year: Option<i32>,
     ) -> Result<Vec<LookupResult>> {
-        let _ = (query, r#type, year);
         let lib = LibCtx::of(ctx);
-        lib.authorize(Action::ReadLibrary).map_err(non_null)?;
-        Err(non_null(not_available("Metadata lookup")))
+        let run = async {
+            lib.authorize(Action::ReadLibrary)?;
+            let kind = match r#type {
+                MediaType::Movie => MediaKind::Movie,
+                MediaType::TvShow => MediaKind::TvShow,
+            };
+            let opts = SearchOptions {
+                media_type: Some(kind),
+                year,
+                ..SearchOptions::default()
+            };
+            let results = match Metadata::from_state(&lib.state).search(&query, &opts).await {
+                Ok(results) => results,
+                Err(reason) => {
+                    tracing::warn!(%reason, "Library API lookup failed");
+                    return Err(coded("Metadata lookup failed", "METADATA_UNAVAILABLE"));
+                }
+            };
+            build_lookup_results(lib, results).await
+        };
+        run.await.map_err(non_null)
     }
 
     /// One media item, by id or by an external id
@@ -318,13 +340,13 @@ async fn items_without_markers(
     lib: &LibCtx,
     live: &[Uuid],
     page: &[revisions::Marker],
-) -> Result<std::collections::HashMap<Uuid, MediaItem>, Error> {
+) -> Result<HashMap<Uuid, MediaItem>, Error> {
     if live.is_empty() {
-        return Ok(std::collections::HashMap::new());
+        return Ok(HashMap::new());
     }
     let items = lib.library().api_items(live).await.map_err(internal)?;
     let profiles = lib.profiles().await?;
-    let changed: std::collections::HashMap<Uuid, _> = page
+    let changed: HashMap<Uuid, _> = page
         .iter()
         .map(|m| (m.media_item_id, m.changed_at))
         .collect();
@@ -336,6 +358,81 @@ async fn items_without_markers(
                 .quality_profile_id
                 .and_then(|q| profiles.get(&q).cloned());
             Some((item.id, MediaItem::new(&item, changed_at, profile)))
+        })
+        .collect())
+}
+
+#[allow(clippy::similar_names, reason = "tmdb and tvdb are distinct providers")]
+async fn build_lookup_results(
+    lib: &LibCtx,
+    results: Vec<SearchResult>,
+) -> Result<Vec<LookupResult>> {
+    let mut tmdb_by_kind: HashMap<MediaKind, Vec<i64>> = HashMap::new();
+    let mut tvdb_by_kind: HashMap<MediaKind, Vec<i64>> = HashMap::new();
+
+    for result in &results {
+        if let Ok(id) = result.provider_id.parse::<i64>() {
+            match result.provider {
+                Provider::Tmdb => tmdb_by_kind.entry(result.media_type).or_default().push(id),
+                Provider::Tvdb => tvdb_by_kind.entry(result.media_type).or_default().push(id),
+            }
+        }
+    }
+
+    let mut matched_ids: HashMap<(Provider, MediaKind, String), Uuid> = HashMap::new();
+    let library = lib.library();
+    for kind in [MediaKind::Movie, MediaKind::TvShow] {
+        let tmdb_ids = tmdb_by_kind.remove(&kind).unwrap_or_default();
+        let tvdb_ids = tvdb_by_kind.remove(&kind).unwrap_or_default();
+        if tmdb_ids.is_empty() && tvdb_ids.is_empty() {
+            continue;
+        }
+        let statuses = library
+            .library_status(&lib.principal, kind.as_str(), &tmdb_ids, &tvdb_ids)
+            .await
+            .map_err(internal)?;
+        for s in statuses {
+            if let Some(tmdb) = s.tmdb_id {
+                matched_ids.insert((Provider::Tmdb, kind, tmdb.to_string()), s.id);
+            }
+            if let Some(tvdb) = s.tvdb_id {
+                matched_ids.insert((Provider::Tvdb, kind, tvdb.to_string()), s.id);
+            }
+        }
+    }
+
+    let mut unique_ids: Vec<Uuid> = matched_ids.values().copied().collect();
+    unique_ids.sort();
+    unique_ids.dedup();
+    let by_item_id = lib.items(&unique_ids).await?;
+
+    Ok(results
+        .into_iter()
+        .map(|result| {
+            let in_library = matched_ids
+                .get(&(
+                    result.provider,
+                    result.media_type,
+                    result.provider_id.clone(),
+                ))
+                .and_then(|id| by_item_id.get(id).cloned());
+            LookupResult {
+                provider: match result.provider {
+                    Provider::Tmdb => MetadataProvider::Tmdb,
+                    Provider::Tvdb => MetadataProvider::Tvdb,
+                },
+                provider_id: result.provider_id.clone(),
+                r#type: match result.media_type {
+                    MediaKind::Movie => MediaType::Movie,
+                    MediaKind::TvShow => MediaType::TvShow,
+                },
+                title: result.display_title().unwrap_or_default().to_owned(),
+                year: result.year,
+                overview: result.overview,
+                poster_url: poster_url(result.poster_path.as_deref()),
+                imdb_id: result.imdb_id,
+                in_library,
+            }
         })
         .collect())
 }

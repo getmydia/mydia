@@ -10,10 +10,17 @@
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeZone as _, Utc};
+use mydia_config::{ConfigHandle, LoadOptions, SettingsRegistry, load};
 use mydia_core::clock::FixedClock;
 use mydia_db::harness::{TestDb, backends, execute_all};
+use mydia_events::EventBus;
+use mydia_http::services::ServicesBuilder;
+use mydia_http::{AppState, Feature as _, ProvideCtx};
+use mydia_jobs::{Engine, JobState, Jobs};
 use mydia_library::Library;
 use mydia_library_api::revisions::{self, catch_up};
+use mydia_library_api::{LIBRARY_REVISION_CLOCK, LibraryApiFeature};
+use serde_json::json;
 use uuid::Uuid;
 
 const TS: &str = "2026-08-18T21:01:36Z";
@@ -28,7 +35,7 @@ fn library(db: &mydia_db::Db) -> Library {
         Arc::new(FixedClock::new(
             Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap(),
         )),
-        mydia_events::EventBus::new(16),
+        EventBus::new(16),
     )
 }
 
@@ -107,5 +114,132 @@ async fn catch_up_marks_items_whose_dates_were_crossed() {
         assert_eq!(catch_up(db, &lib, day(2026, 9, 3)).await.unwrap(), 0);
         assert_eq!(catch_up(db, &lib, day(2026, 9, 2)).await.unwrap(), 0);
         assert_eq!(revision(db, aired).await, after[0]);
+    }
+}
+
+async fn test_app_state(db: &mydia_db::Db, clock: Arc<dyn mydia_core::clock::Clock>) -> AppState {
+    let opts = LoadOptions {
+        config_file: std::path::PathBuf::from("/nonexistent/mydia-config.yml"),
+        env: std::collections::HashMap::new(),
+    };
+    let config = ConfigHandle::new(load(&opts, db).await.unwrap(), opts);
+    let events = EventBus::new(16);
+    let mut services = ServicesBuilder::default();
+    LibraryApiFeature
+        .provide(
+            &ProvideCtx {
+                db: db.clone(),
+                events: events.clone(),
+                clock: clock.clone(),
+                config: config.clone(),
+            },
+            &mut services,
+        )
+        .unwrap();
+    AppState {
+        db: db.clone(),
+        events,
+        config,
+        clock,
+        services: services.build(),
+        settings: Arc::new(SettingsRegistry::default()),
+    }
+}
+
+#[tokio::test]
+async fn revision_clock_worker_runs_catch_up() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let clock = Arc::new(FixedClock::new(
+            Utc.with_ymd_and_hms(2026, 9, 1, 0, 5, 0).unwrap(),
+        ));
+        let state = test_app_state(db, clock.clone()).await;
+        let jobs = Jobs::new(db.clone(), clock.clone());
+        let engine = Engine::builder(jobs.clone())
+            .workers(LibraryApiFeature.workers(&state))
+            .cron(LibraryApiFeature.cron())
+            .node("test-node")
+            .manual()
+            .build()
+            .unwrap();
+
+        let movie = Uuid::new_v4();
+        execute_all(
+            db,
+            &[&format!(
+                "INSERT INTO media_items (id, type, title, metadata, inserted_at, updated_at) \
+                 VALUES ('{movie}', 'movie', 'M', '{{\"release_date\":\"2026-09-02\"}}', '{TS}', '{TS}')"
+            )],
+        )
+        .await;
+
+        // First run plants watermark at 2026-09-01.
+        let j1 = jobs
+            .insert(LIBRARY_REVISION_CLOCK.new_job(json!({})))
+            .await
+            .unwrap();
+        assert_eq!(j1.job.queue, "maintenance");
+        assert_eq!(j1.job.max_attempts, 5);
+        assert_eq!(engine.run_once("maintenance").await.unwrap().len(), 1);
+        assert_eq!(
+            jobs.get(j1.job.id).await.unwrap().unwrap().state,
+            JobState::Completed
+        );
+        let rev_before = revision(db, movie).await;
+
+        // Advance clock past release_date 2026-09-02 and run worker again.
+        clock.set(Utc.with_ymd_and_hms(2026, 9, 3, 0, 5, 0).unwrap());
+        let j2 = jobs
+            .insert(LIBRARY_REVISION_CLOCK.new_job(json!({})))
+            .await
+            .unwrap();
+        assert_eq!(engine.run_once("maintenance").await.unwrap().len(), 1);
+        assert_eq!(
+            jobs.get(j2.job.id).await.unwrap().unwrap().state,
+            JobState::Completed
+        );
+        assert!(revision(db, movie).await > rev_before, "{backend:?}");
+    }
+}
+
+#[tokio::test]
+async fn revision_clock_cron_schedules_at_00_05_utc_and_dedupes() {
+    for backend in backends() {
+        let test_db = TestDb::migrated(backend).await;
+        let db = test_db.db();
+        let clock = Arc::new(FixedClock::new(
+            Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap(),
+        ));
+        let state = test_app_state(db, clock.clone()).await;
+        let jobs = Jobs::new(db.clone(), clock);
+        let engine = Engine::builder(jobs)
+            .workers(LibraryApiFeature.workers(&state))
+            .cron(LibraryApiFeature.cron())
+            .node("test-node")
+            .manual()
+            .build()
+            .unwrap();
+
+        assert!(
+            engine
+                .cron_tick(Utc.with_ymd_and_hms(2026, 9, 1, 0, 4, 0).unwrap())
+                .await
+                .unwrap()
+                .is_empty(),
+            "{backend:?}"
+        );
+        let first = engine
+            .cron_tick(Utc.with_ymd_and_hms(2026, 9, 1, 0, 5, 0).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(first.len(), 1, "{backend:?}");
+        assert!(!first[0].conflict, "{backend:?}");
+
+        let second = engine
+            .cron_tick(Utc.with_ymd_and_hms(2026, 9, 1, 0, 5, 30).unwrap())
+            .await
+            .unwrap();
+        assert!(second.iter().all(|i| i.conflict), "{backend:?}");
     }
 }

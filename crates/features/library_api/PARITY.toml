@@ -6,19 +6,21 @@ tracked_mydia_commit = "870a9ecb0"
 
 [[entry]]
 id = "cron:5 0 * * * Mydia.Jobs.LibraryRevisionClock"
-status = "ported"
+status = "verified"
 evidence = [
+    "mydia-library-api::clock::revision_clock_cron_schedules_at_00_05_utc_and_dedupes",
     "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]
-notes = "SIMPLIFIED: runs as a tokio task in the library_api feature (00:05 UTC daily, plus once at startup) until the jobs kernel lands; no oban_jobs row. A startup sweep failure is logged and does not abort boot."
+notes = "Runs at 00:05 UTC via `mydia-jobs`, plus startup bootstrap in `after_start` (startup failure is logged and does not abort boot)."
 
 [[entry]]
 id = "job:Mydia.Jobs.LibraryRevisionClock"
-status = "ported"
+status = "verified"
 evidence = [
+    "mydia-library-api::clock::revision_clock_worker_runs_catch_up",
     "mydia-library-api::clock::catch_up_marks_items_whose_dates_were_crossed",
 ]
-notes = "SIMPLIFIED: runs as a tokio task in the library_api feature (00:05 UTC daily, plus once at startup) until the jobs kernel lands; no oban_jobs row. A startup sweep failure is logged and does not abort boot."
+notes = "Runs on `maintenance` with `max_attempts: 5`, calling `revisions::catch_up` for today's UTC date."
 
 [[entry]]
 id = "libgql:AddMediaPayload.mediaItem"
@@ -606,93 +608,84 @@ evidence = [
 
 [[entry]]
 id = "libgql:LookupResult.imdbId"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.inLibrary"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.overview"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.posterUrl"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.provider"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.providerId"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.title"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.type"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:LookupResult.year"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:MediaItem.addedAt"
@@ -1101,13 +1094,13 @@ evidence = [
 
 [[entry]]
 id = "libgql:Query.lookup"
-status = "wip"
+status = "verified"
 evidence = [
     "mydia-library-api::sdl::sdl_equals_elixir",
     "mydia-library-api::sdl::descriptions_equal_elixir",
-    "mydia-server::library_graphql::library_api_unported_fields_say_so",
+    "mydia-library-api::lookup::lookup_searches_movies_and_tv_and_hydrates_in_library",
+    "mydia-library-api::lookup::lookup_returns_metadata_unavailable_when_relay_errors_and_requires_admin",
 ]
-notes = "Metadata lookup needs the metadata relay (Phase 3); `lookup` answers \"Metadata lookup is not available yet\". Schema shape is verified by the SDL gate."
 
 [[entry]]
 id = "libgql:Query.mediaItem"

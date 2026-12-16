@@ -17,13 +17,14 @@ Feature slice `library_api` (package `mydia-library-api`), serving Elixir's Libr
 - Auth (`src/http.rs`): only the `x-api-key` header counts (no `?api_key=`, cookie or bearer). `LIBRARY_API_KEY` (trimmed; blank is none; under 32 characters aborts boot in `provide`) is compared in constant time and acts as `AuthMethod::LibraryEnvKey` (nil user, activity actor `system`/`library_api_key`). Otherwise `Authenticator::library_api_key` (accounts): the key needs the `admin` permission and an admin owner (403 `This key cannot use the Library API`); failed lookups count in bucket `library_api:<ip>` (10/hour, then 429). Phoenix's `accepts ["json"]` is a 406.
 - Errors: Absinthe texts via `errors::absinthe_compat`; errors keep `extensions: {code}`. A failing non-null root field (`non_null`) nulls the whole `data`, as Absinthe; nullable fields null only themselves.
 - Complexity: `max_complexity: 2000` with `ComplexityLimit::with_root_costs` (lookup/addMovie/addTvShow 20, downloads 50, the paged feeds `clamp(first, 1, 200) * child`, defaults 50/100).
-- Data comes only from other slices' service APIs: `Library::{api_items, find_by_external_id, episode_show, items_crossing}` and the library edits (monitoring), `System::event_feed`, `mydia_quality::profiles::profile_names`, the `LibraryPathDirectory` hook.
+- Data comes only from other slices' service APIs: `Library::{api_items, find_by_external_id, episode_show, items_crossing, library_status}` and the library edits (monitoring), `Metadata::search`, `System::event_feed`, `mydia_quality::profiles::profile_names`, the `LibraryPathDirectory` hook.
 - `mediaItemChanges`: one revision marker per item (database triggers), cursor `base64url("v1:<revision>")`; deleted items are tombstones; an empty page echoes `after`. `MediaItem.updatedAt` is the marker's `changed_at`. `events`: cursor `base64url("<iso8601>|<uuid>")`, events younger than 35 s withheld, the 14-type catalog in `src/event_feed.rs`.
-- Not available yet (explicit error `<what> is not available yet`, ledger `wip`): `lookup`, `downloads`, `addMovie`, `addTvShow`, `removeMediaItem`, `search*`, `cancelDownload`, `rejectRelease`. Wire them to the metadata, downloads, indexers and library trash service APIs when those land.
+- `lookup`: searches `Metadata::search` and batch-hydrates `inLibrary` items via `Library::library_status` + `LibCtx::items`.
+- Not available yet (explicit error `<what> is not available yet`, ledger `wip`): `downloads`, `addMovie`, `addTvShow`, `removeMediaItem`, `search*`, `cancelDownload`, `rejectRelease`. Wire them to the downloads, indexers and library add/delete service APIs when those land.
 
 ## Revision clock (`src/revisions.rs`)
 
-`catch_up(db, library, today)` marks items whose episode air date or movie release date fell in `(watermark, today]` and moves the `library_revision_clock` watermark in one transaction. It runs from a tokio task at 00:05 UTC and once at startup (move it to the jobs kernel when that lands). The Rust baseline does not seed the singleton row; the first sweep inserts it with today.
+`catch_up(db, library, today)` marks items whose episode air date or movie release date fell in `(watermark, today]` and moves the `library_revision_clock` watermark in one transaction. It runs via `Mydia.Jobs.LibraryRevisionClock` (`maintenance`, `max_attempts: 5`, cron `5 0 * * *`) and once at startup in `after_start`. The Rust baseline does not seed the singleton row; the first sweep inserts it with today.
 
 ## Entities
 

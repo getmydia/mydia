@@ -9,13 +9,12 @@ pub mod revisions;
 pub mod schema;
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Router;
-use chrono::{NaiveTime, TimeDelta, Utc};
 use mydia_config::Config;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
+use mydia_jobs::{CronEntry, Job, Outcome, Worker, WorkerDef};
 use mydia_library::Library;
 
 use crate::http::EnvKey;
@@ -23,6 +22,44 @@ use crate::http::EnvKey;
 /// Shortest accepted `LIBRARY_API_KEY`, after trimming
 /// (`Release.Env.fetch_optional_secret/2`).
 const MIN_ENV_KEY_LEN: usize = 32;
+
+/// `use Oban.Worker, queue: :maintenance, max_attempts: 5`.
+pub const LIBRARY_REVISION_CLOCK: WorkerDef = WorkerDef::new("Mydia.Jobs.LibraryRevisionClock")
+    .queue("maintenance")
+    .max_attempts(5);
+
+/// Daily Oban worker around `revisions::catch_up`.
+pub struct LibraryRevisionClockWorker {
+    state: AppState,
+}
+
+impl LibraryRevisionClockWorker {
+    pub fn new(state: AppState) -> Self {
+        Self { state }
+    }
+}
+
+#[mydia_jobs::async_trait]
+impl Worker for LibraryRevisionClockWorker {
+    fn def(&self) -> &WorkerDef {
+        &LIBRARY_REVISION_CLOCK
+    }
+
+    async fn perform(&self, _job: &Job) -> Outcome {
+        let library = Library::from_state(&self.state);
+        let today = self.state.clock.now().date_naive();
+        match revisions::catch_up(&self.state.db, &library, today).await {
+            Ok(marked) => {
+                tracing::info!("Library revision clock advanced, marked {marked} media item(s)");
+                Outcome::Ok
+            }
+            Err(error) => {
+                tracing::error!(%error, "Library revision clock failed");
+                Outcome::Error(error.to_string())
+            }
+        }
+    }
+}
 
 /// The `library_api` slice: `/api/library/graphql` and the revision clock.
 #[derive(Debug, Default, Clone, Copy)]
@@ -62,18 +99,6 @@ async fn run_clock(state: &AppState, when: &str) {
     }
 }
 
-/// How long until the next 00:05 UTC, the Elixir cron's `5 0 * * *`.
-fn until_next_tick(now: chrono::DateTime<Utc>) -> Duration {
-    let tick = NaiveTime::from_hms_opt(0, 5, 0).unwrap_or_default();
-    let today = now.date_naive().and_time(tick).and_utc();
-    let next = if today > now {
-        today
-    } else {
-        today + TimeDelta::days(1)
-    };
-    (next - now).to_std().unwrap_or(Duration::from_mins(1))
-}
-
 impl Feature for LibraryApiFeature {
     fn name(&self) -> &'static str {
         "library-api"
@@ -87,20 +112,6 @@ impl Feature for LibraryApiFeature {
         services.insert(Arc::new(env_key(&ctx.config.current())?))
     }
 
-    /// `Mydia.Jobs.LibraryRevisionClock` (cron `5 0 * * *`): a task that
-    /// sleeps until 00:05 UTC and sweeps. A failed sweep is logged and
-    /// retried at the next tick (Elixir retries up to five times).
-    // SIMPLIFIED(job:Mydia.Jobs.LibraryRevisionClock): a tokio timer, not a jobs-kernel worker; no retries (Elixir: max_attempts 5). Move onto mydia-jobs.
-    fn start(&self, state: &AppState) {
-        let state = state.clone();
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(until_next_tick(state.clock.now())).await;
-                run_clock(&state, "at the daily tick").await;
-            }
-        });
-    }
-
     /// `RevisionClockBootstrap`: the sweep runs once before the server
     /// listens, so a day missed while the server was down is caught up
     /// before any request. Elixir stops the boot when it fails; here the
@@ -109,30 +120,12 @@ impl Feature for LibraryApiFeature {
         let state = state.clone();
         Box::pin(async move { run_clock(&state, "at startup").await })
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    fn workers(&self, state: &AppState) -> Vec<Arc<dyn Worker>> {
+        vec![Arc::new(LibraryRevisionClockWorker::new(state.clone()))]
+    }
 
-    #[test]
-    fn next_tick_is_five_past_midnight_utc() {
-        let at = |s: &str| {
-            chrono::DateTime::parse_from_rfc3339(s)
-                .unwrap_or_default()
-                .with_timezone(&Utc)
-        };
-        assert_eq!(
-            until_next_tick(at("2026-05-01T00:00:00Z")),
-            Duration::from_mins(5)
-        );
-        assert_eq!(
-            until_next_tick(at("2026-05-01T00:05:00Z")),
-            Duration::from_hours(24)
-        );
-        assert_eq!(
-            until_next_tick(at("2026-05-01T23:05:00Z")),
-            Duration::from_hours(1)
-        );
+    fn cron(&self) -> Vec<CronEntry> {
+        vec![CronEntry::new("5 0 * * *", LIBRARY_REVISION_CLOCK)]
     }
 }

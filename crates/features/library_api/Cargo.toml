@@ -16,23 +16,25 @@ mydia-db = { path = "../../kernel/db" }
 mydia-graphql = { path = "../../kernel/graphql" }
 mydia-events = { path = "../../kernel/events" }
 mydia-http = { path = "../../kernel/http" }
+mydia-jobs = { path = "../../kernel/jobs" }
 mydia-library = { path = "../library" }
+mydia-metadata = { path = "../metadata" }
 mydia-quality = { path = "../quality" }
 mydia-system = { path = "../system" }
 sea-orm.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
-tokio = { workspace = true, features = ["time"] }
 tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+async-graphql-parser.workspace = true
+axum.workspace = true
 chrono.workspace = true
 mydia-db = { path = "../../kernel/db", features = ["harness"] }
-mydia-graphql = { path = "../../kernel/graphql" }
 mydia-events = { path = "../../kernel/events" }
-async-graphql-parser.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+mydia-graphql = { path = "../../kernel/graphql" }
+tokio = { workspace = true, features = ["rt-multi-thread", "net"] }
 uuid.workspace = true
 
 [lints]
