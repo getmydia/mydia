@@ -950,6 +950,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote-access/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A claim code for pairing a new player, valid for five minutes. */
+        post: operations["remote_access_create_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The remote access settings and the p2p node's state. */
+        get: operations["remote_access_get_config"];
+        /**
+         * Changes the remote access settings, then answers as `GET /config`.
+         *     Nothing is written when a relay URL is refused or a setting is locked
+         *     by its environment variable.
+         */
+        put: operations["remote_access_update_config"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's devices, revoked ones included, newest first. */
+        get: operations["remote_access_list_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices/clear-inactive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the caller's devices that are offline or revoked. */
+        post: operations["remote_access_clear_inactive_devices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes one of the caller's devices. */
+        delete: operations["remote_access_delete_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/devices/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes one of the caller's devices: its tokens stop working. */
+        post: operations["remote_access_revoke_device"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote-access/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether remote access is on and the p2p node runs. */
+        get: operations["remote_access_get_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/general": {
         parameters: {
             query?: never;
@@ -1423,9 +1547,60 @@ export interface components {
             candidates: components["schemas"]["Candidate"][];
             metadata: components["schemas"]["StreamingMetadata"];
         };
+        /** @description What the pairing QR code carries (encoded as JSON by the page). */
+        ClaimQr: {
+            claim_code: string;
+            instance_id: string;
+            /** @description The node's `EndpointAddr` JSON; the player dials it directly. */
+            node_addr: string;
+        };
+        /** @description A new claim code. */
+        ClaimView: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            qr: components["schemas"]["ClaimQr"];
+            /** @description False: the relay was unreachable, so only the QR code works. */
+            relay_registered: boolean;
+        };
+        /** @description `{"deleted": n}`. */
+        ClearedDevices: {
+            /**
+             * Format: int64
+             * @description How many devices were removed.
+             */
+            deleted: number;
+        };
         CodeRequest: {
             /** @description A six-digit TOTP code or a recovery code (`xxxxx-xxxxx`). */
             code: string;
+        };
+        /** @description `PUT /config` body; absent fields are left alone. */
+        ConfigUpdate: {
+            direct_urls?: string[] | null;
+            enabled?: boolean | null;
+            /** @description Empty clears the setting (mydia's relays). */
+            relay_urls?: string[] | null;
+        };
+        /** @description The admin remote access settings and node state. */
+        ConfigView: {
+            /** @description The first connected peer's connection: `direct`, `relay` or `mixed`. */
+            connection_type?: string | null;
+            /** @description URLs this server can be reached at, as detected now. */
+            detected_direct_urls: string[];
+            /** @description URLs players may use to reach this server directly. */
+            direct_urls: string[];
+            /** @description The `remote_access.enabled` setting. */
+            enabled: boolean;
+            /** @description `env`, `database`, `yaml` or `default`; `env` locks the toggle. */
+            enabled_source: string;
+            node_id?: string | null;
+            relay_connected: boolean;
+            relay_url?: string | null;
+            /** @description Custom iroh relays (empty: mydia's). */
+            relay_urls: string[];
+            /** @description As `enabled_source`; `env` locks the field. */
+            relay_urls_source: string;
         };
         CreateKeyRequest: {
             /**
@@ -1495,6 +1670,28 @@ export interface components {
          * @enum {string}
          */
         DefaultKind: "movies" | "series";
+        /** @description A paired device. */
+        DeviceView: {
+            /**
+             * Format: date-time
+             * @description When it was paired.
+             */
+            created_at: string;
+            device_name: string;
+            /** Format: uuid */
+            id: string;
+            is_revoked: boolean;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+            /** @description The iroh node id it last reported. */
+            node_id?: string | null;
+            /** @description Seen within the last 15 minutes. */
+            online: boolean;
+            /** @description `ios`, `android`, `web`, ... (the player's device type or OS). */
+            platform: string;
+            /** Format: date-time */
+            revoked_at?: string | null;
+        };
         /**
          * @description One quality a client can download, with the state of its job if there is
          *     one.
@@ -2387,6 +2584,15 @@ export interface components {
         ShowStatus: "continuing" | "ended" | "canceled" | "upcoming";
         /** @enum {string} */
         StateBody: "active" | "revoked" | "expired";
+        /** @description Remote access status for the devices page. */
+        StatusView: {
+            connected_peers: number;
+            /** @description Remote access is on and the p2p node is running. */
+            enabled: boolean;
+            endpoint_addr?: string | null;
+            /** @description Remote access is on (the switch), whether or not the node runs. */
+            remote_access_enabled: boolean;
+        };
         /**
          * @description How the player may get the file. Serialized as `DIRECT_PLAY`, `REMUX`,
          *     `HLS_COPY` and `TRANSCODE`.
@@ -4936,6 +5142,279 @@ export interface operations {
             };
             /** @description `{"error": "Invalid data", "details": {field: [message]}}` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_create_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The claim */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Remote access is off */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The p2p node is not ready, or the instance has no id */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_get_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings and node state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_update_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Settings and node state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin, or the setting is set by its environment variable */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A relay URL is not https: {"error": "Validation failed", "details": {"relay_urls": [...]}} */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_list_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's devices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceView"][];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_clear_inactive_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many were removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearedDevices"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_delete_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not one of the caller's devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_revoke_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The revoked device */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not one of the caller's devices */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remote_access_get_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remote access status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

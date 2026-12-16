@@ -40,7 +40,7 @@ pub fn online(last_seen_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
 }
 
 /// [`DeviceDirectory`] over `remote_devices`.
-pub struct Devices {
+pub struct Directory {
     db: Db,
     clock: Arc<dyn Clock>,
     remote: Arc<RemoteAccess>,
@@ -49,7 +49,7 @@ pub struct Devices {
     touched: Mutex<HashMap<Uuid, DateTime<Utc>>>,
 }
 
-impl Devices {
+impl Directory {
     pub fn new(db: Db, clock: Arc<dyn Clock>, remote: Arc<RemoteAccess>) -> Self {
         Self {
             db,
@@ -112,7 +112,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 }
 
 #[async_trait]
-impl DeviceDirectory for Devices {
+impl DeviceDirectory for Directory {
     /// `find_or_create_login_device/1`: the user's row for this
     /// `client_device_id`, else a new one whose token hash nobody holds the
     /// preimage of. A concurrent first login that loses the insert race

@@ -25,7 +25,7 @@ use mydia_db::types::{DbUuid, UtcSeconds};
 use mydia_net::Client;
 use mydia_remote_access::RemoteAccess;
 use mydia_remote_access::entities::{remote_access_config, remote_devices};
-use mydia_remote_access::hooks_impl::{Devices, online};
+use mydia_remote_access::hooks_impl::{Directory, online};
 use mydia_remote_access::host::{HostSettings, host_config, node_id};
 use mydia_remote_access::relays::{
     self, DEFAULT_RELAY_URL, RelaySource, metadata_relay_url, resolve_with_source,
@@ -338,10 +338,10 @@ async fn existing_keypair_file_keeps_node_id() {
     );
 }
 
-fn devices(db: &TestDb, clock: Arc<FixedClock>, config: ConfigHandle) -> Devices {
+fn devices(db: &TestDb, clock: Arc<FixedClock>, config: ConfigHandle) -> Directory {
     let clock: Arc<dyn Clock> = clock;
     let remote = Arc::new(RemoteAccess::new(db.db().clone(), config, clock.clone()));
-    Devices::new(db.db().clone(), clock, remote)
+    Directory::new(db.db().clone(), clock, remote)
 }
 
 async fn device(db: &TestDb, id: Uuid) -> remote_devices::Model {
@@ -533,7 +533,7 @@ async fn remote_access_switch_follows_the_setting() {
             remote.status(),
             mydia_remote_access::RemoteAccessStatus::default()
         );
-        let dir = Devices::new(db.db().clone(), clock.clone(), Arc::new(remote));
+        let dir = Directory::new(db.db().clone(), clock.clone(), Arc::new(remote));
         assert_eq!(dir.remote_access_enabled(), on);
     }
 }

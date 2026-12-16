@@ -1,38 +1,62 @@
 //! The `remote_access` feature slice. See `AGENTS.md` for what it owns.
 
+mod api;
+mod browser;
+pub mod claims;
 pub mod config;
+pub mod devices;
 pub mod direct_urls;
 pub mod entities;
 pub mod graphql;
 pub mod hooks_impl;
 pub mod host;
+pub mod pairing;
 pub mod relays;
 pub mod settings;
 
 use std::sync::Arc;
 
+use axum::Router;
 use mydia_accounts::hooks::DeviceDirectory;
 use mydia_config::SettingDef;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, BoxedFuture, Feature, ProvideCtx};
 use mydia_system::hooks::InstanceIdentity;
+use utoipa::OpenApi as _;
 
+pub use crate::claims::{ClaimCode, ClaimError, Claims};
 pub use crate::config::{InstanceConfig, RemoteAccess, RemoteAccessError, RemoteAccessStatus};
+pub use crate::devices::{DeviceError, DeviceInfo, Devices};
 pub use crate::host::{P2pHandler, P2pHost, Peer};
+pub use crate::pairing::{ClaimConsumed, Paired, Pairing, PairingError};
 
-use crate::hooks_impl::{Devices, Identity};
+use crate::hooks_impl::{Directory, Identity};
 
-/// The `remote_access` slice, mounted at `/api/v1/remote-access` (no routes
-/// yet). Provides the [`RemoteAccess`] service and registers `accounts`'
+/// The `remote_access` slice, mounted at `/api/v1/remote-access` (devices,
+/// claim codes, status and the admin config), plus the `/admin/devices`
+/// redirect. Provides the [`RemoteAccess`] service and registers `accounts`'
 /// [`DeviceDirectory`] and `system`'s [`InstanceIdentity`]; `start` runs the
 /// p2p host while remote access is on (restarting it when a
-/// `remote_access.*` setting changes) and `stop` shuts it down.
+/// `remote_access.*` setting changes) and sweeps expired claims after 5 s,
+/// and `stop` shuts the host down.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RemoteAccessFeature;
 
 impl Feature for RemoteAccessFeature {
     fn name(&self) -> &'static str {
         "remote-access"
+    }
+
+    fn routes(&self) -> Router<AppState> {
+        api::routes()
+    }
+
+    fn openapi(&self) -> utoipa::openapi::OpenApi {
+        api::Doc::openapi()
+    }
+
+    fn browser_routes(&self) -> Router<AppState> {
+        browser::routes()
     }
 
     fn settings(&self) -> Vec<SettingDef> {
@@ -45,7 +69,7 @@ impl Feature for RemoteAccessFeature {
             ctx.config.clone(),
             ctx.clock.clone(),
         ));
-        services.insert::<dyn DeviceDirectory>(Arc::new(Devices::new(
+        services.insert::<dyn DeviceDirectory>(Arc::new(Directory::new(
             ctx.db.clone(),
             ctx.clock.clone(),
             remote.clone(),
@@ -58,6 +82,7 @@ impl Feature for RemoteAccessFeature {
         if let Some(remote) = state.services.get::<RemoteAccess>() {
             remote.spawn_supervisor(&state.events);
         }
+        claims::spawn_startup_sweep(state.db.clone(), state.clock.clone());
     }
 
     fn stop(&self, state: &AppState) -> BoxedFuture {

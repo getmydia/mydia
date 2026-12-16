@@ -294,6 +294,62 @@ impl P2pHost {
             connected_peers: status.peers.len(),
         }
     }
+
+    /// The relay and peer connection details the admin page shows
+    /// (`Mydia.P2p.Server`'s `:status`): the core's network stats, the relay
+    /// URL falling back to the first `Relay` entry of the node address, and
+    /// the first connected peer's connection type (`None` without one).
+    pub async fn network(&self) -> NetworkInfo {
+        let snapshot = self.snapshot();
+        let stats = match self.core().await {
+            Some(host) => host.get_network_stats().await,
+            None => mydia_p2p_core::NetworkStats::default(),
+        };
+        let connection_type = match stats.peer_connection_type {
+            PeerConnectionType::None => None,
+            other => Some(other.as_str().to_owned()),
+        };
+        NetworkInfo {
+            relay_connected: stats.relay_connected || snapshot.relay_connected,
+            relay_url: stats.relay_url.or_else(|| {
+                snapshot
+                    .node_addr
+                    .as_deref()
+                    .and_then(relay_url_from_node_addr)
+            }),
+            connection_type,
+        }
+    }
+
+    /// Marks the host running with `node_addr`, as a `Ready` event would,
+    /// without starting a node. For tests of what needs a ready host
+    /// (claim codes); never called by the server.
+    #[doc(hidden)]
+    pub fn simulate_ready(&self, node_addr: &str) {
+        let mut status = lock(&self.status);
+        status.running = true;
+        status.node_addr = Some(node_addr.to_owned());
+    }
+}
+
+/// [`P2pHost::network`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NetworkInfo {
+    pub relay_connected: bool,
+    pub relay_url: Option<String>,
+    /// `direct`, `relay` or `mixed`.
+    pub connection_type: Option<String>,
+}
+
+/// The first `{"Relay": url}` address of an `EndpointAddr` JSON
+/// (`extract_relay_url_from_node_addr/1`).
+fn relay_url_from_node_addr(node_addr: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(node_addr).ok()?;
+    value
+        .get("addrs")?
+        .as_array()?
+        .iter()
+        .find_map(|a| a.get("Relay")?.as_str().map(str::to_owned))
 }
 
 /// Reads the host's events until it stops (the task is aborted on stop:

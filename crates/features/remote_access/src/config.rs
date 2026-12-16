@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use mydia_accounts::crypto::limiter::RateLimiter;
 use mydia_config::ConfigHandle;
 use mydia_core::clock::Clock;
 use mydia_core::error::{Classify, ErrorKind};
@@ -78,6 +79,9 @@ pub struct RemoteAccess {
     /// setting seen.
     sync: tokio::sync::Mutex<()>,
     supervisor: Mutex<Option<JoinHandle<()>>>,
+    /// Counts p2p pairing guesses (`ClaimRateLimiter`, its own table):
+    /// shared by claim generation, which resets it, and pairing.
+    guesses: Arc<RateLimiter>,
 }
 
 impl RemoteAccess {
@@ -85,11 +89,22 @@ impl RemoteAccess {
         Self {
             db,
             config,
-            clock,
             host: Arc::new(P2pHost::new()),
             sync: tokio::sync::Mutex::new(()),
             supervisor: Mutex::new(None),
+            guesses: Arc::new(RateLimiter::new(clock.clone())),
+            clock,
         }
+    }
+
+    /// The p2p pairing guess counter.
+    pub fn guesses(&self) -> &Arc<RateLimiter> {
+        &self.guesses
+    }
+
+    /// The clock this service reads.
+    pub fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
     }
 
     /// The p2p host.

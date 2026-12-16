@@ -66,16 +66,7 @@ pub fn enabled(config: &Config) -> bool {
 /// with a warning, which leaves the list empty.
 pub fn relay_urls(config: &Config) -> Result<Vec<String>, String> {
     let resolved = config.resolve_def(&RELAY_URLS);
-    let urls: Vec<String> = match &resolved.value {
-        Some(Value::Array(items)) => items
-            .iter()
-            .filter_map(Value::as_str)
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty())
-            .collect(),
-        Some(Value::String(one)) if !one.trim().is_empty() => vec![one.trim().to_owned()],
-        _ => Vec::new(),
-    };
+    let urls = list_of(resolved.value.as_ref());
     let bad: Vec<&str> = urls
         .iter()
         .map(String::as_str)
@@ -93,5 +84,30 @@ pub fn relay_urls(config: &Config) -> Result<Vec<String>, String> {
         Ok(Vec::new())
     } else {
         Err(message)
+    }
+}
+
+/// The layered `remote_access.relay_urls` as configured, unchecked
+/// (`Mydia.Player.RemoteAccess.relay_urls/0`), with where it comes from.
+pub fn configured_relay_urls(config: &Config) -> (Vec<String>, Source) {
+    let resolved = config.resolve_def(&RELAY_URLS);
+    (list_of(resolved.value.as_ref()), resolved.source)
+}
+
+/// Where `remote_access.enabled` comes from.
+pub fn enabled_source(config: &Config) -> Source {
+    config.resolve_def(&ENABLED).source
+}
+
+fn list_of(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        Some(Value::String(one)) if !one.trim().is_empty() => vec![one.trim().to_owned()],
+        _ => Vec::new(),
     }
 }

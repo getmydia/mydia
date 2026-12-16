@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 async-graphql.workspace = true
+axum.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true
@@ -28,11 +29,13 @@ mydia-system = { path = "../system" }
 netdev = { version = "0.48", default-features = false }
 rand.workspace = true
 sea-orm.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "time"] }
 tracing.workspace = true
 url.workspace = true
+utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
