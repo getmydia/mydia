@@ -5,6 +5,7 @@
 #![allow(
     clippy::unwrap_used,
     clippy::too_many_lines,
+    clippy::panic,
     reason = "test: a setup failure or an unexpected result must fail the test"
 )]
 
@@ -986,7 +987,7 @@ impl ProfileScorer for PixelScorer {
         Ok(files
             .iter()
             .map(|f| {
-                f.analyzed.then(|| match f.resolution.as_deref() {
+                f.analyzed.then_some(match f.resolution.as_deref() {
                     Some("4K") => 100.0,
                     Some("1080p") => 60.0,
                     _ => 10.0,
@@ -1113,7 +1114,16 @@ async fn ranker_honours_an_explicit_keeper_and_ignores_an_unknown_one() {
 
 // ---- Prune (prune_test.exs) ----
 
-const S02E03: [(&str, Option<&str>, Option<&str>, i32, i64); 2] = [
+/// Path, resolution, codec, bitrate and size of a release.
+type Release = (
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    i32,
+    i64,
+);
+
+const S02E03: [Release; 2] = [
     (
         "Harbor Lights/Season 02/Harbor.Lights.S02E03.1080p.BluRay.x265.mp4",
         Some("1080p"),
@@ -1480,13 +1490,12 @@ async fn harbor_files(env: &Env, files: &[(i32, &str)]) -> (Uuid, Vec<GroupFile>
     let show = env.show("Harbor Lights").await;
     let mut eps = HashMap::new();
     for (number, path) in files {
-        let ep = match eps.get(number) {
-            Some(e) => *e,
-            None => {
-                let e = env.episode(show, 1, *number).await;
-                eps.insert(*number, e);
-                e
-            }
+        let ep = if let Some(e) = eps.get(number) {
+            *e
+        } else {
+            let e = env.episode(show, 1, *number).await;
+            eps.insert(*number, e);
+            e
         };
         env.file(Owner::Episode(ep), path, F::new()).await;
     }
