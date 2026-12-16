@@ -1214,3 +1214,26 @@ async fn an_id_is_percent_decoded_once() {
         .await;
     assert_eq!(resp.status, 200);
 }
+
+#[tokio::test]
+async fn a_large_archive_is_unwrapped_off_the_async_workers() {
+    let relay = relay().await;
+    // 19 MB that inflates slowly enough to show (pseudo-random text).
+    let mut content = Vec::with_capacity(19_000_000);
+    let mut x: u32 = 1;
+    while content.len() < 19_000_000 {
+        x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        content.push(b'a' + u8::try_from((x >> 16) % 26).unwrap());
+    }
+    archive_on(&relay, ARCHIVE, 200, zip(&[("movie.srt", &content)]));
+    let id = b64(ARCHIVE);
+    let (result, took, stall) =
+        support::with_stall(handler::download(&relay.state, id.as_bytes())).await;
+    let (name, bytes) = result.unwrap();
+    assert_eq!(name, "movie.srt");
+    assert_eq!(bytes.len(), content.len());
+    assert!(
+        stall < took / 2,
+        "the runtime stalled {stall:?} of {took:?}: unwrap ran inline"
+    );
+}

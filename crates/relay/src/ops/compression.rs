@@ -237,6 +237,16 @@ fn strong_etag(headers: &HeaderMap) -> bool {
         .is_some_and(|v| !v.as_bytes().starts_with(b"W/"))
 }
 
+/// Bodies above this are compressed on a blocking thread.
+pub const BLOCKING_THRESHOLD: usize = 64 * 1024;
+
+/// The first acceptable encoding that can be started, with its output.
+fn first_encoding(encodings: &[&'static str], input: &[u8]) -> Option<(&'static str, Vec<u8>)> {
+    encodings
+        .iter()
+        .find_map(|e| compress_bytes(e, input).map(|c| (*e, c)))
+}
+
 fn compress_bytes(encoding: &str, input: &[u8]) -> Option<Vec<u8>> {
     match encoding {
         "zstd" => zstd::bulk::compress(input, 0).ok(),
@@ -322,11 +332,17 @@ pub async fn compress(req: Request, next: Next) -> Response {
         return bare(StatusCode::INTERNAL_SERVER_ERROR);
     };
     if eligible && out.len() >= THRESHOLD {
-        // The first acceptable encoding that can be started.
-        if let Some((encoding, compressed)) = encodings
-            .iter()
-            .find_map(|e| compress_bytes(e, &out).map(|c| (*e, c)))
-        {
+        let compressed = if out.len() > BLOCKING_THRESHOLD {
+            // A large body would hold an async worker for milliseconds.
+            let input = out.clone();
+            match tokio::task::spawn_blocking(move || first_encoding(&encodings, &input)).await {
+                Ok(compressed) => compressed,
+                Err(e) => std::panic::resume_unwind(e.into_panic()),
+            }
+        } else {
+            first_encoding(&encodings, &out)
+        };
+        if let Some((encoding, compressed)) = compressed {
             parts
                 .headers
                 .insert(CONTENT_ENCODING, HeaderValue::from_static(encoding));

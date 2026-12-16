@@ -116,7 +116,11 @@ pub fn get_download_url(id: &[u8], relay_base_url: &str) -> Result<Value, Subtit
 pub async fn download(state: &AppState, id: &[u8]) -> Result<(String, Vec<u8>), SubtitleError> {
     let path = file_id::decode(id)?;
     let zip = client::fetch_archive(state, &path).await?;
-    let (name, content) = archive::unwrap(&zip)?;
+    // Up to 20 MB of inflate and CRC: off the async workers.
+    let (name, content) = match tokio::task::spawn_blocking(move || archive::unwrap(&zip)).await {
+        Ok(unwrapped) => unwrapped?,
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
+    };
     Ok((safe_name(&name), content))
 }
 

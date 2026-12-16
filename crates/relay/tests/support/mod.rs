@@ -297,3 +297,33 @@ impl TestRelay {
 pub fn admin_auth() -> String {
     mydia_relay::dashboard::auth::encode_basic_auth("admin", "admin")
 }
+
+/// Runs `fut` next to a ticker task and returns its output, how long it took
+/// and the longest the ticker went unscheduled. On the default
+/// current-thread test runtime, work done inline in `fut` stalls the ticker
+/// for that whole work; work on a blocking thread does not.
+pub async fn with_stall<F: Future>(fut: F) -> (F::Output, Duration, Duration) {
+    let worst = Arc::new(Mutex::new(Duration::ZERO));
+    let ticker = {
+        let worst = Arc::clone(&worst);
+        tokio::spawn(async move {
+            loop {
+                let before = std::time::Instant::now();
+                tokio::time::sleep(Duration::from_millis(2)).await;
+                let gap = before.elapsed();
+                let mut w = worst.lock().unwrap();
+                *w = (*w).max(gap);
+            }
+        })
+    };
+    // Let the ticker start.
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let started = std::time::Instant::now();
+    let out = fut.await;
+    let took = started.elapsed();
+    // Let the ticker record the gap that ends now.
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    ticker.abort();
+    let worst = *worst.lock().unwrap();
+    (out, took, worst)
+}

@@ -536,3 +536,38 @@ async fn a_chunked_response_with_a_declared_length_is_left_alone() {
     assert!(all(&resp, "vary").is_empty());
     assert_eq!(resp.body.len(), 960);
 }
+
+#[tokio::test]
+async fn a_large_body_is_compressed_off_the_async_workers() {
+    use mydia_relay::ops::compression::BLOCKING_THRESHOLD;
+    // 8 MB of pseudo-random JSON text: slow enough to compress to show.
+    let mut body = String::with_capacity(8_000_000);
+    body.push('"');
+    let mut x: u32 = 7;
+    while body.len() < 8_000_000 {
+        x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        body.push(char::from(b'a' + u8::try_from((x >> 16) % 26).unwrap()));
+    }
+    body.push('"');
+    assert!(body.len() > BLOCKING_THRESHOLD);
+    let len = body.len();
+    let routes = axum::Router::new().route(
+        "/big",
+        get(move || {
+            let body = body.clone();
+            async move { json_resp(200, body) }
+        }),
+    );
+    let relay = TestRelay::with_routes(&[], routes).await;
+    let req = Request::get("/big")
+        .header("accept-encoding", "gzip")
+        .body(Body::empty())
+        .unwrap();
+    let (resp, took, stall) = support::with_stall(relay.request(req)).await;
+    assert_eq!(header(&resp, "content-encoding"), Some("gzip"));
+    assert_eq!(inflate("gzip", &resp.body).len(), len);
+    assert!(
+        stall < took / 2,
+        "the runtime stalled {stall:?} of {took:?}: compression ran inline"
+    );
+}
