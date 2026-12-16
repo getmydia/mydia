@@ -10,6 +10,11 @@
 //! broadcasts (`thumbnail_generation` topic) have no subscriber and are not
 //! ported, nor is `cancel_all/0` (no caller).
 
+// SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): no `thumbnail_generation`
+// progress broadcasts and no `cancel_all/0`; Elixir has neither subscriber nor
+// caller. A full port publishes the progress events and adds `cancel_all` (an
+// `oban_jobs` update to `cancelled`) once something consumes them.
+
 pub mod cover;
 pub mod preview;
 pub mod sprite;
@@ -169,6 +174,11 @@ impl Worker for ThumbnailGeneration {
 
     async fn perform(&self, job: &Job) -> Outcome {
         // Elixir has no clause for other arguments: the attempt crashes.
+        // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): failures are recorded
+        // as `{:error, "<text>"}` (`"file_not_found"`, this message), where
+        // Elixir records inspected terms (`{:error, :file_not_found}`, a
+        // FunctionClauseError). A full port needs the jobs kernel to record a
+        // raw Elixir term as the reason.
         let Some((mode, extras)) = parse(&job.args) else {
             return Outcome::Error(format!("no function clause matching args {}", job.args));
         };
@@ -295,6 +305,9 @@ fn input_path(file: &mydia_library::PlayableFile) -> Result<PathBuf, GenError> {
         .as_deref()
         .is_some_and(|root| root.starts_with("s3://"))
     {
+        // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): a file on an S3
+        // storage backend fails; Elixir hands ffmpeg a presigned URL
+        // (`Mydia.Storage.media_input/1`). Needs the storage backends.
         return Err(GenError::RemoteStorage);
     }
     let path = file.local_path.clone().ok_or(GenError::NoLocation)?;

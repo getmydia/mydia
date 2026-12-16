@@ -115,6 +115,11 @@ pub(crate) async fn ffprobe(tools: &Tools, args: Args) -> Result<String, GenErro
 }
 
 /// The container duration in seconds (`ThumbnailGenerator.get_duration/1`).
+// SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): ffprobe's stdout only is
+// read; Elixir merges stderr into the output (`stderr_to_stdout: true`), so a
+// warning printed before the number makes Elixir's `Float.parse` fail
+// (`:invalid_duration`, then the 10 s fallback seek or a sprite/preview
+// failure) where this succeeds. A full port reads both streams in order.
 pub(crate) async fn duration(tools: &Tools, input: &Path) -> Result<f64, GenError> {
     let out = ffprobe(
         tools,

@@ -180,6 +180,12 @@ impl Library {
     /// Stores what the `ThumbnailGeneration` job generated for file `id`,
     /// with `generated_at` and `updated_at` set to now. A file that is gone
     /// is [`LibraryError::NotFound`].
+    // SIMPLIFIED(job:Mydia.Jobs.ThumbnailGeneration): a plain column update;
+    // Elixir goes through `MediaFile.changeset/2` (which rejects rows that
+    // fail its validations, e.g. a TV-library file without an episode or a
+    // library-type mismatch, so the job errors there) and
+    // `EpisodeLinks.ensure_episode_link/1`. A full port re-runs those
+    // validations and the episode-link upkeep.
     pub async fn record_generated_media(
         &self,
         id: Uuid,
