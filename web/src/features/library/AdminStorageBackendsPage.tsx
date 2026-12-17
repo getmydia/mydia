@@ -4,6 +4,8 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
+import { AdminList, AdminPage, AdminRow, RowAction, RowActions } from "./adminChrome";
+import { HeroIcon } from "./HeroIcon";
 
 type Translate = ReturnType<typeof useT>;
 type Backend = components["schemas"]["BackendView"];
@@ -142,81 +144,79 @@ export function AdminStorageBackendsPage() {
   const editTip = t("Cannot edit a backend defined by environment or YAML");
   const deleteTip = t("Cannot delete a backend defined by environment or YAML");
 
+  const addButton = (
+    <button type="button" id="new-storage-backend" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
+      <HeroIcon name="hero-plus" className="h-4 w-4" /> {t("Add storage backend")}
+    </button>
+  );
+
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-3xl font-bold">{t("Storage")}</h1>
-        <button type="button" id="new-storage-backend" className="btn btn-sm btn-primary" onClick={() => setEditing("new")}>
-          {t("Add storage backend")}
-        </button>
-      </div>
+    <AdminPage page="storage_backends" count={backends.data?.length ?? null} actions={addButton}>
       <FlashBanner flash={flash} />
       {backends.isError && (
         <div role="alert" className="alert alert-error">
           <span>{t("An error occurred")}</span>
         </div>
       )}
-      {backends.data && backends.data.length === 0 && (
-        <p className="text-base-content/70">
-          {t("No storage backends yet. Add one to keep a library in an S3-compatible bucket.")}
-        </p>
+      {backends.data && (
+        <AdminList
+          id="storage-backends"
+          items={backends.data}
+          empty={t("No storage backends yet. Add one to keep a library in an S3-compatible bucket.")}
+          row={(b) => (
+            <AdminRow
+              key={b.id}
+              id={`storage-backend-${b.name}`}
+              title={
+                <>
+                  {b.name}
+                  {b.runtime && (
+                    <span
+                      className="tooltip badge badge-primary badge-xs gap-1"
+                      data-tip={t("Defined by environment or YAML (read-only)")}
+                    >
+                      <HeroIcon name="hero-lock-closed" className="h-3 w-3" /> ENV
+                    </span>
+                  )}
+                </>
+              }
+              descriptor={
+                <span className="font-mono">
+                  {endpointLabel(t, b)} / {b.bucket}
+                </span>
+              }
+              actions={
+                <RowActions>
+                  <RowAction
+                    id={`test-storage-backend-${b.name}`}
+                    icon="hero-signal"
+                    title={t("Test connection")}
+                    loading={testing.has(b.name)}
+                    onClick={() => void test(b)}
+                  />
+                  <RowAction
+                    id={`edit-storage-backend-${b.name}`}
+                    icon="hero-pencil"
+                    title={t("Edit")}
+                    disabled={b.runtime}
+                    disabledReason={b.runtime ? editTip : undefined}
+                    onClick={() => setEditing(b)}
+                  />
+                  <RowAction
+                    id={`delete-storage-backend-${b.name}`}
+                    icon="hero-trash"
+                    title={t("Delete")}
+                    destructive
+                    disabled={b.runtime}
+                    disabledReason={b.runtime ? deleteTip : undefined}
+                    onClick={() => setDeleting(b)}
+                  />
+                </RowActions>
+              }
+            />
+          )}
+        />
       )}
-      <ul className="divide-y divide-base-300 rounded-box bg-base-200" id="storage-backends">
-        {backends.data?.map((b) => (
-          <li key={b.id} id={`storage-backend-${b.name}`} className="flex flex-wrap items-center justify-between gap-2 p-4">
-            <div className="min-w-0">
-              <div className="font-semibold">
-                <span id={`storage-backend-name-${b.name}`}>{b.name}</span>{" "}
-                {b.runtime && (
-                  <span className="badge badge-primary badge-xs gap-1" title={t("Defined by environment or YAML (read-only)")}>
-                    ENV
-                  </span>
-                )}
-              </div>
-              <div className="font-mono text-sm text-base-content/70">
-                {endpointLabel(t, b)} / {b.bucket}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                id={`test-storage-backend-${b.name}`}
-                aria-labelledby={`test-storage-backend-${b.name} storage-backend-name-${b.name}`}
-                disabled={testing.has(b.name)}
-                onClick={() => void test(b)}
-              >
-                {testing.has(b.name) && <span className="loading loading-spinner loading-xs" />}
-                {t("Test connection")}
-              </button>
-              <span title={b.runtime ? editTip : undefined}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  id={`edit-storage-backend-${b.name}`}
-                  aria-labelledby={`edit-storage-backend-${b.name} storage-backend-name-${b.name}`}
-                  disabled={b.runtime}
-                  onClick={() => setEditing(b)}
-                >
-                  {t("Edit")}
-                </button>
-              </span>
-              <span title={b.runtime ? deleteTip : undefined}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm text-error"
-                  id={`delete-storage-backend-${b.name}`}
-                  aria-labelledby={`delete-storage-backend-${b.name} storage-backend-name-${b.name}`}
-                  disabled={b.runtime}
-                  onClick={() => setDeleting(b)}
-                >
-                  {t("Delete")}
-                </button>
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
       <p id="storage-backends-help" className="text-sm text-base-content/60">
         {t("Use %{url} as a library path.", { url: "s3://<name>/<prefix>" })}
       </p>
@@ -248,7 +248,7 @@ export function AdminStorageBackendsPage() {
           </div>
         </Modal>
       )}
-    </div>
+    </AdminPage>
   );
 }
 

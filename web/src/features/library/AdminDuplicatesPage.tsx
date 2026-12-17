@@ -4,6 +4,8 @@ import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
 import { useT } from "../../i18n";
+import { AdminList, AdminPage, AdminRow, AdminSection, RowAction, RowActions } from "./adminChrome";
+import { HeroIcon } from "./HeroIcon";
 import { formatFileSize } from "./PosterCard";
 
 type Decision = components["schemas"]["DuplicateDecision"];
@@ -208,35 +210,33 @@ export function AdminDuplicatesPage() {
     },
   });
 
+  const headerActions = (
+    <div className="join">
+      {selected.length !== totalLosers && (
+        <button
+          id="duplicates-trash-all"
+          type="button"
+          className="btn btn-sm btn-ghost join-item"
+          onClick={() => setKept(new Set())}
+        >
+          <HeroIcon name="hero-check-circle" className="h-4 w-4" /> {t("Mark all for trash")}
+        </button>
+      )}
+      <button
+        id="duplicates-trash-selected"
+        type="button"
+        className="btn btn-sm btn-error join-item"
+        disabled={selected.length === 0}
+        onClick={() => setConfirming(true)}
+      >
+        <HeroIcon name="hero-trash" className="h-4 w-4" />
+        {trashFilesLabel(t, selected.length, formatFileSize(reclaimable))}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="flex items-center gap-2 text-3xl font-bold">
-          {t("Duplicates")}
-          <span className="badge badge-outline">{decisions.length}</span>
-        </h1>
-        <div className="join">
-          {selected.length !== totalLosers && (
-            <button
-              id="duplicates-trash-all"
-              type="button"
-              className="btn btn-sm btn-ghost join-item"
-              onClick={() => setKept(new Set())}
-            >
-              {t("Mark all for trash")}
-            </button>
-          )}
-          <button
-            id="duplicates-trash-selected"
-            type="button"
-            className="btn btn-sm btn-error join-item"
-            disabled={selected.length === 0}
-            onClick={() => setConfirming(true)}
-          >
-            {trashFilesLabel(t, selected.length, formatFileSize(reclaimable))}
-          </button>
-        </div>
-      </div>
+    <AdminPage page="duplicates" count={decisions.length} actions={headerActions}>
       <FlashBanner flash={flash} />
 
       <p className="text-sm text-base-content/60">
@@ -255,15 +255,16 @@ export function AdminDuplicatesPage() {
         )}
       </p>
 
-      {plan.data && decisions.length === 0 && (
-        <p id="duplicates-empty" className="rounded-box bg-base-200 p-4 text-sm text-base-content/70">
-          {refusals.length === 0
+      {plan.data && (
+      <AdminList
+        id="duplicates-groups"
+        items={decisions}
+        empty={
+          refusals.length === 0
             ? t("No item holds more than one file. There are no duplicates to review.")
-            : t("Nothing can be trashed safely right now. Every item below needs attention first.")}
-        </p>
-      )}
-      <ul id="duplicates-groups" className="divide-y divide-base-300 rounded-box bg-base-200">
-        {decisions.map((d) => (
+            : t("Nothing can be trashed safely right now. Every item below needs attention first.")
+        }
+        row={(d) => (
           <DecisionRow
             key={d.subject_id}
             decision={d}
@@ -274,8 +275,9 @@ export function AdminDuplicatesPage() {
             onToggle={() => toggleGroup(d)}
             onTrashNow={() => trashGroupNow(d)}
           />
-        ))}
-      </ul>
+        )}
+      />
+      )}
 
       {refusals.length > 0 && <NeedsAttention refusals={refusals} />}
       <Misfiled />
@@ -322,6 +324,7 @@ export function AdminDuplicatesPage() {
       {lastRun && (
         <div id="duplicates-undo-toast" className="toast toast-bottom toast-end z-50" role="status">
           <div className="alert alert-success w-80 max-w-80 text-wrap sm:w-96 sm:max-w-96">
+            <HeroIcon name="hero-check-circle" className="size-5 shrink-0" />
             <span className="text-sm">{lastRun.label}</span>
             <div className="flex-1" />
             <button
@@ -331,21 +334,21 @@ export function AdminDuplicatesPage() {
               disabled={undo.isPending}
               onClick={() => undo.mutate(lastRun.ids)}
             >
-              {undo.isPending ? t("Undoing...") : t("Undo")}
+              <HeroIcon name="hero-arrow-uturn-left" className="h-4 w-4" /> {undo.isPending ? t("Undoing...") : t("Undo")}
             </button>
             <button
               id="duplicates-undo-dismiss"
               type="button"
-              className="btn btn-ghost btn-xs self-start"
+              className="group cursor-pointer self-start"
               aria-label={t("Dismiss")}
               onClick={() => setLastRun(null)}
             >
-              ✕
+              <HeroIcon name="hero-x-mark" className="size-5 opacity-40 group-hover:opacity-70" />
             </button>
           </div>
         </div>
       )}
-    </div>
+    </AdminPage>
   );
 }
 
@@ -373,94 +376,91 @@ function DecisionRow({
   const toggleLabel = marked.length > 0 ? t("Keep all") : t("Mark all for trash");
   const trashLabel = trashFilesLabel(t, marked.length, bytes);
   return (
-    <li id={`duplicates-group-${decision.subject_id}`} className="space-y-2 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-semibold">{decision.label}</div>
-          <div className="text-sm text-base-content/70">{decision.reason}</div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <AdminRow
+      id={`duplicates-group-${decision.subject_id}`}
+      title={decision.label}
+      descriptor={decision.reason}
+      badges={
+        <>
           <span className="badge badge-sm badge-outline">{fileCount(t, files.length)}</span>
-          {marked.length > 0 ? (
+          {marked.length > 0 && (
             <span className="badge badge-sm badge-outline badge-error">
               {t.nt("%{count} to trash · %{size}", "%{count} to trash · %{size}", marked.length, { size: bytes })}
             </span>
-          ) : (
-            <span className="badge badge-sm badge-outline">{t("Keeping all")}</span>
           )}
-          <button
+          {marked.length === 0 && <span className="badge badge-sm badge-outline">{t("Keeping all")}</span>}
+        </>
+      }
+      actions={
+        <RowActions>
+          <RowAction
             id={`duplicates-group-mark-${decision.subject_id}`}
-            type="button"
-            className="btn btn-ghost btn-sm"
+            icon="hero-check-circle"
             title={toggleLabel}
-            aria-label={toggleLabel}
             onClick={onToggle}
-          >
-            {toggleLabel}
-          </button>
-          <button
+          />
+          <RowAction
             id={`duplicates-group-trash-${decision.subject_id}`}
-            type="button"
-            className="btn btn-ghost btn-sm text-error"
+            icon="hero-trash"
+            destructive
             title={trashLabel}
-            aria-label={trashLabel}
             disabled={marked.length === 0 || busy}
             onClick={onTrashNow}
-          >
-            {busy ? t("Trashing...") : trashLabel}
-          </button>
+          />
+        </RowActions>
+      }
+      body={
+        <div className="divide-y divide-base-300 rounded-box bg-base-100">
+          {files.map((f) => {
+            const isTrashing = trashing.has(f.id);
+            const folder = folderOf(f.relative_path);
+            return (
+              <div key={f.id} className="flex items-center gap-3 px-3 py-2 max-sm:flex-wrap">
+                <div className="min-w-0 flex-1 max-sm:basis-full">
+                  <div className={`truncate text-sm ${isTrashing ? "line-through opacity-50" : ""}`}>
+                    {basename(f.relative_path)}
+                  </div>
+                  {folder && <div className="truncate text-xs opacity-50">{folder}</div>}
+                </div>
+                <div className="ml-auto flex items-center gap-3 sm:ml-0">
+                  {f.id === decision.keeper.id && !isTrashing && (
+                    <span className="badge badge-sm badge-ghost hidden sm:inline-flex">{t("Best copy")}</span>
+                  )}
+                  <span className="badge badge-ghost badge-sm">{qualityLabel(f)}</span>
+                  <span className="text-xs whitespace-nowrap opacity-60">{formatFileSize(f.size)}</span>
+                  <div
+                    className="join shrink-0"
+                    role="radiogroup"
+                    aria-label={t("Disposition for %{path}", { path: f.relative_path ?? "" })}
+                  >
+                    <input
+                      type="radio"
+                      className="join-item btn btn-xs"
+                      id={`duplicates-keep-${f.id}`}
+                      name={`disposition-${f.id}`}
+                      aria-label={t("Keep")}
+                      checked={!isTrashing}
+                      onChange={() => onKeep(f)}
+                    />
+                    <input
+                      type="radio"
+                      className={`join-item btn btn-xs ${
+                        isTrashing ? "[--btn-color:var(--color-error)] [--btn-fg:var(--color-error-content)]" : ""
+                      }`}
+                      id={`duplicates-trash-${f.id}`}
+                      name={`disposition-${f.id}`}
+                      aria-label={t("Trash")}
+                      checked={isTrashing}
+                      onChange={() => onTrash(f)}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      </div>
-      <div className="divide-y divide-base-300 rounded-box bg-base-100">
-        {files.map((f) => {
-          const isTrashing = trashing.has(f.id);
-          const folder = folderOf(f.relative_path);
-          return (
-            <div key={f.id} className="flex items-center gap-3 px-3 py-2 max-sm:flex-wrap">
-              <div className="min-w-0 flex-1 max-sm:basis-full">
-                <div className={`truncate text-sm ${isTrashing ? "line-through opacity-50" : ""}`}>
-                  {basename(f.relative_path)}
-                </div>
-                {folder && <div className="truncate text-xs opacity-50">{folder}</div>}
-              </div>
-              <div className="ml-auto flex items-center gap-3 sm:ml-0">
-                {f.id === decision.keeper.id && !isTrashing && (
-                  <span className="badge badge-sm badge-ghost hidden sm:inline-flex">{t("Best copy")}</span>
-                )}
-                <span className="badge badge-ghost badge-sm">{qualityLabel(f)}</span>
-                <span className="text-xs whitespace-nowrap opacity-60">{formatFileSize(f.size)}</span>
-                <div
-                  className="join shrink-0"
-                  role="radiogroup"
-                  aria-label={t("Disposition for %{path}", { path: f.relative_path ?? "" })}
-                >
-                  <input
-                    type="radio"
-                    className="join-item btn btn-xs"
-                    id={`duplicates-keep-${f.id}`}
-                    name={`disposition-${f.id}`}
-                    aria-label={t("Keep")}
-                    checked={!isTrashing}
-                    onChange={() => onKeep(f)}
-                  />
-                  <input
-                    type="radio"
-                    className={`join-item btn btn-xs ${
-                      isTrashing ? "[--btn-color:var(--color-error)] [--btn-fg:var(--color-error-content)]" : ""
-                    }`}
-                    id={`duplicates-trash-${f.id}`}
-                    name={`disposition-${f.id}`}
-                    aria-label={t("Trash")}
-                    checked={isTrashing}
-                    onChange={() => onTrash(f)}
-                  />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </li>
+      }
+    />
   );
 }
 
@@ -608,46 +608,55 @@ function Misfiled() {
   });
   const findings = scan.data;
   return (
-    <section id="misfiled-section" className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-xl font-semibold">
-          {t("Misfiled")}
-          {findings && <span className="badge badge-outline">{findings.length}</span>}
-        </h2>
-        <button
-          id="misfiled-scan"
-          type="button"
-          className="btn btn-sm btn-ghost"
-          disabled={scan.isPending}
-          onClick={() => scan.mutate()}
-        >
-          {findings ? t("Scan again") : t("Scan for misfiled files")}
-        </button>
-      </div>
-      <p className="text-sm text-base-content/60">
-        {t("Files attached to an item while their own name and folder point to a different title or episode.")}{" "}
-        {t(
-          "They don't collide with another file, so Needs Attention can't see them. Scanning reads every file in the library and can take a while.",
+    <div id="misfiled">
+      <AdminSection
+        id="misfiled-section"
+        title={t("Misfiled")}
+        icon="hero-document-magnifying-glass"
+        count={findings ? findings.length : null}
+        actions={
+          <button
+            id="misfiled-scan"
+            type="button"
+            className="btn btn-sm"
+            disabled={scan.isPending}
+            onClick={() => scan.mutate()}
+          >
+            {scan.isPending ? (
+              <span className="loading loading-spinner loading-xs" />
+            ) : (
+              <HeroIcon name="hero-arrow-path" className="h-4 w-4" />
+            )}
+            {findings ? t("Scan again") : t("Scan for misfiled files")}
+          </button>
+        }
+      >
+        <p className="text-sm text-base-content/60">
+          {t("Files attached to an item while their own name and folder point to a different title or episode.")}{" "}
+          {t(
+            "They don't collide with another file, so Needs Attention can't see them. Scanning reads every file in the library and can take a while.",
+          )}
+        </p>
+        {scan.isError && (
+          <div id="misfiled-error" role="alert" className="alert alert-error text-sm">
+            {t("The scan failed. Check the server logs, then try again.")}
+          </div>
         )}
-      </p>
-      {scan.isError && (
-        <div id="misfiled-error" role="alert" className="alert alert-error text-sm">
-          {t("The scan failed. Check the server logs, then try again.")}
-        </div>
-      )}
-      {findings && findings.length === 0 && (
-        <div id="misfiled-empty" className="rounded-box bg-base-200 p-4 text-sm text-base-content/70">
-          {t("No misfiled files found.")}
-        </div>
-      )}
-      {findings && findings.length > 0 && (
-        <ul id="misfiled-items" className="divide-y divide-base-300 rounded-box bg-base-200">
-          {findings.map((f) => (
-            <MisfiledItem key={f.media_item_id} finding={f} />
-          ))}
-        </ul>
-      )}
-    </section>
+        {findings && findings.length === 0 && (
+          <div id="misfiled-empty" className="rounded-box bg-base-200 p-4 text-sm text-base-content/70">
+            <HeroIcon name="hero-check-circle" className="inline h-5 w-5 text-success" /> {t("No misfiled files found.")}
+          </div>
+        )}
+        {findings && findings.length > 0 && (
+          <AdminList
+            id="misfiled-items"
+            items={findings}
+            empty={t("No misfiled files found.")}
+            row={(f) => <MisfiledItem key={f.media_item_id} finding={f} />}
+          />
+        )}
+      </AdminSection>
+    </div>
   );
 }
 
@@ -655,7 +664,7 @@ function MisfiledItem({ finding }: { finding: Finding }) {
   const t = useT();
   const reasons = new Map(finding.suspects.map((s) => [s.file.id, s.reason]));
   return (
-    <li id={`misfiled-item-${finding.media_item_id}`} className="space-y-2 p-4">
+    <div id={`misfiled-item-${finding.media_item_id}`} className="space-y-2 p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="font-semibold">{finding.title}</div>
@@ -679,6 +688,6 @@ function MisfiledItem({ finding }: { finding: Finding }) {
         idPrefix="misfiled"
         suspectText={(id) => (reasons.get(id) === "wrong_episode" ? t("Wrong episode") : t("Doesn't match"))}
       />
-    </li>
+    </div>
   );
 }

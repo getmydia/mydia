@@ -75,11 +75,11 @@ test("storage_backend_test_and_runtime_rows", async () => {
   );
   renderApp("/admin/storage-backends");
   expect(await screen.findByText("AWS (eu-west-1) / media")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Edit aws" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Delete aws" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Test connection minio" }));
+  expect(document.getElementById("edit-storage-backend-aws")).toBeDisabled();
+  expect(document.getElementById("delete-storage-backend-aws")).toBeDisabled();
+  fireEvent.click(document.getElementById("test-storage-backend-minio")!);
   expect(await screen.findByText("minio: connected")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Test connection minio" }));
+  fireEvent.click(document.getElementById("test-storage-backend-minio")!);
   expect(await screen.findByText("minio: access denied for bucket media")).toBeInTheDocument();
 });
 
@@ -95,7 +95,8 @@ test("storage_backend_delete_in_use_is_flashed", async () => {
     }),
   );
   renderApp("/admin/storage-backends");
-  fireEvent.click(await screen.findByRole("button", { name: "Delete minio" }));
+  await screen.findByText("minio");
+  fireEvent.click(document.getElementById("delete-storage-backend-minio")!);
   expect(screen.getByText("Delete storage backend minio?")).toBeInTheDocument();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
   await waitFor(() =>

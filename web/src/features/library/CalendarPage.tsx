@@ -22,6 +22,7 @@ import {
 import { episodeCode, monthYear, shortDateUnpadded, shortWeekday, weekdayMonthDay } from "./dateNames";
 import { detailPath } from "./HomePage";
 import { Icon } from "./icons";
+import { usePageTitle } from "./usePageTitle";
 
 type Entry = components["schemas"]["LibraryCalendarEntry"];
 type Status = components["schemas"]["LibraryCalendarStatus"];
@@ -539,6 +540,7 @@ const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 /** `/calendar`: agenda, week and month views; the whole state lives in the URL. */
 export function CalendarPage() {
   const t = useT();
+  usePageTitle(t("Calendar"));
   const navigate = useNavigate();
   const me = useMe();
   const [subscribe, setSubscribe] = useState(false);
