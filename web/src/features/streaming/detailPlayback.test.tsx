@@ -70,6 +70,7 @@ const shell = {
   "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
   "GET /api/v1/accounts/me": { body: user("admin") },
   "GET /api/v1/library/counts": { body: { movies: 1, tv_shows: 1 } },
+  "GET /api/v1/shell/flags": { body: { player_enabled: true, import_lists_enabled: true } },
 };
 
 test("movie_detail_has_play_progress_and_copies_a_stream_link", async () => {

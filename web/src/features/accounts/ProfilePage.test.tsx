@@ -353,7 +353,8 @@ test("add_defaults_saves_preferences", async () => {
   );
   renderApp("/profile");
   expect(await screen.findByRole("heading", { name: "Add Defaults" })).toBeInTheDocument();
-  await screen.findByText("Movies");
+  const main = await screen.findByRole("main");
+  await within(main).findByText("Movies");
   fireEvent.click(screen.getByLabelText("Monitor newly added items"));
   await waitFor(() =>
     expect(calls.some((c) => c.method === "PATCH" && (c.body as { add_monitored?: boolean })?.add_monitored === false)).toBe(true),

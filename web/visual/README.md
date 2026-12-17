@@ -70,16 +70,27 @@ seed script re-seeds.
 
 Elixir captures are cached per screen entry under
 `~/.cache/mydia-rs-ui/baselines/<key>/` (`elixir-viewport.png`, `elixir-full.png`,
-`model.json`, `meta.json`). The key hashes the Elixir commit, seed revision, screen
-path, state, viewport size, theme and browser version. Missing entries make the script
-start Elixir for that seed and write the baseline. `--live` always compares directly and
-refreshes the baselines it captures.
+`model.json`, `meta.json`). The key hashes the Elixir commit, seed revision,
+Elixir asset hash, screen path, state, viewport size, theme and browser version.
+Missing entries make the script start Elixir for that seed and write the baseline.
+`--live` always compares directly and refreshes the baselines it captures.
 
 Elixir runs from the replay prod build cache under
-`~/.cache/mydia-rs-replay/build-sqlite`. The script warns when `../mydia` HEAD differs
-from the baseline commit. It sets `PHX_CHECK_ORIGIN=false` and `PHX_HOST=127.0.0.1`
-(LiveView's websocket origin check otherwise rejects `127.0.0.1:<port>`), and points
-both servers at a closed loopback metadata relay so server renders stay deterministic.
+`~/.cache/mydia-rs-replay/build-sqlite`. Build the Elixir UI first, or the compiled
+CSS/JS will predate the baseline commit and pixel diffs will include stale fonts and
+icons:
+
+```bash
+(cd ../mydia && mix assets.build)
+```
+
+The compiled assets are hardlinked between the checkout and the replay cache; the
+harness hashes `priv/static/assets/{css/app.css,js/app.js}` into every baseline key
+and warns when the source CSS is newer than the compiled CSS. The script warns when
+`../mydia` HEAD differs from the baseline commit. It sets `PHX_CHECK_ORIGIN=false`
+and `PHX_HOST=127.0.0.1` (LiveView's websocket origin check otherwise rejects
+`127.0.0.1:<port>`), and points both servers at a closed loopback metadata relay so
+server renders stay deterministic.
 
 ## Catalog
 
@@ -131,8 +142,11 @@ exclusion or mask lacks a reason. It runs with `pnpm -C web test`.
 
 ## Artifacts and notes
 
-- The Elixir checkout working tree is never modified; only build caches may be
-  written.
+- The harness does not edit tracked Elixir source; building Elixir UI assets writes
+  untracked `priv/static/assets` (hardlinked into the replay cache).
+- The Rust server is built into `$root/target` by default so each worktree bakes in
+  its own `web/dist`; override with `MYDIA_UI_TARGET_DIR` if you deliberately share a
+  target directory.
 - Browser external requests are aborted; non-local image requests receive a fixed SVG.
 - Time-dependent fields must be pinned by URL (calendar takes `?date=YYYY-MM-DD&view=...`)
   or masked with a reason.

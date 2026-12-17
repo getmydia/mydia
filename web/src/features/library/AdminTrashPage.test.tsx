@@ -35,6 +35,7 @@ function base(extra: Record<string, unknown> = {}) {
     "GET /api/v1/accounts/bootstrap": { body: BOOTSTRAP },
     "GET /api/v1/accounts/me": { body: user() },
     "GET /api/v1/health": { body: { status: "ok", version: "0.1.0" } },
+    "GET /api/v1/shell/flags": { body: { player_enabled: true, import_lists_enabled: true } },
     "GET /api/v1/library/trash": { body: page([file(A, "Film", "pruned"), file(B, "Show S01E02", null)]) },
     ...extra,
   } as Parameters<typeof stubApi>[0];

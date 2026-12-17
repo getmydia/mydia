@@ -103,6 +103,7 @@ const baselineDir = path.resolve(
 const baselineConfig = {
   elixirCommit: str(args["elixir-commit"]) || "unknown",
   seedRevision: str(args["seed-revision"]) || "",
+  assetsRevision: str(args["assets-revision"]) || "",
   browserVersion: str(args["browser-version"]) || process.env.MYDIA_NIX_PLAYWRIGHT_VERSION || "playwright-1.64",
 };
 
@@ -110,6 +111,7 @@ function baselineKey(item) {
   const material = {
     elixirCommit: baselineConfig.elixirCommit,
     seedRevision: baselineConfig.seedRevision,
+    assetsRevision: baselineConfig.assetsRevision,
     browserVersion: baselineConfig.browserVersion,
     seed: item.seed,
     screen: {

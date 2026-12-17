@@ -156,7 +156,8 @@ test("edit_controls_hidden_for_readonly", async () => {
   expect(screen.queryByRole("checkbox", { name: "New seasons" })).toBeNull();
   expect(screen.queryByRole("button", { name: /All Episodes/ })).toBeNull();
   // The category is still shown.
-  expect(screen.getByText("TV")).toBeInTheDocument();
+  const main = await screen.findByRole("main");
+  expect(within(main).getByText("TV")).toBeInTheDocument();
 });
 
 test("missing_item_renders_not_found", async () => {

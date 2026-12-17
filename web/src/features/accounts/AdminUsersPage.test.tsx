@@ -148,7 +148,8 @@ test("back_navigation_updates_search_input", async () => {
 test("last_admin_role_select_is_disabled_with_hint", async () => {
   stubApi(base());
   renderApp("/admin/users");
-  const row = (await screen.findByText("admin@example.com")).closest("tr")!;
+  const main = await screen.findByRole("main");
+  const row = (await within(main).findByText("admin@example.com")).closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Edit role" }));
   expect(screen.getByLabelText("Role", { selector: "select" })).toBeDisabled();
   expect(
@@ -169,9 +170,10 @@ test("cannot_delete_self_and_delete_asks_for_confirmation", async () => {
     }),
   );
   renderApp("/admin/users");
-  const adminRow = (await screen.findByText("admin@example.com")).closest("tr")!;
+  const main = await screen.findByRole("main");
+  const adminRow = (await within(main).findByText("admin@example.com")).closest("tr")!;
   expect(within(adminRow).queryByRole("button", { name: "Delete user" })).not.toBeInTheDocument();
-  const row = screen.getByText("bob@example.com").closest("tr")!;
+  const row = within(main).getByText("bob@example.com").closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Delete user" }));
   expect(screen.getByText("Are you sure you want to delete bob?")).toBeInTheDocument();
   expect(calls.some((c) => c.method === "DELETE")).toBe(false);
@@ -189,9 +191,10 @@ test("library_access_saves_categories_and_age", async () => {
     }),
   );
   renderApp("/admin/users");
-  const adminRow = (await screen.findByText("admin@example.com")).closest("tr")!;
+  const main = await screen.findByRole("main");
+  const adminRow = (await within(main).findByText("admin@example.com")).closest("tr")!;
   expect(within(adminRow).queryByRole("button", { name: "Library access" })).not.toBeInTheDocument();
-  const row = screen.getByText("bob@example.com").closest("tr")!;
+  const row = within(main).getByText("bob@example.com").closest("tr")!;
   fireEvent.click(within(row).getByRole("button", { name: "Library access" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Movies" }));
   fireEvent.change(screen.getByLabelText("Maximum age rating"), { target: { value: "12" } });

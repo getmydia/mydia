@@ -17,10 +17,9 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-target_dir=${CARGO_TARGET_DIR:-$root/target}
+target_dir=${MYDIA_UI_TARGET_DIR:-$root/target}
 case "$target_dir" in /*) ;; *) target_dir="$root/$target_dir" ;; esac
-mydia=$(cd "${MYDIA_ELIXIR:-$root/../mydia}" && pwd)
-elixir_bin=${MYDIA_ELIXIR_PATH:-$mydia/.devenv/profile/bin}
+mydia_arg=${MYDIA_ELIXIR:-$root/../mydia}
 ui_cache=${MYDIA_UI_CACHE:-$HOME/.cache/mydia-rs-ui}
 elixir_build=${MYDIA_ELIXIR_BUILD_PATH:-${MYDIA_REPLAY_CACHE:-$HOME/.cache/mydia-rs-replay}/build-sqlite}
 seed_script="$root/scripts/ui-seed.exs"
@@ -47,7 +46,7 @@ while [ $# -gt 0 ]; do
     --screen) screen=${2:-}; shift 2 ;;
     --seed) seed_filter=${2:-}; shift 2 ;;
     --out-dir) out_base=${2:-}; shift 2 ;;
-    --elixir) mydia=$(cd "${2:-}" && pwd); shift 2 ;;
+    --elixir) mydia_arg=${2:-}; shift 2 ;;
     --all) shift ;;
     -h|--help)
       sed -n '2,18p' "$0"
@@ -59,6 +58,9 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
+
+mydia=$(cd "$mydia_arg" && pwd)
+elixir_bin=${MYDIA_ELIXIR_PATH:-$mydia/.devenv/profile/bin}
 
 if [ ! -f "$mydia/mix.exs" ]; then
   echo "Elixir mydia checkout not found at $mydia" >&2
@@ -73,6 +75,15 @@ baseline_commit=$(sed -n 's/^mydia_commit = "\(.*\)"$/\1/p' "$root/crates/kernel
 mydia_head=$(git -C "$mydia" rev-parse HEAD)
 if [ "$(git -C "$mydia" rev-parse "$baseline_commit^{commit}" 2>/dev/null || true)" != "$mydia_head" ]; then
   echo "warning: $mydia is at $mydia_head, not baseline commit $baseline_commit" >&2
+fi
+if [ -f "$mydia/assets/css/app.css" ] && [ -f "$mydia/priv/static/assets/css/app.css" ] \
+  && [ "$mydia/assets/css/app.css" -nt "$mydia/priv/static/assets/css/app.css" ]; then
+  echo "warning: Elixir compiled assets may be stale; run (cd $mydia && mix assets.build) before parity captures" >&2
+fi
+if [ -f "$mydia/priv/static/assets/css/app.css" ] && [ -f "$mydia/priv/static/assets/js/app.js" ]; then
+  elixir_assets_revision=$(sha256sum "$mydia/priv/static/assets/css/app.css" "$mydia/priv/static/assets/js/app.js" | sha256sum | awk '{print substr($1, 1, 24)}')
+else
+  elixir_assets_revision="missing"
 fi
 
 filter_args=()
@@ -200,7 +211,7 @@ PY
     need_elixir=true
   elif ! node "$runner" --seed "$kind" --check-baseline \
       --baseline-dir="$baselines" --elixir-commit="$baseline_commit" \
-      --seed-revision="$revision" "${filter_args[@]}" >/dev/null 2>&1; then
+      --seed-revision="$revision" --assets-revision="$elixir_assets_revision" "${filter_args[@]}" >/dev/null 2>&1; then
     need_elixir=true
   fi
 
@@ -299,6 +310,7 @@ PY
     --baseline-dir "$baselines"
     --elixir-commit "$baseline_commit"
     --seed-revision "$revision"
+    --assets-revision "$elixir_assets_revision"
   )
   if [ "$need_elixir" = true ]; then
     runner_args+=(--elixir-url "http://127.0.0.1:$elixir_port" --write-baseline)
