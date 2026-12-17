@@ -27,10 +27,10 @@ test("devices_show_platform_icon_and_web_player_tile", async ({ page }) => {
   await page.goto("/devices");
   const row = page.locator(`#device-${SEEDED_DEVICE}`);
   await expect(row).toContainText("Seeded Phone");
-  await expect(row.locator('[data-platform-icon="android"]')).toHaveCount(1);
-  const web = page.locator("#web-player-tile");
+  await expect(row.locator('[data-icon="hero-device-phone-mobile"]')).toHaveCount(1);
+  const web = page.locator("#download-web");
   await expect(web).toHaveAttribute("href", "/player");
-  await expect(web).toContainText("Web player");
+  await expect(web).toContainText("Play in this browser");
 });
 
 test("admin_devices_redirects", async ({ page }) => {

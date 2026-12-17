@@ -345,7 +345,7 @@ function RequestOutcome({ request, display }: { request: MediaRequestView; displ
   return null;
 }
 
-// SIMPLIFIED(page:/admin/requests): Approval passes optional library_path_id, quality_profile_id, and monitored fields to POST /api/v1/requests/{id}/approve and does not block approval if no library paths are configured.
+// SIMPLIFIED(page:/admin/requests): Approval passes optional library_path_id, quality_profile_id, and monitored fields to POST /api/v1/requests/{id}/approve and the library, quality profile and monitoring controls are a reduced form of Elixir's `add_config_fields` (no season monitoring, no search-on-add).
 function ApproveRequestModal({
   request,
   submitting,
