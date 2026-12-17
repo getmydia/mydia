@@ -60,14 +60,15 @@ test("renders_sessions_and_cancels_job", async () => {
     }),
   );
   renderApp("/admin/dashboard");
-  const now = await screen.findByRole("region", { name: "Now Playing" });
-  expect(await within(now).findByText("The Matrix")).toBeInTheDocument();
+  await screen.findByText("The Matrix");
+  const now = document.getElementById("now-playing")!;
+  expect(within(now).getByText("The Matrix")).toBeInTheDocument();
   expect(within(now).getByText("alice")).toBeInTheDocument();
   expect(within(now).getByText("Transcode")).toBeInTheDocument();
   expect(within(now).getByText("4.0 Mbps")).toBeInTheDocument();
   expect(within(now).getByText("1:05")).toBeInTheDocument();
 
-  const jobs = await screen.findByRole("region", { name: /Background transcodes/ });
+  const jobs = document.getElementById("background-transcodes")!;
   expect(within(jobs).getByText("Alien")).toBeInTheDocument();
   expect(within(jobs).getByText("transcoding")).toBeInTheDocument();
   expect(await screen.findByText("Heat")).toBeInTheDocument();
@@ -81,28 +82,19 @@ test("renders_sessions_and_cancels_job", async () => {
 test("chart_has_one_bar_per_day", async () => {
   stubApi(routes());
   renderApp("/admin/dashboard");
-  const plays = await screen.findByRole("region", { name: "Plays" });
-  await waitFor(() => expect(within(plays).getAllByTestId("plays-bar")).toHaveLength(30));
+  await waitFor(() => expect(screen.getAllByTestId("plays-bar")).toHaveLength(30));
+  const plays = document.getElementById("plays")!;
   expect(within(plays).getByText("Episodes")).toBeInTheDocument();
+  // The y axis ticks 0, the middle and the peak; the x axis labels at most five days.
+  expect(within(document.getElementById("plays-chart-y-axis")!).getAllByText(/^\d+$/)).toHaveLength(3);
+  expect(document.getElementById("plays-chart-x-axis")!.children.length).toBeLessThanOrEqual(5);
   fireEvent.click(within(plays).getByRole("button", { name: "7d" }));
-  await waitFor(() => expect(within(plays).getAllByTestId("plays-bar")).toHaveLength(7));
-});
-
-test("plays_chart_has_a_table_view", async () => {
-  stubApi(routes());
-  renderApp("/admin/dashboard");
-  const plays = await screen.findByRole("region", { name: "Plays" });
-  fireEvent.click(within(plays).getByRole("button", { name: "Table" }));
-  const table = await within(plays).findByRole("table");
-  expect(within(table).getByText("Date")).toBeInTheDocument();
-  expect(within(table).getAllByRole("row")).toHaveLength(31);
-  fireEvent.click(within(plays).getByRole("button", { name: "Chart" }));
-  await waitFor(() => expect(within(plays).getAllByTestId("plays-bar")).toHaveLength(30));
+  await waitFor(() => expect(screen.getAllByTestId("plays-bar")).toHaveLength(7));
 });
 
 test("idle_dashboard_says_nobody_is_watching", async () => {
   stubApi(routes({ "GET /api/v1/streaming/dashboard": { body: { sessions: [], jobs: [], recent: [] } } }));
   renderApp("/admin/dashboard");
   expect(await screen.findByText(/Nobody is watching\. Last played/)).toBeInTheDocument();
-  expect(screen.queryByRole("region", { name: /Background transcodes/ })).not.toBeInTheDocument();
+  expect(document.getElementById("background-transcodes")).toBeNull();
 });

@@ -1,9 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect } from "react";
+import { useEffect } from "react";
 import { api } from "../../api/client";
 import { useT } from "../../i18n";
+import { clientsQuery } from "../downloads/api";
+import { indexersQuery } from "../indexers/api";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
-import { Icon, type IconName } from "./icons";
+import { AdminPage } from "./admin/AdminPage";
+import { Hero, type HeroName } from "./admin/Hero";
+import { AdminSection, AppLink } from "./admin/kit";
 import { roundFloat } from "./presentation";
 
 type T = ReturnType<typeof useT>;
@@ -33,94 +37,32 @@ function formatUptime(t: T, total: number): string {
   return t("%{seconds}s", { seconds });
 }
 
-/** `admin_section/1`: a titled region with optional header actions. */
-function Section({
-  id,
-  title,
-  icon,
-  actions,
-  children,
-}: {
-  id: string;
-  title: string;
-  icon: IconName;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={`${id}-title`} className="flex items-center gap-2 text-lg font-semibold">
-          <Icon name={icon} className="h-5 w-5 opacity-60" />
-          {title}
-        </h2>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Stat({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="stat rounded-lg bg-base-200 p-3 sm:p-4">
-      <div className="stat-title text-xs sm:text-sm">{title}</div>
-      <div className="stat-value text-base sm:text-xl">{children}</div>
-    </div>
-  );
-}
-
-function Row({ label, children, stacked = false }: { label: string; children: ReactNode; stacked?: boolean }) {
-  return (
-    <div
-      className={
-        stacked
-          ? "flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2"
-          : "flex items-center justify-between gap-2"
-      }
-    >
-      <span className="text-sm text-base-content/70">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-const Code = ({ children }: { children: ReactNode }) => (
-  <code className="truncate rounded bg-base-300 px-2 py-1 text-xs sm:max-w-[250px] sm:text-sm">{children}</code>
-);
-
-/** A configuration count; `null` (a slice not ported yet) shows "—" without a description. */
+/** A configuration count: "Configured" once there is one, the empty text at zero. */
 function CountStat({
   icon,
   title,
   count,
   empty,
-  failed = false,
 }: {
-  icon: IconName;
+  icon: HeroName;
   title: string;
   count: number | null | undefined;
   empty: string;
-  /** The count could not be loaded. */
-  failed?: boolean;
 }) {
   const t = useT();
-  const known = typeof count === "number";
   return (
-    <div className="stat rounded-lg bg-base-200 p-4">
+    <div className="stat p-4 bg-base-200 rounded-lg">
       <div className="stat-figure text-primary">
-        <Icon name={icon} className="h-8 w-8" />
+        <Hero name={icon} className="w-8 h-8" />
       </div>
       <div className="stat-title">{title}</div>
-      <div className="stat-value text-xl">{known ? count : "—"}</div>
-      {failed ? (
-        <div className="stat-desc text-error">{t("An error occurred")}</div>
-      ) : (
-        known && <div className="stat-desc">{count === 0 ? empty : t("Configured")}</div>
-      )}
+      <div className="stat-value text-xl">{count ?? "—"}</div>
+      <div className="stat-desc">{count === 0 ? empty : count == null ? null : t("Configured")}</div>
     </div>
   );
 }
+
+const SYSTEM_STAT = "stat p-3 sm:p-4 bg-base-200 rounded-lg";
 
 /** `/admin/status` (`AdminSystemLive.Index`): server, database and configuration figures. */
 export function StatusPage() {
@@ -135,6 +77,8 @@ export function StatusPage() {
     refetchInterval: REFRESH_MS,
   });
   const paths = useQuery(libraryPathsQuery);
+  const clients = useQuery(clientsQuery());
+  const indexers = useQuery(indexersQuery());
 
   useEffect(() => {
     document.title = `${t("Configuration - Status")} · Mydia`;
@@ -143,12 +87,7 @@ export function StatusPage() {
   const s = status.data;
   const db = s?.database;
   return (
-    <div className="space-y-4">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 id="admin-page-title" className="text-3xl font-bold">
-          {t("System")}
-        </h1>
-      </div>
+    <AdminPage page="status">
       {status.isPending && <span className="loading loading-spinner" aria-label={t("Loading...")} />}
       {status.isError && (
         <div role="alert" className="alert alert-error">
@@ -157,19 +96,49 @@ export function StatusPage() {
       )}
       {s && db && (
         <>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Section id="status-system" title={t("System")} icon="server">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <AdminSection id="status-system" title={t("System")} icon="server">
               <div className="grid grid-cols-2 gap-2 sm:gap-4">
-                <Stat title={t("Version")}>
-                  {s.system.app_version}
-                  {s.system.dev_mode && <span className="badge badge-warning badge-xs ml-1 sm:badge-sm">{t("dev")}</span>}
-                </Stat>
-                <Stat title={t("Memory")}>{formatFileSize(s.system.memory_used_bytes)}</Stat>
-                <Stat title={t("Uptime")}>{formatUptime(t, s.system.uptime_seconds)}</Stat>
+                <div className={SYSTEM_STAT}>
+                  <div className="stat-title text-xs sm:text-sm">{t("Version")}</div>
+                  <div className="stat-value text-base sm:text-xl">
+                    <AppLink to="/changelog" className="link link-hover max-sm:inline-flex max-sm:items-center max-sm:min-h-6">
+                      {s.system.app_version}
+                    </AppLink>
+                    {s.system.dev_mode && <span className="badge badge-warning badge-xs sm:badge-sm ml-1">{t("dev")}</span>}
+                  </div>
+                  {s.system.available_update && (
+                    <div className="stat-desc mt-1">
+                      <a
+                        id="status-update-available"
+                        href={s.system.available_update.url ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="badge badge-info badge-sm gap-1 hover:brightness-110"
+                      >
+                        <Hero name="arrow-up-circle" className="size-3.5" />
+                        {t("%{version} available", { version: s.system.available_update.version })}
+                      </a>
+                    </div>
+                  )}
+                </div>
+                {/* SIMPLIFIED(page:/admin/status): the compiler version stands where Elixir shows its Elixir version. */}
+                <div className={SYSTEM_STAT}>
+                  <div className="stat-title text-xs sm:text-sm">Rust</div>
+                  <div className="stat-value text-base sm:text-xl">{s.system.runtime_version.replace(/^rustc /, "")}</div>
+                </div>
+                <div className={SYSTEM_STAT}>
+                  <div className="stat-title text-xs sm:text-sm">{t("Memory")}</div>
+                  <div className="stat-value text-base sm:text-xl">{formatFileSize(s.system.memory_used_bytes)}</div>
+                </div>
+                <div className={SYSTEM_STAT}>
+                  <div className="stat-title text-xs sm:text-sm">{t("Uptime")}</div>
+                  <div className="stat-value text-base sm:text-xl">{formatUptime(t, s.system.uptime_seconds)}</div>
+                </div>
               </div>
-            </Section>
+            </AdminSection>
 
-            <Section
+            <AdminSection
               id="status-database"
               title={t("Database")}
               icon="circle-stack"
@@ -179,71 +148,77 @@ export function StatusPage() {
                 </span>
               }
             >
-              <div className="space-y-2 rounded-lg bg-base-200 p-3 sm:space-y-3 sm:p-5">
+              <div className="space-y-2 sm:space-y-3 bg-base-200 rounded-lg p-3 sm:p-5">
                 {db.adapter === "postgres" ? (
                   <>
-                    <Row label={t("Adapter")}>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Adapter")}</span>
                       <span className="badge badge-info badge-sm">PostgreSQL</span>
-                    </Row>
-                    <Row label={t("Host")} stacked>
-                      <Code>{db.hostname ? `${db.hostname}:${db.port ?? ""}` : "—"}</Code>
-                    </Row>
-                    <Row label={t("Database")} stacked>
-                      <Code>{db.database}</Code>
-                    </Row>
-                    <Row label={t("Size")}>
-                      <span className="text-sm font-medium">
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Host")}</span>
+                      <code className="text-xs sm:text-sm bg-base-300 px-2 py-1 rounded truncate">
+                        {db.hostname}:{db.port}
+                      </code>
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Database")}</span>
+                      <code className="text-xs sm:text-sm bg-base-300 px-2 py-1 rounded truncate">{db.database}</code>
+                    </div>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Size")}</span>
+                      <span className="font-medium text-sm">
                         {db.size_bytes === null || db.size_bytes === undefined ? t("Unknown") : formatFileSize(db.size_bytes)}
                       </span>
-                    </Row>
+                    </div>
                   </>
                 ) : (
                   <>
-                    <Row label={t("Adapter")}>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Adapter")}</span>
                       <span className="badge badge-info badge-sm">SQLite</span>
-                    </Row>
-                    <Row label={t("Location")} stacked>
-                      <Code>{db.path}</Code>
-                    </Row>
-                    <Row label={t("Size")}>
-                      <span className="text-sm font-medium">{formatFileSize(db.size_bytes)}</span>
-                    </Row>
-                    <Row label={t("Exists")}>
+                    </div>
+                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Location")}</span>
+                      <code className="text-xs sm:text-sm bg-base-300 px-2 py-1 rounded truncate max-w-full sm:max-w-[250px]">
+                        {db.path}
+                      </code>
+                    </div>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Size")}</span>
+                      <span className="font-medium text-sm">{formatFileSize(db.size_bytes ?? 0)}</span>
+                    </div>
+                    <div className="flex justify-between items-center gap-2">
+                      <span className="text-base-content/70 text-sm">{t("Exists")}</span>
                       <span className={`badge badge-sm ${db.exists ? "badge-success" : "badge-error"}`}>
                         {db.exists ? t("Yes") : t("No")}
                       </span>
-                    </Row>
+                    </div>
                   </>
                 )}
               </div>
-            </Section>
+            </AdminSection>
           </div>
 
-          <Section id="status-configuration" title={t("Configuration")} icon="adjustments-horizontal">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <CountStat
-                icon="folder"
-                title={t("Library Paths")}
-                count={paths.data?.length}
-                empty={t("No paths configured")}
-                failed={paths.isError}
-              />
+          <AdminSection id="status-configuration" title={t("Configuration")} icon="adjustments-horizontal">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <CountStat icon="folder" title={t("Library Paths")} count={paths.data?.length} empty={t("No paths configured")} />
               <CountStat
                 icon="arrow-down-tray"
                 title={t("Download Clients")}
-                count={s.counts.download_clients}
+                count={clients.data?.length}
                 empty={t("No clients configured")}
               />
               <CountStat
                 icon="magnifying-glass"
                 title={t("Indexers")}
-                count={s.counts.indexers}
+                count={indexers.data?.length}
                 empty={t("No indexers configured")}
               />
             </div>
-          </Section>
+          </AdminSection>
         </>
       )}
-    </div>
+    </AdminPage>
   );
 }

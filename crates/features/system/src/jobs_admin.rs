@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::UtcMicros;
-use mydia_jobs::{ErrorEntry, ExecutingJob, HistoryFilter, Job, JobState, Jobs, JobsError};
+use mydia_jobs::{
+    CronExpr, Crontab, ErrorEntry, ExecutingJob, HistoryFilter, Job, JobState, Jobs, JobsError,
+};
 use sea_orm::ConnectionTrait as _;
 use sea_orm::Value as SeaValue;
 use sea_orm::sea_query::{
@@ -149,6 +151,72 @@ pub struct JobListResponse {
     pub workers: Vec<WorkerCountsView>,
 }
 
+/// Execution figures of one scheduled worker (`Mydia.Jobs.get_job_stats/1`).
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct ScheduledJobStats {
+    /// Attempted jobs of the worker.
+    pub total_executions: u64,
+    pub completed_count: u64,
+    /// Discarded plus cancelled jobs.
+    pub failed_count: u64,
+    /// Completed share of `total_executions` in percent, one decimal.
+    pub success_rate: f64,
+    pub avg_duration_ms: i64,
+}
+
+/// One crontab entry with its latest run and figures
+/// (`Mydia.Jobs.list_cron_jobs/0` enriched as `JobsLive.Index` does).
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct ScheduledJobView {
+    /// The worker module, as `oban_jobs.worker` stores it.
+    pub worker: String,
+    /// `worker_display_name/1`: "Library scanner".
+    pub worker_name: String,
+    /// The cron expression.
+    pub schedule: String,
+    pub next_run: Option<DateTime<Utc>>,
+    pub latest_job: Option<AdminJobView>,
+    pub stats: ScheduledJobStats,
+    /// Whether the entry's worker is a page the jobs page links to ("View").
+    pub view_path: Option<String>,
+}
+
+/// The scheduled jobs of the admin jobs page.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct ScheduleResponse {
+    pub items: Vec<ScheduledJobView>,
+}
+
+/// `humanize_name/1`: `Macro.underscore`, underscores to spaces, capitalised.
+pub(crate) fn worker_display_name(worker: &str) -> String {
+    let name = worker.rsplit('.').next().unwrap_or(worker);
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            let prev = chars[i - 1];
+            let next = chars.get(i + 1).copied();
+            let after_lower = prev.is_lowercase() || prev.is_ascii_digit();
+            let acronym_end = prev.is_uppercase() && next.is_some_and(char::is_lowercase);
+            if after_lower || acronym_end {
+                out.push('_');
+            }
+        }
+        out.extend(c.to_lowercase());
+    }
+    let spaced = out.replace('_', " ");
+    let mut letters = spaced.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+/// `get_route_for_job/1`.
+fn view_path(worker: &str) -> Option<String> {
+    (worker == "Mydia.Jobs.LibraryScanner").then(|| "/media".to_owned())
+}
+
 /// Filters for [`System::list_jobs`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct JobListFilter {
@@ -264,6 +332,78 @@ impl System {
             executing,
             workers: grouped.into_values().collect(),
         })
+    }
+
+    /// Every crontab entry with its latest run and stats.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        reason = "job counts and durations are far below f64's 2^52 and i64's range"
+    )]
+    pub async fn scheduled_jobs(
+        &self,
+        provided_jobs: Option<&Jobs>,
+        crontab: &Crontab,
+    ) -> Result<ScheduleResponse, SystemError> {
+        let jobs = self.jobs_handle(provided_jobs);
+        let now = self.clock.now();
+        let mut items = Vec::with_capacity(crontab.entries().len());
+        for entry in crontab.entries() {
+            let worker = entry.worker.name;
+            let next_run = CronExpr::parse(&entry.expr)
+                .ok()
+                .and_then(|expr| expr.next_after(now));
+            let latest_job = jobs.latest_job(worker).await.map_err(map_jobs_err)?;
+            let counts = jobs.counts_by_state(worker).await.map_err(map_jobs_err)?;
+            let count = |state| counts.get(&state).copied().unwrap_or(0);
+            let completed = count(JobState::Completed);
+            let failed = count(JobState::Discarded) + count(JobState::Cancelled);
+            let total: u64 = counts.values().sum();
+            let success_rate = if total > 0 {
+                (completed as f64 / total as f64 * 1000.0).round() / 10.0
+            } else {
+                0.0
+            };
+            let avg_secs = jobs
+                .avg_completed_duration_secs(worker)
+                .await
+                .map_err(map_jobs_err)?;
+            items.push(ScheduledJobView {
+                worker: worker.to_owned(),
+                worker_name: worker_display_name(worker),
+                schedule: entry.expr.clone(),
+                next_run,
+                latest_job: latest_job.map(AdminJobView::from),
+                stats: ScheduledJobStats {
+                    total_executions: total,
+                    completed_count: completed,
+                    failed_count: failed,
+                    success_rate,
+                    avg_duration_ms: avg_secs.map_or(0, |secs| (secs * 1000.0).round() as i64),
+                },
+                view_path: view_path(worker),
+            });
+        }
+        Ok(ScheduleResponse { items })
+    }
+
+    /// Enqueues `worker` now with the args its crontab entry declares
+    /// (`Mydia.Jobs.trigger_job/1`).
+    pub async fn trigger_job(
+        &self,
+        provided_jobs: Option<&Jobs>,
+        crontab: &Crontab,
+        worker: &str,
+    ) -> Result<AdminJobView, SystemError> {
+        let jobs = self.jobs_handle(provided_jobs);
+        let entry = crontab
+            .find(worker)
+            .ok_or(SystemError::NotFound("scheduled job"))?;
+        let inserted = jobs
+            .insert(entry.worker.new_job(entry.args.clone()))
+            .await
+            .map_err(map_jobs_err)?;
+        Ok(AdminJobView::from(inserted.job))
     }
 
     /// Returns a single job by id.
@@ -417,5 +557,24 @@ impl System {
             .map_err(map_jobs_err)?
             .ok_or(SystemError::NotFound("job"))?;
         Ok(AdminJobView::from(updated))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::worker_display_name;
+
+    #[test]
+    fn worker_names_are_humanized_like_elixir() {
+        assert_eq!(
+            worker_display_name("Mydia.Jobs.LibraryScanner"),
+            "Library scanner"
+        );
+        assert_eq!(
+            worker_display_name("Mydia.Jobs.UpdateCheck"),
+            "Update check"
+        );
+        assert_eq!(worker_display_name("Mydia.Jobs.SRTFetcher"), "Srt fetcher");
+        assert_eq!(worker_display_name("Mydia.Jobs.Cleanup"), "Cleanup");
     }
 }

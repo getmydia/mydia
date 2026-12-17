@@ -47,12 +47,23 @@ pub(crate) fn routes() -> Router<AppState> {
             get(show_episode).post(update_episode),
         )
         .route("/api/v1/playback/show/{id}/next", get(show_next))
+        .route(
+            "/api/v1/playback/episode/{id}/context",
+            get(episode_context),
+        )
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(show_movie, show_episode, update_movie, update_episode, show_next),
-    components(schemas(PlaybackProgressBody, PlaybackProgressUpdate, ShowNextBody, ShowNextUp, NextUpKind)),
+    paths(show_movie, show_episode, update_movie, update_episode, show_next, episode_context),
+    components(schemas(
+        PlaybackProgressBody,
+        PlaybackProgressUpdate,
+        ShowNextBody,
+        ShowNextUp,
+        NextUpKind,
+        EpisodeContextBody
+    )),
     tags((name = "playback", description = "Elixir playback progress API"))
 )]
 pub(crate) struct Doc;
@@ -346,6 +357,65 @@ pub(crate) async fn show_next(
         })
         .into_response(),
         Err(PlaybackError::Library(LibraryError::NotFound)) => not_found(),
+        Err(err) => ApiError::from(err).into_response(),
+    }
+}
+
+/// What the browser player needs about an episode beyond its files.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct EpisodeContextBody {
+    /// The show the episode belongs to (the page's back link).
+    media_item_id: Uuid,
+    /// Seconds into the episode where the intro starts, from its metadata.
+    intro_start: Option<f64>,
+    intro_end: Option<f64>,
+    credits_start: Option<f64>,
+}
+
+/// The seconds stored under `key` of an episode's metadata JSON.
+fn seconds(meta: &Value, key: &str) -> Option<f64> {
+    meta.get(key).and_then(Value::as_f64)
+}
+
+/// The episode's show and skip marks, for the browser player's page
+/// (`PlaybackLive.Show` reads them from the episode and its metadata).
+#[utoipa::path(
+    get,
+    path = "/api/v1/playback/episode/{id}/context",
+    operation_id = "streaming_playback_episode_context",
+    tag = "playback",
+    params(("id" = String, Path, description = "Episode id")),
+    responses(
+        (status = 200, description = "The episode's show and skip marks", body = EpisodeContextBody),
+        (status = 401, description = "Not signed in"),
+        (status = 404, description = "`Episode not found` (missing or hidden)")
+    )
+)]
+pub(crate) async fn episode_context(
+    State(state): State<AppState>,
+    CurrentUser(p): CurrentUser,
+    Path(id): Path<String>,
+) -> Response {
+    let not_found = || direct::error(StatusCode::NOT_FOUND, "Episode not found");
+    let Ok(id) = Uuid::parse_str(&id) else {
+        return not_found();
+    };
+    match Library::from_state(&state).episode_for(&p, id).await {
+        Ok(episode) => {
+            let meta = episode
+                .metadata
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                .unwrap_or(Value::Null);
+            Json(EpisodeContextBody {
+                media_item_id: episode.media_item_id.0,
+                intro_start: seconds(&meta, "intro_start"),
+                intro_end: seconds(&meta, "intro_end"),
+                credits_start: seconds(&meta, "credits_start"),
+            })
+            .into_response()
+        }
+        Err(LibraryError::NotFound) => not_found(),
         Err(err) => ApiError::from(err).into_response(),
     }
 }

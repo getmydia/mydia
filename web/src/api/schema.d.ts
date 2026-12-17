@@ -3945,6 +3945,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/episode/{id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The episode's show and skip marks, for the browser player's page
+         *     (`PlaybackLive.Show` reads them from the episode and its metadata).
+         */
+        get: operations["streaming_playback_episode_context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback/movie/{id}": {
         parameters: {
             query?: never;
@@ -5580,6 +5600,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/jobs/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The scheduled (cron) jobs with their latest run, next run and figures. */
+        get: operations["system_list_scheduled_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/jobs/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enqueues a scheduled job now, outside its schedule. */
+        post: operations["system_trigger_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/jobs/{id}": {
         parameters: {
             query?: never;
@@ -5902,6 +5956,11 @@ export interface components {
          * @enum {string}
          */
         AuthType: "local" | "oidc" | "both";
+        /** @description A newer release reported by the metadata relay. */
+        AvailableUpdate: {
+            url?: string | null;
+            version: string;
+        };
         /**
          * @description A 422 from create or update: the usual error, and Elixir's changeset
          *     messages by field (`name`, `endpoint`, `region`, `bucket`,
@@ -6827,6 +6886,23 @@ export interface components {
         EmptyOutcome: {
             /** Format: int64 */
             count: number;
+        };
+        /** @description What the browser player needs about an episode beyond its files. */
+        EpisodeContextBody: {
+            /** Format: double */
+            credits_start?: number | null;
+            /** Format: double */
+            intro_end?: number | null;
+            /**
+             * Format: double
+             * @description Seconds into the episode where the intro starts, from its metadata.
+             */
+            intro_start?: number | null;
+            /**
+             * Format: uuid
+             * @description The show the episode belongs to (the page's back link).
+             */
+            media_item_id: string;
         };
         /** @description The kernel error shape, `{"error": {"code", "message"}}`. */
         ErrorBody: {
@@ -9625,6 +9701,50 @@ export interface components {
             /** @description Empty for none. */
             sort_field?: string | null;
         };
+        /** @description The scheduled jobs of the admin jobs page. */
+        ScheduleResponse: {
+            items: components["schemas"]["ScheduledJobView"][];
+        };
+        /** @description Execution figures of one scheduled worker (`Mydia.Jobs.get_job_stats/1`). */
+        ScheduledJobStats: {
+            /** Format: int64 */
+            avg_duration_ms: number;
+            /** Format: int64 */
+            completed_count: number;
+            /**
+             * Format: int64
+             * @description Discarded plus cancelled jobs.
+             */
+            failed_count: number;
+            /**
+             * Format: double
+             * @description Completed share of `total_executions` in percent, one decimal.
+             */
+            success_rate: number;
+            /**
+             * Format: int64
+             * @description Attempted jobs of the worker.
+             */
+            total_executions: number;
+        };
+        /**
+         * @description One crontab entry with its latest run and figures
+         *     (`Mydia.Jobs.list_cron_jobs/0` enriched as `JobsLive.Index` does).
+         */
+        ScheduledJobView: {
+            latest_job?: null | components["schemas"]["AdminJobView"];
+            /** Format: date-time */
+            next_run?: string | null;
+            /** @description The cron expression. */
+            schedule: string;
+            stats: components["schemas"]["ScheduledJobStats"];
+            /** @description Whether the entry's worker is a page the jobs page links to ("View"). */
+            view_path?: string | null;
+            /** @description The worker module, as `oban_jobs.worker` stores it. */
+            worker: string;
+            /** @description `worker_display_name/1`: "Library scanner". */
+            worker_name: string;
+        };
         /** @enum {string} */
         ScopeBody: "library" | "player";
         /** @description Request to score a release name (and optionally test raw regex patterns). */
@@ -10085,7 +10205,12 @@ export interface components {
         SystemErrorStatus: "unresolved" | "resolved";
         /** @description The running server process. */
         SystemInfo: {
+            /**
+             * @description `System.app_version/0`: `BUILD_VERSION` (`0.0.0-dev` when unset) plus
+             *     `*<commit>` when `BUILD_COMMIT` is set.
+             */
             app_version: string;
+            available_update?: null | components["schemas"]["AvailableUpdate"];
             /** @description A debug build. */
             dev_mode: boolean;
             /**
@@ -10093,6 +10218,11 @@ export interface components {
              * @description Resident memory, from `/proc/self/status` where available.
              */
             memory_used_bytes?: number | null;
+            /**
+             * @description The compiler the binary was built with, `rustc 1.x.y` (Elixir's
+             *     status page shows its runtime version in this place).
+             */
+            runtime_version: string;
             /** Format: int64 */
             uptime_seconds: number;
         };
@@ -10243,6 +10373,11 @@ export interface components {
             trashed_at?: string | null;
             /** @description `null` when unknown. */
             trashed_reason?: string | null;
+        };
+        /** @description Body of `POST /jobs/trigger`. */
+        TriggerJobRequest: {
+            /** @description The worker module of a scheduled job, e.g. `Mydia.Jobs.LibraryScanner`. */
+            worker: string;
         };
         UndoOutcome: {
             failed: components["schemas"]["FileProblem"][];
@@ -20373,6 +20508,43 @@ export interface operations {
             };
         };
     };
+    streaming_playback_episode_context: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Episode id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The episode's show and skip marks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpisodeContextBody"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `Episode not found` (missing or hidden) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     streaming_playback_show_movie: {
         parameters: {
             query?: never;
@@ -24482,6 +24654,85 @@ export interface operations {
             };
             /** @description Invalid filter */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_list_scheduled_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled jobs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    system_trigger_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggerJobRequest"];
+            };
+        };
+        responses: {
+            /** @description The queued job */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminJobView"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No scheduled job runs that worker */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -23,7 +23,7 @@ import { qualityRoutes } from "./features/quality/routes";
 import { remoteAccessRoutes } from "./features/remote_access/routes";
 import { requestsRoutes } from "./features/requests/routes";
 import { settingsRoutes } from "./features/settings/routes";
-import { streamingRoutes } from "./features/streaming/routes";
+import { streamingPlayRoutes, streamingRoutes } from "./features/streaming/routes";
 import { subtitlesRoutes } from "./features/subtitles/routes";
 import { systemRoutes } from "./features/system/routes";
 
@@ -50,6 +50,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   });
   const routeTree = rootRoute.addChildren([
     ...accountsRoutes(rootRoute),
+    ...streamingPlayRoutes(rootRoute),
     authed.addChildren([
       ...accountsAuthedRoutes(authed),
       ...collectionsRoutes(authed),
