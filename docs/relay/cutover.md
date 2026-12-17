@@ -1,0 +1,144 @@
+# Metadata relay cutover (Elixir to `mydia-relay`)
+
+Runbook for spec section 9.2 (`docs/superpowers/specs/2026-12-16-metadata-relay-rust-design.md`). The Rust relay is a drop-in: same image name, port, volume layout, environment and Redis keys. Set `RELAY` to the production base URL below.
+
+## Before the tag
+
+- [ ] **Drift.** List what the Elixir relay changed since the pin and port it to `crates/relay`, then move the pin:
+  `git -C <mydia-repo> diff $(cat parity/relay/COMMIT)..<new-commit> -- metadata-relay`
+  Update `parity/relay/COMMIT`, regenerate fixtures (`scripts/relay-fixtures.sh <mydia-repo>`), and refresh `replay.patch` if it no longer applies.
+- [ ] **Freeze** the Elixir relay: no more `metadata-relay-v*` tags and no merges under `metadata-relay/` until cutover is done.
+- [ ] **Replay is clean.** `nix develop -c scripts/relay-replay.sh <mydia-repo>` ends with no unexplained difference. It needs Elixir and mix, so it is a manual step, not a CI job.
+- [ ] **Parity.** `cargo nextest run --workspace --profile ci` then `cargo run -p mydia-parity -- check --junit target/nextest/ci/junit.xml`: every `crates/relay` entry is `verified`.
+- [ ] **Snapshot the PVC**: the SQLite file with its `-wal` and `-shm`, `player_logs/` and `backup/`. Confirm the snapshot restores.
+- [ ] **GHCR permissions.** The package `ghcr.io/getmydia/mydia/metadata-relay` was created by the mydia repo. In the package settings, grant the mydia-rs repository write access (Actions access), or the first push fails.
+- [ ] **The image makes outbound TLS calls.** Build the release image and call a public, TLS-backed route through it (MusicBrainz needs no key), expecting a 200 with a JSON body. Without this, the image's TLS roots are first exercised in production:
+  ```sh
+  docker build -f Dockerfile.relay -t mydia-relay:pre-cutover .
+  docker run --rm -d --name relay-tls -p 4001:4001 \
+    -e MYDIA_RELAY_ENV=dev -e SQLITE_DB_PATH=/data/relay.db mydia-relay:pre-cutover
+  curl -s -o /dev/null -w '%{http_code}\n' 'http://localhost:4001/music/search?query=test'   # 200
+  docker logs relay-tls; docker stop relay-tls
+  ```
+  If a staging environment with SMTP credentials exists, also submit a feedback there (`POST /feedback`) and confirm the mail arrives: that is the only check of the SMTP TLS path (lettre with the native roots) before production.
+- [ ] Keep the last Elixir image tag (`metadata-relay-v0.25.x`, image `ghcr.io/getmydia/mydia/metadata-relay:0.25.x`) at hand for rollback.
+- [ ] **Decide how 1.0.0 goes live.** The Deployment carries `keel.sh/policy: major`, `keel.sh/trigger: poll` and `keel.sh/pollSchedule: "@every 5m"`. Keel's semver policy treats `1.0.0` as an upgrade over any `0.25.x`, so **Keel deploys the Rust relay by itself within about 5 minutes of the tag push.** Every checkbox above must be done before the tag. Two ways:
+  - *Automatic:* push the tag and let Keel roll it (next section, as is).
+  - *Controlled (recommended):* take Keel out of the loop first, so you choose the moment and can watch the rollout:
+    ```sh
+    kubectl -n metadata-relay annotate deploy/metadata-relay keel.sh/policy=never --overwrite
+    ```
+    then push the tag, wait for `relay-release.yml` to publish `1.0.0`, and deploy by hand:
+    ```sh
+    kubectl -n metadata-relay set image deploy/metadata-relay \
+      metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:1.0.0
+    kubectl -n metadata-relay rollout status deploy/metadata-relay
+    ```
+    Restore `keel.sh/policy=major` once the smoke check passes (see "Restoring Keel" below).
+- [ ] Never `kubectl apply -k` the mydia manifests during cutover: the Deployment there pins an old Elixir tag, so an apply rolls production back to it (the manifest says so too). Use `kubectl annotate`, `set image` or `patch`.
+
+## Tag and deploy
+
+- [ ] Check `crates/relay/Cargo.toml` is `1.0.0`, then tag: `git tag relay-v1.0.0 && git push origin relay-v1.0.0`. `relay-release.yml` pushes `1.0.0`, `1.0`, `1` and `latest`, for amd64 and arm64, with provenance.
+- [ ] With the automatic path, Keel rolls the Deployment within about 5 minutes of the image push; with the controlled path, run the `kubectl set image` above. Either way it runs with the existing environment plus `MYDIA_RELAY_ENV=prod` (the image sets it already; confirm the Deployment does not override it). Production boot checks then require `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD` and `RENDEZVOUS_MASTER_PEPPER`.
+- [ ] `kubectl logs` shows no `RELAY_UPSTREAM_... is set in prod` warning. Those test-only overrides send the TMDB, TVDB and SubDL keys to another host; remove any from the ConfigMap.
+- [ ] `kubectl logs` shows the schema adopted (the Elixir database is taken over without changes) and `Running MetadataRelayWeb.Endpoint on 0.0.0.0:4001`.
+
+## Smoke check
+
+```sh
+RELAY=https://relay.mydia.dev
+
+# 1. Health: 200, version 1.0.0
+curl -si $RELAY/health
+
+# 2. A TMDB route twice: the second answer comes from the cache (faster)
+curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' "$RELAY/tmdb/movies/550"
+curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' "$RELAY/tmdb/movies/550"
+
+# 3. Client config
+curl -si $RELAY/client-config
+
+# 4. Pairing v2 round trip (store, get, delete, get again = 404)
+KEY=$(openssl rand -hex 32)
+curl -si -X POST $RELAY/pairing/v2/claim -H 'content-type: application/json' \
+  -d "{\"lookup_key\":\"$KEY\",\"sealed\":\"c2VhbGVkIGJveA\"}"
+curl -si $RELAY/pairing/v2/claim/$KEY
+curl -si -X DELETE $RELAY/pairing/v2/claim/$KEY
+curl -si $RELAY/pairing/v2/claim/$KEY
+
+# 5. Backup vault lookup (an unknown handle answers the normal miss, not 5xx)
+curl -si -X POST $RELAY/backup/v1/lookup -H 'content-type: application/vnd.mydia.backup' \
+  -d '{"handle":"bm8gc3VjaCBoYW5kbGU"}'
+
+# 6. Each dashboard with basic auth: expect 200 and HTML
+for p in /feedback /installs /logs /errors; do
+  curl -s -o /dev/null -w "$p %{http_code}\n" -u "$DASHBOARD_USERNAME:$DASHBOARD_PASSWORD" $RELAY$p
+done
+curl -s -o /dev/null -w '/feedback without auth %{http_code}\n' $RELAY/feedback   # 401
+```
+
+- [ ] Open the dashboards in a browser once (styling, resolve and mute buttons on `/errors`).
+- [ ] Point a real mydia server at the relay: a metadata search, a pairing, a feedback post.
+- [ ] Watch error logs and the 5xx rate for an hour.
+
+## Rollback
+
+Storage and Redis are byte-compatible, so the Elixir relay resumes on the same volume.
+
+Keel must be stopped first. While its policy is `major`, it sees `1.0.0` in the package as newer than any `0.25.x` and rolls the Deployment forward again within about 5 minutes, back onto the image you are rolling back from. Retagging an Elixir image as `latest` does nothing under a semver policy.
+
+- [ ] Stop Keel for this Deployment:
+  ```sh
+  kubectl -n metadata-relay annotate deploy/metadata-relay keel.sh/policy=never --overwrite
+  ```
+- [ ] Re-point the Deployment at the last Elixir image and wait for it:
+  ```sh
+  kubectl -n metadata-relay set image deploy/metadata-relay \
+    metadata-relay=ghcr.io/getmydia/mydia/metadata-relay:0.25.x
+  kubectl -n metadata-relay rollout status deploy/metadata-relay
+  ```
+- [ ] If anything looks wrong with the data after running Rust, scale to 0, restore the PVC snapshot, then scale back to 1 (the Deployment uses `Recreate` on a single PVC).
+- [ ] Leave `keel.sh/policy=never` in place for as long as production should stay on Elixir.
+
+### Restoring Keel
+
+Set the policy back only when the newest semver tag in `ghcr.io/getmydia/mydia/metadata-relay` is the image production should run, since Keel moves to it within about 5 minutes:
+
+```sh
+kubectl -n metadata-relay annotate deploy/metadata-relay keel.sh/policy=major --overwrite
+```
+
+After a rollback that means: fix the Rust relay, publish a newer `relay-v1.0.x`, deploy it (by hand or by restoring the policy), and only then let Keel resume. To go back to Elixir for good instead, keep the policy at `never` (a newer Elixir tag would be `0.x`, which Keel's `major` policy never prefers over `1.0.0`).
+
+## After a stable week
+
+- [ ] Delete `parity/relay/replay.patch` and `scripts/relay-replay.sh` (and the relay-only parts of `parity/relay/` that nothing else uses).
+- [ ] In mydia: stop the Elixir relay's CI (`ci-relay.yml`) and release (`deploy-relay.yml`) workflows and mark `metadata-relay/` deprecated in favour of mydia-rs.
+
+## Shutdown
+
+On SIGTERM the relay stops accepting connections, lets in-flight requests finish for up to 20 s, then stops its jobs. The Deployment sets no `terminationGracePeriodSeconds`, so Kubernetes' default 30 s grace period leaves the jobs about 10 s before SIGKILL. If the grace period is ever lowered below about 25 s, raise it back (or lower `SHUTDOWN_DRAIN` in `crates/relay/src/lib.rs`).
+
+## Operational differences to know
+
+From the ledger rulings; none changes the wire contract.
+
+- **TVDB at boot (R21).** As in Elixir, the relay exits 1 when its first TVDB login fails (Kubernetes restarts it), so a TVDB outage blocks boot. Kept on purpose for cutover; see the backlog below.
+- **TVDB 401s (R41).** A 401 from TVDB is refreshed and retried once (Elixir retried without a bound), requests that hit a 401 together share one login, and at most one scheduled token refresh waits (Elixir added a timer per refresh). Clients see the same answers.
+- **Redis (I2, R25).** Each Redis command has a 250 ms timeout; after a connection failure or a timeout Redis is skipped for 2 s and the in-memory fallback answers, so a Redis outage or hang costs a request at most about 250 ms every 2 s. Pairing falls back to memory where Elixir answered 500 or 404; a claim stored in memory during a Redis blip stays found after Redis recovers, and a claim deleted while Redis could not take the `DEL` stays deleted. Memory is per process: a second replica would not see those claims (one replica today).
+- **Upstream `Retry-After` (R43).** A 429 or 503 asking for more than 10 s is answered at once, as if retries ran out; Req would wait as long as asked.
+- **Request bodies.** As Bandit, a request body must arrive at 1 000 000 bytes per 15 s or the request ends with a bare 408. A client that goes away mid-request no longer cancels a player-log ingest or a backup slot write half way: both finish.
+- **Upstream overrides.** `RELAY_UPSTREAM_*` are for tests and the replay. In prod the relay logs a WARN at boot for each one set, naming it without its value.
+- **Own crashes (R29).** Elixir stored its own 500-raising exceptions in ErrorTracker; the Rust relay answers the same 500 but stores nothing (no BEAM stacktraces). Server-side crash entries for the relay itself no longer appear in `/errors`; see the `tracing` logs. Crash reports posted to `/crashes/report` are stored as before.
+- **Dashboard CSS (R33).** `app.css` is the Tailwind/daisyUI build of the pinned Elixir relay; minor styling drift is possible. Regenerate with `scripts/relay-css.sh` if templates gain classes.
+- **Versions (R16, R14).** `/health` reports `1.0.0` instead of `0.25.x`, and upstream requests carry `metadata-relay v1.0.0` in the User-Agent.
+- **Image.** Distroless, no shell and no `curl`, so there is no container `HEALTHCHECK` (probe `GET /health`) and no `kubectl exec` shell; no migration entrypoint (the binary adopts or installs the baseline itself).
+
+## Post-cutover backlog
+
+Known gaps kept for cutover (faithful to Elixir, or a deliberate cut). Fix them once Rust is the only relay.
+
+- **R21: a TVDB login failure at boot exits the relay.** With the liveness probe and Keel, a TVDB outage during a rollout CrashLoops the relay and takes TMDB proxying, pairing and backups down with it. Make the first login non-fatal: start without a token, answer TVDB routes as "not running" (500) until a login succeeds, and retry on the 5 minute refresh schedule.
+- **R44: the rate limiter prunes every identity with the caller's window.** `ops/rate_limit.rs` (as `rate_limiter.ex` at the pin) drops every entry older than the current check's window, so any 1-minute check (pairing, player logs, crashes) deletes the hour-old entries of the hourly backup limits (`backup:vault:*` 600/h, `backup:create`, `backup:lookup`). Those limits then behave like "N since the last 1-minute check", which is nearly unlimited under real traffic, and each check scans every identity under one lock. Fix with one table per window, or by pruning only the identity being checked.
+- **R29: the relay's own exceptions are not stored in ErrorTracker.** Elixir recorded its own 500-raising exceptions in `error_tracker_*`, so they appeared in `/errors`; Rust answers the same 500 but only logs them with `tracing`. Record them as ErrorTracker errors and occurrences (kind, reason, a Rust backtrace in place of the BEAM stacktrace) so `/errors` covers the relay again.

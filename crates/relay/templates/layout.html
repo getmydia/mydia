@@ -1,0 +1,14 @@
+{#- MetadataRelayWeb.Layouts root.html.heex, class for class, without the
+    LiveView client (no csrf-token meta, no app.js) -#}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% if let Some(title) = page_title %}{{ title }} · {% endif %}Metadata Relay</title>
+    <link rel="stylesheet" href="/assets/css/app.css" />
+  </head>
+  <body class="antialiased">
+    {% block body %}{% endblock %}
+  </body>
+</html>

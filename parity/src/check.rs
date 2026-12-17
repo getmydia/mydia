@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use anyhow::{Context, Result};
 
 use crate::Surface;
-use crate::ledger::{Entry, Ledgers, Status, sync};
+use crate::ledger::{Entry, Ledger, Ledgers, RELAY, Status, sync};
 use crate::slices::SliceMap;
 
 /// What happened to one test in a `JUnit` report. Ordered so the worst wins when a
@@ -113,7 +113,10 @@ pub fn check(
                     ));
                 }
             }
-            for owner in ledgers.keys().filter(|o| !expected.contains_key(*o)) {
+            for owner in ledgers
+                .keys()
+                .filter(|o| *o != RELAY && !expected.contains_key(*o))
+            {
                 problems.push(format!("{owner}: ledger for an unknown slice"));
             }
         }
@@ -198,4 +201,49 @@ fn sample(ids: &[&str]) -> String {
     } else {
         format!("[{head}]")
     }
+}
+
+/// Problems with the relay ledger (`crates/relay/PARITY.toml`) beyond what
+/// [`check`] already applies to every ledger (evidence, dropped reasons):
+///
+/// - it tracks a commit other than the one in `parity/relay/COMMIT` (`pin`);
+/// - a `route:<METHOD> <path>` entry is missing for a line of
+///   `parity/relay/routes.txt` (`routes`, the Elixir relay's routes) or of
+///   `parity/relay/routes-rust-only.txt` (`rust_only`, the routes only the
+///   Rust relay has, such as the dashboards' POST actions), or names a route
+///   in neither.
+///
+/// Entries other than `route:` ones (`job:<name>`) are free-form.
+pub fn check_relay(ledger: &Ledger, routes: &str, rust_only: &str, pin: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    if ledger.tracked_mydia_commit != pin.trim() {
+        problems.push(format!(
+            "{RELAY}: ledger tracks mydia {} but parity/relay/COMMIT pins {}",
+            ledger.tracked_mydia_commit,
+            pin.trim()
+        ));
+    }
+    let wanted: Vec<&str> = routes
+        .lines()
+        .chain(rust_only.lines())
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    for route in &wanted {
+        let id = format!("route:{route}");
+        if !ledger.entries.iter().any(|e| e.id == id) {
+            problems.push(format!("{RELAY}: no entry for route `{route}` ({id})"));
+        }
+    }
+    for e in &ledger.entries {
+        if let Some(route) = e.id.strip_prefix("route:")
+            && !wanted.contains(&route)
+        {
+            problems.push(format!(
+                "{RELAY}: {} is not in parity/relay/routes.txt or routes-rust-only.txt",
+                e.id
+            ));
+        }
+    }
+    problems
 }

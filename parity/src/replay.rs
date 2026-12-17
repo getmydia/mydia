@@ -13,6 +13,14 @@
 //! `$.data[?(@.key=='server.port')].value`). The filter keeps the array
 //! elements whose `field` is the string `text`; as the last step of an
 //! ignore it drops them.
+//!
+//! For the metadata relay, a request can also send a file's bytes as is
+//! (`raw_body_file`, with `content_type`), sign itself with an Ed25519 key
+//! from the keys directory (`sign`: `Authorization: MydiaSig ...`, computed
+//! for each side at send time), send `--basic-auth` (`basic_auth`), and
+//! capture values from each side's answer into that side's variables
+//! (`capture`). Every key `<name>.key` in the keys directory also defines
+//! `{key_<name>}`, its public key in unpadded base64url.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -26,11 +34,22 @@ use serde_json::{Map, Value};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestFile {
+    /// The default of each request's `auth` (`true`).
+    #[serde(default = "yes")]
+    pub auth: bool,
+    /// Response headers compared on every request, besides each request's
+    /// own `compare_headers`.
+    #[serde(default)]
+    pub compare_headers: Vec<String>,
     #[serde(default)]
     pub request: Vec<Request>,
 }
 
 /// One `[[request]]`.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent TOML switch of the request file"
+)]
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -69,15 +88,50 @@ pub struct Request {
     /// Compare status (and `compare_headers`) only, not the body.
     #[serde(default)]
     pub ignore_body: bool,
+    /// Response headers left out of this request's comparison, though the
+    /// file's `compare_headers` names them (a value that embeds a server
+    /// clock, say).
+    #[serde(default)]
+    pub ignore_headers: Vec<String>,
+    /// Compare a text body as its sorted lines (an order neither side
+    /// promises, such as Prometheus series within a family).
+    #[serde(default)]
+    pub sort_lines: bool,
+    /// Variables (`--var`s or earlier captures) whose value, wherever it
+    /// appears in a string of this side's answer, is replaced by `{name}`
+    /// before comparing: a per-side random value echoed back.
+    #[serde(default)]
+    pub unfill: Vec<String>,
     /// Paths removed from both bodies before comparing.
     #[serde(default)]
     pub ignore: Vec<String>,
     /// Array path to the element field it is sorted by.
     #[serde(default)]
     pub sort_arrays_by: BTreeMap<String, String>,
-    /// Send the API key (default). `false` sends the request anonymously.
-    #[serde(default = "yes")]
-    pub auth: bool,
+    /// Send the API key. `false` sends the request anonymously. Defaults to
+    /// the file's `auth`.
+    pub auth: Option<bool>,
+    /// A file (relative to [`Replay::documents_root`]) whose bytes are the
+    /// body, sent as they are, without placeholders.
+    pub raw_body_file: Option<String>,
+    /// The request's `content-type`. Defaults to `application/json` for a
+    /// `body` or `document`, and to none for a `raw_body_file`. When it is
+    /// set, a string `body` is sent as written (placeholders filled), not
+    /// checked as JSON.
+    pub content_type: Option<String>,
+    /// The name of an Ed25519 key in [`Replay::keys_dir`]: the request gets
+    /// `Authorization: MydiaSig signer=.., ts=.., sig=..` over
+    /// `METHOD\nPATH\nhex(sha256(body))\nTS`, computed for each side when it
+    /// is sent (`PATH` without the query).
+    pub sign: Option<String>,
+    /// Send `Authorization: Basic` with [`Replay::basic_auth`].
+    #[serde(default)]
+    pub basic_auth: bool,
+    /// Variable name to where its value is in each side's answer: a body
+    /// path (`$.code`, the first value it reaches) or `header:<name>`. Later
+    /// requests use `{name}`, filled with that side's own value.
+    #[serde(default)]
+    pub capture: BTreeMap<String, String>,
 }
 
 fn yes() -> bool {
@@ -100,8 +154,36 @@ impl RequestFile {
                     r.name
                 );
             }
+            if r.raw_body_file.is_some() && (r.body.is_some() || r.document.is_some()) {
+                bail!(
+                    "request {:?} sets raw_body_file with a body or document",
+                    r.name
+                );
+            }
             for p in r.ignore.iter().chain(r.sort_arrays_by.keys()) {
                 parse_path(p).with_context(|| format!("request {:?}", r.name))?;
+            }
+            if r.sort_lines && r.ignore_body {
+                bail!("request {:?} sorts the lines of a body it ignores", r.name);
+            }
+            for name in &r.unfill {
+                if !is_var_name(name) {
+                    bail!("request {:?}: bad unfill name {name:?}", r.name);
+                }
+            }
+            for (name, at) in &r.capture {
+                if !is_var_name(name) {
+                    bail!("request {:?}: bad capture name {name:?}", r.name);
+                }
+                if at.strip_prefix("header:").is_none() {
+                    parse_path(at).with_context(|| format!("request {:?}", r.name))?;
+                    if r.ignore_body {
+                        bail!(
+                            "request {:?} captures {name} from a body it ignores",
+                            r.name
+                        );
+                    }
+                }
             }
         }
         Ok(file)
@@ -118,8 +200,13 @@ pub struct Replay {
     pub api_key: Option<String>,
     /// Values for `{name}` placeholders in paths and bodies.
     pub vars: BTreeMap<String, String>,
-    /// Directory `document` paths are relative to.
+    /// Directory `document` and `raw_body_file` paths are relative to.
     pub documents_root: PathBuf,
+    /// `user:pass` sent as `Authorization: Basic` on `basic_auth` requests.
+    pub basic_auth: Option<String>,
+    /// Directory of the Ed25519 keys (`<name>.key`) `sign` names. A missing
+    /// directory holds no keys.
+    pub keys_dir: PathBuf,
 }
 
 /// One server's answer: the status and the body as received (parsed JSON,
@@ -168,62 +255,79 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    let mut used = BTreeSet::new();
-    let mut prepared = Vec::with_capacity(file.request.len());
-    for r in &file.request {
-        let ctx = || format!("request {:?}", r.name);
-        let path = if r.path.is_empty() {
-            "/api/graphql".to_owned()
-        } else {
-            fill(&r.path, &cfg.vars, &mut used).with_context(ctx)?
-        };
-        let body = if let Some(doc) = &r.document {
-            let query = document_source(&cfg.documents_root, doc).with_context(ctx)?;
-            let variables = match &r.variables {
-                Some(v) => fill_value(v, &cfg.vars, &mut used).with_context(ctx)?,
-                None => Value::Object(Map::new()),
-            };
-            Some(serde_json::to_string(
-                &serde_json::json!({"query": query, "operationName": r.operation, "variables": variables}),
-            )?)
-        } else {
-            r.body
-                .as_ref()
-                .map(|b| body_text(b, &cfg.vars, &mut used))
-                .transpose()
-                .with_context(ctx)?
-        };
-        let mut headers = Vec::with_capacity(r.headers.len());
-        for (k, v) in &r.headers {
-            headers.push((k.clone(), fill(v, &cfg.vars, &mut used).with_context(ctx)?));
-        }
-        prepared.push((r, path, body, headers));
+    let keys = crate::keys::load_dir(&cfg.keys_dir)?;
+    let key_vars: BTreeMap<String, String> = keys
+        .iter()
+        .map(|(name, key)| (format!("key_{name}"), crate::keys::public_b64url(key)))
+        .collect();
+    let mut base_vars = cfg.vars.clone();
+    for (k, v) in &key_vars {
+        base_vars.entry(k.clone()).or_insert_with(|| v.clone());
     }
+
+    let (raw_bodies, used) = check_requests(cfg, file, &keys, &base_vars)?;
     let mut warnings: Vec<String> = cfg
         .vars
         .keys()
         .filter(|k| !used.contains(*k))
         .map(|k| format!("--var {k} is not used by any request"))
         .collect();
-    let mut outcomes = Vec::with_capacity(prepared.len());
-    for (r, path, body, headers) in prepared {
-        let key = if r.auth {
-            Some(cfg.api_key.as_deref().with_context(|| {
-                format!("request {:?} needs an API key and none was given", r.name)
-            })?)
-        } else {
-            None
-        };
-        let send = |base: &str| {
-            let url = format!("{}{path}", base.trim_end_matches('/'));
-            send(&client, r, url, key, &headers, body.clone())
-        };
-        let left = send(&cfg.left)
-            .await
-            .with_context(|| format!("request {:?} to the left server", r.name))?;
-        let right = send(&cfg.right)
-            .await
-            .with_context(|| format!("request {:?} to the right server", r.name))?;
+
+    let mut sides = [base_vars.clone(), base_vars];
+    let mut outcomes = Vec::with_capacity(file.request.len());
+    for (r, raw) in file.request.iter().zip(&raw_bodies) {
+        let compare_headers: Vec<String> = file
+            .compare_headers
+            .iter()
+            .chain(&r.compare_headers)
+            .map(|h| h.to_ascii_lowercase())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut exchanges = Vec::with_capacity(2);
+        let mut path = String::new();
+        for (side, base) in [("left", &cfg.left), ("right", &cfg.right)] {
+            let vars = &mut sides[usize::from(side == "right")];
+            let ctx = || format!("request {:?} to the {side} server", r.name);
+            let prepared =
+                prepare(cfg, r, vars, &mut BTreeSet::new(), raw.as_deref()).with_context(ctx)?;
+            let sent = Sent {
+                key: if r.auth.unwrap_or(file.auth) {
+                    cfg.api_key.as_deref()
+                } else {
+                    None
+                },
+                basic: if r.basic_auth {
+                    cfg.basic_auth.as_deref()
+                } else {
+                    None
+                },
+                sign: r.sign.as_ref().and_then(|n| keys.get(n)),
+                compare_headers: &compare_headers,
+            };
+            let (exchange, headers) = send(&client, r, base, &prepared, &sent)
+                .await
+                .with_context(ctx)?;
+            for (name, at) in &r.capture {
+                let value = capture(&exchange.body, &headers, at)
+                    .with_context(|| format!("capture {name} = {at:?} found nothing"))
+                    .with_context(ctx)?;
+                vars.insert(name.clone(), value);
+            }
+            let mut exchange = exchange;
+            for name in &r.unfill {
+                if let Some(value) = vars.get(name).filter(|v| !v.is_empty()) {
+                    unfill(&mut exchange.body, value, &format!("{{{name}}}"));
+                }
+            }
+            if path.is_empty() {
+                // The left side's path, as filled with its own captures.
+                path = prepared.path;
+            }
+            exchanges.push(exchange);
+        }
+        let right = exchanges.pop().context("no right exchange")?;
+        let left = exchanges.pop().context("no left exchange")?;
         if r.document.is_some()
             && !r.expect_errors
             && [&left, &right].iter().all(|e| has_graphql_errors(&e.body))
@@ -238,7 +342,7 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
         warnings.extend(ignore_warnings);
         outcomes.push(Outcome {
             name: r.name.clone(),
-            method: r.method.to_uppercase(),
+            method: method_of(r),
             path,
             left,
             right,
@@ -248,6 +352,174 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
     Ok(Report { outcomes, warnings })
 }
 
+/// A request's `raw_body_file` bytes.
+type RawBody = Option<Vec<u8>>;
+
+/// Checks every request before anything is sent: placeholders resolve (a
+/// captured variable counts from the request after the one capturing it),
+/// raw body files exist, keys exist, credentials were given. Returns each
+/// request's raw body and the `--var`s used.
+fn check_requests(
+    cfg: &Replay,
+    file: &RequestFile,
+    keys: &BTreeMap<String, ed25519_dalek::SigningKey>,
+    base_vars: &BTreeMap<String, String>,
+) -> Result<(Vec<RawBody>, BTreeSet<String>)> {
+    let mut used = BTreeSet::new();
+    let mut known = base_vars.clone();
+    let mut raw_bodies = Vec::with_capacity(file.request.len());
+    for r in &file.request {
+        let ctx = || format!("request {:?}", r.name);
+        let raw = match &r.raw_body_file {
+            Some(f) => {
+                let path = cfg.documents_root.join(f);
+                Some(
+                    std::fs::read(&path)
+                        .with_context(|| format!("reading {}", path.display()))
+                        .with_context(ctx)?,
+                )
+            }
+            None => None,
+        };
+        prepare(cfg, r, &known, &mut used, raw.as_deref()).with_context(ctx)?;
+        for name in &r.unfill {
+            if !known.contains_key(name) {
+                bail!(
+                    "request {:?} unfills {{{name}}}, which has no value yet",
+                    r.name
+                );
+            }
+            used.insert(name.clone());
+        }
+        if let Some(name) = &r.sign
+            && !keys.contains_key(name)
+        {
+            bail!(
+                "request {:?} signs with {name:?}, which is not in {}",
+                r.name,
+                cfg.keys_dir.display()
+            );
+        }
+        if r.basic_auth && cfg.basic_auth.is_none() {
+            bail!("request {:?} needs --basic-auth and none was given", r.name);
+        }
+        if r.auth.unwrap_or(file.auth) && cfg.api_key.is_none() {
+            bail!("request {:?} needs an API key and none was given", r.name);
+        }
+        for name in r.capture.keys() {
+            // A placeholder value that fits both a JSON string and a number.
+            known.insert(name.clone(), "0".to_owned());
+        }
+        raw_bodies.push(raw);
+    }
+    Ok((raw_bodies, used))
+}
+
+/// A request with its placeholders filled for one side.
+struct Prepared {
+    path: String,
+    body: Option<Vec<u8>>,
+    content_type: Option<String>,
+    headers: Vec<(String, String)>,
+}
+
+/// What one side's send adds to a [`Prepared`] request.
+struct Sent<'a> {
+    key: Option<&'a str>,
+    basic: Option<&'a str>,
+    sign: Option<&'a ed25519_dalek::SigningKey>,
+    compare_headers: &'a [String],
+}
+
+fn method_of(r: &Request) -> String {
+    if r.method.is_empty() {
+        "POST".to_owned()
+    } else {
+        r.method.to_uppercase()
+    }
+}
+
+/// Fills `r`'s placeholders from `vars`, recording the names used.
+fn prepare(
+    cfg: &Replay,
+    r: &Request,
+    vars: &BTreeMap<String, String>,
+    used: &mut BTreeSet<String>,
+    raw: Option<&[u8]>,
+) -> Result<Prepared> {
+    let path = if r.path.is_empty() {
+        "/api/graphql".to_owned()
+    } else {
+        fill(&r.path, vars, used)?
+    };
+    let json = || Some("application/json".to_owned());
+    let (body, content_type) = if let Some(doc) = &r.document {
+        let query = document_source(&cfg.documents_root, doc)?;
+        let variables = match &r.variables {
+            Some(v) => fill_value(v, vars, used)?,
+            None => Value::Object(Map::new()),
+        };
+        let body = serde_json::to_string(
+            &serde_json::json!({"query": query, "operationName": r.operation, "variables": variables}),
+        )?;
+        (
+            Some(body.into_bytes()),
+            r.content_type.clone().or_else(json),
+        )
+    } else if let Some(raw) = raw {
+        (Some(raw.to_vec()), r.content_type.clone())
+    } else if let Some(b) = &r.body {
+        match (&r.content_type, b) {
+            (Some(ct), Value::String(text)) => {
+                (Some(fill(text, vars, used)?.into_bytes()), Some(ct.clone()))
+            }
+            (ct, b) => (
+                Some(body_text(b, vars, used)?.into_bytes()),
+                ct.clone().or_else(json),
+            ),
+        }
+    } else {
+        (None, r.content_type.clone())
+    };
+    let mut headers = Vec::with_capacity(r.headers.len());
+    for (k, v) in &r.headers {
+        headers.push((k.clone(), fill(v, vars, used)?));
+    }
+    Ok(Prepared {
+        path,
+        body,
+        content_type,
+        headers,
+    })
+}
+
+/// The value `at` names in an answer: `header:<name>` or a body path.
+fn capture(body: &Value, headers: &reqwest::header::HeaderMap, at: &str) -> Option<String> {
+    if let Some(name) = at.strip_prefix("header:") {
+        return headers.get(name)?.to_str().ok().map(str::to_owned);
+    }
+    let steps = parse_path(at).ok()?;
+    let mut body = body.clone();
+    let mut found = None;
+    visit(&mut body, &steps, &mut |v| {
+        if found.is_none() {
+            found = Some(match v {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            });
+        }
+    });
+    found
+}
+
+fn is_var_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c == '_' || c.is_ascii_alphabetic())
+        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
+}
+
 /// Replay speaks plain HTTP only, but in a workspace build reqwest has rustls
 /// without a provider and will not build a client until one is installed.
 /// An already installed provider is fine.
@@ -255,7 +527,7 @@ pub async fn run(cfg: &Replay, file: &RequestFile) -> Result<Report> {
     deprecated,
     reason = "ring's provider lacks post-quantum key exchange; no TLS is ever negotiated here"
 )]
-fn install_crypto_provider() {
+pub(crate) fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
@@ -333,54 +605,103 @@ fn body_text(
 async fn send(
     client: &reqwest::Client,
     r: &Request,
-    url: String,
-    key: Option<&str>,
-    headers: &[(String, String)],
-    body: Option<String>,
-) -> Result<Exchange> {
-    let method = if r.method.is_empty() {
-        "POST"
-    } else {
-        &r.method
-    };
-    let method = reqwest::Method::from_bytes(method.to_uppercase().as_bytes())
+    base: &str,
+    p: &Prepared,
+    sent: &Sent<'_>,
+) -> Result<(Exchange, reqwest::header::HeaderMap)> {
+    use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+    let url = format!("{}{}", base.trim_end_matches('/'), p.path);
+    let method = method_of(r);
+    let reqwest_method = reqwest::Method::from_bytes(method.as_bytes())
         .with_context(|| format!("bad method {method:?}"))?;
-    let mut req = client
-        .request(method, &url)
-        .header("accept", "application/json");
-    if let Some(key) = key {
-        req = req.header("x-api-key", key);
+    let mut headers = HeaderMap::new();
+    let mut put_header = |name: &str, value: &str| -> Result<()> {
+        headers.insert(
+            HeaderName::from_bytes(name.as_bytes())
+                .with_context(|| format!("bad header name {name:?}"))?,
+            HeaderValue::from_str(value).with_context(|| format!("bad value for header {name}"))?,
+        );
+        Ok(())
+    };
+    put_header("accept", "application/json")?;
+    if let Some(ct) = &p.content_type {
+        put_header("content-type", ct)?;
     }
-    for (k, v) in headers {
-        req = req.header(k, v);
+    if let Some(key) = sent.key {
+        put_header("x-api-key", key)?;
     }
-    if let Some(body) = body {
-        req = req.header("content-type", "application/json").body(body);
+    if let Some(basic) = sent.basic {
+        use base64::Engine as _;
+        let token = base64::engine::general_purpose::STANDARD.encode(basic);
+        put_header("authorization", &format!("Basic {token}"))?;
+    }
+    if let Some(key) = sent.sign {
+        let request_path = p.path.split('?').next().unwrap_or_default();
+        let body = p.body.as_deref().unwrap_or_default();
+        let ts = crate::keys::now_ms();
+        put_header(
+            "authorization",
+            &crate::keys::mydia_sig(key, &method, request_path, body, ts),
+        )?;
+    }
+    // The request's own headers win over the defaults above.
+    for (k, v) in &p.headers {
+        put_header(k, v)?;
+    }
+    let mut req = client.request(reqwest_method, &url).headers(headers);
+    if let Some(body) = &p.body {
+        req = req.body(body.clone());
     }
     let resp = req
         .send()
         .await
         .with_context(|| format!("sending to {url}"))?;
     let status = resp.status().as_u16();
-    let headers = r
+    let all_headers = resp.headers().clone();
+    let headers = sent
         .compare_headers
         .iter()
         .filter_map(|name| {
-            let value = resp.headers().get(name)?.to_str().ok()?;
-            Some((name.to_ascii_lowercase(), value.to_owned()))
+            let value = all_headers.get(name)?.to_str().ok()?;
+            Some((name.clone(), value.to_owned()))
         })
         .collect();
     let body = if r.ignore_body {
         Value::Null
     } else {
-        let text = resp.text().await?;
-        serde_json::from_str(&text).unwrap_or(Value::String(text))
+        body_value(&resp.bytes().await?)
     };
-    Ok(Exchange {
-        status,
-        body,
-        headers,
-    })
+    Ok((
+        Exchange {
+            status,
+            body,
+            headers,
+        },
+        all_headers,
+    ))
+}
+
+/// Replaces `value` by `with` in every string of `body`.
+fn unfill(body: &mut Value, value: &str, with: &str) {
+    match body {
+        Value::String(s) if s.contains(value) => *s = s.replace(value, with),
+        Value::Array(items) => items.iter_mut().for_each(|i| unfill(i, value, with)),
+        Value::Object(m) => m.values_mut().for_each(|v| unfill(v, value, with)),
+        _ => {}
+    }
+}
+
+/// A body as compared: its JSON, else its text, else (not UTF-8) its length
+/// and digest.
+fn body_value(bytes: &[u8]) -> Value {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned())),
+        Err(_) => Value::String(format!(
+            "<{} bytes, sha256 {}>",
+            bytes.len(),
+            crate::keys::sha256_hex(bytes)
+        )),
+    }
 }
 
 fn has_graphql_errors(body: &Value) -> bool {
@@ -427,9 +748,19 @@ fn compare(
     right: &Exchange,
 ) -> Result<(Option<String>, Vec<String>)> {
     let render = |e: &Exchange| -> Result<(String, Vec<usize>)> {
-        let (body, removed) = normalize_counting(e.body.clone(), &r.ignore, &r.sort_arrays_by)?;
+        let (mut body, removed) = normalize_counting(e.body.clone(), &r.ignore, &r.sort_arrays_by)?;
+        if r.sort_lines
+            && let Value::String(s) = &body
+        {
+            let mut lines: Vec<&str> = s.lines().collect();
+            lines.sort_unstable();
+            body = Value::String(lines.join("\n"));
+        }
         let mut text = format!("status: {}\n", e.status);
         for (k, v) in &e.headers {
+            if r.ignore_headers.iter().any(|h| h.eq_ignore_ascii_case(k)) {
+                continue;
+            }
             writeln!(text, "header {k}: {v}")?;
         }
         if !r.ignore_body {
@@ -459,7 +790,7 @@ fn compare(
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Step {
+pub(crate) enum Step {
     Field(String),
     /// `..field`: `field` of every object at any depth.
     Deep(String),
@@ -468,7 +799,7 @@ enum Step {
     Where(String, String),
 }
 
-fn parse_path(path: &str) -> Result<Vec<Step>> {
+pub(crate) fn parse_path(path: &str) -> Result<Vec<Step>> {
     let Some(mut rest) = path.strip_prefix('$') else {
         bail!("path {path:?} must start with `$`");
     };
@@ -600,7 +931,7 @@ fn remove_deep(v: &mut Value, field: &str) -> usize {
 }
 
 /// Calls `f` on every value `steps` reaches; missing parts are skipped.
-fn visit(v: &mut Value, steps: &[Step], f: &mut dyn FnMut(&mut Value)) {
+pub(crate) fn visit(v: &mut Value, steps: &[Step], f: &mut dyn FnMut(&mut Value)) {
     match steps.split_first() {
         None => f(v),
         Some((Step::Field(name), rest)) => {

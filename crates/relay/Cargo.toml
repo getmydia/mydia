@@ -1,0 +1,61 @@
+[package]
+name = "mydia-relay"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "mydia_relay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mydia-relay"
+path = "src/main.rs"
+
+[dependencies]
+askama.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+ed25519-dalek.workspace = true
+sha2.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+zstd.workspace = true
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["http1"] }
+lettre = { workspace = true, features = ["smtp-transport", "builder", "tokio1", "tokio1-rustls", "ring", "rustls-native-certs"] }
+ipnet.workspace = true
+mydia-core = { path = "../kernel/core" }
+mydia-db = { path = "../kernel/db" }
+redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+rand.workspace = true
+regex.workspace = true
+serde.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+sea-orm.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time", "sync", "net", "signal", "rt-multi-thread", "macros"] }
+tokio-stream.workspace = true
+tower.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+unicode-segmentation.workspace = true
+url.workspace = true
+uuid.workspace = true
+zip = { workspace = true, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+rand.workspace = true
+mydia-db = { path = "../kernel/db", features = ["harness"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "macros", "net"] }
+scraper = "0.29.0"
+
+[lints]
+workspace = true

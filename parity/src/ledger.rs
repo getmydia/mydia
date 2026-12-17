@@ -137,9 +137,16 @@ fn quote(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()
 }
 
+/// The owner of the metadata relay's ledger. The relay is not in mydia's
+/// inventory, so `parity sync` never touches `crates/relay/PARITY.toml`; `check`
+/// validates it against `parity/relay/routes.txt` and `parity/relay/COMMIT`.
+pub const RELAY: &str = "relay";
+
 /// Where `owner`'s ledger lives below the mydia-rs root.
 pub fn ledger_path(root: &Path, owner: &str) -> PathBuf {
-    if owner == KERNEL {
+    if owner == RELAY {
+        root.join("crates/relay/PARITY.toml")
+    } else if owner == KERNEL {
         root.join("crates/kernel/PARITY.toml")
     } else {
         root.join("crates/features").join(owner).join("PARITY.toml")
@@ -149,7 +156,7 @@ pub fn ledger_path(root: &Path, owner: &str) -> PathBuf {
 /// Every ledger that exists on disk.
 pub fn load_all(root: &Path) -> Result<Ledgers> {
     let mut out = Ledgers::new();
-    for owner in owners() {
+    for owner in owners().chain([RELAY]) {
         let path = ledger_path(root, owner);
         if !path.exists() {
             continue;
@@ -196,8 +203,9 @@ pub fn sync(map: &SliceMap, inventory: &[Surface], existing: &Ledgers) -> Result
     }
 
     let previous: HashMap<&str, &Entry> = existing
-        .values()
-        .flat_map(|l| &l.entries)
+        .iter()
+        .filter(|(owner, _)| *owner != RELAY)
+        .flat_map(|(_, l)| &l.entries)
         .map(|e| (e.id.as_str(), e))
         .collect();
 

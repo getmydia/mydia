@@ -6,7 +6,7 @@
 #   dev-pg ensure      remove servers of deleted worktrees, then start this one if needed
 #   dev-pg start|stop
 #   dev-pg status      exit 0 when running, 3 when stopped
-#   dev-pg gc          stop and forget servers whose worktree is gone
+#   dev-pg gc          stop and forget Postgres and Redis servers whose worktree is gone
 #   dev-pg psql [...]  psql against this worktree's server
 #   dev-pg serve-env   print an export pointing `mydia serve` at database mydia_dev
 set -euo pipefail
@@ -112,7 +112,30 @@ do_stop() {
   rm -rf "$SOCK"
 }
 
+# Stops the Redis servers of deleted worktrees (registered by dev-redis).
+gc_redis() {
+  local d root pid i
+  for d in "${XDG_RUNTIME_DIR:-/tmp}"/mydia-redis/*/; do
+    d="${d%/}"
+    [ -f "$d/root" ] || continue
+    root="$(cat "$d/root")"
+    [ -d "$root/.dev/redis" ] && continue
+    pid="$(cat "$d/pid" 2>/dev/null || true)"
+    case "$(ps -p "${pid:-0}" -o comm= 2>/dev/null)" in
+      redis-server*)
+        kill -TERM "$pid" 2>/dev/null || true
+        for i in $(seq 50); do
+          kill -0 "$pid" 2>/dev/null || break
+          sleep 0.2
+        done
+        ;;
+    esac
+    rm -rf "$d"
+  done
+}
+
 cmd_gc() {
+  gc_redis
   local base="${XDG_RUNTIME_DIR:-/tmp}/mydia-pg" d root pid i
   for d in "$base"/*/; do
     d="${d%/}"

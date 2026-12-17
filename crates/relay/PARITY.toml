@@ -1,0 +1,1070 @@
+# Parity ledger for the metadata relay (spec: docs/superpowers/specs/2026-12-16-metadata-relay-rust-design.md).
+# Not generated: `parity sync` never touches it. `parity check` validates it
+# against parity/relay/routes.txt and parity/relay/COMMIT.
+
+[meta]
+tracked_mydia_commit = "870a9ecb0cb0cb7f12e7ce36cb91b835d1080051"
+
+[[entry]]
+id = "job:backup_sweeper"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::register_jobs_schedules_the_backup_sweeper",
+    "mydia-relay::backup_api::sweep_test__a_vault_idle_for_181_days_goes_with_its_files_179_days_stays",
+    "mydia-relay::backup_api::sweep_test__a_write_landing_after_the_sweep_picked_the_vault_keeps_it_and_its_files",
+    "mydia-relay::backup_api::sweep_test__a_vault_never_written_falls_back_to_inserted_at",
+    "mydia-relay::backup_api::sweep_test__sweep_1_takes_a_clock",
+]
+
+[[entry]]
+id = "job:cache_cleanup"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::register_jobs_schedules_the_cache_sweep",
+]
+
+[[entry]]
+id = "job:player_logs_sweeper"
+status = "verified"
+evidence = [
+    "mydia-relay::player_logs_query::register_jobs_schedules_the_player_logs_sweeper",
+    "mydia-relay::player_logs_query::sweep_test__deletes_stream_chunks_older_than_14_days_with_their_files",
+    "mydia-relay::player_logs_query::sweep_test__keeps_a_reports_chunks_past_14_days_and_deletes_the_report_after_90",
+    "mydia-relay::player_logs_query::sweep_test__deletes_a_device_idle_for_90_days_once_it_has_no_chunks",
+    "mydia-relay::player_logs_query::sweep_test__removes_files_with_no_index_row_once_they_are_an_hour_old",
+    "mydia-relay::player_logs_query::sweep_removes_a_stale_tmp_file_but_not_a_fresh_one",
+    "mydia-relay::player_logs_query::sweep_test__the_cap_evicts_the_oldest_stream_chunks_before_any_report_chunk",
+    "mydia-relay::player_logs_query::sweep_test__orphan_removal_is_capped_per_sweep_converging_to_zero_across_repeated_sweeps",
+]
+
+[[entry]]
+id = "job:releases_poller"
+status = "verified"
+evidence = [
+    "mydia-relay::update_check::register_jobs_schedules_the_releases_poller_hourly",
+    "mydia-relay::update_check::the_releases_poller_reads_github_as_soon_as_it_starts",
+    "mydia-relay::update_check::update_check_test__refresh_stores_the_parsed_answer",
+    "mydia-relay::update_check::update_check_test__refresh_keeps_the_previous_answer_when_github_fails",
+    "mydia-relay::update_check::refresh_keeps_the_previous_answer_for_a_body_that_is_not_a_list",
+    "mydia-relay::update_check::update_check_test__parse_considers_only_v_prefixed_server_releases_and_skips_drafts",
+    "mydia-relay::update_check::update_check_test__parse_a_stable_release_outranks_its_own_betas_for_a_beta_install",
+    "mydia-relay::update_check::update_check_test__parse_an_empty_list_knows_nothing",
+    "mydia-relay::update_check::parse_follows_the_generator_patterns_and_the_tag_regex",
+    "mydia-relay::update_check::parse_a_tag_that_is_not_a_string_makes_the_refresh_raise",
+    "mydia-relay::update_check::version_compare_matches_elixir",
+]
+notes = "The poller reads GitHub as it starts, then every hour, as the GenServer does; a test environment never polls. The Elixir release list is read with `per_page=50`, and the cache of one answer is a `RwLock` where Elixir uses `:persistent_term`."
+
+[[entry]]
+id = "job:report_budget_reset"
+status = "verified"
+evidence = [
+    "mydia-relay::player_logs_ingest::report_budget_resets_on_a_new_utc_day",
+    "mydia-relay::player_logs_ingest::handler_test__a_failed_ingest_releases_the_report_budget_reservation",
+    "mydia-relay::player_logs_ingest::handler_test__concurrent_report_uploads_never_jointly_exceed_the_remaining_budget",
+]
+notes = "Elixir has no reset timer: ReportBudget keeps one (day, bytes) ETS entry per address and an entry from a previous UTC day counts as zero until the next reservation overwrites it. The Rust ReportBudget does the same in memory, so no job is registered; the lazy-reset test is the evidence."
+
+[[entry]]
+id = "job:tvdb_token_refresh"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::the_refresh_job_is_registered_only_when_the_key_is_usable",
+    "mydia-relay::tvdb::the_refresh_job_logs_in_again_when_a_refresh_falls_due",
+    "mydia-relay::tvdb::auth_test__automatic_token_refresh_runs_when_it_falls_due_and_retries_after_a_failure",
+    "mydia-relay::tvdb::auth_test__automatic_token_refresh_schedules_refresh_before_token_expiration",
+]
+notes = "Refreshes one hour before expiry (a minute when that has passed), five minutes after a failed refresh; timings come from the injected Clock."
+
+[[entry]]
+id = "route:DELETE /backup/v1/vaults/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_rules::put_slot_runs_to_the_end_when_the_caller_is_dropped",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
+
+[[entry]]
+id = "route:DELETE /pairing/claim/:code"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__delete_pairing_claim_deletes_existing_claim_and_returns_204",
+    "mydia-relay::pairing::handler_test__delete_pairing_claim_returns_204_even_for_non_existent_claim_idempotent",
+    "mydia-relay::pairing::handler_test__delete_pairing_claim_is_rate_limited_after_30_requests_from_the_same_caller",
+]
+
+[[entry]]
+id = "route:DELETE /pairing/v2/claim/:lookup_key"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_deletes_a_sealed_claim",
+    "mydia-relay::pairing::handler_test__delete_pairing_v2_claim_lookup_key_is_rate_limited_after_30_requests_from_the_same_caller",
+]
+
+[[entry]]
+id = "route:GET /api/v1/subtitles/download-url/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::subtitles::router_test__download_url_advertises_the_relay_s_own_host",
+    "mydia-relay::subtitles::handler_test__get_download_url_2_points_back_at_the_relay_rather_than_at_subdl",
+    "mydia-relay::subtitles::handler_test__get_download_url_2_refuses_an_id_that_is_not_a_subdl_archive",
+    "mydia-relay::subtitles::download_url_without_phx_host_uses_the_request_host",
+]
+notes = "Without PHX_HOST the base is http://<Host header host>:<port or 80>, as Bandit derives conn.host/port; a Host header with a bad port, which Bandit refuses with its own 400, is taken whole as the host. An id with a malformed percent escape is 400 Invalid subtitle id (Plug raises its own 400)."
+
+[[entry]]
+id = "route:GET /api/v1/subtitles/download/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::subtitles::router_test__download_returns_plain_subtitle_bytes_not_the_archive",
+    "mydia-relay::subtitles::router_test__download_rejects_an_id_that_is_not_a_subdl_archive",
+    "mydia-relay::subtitles::router_test__download_reports_an_archive_holding_no_subtitle",
+    "mydia-relay::subtitles::router_test__download_surfaces_a_subdl_rate_limit_as_429_with_retry_after",
+    "mydia-relay::subtitles::router_test__download_is_never_cached_so_content_disposition_survives_every_request",
+    "mydia-relay::subtitles::router_test__download_of_a_subtitle_removed_upstream_is_a_404_not_a_502",
+    "mydia-relay::subtitles::download_never_sends_key_to_dl_host",
+    "mydia-relay::subtitles::archive_test__rejects_an_archive_where_declared_size_lies_but_actual_expands_past_cap",
+]
+notes = "Archive expansion stops once the 20 MB cap is reached, so an archive that is both oversized and corrupt further on is archive_too_large where Elixir reports invalid_archive; of two entries with the same name only one is seen (the zip crate keys entries by name)."
+
+[[entry]]
+id = "route:GET /backup/v1/vaults/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__an_unknown_vault_is_404_vault_not_found_other_404s_are_not_found",
+    "mydia-relay::backup_api::handler_test__backup_responses_are_never_cached_by_the_relay",
+    "mydia-relay::backup_api::backup_concurrency_test__a_rotation_committing_while_the_manifest_is_read_does_not_mix_epochs",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
+
+[[entry]]
+id = "route:GET /backup/v1/vaults/:id/slots/:slot"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__an_unknown_vault_is_404_vault_not_found_other_404s_are_not_found",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
+
+[[entry]]
+id = "route:GET /client-config"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::client_config_env_test__get_client_config_returns_the_configured_list_as_json",
+    "mydia-relay::ops::client_config_env_test__get_client_config_is_public_for_an_hour",
+]
+
+[[entry]]
+id = "route:GET /configuration"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /errors"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::the_list_shows_every_error_newest_first_in_error_trackers_own_layout",
+    "mydia-relay::errors_dashboard::an_empty_list_says_there_is_nothing_to_show",
+    "mydia-relay::errors_dashboard::the_status_filter_selects_resolved_or_unresolved_errors",
+    "mydia-relay::errors_dashboard::the_search_filters_on_reason_source_line_and_source_function",
+    "mydia-relay::errors_dashboard::the_list_is_paginated_ten_errors_to_a_page",
+    "mydia-relay::errors_dashboard::elixir_db_lists_the_fixture_error",
+]
+notes = "ErrorTracker.Web.Live.Dashboard. ErrorTracker 0.9.0's own layout and Tailwind CSS (assets/error_tracker.css, inlined as it does), its LiveView client replaced by small inline scripts. Search is a GET form (query parameters), Previous/Next page are links with a page parameter, and there is no live update. No status is selected by default, as in ErrorTracker (all errors)."
+
+[[entry]]
+id = "route:GET /errors/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::the_detail_page_shows_the_latest_occurrence",
+    "mydia-relay::errors_dashboard::the_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+    "mydia-relay::errors_dashboard::unknown_and_malformed_ids_are_a_404_or_a_400",
+    "mydia-relay::errors_dashboard::elixir_db_lists_the_fixture_error",
+]
+notes = "ErrorTracker.Web.Live.Show (latest occurrence). ErrorTracker 0.9.0's own layout and Tailwind CSS (assets/error_tracker.css, inlined as it does), its LiveView client replaced by small inline scripts. The context JSON is pretty printed by a script, as ErrorTracker's JsonPrettyPrint hook does."
+
+[[entry]]
+id = "route:GET /errors/:id/:occurrence_id"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::an_occurrence_page_navigates_to_its_neighbours",
+    "mydia-relay::errors_dashboard::unknown_and_malformed_ids_are_a_404_or_a_400",
+]
+notes = "ErrorTracker.Web.Live.Show for one occurrence; the occurrence picker is a script navigating to this path (Prev and Next are links)."
+
+[[entry]]
+id = "route:POST /errors/:id/resolve"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::resolve_and_unresolve_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+    "mydia-relay::errors_dashboard::an_action_on_an_unknown_error_is_a_404_and_a_bad_id_a_400",
+    "mydia-relay::errors_dashboard::the_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event resolve as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. A resolved error (stale page) is left as is where ErrorTracker's LiveView crashes."
+
+[[entry]]
+id = "route:POST /errors/:id/unresolve"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::resolve_and_unresolve_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+]
+notes = "Rust-only: the LiveView event unresolve as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. An unresolved error (stale page) is left as is."
+
+[[entry]]
+id = "route:POST /errors/:id/mute"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::mute_and_unmute_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+]
+notes = "Rust-only: the LiveView event mute as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. Muting a muted error writes nothing, as ErrorTracker."
+
+[[entry]]
+id = "route:POST /errors/:id/unmute"
+status = "verified"
+evidence = [
+    "mydia-relay::errors_dashboard::mute_and_unmute_change_the_row_and_return_to_the_list",
+    "mydia-relay::errors_dashboard::the_detail_page_buttons_return_to_the_same_occurrence",
+]
+notes = "Rust-only: the LiveView event unmute as a form POST answered 303 back to the page it was sent from (hidden fields: from, page, occurrence_id and the search). Behind the dashboard CSRF guard. "
+
+[[entry]]
+id = "route:GET /feedback"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__lists_unread_rows_by_default_newest_first",
+    "mydia-relay::dashboard::feedback_live_test__switching_state_filter_to_all_surfaces_all_rows",
+    "mydia-relay::dashboard::feedback_live_test__invalid_filter_values_fall_back_to_safe_defaults",
+    "mydia-relay::dashboard::feedback_live_test__mark_read_transitions_an_unread_row",
+    "mydia-relay::dashboard::feedback_live_test__archive_transitions_a_read_row",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_persists_the_tag",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_for_a_missing_row_shows_an_error",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_with_an_invalid_id_shows_an_error",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+    "mydia-relay::dashboard::a_long_message_is_cut_and_expands_in_a_details",
+    "mydia-relay::dashboard::an_empty_inbox_says_so",
+]
+notes = "The LiveView events are HTTP: filters are the state and type query parameters, Expand message is a details element, and a failed action redirects with notice=missing or notice=failed, which shows the flash."
+
+[[entry]]
+id = "route:GET /health"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::health_body_matches_elixir_bytes",
+    "mydia-relay::ops::configuration_test__get_health_reports_subtitle_support_as_configured_when_the_key_is_set",
+]
+
+[[entry]]
+id = "route:GET /installs"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::installs_live_test__requires_the_dashboard_credentials",
+    "mydia-relay::dashboard::installs_live_test__shows_an_empty_state_before_any_install_has_checked",
+    "mydia-relay::dashboard::installs_live_test__lists_weekly_counts_and_the_latest_week_s_breakdowns",
+]
+
+[[entry]]
+id = "route:GET /ip"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::ip_route_test__get_ip_returns_the_caller_s_address_and_is_never_cached",
+    "mydia-relay::ops::ip_route_uses_the_forwarded_hop_from_a_trusted_peer",
+]
+
+[[entry]]
+id = "route:GET /logs"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::logs_live_test__requires_the_dashboard_credentials",
+    "mydia-relay::dashboard::logs_live_test__shows_an_empty_state_before_any_device_has_sent_logs",
+    "mydia-relay::dashboard::logs_live_test__lists_devices_marks_one_that_streamed_recently_and_lists_reports",
+]
+
+[[entry]]
+id = "route:GET /logs/devices/:device_id"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::logs_live_test__the_device_page_lists_sessions_newest_first",
+    "mydia-relay::dashboard::logs_live_test__an_unknown_device_goes_back_to_the_list",
+    "mydia-relay::dashboard::logs_live_test__requires_the_dashboard_credentials",
+]
+notes = "An unknown device answers 302 to /logs?notice=no_device (push_navigate with its flash)."
+
+[[entry]]
+id = "route:GET /logs/raw"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::logs_raw_controller_test__requires_the_dashboard_credentials",
+    "mydia-relay::dashboard::logs_raw_controller_test__prints_a_devices_recent_lines_oldest_first_after_a_header",
+    "mydia-relay::dashboard::logs_raw_controller_test__finds_a_device_by_name_ignoring_case",
+    "mydia-relay::dashboard::logs_raw_controller_test__an_ambiguous_name_is_409_and_lists_both_devices",
+    "mydia-relay::dashboard::logs_raw_controller_test__an_unknown_device_or_code_is_404",
+    "mydia-relay::dashboard::logs_raw_controller_test__filters_by_level_tag_session_and_text",
+    "mydia-relay::dashboard::logs_raw_controller_test__since_and_until_take_durations_and_iso_times",
+    "mydia-relay::dashboard::logs_raw_controller_test__a_report_prints_its_header_and_every_line_whatever_its_age",
+    "mydia-relay::dashboard::logs_raw_controller_test__caps_the_output_and_says_so",
+    "mydia-relay::dashboard::logs_raw_controller_test__unreadable_parameters_are_400",
+    "mydia-relay::dashboard::logs_raw_refuses_non_string_parameters_as_query_parse_does",
+    "mydia-relay::dashboard::logs_raw_streams_in_batches",
+    "mydia-relay::dashboard::logs_raw_is_compressed_as_a_chunked_response",
+    "mydia-relay::dashboard::the_401_is_plug_basic_auth_s",
+    "mydia-relay::dashboard::credentials_are_parsed_as_plug_does",
+    "mydia-relay::dashboard::an_unmatched_method_on_a_dashboard_path_goes_to_the_api_router",
+]
+notes = "The maximum line count is the default 200,000 (Elixir reads raw_max_lines from app config, never set at the pin); the cap test sets it on the query. A log file that fails mid-read aborts the chunked response, as the Elixir raise does."
+
+[[entry]]
+id = "route:GET /metrics"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::metrics_route_serves_the_counters_as_text",
+    "mydia-relay::ops::metrics_text_order",
+]
+
+[[entry]]
+id = "route:GET /music/artist/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__artist_asks_for_url_rels_genres_and_release_groups",
+    "mydia-relay::music_openlibrary::music__detail_routes_ignore_caller_params",
+    "mydia-relay::music_openlibrary::music__upstream_error_status_and_body_are_passed_through",
+    "mydia-relay::music_openlibrary::music__upstream_2xx_is_answered_200",
+    "mydia-relay::music_openlibrary::music__non_json_error_body_is_a_json_string_and_empty_is_empty_string",
+    "mydia-relay::music_openlibrary::music__invalid_json_with_json_content_type_is_a_500_with_the_decode_error",
+    "mydia-relay::music_openlibrary::music__unreachable_upstream_is_a_500_with_the_transport_error",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /music/cover/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__cover_serves_the_500px_front_image_as_jpeg",
+    "mydia-relay::music_openlibrary::music__cover_falls_back_to_the_full_size_front_on_404",
+    "mydia-relay::music_openlibrary::music__cover_404_on_both_sizes_is_not_found",
+    "mydia-relay::music_openlibrary::music__cover_other_upstream_status_is_upstream_error_without_fallback",
+    "mydia-relay::music_openlibrary::music__cover_unreachable_upstream_is_a_500_with_the_inspected_reason",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /music/recording/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__recording_asks_for_releases_credits_and_genres",
+    "mydia-relay::music_openlibrary::music__non_json_error_body_is_a_json_string_and_empty_is_empty_string",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /music/release-group/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__release_group_asks_for_releases_credits_and_genres",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /music/release/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__release_asks_for_recordings_credits_labels_groups_and_genres",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /music/search"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::music__search_builds_musicbrainz_query",
+    "mydia-relay::music_openlibrary::music__search_uses_the_type_as_the_path",
+    "mydia-relay::music_openlibrary::music__search_without_query_or_type_is_a_400",
+    "mydia-relay::music_openlibrary::music__search_with_empty_values_still_asks_upstream",
+    "mydia-relay::music_openlibrary::music__search_with_a_nested_param_is_a_500",
+    "mydia-relay::music_openlibrary::music__search_upstream_error_is_passed_through",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /openlibrary/authors/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__authors_asks_the_author_json_without_a_query",
+    "mydia-relay::music_openlibrary::openlibrary__non_json_body_is_a_json_string",
+    "mydia-relay::music_openlibrary::openlibrary__unreachable_upstream_is_a_500_with_the_transport_error",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /openlibrary/isbn/:isbn"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__isbn_asks_the_books_api",
+    "mydia-relay::music_openlibrary::openlibrary__isbn_escapes_the_value_in_the_query",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /openlibrary/search"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__search_forwards_every_caller_param_sorted_by_key",
+    "mydia-relay::music_openlibrary::openlibrary__search_without_params_keeps_the_empty_query_mark",
+    "mydia-relay::music_openlibrary::openlibrary__search_with_a_nested_param_is_a_500",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /openlibrary/works/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::music_openlibrary::openlibrary__works_asks_the_work_json_without_a_query",
+    "mydia-relay::music_openlibrary::openlibrary__upstream_error_status_and_body_are_passed_through",
+    "mydia-relay::music_openlibrary::openlibrary__invalid_json_with_json_content_type_is_a_500",
+]
+notes = "Bodies are relayed as the upstream sent them (equal as JSON, not byte for byte); no ExUnit tests exist at the pin, so the tests derive from the Elixir code."
+
+[[entry]]
+id = "route:GET /pairing/claim/:code"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__get_pairing_claim_returns_node_addr_for_valid_code",
+    "mydia-relay::pairing::handler_test__get_pairing_claim_returns_404_for_non_existent_code",
+    "mydia-relay::pairing::handler_test__get_pairing_claim_returns_404_for_expired_code_ets_fallback",
+    "mydia-relay::pairing::handler_test__get_pairing_claim_normalizes_code_case_insensitive",
+    "mydia-relay::pairing::pairing_cors_test__get_pairing_claim_code_sends_an_access_control_allow_origin_header_so_browsers_can_read_it",
+    "mydia-relay::pairing::get_claim_rate_limit_is_30_a_minute_and_the_429_is_readable_by_browsers",
+    "mydia-relay::pairing::redis_value_is_raw_node_addr",
+]
+
+[[entry]]
+id = "route:GET /pairing/v2/claim/:lookup_key"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_fetches_a_stored_sealed_claim",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_returns_not_found_for_an_unknown_lookup_key",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_get_and_delete_validate_the_lookup_key",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_a_sealed_blob_is_encoded_as_jason_does",
+]
+
+[[entry]]
+id = "route:GET /stats"
+status = "verified"
+evidence = [
+    "mydia-relay::ops::stats_reports_service_version_and_cache_stats",
+]
+
+[[entry]]
+id = "route:GET /tmdb/collections/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_collections_id_dispatches_to_the_handler_and_returns_the_tmdb_body_verbatim",
+    "mydia-relay::tmdb::handler_test__get_tmdb_collections_id_propagates_a_tmdb_404_with_its_status_and_error_body",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/genre/movie"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/genre/tv"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/list/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/:id/images"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/discover"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/now_playing"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/popular"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::upstream_429_is_relayed_with_its_status_and_body",
+    "mydia-relay::tmdb::a_missing_tmdb_api_key_is_a_500_and_never_reaches_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/search"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::static_tmdb_routes_win_over_the_id_routes",
+    "mydia-relay::tmdb::atom_exhaustion_test__an_arbitrary_unrecognized_param_name_is_still_forwarded_verbatim_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/trending"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/movies/upcoming"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/person/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_person_id_forwards_language_and_append_to_response_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/person/popular"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_person_popular_forwards_language_and_page_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/person/search"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_person_search_forwards_query_language_page_and_include_adult_to_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/airing_today"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/discover"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/on_the_air"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/popular"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/search"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/shows/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/shows/:id/:season"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/shows/:id/images"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::static_tmdb_routes_win_over_the_id_routes",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/tv/trending"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tmdb/watch/providers/:type"
+status = "verified"
+evidence = [
+    "mydia-relay::tmdb::every_tmdb_route_forwards_to_its_tmdb_path",
+    "mydia-relay::tmdb::handler_test__get_tmdb_watch_providers_type_movie_forwards_watch_region_and_returns_the_body_verbatim",
+    "mydia-relay::tmdb::handler_test__get_tmdb_watch_providers_type_an_unknown_type_is_a_404_and_never_reaches_tmdb",
+]
+notes = "TMDB bodies are relayed as TMDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte."
+
+[[entry]]
+id = "route:GET /tvdb/artwork/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/episodes/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/episodes/:id/extended"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/search"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__search_searches_by_query_with_type_and_year_filters",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/seasons/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/seasons/:id/extended"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__detail_routes_forward_to_their_tvdb_path_and_drop_the_query",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/series/:id"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__get_series_retrieves_a_series_by_id_and_handles_not_found",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/series/:id/episodes"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__get_series_episodes_puts_the_page_in_the_path",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:GET /tvdb/series/:id/extended"
+status = "verified"
+evidence = [
+    "mydia-relay::tvdb::handler_test__get_series_extended_forwards_the_meta_option",
+    "mydia-relay::tvdb::client_test__get_refreshes_the_token_on_401_and_retries",
+    "mydia-relay::tvdb::client_get_refreshes_and_retries_a_401_only_once",
+    "mydia-relay::tvdb::handler_test__error_handling_authentication_errors_are_a_401_from_the_relay",
+    "mydia-relay::tvdb::without_a_running_auth_every_tvdb_route_is_a_500_and_never_reaches_tvdb",
+]
+notes = "TVDB bodies are relayed as TVDB sent them; Elixir re-encodes them with Jason (keys sorted, its number format), so a body is equal as JSON, not byte for byte. A 401 from TVDB logs in again and retries once (Elixir retries without a bound; R41, invisible to clients). Requests that hit a 401 together share one login."
+
+[[entry]]
+id = "route:OPTIONS /pairing/claim/:code"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::pairing_cors_test__options_pairing_claim_code_answers_the_preflight",
+    "mydia-relay::pairing::pairing_cors_test__a_preflight_with_an_origin_gets_corsicas_answer",
+]
+
+[[entry]]
+id = "route:OPTIONS /pairing/v2/claim/:lookup_key"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::pairing_cors_test__options_pairing_claim_code_answers_the_preflight",
+    "mydia-relay::pairing::pairing_cors_test__a_preflight_with_an_origin_gets_corsicas_answer",
+]
+
+[[entry]]
+id = "route:POST /api/v1/subtitles/search"
+status = "verified"
+evidence = [
+    "mydia-relay::subtitles::router_test__search_returns_subdl_results_in_the_existing_wire_shape",
+    "mydia-relay::subtitles::router_test__search_never_forwards_an_upstream_error_body",
+    "mydia-relay::subtitles::router_test__search_survives_an_upstream_body_that_is_not_valid_utf_8",
+    "mydia-relay::subtitles::router_test__a_subdl_key_rejection_is_not_reported_to_the_client_as_its_own_auth_failure",
+    "mydia-relay::subtitles::router_test__search_answers_a_non_2xx_when_the_upstream_body_is_anomalous",
+    "mydia-relay::subtitles::router_test__search_answers_a_non_2xx_when_the_upstream_shape_is_unexpected",
+    "mydia-relay::subtitles::router_test__search_reports_not_configured_when_the_key_is_absent",
+    "mydia-relay::subtitles::atom_exhaustion_test__the_allowlisted_identity_field_is_still_honored_alongside_unknown_extra_fields",
+    "mydia-relay::subtitles::subdl_anomaly_is_error_not_empty",
+    "mydia-relay::subtitles::an_empty_search_result_is_cached_for_an_hour",
+]
+
+[[entry]]
+id = "route:POST /backup/v1/lookup"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__lookup_takes_the_handle_in_the_body_never_in_the_url",
+    "mydia-relay::backup_api::handler_test__an_unknown_vault_is_404_vault_not_found_other_404s_are_not_found",
+    "mydia-relay::backup_api::handler_test__address_limits_are_off_by_default_behind_cloudflare_every_install_shares_one",
+    "mydia-relay::backup_api::handler_test__post_vaults_is_limited_to_10_per_address_per_hour_lookup_to_30",
+]
+
+[[entry]]
+id = "route:POST /backup/v1/vaults"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__post_vaults_rejects_invalid_bodies_and_a_taken_lookup",
+    "mydia-relay::backup_api::handler_test__post_vaults_keeps_the_clients_vault_id_422_on_a_malformed_one_409_on_a_taken_one",
+    "mydia-relay::backup_api::handler_test__address_limits_are_off_by_default_behind_cloudflare_every_install_shares_one",
+    "mydia-relay::backup_api::handler_test__post_vaults_is_limited_to_10_per_address_per_hour_lookup_to_30",
+    "mydia-relay::backup_api::json_content_type_is_refused",
+]
+notes = "A body the endpoint's parsers consumed (application/json, urlencoded, multipart) reads as empty in the handler, as in Elixir."
+
+[[entry]]
+id = "route:POST /backup/v1/vaults/:id/members"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__members_add_a_device_rotate_to_remove_one",
+    "mydia-relay::backup_api::handler_test__members_replacing_the_recovery_key",
+    "mydia-relay::backup_api::handler_test__member_changes_share_the_600_writes_per_hour_budget",
+    "mydia-relay::backup_api::backup_concurrency_test__two_update_members_with_the_same_expected_epoch_one_wins_one_conflicts",
+    "mydia-relay::backup_api::json_content_type_is_refused",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
+
+[[entry]]
+id = "route:POST /crashes/report"
+status = "verified"
+notes = "Rows as error_tracker 0.9.0 writes them (fingerprint, upsert, stacktrace/context/breadcrumbs JSON), with the request context ErrorTracker.Integrations.Phoenix adds. Deviations: where Elixir raises (blank error_message, a non-string file, a line that does not cast, to_string of a map kind) the answer is the same 500, but Elixir's Phoenix integration also stores the raised exception as an error and the relay stores nothing; integers outside 64 bits are read as floats (a line of 2^64 or more is a 500, Elixir stores it); maps of more than 32 keys in the context are written with sorted keys (Elixir: hash order); the context's five atom keys use the order the pinned release wrote; telemetry events are not emitted."
+evidence = [
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_successfully_stores_a_crash_report_with_valid_data",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_returns_400_when_required_fields_are_missing",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_returns_400_when_stacktrace_is_not_a_list",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_handles_malformed_json_gracefully",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_rate_limits_excessive_requests_from_same_ip",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_a_player_report_is_labelled_player_and_its_dart_frames_keep_crash_sites_apart",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_a_report_without_a_source_is_labelled_server",
+    "mydia-relay::crashes::crash_report_test__post_crashes_report_a_source_outside_the_closed_set_is_labelled_server",
+    "mydia-relay::crashes::crash_report_test__crash_report_fingerprinting_distinct_crash_sites_are_stored_as_distinct_errors",
+    "mydia-relay::crashes::crash_report_test__crash_report_fingerprinting_client_stacktrace_module_is_folded_into_source_function_so_same_named_functions_in_different_modules_stay_distinct",
+    "mydia-relay::crashes::crash_report_test__crash_report_fingerprinting_the_reported_error_type_is_preserved_as_the_error_kind",
+    "mydia-relay::crashes::rows_match_error_tracker",
+    "mydia-relay::crashes::rows_match_error_tracker_over_http",
+    "mydia-relay::crashes::repeat_report_upserts_one_error",
+    "mydia-relay::crashes::reports_elixir_raises_on_are_a_500",
+    "mydia-relay::crashes::odd_reports_are_stored_as_the_pinned_relay_stored_them",
+    "mydia-relay::crashes::reasons_and_context_values_are_written_as_elixir_writes_them",
+    "mydia-relay::crashes::request_context_follows_the_plug_integration",
+    "mydia-relay::crashes::ingest_rejection_test__a_body_missing_required_fields_is_logged_with_its_reason_and_caller_and_counted",
+    "mydia-relay::crashes::ingest_rejection_test__the_log_line_never_carries_the_report_body",
+    "mydia-relay::crashes::ingest_rejection_test__a_rate_limited_report_is_counted_but_not_logged",
+    "mydia-relay::crashes::ingest_rejection_test__a_caller_chosen_header_cannot_break_the_line_or_forge_a_field",
+    "mydia-relay::crashes::ingest_rejection_test__absent_fields_are_left_out_instead_of_printed_as_nil",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__malformed_json_is_a_400_with_a_json_body_logged_and_counted_as_not_json",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__a_browser_asking_for_html_gets_a_400_page_not_a_500_and_is_counted",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__a_body_over_the_parsers_limit_is_a_413_counted_as_too_large",
+    "mydia-relay::cache_layer::cache_test__other_post_routes_post_crashes_report_is_never_cached_so_every_report_is_stored",
+]
+
+[[entry]]
+id = "route:POST /feedback"
+status = "verified"
+evidence = [
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_stores_valid_feedback",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_includes_submission_details_in_the_notification_email",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_sets_reply_to_to_the_contact_when_it_is_an_email_address",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_omits_reply_to_when_the_contact_is_not_an_email_address",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_omits_reply_to_when_no_contact_was_given",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_type_is_missing",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_message_is_missing",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_type_is_invalid",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_when_an_optional_field_has_the_wrong_type",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_lists_every_error_in_field_order",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_returns_400_with_a_distinct_body_when_message_is_too_long",
+    "mydia-relay::feedback::feedback_ingest_test__post_feedback_accepts_omitted_optional_fields_and_ignores_unknown_fields",
+    "mydia-relay::feedback::feedback_ingest_test__omitting_instance_id_does_not_create_a_shared_bucket_across_different_callers",
+    "mydia-relay::feedback::feedback_ingest_test__still_rate_limits_the_sixth_request_from_one_ip_when_instance_id_is_omitted",
+    "mydia-relay::feedback::feedback_ingest_test__rate_limits_the_sixth_request_from_one_ip",
+    "mydia-relay::feedback::feedback_ingest_test__rate_limits_the_sixth_request_for_one_instance_from_different_ips",
+    "mydia-relay::feedback::feedback_ingest_test__a_caller_supplied_instance_id_cannot_collide_with_another_callers_fallback_bucket",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_a_body_missing_required_fields_is_logged_and_counted",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_an_over_long_message_is_counted_as_message_too_long_without_logging_the_message",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_a_rate_limited_request_is_counted_and_not_logged",
+    "mydia-relay::feedback::ingest_rejection_test__post_feedback_a_malformed_body_is_not_json",
+    "mydia-relay::feedback::mail_failure_does_not_fail_request",
+    "mydia-relay::feedback::email_subject_and_body_match_notifier",
+]
+
+[[entry]]
+id = "route:POST /pairing/claim"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__post_pairing_claim_creates_a_claim_and_returns_claim_code",
+    "mydia-relay::pairing::handler_test__post_pairing_claim_returns_400_when_node_addr_is_missing",
+    "mydia-relay::pairing::handler_test__post_pairing_claim_returns_400_when_node_addr_is_not_valid_json",
+    "mydia-relay::pairing::handler_test__post_pairing_claim_validates_node_addr_types",
+    "mydia-relay::pairing::handler_test__full_pairing_flow_complete_flow_create_get_delete",
+    "mydia-relay::pairing::claim_rate_limited_per_ip",
+    "mydia-relay::pairing::pairing_survives_redis_outage",
+    "mydia-relay::pairing::redis_value_is_raw_node_addr",
+]
+
+[[entry]]
+id = "route:POST /pairing/v2/claim"
+status = "verified"
+evidence = [
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_stores_a_valid_sealed_claim",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_rejects_a_lookup_key_that_is_not_64_hex_characters",
+    "mydia-relay::pairing::handler_test__v2_sealed_claims_rejects_a_missing_or_oversized_sealed_blob",
+    "mydia-relay::pairing::redis_sealed_value_is_raw_under_the_v2_key",
+    "mydia-relay::pairing::redis_killed_after_warm_up_pairing_falls_back_fast_and_recovers_cleanly",
+    "mydia-relay::pairing::redis_hung_after_warm_up_pairing_falls_back_fast",
+]
+
+[[entry]]
+id = "route:POST /player-logs"
+status = "verified"
+evidence = [
+    "mydia-relay::player_logs_ingest::handler_test__a_stream_batch_is_stored_and_answered_with_204",
+    "mydia-relay::player_logs_ingest::an_accepted_batch_is_stored_even_when_the_client_goes_away",
+    "mydia-relay::player_logs_ingest::handler_test__a_report_is_answered_with_201_and_its_code",
+    "mydia-relay::player_logs_ingest::handler_test__a_body_over_1_mb_compressed_is_413",
+    "mydia-relay::player_logs_ingest::handler_test__a_body_that_inflates_past_8_mb_is_413",
+    "mydia-relay::player_logs_ingest::handler_test__a_bad_meta_line_bad_gzip_or_no_records_is_400",
+    "mydia-relay::player_logs_ingest::handler_test__an_unknown_report_code_is_400",
+    "mydia-relay::player_logs_ingest::handler_test__each_device_gets_30_batches_a_minute",
+    "mydia-relay::player_logs_ingest::handler_test__each_address_gets_120_batches_a_minute_before_anything_is_decompressed",
+    "mydia-relay::player_logs_ingest::handler_test__the_daily_quota_answers_429_with_retry_after_until_midnight_utc",
+    "mydia-relay::player_logs_ingest::handler_test__a_report_over_the_per_address_daily_budget_is_rejected_with_429_and_retry_after",
+    "mydia-relay::player_logs_ingest::handler_test__the_report_budget_is_shared_across_devices_behind_the_same_address",
+    "mydia-relay::player_logs_ingest::handler_test__stream_batches_are_not_limited_by_the_report_budget",
+    "mydia-relay::player_logs_ingest::handler_test__a_batch_that_fails_validation_is_not_charged_against_the_report_budget",
+    "mydia-relay::player_logs_ingest::handler_test__concurrent_report_uploads_never_jointly_exceed_the_remaining_budget",
+    "mydia-relay::player_logs_ingest::handler_test__a_failed_ingest_releases_the_report_budget_reservation",
+    "mydia-relay::player_logs_ingest::ingest_test__decodes_the_meta_line_and_every_valid_record",
+    "mydia-relay::player_logs_ingest::ingest_test__drops_records_that_do_not_validate_and_counts_them",
+    "mydia-relay::player_logs_ingest::ingest_test__drops_records_whose_t_is_outside_the_sane_epoch_millisecond_range",
+    "mydia-relay::player_logs_ingest::ingest_test__fills_in_defaults_and_caps_long_fields",
+    "mydia-relay::player_logs_ingest::ingest_test__rejects_a_body_whose_meta_line_is_missing_or_malformed",
+    "mydia-relay::player_logs_ingest::ingest_test__accepts_a_report_follow_up_code",
+    "mydia-relay::player_logs_ingest::ingest_test__rejects_a_body_with_no_valid_records",
+    "mydia-relay::player_logs_ingest::ingest_test__rejects_a_body_that_is_not_gzip_or_is_truncated",
+    "mydia-relay::player_logs_ingest::ingest_test__stops_decompressing_past_the_limit",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_stream_batch_becomes_one_gzipped_file_and_one_index_row",
+    "mydia-relay::player_logs_ingest::player_logs_test__records_the_device_and_what_it_sent_today",
+    "mydia-relay::player_logs_ingest::player_logs_test__refuses_a_batch_past_the_daily_quota_until_the_next_utc_day",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_report_gets_a_code_and_follow_ups_from_the_same_device_join_it",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_follow_up_is_refused_from_another_device_after_ten_minutes_or_for_an_unknown_code",
+    "mydia-relay::player_logs_ingest::player_logs_test__a_failed_write_leaves_no_index_row_and_refunds_the_quota_charge",
+    "mydia-relay::player_logs_ingest::player_logs_test__two_concurrent_uploads_from_the_same_device_both_count_against_bytes_today",
+    "mydia-relay::player_logs_ingest::player_logs_test__two_concurrent_first_uploads_from_a_brand_new_device_do_not_raise",
+    "mydia-relay::player_logs_ingest::player_logs_test__several_uploads_racing_the_same_near_quota_device_never_push_it_over",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__malformed_json_is_a_400_with_a_json_body_logged_and_counted_as_not_json",
+    "mydia-relay::player_logs_ingest::ingest_rejection_test__a_body_over_the_parsers_limit_is_a_413_counted_as_too_large",
+    "mydia-relay::player_logs_ingest::gzip_bomb_is_rejected_within_limit",
+    "mydia-relay::player_logs_ingest::files_land_where_elixir_puts_them",
+    "mydia-relay::player_logs_ingest::elixir_written_chunk_is_readable",
+    "mydia-relay::player_logs_ingest::gunzip_reads_only_the_first_member_and_ignores_trailing_bytes",
+    "mydia-relay::player_logs_ingest::meta_device_id_is_cast_as_ecto_uuid",
+    "mydia-relay::player_logs_ingest::records_are_re_encoded_as_jason_writes_them",
+]
+notes = "Chunk files are gzip with :zlib.gzip's header (level 6, OS byte 3) but miniz_oxide's deflate, so a file's bytes (and its bytes column) can differ from what Elixir would write for the same lines; gunzipped they are equal. The storage-failure log line carries the Rust error text, not inspect of an Erlang posix atom. A batch with more than 32 session IDs lists its sessions JSON in byte order, where Elixir's order past 32 map keys is a hash order. A rejected body's client_ip is the parsed address (Ruling R15)."
+
+[[entry]]
+id = "route:POST /update-check"
+status = "verified"
+evidence = [
+    "mydia-relay::update_check::update_check_test__post_records_the_check_and_offers_the_newest_stable_release_to_a_stable_install",
+    "mydia-relay::update_check::update_check_test__post_offers_the_newest_release_of_any_kind_to_a_beta_install",
+    "mydia-relay::update_check::update_check_test__post_answers_with_nulls_while_no_release_is_known",
+    "mydia-relay::update_check::update_check_test__post_rejects_an_invalid_body_without_recording_it",
+    "mydia-relay::update_check::post_without_a_body_names_every_field",
+    "mydia-relay::update_check::post_answers_a_validated_check_when_the_write_fails",
+    "mydia-relay::update_check::update_check_test__record_keeps_one_row_per_install_per_week_holding_the_latest_check",
+    "mydia-relay::update_check::update_check_test__record_rejects_anything_that_is_not_the_documented_shape",
+    "mydia-relay::update_check::update_check_test__record_ignores_fields_it_does_not_know",
+    "mydia-relay::update_check::invalid_fields_come_in_changeset_error_order",
+    "mydia-relay::update_check::record_stores_the_week_as_the_monday_and_checked_at_to_the_second",
+    "mydia-relay::update_check::version_parse_matches_elixir",
+]
+
+[[entry]]
+id = "route:PUT /backup/v1/vaults/:id/slots/:slot"
+status = "verified"
+evidence = [
+    "mydia-relay::backup_api::handler_test__create_lookup_put_slot_manifest_etag_get_slot_delete",
+    "mydia-relay::backup_api::handler_test__a_member_cannot_write_another_members_slot",
+    "mydia-relay::backup_api::handler_test__an_oversize_slot_is_413_exactly_the_limit_is_accepted",
+    "mydia-relay::backup_api::handler_test__an_oversize_content_length_is_rejected_before_the_body_is_read",
+    "mydia-relay::backup_api::slot_over_limit_is_413_without_reading_all",
+    "mydia-relay::backup_api::json_content_type_is_refused",
+    "mydia-relay::backup_api::backup_concurrency_test__writers_to_different_slots_of_one_vault_all_succeed",
+    "mydia-relay::backup_api::backup_concurrency_test__two_writers_with_the_same_if_match_exactly_one_wins",
+    "mydia-relay::backup_api::handler_test__unsigned_and_badly_signed_requests_are_401",
+    "mydia-relay::backup_api::handler_test__a_skewed_timestamp_is_401_with_the_server_time",
+    "mydia-relay::backup_api::handler_test__a_valid_signature_by_a_non_member_is_403",
+    "mydia-relay::backup_api::unmatched_backup_requests_are_a_json_404",
+    "mydia-relay::backup_api::the_signed_path_is_the_raw_request_path",
+]
+
+[[entry]]
+id = "route:POST /feedback/:id/read"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__mark_read_transitions_an_unread_row",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event mark_read as a form POST answered 303 to /feedback with the filters kept (hidden fields). Behind the dashboard CSRF guard."
+
+[[entry]]
+id = "route:POST /feedback/:id/archive"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__archive_transitions_a_read_row",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event archive as a form POST answered 303 to /feedback with the filters kept (hidden fields). Behind the dashboard CSRF guard."
+
+[[entry]]
+id = "route:POST /feedback/:id/github-ref"
+status = "verified"
+evidence = [
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_persists_the_tag",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_for_a_missing_row_shows_an_error",
+    "mydia-relay::dashboard::feedback_live_test__saving_github_ref_with_an_invalid_id_shows_an_error",
+    "mydia-relay::dashboard::feedback_actions_are_behind_the_csrf_guard_and_the_dashboard_auth",
+]
+notes = "Rust-only: the LiveView event save_github_ref as a form POST answered 303 to /feedback with the filters kept (hidden fields). Behind the dashboard CSRF guard."

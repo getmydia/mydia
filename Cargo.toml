@@ -29,6 +29,7 @@ members = [
     "crates/kernel/jobs",
     "crates/kernel/media",
     "crates/kernel/net",
+    "crates/relay",
     "crates/server",
     "crates/shared/mydia_p2p_core",
     "crates/shared/mydia_media_names",
@@ -45,6 +46,15 @@ edition = "2024"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+askama = "0.16"
+bytes = "1"
+ed25519-dalek = "3"
+flate2 = "1"
+ipnet = "2"
+lettre = { version = "0.11", default-features = false }
+redis = { version = "1", default-features = false }
+zip = { version = "9", default-features = false }
+zstd = "0.13"
 arc-swap = "1"
 argon2 = "0.6"
 async-graphql = { version = "7", default-features = false }
@@ -102,6 +112,7 @@ tokio-util = { version = "0.7", default-features = false, features = ["io"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tracing = "0.1"
 unicode-normalization = "0.1"
+unicode-segmentation = "1"
 tower = { version = "0.5", default-features = false, features = ["util"] }
 tower-http = { version = "0.6", default-features = false, features = ["trace"] }
 url = "2"

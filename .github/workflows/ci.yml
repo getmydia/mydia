@@ -23,6 +23,9 @@ jobs:
       # MYDIA_TEST_POSTGRES_URL; a missing server is a failure.
       MYDIA_REQUIRE_POSTGRES: "1"
       MYDIA_REQUIRE_FFMPEG: "1"
+      # The shellHook also starts this checkout's Redis (scripts/dev-redis) and
+      # sets MYDIA_TEST_REDIS_URL for the relay's tests; a missing one fails.
+      MYDIA_REQUIRE_REDIS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
@@ -38,6 +41,10 @@ jobs:
         with:
           name: junit
           path: target/nextest/ci/junit.xml
+
+  # The relay replay (scripts/relay-replay.sh) is not a CI job: it needs Elixir,
+  # mix and the pinned relay's Hex deps, which the dev shell does not carry. It
+  # is a manual pre-cutover step (docs/relay/cutover.md).
 
   # The SPA: generated client is current, unit tests, production build, e2e
   # against the real binary. Uploads `web/dist` for the release build.

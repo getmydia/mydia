@@ -5,11 +5,12 @@
 # Sourced into interactive shells: never `exit`, never `set -e`; every problem
 # is one line on stderr and the shell stays usable.
 #
-# Exports MYDIA_TEST_POSTGRES_URL (only when this worktree's own server is up,
-# or MYDIA_DEV_NO_PG=1) plus the identity, port and CARGO_TARGET_DIR variables
-# from scripts/lib/worktree.sh (which sources .dev/env.local). CARGO_TARGET_DIR
-# is the main checkout's target/, shared by every worktree.
-# MYDIA_DEV_NO_PG=1 skips starting Postgres.
+# Exports MYDIA_TEST_POSTGRES_URL and MYDIA_TEST_REDIS_URL (each only when this
+# worktree's own server is up, or MYDIA_DEV_NO_PG=1) plus the identity, port and
+# CARGO_TARGET_DIR variables from scripts/lib/worktree.sh (which sources
+# .dev/env.local). CARGO_TARGET_DIR is the main checkout's target/, shared by
+# every worktree.
+# MYDIA_DEV_NO_PG=1 skips starting Postgres and Redis.
 
 __mydia_dev_env() {
   # shellcheck source=lib/worktree.sh
@@ -47,6 +48,16 @@ __mydia_dev_env() {
     # Never point tests at whatever else answers on this port.
     unset MYDIA_TEST_POSTGRES_URL
     echo "mydia: MYDIA_TEST_POSTGRES_URL is not set: this worktree's Postgres is not running" >&2
+  fi
+
+  # Same for Redis: the URL is only set when this worktree's own server answers.
+  if [ "${MYDIA_DEV_NO_PG-}" != 1 ] && command -v redis-server >/dev/null; then
+    if "$MYDIA_SCRIPTS/dev-redis" ensure; then
+      export MYDIA_TEST_REDIS_URL="redis://127.0.0.1:$MYDIA_REDIS_PORT"
+    else
+      unset MYDIA_TEST_REDIS_URL
+      echo "mydia: MYDIA_TEST_REDIS_URL is not set: this worktree's Redis is not running" >&2
+    fi
   fi
 }
 

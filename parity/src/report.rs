@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use crate::ledger::{Ledgers, Status};
+use crate::ledger::{Ledgers, RELAY, Status};
 use crate::slices::owners;
 
 #[derive(Default)]
@@ -80,7 +80,7 @@ pub fn render(ledgers: &Ledgers) -> String {
     );
     let _ = writeln!(out, "## By slice\n");
     let _ = writeln!(out, "{}", header("slice"));
-    for owner in owners() {
+    for owner in owners().chain([RELAY]) {
         if let Some(c) = by_slice.get(owner) {
             let _ = writeln!(out, "{}", c.row(&format!("`{owner}`")));
         }

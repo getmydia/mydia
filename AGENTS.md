@@ -10,8 +10,10 @@ crates/
   features/    one crate per feature slice
   shared/      crates copied from mydia/native
   server/      the binary: registers features, embeds the SPA, CLI
+  relay/       mydia-relay, the Rust metadata relay (its own binary and image; see crates/relay/AGENTS.md)
 web/           TypeScript SPA (src/features/<feature> mirrors crates/features)
 parity/        inventory generator, reports
+Dockerfile.relay  the relay image (released by relay-v* tags, docs/relay/cutover.md)
 docs/          roadmap (docs/plan) and design specs (docs/superpowers/specs)
 ```
 
@@ -87,6 +89,7 @@ cargo fmt --check
 Test and run switches for the player (Phase 2):
 
 - `MYDIA_REQUIRE_FFMPEG=1` makes missing ffmpeg a failure instead of a skip (CI and the dev shell set it); run the full suite with it.
+- `MYDIA_TEST_REDIS_URL` (set by the dev shell) lets the relay's Redis tests run; `MYDIA_REQUIRE_REDIS=1` (CI) makes its absence a failure.
 - `MYDIA_TEST_P2P=1` enables `tests/p2p.rs::two_hosts_end_to_end_graphql` in `mydia-remote-access` (two real iroh hosts on loopback, no relay). Otherwise no test starts an iroh host or touches the network, and server tests set `ENABLE_REMOTE_ACCESS=false`.
 - `ENABLE_PLAYER` (default on; `false` or `0` turns off `/player`, `/api/graphql`, the stream, HLS, playback and download routes, thumbnails and `/api/player/v1`, answering 404) and `ENABLE_REMOTE_ACCESS` (default on, and only while the player is on). `MYDIA_PLAYER_WEB_DIR` is the Flutter web build `/player` serves (none: 404; the server ships no build). `P2P_KEYPAIR_PATH` (else `$MYDIA_DATA_DIR/p2p_keypair.bin`) is the p2p identity: reuse an Elixir install's file to keep its node id.
 - `scripts/replay.sh --requests parity/replay/player.toml` replays the player GraphQL and routes against Elixir (see "Differential replay").
@@ -95,13 +98,14 @@ Database tests run on SQLite always, and on Postgres when `MYDIA_TEST_POSTGRES_U
 
 ## Dev environment (Nix)
 
-`flake.nix` defines the dev shell (Linux only). It has the toolchain from `rust-toolchain.toml`, nextest, mold, Node 24, pnpm, Postgres 17 and Playwright's Chromium. Enter it with `direnv allow` (`.envrc`) or `nix develop`. Claude Code sessions load it through the SessionStart hook in `.claude/settings.json` (`scripts/agent-env`); a command run in a different worktree from the one the session started in gets that worktree's ports and Postgres. Without the hook, prefix commands with `nix develop -c`. CI runs every job in the same shell.
+`flake.nix` defines the dev shell (Linux only). It has the toolchain from `rust-toolchain.toml`, nextest, mold, Node 24, pnpm, Postgres 17, Redis and Playwright's Chromium. Enter it with `direnv allow` (`.envrc`) or `nix develop`. Claude Code sessions load it through the SessionStart hook in `.claude/settings.json` (`scripts/agent-env`); a command run in a different worktree from the one the session started in gets that worktree's ports and Postgres. Without the hook, prefix commands with `nix develop -c`. CI runs every job in the same shell.
 
 Entering the shell runs `scripts/dev-env`, which gives each git worktree its own state under `.dev/` (gitignored):
 
 - **Ports.** `PORT` (used by `mydia serve`) is `20000 + (first 8 hex digits of sha256(worktree path) mod 400) * 10`. `VITE_PORT` (used by `pnpm -C web dev`, which proxies `/api` to `PORT`) is `PORT + 1`, and `MYDIA_PG_PORT` is `PORT + 2`.
 - **Postgres.** Each worktree has its own server, started on shell entry. Its data lives in `.dev/pg/data`, and it listens on `127.0.0.1:$MYDIA_PG_PORT`, with the password in `.dev/pg/password`, and on a socket under `$XDG_RUNTIME_DIR/mydia-pg/`, with no password. `MYDIA_TEST_POSTGRES_URL` points at it. It is left unset when the server failed to start (for example, its port is taken), so tests never reach another worktree's server. It runs with `fsync=off`, because its data is disposable: delete `.dev/pg` to start over. `scripts/dev-pg` takes `status`, `stop`, `psql`, and `gc`, which stops servers of deleted worktrees and also runs on every shell entry. `eval "$(scripts/dev-pg serve-env)"` points `mydia serve` at a `mydia_dev` database. Otherwise it uses SQLite.
 - **Shared target.** Every worktree exports `CARGO_TARGET_DIR` pointing at the main checkout's `target/`, so all worktrees share one artifact directory and the disk footprint stays bounded. Override it in `.dev/env.local` if needed.
+- **Redis.** Each worktree also has its own `redis-server` (no persistence) on `127.0.0.1:$MYDIA_REDIS_PORT` (`PORT + 3`), data in `.dev/redis`, started by `scripts/dev-redis` on shell entry (`MYDIA_DEV_NO_PG=1` skips it too) and stopped by `scripts/dev-pg gc` once its worktree is deleted. `MYDIA_TEST_REDIS_URL` points at it and is left unset when the server failed to start. The relay's Redis tests run when it is set; `MYDIA_REQUIRE_REDIS=1` makes its absence a failure.
 - **Overrides.** `.dev/env.local` is sourced last. Use it, for example, to set `PORT` or `MYDIA_PG_PORT` when two worktrees land on the same slot; the shell warns when `PORT` is already bound.
 
 Dev builds keep only line tables (`[profile.dev]` in `Cargo.toml`); set `CARGO_PROFILE_DEV_DEBUG=true` for full debug info. The scripts' tests are `nix develop -c scripts/test-dev-env.sh [case...]`.
@@ -137,3 +141,5 @@ An entry is `verified` when its surface works as in Elixir apart from parts owne
 ## Differential replay
 
 `scripts/replay.sh <elixir-db-copy> <port-left> <port-right>` runs Elixir mydia and `mydia serve` on two copies of one database (a SQLite file or a `postgres://` URL) and replays `parity/replay/v1.toml` against both with `parity replay`; `scripts/replay.sh --init <dest>` builds a seeded install to replay against. `scripts/replay.sh --requests parity/replay/player.toml ...` replays the player API (GraphQL `document` + `variables` + `operation`, per-request `headers`, `compare_headers`/`ignore_body` for streaming routes); it turns the player on for Elixir, which answers 404 otherwise. The script header lists its environment (`MYDIA_ELIXIR`, `MYDIA_ELIXIR_PATH`, `MYDIA_REPLAY_PG_CONTAINER`, ...). Every `ignore` or `sort_arrays_by` in a request file names the deviation it covers.
+
+The metadata relay has its own: `nix develop -c scripts/relay-replay.sh <mydia-repo>` runs the Elixir relay (a throwaway worktree at `parity/relay/COMMIT` with `parity/relay/replay.patch`) and `mydia-relay` against the fake upstream `parity relay-upstream` (hand-built answers in `parity/relay/upstream/`), replays `parity/replay/relay.toml` (raw bodies in `parity/relay/requests/`, Ed25519 test keys in `parity/relay/keys/`), then compares the two data directories and the upstream counts with `parity relay-state` (rules in `parity/relay/state.toml`). Request files can also `unfill` a captured per-side value, `sort_lines` of a text body and `ignore_headers`; `state.toml` can `exclude_rows`, each with a reason.
