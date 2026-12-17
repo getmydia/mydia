@@ -397,14 +397,15 @@ test("downloads_issues_tab_classifies_filters_and_resolves_issues", async () => 
 test("downloads_page_tabs_follow_the_query_and_the_external_tab_is_empty", async () => {
   stubApi(baseRoutes({ "GET /api/v1/downloads/": { body: { data: [download()] } } }));
   renderApp("/downloads");
+  const main = await screen.findByRole("main");
   expect(await screen.findByText("Dune.2024.1080p.BluRay")).toBeInTheDocument();
-  const issuesTab = screen.getByRole("link", { name: "Issues" });
+  const issuesTab = within(main).getByRole("link", { name: "Issues" });
   expect(issuesTab).toHaveAttribute("href", "/downloads?tab=issues");
-  expect(screen.getByRole("link", { name: /^Downloads\s*1$/ })).toHaveAttribute("aria-current", "page");
+  expect(within(main).getByRole("link", { name: /^Downloads\s*1$/ })).toHaveAttribute("aria-current", "page");
   fireEvent.click(issuesTab);
   expect(await screen.findByText("No issues")).toBeInTheDocument();
   expect(screen.getByText("All downloads completed successfully")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("link", { name: "External" }));
+  fireEvent.click(within(main).getByRole("link", { name: "External" }));
   expect(await screen.findByText("Nothing unmanaged")).toBeInTheDocument();
 });
 
