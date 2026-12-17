@@ -395,6 +395,9 @@ async fn perform_request(
     let method = normalize_method(&opts.method)?;
     let addr = SocketAddr::new(ip, port);
     let host_trimmed = host.trim_matches(|c| c == '[' || c == ']');
+    // SIMPLIFIED(config:proxy.other): the plugin net gate uses its own reqwest
+    // client and does not consult proxy settings. A full port routes plugin
+    // egress through mydia-net's egress categories.
     let mut builder = reqwest::Client::builder()
         .redirect(Policy::none())
         .no_proxy()
