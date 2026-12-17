@@ -2,6 +2,8 @@
 //! (`Mydia.Downloads.History`, `StatusFilter`).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use mydia_db::types::{DbUuid, UtcSeconds};
@@ -10,15 +12,26 @@ use sea_orm::{
     Set,
 };
 use serde_json::Value;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::clients::adapter_for;
 use crate::entities::downloads;
 use crate::error::DownloadsError;
-use crate::model::{ClientConfig, DownloadStatus, DownloadView, PathMappingSuggestion};
-use crate::service::Downloads;
+use crate::model::{
+    ClientConfig, ClientType, DownloadStatus, DownloadView, ListOptions, PathMappingSuggestion,
+};
+use crate::service::{CachedClientStatuses, Downloads};
 
 pub const GRAB_TIMEOUT_MINUTES: i64 = 10;
+
+/// Elixir `:client_status_wait_ms`'s default: a bounded read waits this long
+/// per client, then falls back to that client's last cached answer.
+pub const DEFAULT_CLIENT_STATUS_WAIT: Duration = Duration::from_secs(2);
+
+/// Elixir `Task.async_stream` `max_concurrency: 10` for client polls.
+const MAX_CLIENT_POLL_CONCURRENCY: usize = 10;
 
 /// Parameters for `list_downloads_with_status`.
 #[derive(Debug, Clone, Default)]
@@ -28,6 +41,10 @@ pub struct ListDownloads {
     pub filter: Option<String>,
     pub media_item_id: Option<Uuid>,
     pub episode_id: Option<Uuid>,
+    /// Elixir's `bounded: true`: wait at most the service's
+    /// `client_status_wait` (~2 s) per client and fall back to its last
+    /// cached status. Pages pass it; jobs acting on status must not.
+    pub bounded: bool,
 }
 
 /// Fields for creating a tracked download record.
@@ -46,15 +63,32 @@ pub struct NewDownload {
 
 enum ClientPoll {
     Reachable(HashMap<String, DownloadStatus>),
+    /// `History.fetch_all_client_statuses/2`'s `{:stale, torrents, at}`: a
+    /// bounded poll timed out and this is the client's last cached answer.
+    Stale {
+        torrents: HashMap<String, DownloadStatus>,
+        fetched_at: DateTime<Utc>,
+    },
     Unreachable,
 }
 
 enum ClientState {
     NoClientAssigned,
     Reachable(HashMap<String, DownloadStatus>),
+    Stale {
+        torrents: HashMap<String, DownloadStatus>,
+        fetched_at: DateTime<Utc>,
+    },
     Unreachable,
     Disabled,
     Removed,
+}
+
+enum PollOutcome {
+    Reachable(HashMap<String, DownloadStatus>),
+    Error(crate::clients::ClientError),
+    TimedOut,
+    Unreachable,
 }
 
 fn parse_metadata(raw: Option<&str>) -> Value {
@@ -280,7 +314,7 @@ fn orphan_state(view: &DownloadView) -> bool {
 fn find_claimant(
     client_id: &str,
     statuses: &HashMap<String, ClientPoll>,
-    client_types: &HashMap<String, crate::model::ClientType>,
+    client_types: &HashMap<String, ClientType>,
 ) -> Option<String> {
     let mut claimants = Vec::new();
     for (name, poll) in statuses {
@@ -290,11 +324,11 @@ fn find_claimant(
         if !client_types.get(name).is_some_and(|client_type| {
             matches!(
                 client_type,
-                crate::model::ClientType::Qbittorrent
-                    | crate::model::ClientType::Transmission
-                    | crate::model::ClientType::Rqbit
-                    | crate::model::ClientType::Rtorrent
-                    | crate::model::ClientType::Debrid
+                ClientType::Qbittorrent
+                    | ClientType::Transmission
+                    | ClientType::Rqbit
+                    | ClientType::Rtorrent
+                    | ClientType::Debrid
             )
         }) {
             continue;
@@ -310,6 +344,13 @@ fn find_claimant(
         [single] => Some(single.clone()),
         _ => None,
     }
+}
+
+fn index_statuses(statuses: Vec<DownloadStatus>) -> HashMap<String, DownloadStatus> {
+    statuses
+        .into_iter()
+        .map(|status| (status.id.clone(), status))
+        .collect()
 }
 
 /// `StatusFilter.filter/2`.
@@ -617,48 +658,126 @@ impl Downloads {
         &self,
         configs: &[ClientConfig],
         downloads: &[downloads::Model],
+        bounded: bool,
     ) -> HashMap<String, ClientPoll> {
-        let mut results = HashMap::new();
+        let permits = Arc::new(Semaphore::new(MAX_CLIENT_POLL_CONCURRENCY));
+        let mut tasks = JoinSet::new();
         for config in configs.iter().filter(|c| c.enabled) {
-            let adapter = adapter_for(config.client_type);
+            let name = config.name.clone();
             let tracked_ids: Vec<String> = downloads
                 .iter()
                 .filter(|d| d.download_client.as_deref() == Some(config.name.as_str()))
                 .filter_map(|d| d.download_client_id.clone())
                 .collect();
-            let options = crate::model::ListOptions {
-                tracked_ids,
-                ..crate::model::ListOptions::default()
-            };
-            let outcome = adapter
-                .list_torrents(&config.adapter_config(), &options)
-                .await;
-            match outcome {
-                Ok(statuses) => {
-                    let map: HashMap<String, DownloadStatus> = statuses
-                        .into_iter()
-                        .map(|status| (status.id.clone(), status))
-                        .collect();
-                    results.insert(config.name.clone(), ClientPoll::Reachable(map));
+            let client_type = config.client_type;
+            let adapter_config = config.adapter_config();
+            let wait = self.status_wait;
+            let permits = Arc::clone(&permits);
+            tasks.spawn(async move {
+                let Ok(_permit) = permits.acquire_owned().await else {
+                    return (name, PollOutcome::Unreachable);
+                };
+                let adapter = adapter_for(client_type);
+                let options = ListOptions {
+                    tracked_ids,
+                    ..ListOptions::default()
+                };
+                let call = adapter.list_torrents(&adapter_config, &options);
+                let outcome = if bounded {
+                    match tokio::time::timeout(wait, call).await {
+                        Ok(Ok(statuses)) => PollOutcome::Reachable(index_statuses(statuses)),
+                        Ok(Err(error)) => PollOutcome::Error(error),
+                        Err(_elapsed) => PollOutcome::TimedOut,
+                    }
+                } else {
+                    match call.await {
+                        Ok(statuses) => PollOutcome::Reachable(index_statuses(statuses)),
+                        Err(error) => PollOutcome::Error(error),
+                    }
+                };
+                (name, outcome)
+            });
+        }
+
+        let mut outcomes = HashMap::new();
+        while let Some(joined) = tasks.join_next().await {
+            match joined {
+                Ok((name, outcome)) => {
+                    outcomes.insert(name, outcome);
                 }
                 Err(error) => {
+                    tracing::warn!(%error, "Download client poll task failed");
+                }
+            }
+        }
+
+        let mut results = HashMap::new();
+        for config in configs.iter().filter(|c| c.enabled) {
+            let name = config.name.clone();
+            match outcomes.remove(&name) {
+                Some(PollOutcome::Reachable(torrents)) => {
+                    let fetched_at = self.now();
+                    self.cache_client_statuses(&name, &torrents, fetched_at);
+                    results.insert(name, ClientPoll::Reachable(torrents));
+                }
+                Some(PollOutcome::Error(error)) => {
                     tracing::warn!(
-                        client = %config.name,
+                        client = %name,
                         %error,
                         "Failed to list downloads from client"
                     );
-                    results.insert(config.name.clone(), ClientPoll::Unreachable);
+                    results.insert(name, ClientPoll::Unreachable);
+                }
+                Some(PollOutcome::TimedOut) => {
+                    tracing::debug!(client = %name, "Download client did not answer in time");
+                    let poll = self.cached_client_statuses(&name).map_or(
+                        ClientPoll::Unreachable,
+                        |cached| ClientPoll::Stale {
+                            torrents: cached.torrents,
+                            fetched_at: cached.fetched_at,
+                        },
+                    );
+                    results.insert(name, poll);
+                }
+                Some(PollOutcome::Unreachable) | None => {
+                    results.insert(name, ClientPoll::Unreachable);
                 }
             }
         }
         results
     }
 
+    fn cached_client_statuses(&self, client_name: &str) -> Option<CachedClientStatuses> {
+        self.status_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(client_name)
+            .cloned()
+    }
+
+    fn cache_client_statuses(
+        &self,
+        client_name: &str,
+        torrents: &HashMap<String, DownloadStatus>,
+        fetched_at: DateTime<Utc>,
+    ) {
+        self.status_cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(
+                client_name.to_owned(),
+                CachedClientStatuses {
+                    torrents: torrents.clone(),
+                    fetched_at,
+                },
+            );
+    }
+
     fn enrich_orphan(
         row: &downloads::Model,
         metadata: &Value,
         polls: &HashMap<String, ClientPoll>,
-        client_types: &HashMap<String, crate::model::ClientType>,
+        client_types: &HashMap<String, ClientType>,
         config_state: &str,
         now: DateTime<Utc>,
     ) -> DownloadView {
@@ -713,7 +832,7 @@ impl Downloads {
         }
         let configs = self.list_client_configs().await?;
         let enabled: Vec<ClientConfig> = configs.iter().filter(|c| c.enabled).cloned().collect();
-        let client_types: HashMap<String, crate::model::ClientType> = configs
+        let client_types: HashMap<String, ClientType> = configs
             .iter()
             .map(|config| (config.name.clone(), config.client_type))
             .collect();
@@ -747,7 +866,7 @@ impl Downloads {
             return Ok(filter_download_views(views, options.filter.as_deref()));
         }
 
-        let polls = self.poll_clients(&enabled, &rows).await;
+        let polls = self.poll_clients(&enabled, &rows, options.bounded).await;
         let mut views = Vec::with_capacity(rows.len());
         for row in &rows {
             let metadata = parse_metadata(row.metadata.as_deref());
@@ -758,6 +877,13 @@ impl Downloads {
                         Some(ClientPoll::Reachable(torrents)) => {
                             ClientState::Reachable(torrents.clone())
                         }
+                        Some(ClientPoll::Stale {
+                            torrents,
+                            fetched_at,
+                        }) => ClientState::Stale {
+                            torrents: torrents.clone(),
+                            fetched_at: *fetched_at,
+                        },
                         Some(ClientPoll::Unreachable) => ClientState::Unreachable,
                         None => ClientState::Disabled,
                     }
@@ -780,6 +906,27 @@ impl Downloads {
                         view
                     } else {
                         let mut view = enrich_empty(row, &metadata, now, Some(false));
+                        view.client_config_state = Some("present".to_owned());
+                        view
+                    }
+                }
+                ClientState::Stale {
+                    torrents,
+                    fetched_at,
+                } => {
+                    if let Some(status) = row
+                        .download_client_id
+                        .as_deref()
+                        .and_then(|id| torrents.get(id))
+                    {
+                        let mut view = enrich_torrent(row, &metadata, status);
+                        view.client_config_state = Some("present".to_owned());
+                        view.status_as_of = Some(fetched_at);
+                        view
+                    } else {
+                        // Absent from the last answer may simply be newer than
+                        // the snapshot: unknown, never "missing".
+                        let mut view = enrich_unknown(row, &metadata, None);
                         view.client_config_state = Some("present".to_owned());
                         view
                     }

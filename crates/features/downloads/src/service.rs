@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use mydia_config::ConfigHandle;
 use mydia_core::clock::Clock;
 use mydia_db::Db;
@@ -14,7 +15,8 @@ use mydia_jobs::Jobs;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::model::HealthResult;
+use crate::history::DEFAULT_CLIENT_STATUS_WAIT;
+use crate::model::{DownloadStatus, HealthResult};
 
 /// How long a health result is cached (Elixir `ClientHealth.@cache_ttl`).
 pub(crate) const HEALTH_TTL_SECONDS: u64 = 300;
@@ -23,6 +25,14 @@ pub(crate) const HEALTH_TTL_SECONDS: u64 = 300;
 pub(crate) struct CachedHealth {
     pub result: HealthResult,
     pub at: Instant,
+}
+
+/// The last torrent listing a client answered with, for bounded polls
+/// (Elixir `Mydia.Downloads.ClientStatusCache`).
+#[derive(Debug, Clone)]
+pub(crate) struct CachedClientStatuses {
+    pub torrents: HashMap<String, DownloadStatus>,
+    pub fetched_at: DateTime<Utc>,
 }
 
 /// Cheap-to-clone service over the slice's tables, config and jobs.
@@ -34,6 +44,8 @@ pub struct Downloads {
     pub(crate) events: EventBus,
     pub(crate) jobs: Jobs,
     pub(crate) health: Arc<Mutex<HashMap<String, CachedHealth>>>,
+    pub(crate) status_cache: Arc<Mutex<HashMap<String, CachedClientStatuses>>>,
+    pub(crate) status_wait: Duration,
 }
 
 impl Downloads {
@@ -46,7 +58,17 @@ impl Downloads {
             events,
             jobs,
             health: Arc::default(),
+            status_cache: Arc::default(),
+            status_wait: DEFAULT_CLIENT_STATUS_WAIT,
         }
+    }
+
+    /// Override the bounded poll deadline (Elixir
+    /// `:client_status_wait_ms`, default 2 s); tests shorten it.
+    #[must_use]
+    pub fn with_client_status_wait(mut self, wait: Duration) -> Self {
+        self.status_wait = wait;
+        self
     }
 
     /// Use the shared service registered by `provide`, with the server's
@@ -69,6 +91,8 @@ impl Downloads {
                 events: state.events.clone(),
                 jobs,
                 health: Arc::default(),
+                status_cache: Arc::default(),
+                status_wait: DEFAULT_CLIENT_STATUS_WAIT,
             },
         }
     }
@@ -79,7 +103,7 @@ impl Downloads {
         self
     }
 
-    pub(crate) fn now(&self) -> chrono::DateTime<chrono::Utc> {
+    pub(crate) fn now(&self) -> DateTime<Utc> {
         self.clock.now()
     }
 

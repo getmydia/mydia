@@ -533,6 +533,7 @@ fn download_params(params: &DownloadListParams) -> Result<ListDownloads, Downloa
         filter,
         media_item_id: parse_uuid_param(params.media_item_id.as_ref(), "media_item_id")?,
         episode_id: parse_uuid_param(params.episode_id.as_ref(), "episode_id")?,
+        ..ListDownloads::default()
     })
 }
 
@@ -582,6 +583,7 @@ pub(crate) async fn list_history(
             filter,
             media_item_id: parse_uuid_param(params.media_item_id.as_ref(), "media_item_id")?,
             episode_id: parse_uuid_param(params.episode_id.as_ref(), "episode_id")?,
+            ..ListDownloads::default()
         },
     )
     .await
@@ -641,7 +643,7 @@ pub(crate) async fn pause_download(
     let downloads = service(&state);
     let row = load_row(&state, id).await?;
     downloads
-        .pause_download(row, &p.user_id.to_string())
+        .pause_download(row, "user", &p.user_id.to_string())
         .await?;
     Ok(Json(DownloadResponse {
         data: downloads.download_view(id).await?,
@@ -669,7 +671,7 @@ pub(crate) async fn resume_download(
     let downloads = service(&state);
     let row = load_row(&state, id).await?;
     downloads
-        .resume_download(row, &p.user_id.to_string())
+        .resume_download(row, "user", &p.user_id.to_string())
         .await?;
     Ok(Json(DownloadResponse {
         data: downloads.download_view(id).await?,
@@ -705,6 +707,7 @@ pub(crate) async fn cancel_download(
         .cancel_download(
             row,
             query.delete_files.unwrap_or(false),
+            "user",
             &p.user_id.to_string(),
         )
         .await?;
@@ -749,6 +752,7 @@ pub(crate) async fn reject_download(
             row,
             body.failure_reason.as_deref().unwrap_or("rejected_by_user"),
             body.ttl_days,
+            "user",
             &p.user_id.to_string(),
         )
         .await?;
@@ -909,7 +913,7 @@ pub(crate) async fn clear_completed(
         .or(query.delete_files)
         .unwrap_or(false);
     let cleared = service(&state)
-        .clear_all_completed(delete_files, &p.user_id.to_string())
+        .clear_all_completed(delete_files, "user", &p.user_id.to_string())
         .await?;
     Ok(Json(ClearCompletedResponse { cleared }))
 }

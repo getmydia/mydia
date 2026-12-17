@@ -295,7 +295,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.downloadClient"
@@ -310,7 +310,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.downloadedBytes"
@@ -325,7 +325,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.episode"
@@ -340,7 +340,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.errorMessage"
@@ -355,7 +355,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.etaSeconds"
@@ -370,7 +370,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.id"
@@ -385,7 +385,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.importFailedAt"
@@ -400,7 +400,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.importFailureReason"
@@ -415,7 +415,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.indexer"
@@ -430,7 +430,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.mediaItem"
@@ -445,7 +445,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.progress"
@@ -460,7 +460,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.sizeBytes"
@@ -475,7 +475,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.status"
@@ -490,7 +490,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Download.title"
@@ -505,7 +505,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:DownloadClient.name"
@@ -520,7 +520,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:DownloadClient.state"
@@ -535,7 +535,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Episode.airDate"
@@ -737,7 +737,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:LibraryPath.id"
@@ -1118,8 +1118,9 @@ evidence = [
     "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::downloads::download_control_attributes_env_key_and_database_user_actors",
 ]
-notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:Mutation.rejectRelease"
@@ -1133,8 +1134,9 @@ evidence = [
     "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::downloads::download_control_attributes_env_key_and_database_user_actors",
 ]
-notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:Mutation.removeMediaItem"
@@ -1275,8 +1277,9 @@ evidence = [
     "mydia-server::library_graphql::library_api_add_tv_show_creates_items_and_defers_search_to_episode_fetch",
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
+    "mydia-library-api::downloads::downloads_query_uses_bounded_polling_and_cached_status",
 ]
-notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
+notes = "Query.downloads delegates to Downloads::list_downloads_with_status with the requested filter and bounded polling (Elixir `bounded: true`: waits at most ~2 s per client, polls clients in parallel and falls back to each client's cached last-known status), and hydrates mediaItem/episode through Library and the revision markers; Download/DownloadClient/Indexer fields mirror Resolvers.Downloads (status defaults to UNKNOWN, client config state unknown when absent)."
 
 [[entry]]
 id = "libgql:Query.events"
@@ -1349,7 +1352,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:RemoveDownloadPayload.userErrors"
@@ -1364,7 +1367,7 @@ evidence = [
     "mydia-server::library_graphql::library_api_remove_media_item_deletes_rows_and_reports_files_not_deleted",
     "mydia-server::library_graphql::library_api_download_control_cancels_rejects_and_blocklists",
 ]
-notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts; rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
+notes = "cancelDownload and rejectRelease parse/cast the id, return Elixir's NOT_FOUND/INVALID_INPUT/CLIENT_UNAVAILABLE user errors and call Downloads::{cancel_download,reject_release} with Library API actor opts (actor_type/actor_id: system/library_api_key for the environment key, user/<user id> for a database key); rejectRelease validates blocklistDays >= 1 and maps a queue failure to the top-level \"Could not reject the release\". The downloads slice's replacement-search worker selection remains SIMPLIFIED there for a tv_show without episode/season metadata."
 
 [[entry]]
 id = "libgql:RemoveMediaItemInput.deleteFiles"

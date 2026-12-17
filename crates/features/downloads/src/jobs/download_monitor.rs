@@ -403,6 +403,7 @@ impl DownloadMonitor {
                             row.clone(),
                             "stalled",
                             Some(STALL_BLACKLIST_TTL_DAYS),
+                            "system",
                             "download_monitor",
                             RejectEvent::None,
                         )

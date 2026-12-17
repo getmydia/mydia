@@ -46,10 +46,13 @@ impl Downloads {
 
     /// `Queue.cancel_download/2`: removes the torrent from its client and
     /// deletes the row; cancelling a stalled download also blacklists it.
+    /// `actor_type`/`actor_id` are the activity attribution
+    /// (`Queue.cancel_download/2`'s `:actor_type`/`:actor_id` options).
     pub async fn cancel_download(
         &self,
         download: downloads::Model,
         delete_files: bool,
+        actor_type: &str,
         actor_id: &str,
     ) -> Result<downloads::Model, DownloadsError> {
         let client_name = download
@@ -76,7 +79,7 @@ impl Downloads {
         self.emit_download_event(
             "download.cancelled",
             &download,
-            "user",
+            actor_type,
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
@@ -95,12 +98,14 @@ impl Downloads {
         download: downloads::Model,
         failure_reason: &str,
         ttl_days: Option<i64>,
+        actor_type: &str,
         actor_id: &str,
     ) -> Result<(), DownloadsError> {
         self.reject_release_with_event(
             download,
             failure_reason,
             ttl_days,
+            actor_type,
             actor_id,
             RejectEvent::Cancelled,
         )
@@ -116,6 +121,7 @@ impl Downloads {
         download: downloads::Model,
         failure_reason: &str,
         ttl_days: Option<i64>,
+        actor_type: &str,
         actor_id: &str,
         event: RejectEvent,
     ) -> Result<(), DownloadsError> {
@@ -143,7 +149,7 @@ impl Downloads {
             self.emit_download_event(
                 "download.cancelled",
                 &download,
-                "user",
+                actor_type,
                 actor_id,
                 mydia_events::activity::Severity::Info,
                 json!({}),
@@ -200,6 +206,7 @@ impl Downloads {
     pub async fn pause_download(
         &self,
         download: downloads::Model,
+        actor_type: &str,
         actor_id: &str,
     ) -> Result<downloads::Model, DownloadsError> {
         let client_name = download
@@ -218,7 +225,7 @@ impl Downloads {
         self.emit_download_event(
             "download.paused",
             &download,
-            "user",
+            actor_type,
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
@@ -230,6 +237,7 @@ impl Downloads {
     pub async fn resume_download(
         &self,
         download: downloads::Model,
+        actor_type: &str,
         actor_id: &str,
     ) -> Result<downloads::Model, DownloadsError> {
         let client_name = download
@@ -248,7 +256,7 @@ impl Downloads {
         self.emit_download_event(
             "download.resumed",
             &download,
-            "user",
+            actor_type,
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
@@ -262,6 +270,7 @@ impl Downloads {
         &self,
         download: downloads::Model,
         delete_files: bool,
+        actor_type: &str,
         actor_id: &str,
     ) -> Result<downloads::Model, DownloadsError> {
         if let (Some(name), Some(client_id)) = (
@@ -281,7 +290,7 @@ impl Downloads {
         self.emit_download_event(
             "download.cleared",
             &download,
-            "user",
+            actor_type,
             actor_id,
             mydia_events::activity::Severity::Info,
             json!({}),
@@ -293,13 +302,14 @@ impl Downloads {
     pub async fn clear_all_completed(
         &self,
         delete_files: bool,
+        actor_type: &str,
         actor_id: &str,
     ) -> Result<u64, DownloadsError> {
         let rows = self.list_downloads().await?;
         let mut cleared = 0u64;
         for row in rows.into_iter().filter(|row| row.imported_at.is_some()) {
             if self
-                .clear_completed(row, delete_files, actor_id)
+                .clear_completed(row, delete_files, actor_type, actor_id)
                 .await
                 .is_ok()
             {

@@ -718,8 +718,11 @@ impl Mutation {
                     &["id"],
                 )));
             };
-            let (_, actor_id) = actor_opts(lib);
-            match service.cancel_download(download, false, &actor_id).await {
+            let (actor_type, actor_id) = actor_opts(lib);
+            match service
+                .cancel_download(download, false, actor_type, &actor_id)
+                .await
+            {
                 Ok(_) => Ok(removed_download(id)),
                 Err(error) => {
                     tracing::warn!(%error, "Library API cancelDownload failed");
@@ -764,12 +767,13 @@ impl Mutation {
                     &["id"],
                 )));
             };
-            let (_, actor_id) = actor_opts(lib);
+            let (actor_type, actor_id) = actor_opts(lib);
             match service
                 .reject_release(
                     download,
                     "rejected_by_user",
                     blocklist_days.map(i64::from),
+                    actor_type,
                     &actor_id,
                 )
                 .await

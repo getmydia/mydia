@@ -271,6 +271,7 @@ impl Query {
             let rows = service
                 .list_downloads_with_status(&mydia_downloads::history::ListDownloads {
                     filter: Some(filter.to_owned()),
+                    bounded: true,
                     ..mydia_downloads::history::ListDownloads::default()
                 })
                 .await
