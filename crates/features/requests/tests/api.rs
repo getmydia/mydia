@@ -26,6 +26,10 @@ use mydia_http::auth::{AuthFailure, Authenticator, Credentials};
 use mydia_http::media_auth::MediaAuthFailure;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature, ProvideCtx, api_router};
+use mydia_library::hooks::{
+    CandidateMatchOutcome, LibraryPathData, MetadataFetchError, MetadataLookup, ProviderMetadata,
+};
+use mydia_library::scan::OutstandingCandidate;
 use mydia_requests::{
     FulfillmentContext, FulfillmentOutcome, RequestFulfillmentHook, RequestsFeature,
 };
@@ -76,7 +80,7 @@ impl Authenticator for StubAuth {
             Some("restricted-token") => (
                 RESTRICTED_ID,
                 Role::Guest,
-                Restrictions::new(Some(vec!["family".to_owned()]), Some(12)),
+                Restrictions::new(Some(vec!["movie".to_owned()]), Some(12)),
                 AuthMethod::Bearer,
             ),
             Some(_) => return Err(AuthFailure::InvalidToken),
@@ -152,6 +156,53 @@ impl RequestFulfillmentHook for StubFulfillment {
     }
 }
 
+struct StubMetadata {
+    entries: HashMap<i64, String>,
+}
+
+#[async_trait]
+impl MetadataLookup for StubMetadata {
+    async fn fetch_by_ref(
+        &self,
+        provider_type: &str,
+        provider_id: i64,
+        media_type: &str,
+        _fetch_episodes: bool,
+        _season_order: Option<&str>,
+    ) -> Result<ProviderMetadata, MetadataFetchError> {
+        let metadata_json = self
+            .entries
+            .get(&provider_id)
+            .cloned()
+            .ok_or(MetadataFetchError::NotFound)?;
+        Ok(ProviderMetadata {
+            provider_type: provider_type.to_owned(),
+            provider_id,
+            media_type: media_type.to_owned(),
+            title: "Stub Title".to_owned(),
+            original_title: None,
+            year: Some(2024),
+            tmdb_id: (provider_type == "tmdb")
+                .then(|| i32::try_from(provider_id).ok())
+                .flatten(),
+            tvdb_id: (provider_type == "tvdb")
+                .then(|| i32::try_from(provider_id).ok())
+                .flatten(),
+            imdb_id: None,
+            metadata_json: Some(metadata_json),
+            episodes: Vec::new(),
+        })
+    }
+
+    async fn match_candidates(
+        &self,
+        _library_path: &LibraryPathData,
+        _candidates: &[OutstandingCandidate],
+    ) -> Result<HashMap<Uuid, CandidateMatchOutcome>, String> {
+        Ok(HashMap::new())
+    }
+}
+
 struct TestApp {
     router: Router,
     events: EventBus,
@@ -162,6 +213,16 @@ impl TestApp {
     async fn new(
         backend: mydia_db::Backend,
         hook: Option<Arc<dyn RequestFulfillmentHook>>,
+    ) -> Self {
+        let mut entries = HashMap::new();
+        entries.insert(70002_i64, json!({ "content_rating": "PG" }).to_string());
+        Self::new_with_metadata(backend, hook, entries).await
+    }
+
+    async fn new_with_metadata(
+        backend: mydia_db::Backend,
+        hook: Option<Arc<dyn RequestFulfillmentHook>>,
+        entries: HashMap<i64, String>,
     ) -> Self {
         let test_db = TestDb::migrated(backend).await;
         let db = test_db.db().clone();
@@ -186,6 +247,9 @@ impl TestApp {
         let mut services = ServicesBuilder::default();
         services
             .insert::<dyn Authenticator>(Arc::new(StubAuth))
+            .unwrap();
+        services
+            .insert::<dyn MetadataLookup>(Arc::new(StubMetadata { entries }))
             .unwrap();
         if let Some(hook) = hook {
             services.insert::<dyn RequestFulfillmentHook>(hook).unwrap();
@@ -740,6 +804,73 @@ async fn fulfillment_hook_duplicate_media_and_restriction_masking_on_all_backend
             .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(admin_single["media_item_id"], item_id.to_string());
+    }
+}
+
+#[tokio::test]
+async fn restricted_principal_request_checks_provider_metadata() {
+    for backend in backends() {
+        let mut entries = HashMap::new();
+        entries.insert(90001_i64, json!({ "content_rating": "R" }).to_string());
+        entries.insert(
+            90002_i64,
+            json!({
+                "content_rating": "G",
+                "genres": [{ "name": "Animation" }],
+                "origin_country": ["JP"]
+            })
+            .to_string(),
+        );
+        entries.insert(90003_i64, json!({ "content_rating": "PG" }).to_string());
+        let app = TestApp::new_with_metadata(backend, None, entries).await;
+
+        // Rated R (age 17) is beyond the restricted user's max age 12.
+        let (status, err) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("restricted-token"),
+                Some(json!({ "media_type": "movie", "title": "Adult", "tmdb_id": 90001 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{backend:?}: {err}");
+        assert_eq!(
+            err["error"]["message"],
+            "This title is outside what your account is allowed to access."
+        );
+
+        // Category anime_movie is outside the user's allowed category "movie".
+        let (status, err) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("restricted-token"),
+                Some(json!({ "media_type": "movie", "title": "Anime", "tmdb_id": 90002 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{backend:?}: {err}");
+
+        // Allowed category and rating succeeds.
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("restricted-token"),
+                Some(json!({ "media_type": "movie", "title": "Fine", "tmdb_id": 90003 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
+
+        // An unrestricted user skips the metadata lookup entirely.
+        let (status, created) = app
+            .call(
+                "POST",
+                "/api/v1/requests",
+                Some("alice-token"),
+                Some(json!({ "media_type": "movie", "title": "Adult Two", "tmdb_id": 90001 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{backend:?}: {created}");
     }
 }
 

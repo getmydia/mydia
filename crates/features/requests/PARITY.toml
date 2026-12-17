@@ -7,7 +7,7 @@ tracked_mydia_commit = "870a9ecb0"
 [[entry]]
 id = "page:/admin/requests"
 status = "ported"
-notes = "SPA page (web/src/features/requests/AdminRequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; Playwright e2e pending. SIMPLIFIED: the admin approve modal's default library path picks the first default-for-media-type path rather than Elixir's stored preference."
+notes = "SPA page (web/src/features/requests/AdminRequestsPage.tsx) with Vitest tests (RequestsPages.test.tsx) and router registration implemented; the approve modal prefers the admin's stored add_movie/add_series_library_path_id preference, then the default-for-type path, then the first matching library. Playwright e2e pending."
 
 [[entry]]
 id = "page:/requests"
@@ -24,5 +24,6 @@ evidence = [
     "mydia-requests::api::fulfillment_hook_duplicate_media_and_restriction_masking_on_all_backends",
     "mydia-requests::api::openapi_document_exposes_unique_requests_operation_ids",
     "mydia-requests::api::auto_approve_matching_requests_links_pending_requests_on_all_backends",
+    "mydia-requests::api::restricted_principal_request_checks_provider_metadata",
 ]
-notes = "MediaRequests service (create, list, get, approve, reject, cancel, auto-approve, stats, activity events, restriction masking) and REST API under `/api/v1/requests` verified on SQLite and Postgres. SIMPLIFIED: `create_request` does not yet resolve provider metadata to enforce `Media.writable?` for restricted principals, `approve_request` relies on an optional `RequestFulfillmentHook` (not yet registered by `library`) rather than calling `Add.from_attrs` directly, and duplicate request detection checks both `pending` and `approved` requests (plus `imdb_id` fallback) rather than only `pending`."
+notes = "MediaRequests service (create, list, get, approve, reject, cancel, auto-approve, stats, activity events, restriction masking) and REST API under `/api/v1/requests` verified on SQLite and Postgres. `create_request` resolves provider metadata via the library `MetadataLookup` hook and enforces `Media.writable?` for restricted principals (403 restricted). SIMPLIFIED: `approve_request` relies on an optional `RequestFulfillmentHook` (not yet registered by `library`) rather than calling `Add.from_attrs` directly, and duplicate request detection checks both `pending` and `approved` requests (plus `imdb_id` fallback) rather than only `pending`."

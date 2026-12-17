@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
+import { useMe } from "../../app/auth";
 import { useT } from "../../i18n";
 import { ApiFailure, type Flash, FlashBanner, Modal, check } from "../accounts/adminUi";
 import { libraryPathsQuery } from "../settings/LibraryPathsPage";
@@ -518,6 +519,7 @@ function ApproveRequestModal({
   onSubmit: (input: ApproveRequestInput) => void;
 }) {
   const t = useT();
+  const me = useMe();
   const [libraryPathId, setLibraryPathId] = useState("");
   const [qualityProfileId, setQualityProfileId] = useState("");
   const [monitored, setMonitored] = useState(true);
@@ -539,15 +541,26 @@ function ApproveRequestModal({
   );
   const profiles = qualityProfiles.data ?? [];
 
+  const preferredLibraryId =
+    me.data?.preferences?.[
+      request.media_type === "movie" ? "add_movie_library_path_id" : "add_series_library_path_id"
+    ];
+  const preferredLibrary =
+    typeof preferredLibraryId === "string"
+      ? matchingPaths.find((lp) => lp.id === preferredLibraryId)
+      : undefined;
+
   useEffect(() => {
     if (!libraryPathId && matchingPaths.length > 0) {
       const def =
+        preferredLibrary ??
         matchingPaths.find((lp) =>
           request.media_type === "movie" ? lp.default_for_movies : lp.default_for_series,
-        ) ?? matchingPaths[0];
+        ) ??
+        matchingPaths[0];
       if (def) setLibraryPathId(def.id);
     }
-  }, [libraryPathId, matchingPaths, request.media_type]);
+  }, [libraryPathId, matchingPaths, preferredLibrary, request.media_type]);
 
   useEffect(() => {
     if (!qualityProfileId && profiles.length > 0) {

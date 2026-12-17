@@ -15,6 +15,8 @@ use mydia_events::EventBus;
 use mydia_events::activity::{ActivityRecord, Severity};
 use mydia_http::AppState;
 use mydia_library::entities::media_items;
+use mydia_library::hooks::MetadataLookup;
+use mydia_library::maintenance::reclassify::classify;
 use mydia_library::{Library, scope};
 use mydia_metadata::image_url::image_url;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait as _, Query};
@@ -245,6 +247,7 @@ pub struct RequestsService {
     clock: Arc<dyn Clock>,
     events: EventBus,
     fulfillment: Option<Arc<dyn RequestFulfillmentHook>>,
+    metadata: Option<Arc<dyn MetadataLookup>>,
 }
 
 impl fmt::Debug for RequestsService {
@@ -263,6 +266,7 @@ impl RequestsService {
             clock,
             events,
             fulfillment: None,
+            metadata: None,
         }
     }
 
@@ -270,6 +274,14 @@ impl RequestsService {
     #[must_use]
     pub fn with_fulfillment(mut self, hook: Arc<dyn RequestFulfillmentHook>) -> Self {
         self.fulfillment = Some(hook);
+        self
+    }
+
+    /// Attaches the metadata lookup used to enforce content restrictions on
+    /// submission by a restricted principal.
+    #[must_use]
+    pub fn with_metadata_lookup(mut self, metadata: Arc<dyn MetadataLookup>) -> Self {
+        self.metadata = Some(metadata);
         self
     }
 
@@ -282,6 +294,9 @@ impl RequestsService {
         );
         if svc.fulfillment.is_none() {
             svc.fulfillment = state.services.get::<dyn RequestFulfillmentHook>();
+        }
+        if svc.metadata.is_none() {
+            svc.metadata = state.services.get::<dyn MetadataLookup>();
         }
         svc
     }
@@ -314,11 +329,16 @@ impl RequestsService {
             ));
         }
 
-        // SIMPLIFIED(table:media_requests): Elixir's `create_request/3` resolves metadata via
-        // `Add.resolve_attrs` and checks `Media.writable?` for restricted principals (returning
-        // `:restricted` if out of category/rating bounds); here restricted principals are not
-        // checked against metadata on submission. Wire a metadata restriction check when
-        // `Media.writable?` is ported.
+        if !principal.is_admin() && !principal.restrictions.is_unrestricted() {
+            self.authorize_restricted_request(
+                principal,
+                input.media_type,
+                input.tmdb_id,
+                input.tvdb_id,
+            )
+            .await?;
+        }
+
         if self
             .exists_in_library(
                 Some(principal),
@@ -376,6 +396,46 @@ impl RequestsService {
 
         self.publish_created(&view);
         Ok(view)
+    }
+
+    /// `MediaRequests.authorize_request/3`: a restricted principal may not
+    /// route around the write guard by filing a request. Resolves the title's
+    /// provider metadata and rejects it when out of category/rating bounds.
+    #[allow(clippy::similar_names, reason = "TMDB and TVDB ids")]
+    async fn authorize_restricted_request(
+        &self,
+        principal: &Principal,
+        media_type: RequestMediaType,
+        tmdb_id: Option<i32>,
+        tvdb_id: Option<i32>,
+    ) -> Result<(), RequestsError> {
+        let (provider_type, provider_id) = match (media_type, tmdb_id, tvdb_id) {
+            (_, Some(tmdb), _) => ("tmdb", i64::from(tmdb)),
+            (RequestMediaType::Movie, None, Some(_)) => {
+                return Err(RequestsError::Metadata("tvdb_ref_for_movie".to_owned()));
+            }
+            (_, None, Some(tvdb)) => ("tvdb", i64::from(tvdb)),
+            (_, None, None) => {
+                return Err(RequestsError::Metadata("no_provider_id".to_owned()));
+            }
+        };
+        let Some(metadata) = &self.metadata else {
+            return Err(RequestsError::Metadata(
+                "metadata lookup unavailable".to_owned(),
+            ));
+        };
+        let fetched = metadata
+            .fetch_by_ref(provider_type, provider_id, media_type.as_str(), false, None)
+            .await
+            .map_err(|err| RequestsError::Metadata(err.to_string()))?;
+        let metadata_json = fetched.metadata_json.as_deref();
+        let category = classify(media_type.as_str(), metadata_json);
+        let age = content_rating_age(metadata_json);
+        if writable(&principal.restrictions, category, age) {
+            Ok(())
+        } else {
+            Err(RequestsError::Restricted)
+        }
     }
 
     /// Lists requests belonging to `principal`, ordered newest first.
@@ -1248,6 +1308,52 @@ fn provider_id_condition(
         any = true;
     }
     any.then_some(cond)
+}
+
+/// Minimum age for a content rating (`Mydia.Media.ContentRating.min_age/1`).
+fn min_age(rating: Option<&str>) -> Option<i32> {
+    let raw = rating?;
+    let normalized = raw.trim().to_uppercase();
+    if normalized.is_empty() {
+        return None;
+    }
+    match normalized.as_str() {
+        "G" | "TV-Y" | "TV-G" | "U" => Some(0),
+        "TV-Y7" => Some(7),
+        "PG" | "TV-PG" => Some(8),
+        "12" | "12A" | "PG12" | "PG-12" => Some(12),
+        "PG-13" | "13+" => Some(13),
+        "TV-14" => Some(14),
+        "15" | "R15+" | "R-15" | "MA15+" | "M" => Some(15),
+        "16+" => Some(16),
+        "R" | "TV-MA" | "17+" => Some(17),
+        "NC-17" | "18" | "R18" | "18+" | "R18+" | "R-18" => Some(18),
+        other => {
+            let age = other.parse::<i32>().ok()?;
+            (0..=21).contains(&age).then_some(age)
+        }
+    }
+}
+
+fn content_rating_age(metadata_json: Option<&str>) -> Option<i32> {
+    let value: Value = metadata_json.and_then(|raw| serde_json::from_str(raw).ok())?;
+    min_age(value.get("content_rating").and_then(Value::as_str))
+}
+
+/// `Media.writable?/2` over a resolved category and rating age.
+fn writable(
+    restrictions: &mydia_core::auth::Restrictions,
+    category: &str,
+    age: Option<i32>,
+) -> bool {
+    let category_ok = restrictions
+        .allowed_categories
+        .as_ref()
+        .is_none_or(|allowed| allowed.is_empty() || allowed.iter().any(|a| a == category));
+    let age_ok = restrictions
+        .max_content_age
+        .is_none_or(|max| age.is_some_and(|a| a <= max));
+    category_ok && age_ok
 }
 
 fn clean_opt(value: Option<String>) -> Option<String> {

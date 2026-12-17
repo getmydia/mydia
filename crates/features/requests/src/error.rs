@@ -16,6 +16,12 @@ pub enum RequestsError {
     /// Input failed domain validation.
     #[error("{0}")]
     Invalid(String),
+    /// The title is outside the caller's content restrictions.
+    #[error("This title is outside what your account is allowed to access.")]
+    Restricted,
+    /// Provider metadata could not be resolved for a restriction check.
+    #[error("Could not resolve metadata for this title: {0}")]
+    Metadata(String),
     /// Requested media item already exists in the library.
     #[error("This media item is already in the library")]
     DuplicateMedia,
@@ -46,10 +52,10 @@ impl Classify for RequestsError {
     fn kind(&self) -> ErrorKind {
         match self {
             Self::NotFound => ErrorKind::NotFound,
-            Self::Forbidden => ErrorKind::Forbidden,
+            Self::Forbidden | Self::Restricted => ErrorKind::Forbidden,
             Self::Invalid(_) => ErrorKind::Invalid,
+            Self::Metadata(_) | Self::Fulfillment(_) => ErrorKind::Unavailable,
             Self::DuplicateMedia | Self::DuplicateRequest | Self::NotPending => ErrorKind::Conflict,
-            Self::Fulfillment(_) => ErrorKind::Unavailable,
             Self::Library(err) => err.kind(),
             Self::Db(err) => err.kind(),
         }

@@ -293,6 +293,63 @@ test("admin_requests_displays_stats_filters_approves_and_rejects", async () => {
   });
 });
 
+test("admin_approve_modal_prefers_admin_library_path_preference", async () => {
+  const r1 = sampleRequest();
+  const admin = user("admin");
+  const adminWithPref = {
+    ...admin,
+    preferences: { ...admin.preferences, add_movie_library_path_id: "00000000-0000-4000-8000-00000000lp02" },
+  };
+  stubApi(
+    baseRoutes({
+      "GET /api/v1/accounts/me": { body: adminWithPref },
+      "GET /api/v1/requests": { body: [r1] },
+      "GET /api/v1/requests/stats": {
+        body: { total: 1, pending: 1, approved: 0, rejected: 0, users: [] },
+      },
+      "GET /api/v1/settings/library-paths": {
+        body: [
+          {
+            id: "00000000-0000-4000-8000-00000000lp01",
+            name: "Default Movies",
+            path: "/movies",
+            type: "movies",
+            default_for_movies: true,
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000lp02",
+            name: "Preferred Movies",
+            path: "/movies2",
+            type: "movies",
+            default_for_movies: false,
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000lp03",
+            name: "Series",
+            path: "/series",
+            type: "series",
+            default_for_series: true,
+          },
+        ],
+      },
+    }),
+  );
+
+  renderRequestsApp("/admin/requests");
+  const row = await waitFor(() => {
+    const el = document.getElementById(`request-${r1.id}`);
+    if (!el) throw new Error("request row not rendered");
+    return el;
+  });
+  fireEvent.click(within(row).getByRole("button", { name: "Approve" }));
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() =>
+    expect(within(dialog).getByLabelText("Library Path")).toHaveValue(
+      "00000000-0000-4000-8000-00000000lp02",
+    ),
+  );
+});
+
 test("admin_requests_requires_admin_role", async () => {
   stubApi(baseRoutes({ "GET /api/v1/accounts/me": { body: user("user") } }));
   renderRequestsApp("/admin/requests");
