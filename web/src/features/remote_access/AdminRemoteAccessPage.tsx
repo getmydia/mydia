@@ -1,9 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import type { components } from "../../api/schema";
 import { useT } from "../../i18n";
-import { type Flash, FlashBanner, Modal } from "../accounts/adminUi";
+import { type Flash, FlashBanner } from "../accounts/adminUi";
+import { AdminPage } from "../small_admin/AdminPage";
+import { Hero } from "../small_admin/Hero";
+import {
+  AdminList,
+  AdminModal,
+  AdminModalActions,
+  AdminRow,
+  AdminSection,
+  ConfigSourceBadge,
+  RowAction,
+  RowActions,
+} from "../small_admin/kit";
 import { type RemoteConfig, configKey, configQuery, statusKey, statusQuery } from "./queries";
 
 type T = ReturnType<typeof useT>;
@@ -19,52 +31,20 @@ class UpdateFailure extends Error {
   }
 }
 
-function SourceBadge({ source }: { source: string }) {
-  const t = useT();
-  switch (source) {
-    case "env":
-      return <span className="badge badge-info badge-xs">ENV</span>;
-    case "database":
-      return <span className="badge badge-primary badge-xs">DB</span>;
-    case "yaml":
-      return <span className="badge badge-secondary badge-xs">YAML</span>;
-    default:
-      return <span className="badge badge-ghost badge-xs">{t("Default")}</span>;
-  }
-}
-
 const connectionTypeLabel = (t: T, kind: string | null | undefined) =>
   kind === "direct" ? t.pt("connection type", "Direct") : kind === "relay" ? t.pt("connection type", "Relay") : kind === "mixed" ? t.pt("connection type", "Mixed") : null;
 const connectionTypeClass = (kind: string | null | undefined) =>
   kind === "direct" ? "text-success font-medium" : kind === "relay" ? "text-warning font-medium" : kind === "mixed" ? "text-primary font-medium" : "";
 
-function Section({ id, title, count, actions, children }: { id: string; title: string; count?: number; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={`${id}-title`} className="text-lg font-semibold">
-          {title}
-          {count !== undefined && <span className="badge badge-sm ml-2">{count}</span>}
-        </h2>
-        {actions}
-      </div>
-      {children}
-    </section>
-  );
+/** `:erlang.phash2/1` stand-in: a stable DOM id suffix for a URL. */
+function urlKey(url: string): number {
+  let h = 0;
+  for (const ch of url) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  return h;
 }
 
-function UrlList({ id, urls, empty, row }: { id: string; urls: string[]; empty: string; row: (url: string) => ReactNode }) {
-  if (urls.length === 0) return <p className="rounded-box bg-base-200 p-4 text-sm text-base-content/60">{empty}</p>;
-  return (
-    <ul id={id} className="divide-y divide-base-300 rounded-box bg-base-200">
-      {urls.map((url) => (
-        <li key={url} className="flex items-center justify-between gap-2 p-3">
-          <code className="break-all font-mono text-sm">{url}</code>
-          {row(url)}
-        </li>
-      ))}
-    </ul>
-  );
+function sourceOf(source: string): "env" | "database" | "yaml" | "default" {
+  return source === "env" || source === "database" || source === "yaml" ? source : "default";
 }
 
 function DirectUrlModal({ onClose, onAdd, busy }: { onClose: () => void; onAdd: (url: string) => void; busy: boolean }) {
@@ -75,27 +55,32 @@ function DirectUrlModal({ onClose, onAdd, busy }: { onClose: () => void; onAdd: 
     if (url.trim()) onAdd(url.trim());
   };
   return (
-    <Modal id="direct-url-modal" title={t("Add direct URL")} subtitle={t("Where this server can be reached directly, e.g. on the same network")} onClose={onClose}>
+    <AdminModal
+      id="direct-url-modal"
+      icon="link"
+      title={t("Add direct URL")}
+      subtitle={t("Where this server can be reached directly, e.g. on the same network")}
+      onClose={onClose}
+    >
       <form id="direct-url-form" onSubmit={submit}>
         <input
           type="url"
           name="url"
-          aria-label={t("Add direct URL")}
           placeholder="https://mydia.local:4000"
           className="input input-bordered w-full"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
-        <div className="modal-action">
+        <AdminModalActions>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="btn btn-primary" disabled={url.trim() === "" || busy}>
+          <button type="submit" className="btn btn-primary" disabled={url === "" || busy}>
             {t.pt("direct url", "Add")}
           </button>
-        </div>
+        </AdminModalActions>
       </form>
-    </Modal>
+    </AdminModal>
   );
 }
 
@@ -114,17 +99,22 @@ function RelayForm({ config, save, busy }: { config: RemoteConfig; save: (urls: 
           save(value.split(","));
         }}
       >
-        <input
-          type="text"
-          name="relay_urls"
-          aria-label={t("Custom relay")}
-          className="input input-bordered w-full flex-1"
-          placeholder="https://relay.example.com"
-          autoComplete="off"
-          value={value}
-          disabled={locked}
-          onChange={(e) => setValue(e.target.value)}
-        />
+        <div className="flex-1">
+          <div className="fieldset mb-2">
+            <label>
+              <input
+                type="text"
+                name="relay_urls"
+                placeholder="https://relay.example.com"
+                autoComplete="off"
+                className="w-full input bg-base-200/50 transition-colors duration-150 focus:bg-base-100"
+                value={value}
+                disabled={locked}
+                onChange={(e) => setValue(e.target.value)}
+              />
+            </label>
+          </div>
+        </div>
         {!locked && (
           <button id="relay-urls-save" type="submit" className="btn btn-primary" disabled={busy}>
             {t("Save")}
@@ -197,11 +187,7 @@ export function AdminRemoteAccessPage() {
     run({ direct_urls: urls }, ok, failed, failed, after);
 
   return (
-    <div className="space-y-6 p-4">
-      <div>
-        <h1 className="text-3xl font-bold">{t("Remote Access")}</h1>
-        <p className="mt-1 text-base-content/70">{t("Reach this server from the player outside your network")}</p>
-      </div>
+    <AdminPage page="remote_access">
       <FlashBanner flash={flash} />
       {config.isError && (
         <div role="alert" className="alert alert-error">
@@ -211,25 +197,32 @@ export function AdminRemoteAccessPage() {
       {c && (
         <>
           <div className="flex items-center justify-between">
-            <div>
-              <div className="font-semibold">{t("Allow player connections")}</div>
-              <p className="text-xs text-base-content/50">
-                {!enabled
-                  ? t("Connect mobile apps from anywhere")
-                  : pairingAvailable
-                    ? t("Players can connect via P2P")
-                    : running
-                      ? t("Connecting to relay...")
-                      : t("Initializing...")}
-              </p>
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
+                  enabled && pairingAvailable ? "bg-success/15" : "bg-base-300"
+                }`}
+              >
+                <Hero name="signal" className={`w-5 h-5 ${enabled && pairingAvailable ? "text-success" : "opacity-50"}`} />
+              </div>
+              <div>
+                <div className="font-semibold">{t("Allow player connections")}</div>
+                <p className="text-xs text-base-content/50">
+                  {!enabled
+                    ? t("Connect mobile apps from anywhere")
+                    : pairingAvailable
+                      ? t("Players can connect via P2P")
+                      : running
+                        ? t("Connecting to relay...")
+                        : t("Initializing...")}
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
-              <SourceBadge source={c.enabled_source} />
+              <ConfigSourceBadge source={sourceOf(c.enabled_source)} size="xs" />
               <input
                 type="checkbox"
-                role="switch"
                 id="remote-access-toggle"
-                aria-label={t("Allow player connections")}
                 className="toggle toggle-success"
                 checked={enabled}
                 disabled={locked || update.isPending}
@@ -252,107 +245,145 @@ export function AdminRemoteAccessPage() {
 
           {enabled ? (
             <>
-              <div id="p2p-status" className="flex flex-col gap-2 rounded-box border border-base-300 bg-base-200 p-4">
-                <div className="flex items-center gap-3">
-                  <div className={`h-3 w-3 shrink-0 rounded-full ${pairingAvailable ? "bg-success" : "animate-pulse bg-warning"}`} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium">
-                      {pairingAvailable ? t("P2P Online") : running ? t("P2P Connecting...") : t("P2P Starting...")}
+              <div className="space-y-3">
+                <div id="p2p-status" className="flex flex-col gap-2 p-4 bg-base-200 rounded-box border border-base-300">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-3 h-3 rounded-full shrink-0 ${pairingAvailable ? "bg-success" : "bg-warning animate-pulse"}`} />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-sm">
+                        {pairingAvailable ? t("P2P Online") : running ? t("P2P Connecting...") : t("P2P Starting...")}
+                      </div>
+                      <div className="text-xs text-base-content/50">
+                        {c.relay_connected ? (
+                          <span className="text-success">{t("Relay connected")}</span>
+                        ) : (
+                          <span className="text-warning">{t("Relay disconnected")}</span>
+                        )}
+                        {peers > 0 && (
+                          <>
+                            <span className="mx-1">·</span>
+                            <span>{t.nt("%{count} device online", "%{count} devices online", peers)}</span>
+                            {connection && (
+                              <>
+                                <span className="mx-1">·</span>
+                                <span className={connectionTypeClass(c.connection_type)}>{connection}</span>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-xs text-base-content/50">
-                      {c.relay_connected ? <span className="text-success">{t("Relay connected")}</span> : <span className="text-warning">{t("Relay disconnected")}</span>}
-                      {peers > 0 && (
-                        <>
-                          <span className="mx-1">·</span>
-                          <span>{t.nt("%{count} device online", "%{count} devices online", peers)}</span>
-                          {connection && (
-                            <>
-                              <span className="mx-1">·</span>
-                              <span className={connectionTypeClass(c.connection_type)}>{connection}</span>
-                            </>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {c.node_id && (
+
+                    {c.node_id && (
+                      <button
+                        type="button"
+                        className="link link-hover hidden lg:flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/60"
+                        title={t("Copy Node ID: %{id}", { id: c.node_id })}
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(c.node_id ?? "");
+                          setFlash({ kind: "info", text: t("Node ID copied to clipboard") });
+                        }}
+                      >
+                        <code className="font-mono">{c.node_id.slice(0, 8)}</code>
+                        <Hero name="clipboard-document" className="w-3 h-3" />
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      className="link link-hover hidden items-center gap-1.5 text-xs text-base-content/40 lg:flex"
-                      title={t("Copy Node ID: %{id}", { id: c.node_id })}
+                      className="btn btn-ghost btn-xs btn-square opacity-50 hover:opacity-100 shrink-0"
+                      title={t("Refresh")}
                       onClick={() => {
-                        void navigator.clipboard?.writeText(c.node_id ?? "");
-                        setFlash({ kind: "info", text: t("Node ID copied to clipboard") });
+                        void Promise.all([config.refetch(), status.refetch()]).then(() => setFlash({ kind: "info", text: t("Status refreshed") }));
                       }}
                     >
-                      <code className="font-mono">{c.node_id.slice(0, 8)}</code>
+                      <Hero name="arrow-path" className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    onClick={() => {
-                      void Promise.all([config.refetch(), status.refetch()]).then(() => setFlash({ kind: "info", text: t("Status refreshed") }));
-                    }}
-                  >
-                    {t("Refresh")}
-                  </button>
-                </div>
-                <div className="mt-1 flex items-center gap-2 border-t border-base-300/50 pt-1">
-                  <span className="text-xs text-base-content/40">{t("Relay:")}</span>
-                  <code className="flex-1 truncate font-mono text-xs text-base-content/50">{c.relay_url ?? t("(connecting...)")}</code>
-                  <a href="https://www.iroh.computer/" target="_blank" rel="noopener noreferrer" className="shrink-0 text-xs text-base-content/30" title={t("P2P powered by iroh")}>
-                    iroh
-                  </a>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1 border-t border-base-300/50 mt-1">
+                    <Hero name="server-stack" className="w-3 h-3 text-base-content/40 shrink-0" />
+                    <span className="text-xs text-base-content/40">{t("Relay:")}</span>
+                    <code className="text-xs font-mono text-base-content/50 truncate flex-1">{c.relay_url ?? t("(connecting...)")}</code>
+                    <a
+                      href="https://www.iroh.computer/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-base-content/30 hover:text-secondary transition-colors shrink-0"
+                      title={t("P2P powered by iroh")}
+                    >
+                      iroh
+                    </a>
+                  </div>
                 </div>
               </div>
 
-              <Section
+              <AdminSection
                 id="direct-urls"
                 title={t("Direct URLs")}
+                icon="link"
                 count={c.direct_urls.length}
                 actions={
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAdding(true)}>
-                    {t("Add URL")}
+                    <Hero name="plus" className="w-4 h-4" /> {t("Add URL")}
                   </button>
                 }
               >
                 <p className="text-xs text-base-content/60">
                   {t("Direct URLs allow the app to bypass the relay when on the same network for faster streaming.")}
                 </p>
-                <UrlList
+                <AdminList
                   id="direct-urls-list"
-                  urls={c.direct_urls}
+                  items={c.direct_urls}
                   empty={t("No manual URLs yet. Add one so the player can skip the relay.")}
                   row={(url) => (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs text-error"
-                      aria-label={`${t("Remove URL")}: ${url}`}
-                      onClick={() =>
-                        setDirect(
-                          c.direct_urls.filter((u) => u !== url),
-                          t("Direct URL removed successfully"),
-                          t("Failed to remove direct URL: %{reason}", { reason: t("unknown error") }),
-                        )
+                    <AdminRow
+                      key={url}
+                      id={`direct-url-${urlKey(url)}`}
+                      title={<code className="font-mono text-sm break-all">{url}</code>}
+                      actions={
+                        <RowActions>
+                          <RowAction
+                            icon="trash"
+                            title={t("Remove URL")}
+                            destructive
+                            onClick={() =>
+                              setDirect(
+                                c.direct_urls.filter((u) => u !== url),
+                                t("Direct URL removed successfully"),
+                                t("Failed to remove direct URL: %{reason}", { reason: t("unknown error") }),
+                              )
+                            }
+                          />
+                        </RowActions>
                       }
-                    >
-                      {t("Remove URL")}
-                    </button>
+                    />
                   )}
                 />
-              </Section>
+              </AdminSection>
 
-              <Section id="detected-urls" title={t("Auto-detected URLs")} count={c.detected_direct_urls.length}>
-                <UrlList
+              <AdminSection id="detected-urls" title={t("Auto-detected URLs")} icon="signal" count={c.detected_direct_urls.length}>
+                <AdminList
                   id="detected-urls-list"
-                  urls={c.detected_direct_urls}
+                  items={c.detected_direct_urls}
                   empty={t("No URLs detected. Check the server's network configuration.")}
-                  row={() => <span className="badge badge-sm badge-outline">{t("Auto")}</span>}
+                  row={(url) => (
+                    <AdminRow
+                      key={url}
+                      id={`detected-url-${urlKey(url)}`}
+                      title={<code className="font-mono text-sm break-all">{url}</code>}
+                      badges={<span className="badge badge-sm badge-outline">{t("Auto")}</span>}
+                    />
+                  )}
                 />
-              </Section>
+              </AdminSection>
 
-              <Section id="custom-relay" title={t("Custom relay")} actions={<SourceBadge source={c.relay_urls_source} />}>
+              <AdminSection
+                id="custom-relay"
+                title={t("Custom relay")}
+                icon="server-stack"
+                actions={<ConfigSourceBadge source={sourceOf(c.relay_urls_source)} size="xs" />}
+              >
                 <p className="text-xs text-base-content/60">
                   {t(
                     "Use your own iroh relay instead of Mydia's. Separate several with commas. Leave empty for the default. iroh's public relays stay in the list, and the lowest-latency relay is used.",
@@ -370,23 +401,25 @@ export function AdminRemoteAccessPage() {
                     )
                   }
                 />
-              </Section>
+              </AdminSection>
 
-              <div className="alert border-info/20 bg-info/10 py-2.5 text-xs">
-                <span>
+              <div className="alert bg-info/10 border-info/20 py-2.5">
+                <Hero name="light-bulb" className="w-5 h-5 text-primary" />
+                <div className="text-xs">
                   <span className="font-semibold">{t("Tip:")}</span>{" "}
                   {t("Use %{tailscale} for secure access from anywhere. Add your Tailscale address, for example %{example}.", {
                     tailscale: "Tailscale",
                     example: "http://mydia.tail1234.ts.net:4000",
                   })}{" "}
-                  <a href="https://tailscale.com" target="_blank" rel="noopener noreferrer" className="link link-info font-medium">
+                  <a href="https://tailscale.com" target="_blank" rel="noopener" className="link link-info font-medium">
                     {t("About Tailscale")}
                   </a>
-                </span>
+                </div>
               </div>
             </>
           ) : (
             <div className="alert">
+              <Hero name="device-phone-mobile" className="w-6 h-6 opacity-40" />
               <div>
                 <div className="font-medium">{t("Connect Players from Anywhere")}</div>
                 <div className="text-sm opacity-70">{t("Enable remote access so your phone and tablet can connect to this Mydia server.")}</div>
@@ -409,6 +442,6 @@ export function AdminRemoteAccessPage() {
           }
         />
       )}
-    </div>
+    </AdminPage>
   );
 }

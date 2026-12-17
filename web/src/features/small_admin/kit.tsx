@@ -462,3 +462,66 @@ export function FormTextarea({
     </div>
   );
 }
+
+/** Core components' `modal/1`: the native-`<dialog>` modal the user-facing pages use. */
+export function Dialog({
+  id,
+  title,
+  onCancel,
+  actions,
+  children,
+  boxClass,
+}: {
+  id: string;
+  title?: ReactNode;
+  onCancel?: () => void;
+  actions?: ReactNode;
+  children: ReactNode;
+  boxClass?: string;
+}) {
+  const t = useT();
+  useEffect(() => {
+    if (!onCancel) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+  return (
+    <dialog
+      id={id}
+      open
+      aria-modal="true"
+      aria-labelledby={title ? `${id}-title` : undefined}
+      className="modal pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] px-3 sm:px-4"
+    >
+      <div
+        className={[
+          "modal-box relative w-full flex flex-col overflow-hidden p-4 sm:p-6 max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] sm:max-h-[calc(100dvh-3rem)]",
+          boxClass,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {title && (
+          <h3 id={`${id}-title`} className="font-bold text-lg mb-3 pr-10 shrink-0">
+            {title}
+          </h3>
+        )}
+        <div className="py-2 flex-1 min-h-0 overflow-y-auto px-1 -mx-1">{children}</div>
+        {actions && <div className="modal-action mt-4 pt-3 border-t border-base-300 shrink-0">{actions}</div>}
+        {onCancel && (
+          <button type="button" className="btn btn-sm btn-circle btn-ghost absolute right-2 top-2" aria-label={t("Close")} onClick={onCancel}>
+            <Hero name="x-mark" className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+      <div className="modal-backdrop">
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            {t("close")}
+          </button>
+        )}
+      </div>
+    </dialog>
+  );
+}

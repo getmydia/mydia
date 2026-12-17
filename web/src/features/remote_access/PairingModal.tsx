@@ -5,7 +5,8 @@ import { api } from "../../api/client";
 import { useMe } from "../../app/auth";
 import { useEventPayload } from "../../app/events";
 import { useT } from "../../i18n";
-import { Modal } from "../accounts/adminUi";
+import { Hero } from "../small_admin/Hero";
+import { Dialog } from "../small_admin/kit";
 import { type Claim, devicesKey, statusKey } from "./queries";
 
 /** Mirrors the claim lifetime of `Claims::generate`; the countdown ring is a share of it. */
@@ -125,7 +126,21 @@ export function PairingModal({
   if (!open) return null;
   const warm = remaining > 60;
   return (
-    <Modal id="pairing-modal" title={t("Pair a new device")} subtitle={t("Open the Mydia app to connect")} onClose={onClose}>
+    <Dialog
+      id="pairing-modal"
+      onCancel={onClose}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <Hero name="device-phone-mobile" className="w-5 h-5 text-primary" />
+          </span>
+          <span>
+            <span className="block text-lg font-semibold">{t("Pair a new device")}</span>
+            <span className="block text-sm font-normal text-base-content/50">{t("Open the Mydia app to connect")}</span>
+          </span>
+        </span>
+      }
+    >
       {claim ? (
         <div className="space-y-5 pt-4">
           {/* The QR carries the node address, so it keeps working when relay registration failed. */}
@@ -146,23 +161,30 @@ export function PairingModal({
                   </code>
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
+                    className="btn btn-ghost btn-sm btn-square"
+                    title={t("Copy code")}
                     onClick={() => {
                       void navigator.clipboard?.writeText(claim.code);
                       onNotice(t("Code copied to clipboard"));
                     }}
                   >
-                    {t("Copy code")}
+                    <Hero name="clipboard-document" className="w-4 h-4 opacity-50" />
                   </button>
                 </div>
-                <div className="mt-2 text-xs text-success">{t("Ready for pairing")}</div>
+                <div className="mt-2 flex items-center justify-center gap-1.5 text-xs">
+                  <Hero name="check-circle" className="w-4 h-4 text-success" />
+                  <span className="text-success">{t("Ready for pairing")}</span>
+                </div>
                 <p className="mt-2 text-xs text-base-content/50">
                   {t("Typing the code needs a recent player. On an older one, scan the QR instead.")}
                 </p>
               </>
             ) : (
               <div id="pairing-relay-warning" role="alert" className="alert alert-warning alert-soft alert-vertical mx-auto max-w-sm gap-2">
-                <span className="text-sm font-medium">{t("Typed code unavailable")}</span>
+                <div className="flex items-center gap-2">
+                  <Hero name="exclamation-triangle" className="w-5 h-5" />
+                  <span className="text-sm font-medium">{t("Typed code unavailable")}</span>
+                </div>
                 <p className="text-center text-xs text-base-content/70">
                   {t(
                     "The relay could not be reached, so entering a code by hand will not work. Scan the QR code above instead, or try again in a moment.",
@@ -179,7 +201,9 @@ export function PairingModal({
                 role="progressbar"
                 aria-valuenow={countdownPercent(remaining)}
                 aria-label={t("Expires in")}
-              />
+              >
+                <Hero name="clock" className="w-4 h-4" />
+              </div>
               <div className="text-sm">
                 <span className="text-base-content/60">{t("Expires in")}</span>
                 <span id="claim-countdown" className={`ml-1 font-mono font-semibold ${warm ? "" : "text-warning"}`}>
@@ -203,24 +227,19 @@ export function PairingModal({
         <div className="space-y-4 py-8 text-center">
           {error ? (
             <div id="pairing-error" role="alert" className="alert alert-error text-left text-sm">
+              <Hero name="exclamation-circle" className="w-4 h-4" />
               <span>{error}</span>
             </div>
           ) : (
             <>
-              <span className="loading loading-spinner loading-lg text-primary/50" />
+              <div className="flex justify-center">
+                <span className="loading loading-spinner loading-lg text-primary/50" />
+              </div>
               <p className="text-sm text-base-content/50">{t("Generating pairing code...")}</p>
             </>
           )}
-          <div className="modal-action">
-            <button type="button" className="btn btn-sm" disabled={generate.isPending} onClick={() => generate.mutate()}>
-              {t("New Code")}
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
-              {t("Close")}
-            </button>
-          </div>
         </div>
       )}
-    </Modal>
+    </Dialog>
   );
 }
