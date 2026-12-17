@@ -76,6 +76,26 @@ async fn client_route_refresh_serves_index() {
 }
 
 #[tokio::test]
+async fn sign_in_pages_are_served_with_get() {
+    for backend in backends() {
+        let db = TestDb::migrated(backend).await;
+        let router = router(&db).await;
+        for path in [
+            "/auth/login",
+            "/auth/login/totp",
+            "/auth/login/totp?error=invalid_code",
+        ] {
+            let response = get(&router, path, Some("text/html,*/*")).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert!(
+                body_string(response).await.contains("<div id=\"root\">"),
+                "{path}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn unknown_api_path_is_not_the_spa() {
     for backend in backends() {
         let db = TestDb::migrated(backend).await;
