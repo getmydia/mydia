@@ -2,6 +2,16 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The schemes Elixir's server schema accepts (`validate_inclusion(:url_scheme,
+/// ["http", "https"])`), in the schema's order.
+pub const URL_SCHEMES: &[&str] = &["http", "https"];
+
+/// Whether `scheme` is exactly one of [`URL_SCHEMES`] (no trimming or case
+/// folding, as Elixir's inclusion check).
+pub fn is_url_scheme(scheme: &str) -> bool {
+    URL_SCHEMES.contains(&scheme)
+}
+
 /// One top-level section of the configuration (`server`, `database`, ...).
 pub trait Section: serde::de::DeserializeOwned + Serialize + Default {
     /// The YAML key, and the prefix of dotted overlay keys.
@@ -17,6 +27,20 @@ pub trait Section: serde::de::DeserializeOwned + Serialize + Default {
     /// overrides it.
     fn type_template() -> Self {
         Self::default()
+    }
+
+    /// Checks a raw environment or overlay value for the dotted field `key`
+    /// (relative to the section) beyond the type [`type_template`](Self::type_template)
+    /// implies, such as inclusion in a fixed set. Returns the expectation,
+    /// without the value. Defaults to accepting everything.
+    fn validate_field(_key: &str, _raw: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Checks the section after all layers are merged, including a YAML file
+    /// where a raw value bypasses [`validate_field`](Self::validate_field).
+    fn validate(&self) -> Result<(), String> {
+        Ok(())
     }
 }
 
@@ -58,4 +82,18 @@ impl Section for ServerConfig {
         ("SECRET_KEY_BASE", "server.secret_key_base"),
         ("GUARDIAN_SECRET_KEY", "server.guardian_secret_key"),
     ];
+
+    fn validate_field(key: &str, raw: &str) -> Result<(), String> {
+        if key == "url_scheme" && !is_url_scheme(raw) {
+            return Err("one of: http, https".to_owned());
+        }
+        Ok(())
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if !is_url_scheme(&self.url_scheme) {
+            return Err("`server.url_scheme` must be one of: http, https".to_owned());
+        }
+        Ok(())
+    }
 }

@@ -186,6 +186,15 @@ pub struct Resolved {
 
 /// Parses a raw string the way Elixir casts settings.
 pub fn parse_value(kind: &SettingKind, raw: &str) -> Result<Json, String> {
+    if let SettingKind::Select(options) = kind {
+        // Elixir compares the stored string against the allowed set exactly:
+        // no trimming or case folding.
+        return if options.contains(&raw) {
+            Ok(Json::String(raw.to_owned()))
+        } else {
+            Err(format!("expected one of: {}", options.join(", ")))
+        };
+    }
     let raw = raw.trim();
     match kind {
         SettingKind::Bool => match raw.to_ascii_lowercase().as_str() {
@@ -205,13 +214,7 @@ pub fn parse_value(kind: &SettingKind, raw: &str) -> Result<Json, String> {
                 .map(|p| Json::String(p.to_owned()))
                 .collect(),
         )),
-        SettingKind::Select(options) => {
-            if options.contains(&raw) {
-                Ok(Json::String(raw.to_owned()))
-            } else {
-                Err(format!("expected one of: {}", options.join(", ")))
-            }
-        }
+        SettingKind::Select(..) => unreachable!("handled above"),
     }
 }
 

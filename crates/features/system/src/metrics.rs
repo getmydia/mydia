@@ -1,7 +1,8 @@
 //! Prometheus scrape endpoint (`Mydia.Metrics` and `MydiaWeb.MetricsController`).
 //!
-//! Off unless `MYDIA_METRICS_ENABLED` is truthy (`true`, `1`, `yes`, `on`) and
-//! `MYDIA_CLI_MODE` is not `"true"`.
+//! Off unless `MYDIA_METRICS_ENABLED` is exactly `true`, `1`, `yes` or `on`
+//! (untrimmed and case-sensitive, as `config/runtime.exs`) and
+//! `MYDIA_CLI_MODE` is not exactly `"true"`.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -17,19 +18,14 @@ pub fn is_enabled(config: &Config) -> bool {
     let cli_mode = config
         .env_with_prefix("MYDIA_CLI_MODE")
         .get("MYDIA_CLI_MODE")
-        .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
+        .is_some_and(|v| v == "true");
     if cli_mode {
         return false;
     }
     config
         .env_with_prefix("MYDIA_METRICS_ENABLED")
         .get("MYDIA_METRICS_ENABLED")
-        .is_some_and(|v| {
-            matches!(
-                v.trim().to_ascii_lowercase().as_str(),
-                "true" | "1" | "yes" | "on"
-            )
-        })
+        .is_some_and(|v| matches!(v.as_str(), "true" | "1" | "yes" | "on"))
 }
 
 fn escape_label(value: &str) -> String {

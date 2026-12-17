@@ -80,7 +80,7 @@ mod tests {
             (
                 "server.url_scheme",
                 &["URL_SCHEME"],
-                "string",
+                "select",
                 Some("http"),
                 "server",
             ),
@@ -838,6 +838,7 @@ mod tests {
             SettingKind::Select(o) => o.to_vec(),
             _ => vec![],
         };
+        assert_eq!(options("server.url_scheme"), ["http", "https"]);
         assert_eq!(
             options("media.minimum_availability"),
             ["announced", "in_cinemas", "released"]

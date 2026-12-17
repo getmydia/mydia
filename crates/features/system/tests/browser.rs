@@ -187,6 +187,64 @@ async fn metrics_disabled_returns_404() {
     assert_eq!(res_cli.status(), StatusCode::NOT_FOUND);
 }
 
+async fn metrics_status(test_db: &TestDb, env: &[(&str, &str)]) -> StatusCode {
+    let (router, _) = make_router(test_db, env).await;
+    router
+        .oneshot(Request::get("/metrics").body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+        .status()
+}
+
+#[tokio::test]
+async fn metrics_enabled_matches_elixir_exact_env_strings() {
+    let test_db = TestDb::migrated(mydia_db::Backend::Sqlite).await;
+
+    // Elixir's `System.get_env("MYDIA_METRICS_ENABLED") in ~w(true 1 yes on)`:
+    // exact, untrimmed and case-sensitive.
+    for value in ["true", "1", "yes", "on"] {
+        assert_eq!(
+            metrics_status(&test_db, &[("MYDIA_METRICS_ENABLED", value)]).await,
+            StatusCode::OK,
+            "{value:?}"
+        );
+    }
+    for value in [
+        "TRUE", "True", "YES", "On", " true", "true ", " true ", "1 ", "on\n", "0", "false", "no",
+        "off", "yes!",
+    ] {
+        assert_eq!(
+            metrics_status(&test_db, &[("MYDIA_METRICS_ENABLED", value)]).await,
+            StatusCode::NOT_FOUND,
+            "{value:?}"
+        );
+    }
+
+    // `MYDIA_CLI_MODE == "true"` is exact too: other spellings keep metrics on.
+    for cli in ["TRUE", "True", " true", "true ", " true "] {
+        assert_eq!(
+            metrics_status(
+                &test_db,
+                &[("MYDIA_METRICS_ENABLED", "true"), ("MYDIA_CLI_MODE", cli)]
+            )
+            .await,
+            StatusCode::OK,
+            "{cli:?}"
+        );
+    }
+    assert_eq!(
+        metrics_status(
+            &test_db,
+            &[
+                ("MYDIA_METRICS_ENABLED", "true"),
+                ("MYDIA_CLI_MODE", "true")
+            ]
+        )
+        .await,
+        StatusCode::NOT_FOUND
+    );
+}
+
 #[tokio::test]
 async fn metrics_enabled_exports_prometheus_text_on_both_backends() {
     for backend in backends() {

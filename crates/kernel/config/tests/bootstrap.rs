@@ -104,6 +104,63 @@ fn url_host_beats_phx_host() {
 }
 
 #[test]
+fn valid_url_schemes_load_from_env_and_yaml() {
+    for scheme in ["http", "https"] {
+        let (o, _d) = opts(None, &[("URL_SCHEME", scheme)]);
+        assert_eq!(
+            load_bootstrap(&o).unwrap().server.url_scheme,
+            scheme,
+            "env {scheme}"
+        );
+        let yaml = format!("server:\n  url_scheme: \"{scheme}\"\n");
+        let (o, _d) = opts(Some(&yaml), &[]);
+        assert_eq!(
+            load_bootstrap(&o).unwrap().server.url_scheme,
+            scheme,
+            "yaml {scheme}"
+        );
+    }
+    // An empty variable is unset, as elsewhere.
+    let (o, _d) = opts(None, &[("URL_SCHEME", "")]);
+    assert_eq!(load_bootstrap(&o).unwrap().server.url_scheme, "http");
+}
+
+#[test]
+fn invalid_url_scheme_from_env_fails_config_load() {
+    for scheme in ["ftp", "HTTPS", "https:", " https", "https ", "http\n"] {
+        let (o, _d) = opts(None, &[("URL_SCHEME", scheme)]);
+        let err = load_bootstrap(&o).unwrap_err();
+        assert!(
+            matches!(err, ConfigError::InvalidValue { .. }),
+            "{scheme:?}: {err}"
+        );
+        let msg = err.to_string();
+        assert!(msg.contains("server.url_scheme"), "{scheme:?}: {msg}");
+        assert!(msg.contains("URL_SCHEME"), "{scheme:?}: {msg}");
+        assert!(msg.contains("http, https"), "{scheme:?}: {msg}");
+    }
+}
+
+#[test]
+fn invalid_url_scheme_from_yaml_fails_config_load() {
+    for scheme in ["ftp", "HTTPS", "https:", " https", "https "] {
+        let yaml = format!("server:\n  url_scheme: \"{scheme}\"\n");
+        let (o, _d) = opts(Some(&yaml), &[]);
+        let err = load_bootstrap(&o).unwrap_err();
+        assert!(
+            matches!(err, ConfigError::Section { .. }),
+            "{scheme:?}: {err}"
+        );
+        let msg = err.to_string();
+        assert_eq!(
+            msg,
+            "invalid configuration for section `server`: `server.url_scheme` must be one of: http, https",
+            "{scheme:?}"
+        );
+    }
+}
+
+#[test]
 fn numeric_looking_secret_stays_a_string() {
     let (o, _d) = opts(None, &[("SECRET_KEY_BASE", "1e5")]);
     assert_eq!(

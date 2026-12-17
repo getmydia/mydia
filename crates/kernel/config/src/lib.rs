@@ -22,7 +22,7 @@ use mydia_db::{Db, DbConfig};
 pub use database::{DatabaseConfig, POSTGRES_POOL_SIZE, SQLITE_POOL_SIZE};
 pub use handle::ConfigHandle;
 pub use registry::{Resolved, SettingDef, SettingKind, SettingsRegistry, Source, parse_value};
-pub use sections::{Section, ServerConfig};
+pub use sections::{Section, ServerConfig, URL_SCHEMES, is_url_scheme};
 
 /// Errors from loading configuration. Messages name the key and where its
 /// value came from, and never echo values (they may be secrets).
@@ -231,13 +231,18 @@ impl Layers {
         if S::KEY != "database" {
             let (overlay, rows) = self.overlay_dict::<S>(&template, &base, &env);
             skipped = rows;
+            let overlay = match overlay {
+                Ok(overlay) => overlay,
+                Err(err) => return (Err(err), skipped),
+            };
             fig = fig.merge(Fixed::new("config_settings overlay", overlay));
         }
         let result = fig
             .merge(Fixed::new("environment", env))
             .focus(S::KEY)
             .extract::<S>()
-            .map_err(|e| section(describe(S::KEY, &e)));
+            .map_err(|e| section(describe(S::KEY, &e)))
+            .and_then(|value| S::validate(&value).map(|()| value).map_err(section));
         (result, skipped)
     }
 
@@ -261,6 +266,11 @@ impl Layers {
                     origin: format!("environment variable {var}"),
                     expected,
                 })?;
+            S::validate_field(rest, raw).map_err(|expected| ConfigError::InvalidValue {
+                key: (*key).to_owned(),
+                origin: format!("environment variable {var}"),
+                expected,
+            })?;
             insert_dotted(&mut dict, key, value);
         }
         Ok(dict)
@@ -270,15 +280,17 @@ impl Layers {
     /// skipped. Like Elixir's `RuntimeConfig.build_config_map/1`, a row that
     /// does not cast, or does not fit its field, is skipped instead of
     /// failing the section. Messages name the key and the expected type,
-    /// never the stored value (it may be a secret). When the other layers
-    /// already fail (a bad env value, say), no row is tried or reported: the
-    /// section fails on its own.
+    /// never the stored value (it may be a secret). A value that fails the
+    /// section's own field checks (an inclusion set, as some of Elixir's
+    /// schema validators reach the merge) is an error, not a skip. When the
+    /// other layers already fail (a bad env value, say), no row is tried or
+    /// reported: the section fails on its own.
     fn overlay_dict<S: Section>(
         &self,
         template: &Value,
         base: &Figment,
         env: &Dict,
-    ) -> (Dict, Vec<String>) {
+    ) -> (Result<Dict, ConfigError>, Vec<String>) {
         let prefix = format!("{}.", S::KEY);
         let with = |overlay: &Dict| {
             base.clone()
@@ -291,7 +303,7 @@ impl Layers {
         let mut dict = Dict::new();
         let mut skipped = Vec::new();
         if !with(&dict) {
-            return (dict, skipped);
+            return (Ok(dict), skipped);
         }
         for (key, raw) in &self.overlay {
             let Some(rest) = key.strip_prefix(&prefix) else {
@@ -304,6 +316,15 @@ impl Layers {
                     continue;
                 }
             };
+            if let Err(expected) = S::validate_field(rest, raw) {
+                return (
+                    Err(ConfigError::Section {
+                        section: S::KEY.to_owned(),
+                        message: format!("`{key}`: expected {expected}"),
+                    }),
+                    skipped,
+                );
+            }
             let mut candidate = dict.clone();
             insert_dotted(&mut candidate, key, value);
             if with(&candidate) {
@@ -315,7 +336,7 @@ impl Layers {
                 ));
             }
         }
-        (dict, skipped)
+        (Ok(dict), skipped)
     }
 }
 
@@ -496,7 +517,8 @@ mod overlay_tests {
             ServerConfig::default(),
         ));
         let env = l.env_dict::<ServerConfig>(&template).unwrap_or_default();
-        l.overlay_dict::<ServerConfig>(&template, &base, &env)
+        let (overlay, messages) = l.overlay_dict::<ServerConfig>(&template, &base, &env);
+        (overlay.unwrap_or_default(), messages)
     }
 
     #[test]

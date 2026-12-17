@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use mydia_config::{DatabaseConfig, LoadOptions, ServerConfig, load, load_bootstrap};
+use mydia_config::{ConfigError, DatabaseConfig, LoadOptions, ServerConfig, load, load_bootstrap};
 use mydia_db::harness::{TestDb, backends};
 use mydia_db::{Backend, Db};
 use sea_orm::{ConnectionTrait, Statement};
@@ -114,6 +114,32 @@ async fn unusable_overlay_rows_are_skipped_like_elixir() {
     insert(t.db(), "server.port", "99999").await;
     let cfg = load(&o, t.db()).await.unwrap();
     assert_eq!(cfg.section::<ServerConfig>().unwrap().port, 4000);
+}
+
+#[tokio::test]
+async fn valid_url_scheme_rows_apply_and_invalid_ones_fail_load() {
+    let t = TestDb::migrated(Backend::Sqlite).await;
+    insert(t.db(), "server.url_scheme", "https").await;
+    let (o, _d) = opts("", &[]);
+    let cfg = load(&o, t.db()).await.unwrap();
+    assert_eq!(cfg.section::<ServerConfig>().unwrap().url_scheme, "https");
+
+    // Elixir's `server.url_scheme` row casts to string and then fails the
+    // schema's inclusion check on reload, unlike an uncastable row.
+    for bad in ["ftp", "HTTPS", " https", "https "] {
+        let t = TestDb::migrated(Backend::Sqlite).await;
+        insert(t.db(), "server.url_scheme", bad).await;
+        let (o, _d) = opts("", &[]);
+        let cfg = load(&o, t.db()).await.unwrap();
+        let err = cfg.section::<ServerConfig>().unwrap_err();
+        let msg = err.to_string();
+        assert!(matches!(err, ConfigError::Section { .. }), "{bad:?}: {err}");
+        assert_eq!(
+            msg,
+            "invalid configuration for section `server`: `server.url_scheme`: expected one of: http, https",
+            "{bad:?}"
+        );
+    }
 }
 
 #[tokio::test]

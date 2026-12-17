@@ -137,6 +137,16 @@ fn parse_value_matches_elixir_casts() {
     let select = SettingKind::Select(&["x", "y"]);
     assert_eq!(parse_value(&select, "y"), Ok(json!("y")));
     assert!(parse_value(&select, "z").is_err());
+    // Selects compare exact strings: no trimming or case folding.
+    assert!(parse_value(&select, " y").is_err());
+    assert!(parse_value(&select, "Y").is_err());
+    let url_scheme = SettingKind::Select(mydia_config::URL_SCHEMES);
+    for ok in ["http", "https"] {
+        assert_eq!(parse_value(&url_scheme, ok), Ok(json!(ok)));
+    }
+    for bad in ["ftp", "HTTPS", " https", "https ", "https:"] {
+        assert!(parse_value(&url_scheme, bad).is_err(), "{bad:?}");
+    }
     assert_eq!(parse_value(&SettingKind::String, "hi"), Ok(json!("hi")));
 }
 

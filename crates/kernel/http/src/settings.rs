@@ -18,7 +18,7 @@ pub fn kernel_settings() -> Vec<SettingDef> {
             "server.url_scheme",
             "server",
             "URL Scheme",
-            SettingKind::String,
+            SettingKind::Select(mydia_config::URL_SCHEMES),
         )
         .env(&["URL_SCHEME"])
         .default("http"),
@@ -67,6 +67,23 @@ pub fn kernel_settings() -> Vec<SettingDef> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn url_scheme_is_an_http_https_select() {
+        let defs = kernel_settings();
+        let scheme = defs.iter().find(|d| d.key == "server.url_scheme").unwrap();
+        assert_eq!(scheme.category, "server");
+        assert_eq!(scheme.kind, SettingKind::Select(&["http", "https"]));
+        assert_eq!(scheme.env, &["URL_SCHEME"]);
+        assert_eq!(scheme.default, Some("http"));
+        assert_eq!(scheme.default_value(), Some(serde_json::json!("http")));
+        assert!(scheme.accepts(&serde_json::json!("http")));
+        assert!(scheme.accepts(&serde_json::json!("https")));
+        assert!(!scheme.accepts(&serde_json::json!("ftp")));
+        assert!(!scheme.accepts(&serde_json::json!("HTTPS")));
+        assert!(!scheme.accepts(&serde_json::json!(" https")));
+        assert!(!scheme.accepts(&serde_json::json!("https:")));
+    }
 
     #[test]
     fn logging_settings_match_elixir_schema_and_env() {

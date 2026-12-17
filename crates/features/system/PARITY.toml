@@ -175,9 +175,10 @@ id = "route:GET /metrics"
 status = "ported"
 evidence = [
     "mydia-system::browser::metrics_disabled_returns_404",
+    "mydia-system::browser::metrics_enabled_matches_elixir_exact_env_strings",
     "mydia-system::browser::metrics_enabled_exports_prometheus_text_on_both_backends",
 ]
-notes = "SIMPLIFIED: serves mydia_uptime_seconds, mydia_build_info, mydia_vm_memory_bytes (VmRSS as kind=total), and mydia_oban_jobs (zero-filled across all 16 queues and 4 pending states) in Prometheus 0.0.4 text format when MYDIA_METRICS_ENABLED is truthy (and not MYDIA_CLI_MODE=true), returning 404 otherwise; HTTP, library, downloads, streaming, and indexer metrics require a shared kernel metrics registry or cross-slice hooks."
+notes = "SIMPLIFIED: serves mydia_uptime_seconds, mydia_build_info, mydia_vm_memory_bytes (VmRSS as kind=total), and mydia_oban_jobs (zero-filled across all 16 queues and 4 pending states) in Prometheus 0.0.4 text format when MYDIA_METRICS_ENABLED is exactly `true`, `1`, `yes` or `on` (untrimmed, case-sensitive, as runtime.exs) and MYDIA_CLI_MODE is not exactly `true`, returning 404 otherwise; HTTP, library, downloads, streaming, and indexer metrics require a shared kernel metrics registry or cross-slice hooks."
 
 [[entry]]
 id = "table:error_tracker_errors"

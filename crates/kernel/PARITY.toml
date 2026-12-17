@@ -172,9 +172,15 @@ id = "config:server.url_scheme"
 status = "verified"
 evidence = [
     "mydia-config::bootstrap::defaults_match_elixir",
+    "mydia-config::bootstrap::valid_url_schemes_load_from_env_and_yaml",
+    "mydia-config::bootstrap::invalid_url_scheme_from_env_fails_config_load",
+    "mydia-config::bootstrap::invalid_url_scheme_from_yaml_fails_config_load",
+    "mydia-config::overlay::valid_url_scheme_rows_apply_and_invalid_ones_fail_load",
+    "mydia-config::registry::parse_value_matches_elixir_casts",
+    "mydia-http::settings::tests::url_scheme_is_an_http_https_select",
     "mydia-accounts::api::me::tests::origin_omits_default_ports",
 ]
-notes = "Also sets Secure on the session cookie when https."
+notes = "Validated as `http` or `https` (exact, untrimmed, case-sensitive) like Elixir's `validate_inclusion(:url_scheme, [\"http\", \"https\"])`: an invalid environment variable or YAML file fails config load, and a `config_settings` row that casts to a string but is outside the set fails reload. The settings registry exposes it as a select with those two options. Also sets Secure on the session cookie when `https`."
 
 [[entry]]
 id = "route:FORWARD /api/graphiql"
