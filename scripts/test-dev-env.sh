@@ -203,6 +203,36 @@ test_seed_skips_while_main_builds() {
   true
 }
 
+# Outside CI the shell wraps rustc with kache and puts its shims first on PATH;
+# in CI the shell leaves kache to kache-action.
+test_kache_setup() {
+  make_repo "$T/main"
+  local out wrapper path first
+  out="$(shell_vars "$T/main" RUSTC_WRAPPER PATH)"
+  wrapper="$(var RUSTC_WRAPPER <<<"$out")"
+  path="$(var PATH <<<"$out")"
+  first="${path%%:*}"
+  if [ -n "${CI-}" ]; then
+    assert_eq "$wrapper" "" "RUSTC_WRAPPER in CI"
+    case ":$path:" in
+      */kache-*-shims/bin:*) fail "kache shims on PATH in CI: $path" ;;
+    esac
+  else
+    assert_contains "$wrapper" "-kache-" "RUSTC_WRAPPER is kache"
+    case "$wrapper" in
+      */bin/kache) ;;
+      *) fail "RUSTC_WRAPPER is not .../bin/kache: $wrapper" ;;
+    esac
+    [ -x "$wrapper" ] || fail "RUSTC_WRAPPER is not executable: $wrapper"
+    [ -x "$wrapper-engine" ] || fail "kache-engine missing beside kache: $wrapper"
+    assert_contains "$first" "-kache-" "PATH starts with kache shims"
+    assert_contains "$first" "-shims/bin" "PATH starts with kache shims"
+    [ -x "$first/cargo" ] || fail "no cargo shim in $first"
+    [ -x "$first/rustdoc" ] || fail "no rustdoc shim in $first"
+    [ -x "$first/cc" ] || fail "no cc shim in $first"
+  fi
+}
+
 # ── scripts/agent-env ─────────────────────────────────────────────────────────
 
 # Sources $1 (a CLAUDE_ENV_FILE) the way Claude Code does before a command, in

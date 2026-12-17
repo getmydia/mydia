@@ -32,8 +32,9 @@ let
   port = lib.toInt config.env.PORT;
   pgPort = lib.toInt config.env.MYDIA_PG_PORT;
 
-  # GitHub Actions sets CI. There target/ is restored by rust-cache, and there
-  # is no main checkout to seed it from.
+  # GitHub Actions sets CI. There the kache-action step installs kache and sets
+  # RUSTC_WRAPPER, so this shell leaves kache out (it would shadow the action's
+  # kache and its store); there is also no main checkout to seed target/ from.
   isCI = builtins.getEnv "CI" != "";
 
   rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
@@ -61,6 +62,10 @@ in
     pkgs.iproute2
     pkgs.util-linux
     pkgs.jq
+  ] ++ lib.optionals (!isCI) [
+    # kache: shared compiler cache in ~/.cache/kache (RUSTC_WRAPPER below).
+    pkgs.kache
+    pkgs.kache.shims
   ];
 
   env = {
@@ -82,6 +87,11 @@ in
     MYDIA_NIX_PLAYWRIGHT_VERSION = pkgs.playwright-driver.version;
 
     "CARGO_TARGET_${targetEnv}_RUSTFLAGS" = "-C link-arg=-fuse-ld=mold";
+  } // lib.optionalAttrs (!isCI) {
+    # Every worktree of this project shares one kache store (in ~/.cache/kache),
+    # so a build in one warms the others; kache's own Cargo shim also seeds a
+    # new target/ from units other checkouts built. See AGENTS.md "Dev environment".
+    RUSTC_WRAPPER = "${pkgs.kache}/bin/kache";
   };
 
   # Disposable test and dev data: no fsync, which costs seconds per initdb and
@@ -170,6 +180,9 @@ in
   };
 
   enterShell = ''
+    # kache's shims (cargo, cc, rustdoc) go through the cache; they must come
+    # before the real toolchain on PATH. `KACHE_DISABLED=1` bypasses kache.
+    ${lib.optionalString (!isCI) "export PATH=\"${pkgs.kache.shims}/bin:$PATH\""}
     # @playwright/test must match nixpkgs' browsers exactly.
     __locked="$(grep -oE "'@playwright/test@[^']+'" "$DEVENV_ROOT/web/pnpm-lock.yaml" 2>/dev/null | head -n1 | sed -E "s/.*@([^']+)'/\1/")"
     if [ -n "$__locked" ] && [ "$__locked" != "$MYDIA_NIX_PLAYWRIGHT_VERSION" ]; then

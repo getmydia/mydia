@@ -29,6 +29,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
+      # Compiler cache (the devenv shell leaves kache to it in CI): restores and
+      # saves the kache store through the GitHub Actions cache.
+      - uses: kunobi-ninja/kache-action@v1
+        with:
+          version: 2.5.1
+          cache-executables: true
+          cache-c-cpp: true
+          pr-comment: false
       - name: Start Postgres
         run: |
           devenv up -d postgres
@@ -66,6 +74,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
+      - uses: kunobi-ninja/kache-action@v1
+        with:
+          version: 2.5.1
+          cache-executables: true
+          cache-c-cpp: true
+          pr-comment: false
       - name: pnpm store path
         id: pnpm
         run: echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
@@ -102,6 +116,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
+      - uses: kunobi-ninja/kache-action@v1
+        with:
+          version: 2.5.1
+          cache-executables: true
+          cache-c-cpp: true
+          pr-comment: false
       - uses: actions/download-artifact@v4
         with:
           name: web-dist
@@ -118,6 +138,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
+      - uses: kunobi-ninja/kache-action@v1
+        with:
+          version: 2.5.1
+          cache-executables: true
+          cache-c-cpp: true
+          pr-comment: false
       - uses: actions/download-artifact@v4
         with:
           name: junit
@@ -140,6 +166,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/nix-shell
+      - uses: kunobi-ninja/kache-action@v1
+        with:
+          version: 2.5.1
+          cache-executables: true
+          cache-c-cpp: true
+          pr-comment: false
       - name: Check out mydia at tracked_mydia_commit
         run: |
           commit=$(sed -n 's/^tracked_mydia_commit = "\(.*\)"$/\1/p' parity/slices.toml)

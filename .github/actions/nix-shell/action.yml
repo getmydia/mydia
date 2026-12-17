@@ -1,7 +1,6 @@
 name: devenv shell
 description: >-
-  Installs Nix and devenv, restores the Nix store and cargo caches, and exposes
-  the devenv shell's toolchain to later `uses:` steps. Jobs run their commands
+  Installs Nix and devenv and restores the Nix store. Jobs run their commands
   in the shell through `defaults.run.shell: devenv shell -- bash -eo pipefail {0}`.
 runs:
   using: composite
@@ -17,11 +16,3 @@ runs:
     - name: Install devenv
       shell: bash
       run: nix profile install "github:NixOS/nixpkgs/$(jq -r .nodes.nixpkgs.locked.rev devenv.lock)#devenv"
-    # rust-cache runs outside the dev shell and keys on `rustc -vV`. devenv
-    # prints its own progress on stdout, so the path goes through a file.
-    - name: Expose the dev shell's toolchain to actions
-      shell: bash
-      run: |
-        devenv shell -- bash -c 'dirname "$(command -v rustc)" >"$RUNNER_TEMP/rust-bin"'
-        cat "$RUNNER_TEMP/rust-bin" >>"$GITHUB_PATH"
-    - uses: Swatinem/rust-cache@v2
