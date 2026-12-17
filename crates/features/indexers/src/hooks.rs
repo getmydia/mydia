@@ -10,6 +10,8 @@
 //! Search workers resolve the hooks from `Services`; a missing grab hook is a
 //! wiring error.
 
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use uuid::Uuid;
 
@@ -42,4 +44,16 @@ pub trait DownloadGrab: Send + Sync {
 #[async_trait]
 pub trait UpgradeFinalize: Send + Sync {
     async fn finalize(&self, media_file_id: Uuid) -> Result<(), String>;
+}
+
+/// Grabs per tracker over the last 24 hours, keyed by
+/// [`crate::configs::tracker_key`] (`Mydia.Indexers.TrackerLimits.grab_counts/0`).
+///
+/// `downloads` owns the `downloads` rows those counts come from, so it must
+/// register an implementation in `Services`; `search_all` uses it to drop a
+/// capped tracker's results when `skip_capped_trackers` is set. A missing
+/// implementation skips capped-tracker filtering with a debug log.
+#[async_trait]
+pub trait TrackerGrabCounts: Send + Sync {
+    async fn grab_counts(&self) -> Result<HashMap<String, i64>, String>;
 }

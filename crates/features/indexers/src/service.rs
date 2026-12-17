@@ -1,6 +1,7 @@
 //! The `IndexersService`: CRUD, health checks, fan-out search, Cardigann
 //! definitions/sync and search stats.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,9 +11,12 @@ use mydia_core::clock::Clock;
 use mydia_db::Db;
 use mydia_events::EventBus;
 use mydia_http::AppState;
+use mydia_http::services::Services;
 use mydia_net::{Client, Egress};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use utoipa::ToSchema;
 
 use crate::adapters::{self, AdapterConfig, SearchOptions};
@@ -23,7 +27,11 @@ use crate::definitions::{
 };
 use crate::error::{IndexerError, RateLimitSource};
 use crate::health::{HealthResult, RateLimitStats, RuntimeState, health_details};
-use crate::model::{IndexerSearchError, PausedIndexer, ProwlarrIndexer, SearchResult};
+use crate::hooks::TrackerGrabCounts;
+use crate::model::{
+    IndexerSearchError, PausedIndexer, PausedIndexerOutcome, PausedIndexerRetest, ProwlarrIndexer,
+    SearchResult,
+};
 use crate::ranking;
 use crate::sightings::TrackerRow;
 use crate::stats::{self, SearchEventInput, SearchStatsSummary};
@@ -105,6 +113,21 @@ impl Target {
             Self::Cardigann(d) => d.id.0.to_string(),
         }
     }
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Config(c) => &c.name,
+            Self::Cardigann(d) => &d.name,
+        }
+    }
+}
+
+/// One search target's settled outcome in the fan-out.
+struct TargetOutcome {
+    name: String,
+    results: Vec<SearchResult>,
+    error: Option<IndexerError>,
+    timed_out: bool,
 }
 
 /// Cheap-to-clone service over the shared state.
@@ -115,6 +138,7 @@ pub struct IndexersService {
     clock: Arc<dyn Clock>,
     events: EventBus,
     runtime: RuntimeState,
+    services: Option<Services>,
 }
 
 impl IndexersService {
@@ -126,12 +150,21 @@ impl IndexersService {
             clock,
             events,
             runtime,
+            services: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_services(mut self, services: Services) -> Self {
+        self.services = Some(services);
+        self
     }
 
     pub fn from_state(state: &AppState) -> Self {
         if let Some(service) = state.services.get::<IndexersService>() {
-            return (*service).clone();
+            let mut service = (*service).clone();
+            service.services = Some(state.services.clone());
+            return service;
         }
         Self::new(
             state.db.clone(),
@@ -139,6 +172,7 @@ impl IndexersService {
             state.clock.clone(),
             state.events.clone(),
         )
+        .with_services(state.services.clone())
     }
 
     pub fn db(&self) -> &Db {
@@ -418,7 +452,7 @@ impl IndexersService {
     pub async fn search_stats_summary(
         &self,
         window: &str,
-    ) -> Result<std::collections::HashMap<String, Vec<SearchStatsSummary>>, IndexerError> {
+    ) -> Result<HashMap<String, Vec<SearchStatsSummary>>, IndexerError> {
         stats::summary(&self.db, window, "search", self.now()).await
     }
 
@@ -519,7 +553,7 @@ impl IndexersService {
             }
         }
         if let Some(ids) = indexer_ids {
-            let set: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
+            let set: HashSet<&str> = ids.iter().map(String::as_str).collect();
             targets.retain(|target| {
                 let id = target.id_string();
                 set.contains(id.as_str())
@@ -528,7 +562,8 @@ impl IndexersService {
         Ok(targets)
     }
 
-    /// `Indexers.search_all/2`.
+    /// `Indexers.search_all/2`: bounded concurrent fan-out with a per-indexer
+    /// deadline, then sightings, optional capped-tracker dropping and ranking.
     pub async fn search_all(
         &self,
         query: &str,
@@ -543,33 +578,71 @@ impl IndexersService {
             });
         }
         let total = targets.len();
-        let rules = self
-            .configs()
-            .list_tracker_rules()
-            .await
-            .unwrap_or_default();
+        let rules = Arc::new(
+            self.configs()
+                .list_tracker_rules()
+                .await
+                .unwrap_or_default(),
+        );
+        let concurrency = opts.max_concurrency.max(1);
+        let semaphore = Arc::new(Semaphore::new(concurrency));
+        let mut join_set = JoinSet::new();
+        for (index, target) in targets.into_iter().enumerate() {
+            let service = self.clone();
+            let rules = Arc::clone(&rules);
+            let query = query.to_owned();
+            let opts = opts.clone();
+            let semaphore = Arc::clone(&semaphore);
+            join_set.spawn(async move {
+                let permit = semaphore.acquire_owned().await;
+                let outcome = match permit {
+                    Ok(_permit) => service.run_target(&target, &query, &opts, &rules).await,
+                    Err(_) => TargetOutcome {
+                        name: target.name().to_owned(),
+                        results: Vec::new(),
+                        error: Some(IndexerError::Internal("Search cancelled".to_owned())),
+                        timed_out: false,
+                    },
+                };
+                (index, outcome)
+            });
+        }
+        let mut outcomes: Vec<Option<TargetOutcome>> = (0..total).map(|_| None).collect();
+        let mut crashed = Vec::new();
+        while let Some(joined) = join_set.join_next().await {
+            match joined {
+                Ok((index, outcome)) => outcomes[index] = Some(outcome),
+                Err(error) => crashed.push(error),
+            }
+        }
         let mut all_results = Vec::new();
         let mut errors = Vec::new();
-        for target in targets {
-            let (name, results, error) = match &target {
-                Target::Config(record) => self.search_config(record, query, opts, &rules).await,
-                Target::Cardigann(definition) => {
-                    self.search_cardigann(definition, query, opts, &rules).await
-                }
-            };
-            if let Some(error) = error {
+        for outcome in outcomes.into_iter().flatten() {
+            if let Some(error) = outcome.error {
                 errors.push(IndexerSearchError {
-                    indexer: name,
+                    indexer: outcome.name,
                     error: error.message(),
-                    error_type: error.kind_name().to_owned(),
+                    error_type: if outcome.timed_out {
+                        "deadline".to_owned()
+                    } else {
+                        error.kind_name().to_owned()
+                    },
                 });
             } else {
-                all_results.extend(results);
+                all_results.extend(outcome.results);
             }
+        }
+        for error in crashed {
+            errors.push(IndexerSearchError {
+                indexer: "unknown".to_owned(),
+                error: format!("Task crashed: {error}"),
+                error_type: "crashed".to_owned(),
+            });
         }
         let _ =
             crate::sightings::record_sightings(&self.db, &self.configs(), &all_results, self.now())
                 .await;
+        let all_results = self.drop_capped_trackers(all_results, &rules, opts).await;
         let results = ranking::rank_and_dedupe(
             all_results,
             query,
@@ -582,6 +655,117 @@ impl IndexersService {
             indexer_errors: errors,
             indexers_searched: total,
         })
+    }
+
+    /// Runs one target under the per-indexer deadline (`Task.async_stream`
+    /// `timeout: search_deadline_ms(opts)`, `on_timeout: :kill_task`).
+    async fn run_target(
+        &self,
+        target: &Target,
+        query: &str,
+        opts: &SearchAllOptions,
+        rules: &[TrackerRuleRecord],
+    ) -> TargetOutcome {
+        let name = target.name().to_owned();
+        let start = Instant::now();
+        let timeout = Duration::from_millis(opts.deadline_ms.max(1));
+        let run = async {
+            match target {
+                Target::Config(record) => self.search_config(record, query, opts, rules).await,
+                Target::Cardigann(definition) => {
+                    self.search_cardigann(definition, query, opts, rules).await
+                }
+            }
+        };
+        if let Ok((name, results, error)) = tokio::time::timeout(timeout, run).await {
+            TargetOutcome {
+                name,
+                results,
+                error,
+                timed_out: false,
+            }
+        } else {
+            self.record_timeout_event(target, start.elapsed()).await;
+            TargetOutcome {
+                name,
+                results: Vec::new(),
+                error: Some(IndexerError::Timeout("Timed out".to_owned())),
+                timed_out: true,
+            }
+        }
+    }
+
+    /// `TrackerLimits.drop_capped/2`: with `skip_capped_trackers` (background
+    /// searches), drop results from trackers at their daily `grab_limit`.
+    async fn drop_capped_trackers(
+        &self,
+        results: Vec<SearchResult>,
+        rules: &[TrackerRuleRecord],
+        opts: &SearchAllOptions,
+    ) -> Vec<SearchResult> {
+        if !opts.skip_capped_trackers {
+            return results;
+        }
+        let limits: HashMap<String, i64> = rules
+            .iter()
+            .filter_map(|rule| {
+                rule.grab_limit
+                    .map(|limit| (rule.tracker_key.clone(), i64::from(limit)))
+            })
+            .collect();
+        if limits.is_empty() {
+            return results;
+        }
+        let Some(hook) = self
+            .services
+            .as_ref()
+            .and_then(|services| services.get::<dyn TrackerGrabCounts>())
+        else {
+            // SIMPLIFIED(config:tracker_rules.grab_limit): Elixir counts grabs
+            // from downloads rows, which this slice cannot read directly; no
+            // slice registers TrackerGrabCounts yet, so capped tracker results
+            // are kept until downloads provides an implementation.
+            tracing::debug!(
+                "TrackerGrabCounts hook is not registered; capped tracker filtering skipped"
+            );
+            return results;
+        };
+        let counts = match hook.grab_counts().await {
+            Ok(counts) => counts,
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    "TrackerGrabCounts lookup failed; capped tracker filtering skipped"
+                );
+                return results;
+            }
+        };
+        let caps: HashMap<String, (i64, i64)> = limits
+            .into_iter()
+            .filter_map(|(key, limit)| {
+                let count = counts.get(&key).copied().unwrap_or(0);
+                (count >= limit).then_some((key, (count, limit)))
+            })
+            .collect();
+        if caps.is_empty() {
+            return results;
+        }
+        let mut kept = Vec::with_capacity(results.len());
+        let mut logged: HashSet<String> = HashSet::new();
+        for result in results {
+            let key = crate::configs::tracker_key(&result.indexer);
+            if let Some((count, limit)) = caps.get(&key) {
+                if logged.insert(key.clone()) {
+                    tracing::info!(
+                        tracker = %key,
+                        "Skipping tracker results: daily grab limit reached ({count}/{limit})"
+                    );
+                }
+                continue;
+            }
+            kept.push(result);
+        }
+        kept
     }
 
     async fn search_config(
@@ -631,20 +815,7 @@ impl IndexersService {
             match self.runtime.gate(&id, &name, record.rate_limit) {
                 Ok(()) => {
                     let result = match query_guard().await {
-                        Ok(()) => {
-                            let timeout = Duration::from_millis(opts.deadline_ms.max(1));
-                            match tokio::time::timeout(
-                                timeout,
-                                adapters::search(&net, &resolved, query, &search_opts),
-                            )
-                            .await
-                            {
-                                Ok(result) => result,
-                                Err(_) => Err(IndexerError::Timeout(
-                                    "Search deadline exceeded".to_owned(),
-                                )),
-                            }
-                        }
+                        Ok(()) => adapters::search(&net, &resolved, query, &search_opts).await,
                         Err(error) => Err(error),
                     };
                     self.runtime.record_outcome(&id, &name, result)
@@ -710,20 +881,16 @@ impl IndexersService {
                 let result = match self.guard_tracker_query(&name, rules) {
                     Ok(()) => {
                         let net = self.net();
-                        let timeout = Duration::from_millis(opts.deadline_ms.max(1));
-                        match tokio::time::timeout(
-                            timeout,
-                            adapters::cardigann::search_defined(
-                                &net,
-                                &parsed,
-                                &adapter_config,
-                                query,
-                                &search_opts,
-                            ),
+                        match adapters::cardigann::search_defined(
+                            &net,
+                            &parsed,
+                            &adapter_config,
+                            query,
+                            &search_opts,
                         )
                         .await
                         {
-                            Ok(Ok(outcome)) => {
+                            Ok(outcome) => {
                                 if let Some(link) = outcome.promoted_link {
                                     let _ = self
                                         .definitions()
@@ -732,10 +899,7 @@ impl IndexersService {
                                 }
                                 Ok(outcome.results)
                             }
-                            Ok(Err(error)) => Err(error),
-                            Err(_) => {
-                                Err(IndexerError::Timeout("Search deadline exceeded".to_owned()))
-                            }
+                            Err(error) => Err(error),
                         }
                     }
                     Err(error) => Err(error),
@@ -841,6 +1005,37 @@ impl IndexersService {
         }
     }
 
+    /// Telemetry for a target killed at the deadline (`outcome: :deadline`,
+    /// no `http_requests`, like Elixir's `Task.async_stream` exit branch).
+    async fn record_timeout_event(&self, target: &Target, elapsed: Duration) {
+        let duration_ms = elapsed.as_millis() as i64;
+        let id;
+        let (indexer_id, indexer_name, indexer_type, engine): (&str, &str, &str, Option<&str>) =
+            match target {
+                Target::Config(record) => (&record.id, &record.name, &record.kind, None),
+                Target::Cardigann(definition) => {
+                    id = definition.id.0.to_string();
+                    (&id, &definition.name, "cardigann", Some("builtin"))
+                }
+            };
+        let event = SearchEventInput {
+            indexer_id,
+            indexer_name,
+            indexer_type,
+            engine,
+            kind: "search",
+            outcome: "deadline",
+            error_message: Some("Timed out"),
+            duration_ms,
+            network_ms: None,
+            http_requests: None,
+            result_count: 0,
+        };
+        if let Err(error) = stats::record_event(&self.db, event, self.now()).await {
+            tracing::debug!(%error, "Failed to record indexer deadline event");
+        }
+    }
+
     // ---- Search filters helpers ----
 
     /// `Indexers.paused_indexer_list/1`.
@@ -857,6 +1052,46 @@ impl IndexersService {
         adapters::list_paused_indexers(&self.net(), &config)
             .await
             .unwrap_or_default()
+    }
+
+    /// `Indexers.retest_paused_prowlarr_indexers/1`: ask Prowlarr to test each
+    /// paused indexer in this config's scope, one at a time, then re-read what
+    /// is still paused. Only user actions call this; Prowlarr owns the backoff.
+    pub async fn retest_paused_prowlarr_indexers(
+        &self,
+        id: &str,
+    ) -> Result<PausedIndexerRetest, IndexerError> {
+        let record = self.get_indexer(id).await?;
+        if record.kind != "prowlarr" {
+            return Ok(PausedIndexerRetest {
+                outcomes: Vec::new(),
+                paused: Vec::new(),
+            });
+        }
+        let config = AdapterConfig::from_record(&record)?;
+        let net = self.net();
+        let paused = adapters::list_paused_indexers(&net, &config).await?;
+        let mut outcomes = Vec::with_capacity(paused.len());
+        for indexer in &paused {
+            let outcome = match adapters::retest_prowlarr_indexer(&net, &config, indexer.id).await {
+                Ok(()) => PausedIndexerOutcome::ok(indexer.clone()),
+                Err(error) => PausedIndexerOutcome::error(indexer.clone(), error.to_string()),
+            };
+            outcomes.push(outcome);
+        }
+        // Not `paused_indexer_list`: its `[]` on error would look like every
+        // indexer recovered when Prowlarr could not be read.
+        let still_paused = adapters::list_paused_indexers(&net, &config)
+            .await
+            .map_err(|error| {
+                IndexerError::ConnectionFailed(format!(
+                    "tests ran, but re-reading Prowlarr's status failed: {error}"
+                ))
+            })?;
+        Ok(PausedIndexerRetest {
+            outcomes,
+            paused: still_paused,
+        })
     }
 }
 

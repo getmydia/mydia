@@ -789,6 +789,129 @@ async fn indexers_api_search_tracker_rules_stats_and_definitions() {
 }
 
 #[tokio::test]
+async fn indexers_api_retest_paused_prowlarr_route() {
+    for backend in backends() {
+        let till = (Utc::now() + chrono::Duration::hours(2))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let fake = FakeServer::start(move |req| match req.path.as_str() {
+            "/api/v1/indexerstatus" => (
+                200,
+                vec![("content-type".to_owned(), "application/json".to_owned())],
+                json!([{"indexerId": 1, "disabledTill": till}])
+                    .to_string()
+                    .into_bytes(),
+            ),
+            "/api/v1/indexer" => (
+                200,
+                vec![("content-type".to_owned(), "application/json".to_owned())],
+                json!([{"id": 1, "name": "Amber Tracker", "enable": true}])
+                    .to_string()
+                    .into_bytes(),
+            ),
+            "/api/v1/indexer/1" => (
+                200,
+                vec![("content-type".to_owned(), "application/json".to_owned())],
+                json!({"id": 1}).to_string().into_bytes(),
+            ),
+            "/api/v1/indexer/test" => (200, vec![], Vec::new()),
+            _ => (404, vec![], b"not found".to_vec()),
+        })
+        .await;
+        let app = App::new(backend, &[]).await;
+        let admin = app.session("admin", Role::Admin).await;
+        let user = app.session("user", Role::User).await;
+
+        let res = app
+            .call(
+                "POST",
+                "/api/v1/indexers",
+                Some(json!({
+                    "name": "Paused Prowlarr",
+                    "type": "prowlarr",
+                    "base_url": fake.base,
+                    "api_key": "key",
+                })),
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::CREATED, "{}", res.body);
+        let id = res.body["id"].as_str().unwrap().to_owned();
+
+        // Admin only.
+        let res = app
+            .call(
+                "POST",
+                &format!("/api/v1/indexers/{id}/retest-paused"),
+                None,
+                &user,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::FORBIDDEN);
+
+        let res = app
+            .call(
+                "POST",
+                &format!("/api/v1/indexers/{id}/retest-paused"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["outcomes"][0]["indexer"]["id"], 1);
+        assert_eq!(res.body["outcomes"][0]["status"], "ok");
+        assert!(res.body["outcomes"][0].get("error").is_none());
+        assert_eq!(res.body["paused"][0]["id"], 1);
+        let posts = fake
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.method == "POST" && r.path == "/api/v1/indexer/test")
+            .count();
+        assert_eq!(posts, 1);
+
+        // A non-Prowlarr config answers empty.
+        let res = app
+            .call(
+                "POST",
+                "/api/v1/indexers",
+                Some(json!({
+                    "name": "Not Prowlarr",
+                    "type": "newznab",
+                    "base_url": fake.base,
+                    "api_key": "key",
+                })),
+                &admin,
+            )
+            .await;
+        let other_id = res.body["id"].as_str().unwrap().to_owned();
+        let res = app
+            .call(
+                "POST",
+                &format!("/api/v1/indexers/{other_id}/retest-paused"),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+        assert_eq!(res.body["outcomes"], json!([]));
+        assert_eq!(res.body["paused"], json!([]));
+
+        // Missing ids use Elixir's not-found shape.
+        let res = app
+            .call(
+                "POST",
+                &format!("/api/v1/indexers/{}/retest-paused", Uuid::new_v4()),
+                None,
+                &admin,
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND);
+        assert_eq!(res.body["error"], "Indexer not found");
+    }
+}
+
+#[tokio::test]
 async fn indexers_api_admin_page_support_routes() {
     for backend in backends() {
         let flare = FakeServer::start(|req| match req.path.as_str() {

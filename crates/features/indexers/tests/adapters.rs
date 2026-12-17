@@ -339,6 +339,70 @@ async fn prowlarr_connection_search_privacy_and_paused() {
     assert_eq!(paused[0].id, 1);
 }
 
+#[tokio::test]
+async fn prowlarr_retest_indexer_posts_resource_and_surfaces_errors() {
+    let resource = json!({
+        "id": 7,
+        "name": "Amber Tracker",
+        "fields": [{"name": "baseUrl", "value": "https://tracker.invalid"}]
+    });
+    let server_resource = resource.clone();
+    let server = FakeServer::start(FakeServer::handler(move |req| {
+        match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/api/v1/indexer/7") => FakeServer::json(200, &server_resource),
+            ("POST", "/api/v1/indexer/test") => FakeServer::text(200, ""),
+            _ => FakeServer::text(404, "not found"),
+        }
+    }))
+    .await;
+    let config = adapter("prowlarr", &server.base);
+    let net = Client::direct();
+
+    prowlarr::retest_indexer(&net, &config, 7).await.unwrap();
+    let post = server
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|req| req.method == "POST")
+        .cloned()
+        .unwrap();
+    assert_eq!(post.path, "/api/v1/indexer/test");
+    assert_eq!(post.query_value("forceTest"), Some("true"));
+    assert_eq!(
+        post.headers.get("x-api-key").map(String::as_str),
+        Some("test-key")
+    );
+    let body: serde_json::Value = serde_json::from_str(&post.body).unwrap();
+    assert_eq!(body, resource);
+
+    // A failed test answers 400 with Prowlarr's validation failures.
+    let failed = FakeServer::start(FakeServer::handler(|req| match req.path.as_str() {
+        "/api/v1/indexer/7" => FakeServer::json(200, &json!({"id": 7})),
+        "/api/v1/indexer/test" => FakeServer::json(
+            400,
+            &json!([
+                {"propertyName": "", "errorMessage": "Unable to connect to indexer"},
+                {"propertyName": "", "errorMessage": "second failure"}
+            ]),
+        ),
+        _ => FakeServer::text(404, "not found"),
+    }))
+    .await;
+    let error = prowlarr::retest_indexer(&Client::direct(), &adapter("prowlarr", &failed.base), 7)
+        .await
+        .unwrap_err();
+    assert_eq!(error.to_string(), "Unable to connect to indexer");
+
+    // Prowlarr no longer knows the indexer.
+    let missing = FakeServer::start(FakeServer::handler(|_| FakeServer::text(404, ""))).await;
+    let error = prowlarr::retest_indexer(&Client::direct(), &adapter("prowlarr", &missing.base), 7)
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind_name(), "not_found");
+    assert_eq!(error.to_string(), "Indexer not found in Prowlarr");
+}
+
 fn cardigann_yaml(base: &str) -> String {
     format!(
         r#"---

@@ -55,7 +55,7 @@ pub mod sightings;
 pub mod stats;
 
 pub use error::IndexerError;
-pub use hooks::{DownloadGrab, GrabTarget, ReleaseBlacklist, UpgradeFinalize};
+pub use hooks::{DownloadGrab, GrabTarget, ReleaseBlacklist, TrackerGrabCounts, UpgradeFinalize};
 pub use model::{SearchResult, TrackerTerms};
 pub use service::{
     IndexerConfigInput, IndexerConfigView, IndexersService, SearchAllOptions, SearchAllResult,

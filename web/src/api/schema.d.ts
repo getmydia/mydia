@@ -2387,6 +2387,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indexers/{id}/retest-paused": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks Prowlarr to retest each paused indexer in a Prowlarr config's scope,
+         *     then re-reads what is still paused (`Indexers.retest_paused_prowlarr_indexers/1`).
+         */
+        post: operations["indexers_retest_paused_indexers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers/{id}/test": {
         parameters: {
             query?: never;
@@ -7445,6 +7465,32 @@ export interface components {
         IndexerMessageResponse: {
             message: string;
         };
+        /** @description A Prowlarr indexer paused after failures (`Structs.PausedIndexer`). */
+        IndexerPausedIndexer: {
+            /** Format: date-time */
+            disabled_till: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /**
+         * @description One paused indexer's retest outcome
+         *     (`Indexers.retest_paused_prowlarr_indexers/1` `outcomes` entry).
+         */
+        IndexerPausedIndexerOutcome: {
+            error?: string | null;
+            indexer: components["schemas"]["IndexerPausedIndexer"];
+            /** @description `ok` or `error`. */
+            status: string;
+        };
+        /**
+         * @description Result of `Indexers.retest_paused_prowlarr_indexers/1`: each paused
+         *     indexer's test outcome and what Prowlarr still reports as paused.
+         */
+        IndexerPausedIndexerRetest: {
+            outcomes: components["schemas"]["IndexerPausedIndexerOutcome"][];
+            paused: components["schemas"]["IndexerPausedIndexer"][];
+        };
         /** @description A Prowlarr indexer listing entry (`Adapter.Prowlarr.list_indexers/1`). */
         IndexerProwlarrIndexer: {
             enabled: boolean;
@@ -9807,22 +9853,8 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
-        /** @description Extra release metadata (`Mydia.Indexers.Structs.SearchResultMetadata`). */
+        /** @description Extra release metadata. */
         SearchResultMetadata: {
-            /**
-             * Format: int64
-             * @description Number of episodes the season pack targets.
-             */
-            episode_count?: number | null;
-            /** @description Episodes a season pack was grabbed for. */
-            episode_ids?: string[] | null;
-            /**
-             * Format: int32
-             * @description Season number for season packs.
-             */
-            season_number?: number | null;
-            /** @description Whether this result is a season pack (default false). */
-            season_pack?: boolean | null;
             source_download_url?: string | null;
         };
         /** @description One tracker's copy of a merged release (`SearchResult.Source`). */
@@ -16557,6 +16589,61 @@ export interface operations {
             };
             /** @description Indexer not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+        };
+    };
+    indexers_retest_paused_indexers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer config id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retest outcomes and still-paused indexers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerPausedIndexerRetest"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Indexer not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerErrorBody"];
+                };
+            };
+            /** @description Prowlarr status request failed */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

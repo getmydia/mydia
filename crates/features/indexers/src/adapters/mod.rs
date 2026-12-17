@@ -251,3 +251,12 @@ pub async fn list_paused_indexers(
 ) -> Result<Vec<PausedIndexer>, IndexerError> {
     prowlarr::list_paused_indexers(net, config).await
 }
+
+/// Ask Prowlarr to test one of its indexers (`Adapter.Prowlarr.retest_indexer/2`).
+pub async fn retest_prowlarr_indexer(
+    net: &mydia_net::Client,
+    config: &AdapterConfig,
+    prowlarr_id: i64,
+) -> Result<(), IndexerError> {
+    prowlarr::retest_indexer(net, config, prowlarr_id).await
+}

@@ -29,7 +29,9 @@ use crate::configs::{IndexerConfigInput, IndexerConfigView, TrackerRuleInput, Tr
 use crate::definitions::{CardigannTestResult, DefinitionFilter, DefinitionView, SyncStats};
 use crate::error::IndexerError;
 use crate::health::{HealthResult, RateLimitStats};
-use crate::model::{ProwlarrIndexer, SearchResult};
+use crate::model::{
+    PausedIndexer, PausedIndexerOutcome, PausedIndexerRetest, ProwlarrIndexer, SearchResult,
+};
 use crate::service::{IndexersService, SearchAllOptions, SearchAllResult};
 use crate::sightings::TrackerRow;
 use crate::stats::SearchStatsSummary;
@@ -100,6 +102,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/{id}/test", post(test_indexer))
         .route("/{id}/reset-failures", post(reset_failures))
+        .route("/{id}/retest-paused", post(retest_paused_indexers))
 }
 
 #[derive(OpenApi)]
@@ -138,7 +141,8 @@ pub(crate) fn routes() -> Router<AppState> {
         delete_indexer,
         test_indexer,
         test_unsaved_indexer,
-        reset_failures
+        reset_failures,
+        retest_paused_indexers
     ),
     components(schemas(
         IndexerListResponse,
@@ -159,6 +163,9 @@ pub(crate) fn routes() -> Router<AppState> {
         SearchAllResult,
         SearchResult,
         ProwlarrIndexer,
+        PausedIndexer,
+        PausedIndexerOutcome,
+        PausedIndexerRetest,
         SearchStatsSummary,
         IndexerConfigureRequest,
         DefinitionFlaresolverrRequest,
@@ -555,6 +562,34 @@ pub(crate) async fn reset_failures(
             message: "Failure counter reset successfully".to_owned(),
         })
         .into_response()),
+        Err(IndexerError::NotFound(_)) => Ok(not_found()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Asks Prowlarr to retest each paused indexer in a Prowlarr config's scope,
+/// then re-reads what is still paused (`Indexers.retest_paused_prowlarr_indexers/1`).
+#[utoipa::path(
+    post,
+    path = "/{id}/retest-paused",
+    operation_id = "indexers_retest_paused_indexers",
+    tag = "indexers",
+    params(("id" = String, Path, description = "Indexer config id")),
+    responses(
+        (status = 200, description = "Retest outcomes and still-paused indexers", body = PausedIndexerRetest),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "Not an admin"),
+        (status = 404, description = "Indexer not found", body = IndexerErrorBody),
+        (status = 503, description = "Prowlarr status request failed", body = IndexerErrorBody)
+    )
+)]
+pub(crate) async fn retest_paused_indexers(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    match service(&state).retest_paused_prowlarr_indexers(&id).await {
+        Ok(result) => Ok(Json(result).into_response()),
         Err(IndexerError::NotFound(_)) => Ok(not_found()),
         Err(error) => Err(error.into()),
     }

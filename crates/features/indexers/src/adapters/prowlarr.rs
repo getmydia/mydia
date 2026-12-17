@@ -620,6 +620,86 @@ pub async fn list_paused_indexers(
     Ok(out)
 }
 
+/// `Adapter.Prowlarr.retest_indexer/2`: fetches the indexer resource and asks
+/// Prowlarr to test it, exactly as its own Test button does
+/// (`POST /api/v1/indexer/test?forceTest=true`).
+pub async fn retest_indexer(
+    net: &Client,
+    config: &AdapterConfig,
+    prowlarr_id: i64,
+) -> Result<(), IndexerError> {
+    let resource = fetch_indexer_resource(net, config, prowlarr_id).await?;
+    let mut req = RawRequest::post_json(
+        build_url(config, "/api/v1/indexer/test"),
+        resource,
+        config.search_timeout(),
+    )
+    .query("forceTest", "true")
+    .header("Accept", "application/json");
+    if let Some(key) = config.api_key.as_deref() {
+        req = req.header("X-Api-Key", key);
+    }
+    let reply = net.raw(req).await.map_err(map_retest_net_error)?;
+    match reply.status {
+        200..=299 => Ok(()),
+        400 => {
+            let message = if let Some(body) = reply.json() {
+                validation_message(&body)
+            } else {
+                let raw = String::from_utf8_lossy(&reply.body).into_owned();
+                if raw.is_empty() {
+                    "HTTP 400".to_owned()
+                } else {
+                    raw
+                }
+            };
+            Err(IndexerError::search_failed(message))
+        }
+        401 => Err(IndexerError::ConnectionFailed(
+            "Authentication failed - invalid API key".to_owned(),
+        )),
+        status => Err(IndexerError::ConnectionFailed(format!("HTTP {status}"))),
+    }
+}
+
+async fn fetch_indexer_resource(
+    net: &Client,
+    config: &AdapterConfig,
+    prowlarr_id: i64,
+) -> Result<Value, IndexerError> {
+    let reply = net
+        .raw(request(config, &format!("/api/v1/indexer/{prowlarr_id}")))
+        .await
+        .map_err(map_retest_net_error)?;
+    match reply.status {
+        200 => match reply.json() {
+            Some(resource) if resource.is_object() => Ok(resource),
+            _ => Err(IndexerError::ConnectionFailed("HTTP 200".to_owned())),
+        },
+        404 => Err(IndexerError::NotFound(
+            "Indexer not found in Prowlarr".to_owned(),
+        )),
+        401 => Err(IndexerError::ConnectionFailed(
+            "Authentication failed - invalid API key".to_owned(),
+        )),
+        status => Err(IndexerError::ConnectionFailed(format!("HTTP {status}"))),
+    }
+}
+
+/// A failed test answers 400 with a list of validation failures; surface the
+/// first `errorMessage` like Elixir's `validation_message/1`.
+fn validation_message(body: &Value) -> String {
+    if let Some(items) = body.as_array()
+        && let Some(message) = items
+            .first()
+            .and_then(|item| item.get("errorMessage"))
+            .and_then(Value::as_str)
+    {
+        return message.to_owned();
+    }
+    extract_error_message(body).unwrap_or_else(|| body.to_string())
+}
+
 async fn get_json_list(
     net: &Client,
     config: &AdapterConfig,
@@ -679,5 +759,14 @@ fn map_net_error(error: mydia_net::NetError) -> IndexerError {
         IndexerError::ConnectionFailed("Request timeout".to_owned())
     } else {
         IndexerError::ConnectionFailed(format!("Connection failed: {text}"))
+    }
+}
+
+fn map_retest_net_error(error: mydia_net::NetError) -> IndexerError {
+    let text = error.to_string();
+    if text.contains("timed out") || text.contains("timeout") {
+        IndexerError::ConnectionFailed("Request timeout".to_owned())
+    } else {
+        IndexerError::ConnectionFailed(format!("Request failed: {text}"))
     }
 }

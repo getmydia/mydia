@@ -143,9 +143,12 @@ notes = "SIMPLIFIED: YAML/env entries failing the schema cast are skipped with a
 
 [[entry]]
 id = "config:tracker_rules.grab_limit"
-status = "verified"
-evidence = ["mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings"]
-notes = "Stored/validated/merged with runtime TRACKER_RULE_<N>_*; grab-limit enforcement needs grab counts from the downloads slice and is not applied yet."
+status = "ported"
+evidence = [
+    "mydia-indexers::configs::tracker_rules_validation_effective_terms_and_sightings",
+    "mydia-indexers::jobs::search_all_skips_capped_trackers_for_background_searches",
+]
+notes = "SIMPLIFIED: stored/validated/merged with runtime TRACKER_RULE_<N>_*; background `search_all` drops results from trackers at their daily grab cap through the `TrackerGrabCounts` hook (`skip_capped_trackers`), but no slice registers that hook yet (`downloads` owns the rows), so capped-tracker filtering is skipped with a debug log until it does. Grab recency/grab_limit counts for `tracker_sightings` stale detection are still not consulted."
 
 [[entry]]
 id = "config:tracker_rules.private"
@@ -255,8 +258,13 @@ evidence = ["mydia-indexers::adapters::newznab_caps_and_search"]
 [[entry]]
 id = "integration:indexer:prowlarr"
 status = "ported"
-evidence = ["mydia-indexers::adapters::prowlarr_connection_search_privacy_and_paused"]
-notes = "SIMPLIFIED: the privacy lookup is uncached per search (Elixir caches for 1h). Search, caps and paused-indexer listing are implemented."
+evidence = [
+    "mydia-indexers::adapters::prowlarr_connection_search_privacy_and_paused",
+    "mydia-indexers::adapters::prowlarr_retest_indexer_posts_resource_and_surfaces_errors",
+    "mydia-indexers::jobs::retest_paused_prowlarr_indexers_tests_each_and_rereads_paused",
+    "mydia-indexers::jobs::retest_paused_prowlarr_indexers_errors_when_reread_fails",
+]
+notes = "SIMPLIFIED: the privacy lookup is uncached per search (Elixir caches for 1h). Search, caps, paused-indexer listing and paused-indexer retest (`retest_indexer/2` posting `/api/v1/indexer/test?forceTest=true` with the fetched resource, plus `Indexers.retest_paused_prowlarr_indexers/1` exposed at admin `POST /api/v1/indexers/{id}/retest-paused`) are implemented; Prowlarr search also runs under `search_all`'s per-indexer deadline."
 
 [[entry]]
 id = "job:Mydia.Jobs.CardigannHealthCheck"
@@ -289,6 +297,9 @@ evidence = [
     "mydia-indexers::jobs::automatic_search_applies_custom_format_rejection_and_audio_policy",
     "mydia-indexers::jobs::automatic_search_emits_filtered_out_event_and_all_filtered_backoff",
     "mydia-indexers::jobs::automatic_search_applies_min_seeders_setting_and_emits_no_results",
+    "mydia-indexers::jobs::search_all_runs_targets_with_bounded_concurrency",
+    "mydia-indexers::jobs::search_all_prowlarr_deadline_times_out",
+    "mydia-indexers::jobs::search_all_skips_capped_trackers_for_background_searches",
     "mydia-indexers::selection::ranking_prefers_profile_resolution_over_first_result_seeders",
     "mydia-indexers::selection::profile_limits_reject_releases_below_min_resolution",
     "mydia-indexers::selection::identity_mismatches_are_removed_before_ranking",
@@ -296,7 +307,7 @@ evidence = [
     "mydia-indexers::selection::grab_delay_waits_for_fresh_release_and_grabs_when_old_or_bypassed",
     "mydia-downloads::grab::movie_search_job_grabs_through_the_registered_downloads_hook",
 ]
-notes = "SIMPLIFIED: all_monitored and specific search sides run through Library public APIs and the shared MovieSearch/TVShowSearch selection pipeline: ReleaseValidator, the ReleaseBlacklist hook `downloads` registers in Services (backed by `Blacklists.reject_blacklisted/2`), downloads.min_seeders via background search and RankingOptions, QualityProfileResolver fallback, custom formats, server audio policy, identity target, tags, ReleaseRanker/ProfileLimits/preferred resolutions/zero-title-match filtering, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events, and backoff applied/reset. Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`); a missing hook is a wiring error, while a hook grab failure emits download.failed and records no backoff. Gaps: minimum-availability/release-date gating, blocked_release_tokens config merge, alternate titles and per-item download_audio_language (ApiItem does not expose them, so identity uses the item title only and audio ranking uses the server default), cron pending-recheck filtering, and Upgrades eligibility; upgrade mode returns an explicit unported error. SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser."
+notes = "SIMPLIFIED: all_monitored and specific search sides run through Library public APIs and the shared MovieSearch/TVShowSearch selection pipeline: ReleaseValidator, the ReleaseBlacklist hook `downloads` registers in Services (backed by `Blacklists.reject_blacklisted/2`), downloads.min_seeders via background search and RankingOptions, QualityProfileResolver fallback, custom formats, server audio policy, identity target, tags, ReleaseRanker/ProfileLimits/preferred resolutions/zero-title-match filtering, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events, and backoff applied/reset. Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`); a missing hook is a wiring error, while a hook grab failure emits download.failed and records no backoff. Gaps: minimum-availability/release-date gating, blocked_release_tokens config merge, alternate titles and per-item download_audio_language (ApiItem does not expose them, so identity uses the item title only and audio ranking uses the server default), cron pending-recheck filtering, and Upgrades eligibility; upgrade mode returns an explicit unported error. SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook, which `downloads` does not register yet (capped-tracker filtering is skipped with a debug log)."
 
 [[entry]]
 id = "job:Mydia.Jobs.TVShowSearch"
@@ -307,7 +318,7 @@ evidence = [
     "mydia-indexers::jobs::automatic_search_holds_fresh_release_for_grab_delay_and_schedules_recheck",
     "mydia-indexers::selection::tv_identity_penalty_prefers_the_matching_episode_over_a_pack",
 ]
-notes = "SIMPLIFIED: all_monitored/specific/season/show search sides use Library public APIs, the season-pack preference heuristic, backoff and the shared MovieSearch/TVShowSearch selection pipeline (ReleaseValidator, ReleaseBlacklist hook, RankingOptions with expected season/episode identity penalty and per-episode season-pack size, ProfileLimits, custom formats, audio policy, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events). Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`). Gaps: season searches rank all results instead of pre-filtering to season packs, season-pack fallback to individual episodes after zero results, air-date deferral, specials/multi-episode rules, blocked_release_tokens, alternate titles and per-item download_audio_language, cron pending-recheck filtering and Upgrades modes (upgrade_* returns an explicit unported error). SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser."
+notes = "SIMPLIFIED: all_monitored/specific/season/show search sides use Library public APIs, the season-pack preference heuristic, backoff and the shared MovieSearch/TVShowSearch selection pipeline (ReleaseValidator, ReleaseBlacklist hook, RankingOptions with expected season/episode identity penalty and per-episode season-pack size, ProfileLimits, custom formats, audio policy, GrabDelay with search.deferred event and scheduled re-check, search.completed/filtered_out/no_results/download.failed activity events). Grabs resolve the `DownloadGrab` hook that `downloads` registers in Services (backed by `Queue.initiate_download/2`). Gaps: season searches rank all results instead of pre-filtering to season packs, season-pack fallback to individual episodes after zero results, air-date deferral, specials/multi-episode rules, blocked_release_tokens, alternate titles and per-item download_audio_language, cron pending-recheck filtering and Upgrades modes (upgrade_* returns an explicit unported error). SIMPLIFIED: release-name parsing for identity and season-pack checks is a reduced parser instead of the V3 ReleaseParser. SIMPLIFIED: background search fan-out runs targets with bounded concurrency (2) and a per-indexer deadline (60s, including Prowlarr); `skip_capped_trackers` reads the `TrackerGrabCounts` hook, which `downloads` does not register yet (capped-tracker filtering is skipped with a debug log)."
 
 [[entry]]
 id = "job:Mydia.Jobs.UpgradeFinalize"
@@ -324,12 +335,12 @@ notes = "SIMPLIFIED: worker/unique/cron registered and honours upgrades.sweep_en
 [[entry]]
 id = "page:/admin/indexers"
 status = "ported"
-notes = "SPA `/admin/indexers` page ported: connection CRUD/test/reset/refresh, unsaved-config connection test (POST /api/v1/indexers/test), Cardigann definitions/library/configure, FlareSolverr toggle, tracker terms overrides; component tests in web/src/features/indexers/AdminIndexersPage.test.tsx. Missing: plugin indexers tab, Cardigann search-session/login routes, global FlareSolverr settings modal (no API)."
+notes = "SPA `/admin/indexers` page ported: connection CRUD/test/reset/refresh, unsaved-config connection test (POST /api/v1/indexers/test), Cardigann definitions/library/configure, FlareSolverr toggle, tracker terms overrides; component tests in web/src/features/indexers/AdminIndexersPage.test.tsx. Paused-indexer retest backend route (POST /api/v1/indexers/{id}/retest-paused, `Indexers.retest_paused_prowlarr_indexers/1`) is implemented; the SPA does not render the paused list or Retest button yet. Missing: plugin indexers tab, Cardigann search-session/login routes, global FlareSolverr settings modal (no API)."
 
 [[entry]]
 id = "page:/search"
 status = "ported"
-notes = "SPA `/search` page ported: query form, indexer selection, quality/seeders/size/sort filters, result table/detail; component tests in web/src/features/indexers/SearchPage.test.tsx. Missing: grab/download action, year/season/episode or movie/show selection fields, language (not in search API); non-admin cannot list Cardigann definitions."
+notes = "SPA `/search` page ported: query form, indexer selection, quality/seeders/size/sort filters, result table/detail; component tests in web/src/features/indexers/SearchPage.test.tsx. Manual search fan-out is bounded concurrent (default 16, background 2) with a per-indexer deadline (`deadline_ms`, default 120s) and populations of adapter SearchOptions. Missing: grab/download action, year/season/episode or movie/show selection fields, language (not in search API); non-admin cannot list Cardigann definitions."
 
 [[entry]]
 id = "route:GET /api/v1/indexers"

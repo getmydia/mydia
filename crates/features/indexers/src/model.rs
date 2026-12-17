@@ -264,6 +264,45 @@ pub struct PausedIndexer {
     pub disabled_till: DateTime<Utc>,
 }
 
+/// One paused indexer's retest outcome
+/// (`Indexers.retest_paused_prowlarr_indexers/1` `outcomes` entry).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerPausedIndexerOutcome)]
+pub struct PausedIndexerOutcome {
+    pub indexer: PausedIndexer,
+    /// `ok` or `error`.
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl PausedIndexerOutcome {
+    pub fn ok(indexer: PausedIndexer) -> Self {
+        Self {
+            indexer,
+            status: "ok".to_owned(),
+            error: None,
+        }
+    }
+
+    pub fn error(indexer: PausedIndexer, message: impl Into<String>) -> Self {
+        Self {
+            indexer,
+            status: "error".to_owned(),
+            error: Some(message.into()),
+        }
+    }
+}
+
+/// Result of `Indexers.retest_paused_prowlarr_indexers/1`: each paused
+/// indexer's test outcome and what Prowlarr still reports as paused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = IndexerPausedIndexerRetest)]
+pub struct PausedIndexerRetest {
+    pub outcomes: Vec<PausedIndexerOutcome>,
+    pub paused: Vec<PausedIndexer>,
+}
+
 /// A Prowlarr indexer listing entry (`Adapter.Prowlarr.list_indexers/1`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = IndexerProwlarrIndexer)]

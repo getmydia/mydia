@@ -16,7 +16,9 @@
 mod common;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use chrono::{Duration, SubsecRound as _, TimeZone as _, Utc};
 use common::FakeServer;
@@ -29,10 +31,12 @@ use mydia_events::activity::ActivityRecord;
 use mydia_http::services::ServicesBuilder;
 use mydia_http::{AppState, Feature};
 use mydia_indexers::backoff::SearchBackoffs;
-use mydia_indexers::configs::ConfigStore;
+use mydia_indexers::configs::{ConfigStore, IndexerConfigInput, TrackerRuleInput};
 use mydia_indexers::definitions::{self, Definitions};
 use mydia_indexers::entities::{cardigann_definitions, indexer_search_events};
-use mydia_indexers::hooks::{DownloadGrab, GrabTarget, ReleaseBlacklist, UpgradeFinalize};
+use mydia_indexers::hooks::{
+    DownloadGrab, GrabTarget, ReleaseBlacklist, TrackerGrabCounts, UpgradeFinalize,
+};
 use mydia_indexers::jobs::{
     self, CARDIGANN_HEALTH_CHECK, DEFINITION_SYNC, INDEXER_STATS_CLEANUP, MOVIE_SEARCH,
     TV_SHOW_SEARCH, UPGRADE_FINALIZE, UPGRADE_SWEEP,
@@ -619,7 +623,7 @@ async fn movie_and_tv_search_jobs_search_and_use_the_grab_hook() {
         let env = common::test_env(backend, &[], "").await;
         let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
         store
-            .create_indexer(mydia_indexers::configs::IndexerConfigInput {
+            .create_indexer(IndexerConfigInput {
                 name: Some("Test".to_owned()),
                 kind: Some("jackett".to_owned()),
                 base_url: Some(server.base.clone()),
@@ -810,7 +814,7 @@ async fn service_search_all_reads_indexer_and_records_stats() {
         });
         let service = IndexersService::from_state(&state);
         service
-            .create_indexer(mydia_indexers::configs::IndexerConfigInput {
+            .create_indexer(IndexerConfigInput {
                 name: Some("Fake".to_owned()),
                 kind: Some("jackett".to_owned()),
                 base_url: Some(server.base.clone()),
@@ -866,7 +870,7 @@ async fn test_unsaved_indexer_probes_without_saving() {
         EventBus::new(16),
     );
     let health = service
-        .test_unsaved_indexer(mydia_indexers::configs::IndexerConfigInput {
+        .test_unsaved_indexer(IndexerConfigInput {
             name: Some("Unsaved".to_owned()),
             kind: Some("prowlarr".to_owned()),
             base_url: Some(server.base.clone()),
@@ -881,7 +885,7 @@ async fn test_unsaved_indexer_probes_without_saving() {
 
     // An invalid config fails validation before any network probe.
     let error = service
-        .test_unsaved_indexer(mydia_indexers::configs::IndexerConfigInput::default())
+        .test_unsaved_indexer(IndexerConfigInput::default())
         .await
         .unwrap_err();
     assert!(error.to_string().contains("name"), "{error}");
@@ -929,7 +933,7 @@ async fn assign_profile(db: &mydia_db::Db, item_id: Uuid, profile_id: Uuid) {
 
 async fn create_jackett(env: &common::Env, base_url: &str) {
     ConfigStore::new(env.db.db().clone(), env.config.clone())
-        .create_indexer(mydia_indexers::configs::IndexerConfigInput {
+        .create_indexer(IndexerConfigInput {
             name: Some("Test".to_owned()),
             kind: Some("jackett".to_owned()),
             base_url: Some(base_url.to_owned()),
@@ -1692,5 +1696,447 @@ search:
             .await
             .unwrap();
         assert_eq!(response.results.len(), 3, "{response:?}");
+    }
+}
+
+#[tokio::test]
+async fn retest_paused_prowlarr_indexers_tests_each_and_rereads_paused() {
+    for backend in backends() {
+        let till = (Utc::now() + Duration::seconds(600))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let paused: Arc<Mutex<Vec<i64>>> = Arc::new(Mutex::new(vec![1, 2]));
+        let reads = Arc::new(AtomicUsize::new(0));
+        let handler_paused = Arc::clone(&paused);
+        let handler_reads = Arc::clone(&reads);
+        let handler_till = till.clone();
+        let server = FakeServer::start(FakeServer::handler(move |req| {
+            match (req.method.as_str(), req.path.as_str()) {
+                ("GET", "/api/v1/indexerstatus") => {
+                    handler_reads.fetch_add(1, Ordering::SeqCst);
+                    let statuses: Vec<Value> = handler_paused
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .map(|id| json!({"indexerId": id, "disabledTill": handler_till}))
+                        .collect();
+                    FakeServer::json(200, &Value::Array(statuses))
+                }
+                ("GET", "/api/v1/indexer") => FakeServer::json(
+                    200,
+                    &json!([
+                        {"id": 1, "name": "Amber Tracker", "enable": true},
+                        {"id": 2, "name": "Birch Tracker", "enable": true}
+                    ]),
+                ),
+                ("GET", "/api/v1/indexer/1") => FakeServer::json(200, &json!({"id": 1})),
+                ("GET", "/api/v1/indexer/2") => FakeServer::json(200, &json!({"id": 2})),
+                ("POST", "/api/v1/indexer/test") => {
+                    let body: Value = serde_json::from_str(&req.body).unwrap();
+                    match body["id"].as_i64().unwrap() {
+                        1 => {
+                            handler_paused.lock().unwrap().retain(|id| *id != 1);
+                            FakeServer::text(200, "")
+                        }
+                        2 => FakeServer::json(
+                            400,
+                            &json!([{"errorMessage": "Unable to connect to indexer"}]),
+                        ),
+                        _ => FakeServer::text(500, "unexpected id"),
+                    }
+                }
+                _ => FakeServer::text(404, "not found"),
+            }
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+        let prowlarr = store
+            .create_indexer(IndexerConfigInput {
+                name: Some("PausedProwlarr".to_owned()),
+                kind: Some("prowlarr".to_owned()),
+                base_url: Some(server.base.clone()),
+                api_key: Some("key".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let service = IndexersService::new(
+            env.db.db().clone(),
+            env.config.clone(),
+            env.clock.clone(),
+            EventBus::new(16),
+        );
+
+        let result = service
+            .retest_paused_prowlarr_indexers(&prowlarr.id)
+            .await
+            .unwrap();
+        assert_eq!(result.outcomes.len(), 2);
+        assert_eq!(result.outcomes[0].indexer.id, 1);
+        assert_eq!(result.outcomes[0].status, "ok");
+        assert_eq!(result.outcomes[0].error, None);
+        assert_eq!(result.outcomes[1].indexer.id, 2);
+        assert_eq!(result.outcomes[1].status, "error");
+        assert_eq!(
+            result.outcomes[1].error.as_deref(),
+            Some("Unable to connect to indexer")
+        );
+        assert_eq!(
+            result.paused.iter().map(|p| p.id).collect::<Vec<_>>(),
+            vec![2]
+        );
+        // Initial paused read plus the re-read after the tests.
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
+        let requests = server.requests.lock().unwrap();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|r| r.method == "POST" && r.path == "/api/v1/indexer/test")
+                .count(),
+            2
+        );
+        for id in [1, 2] {
+            assert_eq!(
+                requests
+                    .iter()
+                    .filter(|r| r.method == "GET" && r.path == format!("/api/v1/indexer/{id}"))
+                    .count(),
+                1
+            );
+        }
+        assert!(
+            requests
+                .iter()
+                .filter(|r| r.path == "/api/v1/indexer/test")
+                .all(|r| r.query_value("forceTest") == Some("true"))
+        );
+        drop(requests);
+
+        // Non-Prowlarr configs answer empty without contacting anything.
+        let other = FakeServer::start(FakeServer::handler(|_| FakeServer::text(500, "no"))).await;
+        let newznab = store
+            .create_indexer(IndexerConfigInput {
+                name: Some("NotProwlarr".to_owned()),
+                kind: Some("newznab".to_owned()),
+                base_url: Some(other.base.clone()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let empty = service
+            .retest_paused_prowlarr_indexers(&newznab.id)
+            .await
+            .unwrap();
+        assert!(empty.outcomes.is_empty());
+        assert!(empty.paused.is_empty());
+        assert!(other.requests.lock().unwrap().is_empty());
+
+        let missing = service
+            .retest_paused_prowlarr_indexers(&Uuid::new_v4().to_string())
+            .await
+            .unwrap_err();
+        assert_eq!(missing.kind_name(), "not_found");
+        assert_eq!(missing.to_string(), "Indexer not found");
+    }
+}
+
+#[tokio::test]
+async fn retest_paused_prowlarr_indexers_errors_when_reread_fails() {
+    let till =
+        (Utc::now() + Duration::seconds(600)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let reads = Arc::new(AtomicUsize::new(0));
+    let handler_reads = Arc::clone(&reads);
+    let server = FakeServer::start(FakeServer::handler(move |req| {
+        match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/api/v1/indexerstatus") => {
+                let count = handler_reads.fetch_add(1, Ordering::SeqCst);
+                if count == 0 {
+                    FakeServer::json(200, &json!([{"indexerId": 1, "disabledTill": till}]))
+                } else {
+                    FakeServer::text(500, "boom")
+                }
+            }
+            ("GET", "/api/v1/indexer") => FakeServer::json(
+                200,
+                &json!([{"id": 1, "name": "Amber Tracker", "enable": true}]),
+            ),
+            ("GET", "/api/v1/indexer/1") => FakeServer::json(200, &json!({"id": 1})),
+            ("POST", "/api/v1/indexer/test") => FakeServer::text(200, ""),
+            _ => FakeServer::text(404, "not found"),
+        }
+    }))
+    .await;
+    let env = common::test_env(mydia_db::Backend::Sqlite, &[], "").await;
+    let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+    let prowlarr = store
+        .create_indexer(IndexerConfigInput {
+            name: Some("ReReadProwlarr".to_owned()),
+            kind: Some("prowlarr".to_owned()),
+            base_url: Some(server.base.clone()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let service = IndexersService::new(
+        env.db.db().clone(),
+        env.config.clone(),
+        env.clock.clone(),
+        EventBus::new(16),
+    );
+    let error = service
+        .retest_paused_prowlarr_indexers(&prowlarr.id)
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind_name(), "connection_failed");
+    assert_eq!(
+        error.to_string(),
+        "tests ran, but re-reading Prowlarr's status failed: HTTP 500"
+    );
+    assert_eq!(
+        server
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.method == "POST")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn search_all_runs_targets_with_bounded_concurrency() {
+    let active = Arc::new(AtomicUsize::new(0));
+    let max_active = Arc::new(AtomicUsize::new(0));
+    let handler_active = Arc::clone(&active);
+    let handler_max = Arc::clone(&max_active);
+    let server = FakeServer::start(FakeServer::handler(move |_| {
+        let current = handler_active.fetch_add(1, Ordering::SeqCst) + 1;
+        handler_max.fetch_max(current, Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        handler_active.fetch_sub(1, Ordering::SeqCst);
+        common::xml_response(200, SEARCH_XML)
+    }))
+    .await;
+    let env = common::test_env(mydia_db::Backend::Sqlite, &[], "").await;
+    let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+    for n in 0..4 {
+        store
+            .create_indexer(IndexerConfigInput {
+                name: Some(format!("Concurrent{n}")),
+                kind: Some("jackett".to_owned()),
+                base_url: Some(server.base.clone()),
+                api_key: Some("key".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+    }
+    let service = IndexersService::new(
+        env.db.db().clone(),
+        env.config.clone(),
+        env.clock.clone(),
+        EventBus::new(16),
+    );
+    let response = service
+        .search_all(
+            "Matrix",
+            &mydia_indexers::SearchAllOptions {
+                max_concurrency: 2,
+                deadline_ms: 5_000,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.indexers_searched, 4);
+    assert!(response.indexer_errors.is_empty(), "{response:?}");
+    assert_eq!(active.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        max_active.load(Ordering::SeqCst),
+        2,
+        "max_concurrency must bound in-flight searches"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn search_all_prowlarr_deadline_times_out() {
+    // A server that accepts and then never answers.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                drop(stream);
+            });
+        }
+    });
+    let env = common::test_env(mydia_db::Backend::Sqlite, &[], "").await;
+    let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+    store
+        .create_indexer(IndexerConfigInput {
+            name: Some("SlowProwlarr".to_owned()),
+            kind: Some("prowlarr".to_owned()),
+            base_url: Some(format!("http://{addr}")),
+            api_key: Some("key".to_owned()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let service = IndexersService::new(
+        env.db.db().clone(),
+        env.config.clone(),
+        env.clock.clone(),
+        EventBus::new(16),
+    );
+    let start = Instant::now();
+    let response = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        service.search_all(
+            "Matrix",
+            &mydia_indexers::SearchAllOptions {
+                deadline_ms: 100,
+                ..Default::default()
+            },
+        ),
+    )
+    .await
+    .expect("search_all must enforce the Prowlarr deadline")
+    .unwrap();
+    assert!(start.elapsed() < std::time::Duration::from_secs(3));
+    assert_eq!(response.indexers_searched, 1);
+    assert!(response.results.is_empty());
+    assert_eq!(response.indexer_errors.len(), 1, "{response:?}");
+    let error = &response.indexer_errors[0];
+    assert_eq!(error.indexer, "SlowProwlarr");
+    assert_eq!(error.error, "Timed out");
+    assert_eq!(error.error_type, "deadline");
+
+    let events = indexer_search_events::Entity::find()
+        .all(env.db.db().conn())
+        .await
+        .unwrap();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].outcome, "deadline");
+    assert_eq!(events[0].http_requests, None);
+}
+
+struct FixedGrabCounts {
+    counts: HashMap<String, i64>,
+    calls: Arc<AtomicUsize>,
+}
+
+#[async_trait::async_trait]
+impl TrackerGrabCounts for FixedGrabCounts {
+    async fn grab_counts(&self) -> Result<HashMap<String, i64>, String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(self.counts.clone())
+    }
+}
+
+#[tokio::test]
+async fn search_all_skips_capped_trackers_for_background_searches() {
+    for backend in backends() {
+        let capped_server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                r#"<?xml version="1.0"?>
+<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item>
+  <title>Capped Release 1080p</title>
+  <guid>capped-1</guid>
+  <enclosure url="http://example.test/dl/capped.torrent" length="1000"/>
+  <torznab:attr name="category" value="2040"/>
+  <torznab:attr name="seeders" value="20"/>
+</item></channel></rss>"#,
+            )
+        }))
+        .await;
+        let open_server = FakeServer::start(FakeServer::handler(|_| {
+            common::xml_response(
+                200,
+                r#"<?xml version="1.0"?>
+<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item>
+  <title>Open Release 1080p</title>
+  <guid>open-1</guid>
+  <enclosure url="http://example.test/dl/open.torrent" length="1000"/>
+  <torznab:attr name="category" value="2040"/>
+  <torznab:attr name="seeders" value="20"/>
+</item></channel></rss>"#,
+            )
+        }))
+        .await;
+        let env = common::test_env(backend, &[], "").await;
+        let store = ConfigStore::new(env.db.db().clone(), env.config.clone());
+        store
+            .create_indexer(IndexerConfigInput {
+                name: Some("CappedTracker".to_owned()),
+                kind: Some("jackett".to_owned()),
+                base_url: Some(capped_server.base.clone()),
+                api_key: Some("key".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        store
+            .create_indexer(IndexerConfigInput {
+                name: Some("OpenTracker".to_owned()),
+                kind: Some("jackett".to_owned()),
+                base_url: Some(open_server.base.clone()),
+                api_key: Some("key".to_owned()),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        store
+            .create_tracker_rule(TrackerRuleInput {
+                tracker: Some("CappedTracker".to_owned()),
+                grab_limit: Some(2),
+                ..TrackerRuleInput::default()
+            })
+            .await
+            .unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let hook = Arc::new(FixedGrabCounts {
+            counts: HashMap::from([
+                (mydia_indexers::configs::tracker_key("CappedTracker"), 2),
+                (mydia_indexers::configs::tracker_key("OpenTracker"), 0),
+            ]),
+            calls: Arc::clone(&calls),
+        });
+        let state = build_state(&env, |services| {
+            let hook: Arc<dyn TrackerGrabCounts> = hook.clone();
+            services.insert(hook).unwrap();
+        });
+        let service = IndexersService::from_state(&state);
+
+        // Background searches drop the capped tracker's releases.
+        let response = service
+            .search_all(
+                "Release",
+                &mydia_indexers::SearchAllOptions {
+                    skip_capped_trackers: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.indexers_searched, 2, "{backend:?}");
+        let titles: Vec<_> = response.results.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, vec!["Open Release 1080p"], "{response:?}");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // Manual searches keep capped trackers' releases and skip the lookup.
+        let response = service
+            .search_all("Release", &mydia_indexers::SearchAllOptions::default())
+            .await
+            .unwrap();
+        let mut titles: Vec<_> = response.results.iter().map(|r| r.title.clone()).collect();
+        titles.sort();
+        assert_eq!(titles, vec!["Capped Release 1080p", "Open Release 1080p"]);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }
