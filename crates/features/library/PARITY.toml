@@ -2858,7 +2858,7 @@ evidence = [
     "mydia-library::detail::detail_groups_seasons_desc_and_episode_status",
     "mydia-library::detail::apply_episode_monitoring_presets_match_elixir",
 ]
-notes = "SIMPLIFIED: no Smart Space card on a TV show (its API is `/api/v1/collections/smart-space/shows/{id}`). Missing in Phase 1 scope: success flashes after edits (\"Category updated successfully\", monitoring messages; failures are shown); the Lock category checkbox always starts checked (Elixir starts from the current override); a preset's \"today\" is the browser's date, not the user's zone; a failed category save reads \"Failed to update monitoring\". The timeline is not ported either (Elixir reads it from the events table, which system now stores). Later phases: downloads, subtitles, quality profile, target library and the poster picker, with their owning slices."
+notes = "SIMPLIFIED: no Smart Space card on a TV show (its API is `/api/v1/collections/smart-space/shows/{id}`). Success flashes after edits, per-action failure messages, and the Lock category checkbox starting from the item's current override are ported, with DetailPage tests. A preset's \"today\" uses the user's stored time zone when set, else the browser's date (Elixir uses the principal's resolved instance zone). The timeline is not ported (Elixir reads it from the events table, which system now stores). Later phases: downloads, subtitles, quality profile, target library and the poster picker, with their owning slices."
 
 [[entry]]
 id = "page:/movies"
@@ -2870,7 +2870,7 @@ evidence = [
     "mydia-library::listing::filters_by_type_and_monitored",
     "mydia-library::listing::restricted_user_counts_match_listing",
 ]
-notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
+notes = "Grid density (persisted per browser), the category override marker on rows, and the reclassify and edit batch actions are ported, with ListingPage tests. \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/movies/:id"
@@ -2916,7 +2916,7 @@ evidence = [
     "mydia-library::listing::series_status_counts_monitored_episodes_only_when_any",
     "mydia-library::listing::episode_restriction_follows_the_show",
 ]
-notes = "Missing in Phase 1 scope: grid density, the category override marker on rows, and the reclassify and edit batch actions (monitor and unmonitor are ported). \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
+notes = "Grid density (persisted per browser), the category override marker on rows, and the reclassify and edit batch actions are ported, with ListingPage tests. \"Today\" for status is the principal's time zone (Elixir uses Date.utc_today()); non-title sorts tie-break by title for stable paging. Rows carry the viewer's item-level `progress` (the `WatchState` hook, streaming): the poster progress bar and Continue/Watched badges. Exclusive sections are excluded through the `SectionExclusions` hook (collections) and Add to Collection is ported (`collections.spec.ts::add_movies_selection_to_a_collection`). Later phases: re-scan, add, import, the anime nudge and the delete and move batch actions (Phase 3, other slices); batch auto search (Phase 4)."
 
 [[entry]]
 id = "page:/tv/:id"

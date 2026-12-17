@@ -95,7 +95,30 @@ impl Library {
         reason = "the add path mirrors Elixir's validation, existing-item backfill and insert steps; TMDB and TVDB provider ids are distinct"
     )]
     pub async fn add_media(&self, input: AddMediaInput) -> Result<AddMediaOutcome, AddMediaError> {
-        self.validate_add(&input).await?;
+        self.add_media_with(input, false).await
+    }
+
+    /// For a caller that already validated `library_path_id`: an import-list
+    /// add has no `LibraryPathDirectory` hook in its `Library` (the import-list
+    /// service validates the path when the list is saved).
+    pub async fn add_media_trusting_library_path(
+        &self,
+        input: AddMediaInput,
+    ) -> Result<AddMediaOutcome, AddMediaError> {
+        self.add_media_with(input, true).await
+    }
+
+    #[allow(
+        clippy::similar_names,
+        clippy::too_many_lines,
+        reason = "TMDB and TVDB ids are distinct; one add flow port of Add.from_attrs/4"
+    )]
+    async fn add_media_with(
+        &self,
+        input: AddMediaInput,
+        trust_library_path: bool,
+    ) -> Result<AddMediaOutcome, AddMediaError> {
+        self.validate_add(&input, trust_library_path).await?;
 
         let xrefs = metadata_xrefs(input.metadata_json.as_deref());
         let media_type = input.media_type.clone();
@@ -234,7 +257,11 @@ impl Library {
         Ok(AddMediaOutcome::Created(inserted.id.0))
     }
 
-    async fn validate_add(&self, input: &AddMediaInput) -> Result<(), AddMediaError> {
+    async fn validate_add(
+        &self,
+        input: &AddMediaInput,
+        trust_library_path: bool,
+    ) -> Result<(), AddMediaError> {
         let mut errors = Vec::new();
         if input.title.trim().is_empty() {
             errors.push(AddFieldError {
@@ -289,7 +316,9 @@ impl Library {
                 });
             }
         }
-        if let Some(path_id) = input.library_path_id {
+        if let Some(path_id) = input.library_path_id
+            && !trust_library_path
+        {
             let exists = match &self.paths {
                 Some(paths) => paths
                     .roots(&[path_id])
